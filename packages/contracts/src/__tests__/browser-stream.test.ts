@@ -80,6 +80,7 @@ const snapshot = {
   tabId: "tab-1",
   owner: { kind: "conversation", name: "conv-browser" },
   profileId: "default",
+  executionHost: { kind: "local" },
   navStatus: { _tag: "Success", url: "https://example.com/", title: "Example" },
   lifecycle: { _tag: "Live" },
   canGoBack: false,

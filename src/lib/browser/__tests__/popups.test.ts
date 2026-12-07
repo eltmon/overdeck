@@ -63,6 +63,24 @@ describe('popup adoption (PAN-6037, T3-10)', () => {
     });
   });
 
+  it("adopts a linked tab's popup with its opener's execution host (PAN-6047)", async () => {
+    const fly = { kind: 'linked', environmentId: 'env-fly', label: 'fly-box' } as const;
+    const harness = hostHarness({ deps: { validateExecutionHost: () => fly } });
+    const opened = await harness.run(
+      Effect.gen(function* () {
+        return yield* (yield* ServerBrowser).openTab({ owner: { kind: 'issue', issueId: 'PAN-1' }, executionHost: fly });
+      }),
+    );
+    const linkedContext = harness.contexts.get('default@env-fly')!;
+    const popup = new FakePage(linkedContext);
+    popup.currentUrl = 'https://example.com/';
+    linkedContext.pagesOpened.push(popup);
+    linkedContext.pagesOpened[0]!.emit('popup', popup);
+    await settle();
+    const tabs = await listAll(harness);
+    expect(tabs.find((tab) => tab.openerTabId === opened.tabId)?.executionHost).toEqual(fly);
+  });
+
   it("adopts a floating tab's popup into the same group (PAN-6039 D-18)", async () => {
     const harness = hostHarness();
     await harness.run(

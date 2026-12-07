@@ -208,11 +208,26 @@ export const BrowserTabLifecycle = Schema.Union([
 ])
 export type BrowserTabLifecycle = typeof BrowserTabLifecycle.Type
 
+/**
+ * PAN-6047: where a tab's traffic leaves from. `local`: this machine. `linked`: a linked machine,
+ * reached through its network; `label` is the link's label (display only; the environment id is
+ * the identity).
+ */
+export const BrowserExecutionHost = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("local") }),
+  Schema.Struct({ kind: Schema.Literal("linked"), environmentId: NonEmptyString, label: Schema.String }),
+])
+export type BrowserExecutionHost = typeof BrowserExecutionHost.Type
+
+export const LOCAL_BROWSER_EXECUTION_HOST: BrowserExecutionHost = { kind: "local" }
+
 export const BrowserTabSnapshot = Schema.Struct({
   tabId: BrowserTabId,
   owner: BrowserTabOwner,
   /** Fixed at open. */
   profileId: NonEmptyString,
+  /** PAN-6047: where the tab's traffic leaves from. Rows written before PAN-6047 decode to local. */
+  executionHost: BrowserExecutionHost.pipe(Schema.withDecodingDefaultKey(Effect.succeed({ kind: "local" as const }))),
   navStatus: BrowserNavStatus,
   lifecycle: BrowserTabLifecycle,
   canGoBack: Schema.Boolean,
@@ -253,6 +268,8 @@ export const BrowserTabListResult = Schema.Struct({
   /** Identifies the current server process so revision resets are safe. */
   serverEpoch: NonEmptyString,
   revision: NonNegativeInt,
+  /** PAN-6047: with an issue or conversation filter, where that owner's new tabs browse from by default. */
+  defaultExecutionHost: Schema.optional(BrowserExecutionHost),
 })
 export type BrowserTabListResult = typeof BrowserTabListResult.Type
 

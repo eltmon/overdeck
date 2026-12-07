@@ -35,6 +35,8 @@ import {
   type BrowserRecordingFrameRate,
   type BrowserAppearance,
   type BrowserGeneralSettings,
+  type BrowserExecutionHost,
+  type BrowserNetworkSettings,
   type BrowserSitePermission,
   type BrowserSiteSettings,
   type BrowserTabSnapshot,
@@ -60,6 +62,7 @@ import { createSqliteSiteStore, type SiteStore } from './site-store.js';
 import { documentUrlForAddress } from './documents/document-address.js';
 import { documentAddressOf } from './documents/document-grants.js';
 import {
+  BrowserExecutionHostError,
   BrowserOperationError,
   BrowserProfileNotFoundError,
   ServerBrowser,
@@ -152,6 +155,8 @@ export interface BrowserProfileSettingsView extends BrowserGeneralSettings {
   readonly identity: BrowserIdentityMode;
   /** Absolute path of an external Chromium, or null for the bundled engine. */
   readonly executable: string | null;
+  /** PAN-6047: `browser.network`. A write takes any subset of its fields. */
+  readonly network: BrowserNetworkSettings;
   // PAN-6052: Settings → Browser → Agents & memory → Captures.
   readonly captureRetentionDays: number;
   readonly recordingFrameRate: BrowserRecordingFrameRate;
@@ -170,6 +175,7 @@ export const BROWSER_GENERAL_SETTING_KEYS = [
   'downloadsDir',
   'executable',
   'keepSessionCookies',
+  'network',
   'captureRetentionDays',
   'recordingFrameRate',
   'recordingShowInput',
@@ -296,7 +302,15 @@ export class BrowserProfiles extends Context.Service<
      */
     readonly forgetCertificate: (id: string) => Effect.Effect<{ readonly reloadedTabs: number }, BrowserProfilesError>;
     /** Opens the tab's page again in another profile, then closes the old tab. */
-    readonly reopen: (tabId: string, profileId: string) => Effect.Effect<BrowserTabSnapshot, BrowserProfilesError>;
+    /**
+     * Opens the tab's page again in another profile, on another execution host, or both (PAN-6047),
+     * then closes the old tab. A reopen that changes neither answers `same_partition`.
+     */
+    readonly reopen: (
+      tabId: string,
+      /** A profile id, or the profile and/or execution host to move to. */
+      target: string | { readonly profileId?: string; readonly executionHost?: BrowserExecutionHost },
+    ) => Effect.Effect<BrowserTabSnapshot, BrowserProfilesError>;
     /** P6 seam: the profile a new tab of this owner would use. */
     readonly resolveProfile: (owner: BrowserTabSnapshot['owner']) => Effect.Effect<string, BrowserProfilesError>;
     readonly profileExists: (profileId: string) => Effect.Effect<boolean, BrowserProfilesError>;
@@ -437,6 +451,7 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     downloadsDir: settings.downloadsDir,
     executable: settings.executable,
     keepSessionCookies: settings.keepSessionCookies,
+    network: settings.network,
     captureRetentionDays: settings.captureRetentionDays,
     recordingFrameRate: settings.recordingFrameRate,
     recordingShowInput: settings.recordingShowInput,
@@ -662,14 +677,23 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     return address === null ? url : documentUrlForAddress(address).catch(() => url);
   };
 
-  const reopen: BrowserProfiles['Service']['reopen'] = (tabId, profileId) =>
+  const reopen: BrowserProfiles['Service']['reopen'] = (tabId, targetInput) =>
     attempt(async () => {
+      const target = typeof targetInput === 'string' ? { profileId: targetInput } : targetInput;
       const old = await run(browser.getTab(tabId));
-      if (old.profileId === profileId) throw new BrowserSameProfileError({ profileId });
+      const profileId = target.profileId ?? old.profileId;
+      const executionHost = target.executionHost ?? old.executionHost;
+      const sameHost =
+        executionHost.kind === old.executionHost.kind &&
+        (executionHost.kind === 'local' || (old.executionHost.kind === 'linked' && executionHost.environmentId === old.executionHost.environmentId));
+      if (target.executionHost === undefined && old.profileId === profileId) throw new BrowserSameProfileError({ profileId });
+      if (target.executionHost !== undefined && old.profileId === profileId && sameHost) {
+        throw new BrowserExecutionHostError({ reason: 'same_partition', detail: 'The tab already browses in that profile on that machine.' });
+      }
       await requireExisting(profileId);
       const url = await reopenableUrl(navigableUrl(old));
       const opened = await run(
-        browser.openTab({ owner: old.owner, profileId, hidden: old.hidden, ...(url === undefined ? {} : { url }) }),
+        browser.openTab({ owner: old.owner, profileId, executionHost, hidden: old.hidden, ...(url === undefined ? {} : { url }) }),
       );
       await run(browser.closeTab(tabId));
       return opened;

@@ -17,6 +17,7 @@ import type { Page } from 'playwright-core';
 
 import { certificateErrorCode, takeCertificateCancel } from './certificate-trust.js';
 import type { BrowserHostHooks, BrowserHostInternals, ServerTab } from './host-types.js';
+import { linkedFailureDescription, LINKED_PROXY_ERROR_CODES } from './network/linked-failures.js';
 import { parseNetError } from './net-errors.js';
 import { canGoBack, canGoForward, truncateOnNavigation, type RestoredHistory } from './restored-history.js';
 
@@ -75,7 +76,7 @@ const TAB_SCHEMES = /^(?:https?|about|data|blob|file|filesystem|chrome|chrome-er
 
 /** Registers the page listeners P1 owns on a tab's page. */
 export function wirePage(
-  internals: Pick<BrowserHostInternals, 'manager' | 'warn'>,
+  internals: Pick<BrowserHostInternals, 'manager' | 'warn' | 'linkedFailureFor'>,
   hooks: BrowserHostHooks,
   tab: ServerTab,
 ): void {
@@ -134,8 +135,14 @@ export function wirePage(
       return;
     }
     tab.loading = false;
-    const { code, description } = parseNetError(errorText);
+    const parsed = parseNetError(errorText);
+    const { code } = parsed;
     const url = withoutDataPayload(request.url());
+    // PAN-6047 §5.8: a linked tab's proxy failure names the machine and, when recorded, the cause.
+    const description =
+      tab.executionHost.kind === 'linked' && LINKED_PROXY_ERROR_CODES.has(code)
+        ? linkedFailureDescription(tab.executionHost, url, internals.linkedFailureFor)
+        : parsed.description;
     tab.loadError = { url, code, description };
     report(internals, tab, { _tag: 'LoadFailed', url, title: '', code, description });
   });

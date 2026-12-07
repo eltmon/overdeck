@@ -113,6 +113,11 @@ describe('agent fence (PAN-4650 D-4650-7)', () => {
     const agent = machine({ agentId: 'agent-pan-1' });
     expect(linkActorFence(agent, 'GET', '/ws/terminal')).toBe('agent-fenced');
     expect(linkActorFence(agent, 'GET', '/ws/forward')).toBe('agent-fenced');
+    expect(linkActorFence(agent, 'GET', '/ws/browser-tunnel')).toBe('agent-fenced');
+    // PAN-6047 WI-17: the machine door's stop is refused to agent actors; its list is a read.
+    expect(linkActorFence(agent, 'POST', '/api/machines/dev-servers/stop')).toBe('agent-fenced');
+    expect(linkActorFence(agent, 'GET', '/api/machines/dev-servers')).toBeNull();
+    expect(linkActorFence(machine('operator'), 'GET', '/ws/browser-tunnel')).toBeNull();
     expect(linkActorFence(agent, 'POST', '/api/conversations')).toBe('agent-fenced');
     expect(linkActorFence(agent, 'DELETE', '/api/conversations/x/scheduled-messages/1')).toBe('agent-fenced');
     expect(linkActorFence(agent, 'HEAD', '/api/conversations/x')).toBeNull();
@@ -444,6 +449,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/browser/agent/dialog': 'refused',
   'POST /api/browser/agent/resize': 'refused',
   'POST /api/browser/agent/appearance': 'refused',
+  // PAN-6047 WI-17: a linked machine's agent never stops this machine's dev servers.
+  'POST /api/machines/dev-servers/stop': 'refused',
   // PAN-6043: the observe and environment routes, refused like the P6 agent routes.
   'POST /api/browser/agent/console': 'refused',
   'POST /api/browser/agent/network': 'refused',

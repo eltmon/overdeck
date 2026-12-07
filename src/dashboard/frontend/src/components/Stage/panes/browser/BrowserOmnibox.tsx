@@ -17,7 +17,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRightLeft, Clock, FileText, Search, Server, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
-import { useBrowserDevServers } from '../../../../lib/browserDevServers'
+import { openDevServer, useBrowserDevServers } from '../../../../lib/browserDevServers'
 import { listBrowserHistory, removeBrowserHistoryEntry } from '../../../../lib/browserHistoryApi'
 import { listDir, searchFiles } from '../../../explorer/explorer-rpc'
 import { useBrowserChromeContext } from './browserChromeContext'
@@ -56,7 +56,9 @@ export function BrowserOmnibox() {
   const [query, setQuery] = useState('')
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
   const queryClient = useQueryClient()
-  const { servers } = useBrowserDevServers(owner)
+
+  // PAN-6047 D-13: polled only while the suggestions are open.
+  const { servers } = useBrowserDevServers(owner, { poll: draft !== null })
 
   // PAN-6052 (D-13): a document page shows its file address, never its grant URL.
   const url = documentPage ? documentPage.address : !snapshot || snapshot.navStatus._tag === 'Idle' ? '' : snapshot.navStatus.url
@@ -122,6 +124,8 @@ export function BrowserOmnibox() {
 
   const choose = (row: OmniboxRow) => {
     if (row.kind === 'switch') actions.activateTab(row.tabId)
+    // PAN-6047 D-24: a server opens on its own machine.
+    else if (row.kind === 'server') void openDevServer(row.server, { owner, snapshot, navigate: actions.navigate, activateTab: actions.activateTab }).catch(() => undefined)
     else actions.navigate(row.url)
     leave()
   }
@@ -198,7 +202,9 @@ export function BrowserOmnibox() {
               <span className={styles.rowTitle}>
                 {row.kind === 'switch' ? `Switch to tab: ${row.title || hostOf(row.url)}` : row.kind === 'search' || row.kind === 'server' ? row.title : row.title || hostOf(row.url)}
               </span>
-              {row.kind !== 'search' ? <span className={styles.rowUrl}>{row.kind === 'inline' ? row.completion : row.url}</span> : null}
+              {row.kind !== 'search' ? (
+                <span className={styles.rowUrl}>{row.kind === 'inline' ? row.completion : row.kind === 'server' ? row.hint : row.url}</span>
+              ) : null}
               {row.kind === 'history' || row.kind === 'inline' ? (
                 <button
                   type="button"

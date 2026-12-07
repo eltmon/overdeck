@@ -6,6 +6,9 @@
  * completes to (inline completion), "Switch to tab" rows for the owner's other tabs that match,
  * matching history, matching dev servers, and one search row, always last. PAN-6052 adds up to 3
  * local documents of the owner's workspace (ORCA-44) just before the search row.
+ *
+ * PAN-6047 (§5.10): a dev-server row's hint is `Dev server · <machine> · :<port>` for a linked
+ * machine's server and `Dev server · :<port>` otherwise; stopped servers are not suggested.
  */
 import {
   BROWSER_DOCUMENT_EXTENSIONS,
@@ -15,13 +18,13 @@ import {
   type BrowserTabSnapshot,
 } from '@overdeck/contracts'
 
-import type { BrowserDevServer } from '../../../../lib/browserDevServers'
+import { devServerOpenUrl, type BrowserDevServer } from '../../../../lib/browserDevServers'
 
 export type OmniboxRow =
   | { readonly kind: 'inline'; readonly url: string; readonly title: string; readonly completion: string; readonly entryId: string; readonly favicon: string | null }
   | { readonly kind: 'switch'; readonly url: string; readonly title: string; readonly tabId: string; readonly favicon: string | null }
   | { readonly kind: 'history'; readonly url: string; readonly title: string; readonly entryId: string; readonly favicon: string | null }
-  | { readonly kind: 'server'; readonly url: string; readonly title: string }
+  | { readonly kind: 'server'; readonly url: string; readonly title: string; readonly hint: string; readonly server: BrowserDevServer }
   | { readonly kind: 'document'; readonly url: string; readonly title: string }
   | { readonly kind: 'search'; readonly url: string; readonly title: string }
 
@@ -53,6 +56,12 @@ export function inlineCompletion(text: string, history: readonly BrowserHistoryE
     }
   }
   return null
+}
+
+/** "Dev server · laptop · :3000" for a linked machine's server, "Dev server · :3000" otherwise. */
+export function devServerHint(server: BrowserDevServer): string {
+  const port = server.port === null ? (URL.parse(server.url)?.host ?? server.url) : `:${server.port}`
+  return server.machine ? `Dev server · ${server.machine.label} · ${port}` : `Dev server · ${port}`
 }
 
 const matches = (needle: string, ...fields: readonly string[]) => fields.some((field) => field.toLowerCase().includes(needle))
@@ -110,7 +119,11 @@ export function buildOmniboxSuggestions(input: OmniboxInput): OmniboxRow[] {
     if (matches(needle, entry.url, entry.title)) add({ kind: 'history', url: entry.url, title: entry.title, entryId: entry.entryId, favicon: entry.favicon })
   }
   for (const server of input.devServers) {
-    if (matches(needle, server.url, server.label)) add({ kind: 'server', url: server.url, title: server.label })
+    if (server.status === 'stopped') continue
+    const url = devServerOpenUrl(server)
+    if (matches(needle, url, server.url, server.label, server.machine?.label ?? '')) {
+      add({ kind: 'server', url, title: server.label, hint: devServerHint(server), server })
+    }
   }
   const documents = (input.documents?.paths ?? [])
     .filter(isDocumentPath)

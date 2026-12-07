@@ -2,7 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { Effect, Exit, Scope } from 'effect';
+import { BrowserTabSnapshot } from '@overdeck/contracts';
+import { Effect, Exit, Schema, Scope } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { closeOverdeckDatabase, getOverdeckDatabase } from '../../overdeck/infra.js';
@@ -212,5 +213,88 @@ describe('browser restore list chrome_json (PAN-6039, §6.2)', () => {
     expect(byId.get('tab-a')).toMatchObject({ viewportSetting: { _tag: 'Freeform', width: 800, height: 600 }, muted: true });
     expect(byId.get('tab-b')).not.toHaveProperty('viewportSetting');
     expect(byId.get('tab-b')).not.toHaveProperty('muted');
+  });
+});
+
+describe('browser restore list execution_environment_id (PAN-6047, §5.7)', () => {
+  const originalHome = process.env.OVERDECK_HOME;
+  let home: string;
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'pan-6047-browser-exec-host-'));
+    process.env.OVERDECK_HOME = home;
+    closeOverdeckDatabase();
+  });
+
+  afterEach(async () => {
+    await stopServerBrowser();
+    closeOverdeckDatabase();
+    if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = originalHome;
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  const storedTab = (tabId: string, executionEnvironmentId?: string | null): StoredTab => ({
+    tabId,
+    owner: { kind: 'issue', issueId: 'PAN-1' },
+    profileId: 'default',
+    url: 'https://a.test/',
+    title: 'A',
+    history: null,
+    scroll: null,
+    viewport: { width: 1280, height: 800 },
+    hidden: false,
+    openerTabId: null,
+    position: 1,
+    createdAt: 1_000,
+    updatedAt: 1_000,
+    ...(executionEnvironmentId === undefined ? {} : { executionEnvironmentId }),
+  });
+
+  it('decodes a tab snapshot without executionHost as local', () => {
+    const listed = Schema.decodeUnknownSync(BrowserTabSnapshot)({
+      tabId: 'tab-1',
+      owner: { kind: 'issue', issueId: 'PAN-1' },
+      profileId: 'default',
+      navStatus: { _tag: 'Idle' },
+      lifecycle: { _tag: 'Live' },
+      canGoBack: false,
+      canGoForward: false,
+      viewport: { width: 1280, height: 800 },
+      hidden: false,
+      createdAt: '2026-12-06T00:00:00.000Z',
+      updatedAt: '2026-12-06T00:00:00.000Z',
+    });
+    expect(listed.executionHost).toEqual({ kind: 'local' });
+  });
+
+  it('persists execution_environment_id and restores a linked snapshot with the link label', async () => {
+    const store = createSqliteTabStore();
+    await store.insert(storedTab('tab-linked', 'env-fly'));
+    await store.insert({ ...storedTab('tab-gone', 'env-gone'), position: 2 });
+    await store.insert({ ...storedTab('tab-local'), position: 3 });
+    expect(rows().map((row) => [row.tab_id, row.execution_environment_id])).toEqual([
+      ['tab-linked', 'env-fly'],
+      ['tab-gone', 'env-gone'],
+      ['tab-local', null],
+    ]);
+    const harness = hostHarness({ deps: { store, linkLabel: (id) => (id === 'env-fly' ? 'fly-box' : null) } });
+    const listed = await Effect.runPromise((await harness.host()).listTabs({ includeHidden: true }));
+    expect(listed.tabs.map((tab) => [tab.tabId, tab.executionHost])).toEqual([
+      ['tab-linked', { kind: 'linked', environmentId: 'env-fly', label: 'fly-box' }],
+      ['tab-gone', { kind: 'linked', environmentId: 'env-gone', label: 'unlinked machine' }],
+      ['tab-local', { kind: 'local' }],
+    ]);
+  });
+
+  it('adds execution_environment_id to a database that lacks the column', async () => {
+    getOverdeckDatabase().exec(
+      "CREATE TABLE `browser_tabs` (`tab_id` text PRIMARY KEY NOT NULL, `owner_kind` text NOT NULL, `owner_ref` text, `profile_id` text NOT NULL, `url` text, `title` text NOT NULL DEFAULT '', `history_json` text, `scroll_json` text, `viewport_json` text NOT NULL, `hidden` integer NOT NULL DEFAULT 0, `opener_tab_id` text, `position` integer NOT NULL, `created_at` integer NOT NULL, `updated_at` integer NOT NULL, `chrome_json` text)",
+    );
+    const columns = () =>
+      (getOverdeckDatabase().prepare('PRAGMA table_info(browser_tabs)').all() as Array<{ name: string }>).map((column) => column.name);
+    expect(columns()).not.toContain('execution_environment_id');
+    await createSqliteTabStore().listRows();
+    expect(columns()).toContain('execution_environment_id');
   });
 });

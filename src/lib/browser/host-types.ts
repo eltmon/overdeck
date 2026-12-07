@@ -12,12 +12,14 @@
  * P3 (PAN-6039) adds the tab's chrome state and the chrome feature seam (tab-chrome.ts).
  * P4 (PAN-6040) adds the Design Mode session (`design`, run by design/design-session.ts).
  */
+import type { LinkedFailure } from './network/linked-failures.js';
 import type {
   BrowserAutomationConsoleEntry,
   BrowserAutomationNetworkEntry,
   BrowserDesignStateOutput,
   BrowserDesignTheme,
   BrowserDesignTool,
+  BrowserExecutionHost,
   BrowserNavStatus,
   BrowserStreamDialog,
   BrowserStreamInput,
@@ -167,6 +169,8 @@ export interface ServerTab {
   readonly tabId: string;
   readonly owner: BrowserTabOwner;
   readonly profileId: string;
+  /** PAN-6047: where the tab's traffic leaves from; fixed at open, like the profile. */
+  readonly executionHost: BrowserExecutionHost;
   readonly hidden: boolean;
   readonly openerTabId: string | undefined;
   readonly page: Page;
@@ -279,6 +283,8 @@ export interface BrowserHostInternals {
   /** PAN-6039 FR-13: an origin's stored favicon, and its writer. */
   readonly faviconFor: (origin: string) => Promise<string | null>;
   readonly storeFavicon: (origin: string, dataUrl: string) => Promise<void>;
+  /** PAN-6047 §5.8: the tunnel failure recorded for a linked environment's host and port. */
+  readonly linkedFailureFor?: (environmentId: string, host: string, port: number) => LinkedFailure | null;
 }
 
 /** Hooks the host core calls; later modules supply them (popups, recovery, Memory Saver). */

@@ -39,6 +39,8 @@ import { layer as BrowserCookieImportBaseLive } from '../../lib/browser/cookie-i
 import { setupTerminalWebSocket } from './ws-terminal.js';
 import { setupLinkedWebSocket } from './ws-linked.js';
 import { setupForwardWebSocket } from './ws-forward.js';
+import { setupBrowserTunnelWebSocket } from './ws-browser-tunnel.js';
+import { setupBrowserBridgeWebSocket } from './ws-browser-bridge.js';
 import { knowledgeViewerRouteLayer, setupKnowledgeViewerProxy } from './routes/knowledge-viewer.js';
 import { setupVoiceWebSocket } from './ws-voice.js';
 import { setupAutoPresoWebSocket } from './ws-autopreso.js';
@@ -132,6 +134,8 @@ import { computerUseRouteLayer } from './routes/computer-use.js'
 import { agentIsolationRouteLayer } from './routes/agent-isolation.js'
 import { browserRouteLayer } from './routes/browser.js'
 import { browserAgentRouteLayer } from './routes/browser-agent.js'
+import { browserDevServersRouteLayer } from './routes/browser-dev-servers.js'
+import { machinesDevServersRouteLayer } from './routes/machines-dev-servers.js'
 import { browserAgentObserveRouteLayer } from './routes/browser-agent-observe.js'
 import { browserProfilesRouteLayer } from './routes/browser-profiles.js'
 import { browserCookieImportRouteLayer } from './routes/browser-cookie-import.js'
@@ -242,6 +246,8 @@ export function installRawNodeHandlers(nodeServer: NodeServer): void {
   setupTerminalWebSocket(nodeServer);
   setupLinkedWebSocket(nodeServer);
   setupForwardWebSocket(nodeServer);
+  setupBrowserTunnelWebSocket(nodeServer); // PAN-6047
+  setupBrowserBridgeWebSocket(nodeServer); // PAN-6047
   setupKnowledgeViewerProxy(nodeServer);
   setupVoiceWebSocket(nodeServer);
   setupAutoPresoWebSocket(nodeServer);
@@ -501,6 +507,8 @@ export const makeRoutesLayer = Layer.mergeAll(
   agentIsolationRouteLayer,
   browserRouteLayer,
   browserAgentRouteLayer,
+  browserDevServersRouteLayer, // PAN-6047
+  machinesDevServersRouteLayer, // PAN-6047
   browserAgentObserveRouteLayer, // PAN-6043
   browserProfilesRouteLayer, // PAN-6044
   browserCookieImportRouteLayer, // PAN-6045

@@ -29,6 +29,8 @@ import {
   type BrowserAutomationTabSummary,
   type BrowserTabEvent,
   type BrowserTabOwner,
+  type BrowserAutomationEnvironmentPortTarget,
+  type BrowserExecutionHost,
   type BrowserTabSnapshot,
   type BrowserViewportSetting,
   type BrowserAppearance,
@@ -55,7 +57,13 @@ export interface AgentBrowserHost {
   /** Every tab, hidden ones included. */
   readonly listTabs: () => Promise<readonly BrowserTabSnapshot[]>;
   readonly viewerCounts: () => Promise<ReadonlyMap<string, number>>;
-  readonly openTab: (input: { readonly owner: BrowserTabOwner; readonly url?: string; readonly hidden?: boolean; readonly profileId?: string }) => Promise<BrowserTabSnapshot>;
+  readonly openTab: (input: {
+    readonly owner: BrowserTabOwner;
+    readonly url?: string;
+    readonly hidden?: boolean;
+    readonly profileId?: string;
+    readonly executionHost?: BrowserExecutionHost;
+  }) => Promise<BrowserTabSnapshot>;
   readonly closeTab: (tabId: string) => Promise<void>;
   readonly withLiveTab: <A>(tabId: string, work: (tab: ServerTab) => Promise<A>) => Promise<A>;
   /** P3's `adjust` chrome input: stores the setting and tells every viewer (D-18). */
@@ -86,7 +94,19 @@ export interface AgentBrowserDeps {
   readonly environmentOf?: (tab: ServerTab) => BrowserAgentEnvironment;
   /** A tab's unsent Design Mode notes; defaults to the note store (PAN-6041). */
   readonly listNotes?: (tabId: string) => Promise<BrowserNote[]>;
+  /** PAN-6047 D-10: the machine an owner's new tabs run on; default this machine. */
+  readonly defaultExecutionHost?: (owner: BrowserTabOwner, profileId: string) => BrowserExecutionHost;
 }
+
+/** PAN-6047 WI-22: an `environment-port` target as the URL it opens on the owner's machine. */
+export function environmentPortUrl(target: BrowserAutomationEnvironmentPortTarget): string {
+  return `${target.protocol ?? 'http'}://localhost:${target.port}${target.path ?? '/'}`;
+}
+
+const sameHost = (a: BrowserExecutionHost | undefined, b: BrowserExecutionHost): boolean => {
+  const left = a ?? { kind: 'local' as const };
+  return left.kind === 'local' ? b.kind === 'local' : b.kind === 'linked' && b.environmentId === left.environmentId;
+};
 
 /** A resolved target tab. */
 export interface TargetTab extends SessionTab {
@@ -126,7 +146,7 @@ export class AgentBrowser {
   /** The caller's in-scope tabs with their viewer counts. */
   async tabsInScope(caller: BrowserCaller): Promise<TargetTab[]> {
     const [tabs, viewers] = await Promise.all([this.deps.host.listTabs(), this.deps.host.viewerCounts()]);
-    const reachable = tabs.filter((snapshot) => callerReaches(caller, snapshot.owner));
+    const reachable = tabs.filter((snapshot) => callerReaches(caller, snapshot.owner, snapshot));
     // One resolution per owner, not per tab.
     const profiles = new Map<string, Promise<string>>();
     const profileFor = (owner: BrowserTabOwner) => {
@@ -311,11 +331,26 @@ export class AgentBrowser {
    */
   async open(caller: BrowserCaller, input: BrowserAutomationOpenInput): Promise<BrowserAutomationStatus> {
     if (caller.kind === 'agent' && input.owner !== undefined) throw new BrowserAgentError('bad_request', 'owner is set from your identity.');
-    const url = input.url === undefined ? undefined : await this.checkUrl(caller, input.url);
+    if (input.url !== undefined && input.target !== undefined) throw new BrowserAgentError('bad_request', 'Give url or target, not both.');
+    const requested = input.target === undefined ? input.url : environmentPortUrl(input.target);
+    const url = requested === undefined ? undefined : await this.checkUrl(caller, requested);
+    const newOwner: BrowserTabOwner = caller.kind === 'agent' ? caller.scopes[0]! : (input.owner ?? { kind: 'floating' });
+    const profileId = caller.kind === 'agent' ? await this.deps.agentProfile(newOwner) : undefined;
+    // D-24: an agent's new tabs run on the owner's default machine, and a tab on another machine
+    // is reused only when the agent named it for a plain url.
+    // D-25: a bridged caller's tabs always run on its own machine.
+    const defaultHost =
+      caller.kind === 'agent' && caller.requiredHost
+        ? caller.requiredHost
+        : caller.kind === 'agent' && profileId !== undefined
+          ? (this.deps.defaultExecutionHost?.(newOwner, profileId) ?? null)
+          : null;
     let reused: TargetTab | undefined;
     if (input.reuse !== false) {
       if (input.tabId !== undefined) reused = await this.resolveTarget(caller, input.tabId);
       else if (caller.kind === 'agent') reused = await this.resolveTarget(caller, undefined).catch(() => undefined);
+      const named = input.tabId !== undefined && input.target === undefined;
+      if (reused && defaultHost !== null && !named && !sameHost(reused.snapshot.executionHost, defaultHost)) reused = undefined;
     }
     let tabId: string;
     let show: boolean;
@@ -330,12 +365,13 @@ export class AgentBrowser {
         });
       }
     } else {
-      owner = caller.kind === 'agent' ? caller.scopes[0]! : (input.owner ?? { kind: 'floating' });
+      owner = newOwner;
       await this.deps.sessions.prepareOpen(caller);
       const snapshot = await this.deps.host.openTab({
         owner,
         ...(url === undefined ? {} : { url }),
-        ...(caller.kind === 'agent' ? { profileId: await this.deps.agentProfile(owner) } : {}),
+        ...(profileId === undefined ? {} : { profileId }),
+        ...(defaultHost?.kind === 'linked' ? { executionHost: defaultHost } : {}),
       });
       tabId = snapshot.tabId;
       this.deps.sessions.recordOpened(caller, tabId);

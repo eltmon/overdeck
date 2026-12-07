@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { DEFAULT_NORMALIZED_BROWSER } from '../../config-yaml/browser.js';
+import { DEFAULT_BROWSER_NETWORK } from '../../config-yaml/browser-network.js';
 import {
   BrowserConfigSyntaxError,
   BrowserSettingsValidationError,
@@ -28,6 +29,7 @@ const GENERAL_DEFAULTS = {
   captureRetentionDays: 30,
   recordingFrameRate: 30,
   recordingShowInput: true,
+  network: DEFAULT_BROWSER_NETWORK,
 };
 
 describe('browser profile settings door (PAN-6044)', () => {
@@ -280,5 +282,70 @@ describe('browser Captures settings (PAN-6052)', () => {
     expect(() => saveBrowserProfileSettings({ recordingFrameRate: 45 }, { configPath })).toThrow(/^recordingFrameRate /);
     expect(() => saveBrowserProfileSettings({ captureRetentionDays: 0 }, { configPath })).toThrow(/^captureRetentionDays /);
     expect(() => saveBrowserProfileSettings({ captureRetentionDays: 366 }, { configPath })).toThrow(BrowserSettingsValidationError);
+  });
+});
+
+describe('browser network settings door (PAN-6047)', () => {
+  let dir: string;
+  let configPath: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'pan-6047-settings-'));
+    configPath = join(dir, 'config.yaml');
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('reads the defaults when config.yaml does not set browser.network', async () => {
+    await writeFile(configPath, 'browser:\n  engine: auto\n');
+    expect((await readBrowserProfileSettings({ configPath })).network).toEqual(DEFAULT_BROWSER_NETWORK);
+  });
+
+  it('writes only browser.network keys and keeps the rest of the file byte for byte', async () => {
+    const before = [
+      '# keep me',
+      'jev:',
+      '  model: jev-1.13-free # trailing comment',
+      'browser:',
+      '  # engine comment',
+      '  engine: auto',
+      '  max_tabs: 8',
+      'computer_use:',
+      '  enabled: false',
+      '',
+    ].join('\n');
+    await writeFile(configPath, before);
+    const saved = await saveBrowserProfileSettings({ network: { localhostLabels: true } }, { configPath });
+    expect(saved.network).toEqual({ ...DEFAULT_BROWSER_NETWORK, localhostLabels: true });
+    const after = await readFile(configPath, 'utf8');
+    expect(after).toBe(before.replace('  max_tabs: 8\n', '  max_tabs: 8\n  network:\n    localhost_labels: true\n'));
+  });
+
+  it('writes nested upstream proxy fields and keeps sibling network keys', async () => {
+    await writeFile(configPath, 'browser:\n  network:\n    port_discovery: false\n');
+    const saved = await saveBrowserProfileSettings(
+      { network: { upstreamProxy: { url: 'socks5://127.0.0.1:1080' }, linkedRoutingExceptions: ['fly-1'] } },
+      { configPath },
+    );
+    expect(saved.network).toEqual({
+      ...DEFAULT_BROWSER_NETWORK,
+      portDiscovery: false,
+      linkedRoutingExceptions: ['fly-1'],
+      upstreamProxy: { url: 'socks5://127.0.0.1:1080', bypass: '' },
+    });
+    expect((await readBrowserProfileSettings({ configPath })).network).toEqual(saved.network);
+  });
+
+  it.each([
+    [{ upstreamProxy: { url: 'ftp://x' } }, /upstreamProxy\.url/],
+    [{ linkedRouting: 'sideways' }, /linkedRouting/],
+    [{ portDiscovery: 'yes' }, /portDiscovery/],
+    [{ tunnel: true }, /network\.tunnel/],
+    [{}, /at least one/],
+  ])('rejects %j, naming the field', (network, message) => {
+    expect(() => saveBrowserProfileSettings({ network }, { configPath })).toThrow(BrowserSettingsValidationError);
+    expect(() => saveBrowserProfileSettings({ network }, { configPath })).toThrow(message);
   });
 });

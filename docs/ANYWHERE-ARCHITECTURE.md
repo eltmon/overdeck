@@ -1367,6 +1367,28 @@ each connection its own channel; a forward closes on stop, on unlink or after 30
 minutes. `GET /api/conversations/:name/preview-ports` lists the workspace's assigned
 ports and service ports.
 
+### Browser tunnels and bridges (PAN-6047)
+
+The browser uses the same links. Two owner doors (upgrade listeners on the linked machine) take
+home's connections, both with the checks of `/ws/forward`: a secure channel, a `machine`
+credential with the `forward` scope (operator-level links only), and an operator actor. Both are in
+`FENCED_SOCKETS` (`link-fence.ts`), so an agent actor is refused `agent-fenced`, and both are rows
+in `route-auth-policy.ts`.
+
+- **`/ws/browser-tunnel`** carries one TCP connection of a tab that browses through the linked
+  machine: home names a host and port, the owner applies its destination policy and connects. See
+  [BROWSER-ARCHITECTURE.md "Tunnel protocol"](BROWSER-ARCHITECTURE.md#tunnel-protocol).
+- **`/ws/browser-bridge`** lets the linked machine forward its agents' browser calls to home.
+  Home opens it to every online operator-level link while `browser.network.remote_agents` is on;
+  the owner registers one bridge per home. See
+  [BROWSER-ARCHITECTURE.md "Bridge protocol"](BROWSER-ARCHITECTURE.md#bridge-protocol).
+
+Dev-server lists cross links through two machine doors: `GET /api/machines/dev-servers`
+(`read:state`, machine credential only, 403 `machine-only` otherwise) answers the owner's rows,
+and `POST /api/machines/dev-servers/stop` (`operate`, operator-level links only, 403
+`machine-access-insufficient`) stops one of them. `link-fence.test.ts` classifies the stop as
+refused for agent actors.
+
 ## Work across machines (#4651)
 
 Decisions: `.pan/drafts/PAN-4651.md` (D-4651-1 … D-4651-24); epic D-19 (Auto placement)

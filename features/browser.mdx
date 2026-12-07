@@ -63,6 +63,33 @@ A tab without a page shows development servers for its issue or conversation, re
 browser engine status. Project Home also shows running workspace servers in its Browser card. Set a
 home-page URL under **Settings → Browser → General** to open that URL instead.
 
+## Dev servers
+
+Overdeck finds the development servers that listen on this machine and on your linked machines,
+and lists them on the new-tab page, in the address bar suggestions, in the command palette and in
+Project Home's Browser card.
+
+- **Where rows come from.** A row is a port that a process listens on, a port a conversation
+  configured as a preview port, or a service of the issue's Docker workspace. The new-tab page and
+  the address bar refresh the list every 10 seconds while they are open. Overdeck's own ports never appear. A row belongs to the issue or conversation
+  whose process or folder it found, so each workspace sees its own servers.
+- **Running and stopped.** A configured port or workspace service that nothing listens on shows as
+  stopped. When a page of the issue's Docker workspace fails to load because its stack is down, the
+  pane offers **Start the workspace stack** and reloads the page when the stack is up.
+- **Machine labels.** A row from a linked machine names that machine. Opening it opens a tab that
+  browses through that machine, so `localhost` is that machine's `localhost`. A machine that does
+  not answer within a few seconds is named under the list ("*machine* did not answer.").
+- **Stop.** **Stop** asks for confirmation, then stops the server's process group. It refuses a
+  server that shares its process group with Overdeck, an agent or a terminal pane ("Stop it from
+  its terminal"), because stopping it would stop them too.
+- **Localhost labels.** With **Open dev servers at \*.preview.localhost names** on
+  (`browser.network.localhost_labels`), each server also gets an address such as
+  `http://pan-123-5173.preview.localhost:<port>/`, so two workspaces' servers keep their cookies
+  apart. Servers on linked machines open at their `localhost` address.
+
+Agents list the same rows with `browser_dev_servers` or `pan browser ports`, and open one with
+`browser_open` and an `environment-port` target or `pan browser open --port <n>`.
+
 ## Find, zoom and appearance
 
 Use Ctrl/Command+F or **⋯ → Find on page** to search the page, move between matches and see the
@@ -253,6 +280,52 @@ When you print a page in a tab you control (`window.print()`, or the page's own 
 tab saves it as a PDF in the downloads shelf, at most once every 10 seconds. A page an agent drives
 cannot print; the agent is told how many prints were refused. A page nobody controls cannot print
 either.
+
+## Browsing through a linked machine
+
+A tab has an **execution host**: the machine its traffic leaves from. Tabs of a workspace or
+conversation that lives on a linked machine browse through that machine by default, so its dev
+servers, `localhost` and private network work as they do there.
+
+- **The egress chip.** The toolbar shows **Through *machine*** on such a tab. Its menu offers
+  **Open on this machine**. A tab on this machine whose owner normally browses through a linked
+  machine shows **On this machine** with **Browse through *machine***. Either choice reopens the tab
+  on the other machine in the same pane.
+- **What `localhost` means.** In a tab that browses through a machine, `localhost` and
+  `127.0.0.1` are that machine. The linked machine never opens Overdeck's own ports or cloud
+  metadata addresses.
+- **Offline and unlinked.** When the machine is offline or cannot be reached, the page says so and
+  names it; the tab reloads by itself once the machine reconnects. When you unlink the machine, its
+  tabs stay listed but cannot load; reopen them on this machine.
+- **Cookies.** Each machine gets its own cookie jar per profile, so a site you sign in to through a
+  linked machine does not share cookies with the same site on this machine.
+- **Incognito** tabs always browse from this machine.
+- **Choosing.** **Settings → Browser → Network** sets where linked-machine workspaces browse
+  through, and lists machines that always browse from this machine. A linked machine's own upstream
+  proxy applies to the traffic it carries.
+
+## Agents on linked machines
+
+An agent that runs on a linked machine (for example a Fly workspace) can drive this browser. Its
+linked machine forwards the agent's browser calls to this machine over a **bridge**, and this
+machine runs them as if the agent were local.
+
+- **What it reaches.** Only tabs of its own issue or conversation that browse through its own
+  machine; the tabs it opens browse through that machine too. It never reaches a tab that browses
+  from this machine.
+- **What you see.** The agent's badge reads "*title* on *machine*".
+- **What works.** Status, tabs, notes, open, close, release, navigate, snapshot, screenshot, act
+  (uploads included: the files travel from the linked machine), query, evaluate, wait, dialogs,
+  resize and appearance. Any other browser command, including those under
+  [What agents can observe and change](#what-agents-can-observe-and-change), answers
+  `browser_bridge_unsupported`.
+- **When it is refused.** An agent of a conversation this machine does not know is refused
+  `browser_no_scope`. When this machine browses that machine's workspaces locally
+  (`linked_routing: local` or an exception), every call is refused `browser_bridge_routing_local`.
+- **The record.** Each command that changes something leaves one entry in the activity feed:
+  "Browser: agent on *machine* *path* → *status*". It never holds the page URL or page text.
+- **Turning it off.** Turn off **Let agents on linked machines use this browser**
+  (`browser.network.remote_agents`), or list single machines under **Never for**.
 
 ## Import cookies
 
@@ -463,6 +536,11 @@ Agents can also read the notes you have not sent yet, on tabs they can reach, wi
 - Notes go to conversations and agents on this machine. A conversation on a linked machine is not
   listed in **Send to**, and an agent on a remote machine gets the notes without screenshots.
 - A chip attached to a composer does not survive a dashboard reload; its notes stay in the tray.
+- A tab that browses through a linked machine sends Chromium's own background requests for that
+  profile through that machine as well.
+- For an agent's tab that browses through a linked machine, the private-address checks that depend
+  on DNS run on the linked machine.
+- A tab cannot run on a linked machine's own browser; linked machines carry the traffic only.
 - After Design Mode first starts in a tab, every later page of that tab loads a small Overdeck
   script before its own scripts, so React component names can be read. It stays until the tab
   closes, also after Done. It sets React's developer-tools hook (`__REACT_DEVTOOLS_GLOBAL_HOOK__`),

@@ -604,7 +604,7 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
   // a second open focuses the same pane.
   const openBrowserBeside = (input: OpenBrowserBesideInput): string => {
     const beside = input.besidePaneId ?? activeId
-    const id = openBrowserPane(deckKey, input.owner, input.url)
+    const id = openBrowserPane(deckKey, input.owner, input.url, input.tabId)
     const next = layoutBeside({
       layout,
       beside,

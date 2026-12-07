@@ -47,6 +47,7 @@ import {
   BrowserTabNotFoundError,
   BrowserTabNotLiveError,
   BrowserUnavailableError,
+  BrowserExecutionHostError,
   ServerBrowser,
   type ServerBrowserError,
 } from '../../../lib/browser/server-browser.js';
@@ -124,7 +125,15 @@ const stream = (
         })
         .pipe(
           Effect.map((viewer): Attached => ({ _tag: 'attached', viewer })),
-          Effect.catch(attachOutcome),
+          // PAN-6047 §5.8: a tab whose machine was unlinked is shown as it is, like a stopped tab.
+          Effect.catch((error) =>
+            error instanceof BrowserExecutionHostError
+              ? browser.getTab(params.get('tabId') ?? '').pipe(
+                  Effect.map((snapshot): Attached => ({ _tag: 'stopped', error: new BrowserTabNotLiveError({ snapshot }) })),
+                  Effect.catch(() => Effect.succeed<Attached>({ _tag: 'gone' })),
+                )
+              : attachOutcome(error),
+          ),
         );
       const incoming = NodeHttpServerRequest.toIncomingMessage(request);
       // JPEGs are already compressed. Disabling deflate also keeps all pending writes in the
