@@ -20,7 +20,7 @@ import { createContext, useContext } from 'react'
 
 import type { BrowserStreamControl } from '../../../../lib/browserStream'
 import type { BrowserStreamHandle, StreamBox } from './BrowserStreamView'
-import type { BrowserDevToolsDockLayout } from './devtools/browserDevToolsDock'
+import type { BrowserDevToolsDockLayout } from './devtools/browserDevToolsDockLayout'
 
 /** PAN-6052: the shown tab's running recording, from the latest `recordingState` output. */
 export type BrowserTabRecording = NonNullable<Extract<BrowserViewerOutput, { type: 'recordingState' }>['recording']>

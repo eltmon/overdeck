@@ -67,6 +67,7 @@ const profilesService = async () => {
     newProfileId: () => `p-${String(++next).padStart(8, '0')}`,
     now: Date.now,
     warn: () => undefined,
+    forgetPasswordVault: async () => true,
   });
   return service;
 };

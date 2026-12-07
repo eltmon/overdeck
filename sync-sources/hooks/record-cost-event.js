@@ -17730,7 +17730,7 @@ function isEffortLevel(value) {
 }
 //#endregion
 //#region ../../packages/contracts/src/browser-profile.ts
-const NonEmptyString$7 = String$1.check(isMinLength(1));
+const NonEmptyString$9 = String$1.check(isMinLength(1));
 const trim = (value) => {
 	const trimmed = value.trim();
 	return trimmed.length === value.length ? value : trimmed;
@@ -17762,15 +17762,15 @@ const BrowserIdentityMode = Literals(["standard", "chrome"]);
 const BrowserProfileBindingScope = Union([
 	Struct({
 		kind: Literal("project"),
-		projectKey: NonEmptyString$7
+		projectKey: NonEmptyString$9
 	}),
 	Struct({
 		kind: Literal("issue"),
-		issueId: NonEmptyString$7
+		issueId: NonEmptyString$9
 	}),
 	Struct({
 		kind: Literal("conversation"),
-		name: NonEmptyString$7
+		name: NonEmptyString$9
 	})
 ]);
 Struct({
@@ -17896,13 +17896,13 @@ const BrowserPermissionRequest = Struct({
 });
 //#endregion
 //#region ../../packages/contracts/src/browser.ts
-const NonEmptyString$6 = String$1.check(isMinLength(1));
+const NonEmptyString$8 = String$1.check(isMinLength(1));
 const NonNegativeInt$6 = Int.check(isGreaterThanOrEqualTo(0));
-const PositiveInt$3 = Int.check(isGreaterThanOrEqualTo(1));
+const PositiveInt$4 = Int.check(isGreaterThanOrEqualTo(1));
 const BROWSER_URL_MAX_LENGTH = 2048;
-const Url$1 = NonEmptyString$6.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const Url$2 = NonEmptyString$8.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 const Title = String$1.check(isMaxLength(512));
-const BrowserTabId = NonEmptyString$6.check(isMaxLength(128));
+const BrowserTabId = NonEmptyString$8.check(isMaxLength(128));
 const BROWSER_VIEWPORT_MAX_DIMENSION = 3840;
 const BROWSER_VIEWPORT_MAX_AREA = 3840 * 2160;
 const BrowserViewportDimension = Int.check(isBetween({
@@ -17959,21 +17959,21 @@ const BrowserViewportSetting = Union([
 const FaviconDataUrl = String$1.check(isMaxLength(8192), isStartsWith("data:image/png;base64,"));
 /** The PDF a tab shows (CP-P): the document URL and the file name to save it under. */
 const BrowserTabPdf = Struct({
-	url: Url$1,
-	fileName: NonEmptyString$6.check(isMaxLength(255))
+	url: Url$2,
+	fileName: NonEmptyString$8.check(isMaxLength(255))
 });
 const BrowserNavStatus = Union([
 	TaggedStruct("Idle", {}),
 	TaggedStruct("Loading", {
-		url: Url$1,
+		url: Url$2,
 		title: Title
 	}),
 	TaggedStruct("Success", {
-		url: Url$1,
+		url: Url$2,
 		title: Title
 	}),
 	TaggedStruct("LoadFailed", {
-		url: Url$1,
+		url: Url$2,
 		title: Title,
 		code: Int,
 		description: String$1
@@ -18003,28 +18003,28 @@ const BrowserEngineFailureReason = Literals([
 const BrowserTabOwner = Union([
 	Struct({
 		kind: Literal("conversation"),
-		name: NonEmptyString$6
+		name: NonEmptyString$8
 	}),
 	Struct({
 		kind: Literal("issue"),
-		issueId: NonEmptyString$6
+		issueId: NonEmptyString$8
 	}),
 	Struct({
 		kind: Literal("floating"),
-		group: optional(NonEmptyString$6.check(isMaxLength(128)))
+		group: optional(NonEmptyString$8.check(isMaxLength(128)))
 	})
 ]);
 /** The agent assigned to drive a tab (PAN-6042 D-17); `label` is "<ISSUE-ID> · <role>" or a conversation title. */
 const BrowserTabAgent = Struct({
-	id: NonEmptyString$6,
+	id: NonEmptyString$8,
 	label: String$1
 });
 const BrowserTabLifecycle = Union([
 	TaggedStruct("Live", {}),
 	TaggedStruct("Unloaded", { reason: Literals(["restored", "freed"]) }),
 	TaggedStruct("Crashed", {
-		url: Url$1,
-		crashCount: PositiveInt$3
+		url: Url$2,
+		crashCount: PositiveInt$4
 	}),
 	TaggedStruct("Unavailable", {
 		reason: BrowserEngineFailureReason,
@@ -18032,11 +18032,23 @@ const BrowserTabLifecycle = Union([
 		fixCommand: optional(String$1)
 	})
 ]);
+/**
+* PAN-6047: where a tab's traffic leaves from. `local`: this machine. `linked`: a linked machine,
+* reached through its network; `label` is the link's label (display only; the environment id is
+* the identity).
+*/
+const BrowserExecutionHost = Union([Struct({ kind: Literal("local") }), Struct({
+	kind: Literal("linked"),
+	environmentId: NonEmptyString$8,
+	label: String$1
+})]);
 const BrowserTabSnapshot = Struct({
 	tabId: BrowserTabId,
 	owner: BrowserTabOwner,
 	/** Fixed at open. */
-	profileId: NonEmptyString$6,
+	profileId: NonEmptyString$8,
+	/** PAN-6047: where the tab's traffic leaves from. Rows written before PAN-6047 decode to local. */
+	executionHost: BrowserExecutionHost.pipe(withDecodingDefaultKey(succeed({ kind: "local" }))),
 	navStatus: BrowserNavStatus,
 	lifecycle: BrowserTabLifecycle,
 	canGoBack: Boolean$1,
@@ -18075,15 +18087,17 @@ const BrowserTabSnapshot = Struct({
 Struct({
 	tabs: ArraySchema(BrowserTabSnapshot),
 	/** Identifies the current server process so revision resets are safe. */
-	serverEpoch: NonEmptyString$6,
-	revision: NonNegativeInt$6
+	serverEpoch: NonEmptyString$8,
+	revision: NonNegativeInt$6,
+	/** PAN-6047: with an issue or conversation filter, where that owner's new tabs browse from by default. */
+	defaultExecutionHost: optional(BrowserExecutionHost)
 });
 const BrowserTabEventBaseSchema = Struct({
 	tabId: BrowserTabId,
 	createdAt: String$1,
-	serverEpoch: NonEmptyString$6,
+	serverEpoch: NonEmptyString$8,
 	/** Monotonic server state revision shared with BrowserTabListResult. */
-	revision: PositiveInt$3
+	revision: PositiveInt$4
 });
 const BrowserTabOpenedEvent = Struct({
 	...BrowserTabEventBaseSchema.fields,
@@ -18098,7 +18112,7 @@ const BrowserTabNavigatedEvent = Struct({
 const BrowserTabFailedEvent = Struct({
 	...BrowserTabEventBaseSchema.fields,
 	type: Literal("failed"),
-	url: Url$1,
+	url: Url$2,
 	title: Title,
 	code: Int,
 	description: String$1
@@ -18143,7 +18157,7 @@ Union([
 	})
 ]);
 Struct({
-	serverEpoch: NonEmptyString$6,
+	serverEpoch: NonEmptyString$8,
 	engine: Union([Struct({
 		ok: Literal(true),
 		provider: Literals(["bundled", "external"]),
@@ -18162,11 +18176,11 @@ Struct({
 	tabs: Struct({
 		total: NonNegativeInt$6,
 		live: NonNegativeInt$6,
-		maxTabs: PositiveInt$3
+		maxTabs: PositiveInt$4
 	}),
 	memorySaver: Struct({
 		enabled: Boolean$1,
-		idleHours: PositiveInt$3
+		idleHours: PositiveInt$4
 	})
 });
 //#endregion
@@ -20765,10 +20779,10 @@ Struct({
 "•".repeat(8);
 //#endregion
 //#region ../../packages/contracts/src/browser-chrome.ts
-const NonEmptyString$5 = String$1.check(isMinLength(1));
+const NonEmptyString$7 = String$1.check(isMinLength(1));
 const NonNegativeInt$5 = Int.check(isGreaterThanOrEqualTo(0));
-const PositiveInt$2 = Int.check(isGreaterThanOrEqualTo(1));
-const Url = NonEmptyString$5.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const PositiveInt$3 = Int.check(isGreaterThanOrEqualTo(1));
+const Url$1 = NonEmptyString$7.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 const BROWSER_FIND_MAX_MATCHES = 1e3;
 /** Longest find query. */
 const BROWSER_FIND_MAX_TEXT = 1e3;
@@ -20952,13 +20966,13 @@ function isValidSearchUrlTemplate(template) {
 }
 Struct({
 	entries: ArraySchema(Struct({
-		entryId: NonEmptyString$5,
-		url: Url,
+		entryId: NonEmptyString$7,
+		url: Url$1,
 		title: String$1,
 		/** null: a floating tab's visit, or a visit no project claimed. */
 		projectKey: NullOr(String$1),
-		profileId: NonEmptyString$5,
-		visitCount: PositiveInt$2,
+		profileId: NonEmptyString$7,
+		visitCount: PositiveInt$3,
 		/** ISO timestamp. */
 		lastVisitedAt: String$1,
 		favicon: NullOr(String$1)
@@ -20972,9 +20986,9 @@ const BrowserDownloadState = Literals([
 	"failed"
 ]);
 const BrowserDownloadItem = Struct({
-	id: NonEmptyString$5,
-	fileName: NonEmptyString$5,
-	url: Url,
+	id: NonEmptyString$7,
+	fileName: NonEmptyString$7,
+	url: Url$1,
 	state: BrowserDownloadState,
 	/** Known once the file is saved. */
 	sizeBytes: NullOr(NonNegativeInt$5),
@@ -21003,18 +21017,113 @@ Struct({
 	customSearchUrl: String$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH)),
 	openLinksIn: BrowserOpenLinksIn,
 	/** null: the new-tab page. */
-	homePage: NullOr(Url),
+	homePage: NullOr(Url$1),
 	defaultZoom: BrowserZoomPercent,
 	defaultAppearance: BrowserAppearance,
 	defaultViewport: BrowserViewportSetting,
 	/** Absolute path on the server. */
-	downloadsDir: NonEmptyString$5,
+	downloadsDir: NonEmptyString$7,
 	/** Keep session cookies across engine restarts (PAN-6045 ORCA-12). */
-	keepSessionCookies: Boolean$1
+	keepSessionCookies: Boolean$1,
+	/** Offer to save a login a person typed (PAN-6046 D-18, `browser.offer_to_save_passwords`). */
+	offerToSavePasswords: Boolean$1,
+	/** Ask for the system password before every fill (PAN-6046 D-9, `browser.password_fill_reauth`). */
+	passwordFillReauth: Boolean$1
+});
+//#endregion
+//#region ../../packages/contracts/src/browser-network.ts
+/**
+* Browser network settings on the wire (PAN-6047 WI-18, PRD §5.11): the `network` member of
+* `GET/PUT /api/browser/settings`, read from config.yaml's `browser.network` block.
+*/
+const BROWSER_LINKED_ROUTINGS = ["linked", "local"];
+const BrowserLinkedRouting = Literals(BROWSER_LINKED_ROUTINGS);
+/** URL schemes `upstream_proxy.url` accepts; an empty URL means "use the environment". */
+const BROWSER_UPSTREAM_PROXY_SCHEMES = [
+	"http:",
+	"https:",
+	"socks:",
+	"socks5:"
+];
+const BrowserUpstreamProxy = Struct({
+	/** http(s):// or socks5:// proxy URL; empty uses the environment. */
+	url: String$1,
+	/** Chromium bypass-list syntax. */
+	bypass: String$1
+});
+Struct({
+	/** List the dev servers listening on this machine (T3-4). */
+	portDiscovery: Boolean$1,
+	/** Serve dev servers under readable `*.localhost` names (ORCA-26). */
+	localhostLabels: Boolean$1,
+	/** Browse a linked workspace's pages through that machine (ORCA-27). */
+	linkedRouting: BrowserLinkedRouting,
+	/** Environment ids that always browse from this machine. */
+	linkedRoutingExceptions: ArraySchema(String$1),
+	/** Give agents on linked machines this machine's browser (ORCA-24). */
+	remoteAgents: Boolean$1,
+	/** Environment ids that never get a bridge. */
+	remoteAgentsExceptions: ArraySchema(String$1),
+	/** Proxy the machine that dials uses (ORCA-30). */
+	upstreamProxy: BrowserUpstreamProxy,
+	/** Let paired phones open this machine's loopback dev servers natively (PAN-6051 T3-41). */
+	phoneTunnel: Boolean$1
+});
+//#endregion
+//#region ../../packages/contracts/src/browser-dev-servers.ts
+/**
+* Dev-server discovery on the wire (PAN-6047, PRD §5.1): the answer of
+* `GET /api/browser/dev-servers` and the input of `POST /api/browser/dev-servers/stop`.
+*/
+const NonEmptyString$6 = String$1.check(isMinLength(1));
+const PositiveInt$2 = Int.check(isGreaterThanOrEqualTo(1));
+const Url = NonEmptyString$6.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+/** A linked machine a dev server runs on. */
+const BrowserDevServerMachine = Struct({
+	environmentId: NonEmptyString$6,
+	label: String$1
+});
+Struct({
+	servers: ArraySchema(Struct({
+		/** Service or process name, e.g. "vite". */
+		label: String$1,
+		/** `http://localhost:<port>/` on its machine. */
+		url: Url,
+		port: Int,
+		status: Literals(["running", "stopped"]),
+		source: Literals([
+			"discovered",
+			"configured",
+			"workspace"
+		]),
+		owner: NullOr(BrowserTabOwner),
+		/** null: this machine. */
+		machine: NullOr(BrowserDevServerMachine),
+		pid: NullOr(Int),
+		processName: NullOr(String$1),
+		/** Discovered, has a pid, and its port was not refused at list time. */
+		stoppable: Boolean$1,
+		/** The readable `*.localhost` name of the server (WI-7). */
+		labelUrl: optional(Url)
+	})),
+	discovery: Literals([
+		"on",
+		"off",
+		"unsupported"
+	]),
+	/** Why discovery is off or unsupported. */
+	message: optional(String$1),
+	/** Linked machines that did not answer (WI-17). */
+	unreachable: ArraySchema(BrowserDevServerMachine)
+});
+Struct({
+	pid: PositiveInt$2,
+	port: Int,
+	environmentId: optional(NonEmptyString$6)
 });
 //#endregion
 //#region ../../packages/contracts/src/browser-cookie-import.ts
-const NonEmptyString$4 = String$1.check(isMinLength(1));
+const NonEmptyString$5 = String$1.check(isMinLength(1));
 const BrowserCookieImportSourceId = Literals([
 	"chrome",
 	"chromium",
@@ -21064,11 +21173,11 @@ const BrowserCookieImportFailureReason = Literals([
 ]);
 const BrowserCookieImportSource = Struct({
 	id: BrowserCookieImportSourceId,
-	name: NonEmptyString$4,
+	name: NonEmptyString$5,
 	engine: BrowserCookieImportEngine,
 	profiles: ArraySchema(Struct({
-		directory: NonEmptyString$4,
-		name: NonEmptyString$4,
+		directory: NonEmptyString$5,
+		name: NonEmptyString$5,
 		cookieCount: NullOr(Int)
 	})),
 	blocked: NullOr(BrowserCookieImportBlockReason)
@@ -21080,7 +21189,7 @@ const BrowserCookieImportPolicy = Struct({
 	supportUrl: NullOr(String$1)
 });
 const BrowserCookieImportRecord = Struct({
-	profileId: NonEmptyString$4,
+	profileId: NonEmptyString$5,
 	profileName: String$1,
 	sourceLabel: String$1,
 	imported: Int,
@@ -21095,19 +21204,19 @@ Struct({
 	policy: BrowserCookieImportPolicy,
 	lastImport: NullOr(BrowserCookieImportRecord),
 	/** Distinct profile ids that have at least one import in history (the new-tab hint hides for them). */
-	importedProfileIds: ArraySchema(NonEmptyString$4)
+	importedProfileIds: ArraySchema(NonEmptyString$5)
 });
 Union([Struct({
 	kind: Literal("browser"),
 	sourceId: BrowserCookieImportSourceId,
-	profileDirectory: NonEmptyString$4
+	profileDirectory: NonEmptyString$5
 }), Struct({
 	kind: Literal("file"),
-	fileName: NonEmptyString$4,
+	fileName: NonEmptyString$5,
 	text: String$1
 })]);
 Struct({
-	checkId: NonEmptyString$4,
+	checkId: NonEmptyString$5,
 	/** "Chrome · Default" or the file name. */
 	sourceLabel: String$1,
 	/** "Chrome" or "JSON file": the new profile's recorded source. */
@@ -21122,13 +21231,13 @@ Struct({
 });
 Union([Struct({
 	kind: Literal("existing"),
-	profileId: NonEmptyString$4
+	profileId: NonEmptyString$5
 }), Struct({
 	kind: Literal("new"),
-	name: NonEmptyString$4
+	name: NonEmptyString$5
 })]);
 const BrowserCookieImportResult = Struct({
-	profileId: NonEmptyString$4,
+	profileId: NonEmptyString$5,
 	profileName: String$1,
 	imported: Int,
 	skipped: Int,
@@ -21138,7 +21247,7 @@ const BrowserCookieImportResult = Struct({
 	skippedDomains: ArraySchema(String$1)
 });
 Struct({
-	checkId: NonEmptyString$4,
+	checkId: NonEmptyString$5,
 	state: Literals([
 		"running",
 		"done",
@@ -21153,6 +21262,171 @@ Struct({
 		message: String$1
 	}))
 });
+//#endregion
+//#region ../../packages/contracts/src/browser-passwords.ts
+const NonEmptyString$4 = String$1.check(isMinLength(1));
+/** Ids the page script or the server mint (field tokens, request ids, prompt ids). */
+const Token = String$1.check(isMinLength(1), isMaxLength(200));
+/** The longest username the save prompt accepts (an edited username, D-17d). */
+const BROWSER_PASSWORD_MAX_USERNAME = 1e3;
+Struct({
+	id: NonEmptyString$4,
+	/** `scheme://host[:port]` of the page the login was saved from. */
+	origin: NonEmptyString$4,
+	username: String$1,
+	createdAt: Int,
+	updatedAt: Int,
+	lastUsedAt: NullOr(Int)
+});
+/** One fill-dropdown row. */
+const BrowserPasswordSuggestion = Struct({
+	entryId: NonEmptyString$4,
+	username: String$1,
+	origin: NonEmptyString$4,
+	/** False when matched by registrable domain only; the dropdown labels these with their origin. */
+	exactOrigin: Boolean$1
+});
+const BrowserPasswordFieldRole = Literals([
+	"username",
+	"password",
+	"new-password"
+]);
+/** A field box in page CSS pixels, relative to the viewport. */
+const BrowserPasswordRect = Struct({
+	x: Finite,
+	y: Finite,
+	width: Finite,
+	height: Finite
+});
+/** A pending save offer. The captured password stays in server memory (PRD D-10, H-4). */
+const BrowserPasswordSavePrompt = Struct({
+	promptId: Token,
+	origin: NonEmptyString$4,
+	username: String$1,
+	mode: Literals(["save", "update"]),
+	/** The Overdeck profile the login would be saved in. */
+	profileName: String$1,
+	/** ISO time after which the key icon can no longer reopen the offer. */
+	expiresAt: String$1
+});
+const BrowserPasswordSavePromptAction = Literals([
+	"save",
+	"never",
+	"dismiss"
+]);
+/** Why a fill did not happen. The first four come from the page script (Orca). */
+const BrowserPasswordFillFailureReason = Literals([
+	"field-gone",
+	"not-visible",
+	"not-editable",
+	"username-mismatch",
+	"unavailable",
+	"reauth-required",
+	"origin-changed"
+]);
+const BrowserPasswordUnavailableReason = Literals([
+	"noKeyStore",
+	"keyStoreLocked",
+	"keyLost",
+	"unreadable",
+	"unsupportedPlatform"
+]);
+const BrowserPasswordsAvailability = Union([Struct({ available: Literal(true) }), Struct({
+	available: Literal(false),
+	reason: BrowserPasswordUnavailableReason,
+	message: String$1
+})]);
+/** How the server confirms the user before a password is shown, copied or (optionally) filled. */
+const BrowserPasswordReauthMethod = Literals(["system-password", "unavailable"]);
+/** The OS that runs the server and its Chromium. */
+const BrowserPasswordsPlatform = Literals([
+	"darwin",
+	"linux",
+	"win32",
+	"other"
+]);
+Struct({
+	availability: BrowserPasswordsAvailability,
+	reauthMethod: BrowserPasswordReauthMethod,
+	platform: BrowserPasswordsPlatform,
+	/** The server machine's name, for copy such as "None is running … on {machine}". */
+	machine: String$1
+});
+Struct({
+	imported: Int,
+	/** Already saved with the same password. */
+	duplicates: Int,
+	/** Same origin and username already saved with a different password; kept as saved. */
+	conflicts: Int,
+	/** Rows without a usable http(s) URL or password. */
+	invalid: Int,
+	/** Chromium rows that cannot be decrypted (app-bound encryption); export a CSV instead. */
+	undecryptable: Int
+});
+/** A passkey request a page is waiting on (PRD D-15). */
+const BrowserPasskeyRequest = Struct({
+	requestId: Token,
+	origin: String$1,
+	requestedAt: String$1,
+	platform: BrowserPasswordsPlatform,
+	/** True while an agent leads the tab and the request was not passed to Chromium (D-13). */
+	held: Boolean$1
+});
+/** The password and passkey members of `BrowserStreamInput`. */
+const BROWSER_PASSWORD_STREAM_INPUTS = [
+	Struct({
+		type: Literal("passwordSaveAnswer"),
+		promptId: Token,
+		action: BrowserPasswordSavePromptAction,
+		/** Edited username from the prompt; ignored unless action is `save`. */
+		username: optional(String$1.check(isMaxLength(BROWSER_PASSWORD_MAX_USERNAME)))
+	}),
+	Struct({
+		type: Literal("passwordFill"),
+		requestId: Token,
+		fieldToken: Token,
+		entryId: Token,
+		/** The one-time ticket a `purpose: 'fill'` re-auth returned, when fills need the password. */
+		fillTicket: optional(Token)
+	}),
+	Struct({
+		type: Literal("passwordFieldDismiss"),
+		fieldToken: Token
+	}),
+	Struct({
+		type: Literal("passkeyCancel"),
+		requestId: Token
+	})
+];
+/** Sent to person viewers on change and on attach; `null` when the offer closed. */
+const BrowserPasswordSavePromptOutput = Struct({
+	type: Literal("passwordSavePrompt"),
+	prompt: NullOr(BrowserPasswordSavePrompt)
+});
+const BrowserPasswordFieldState = Struct({
+	fieldToken: Token,
+	role: BrowserPasswordFieldRole,
+	rect: BrowserPasswordRect,
+	suggestions: ArraySchema(BrowserPasswordSuggestion)
+});
+/** The password and passkey members of `BrowserViewerOutput`. */
+const BROWSER_PASSWORD_VIEWER_OUTPUTS = [
+	BrowserPasswordSavePromptOutput,
+	Struct({
+		type: Literal("passwordField"),
+		field: NullOr(BrowserPasswordFieldState)
+	}),
+	Struct({
+		type: Literal("passwordFillResult"),
+		requestId: Token,
+		ok: Boolean$1,
+		reason: optional(BrowserPasswordFillFailureReason)
+	}),
+	Struct({
+		type: Literal("passkeyRequest"),
+		request: NullOr(BrowserPasskeyRequest)
+	})
+];
 //#endregion
 //#region ../../packages/contracts/src/dashboard-handoff.ts
 /** The bot platform ids of the dashboard's Bots page (`BOT_PLATFORMS` in `botSnippets.ts`, same order). */
@@ -21950,7 +22224,13 @@ Union([
 		extensionId: BrowserExtensionId,
 		notificationId: ExtensionToken
 	}),
-	...BROWSER_DESIGN_STREAM_INPUTS
+	Struct({
+		type: Literal("probe"),
+		x: Finite,
+		y: Finite
+	}),
+	...BROWSER_DESIGN_STREAM_INPUTS,
+	...BROWSER_PASSWORD_STREAM_INPUTS
 ]);
 /** The one pending modal page prompt of a tab. */
 const BrowserStreamDialog = Struct({
@@ -22214,7 +22494,14 @@ Union([
 		title: String$1,
 		message: String$1
 	}),
-	...BROWSER_DESIGN_VIEWER_OUTPUTS
+	Struct({
+		type: Literal("probe"),
+		x: Finite,
+		y: Finite,
+		editable: Boolean$1
+	}),
+	...BROWSER_DESIGN_VIEWER_OUTPUTS,
+	...BROWSER_PASSWORD_VIEWER_OUTPUTS
 ]);
 Struct({
 	/** Hex engine revision; keys the frontend cache and the asset URL. */
@@ -22299,6 +22586,14 @@ const BrowserAutomationFileChooserState = Struct({
 	multiple: Boolean$1,
 	accept: String$1
 });
+/**
+* A passkey request the page is waiting on (PAN-6046 PRD §5.9). `message` says what to do:
+* ask the user, or cancel it with `browser_dialog accept:false`.
+*/
+const BrowserAutomationPasskeyRequest = Struct({
+	origin: String$1,
+	message: String$1
+});
 /** Agent media features of one tab; null clears a feature. `prefers-color-scheme` stays with browser_set_appearance. */
 const BrowserAgentMedia = Struct({
 	reducedMotion: optional(NullOr(Literals(["reduce", "no-preference"]))),
@@ -22356,6 +22651,7 @@ Struct({
 	})),
 	dialog: optional(NullOr(BrowserAutomationDialogState)),
 	fileChooser: optional(NullOr(BrowserAutomationFileChooserState)),
+	passkeyRequest: optional(NullOr(BrowserAutomationPasskeyRequest)),
 	viewportSetting: optional(BrowserViewportSetting),
 	viewport: optional(BrowserRenderedViewportSize),
 	profileId: optional(String$1),
@@ -22370,13 +22666,28 @@ Struct({
 	promptText: optional(String$1),
 	authChallengeId: optional(String$1)
 });
+/**
+* PAN-6047 WI-22 (T3-30): a port of the owner's environment. It resolves to
+* `<protocol>://localhost:<port><path>` on the owner's default execution host, so on a linked owner
+* it reaches that machine's port.
+*/
+const BrowserAutomationEnvironmentPortTarget = Struct({
+	kind: Literal("environment-port"),
+	port: Int.check(isBetween({
+		minimum: 1,
+		maximum: 65535
+	})).annotate({ description: "The dev server's port, as browser_dev_servers lists it." }),
+	protocol: optional(Literals(["http", "https"])).annotate({ description: "Default http." }),
+	path: optional(TrimmedNonEmptyString$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH), isStartsWith("/"))).annotate({ description: "Starts with /. Default /." })
+});
 Struct({
 	...BrowserAutomationTabTargetFields,
 	url: optional(BoundedUrl).annotate({ description: `First page URL. ${URL_GUIDANCE} Omit to open a blank tab.` }),
+	target: optional(BrowserAutomationEnvironmentPortTarget).annotate({ description: "Open a port of your environment instead of a url (not with url)." }),
 	show: optional(Boolean$1.annotate({ description: "Show the tab in the operator's dashboard. Default true for a new tab, false when reusing one." })),
 	reuse: optional(Boolean$1.annotate({ description: "Reuse `tabId`, or your current tab. Default true. False makes a new tab." })),
 	owner: optional(BrowserTabOwner).annotate({ description: "Operator only. Agents' tabs belong to their issue or conversation." })
-}).check(makeFilter((input) => !(input.tabId !== void 0 && input.reuse === false) || "tabId cannot be combined with reuse=false."));
+}).check(makeFilter((input) => !(input.tabId !== void 0 && input.reuse === false) || "tabId cannot be combined with reuse=false.")).check(makeFilter((input) => !(input.url !== void 0 && input.target !== void 0) || "Give url or target, not both."));
 Struct(BrowserAutomationTabTargetFields);
 Struct(BrowserAutomationTabTargetFields);
 const BrowserAutomationNavigateAction = Literals([
@@ -22651,7 +22962,9 @@ const BrowserAutomationEffects = Struct({
 	loading: Boolean$1,
 	settled: Boolean$1,
 	/** `window.print()` calls refused during the action on an agent-led tab (PRD D-12). */
-	blockedPrints: optional(Int)
+	blockedPrints: optional(Int),
+	/** A passkey request the page is waiting on after the action (PAN-6046). */
+	passkeyRequest: optional(NullOr(BrowserAutomationPasskeyRequest))
 });
 Struct({
 	result: optional(Unknown),
@@ -36037,6 +36350,117 @@ const DEFAULT_CONFIG = {
 */
 const GLOBAL_CONFIG_PATH = join(OVERDECK_HOME, "config.yaml");
 //#endregion
+//#region ../../src/lib/config-yaml/browser-network.ts
+/**
+* `browser.network` in ~/.overdeck/config.yaml (PAN-6047 WI-18, PRD §5.11).
+*
+* ```yaml
+* browser:
+*   network:
+*     port_discovery: true          # T3-4
+*     localhost_labels: false       # ORCA-26
+*     linked_routing: linked        # linked | local (ORCA-27)
+*     linked_routing_exceptions: [] # environment ids that always browse from this machine
+*     remote_agents: true           # ORCA-24 bridge
+*     remote_agents_exceptions: []  # environment ids that never get a bridge
+*     upstream_proxy:               # ORCA-30, read on the machine that dials
+*       url: ""                     # http(s):// or socks5://; empty = environment
+*       bypass: ""                  # Chromium bypass-list syntax
+*     phone_tunnel: true            # PAN-6051 T3-41: paired phones open loopback dev servers natively
+* ```
+*
+* Unlike the rest of `browser:`, an invalid value here does not fail the load: it falls back to
+* the current value with one warning per key. The settings door validates strictly instead
+* ({@link validateBrowserNetworkInput}), so a bad value is a 400 there.
+*/
+const DEFAULT_BROWSER_NETWORK = {
+	portDiscovery: true,
+	localhostLabels: false,
+	linkedRouting: "linked",
+	linkedRoutingExceptions: [],
+	remoteAgents: true,
+	remoteAgentsExceptions: [],
+	upstreamProxy: {
+		url: "",
+		bypass: ""
+	},
+	phoneTunnel: true
+};
+/** The YAML key under `browser.network` of each settings field. */
+const BROWSER_NETWORK_YAML_KEYS = {
+	portDiscovery: "port_discovery",
+	localhostLabels: "localhost_labels",
+	linkedRouting: "linked_routing",
+	linkedRoutingExceptions: "linked_routing_exceptions",
+	remoteAgents: "remote_agents",
+	remoteAgentsExceptions: "remote_agents_exceptions",
+	upstreamProxy: "upstream_proxy",
+	phoneTunnel: "phone_tunnel"
+};
+const isMapping$1 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const isEnvironmentIdList = (value) => Array.isArray(value) && value.every((entry) => typeof entry === "string" && entry.trim() !== "");
+/** Empty, or an absolute URL whose scheme is http, https, socks or socks5. */
+function isUpstreamProxyUrl(value) {
+	if (value.trim() === "") return true;
+	const url = URL.parse(value.trim());
+	return url !== null && BROWSER_UPSTREAM_PROXY_SCHEMES.includes(url.protocol) && url.hostname !== "";
+}
+/** A value for a warning; a URL's `user:password@` part (a proxy credential) is never printed. */
+const describe = (value) => {
+	let text;
+	try {
+		text = typeof value === "string" ? value : JSON.stringify(value);
+	} catch {
+		text = String(value);
+	}
+	return text.replace(/\/\/[^/@\s"]*@/g, "//***@");
+};
+/** Folds one layer's `browser.network` block onto `current`, warning once per invalid key. */
+function normalizeBrowserNetwork(raw, current, warn = (message) => console.warn(message)) {
+	if (raw === void 0 || raw === null) return current;
+	if (!isMapping$1(raw)) {
+		warn(`config.yaml: browser.network must be a mapping (got: ${describe(raw)}); using the defaults`);
+		return current;
+	}
+	const next = {
+		...current,
+		upstreamProxy: { ...current.upstreamProxy }
+	};
+	const invalid = (key, expected, value, fallback) => warn(`config.yaml: browser.network.${key} must be ${expected} (got: ${describe(value)}); using ${describe(fallback)}`);
+	const bool = (key) => {
+		const yamlKey = BROWSER_NETWORK_YAML_KEYS[key];
+		const value = raw[yamlKey];
+		if (value === void 0) return;
+		if (typeof value === "boolean") next[key] = value;
+		else invalid(yamlKey, "true or false", value, next[key]);
+	};
+	const list = (key) => {
+		const yamlKey = BROWSER_NETWORK_YAML_KEYS[key];
+		const value = raw[yamlKey];
+		if (value === void 0) return;
+		if (isEnvironmentIdList(value)) next[key] = value.map((entry) => entry.trim());
+		else invalid(yamlKey, "a list of environment ids", value, next[key]);
+	};
+	bool("portDiscovery");
+	bool("localhostLabels");
+	bool("remoteAgents");
+	bool("phoneTunnel");
+	list("linkedRoutingExceptions");
+	list("remoteAgentsExceptions");
+	const routing = raw.linked_routing;
+	if (routing !== void 0) if (BROWSER_LINKED_ROUTINGS.includes(routing)) next.linkedRouting = routing;
+	else invalid("linked_routing", `one of ${BROWSER_LINKED_ROUTINGS.join(", ")}`, routing, next.linkedRouting);
+	const proxy = raw.upstream_proxy;
+	if (proxy !== void 0 && proxy !== null) if (!isMapping$1(proxy)) invalid("upstream_proxy", "a mapping", proxy, next.upstreamProxy);
+	else {
+		if (proxy.url !== void 0 && proxy.url !== null) if (typeof proxy.url === "string" && isUpstreamProxyUrl(proxy.url)) next.upstreamProxy.url = proxy.url.trim();
+		else invalid("upstream_proxy.url", "empty or an http, https, socks or socks5 URL", proxy.url, next.upstreamProxy.url);
+		if (proxy.bypass !== void 0 && proxy.bypass !== null) if (typeof proxy.bypass === "string") next.upstreamProxy.bypass = proxy.bypass.trim();
+		else invalid("upstream_proxy.bypass", "a string", proxy.bypass, next.upstreamProxy.bypass);
+	}
+	return next;
+}
+//#endregion
 //#region ../../src/lib/config-yaml/browser.ts
 const BROWSER_ENGINE_SETTINGS = [
 	"auto",
@@ -36134,6 +36558,9 @@ const DEFAULT_NORMALIZED_BROWSER = {
 	extensions: true,
 	extensionsSet: false,
 	keepSessionCookies: true,
+	offerToSavePasswords: true,
+	passwordFillReauth: false,
+	network: DEFAULT_BROWSER_NETWORK,
 	captureRetentionDays: BROWSER_CAPTURE_RETENTION_DAYS.default,
 	recordingFrameRate: 30,
 	recordingShowInput: true
@@ -36228,6 +36655,7 @@ function normalizeBrowserConfig(raw, current) {
 		next.extensions = extensions;
 		next.extensionsSet = true;
 	}
+	next.network = normalizeBrowserNetwork(block.network, current.network);
 	return normalizeGeneralSettings(block, next);
 }
 function normalizeAgentAccess(access, next) {
@@ -36286,7 +36714,21 @@ function normalizeGeneralSettings(block, next) {
 		if (typeof keepSession !== "boolean") throw new Error(`config.yaml: browser.keep_session_cookies must be true or false (got: ${String(keepSession)})`);
 		next.keepSessionCookies = keepSession;
 	}
-	return normalizeCaptureSettings(block, next);
+	return normalizeCaptureSettings(block, normalizePasswordSettings(block, next));
+}
+/** PAN-6046 (P10) D-18: the two saved-password keys. Invalid values throw at load. */
+function normalizePasswordSettings(block, next) {
+	const offer = block.offer_to_save_passwords;
+	if (offer !== void 0) {
+		if (typeof offer !== "boolean") throw new Error(`config.yaml: browser.offer_to_save_passwords must be true or false (got: ${String(offer)})`);
+		next.offerToSavePasswords = offer;
+	}
+	const fillReauth = block.password_fill_reauth;
+	if (fillReauth !== void 0) {
+		if (typeof fillReauth !== "boolean") throw new Error(`config.yaml: browser.password_fill_reauth must be true or false (got: ${String(fillReauth)})`);
+		next.passwordFillReauth = fillReauth;
+	}
+	return next;
 }
 /** PAN-6052 (P16) D-3, D-5, D-7: the Captures keys. Invalid values throw at load. */
 function normalizeCaptureSettings(block, next) {

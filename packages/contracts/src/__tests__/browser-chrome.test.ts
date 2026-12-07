@@ -164,6 +164,7 @@ const BASE_SNAPSHOT = {
   tabId: "tab-1",
   owner: { kind: "issue", issueId: "PAN-6039" },
   profileId: "default",
+  executionHost: { kind: "local" },
   navStatus: { _tag: "Success", url: "https://example.com/", title: "Example" },
   lifecycle: { _tag: "Live" },
   canGoBack: false,
@@ -315,6 +316,8 @@ describe("general settings", () => {
       defaultViewport: { _tag: "Fill" },
       downloadsDir: "/home/user/Downloads",
       keepSessionCookies: true,
+      offerToSavePasswords: true,
+      passwordFillReauth: false,
     }
     expect(Schema.decodeUnknownSync(BrowserGeneralSettings)(settings)).toEqual(settings)
     expect(Option.isNone(Schema.decodeUnknownOption(BrowserGeneralSettings)({ ...settings, defaultZoom: 105 }))).toBe(

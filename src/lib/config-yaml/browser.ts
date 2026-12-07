@@ -20,6 +20,13 @@ import {
   type BrowserViewportSetting,
 } from '@overdeck/contracts';
 
+import {
+  DEFAULT_BROWSER_NETWORK,
+  normalizeBrowserNetwork,
+  type NormalizedBrowserNetwork,
+  type YamlBrowserNetworkConfig,
+} from './browser-network.js';
+
 /**
  * Raw `browser:` block in ~/.overdeck/config.yaml (PAN-6037). Global layer only:
  * `stripProjectSecurity` drops it from project files, so a committed file can never
@@ -63,6 +70,12 @@ export interface YamlBrowserConfig {
   extensions?: boolean;
   /** Snapshot session cookies so they survive engine restarts (PAN-6045 D-7). */
   keep_session_cookies?: boolean;
+  /** Offer to save a login a person typed (PAN-6046 D-18). */
+  offer_to_save_passwords?: boolean;
+  /** Ask for the system password before every saved-password fill (PAN-6046 D-9, D-18). */
+  password_fill_reauth?: boolean;
+  /** Dev-server discovery, localhost labels, linked routing, the bridge and the upstream proxy (PAN-6047). */
+  network?: YamlBrowserNetworkConfig;
   /** Days user and agent captures are kept (PAN-6052 D-3). */
   capture_retention_days?: number;
   /** Encoder frame rate of user recordings, 30 or 60 (PAN-6052 D-5). */
@@ -113,6 +126,10 @@ export interface NormalizedBrowserConfig {
   /** Whether config.yaml sets `extensions`; an unlocked managed-policy value applies only when it does not (PAN-6048 D-6). */
   extensionsSet: boolean;
   keepSessionCookies: boolean;
+  // PAN-6046 (P10) Passwords.
+  offerToSavePasswords: boolean;
+  passwordFillReauth: boolean;
+  network: NormalizedBrowserNetwork;
   // PAN-6052 (P16) Captures.
   captureRetentionDays: number;
   recordingFrameRate: BrowserRecordingFrameRate;
@@ -203,6 +220,9 @@ export const DEFAULT_NORMALIZED_BROWSER: NormalizedBrowserConfig = {
   extensions: true,
   extensionsSet: false,
   keepSessionCookies: true,
+  offerToSavePasswords: true,
+  passwordFillReauth: false,
+  network: DEFAULT_BROWSER_NETWORK,
   captureRetentionDays: BROWSER_CAPTURE_RETENTION_DAYS.default,
   recordingFrameRate: 30,
   recordingShowInput: true,
@@ -327,6 +347,8 @@ export function normalizeBrowserConfig(
     next.extensions = extensions;
     next.extensionsSet = true;
   }
+  // PAN-6047: an invalid network value falls back with a warning instead of failing the load.
+  next.network = normalizeBrowserNetwork(block.network, current.network);
   return normalizeGeneralSettings(block, next);
 }
 
@@ -411,7 +433,26 @@ function normalizeGeneralSettings(block: Record<string, unknown>, next: Normaliz
     }
     next.keepSessionCookies = keepSession;
   }
-  return normalizeCaptureSettings(block, next);
+  return normalizeCaptureSettings(block, normalizePasswordSettings(block, next));
+}
+
+/** PAN-6046 (P10) D-18: the two saved-password keys. Invalid values throw at load. */
+function normalizePasswordSettings(block: Record<string, unknown>, next: NormalizedBrowserConfig): NormalizedBrowserConfig {
+  const offer = block.offer_to_save_passwords;
+  if (offer !== undefined) {
+    if (typeof offer !== 'boolean') {
+      throw new Error(`config.yaml: browser.offer_to_save_passwords must be true or false (got: ${String(offer)})`);
+    }
+    next.offerToSavePasswords = offer;
+  }
+  const fillReauth = block.password_fill_reauth;
+  if (fillReauth !== undefined) {
+    if (typeof fillReauth !== 'boolean') {
+      throw new Error(`config.yaml: browser.password_fill_reauth must be true or false (got: ${String(fillReauth)})`);
+    }
+    next.passwordFillReauth = fillReauth;
+  }
+  return next;
 }
 
 /** PAN-6052 (P16) D-3, D-5, D-7: the Captures keys. Invalid values throw at load. */

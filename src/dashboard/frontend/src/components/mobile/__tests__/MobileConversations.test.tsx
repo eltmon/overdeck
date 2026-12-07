@@ -252,4 +252,27 @@ describe('MobileConversations', () => {
     expect(await screen.findByText(/Couldn.t load this conversation/)).toBeInTheDocument();
     expect(screen.queryByTestId('conversation-panel')).not.toBeInTheDocument();
   });
+
+  it('PAN-6051: shows a Browser button with the conversation tab count and opens its tab list', async () => {
+    const tabs = [{ tabId: 'a' }, { tabId: 'b' }];
+    const fetchMock = vi.fn(async (input: string | URL | Request) =>
+      String(input).startsWith('/api/browser/tabs')
+        ? new Response(JSON.stringify({ tabs, serverEpoch: 'e', revision: 1 }), { status: 200 })
+        : new Response(JSON.stringify(row(7, 'Seven', '2026-11-01T00:00:00.000Z')), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    renderWithQuery(<MobileConversations conversationId="7" onOpen={() => {}} onBack={() => {}} />);
+    const button = await screen.findByRole('button', { name: 'Browser, 2 tabs' });
+    expect(button).toHaveTextContent('2');
+    expect(fetchMock.mock.calls.map((call) => String(call[0]))).toContain('/api/browser/tabs?conversation=conv-7');
+    fireEvent.click(button);
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/m/browser?conversation=conv-7');
+  });
+
+  it('PAN-6051: shows no Browser button for a linked conversation', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(linkedRows), { status: 200 })));
+    renderWithQuery(<MobileConversations conversationId="@env-a/conv-9" onOpen={() => {}} onBack={() => {}} />);
+    await screen.findByTestId('conversation-panel');
+    expect(screen.queryByRole('button', { name: /^Browser/ })).not.toBeInTheDocument();
+  });
 });

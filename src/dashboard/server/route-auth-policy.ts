@@ -33,7 +33,7 @@ export interface UngatedRoutePolicy {
 export const UNGATED_ROUTE_POLICIES: ReadonlyArray<UngatedRoutePolicy> = [
   { surface: 'GET *', guard: 'public', reason: 'static SPA shell and assets; remote plain-HTTP browsers get "Use HTTPS" (plain-http-guard.ts)' },
   { surface: 'GET /ws/rpc', guard: 'route', reason: 'authorizeRpcUpgrade: trusted Origin, then a credential with a read scope' },
-  { surface: 'GET /ws/browser', guard: 'route', reason: 'authorizeDashboardUpgrade: trusted Origin, then a credential with the admin scope' },
+  { surface: 'GET /ws/browser', guard: 'route', reason: 'authorizeBrowserViewerUpgrade: trusted Origin, then admin, or a paired phone with operate (PAN-6051)' },
   { surface: 'GET /ws/browser-devtools', guard: 'route', reason: 'authorizeDashboardUpgrade: trusted Origin, then a credential with the admin scope (PAN-6049)' },
   {
     surface: 'GET /oauth/account/callback',
@@ -76,6 +76,9 @@ export const RAW_NODE_HANDLERS: ReadonlyArray<RawNodeHandlerPolicy> = [
   { name: 'setupTerminalWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/terminal: authorizeDashboardUpgrade (trusted Origin, credential, operate scope)' },
   { name: 'setupLinkedWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/linked/<environmentId>/terminal: authorizeDashboardUpgrade, admin scope' },
   { name: 'setupForwardWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/forward: authorizeDashboardUpgrade with the forward scope, secure channel only' },
+  { name: 'setupBrowserBridgeWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/browser-bridge: authorizeDashboardUpgrade with the forward scope, secure channel only, machine credentials only, agent actors fenced (PAN-6047)' },
+  { name: 'setupBrowserTunnelWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/browser-tunnel: authorizeDashboardUpgrade with the forward scope, secure channel only, agent actors fenced; destinations pass the tunnel destination policy (PAN-6047)' },
+  { name: 'setupBrowserDeviceTunnelWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/browser-device-tunnel: authorizeDashboardUpgrade with the operate scope, secure channel only, phone credentials only, browser.network.phone_tunnel on; destinations are this machine\'s loopback only (PAN-6051)' },
   { name: 'setupKnowledgeViewerProxy', listeners: { upgrade: 1 }, wrapsOn: true, guard: 'knowledge viewer HTTP and WebSocket proxy: the per-project viewer access token, then an Origin check' },
   { name: 'setupVoiceWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/voice: authorizeDashboardUpgrade, admin scope' },
   { name: 'setupAutoPresoWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/autopreso: authorizeDashboardUpgrade, admin scope' },

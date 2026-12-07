@@ -23,6 +23,8 @@ import {
   saveBrowserProfileSettings,
   type BrowserProfileSettings,
 } from '../../../../lib/browser/settings.js';
+import { DEFAULT_BROWSER_NETWORK } from '../../../../lib/config-yaml/browser-network.js';
+import { validateExecutionHost } from '../../../../lib/browser/execution-host.js';
 import { AGENT_TOKEN_SCOPES } from '../../../../lib/mcp/agent-token.js';
 import { createSqliteSiteStore } from '../../../../lib/browser/site-store.js';
 import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
@@ -72,6 +74,7 @@ const profilesService = async () => {
     newProfileId: () => `p-${String(++next).padStart(8, '0')}`,
     now: Date.now,
     warn: () => undefined,
+    forgetPasswordVault: async () => true,
   });
   return service;
 };
@@ -122,12 +125,22 @@ beforeEach(() => {
     downloadsDir: DEFAULT_NORMALIZED_BROWSER.downloadsDir,
     executable: null,
     keepSessionCookies: true,
+    offerToSavePasswords: true,
+    passwordFillReauth: false,
     captureRetentionDays: 30,
     recordingFrameRate: 30,
     recordingShowInput: true,
     extensions: true,
+    network: DEFAULT_BROWSER_NETWORK,
   };
-  harness = hostHarness({ deps: { profileExists: async (id) => ['default', 'incognito'].includes(id) || id.startsWith('p-') } });
+  harness = hostHarness({
+    deps: {
+      profileExists: async (id) => ['default', 'incognito'].includes(id) || id.startsWith('p-'),
+      // PAN-6047: one operator-access link.
+      validateExecutionHost: (host, profileId) =>
+        validateExecutionHost(host, profileId, { links: () => [{ environmentId: 'env-fly', label: 'fly-box', access: 'operator', revokedAt: null }] }),
+    },
+  });
   service = null;
 });
 
@@ -238,12 +251,44 @@ describe('browser profile routes (PAN-6044, §5.13)', () => {
     });
   });
 
+  it('reads and writes the saved-password keys (PAN-6046)', async () => {
+    expect(await callRoute('GET', '/api/browser/settings')).toMatchObject({
+      status: 200,
+      body: { offerToSavePasswords: true, passwordFillReauth: false },
+    });
+    expect(await callRoute('PUT', '/api/browser/settings', { offerToSavePasswords: false })).toMatchObject({
+      status: 200,
+      body: { offerToSavePasswords: false, passwordFillReauth: false },
+    });
+    expect(await callRoute('GET', '/api/browser/settings')).toMatchObject({ status: 200, body: { offerToSavePasswords: false } });
+  });
+
   it('reads and writes keepSessionCookies (PAN-6045)', async () => {
     expect(await callRoute('PUT', '/api/browser/settings', { keepSessionCookies: false })).toMatchObject({
       status: 200,
       body: { keepSessionCookies: false },
     });
     expect(await callRoute('GET', '/api/browser/settings')).toMatchObject({ status: 200, body: { keepSessionCookies: false } });
+  });
+
+  it('reopens a tab on a linked execution host and refuses a reopen that changes nothing (PAN-6047)', async () => {
+    const opened = await Effect.runPromise((await harness.host()).openTab({ owner: { kind: 'issue', issueId: 'PAN-1' }, url: 'https://a.test' }));
+    const linked = await callRoute('POST', `/api/browser/tabs/${opened.tabId}/reopen`, { executionHost: { kind: 'linked', environmentId: 'env-fly' } });
+    expect(linked).toMatchObject({ status: 201, body: { executionHost: { kind: 'linked', environmentId: 'env-fly', label: 'fly-box' }, profileId: 'default' } });
+    const same = await callRoute('POST', `/api/browser/tabs/${String(linked.body.tabId)}/reopen`, { executionHost: { kind: 'linked', environmentId: 'env-fly' } });
+    expect(same).toMatchObject({ status: 400, body: { error: 'same_partition' } });
+    expect((await callRoute('POST', `/api/browser/tabs/${String(linked.body.tabId)}/reopen`, {})).status).toBe(400);
+  });
+
+  it('reads and writes network settings and refuses a non-proxy URL scheme (PAN-6047)', async () => {
+    expect(await callRoute('GET', '/api/browser/settings')).toMatchObject({ status: 200, body: { network: DEFAULT_BROWSER_NETWORK } });
+    expect(await callRoute('PUT', '/api/browser/settings', { network: { localhostLabels: true } })).toMatchObject({
+      status: 200,
+      body: { network: { ...DEFAULT_BROWSER_NETWORK, localhostLabels: true } },
+    });
+    const bad = await callRoute('PUT', '/api/browser/settings', { network: { upstreamProxy: { url: 'ftp://x' } } });
+    expect(bad).toMatchObject({ status: 400, body: { error: 'invalid_settings' } });
+    expect(String(bad.body.message)).toMatch(/upstreamProxy\.url/);
   });
 
   it.each(Object.entries(AGENT_TOKEN_SCOPES))('refuses a %s agent token PUT with 403 and leaves config.yaml alone', async (role, scopes) => {

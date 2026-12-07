@@ -6,11 +6,12 @@
  */
 import type { Command } from 'commander';
 
-import { agentHistory, registerBrowserAgentCommands } from './browser-agent.js';
+import { agentHistory, openEnvironmentPort, registerBrowserAgentCommands } from './browser-agent.js';
 import { registerBrowserObserveCommands } from './browser-observe.js';
 import { registerBrowserProfileCommands } from './browser-profiles.js';
 import { registerBrowserImportCookiesCommand } from './browser-import-cookies.js';
 import { registerBrowserSiteCommands } from './browser-sites.js';
+import { registerBrowserDevServerCommands } from './browser-dev-servers.js';
 import { registerBrowserCaptureCommands } from './browser-captures.js';
 import { registerBrowserExtensionCommands } from './browser-extensions.js';
 import { browserRequest, printFailure, tabLine, tabPath, tabVerb, type TabSnapshot } from './browser-request.js';
@@ -127,6 +128,19 @@ export async function browserOpenCommand(
   );
 }
 
+/** PAN-6047 WI-22: `open --port` goes to the agent open route as an environment-port target. */
+export async function browserOpenPortCommand(
+  url: string | undefined,
+  options: OwnerFlags & { hidden?: boolean; force?: boolean; json?: boolean; profile?: string; port?: string; path?: string; https?: boolean },
+): Promise<void> {
+  if (url !== undefined || options.conversation !== undefined || options.issue !== undefined || options.profile !== undefined || options.hidden || options.force) {
+    console.error('--port opens a port of your own environment: give no URL, owner, profile, --hidden or --force with it.');
+    process.exitCode = 1;
+    return;
+  }
+  await openEnvironmentPort({ port: options.port!, ...(options.path === undefined ? {} : { path: options.path }), ...(options.https ? { https: true } : {}), ...(options.json ? { json: true } : {}) });
+}
+
 export async function browserCloseCommand(tabId: string): Promise<void> {
   const answer = await browserRequest(tabPath(tabId), { method: 'DELETE' });
   if (answer) console.log(`Closed ${tabId}.`);
@@ -167,8 +181,11 @@ export function registerBrowserCommands(program: Command): void {
     .option('--profile <id>', 'Open the tab in this browser profile (default: the profile rules choose)')
     .option('--force', 'Start the engine even under CPU or memory pressure')
     .option('--json', 'Print the tab as JSON')
-    .action((url: string | undefined, options: OwnerFlags & { hidden?: boolean; force?: boolean; json?: boolean; profile?: string }) =>
-      browserOpenCommand(url, options),
+    .option('--port <n>', "Agents: open this port of your environment (localhost on your issue's machine) instead of a URL")
+    .option('--path <path>', 'With --port: the path, starting with / (default /)')
+    .option('--https', 'With --port: use https')
+    .action((url: string | undefined, options: OwnerFlags & { hidden?: boolean; force?: boolean; json?: boolean; profile?: string; port?: string; path?: string; https?: boolean }) =>
+      options.port === undefined ? browserOpenCommand(url, options) : browserOpenPortCommand(url, options),
     );
 
   browser
@@ -217,6 +234,7 @@ export function registerBrowserCommands(program: Command): void {
   registerBrowserProfileCommands(browser);
   registerBrowserImportCookiesCommand(browser);
   registerBrowserSiteCommands(browser);
+  registerBrowserDevServerCommands(browser); // PAN-6047
   registerBrowserCaptureCommands(browser);
   // PAN-6048: extensions (operator verbs) and the agent verbs extension list|reload.
   registerBrowserExtensionCommands(browser);

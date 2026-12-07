@@ -63,6 +63,33 @@ A tab without a page shows development servers for its issue or conversation, re
 browser engine status. Project Home also shows running workspace servers in its Browser card. Set a
 home-page URL under **Settings → Browser → General** to open that URL instead.
 
+## Dev servers
+
+Overdeck finds the development servers that listen on this machine and on your linked machines,
+and lists them on the new-tab page, in the address bar suggestions, in the command palette and in
+Project Home's Browser card.
+
+- **Where rows come from.** A row is a port that a process listens on, a port a conversation
+  configured as a preview port, or a service of the issue's Docker workspace. The new-tab page and
+  the address bar refresh the list every 10 seconds while they are open. Overdeck's own ports never appear. A row belongs to the issue or conversation
+  whose process or folder it found, so each workspace sees its own servers.
+- **Running and stopped.** A configured port or workspace service that nothing listens on shows as
+  stopped. When a page of the issue's Docker workspace fails to load because its stack is down, the
+  pane offers **Start the workspace stack** and reloads the page when the stack is up.
+- **Machine labels.** A row from a linked machine names that machine. Opening it opens a tab that
+  browses through that machine, so `localhost` is that machine's `localhost`. A machine that does
+  not answer within a few seconds is named under the list ("*machine* did not answer.").
+- **Stop.** **Stop** asks for confirmation, then stops the server's process group. It refuses a
+  server that shares its process group with Overdeck, an agent or a terminal pane ("Stop it from
+  its terminal"), because stopping it would stop them too.
+- **Localhost labels.** With **Open dev servers at \*.preview.localhost names** on
+  (`browser.network.localhost_labels`), each server also gets an address such as
+  `http://pan-123-5173.preview.localhost:<port>/`, so two workspaces' servers keep their cookies
+  apart. Servers on linked machines open at their `localhost` address.
+
+Agents list the same rows with `browser_dev_servers` or `pan browser ports`, and open one with
+`browser_open` and an `environment-port` target or `pan browser open --port <n>`.
+
 ## Find, zoom and appearance
 
 Use Ctrl/Command+F or **⋯ → Find on page** to search the page, move between matches and see the
@@ -254,6 +281,52 @@ tab saves it as a PDF in the downloads shelf, at most once every 10 seconds. A p
 cannot print; the agent is told how many prints were refused. A page nobody controls cannot print
 either.
 
+## Browsing through a linked machine
+
+A tab has an **execution host**: the machine its traffic leaves from. Tabs of a workspace or
+conversation that lives on a linked machine browse through that machine by default, so its dev
+servers, `localhost` and private network work as they do there.
+
+- **The egress chip.** The toolbar shows **Through *machine*** on such a tab. Its menu offers
+  **Open on this machine**. A tab on this machine whose owner normally browses through a linked
+  machine shows **On this machine** with **Browse through *machine***. Either choice reopens the tab
+  on the other machine in the same pane.
+- **What `localhost` means.** In a tab that browses through a machine, `localhost` and
+  `127.0.0.1` are that machine. The linked machine never opens Overdeck's own ports or cloud
+  metadata addresses.
+- **Offline and unlinked.** When the machine is offline or cannot be reached, the page says so and
+  names it; the tab reloads by itself once the machine reconnects. When you unlink the machine, its
+  tabs stay listed but cannot load; reopen them on this machine.
+- **Cookies.** Each machine gets its own cookie jar per profile, so a site you sign in to through a
+  linked machine does not share cookies with the same site on this machine.
+- **Incognito** tabs always browse from this machine.
+- **Choosing.** **Settings → Browser → Network** sets where linked-machine workspaces browse
+  through, and lists machines that always browse from this machine. A linked machine's own upstream
+  proxy applies to the traffic it carries.
+
+## Agents on linked machines
+
+An agent that runs on a linked machine (for example a Fly workspace) can drive this browser. Its
+linked machine forwards the agent's browser calls to this machine over a **bridge**, and this
+machine runs them as if the agent were local.
+
+- **What it reaches.** Only tabs of its own issue or conversation that browse through its own
+  machine; the tabs it opens browse through that machine too. It never reaches a tab that browses
+  from this machine.
+- **What you see.** The agent's badge reads "*title* on *machine*".
+- **What works.** Status, tabs, notes, open, close, release, navigate, snapshot, screenshot, act
+  (uploads included: the files travel from the linked machine), query, evaluate, wait, dialogs,
+  resize and appearance. Any other browser command, including those under
+  [What agents can observe and change](#what-agents-can-observe-and-change), answers
+  `browser_bridge_unsupported`.
+- **When it is refused.** An agent of a conversation this machine does not know is refused
+  `browser_no_scope`. When this machine browses that machine's workspaces locally
+  (`linked_routing: local` or an exception), every call is refused `browser_bridge_routing_local`.
+- **The record.** Each command that changes something leaves one entry in the activity feed:
+  "Browser: agent on *machine* *path* → *status*". It never holds the page URL or page text.
+- **Turning it off.** Turn off **Let agents on linked machines use this browser**
+  (`browser.network.remote_agents`), or list single machines under **Never for**.
+
 ## Import cookies
 
 Copy your sign-ins from a browser on the dashboard's machine into an Overdeck browser profile, so
@@ -356,6 +429,55 @@ turn on, approve access or update an extension. Agents cannot act on an extensio
 
 From a terminal, manage extensions with `pan browser extensions` (see
 [pan browser](/cli/core-commands#pan-browser)).
+
+## Passwords and passkeys
+
+The browser can save the logins you type and fill them back in. Saved logins stay on the
+dashboard's machine, one set per browser profile, sealed with a key that the operating system keeps
+(macOS Keychain, the Linux keyring, or Windows' own data protection). Incognito never saves.
+
+**Saving.** Sign in on a page while you control the tab. When the login works (the form goes away,
+or the next page loads without it), a card asks **Save password for &lt;site&gt;?** (or **Update
+password** when the username is already saved with another password). You can edit the username.
+**Save** keeps it in the tab's profile, **Never** stops offers for that site, and **Not now** (or
+Escape) hides the card: a key icon in the address bar reopens it for 5 minutes. Only logins a person
+typed are offered; an agent's typing never is.
+
+**Filling.** Click a username or password field on a site with saved logins. A list under the field
+shows them, the exact site first, then other pages of the same site (shown with their host). Pick
+one with the mouse, or with ↑, ↓ and Enter; Escape closes the list. A new-password field gets no
+list. When the page changed since the list opened, or the field is gone, hidden or read-only, the
+fill is refused and one line under the field says why. Agents never see the list.
+
+**Settings → Browser → Passwords & passkeys** lists the saved logins of a profile, with search,
+Reveal, Copy, Edit and Delete, plus Add, Delete all and the sites marked Never. Reveal and Copy ask
+for your **system password** (the password of your user account on the dashboard's machine), then
+need nothing more for 5 minutes; a revealed password hides again after 30 seconds. Turn on **Ask
+for your system password before filling** to make every fill ask too. Five wrong passwords lock
+the check for a minute.
+
+**Importing.** **Import from a browser…** copies saved logins from Chrome, Edge, Brave, Vivaldi,
+Opera, Arc, Helium or Comet on the dashboard's machine; **Import a CSV file** reads an export from
+Chrome, Edge, Firefox, Safari, 1Password, Bitwarden, LastPass, Dashlane or Proton Pass (up to 1 MB
+and 3000 rows). A login that is already saved keeps its saved password. Windows Chrome 127 and later
+encrypt saved passwords so no other program can read them: export a CSV from Chrome instead.
+
+**Passkeys and security keys.** When a page waits for a passkey, an amber strip over the page says
+"&lt;host&gt; is waiting for a passkey." with a line for the server's system:
+
+| Server | Line |
+| --- | --- |
+| Linux | Passkeys on this machine work with USB security keys only. |
+| macOS | Touch ID passkeys open in your system browser. |
+| Windows | Use Windows Hello or a security key. |
+
+**Cancel** tells the page you cancelled, so it offers another way to sign in. **Open in system
+browser** opens the page in your own browser and leaves the request alone. While an agent leads the
+tab, new passkey requests wait unsent; when the agent's turn ends they are cancelled so the page
+can retry. Agents see the pending request in `browser_status` and can cancel it with
+`browser_dialog` `accept:false`; they get no password tool. See
+[Passwords and passkeys](/configuration/browser#passwords-and-passkeys) for the settings and what
+the protection covers.
 
 ## Keyboard shortcuts
 
@@ -508,6 +630,63 @@ Agents can also read the notes you have not sent yet, on tabs they can reach, wi
 | DevTools is already open 4 times for this tab. | Close one of them first. |
 | DevTools shows that it is disconnected. | The page was replaced (crash recovery) or your session ended. Click **Reconnect** in the dock, or reload the dashboard. |
 
+## On your phone
+
+The Overdeck phone app and the `/m` screens in a phone's own browser show the machine's browser
+tabs too. The page runs on the machine; the phone shows a live picture of it and sends your
+touches, so a dev server on the machine's `localhost` works from the phone.
+
+**Where to find it.**
+
+- The **Browser** tab in the bottom bar lists every tab, grouped by conversation, issue and floating
+  tab. Tap a tab to show it full screen. Press and hold a row to close it. **New tab** opens an
+  address field, a profile picker and the owner's dev servers.
+- In a conversation, the **Browser** button (a globe, with the number of the conversation's tabs)
+  opens that conversation's tabs.
+- In an issue's sheet, the **Browser** row shows "N tabs", or "No tabs. Open one", which opens a tab
+  for the issue.
+- In a conversation, a tap on a `localhost` link opens it in the Overdeck browser (the phone's own
+  browser cannot reach the machine's `localhost`). Other links open in the phone's browser as before.
+  Press and hold any link for **Open in Overdeck browser**, **Open on this device**, **Open in system
+  browser** and **Copy link**.
+
+**The tab viewer.** The top line says "Showing on <machine>". When the phone cannot reach the
+machine it says "<machine> is offline. The page comes back when it reconnects." and reconnects by
+itself. Back, Forward, Reload and the address field are at the bottom; type a URL or words to search
+with the engine set in **Settings → Browser**. **Take control** appears when someone else controls the
+tab.
+
+**Touch.** A tap clicks, a double tap double-clicks, a press and hold opens the page's context menu
+(copy, paste, links, images, Back, Forward, Reload), and a one-finger drag scrolls. Pinch zoom is not
+mapped. A tap on a text field raises the phone's keyboard. **Type on page** (the keyboard button)
+raises it anywhere; while it is up, a row of keys adds Esc, Tab, the arrows, Enter, Backspace,
+**Paste** and sticky Ctrl, Alt, Shift and ⌘; **Hide** lowers it.
+
+**More (⋯).** **Desktop site** sizes the page 1280 px wide and fits it to the screen, while your phone
+controls the tab; the choice is stored on the phone. Also: **Copy link**, **Open in system browser**,
+**Open on this device**, **Picture in picture** (where the phone's WebView supports it; Android's does
+not, and it says so), **Float** (a small player over the other phone screens; tap it to come back),
+**Take/Release control** and **Close tab**.
+
+**Page prompts.** JavaScript dialogs ("<site> says"), sign-in boxes, `<select>` lists, file choosing
+(through the phone's picker), links to other apps ("Open this mailto link on this device?") and site
+permission requests (**Allow** or **Block**) appear on the phone. The page uses the machine's camera
+and microphone, never the phone's. A finished download shows above the bar with **Share**, which
+hands the file to the phone's share sheet. Files over 100 MB are not shared from the phone.
+
+**Open on this device.** In the Overdeck app, this loads a dev server that runs on the machine's own
+`localhost` in the phone's own browser, with native scrolling, through the phone's secure link to the
+machine. It needs iOS 17 or later, or an Android System WebView that supports proxy overrides and
+profiles (the app says "Update Android System WebView to open dev servers on this device." when not).
+It reaches only the machine's own loopback: never its other networks, Overdeck's own ports or
+another machine. It opens `localhost:<port>` addresses; a `*.localhost` name (such as a
+`*.preview.localhost` label) opens in the Overdeck browser instead. The `/m` screens in a phone browser cannot do it ("Open on this device needs the
+Overdeck app."). The machine's owner can turn it off in **Settings → Browser → Network → Let paired
+phones open dev servers natively**.
+
+**Data use.** The phone streams at JPEG quality 50, at most 1280×1280 pixels. Over the overdeck.ai
+relay this counts toward the relay add-on like any other phone traffic.
+
 ## Limits in this release
 
 - Decisions about external-app links are not remembered per site.
@@ -516,6 +695,11 @@ Agents can also read the notes you have not sent yet, on tabs they can reach, wi
 - Notes go to conversations and agents on this machine. A conversation on a linked machine is not
   listed in **Send to**, and an agent on a remote machine gets the notes without screenshots.
 - A chip attached to a composer does not survive a dashboard reload; its notes stay in the tray.
+- A tab that browses through a linked machine sends Chromium's own background requests for that
+  profile through that machine as well.
+- For an agent's tab that browses through a linked machine, the private-address checks that depend
+  on DNS run on the linked machine.
+- A tab cannot run on a linked machine's own browser; linked machines carry the traffic only.
 - After Design Mode first starts in a tab, every later page of that tab loads a small Overdeck
   script before its own scripts, so React component names can be read. It stays until the tab
   closes, also after Done. It sets React's developer-tools hook (`__REACT_DEVTOOLS_GLOBAL_HOOK__`),

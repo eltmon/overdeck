@@ -7,6 +7,7 @@
  * Escape leaves. A history row can be removed. A bar runs under the field while the page loads.
  * Disabled unless this viewer controls the tab. PAN-6052: on a local document the field shows its
  * `file:///` address, and an issue workspace's matching .html/.htm/.pdf/.svg files are rows.
+ * PAN-6046: the key icon reopens a pending save-password offer (BrowserPasswordKeyButton).
  */
 import {
   resolveAddressInput,
@@ -17,11 +18,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRightLeft, Clock, FileText, Search, Server, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
-import { useBrowserDevServers } from '../../../../lib/browserDevServers'
+import { openDevServer, useBrowserDevServers } from '../../../../lib/browserDevServers'
 import { listBrowserHistory, removeBrowserHistoryEntry } from '../../../../lib/browserHistoryApi'
 import { listDir, searchFiles } from '../../../explorer/explorer-rpc'
 import { useBrowserChromeContext } from './browserChromeContext'
 import styles from './BrowserOmnibox.module.css'
+import { BrowserPasswordKeyButton } from './passwords/BrowserPasswordKeyButton'
 import { buildOmniboxSuggestions, type OmniboxRow } from './browserOmniboxSuggestions'
 
 export const OMNIBOX_HISTORY_DEBOUNCE_MS = 120
@@ -56,7 +58,9 @@ export function BrowserOmnibox() {
   const [query, setQuery] = useState('')
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
   const queryClient = useQueryClient()
-  const { servers } = useBrowserDevServers(owner)
+
+  // PAN-6047 D-13: polled only while the suggestions are open.
+  const { servers } = useBrowserDevServers(owner, { poll: draft !== null })
 
   // PAN-6052 (D-13): a document page shows its file address, never its grant URL.
   const url = documentPage ? documentPage.address : !snapshot || snapshot.navStatus._tag === 'Idle' ? '' : snapshot.navStatus.url
@@ -122,6 +126,8 @@ export function BrowserOmnibox() {
 
   const choose = (row: OmniboxRow) => {
     if (row.kind === 'switch') actions.activateTab(row.tabId)
+    // PAN-6047 D-24: a server opens on its own machine.
+    else if (row.kind === 'server') void openDevServer(row.server, { owner, snapshot, navigate: actions.navigate, activateTab: actions.activateTab }).catch(() => undefined)
     else actions.navigate(row.url)
     leave()
   }
@@ -182,6 +188,7 @@ export function BrowserOmnibox() {
           }}
         />
         {loading ? <div className={styles.loadBar} role="progressbar" aria-label="Loading" /> : null}
+        <BrowserPasswordKeyButton />
       </div>
       {focused && rows.length > 0 ? (
         <ul id="browser-omnibox-suggestions" className={styles.list} role="listbox" aria-label="Suggestions">
@@ -198,7 +205,9 @@ export function BrowserOmnibox() {
               <span className={styles.rowTitle}>
                 {row.kind === 'switch' ? `Switch to tab: ${row.title || hostOf(row.url)}` : row.kind === 'search' || row.kind === 'server' ? row.title : row.title || hostOf(row.url)}
               </span>
-              {row.kind !== 'search' ? <span className={styles.rowUrl}>{row.kind === 'inline' ? row.completion : row.url}</span> : null}
+              {row.kind !== 'search' ? (
+                <span className={styles.rowUrl}>{row.kind === 'inline' ? row.completion : row.kind === 'server' ? row.hint : row.url}</span>
+              ) : null}
               {row.kind === 'history' || row.kind === 'inline' ? (
                 <button
                   type="button"

@@ -10,6 +10,8 @@ import { EnginePanel } from './EnginePanel';
 import { ExtensionsPanel } from './ExtensionsPanel';
 import { GeneralPanel } from './GeneralPanel';
 import { IdentityPanel } from './IdentityPanel';
+import { PasswordsPanel } from './PasswordsPanel';
+import { NetworkPanel } from './NetworkPanel';
 import { ProfilesPanel } from './ProfilesPanel';
 import { SiteSettingsPanel } from './SiteSettingsPanel';
 
@@ -22,10 +24,14 @@ export interface BrowserSettingsSubsection {
 export const BROWSER_SETTINGS_SUBSECTIONS: readonly BrowserSettingsSubsection[] = [
   { id: 'browser-engine', label: 'Engine', Component: EnginePanel },
   { id: 'browser-general', label: 'General', Component: GeneralPanel },
+  // PAN-6047: dev-server discovery, localhost labels, linked machines, the upstream proxy.
+  { id: 'browser-network', label: 'Network', Component: NetworkPanel },
   { id: 'browser-profiles', label: 'Profiles', Component: ProfilesPanel },
   { id: 'browser-cookies', label: 'Session & cookies', Component: CookiesPanel },
   { id: 'browser-sites', label: 'Site settings', Component: SiteSettingsPanel },
   { id: 'browser-identity', label: 'Browser identity', Component: IdentityPanel },
+  // PAN-6046 (design state 47): saved passwords and passkeys.
+  { id: 'browser-passwords', label: 'Passwords & passkeys', Component: PasswordsPanel },
   // PAN-6042 (design state 48): agent browser use.
   { id: 'browser-agents', label: 'Agents & memory', Component: AgentsPanel },
   // PAN-6048 (P12): Manifest V3 extensions.

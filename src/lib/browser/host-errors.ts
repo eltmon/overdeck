@@ -113,6 +113,23 @@ export class BrowserCertificateTrustUnavailableError extends Schema.TaggedErrorC
   }
 }
 
+/**
+ * PAN-6047 (D-4, D-12, D-26): an execution host the tab cannot use. Routes:
+ * `machine_not_found` 404, `machine_access_insufficient` 409, `execution_host_unsupported` 400,
+ * `same_partition` 400 (a reopen that changes neither profile nor host), `execution_host_gone` 409
+ * (the tab browsed through a machine that is no longer linked, §5.8).
+ */
+export class BrowserExecutionHostError extends Schema.TaggedErrorClass<BrowserExecutionHostError>()('BrowserExecutionHostError', {
+  reason: Schema.Literals(['machine_not_found', 'machine_access_insufficient', 'execution_host_unsupported', 'same_partition', 'execution_host_gone']),
+  detail: Schema.String,
+}) {
+  override get message() {
+    return this.detail;
+  }
+}
+
+export const EXECUTION_HOST_GONE_MESSAGE = 'This tab browsed through a machine that is no longer linked. Open it on this machine instead.';
+
 export type ServerBrowserError =
   | BrowserTabNotFoundError
   | BrowserInvalidUrlError
@@ -123,6 +140,7 @@ export type ServerBrowserError =
   | BrowserProfileNotFoundError
   | BrowserRequestNotPendingError
   | BrowserCertificateTrustUnavailableError
+  | BrowserExecutionHostError
   | BrowserOperationError;
 
 export const isServerBrowserError = (cause: unknown): cause is ServerBrowserError =>
@@ -135,6 +153,7 @@ export const isServerBrowserError = (cause: unknown): cause is ServerBrowserErro
   cause instanceof BrowserProfileNotFoundError ||
   cause instanceof BrowserRequestNotPendingError ||
   cause instanceof BrowserCertificateTrustUnavailableError ||
+  cause instanceof BrowserExecutionHostError ||
   cause instanceof BrowserOperationError;
 
 export const toServerBrowserError = (cause: unknown): ServerBrowserError => {

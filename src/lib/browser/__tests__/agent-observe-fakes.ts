@@ -51,6 +51,7 @@ export function observeHarness(options: ObserveHarnessOptions = {}) {
     viewport: { width: 1280, height: 800 },
     hidden: false,
     agent: null,
+    executionHost: { kind: 'local' },
     createdAt: 't',
     updatedAt: 't',
   };

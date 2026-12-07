@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { fakeBrowserChrome, renderWithBrowserChrome } from '../../../../../test-utils/browserChrome'
 import { BrowserChromeContext, type BrowserDevToolsUi } from '../browserChromeContext'
-import { BROWSER_DEVTOOLS_DOCK_STORAGE_KEY, DEFAULT_BROWSER_DEVTOOLS_DOCK_LAYOUT, writeDevToolsDockLayout } from './browserDevToolsDock'
+import { BROWSER_DEVTOOLS_DOCK_STORAGE_KEY, DEFAULT_BROWSER_DEVTOOLS_DOCK_LAYOUT, writeDevToolsDockLayout } from './browserDevToolsDockLayout'
 import { BrowserDevToolsDock, DEVTOOLS_FRAME_SANDBOX, DEVTOOLS_NEEDS_CHROMIUM, devToolsFrameUrl } from './BrowserDevToolsDock'
 
 // PAN-6049 WI-8: the docked DevTools of a browser pane.

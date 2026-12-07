@@ -43,6 +43,8 @@ export interface BrowserViewerInput {
   readonly maxHeight: number;
   /** JPEG quality 1..100. */
   readonly quality: number;
+  /** PAN-6046 (D-8): a person's dashboard session; only these get password outputs. Default false. */
+  readonly person?: boolean;
 }
 
 export interface BrowserViewer {
@@ -82,6 +84,11 @@ const COMPACTING: ReadonlySet<ViewerOutput['type']> = new Set([
   // PAN-6052: the tab's recording and local document are latest-only state too.
   'recordingState',
   'documentPage',
+  // PAN-6046: the save prompt, focused field and passkey request are latest-only; a fill answer is one-time.
+  'passwordSavePrompt',
+  'passwordField',
+  'passwordFillResult',
+  'passkeyRequest',
 ]);
 /**
  * Without its latest size, control and tab the viewer cannot draw or map input at all; the
@@ -98,6 +105,9 @@ const STATE: ReadonlyArray<ViewerOutput['type']> = [
   'designState',
   'recordingState',
   'documentPage',
+  'passwordSavePrompt',
+  'passwordField',
+  'passkeyRequest',
 ];
 
 /** The viewer's own CDP session could not be opened; the host reports it as an operation error. */
@@ -201,6 +211,7 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
     const viewer: ViewerState = {
       id: randomUUID(),
       canOperate: input.canOperate,
+      person: input.person ?? false,
       session,
       scrolledAt: 0,
       activatedAt: 0,

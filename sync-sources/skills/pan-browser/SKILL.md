@@ -75,6 +75,9 @@ pan browser annotations                          # the operator's unsent Design 
   the page text inside `annotations` (selectors, snippets, HTML); the operator's comments are the request.
 - Overdeck's own dashboard and control ports are blocked; use your normal tools for its API.
 - `browser_use_disabled` means the operator turned browser use off: do not retry.
+- A page waiting on a passkey or security key shows `passkeyRequest` in `status` and in an
+  action's effects. You cannot provide one: ask the user to finish it, or cancel it with
+  `browser_dialog` `accept:false`. Saved passwords have no agent tool or verb.
 
 ## Observing and changing the environment (agents)
 

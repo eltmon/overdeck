@@ -15,6 +15,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(OverdeckKeysPlugin.class);
         registerPlugin(OverdeckPushPlugin.class);
         registerPlugin(OverdeckAppearancePlugin.class);
+        registerPlugin(OverdeckLocalPreviewPlugin.class); // PAN-6051 Open on this device
         // PAN-5041: the stored appearance applies before the bridge creates the WebView.
         AppCompatDelegate.setDefaultNightMode(OverdeckAppearancePlugin.nightMode(OverdeckAppearancePlugin.stored(this)));
         super.onCreate(savedInstanceState);

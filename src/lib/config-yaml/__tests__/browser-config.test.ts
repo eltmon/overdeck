@@ -13,6 +13,7 @@ import { join } from 'node:path';
 
 import { DEFAULT_NORMALIZED_BROWSER, normalizeBrowserConfig, parseBrowserViewportSetting, type YamlBrowserConfig } from '../browser.js';
 import { readBrowserConfig } from '../../browser/config.js';
+import { DEFAULT_BROWSER_NETWORK, isUpstreamProxyUrl, normalizeBrowserNetwork, validateBrowserNetworkInput } from '../browser-network.js';
 
 describe('config-yaml browser block (PAN-6037)', () => {
   it('readBrowserConfig returns the defaults when no browser: block is set', () => {
@@ -40,9 +41,21 @@ describe('config-yaml browser block (PAN-6037)', () => {
       extensions: true,
       extensionsSet: false,
       keepSessionCookies: true,
+      offerToSavePasswords: true,
+      passwordFillReauth: false,
       captureRetentionDays: 30,
       recordingFrameRate: 30,
       recordingShowInput: true,
+      network: {
+        portDiscovery: true,
+        localhostLabels: false,
+        linkedRouting: 'linked',
+        linkedRoutingExceptions: [],
+        remoteAgents: true,
+        remoteAgentsExceptions: [],
+        upstreamProxy: { url: '', bypass: '' },
+        phoneTunnel: true,
+      },
     });
     expect(readBrowserConfig()).toEqual(DEFAULT_NORMALIZED_BROWSER);
   });
@@ -242,6 +255,87 @@ describe('config-yaml browser Captures keys (PAN-6052, D-3, D-5, D-7)', () => {
     expect(() => normalize({ recording_show_input: 'yes' as unknown as boolean })).toThrow(
       'config.yaml: browser.recording_show_input must be true or false (got: yes)',
     );
+  });
+});
+
+describe('config-yaml browser.network block (PAN-6047)', () => {
+  const network = (block: unknown, warn = vi.fn()) =>
+    normalizeBrowserNetwork(block, DEFAULT_BROWSER_NETWORK, warn);
+
+  it('reads the set keys over the defaults', () => {
+    loadConfigSyncMock.mockReturnValue(
+      mergeConfigs({
+        browser: {
+          network: {
+            port_discovery: false,
+            linked_routing: 'local',
+            linked_routing_exceptions: ['fly-1'],
+            upstream_proxy: { url: 'socks5://127.0.0.1:1080', bypass: '<local>' },
+          },
+        },
+      }),
+    );
+    expect(readBrowserConfig().network).toEqual({
+      ...DEFAULT_BROWSER_NETWORK,
+      portDiscovery: false,
+      linkedRouting: 'local',
+      linkedRoutingExceptions: ['fly-1'],
+      upstreamProxy: { url: 'socks5://127.0.0.1:1080', bypass: '<local>' },
+    });
+  });
+
+  it('reads phone_tunnel: true when absent and false when set off (PAN-6051)', () => {
+    expect(DEFAULT_BROWSER_NETWORK.phoneTunnel).toBe(true);
+    expect(network({}).phoneTunnel).toBe(true);
+    expect(network({ phone_tunnel: false }).phoneTunnel).toBe(false);
+  });
+
+  it('warns once and keeps the current value for phone_tunnel: maybe, and the settings door refuses it (PAN-6051)', () => {
+    const warn = vi.fn();
+    expect(network({ phone_tunnel: 'maybe' }, warn).phoneTunnel).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('browser.network.phone_tunnel must be true or false');
+    expect(() => validateBrowserNetworkInput({ phoneTunnel: 'maybe' })).toThrow('network.phoneTunnel must be true or false');
+    expect(validateBrowserNetworkInput({ phoneTunnel: false })).toEqual([{ path: ['phone_tunnel'], value: false }]);
+  });
+
+  it('never prints proxy credentials in a warning', () => {
+    const warn = vi.fn();
+    const proxyUrl = ['ftp://', 'alice', ':', 's3cret', '@proxy:21'].join('');
+    network({ upstream_proxy: { url: proxyUrl } }, warn);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('ftp://***@proxy:21');
+    expect(warn.mock.calls[0]?.[0]).not.toContain('s3cret');
+  });
+
+  it('falls back to linked and logs one warning for linked_routing: sideways', () => {
+    const warn = vi.fn();
+    expect(network({ linked_routing: 'sideways' }, warn).linkedRouting).toBe('linked');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('browser.network.linked_routing');
+  });
+
+  it('keeps loading the rest of browser: when a network value is invalid', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const config = normalizeBrowserConfig(
+        { max_tabs: 8, network: { port_discovery: 'yes', upstream_proxy: { url: 'ftp://x' } } } as unknown as YamlBrowserConfig,
+        DEFAULT_NORMALIZED_BROWSER,
+      );
+      expect(config.maxTabs).toBe(8);
+      expect(config.network).toEqual(DEFAULT_BROWSER_NETWORK);
+      expect(warn).toHaveBeenCalledTimes(2);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('accepts only http, https, socks and socks5 proxy URLs', () => {
+    expect(isUpstreamProxyUrl('')).toBe(true);
+    expect(isUpstreamProxyUrl('http://proxy:3128')).toBe(true);
+    expect(isUpstreamProxyUrl('socks5://127.0.0.1:1080')).toBe(true);
+    expect(isUpstreamProxyUrl('ftp://x')).toBe(false);
+    expect(isUpstreamProxyUrl('proxy:3128')).toBe(false);
   });
 });
 

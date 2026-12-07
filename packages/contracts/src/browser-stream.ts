@@ -12,7 +12,8 @@
 // server decodes every client message with
 // `Schema.decodeUnknownOption(BrowserStreamInput)` and drops what fails.
 // Adaptations: `Preview` renamed to `Browser`; `viewport{setting}` (P3),
-// `probe` (P15), `clipboard` (P3) and `download` (P3/P7) are not part of P2;
+// `clipboard` (P3) and `download` (P3/P7) are not part of P2; `probe` arrived with P15
+// (PAN-6051): the phone asks whether the point under a tap is editable;
 // `pointer` arrived with P6 (PAN-6042). Overdeck additions: the `tab`, `stats`, `unavailable` and
 // `externalApp(Closed)` and `dashboardHandoff(Closed)` outputs, the
 // `externalApp` and `dashboardHandoff` inputs, `back`/`forward` mouse buttons,
@@ -40,6 +41,7 @@ import {
 import { BrowserAppearance } from "./browser-profile"
 import { BOT_PLATFORM_IDS, DASHBOARD_HANDOFF_ROUTES } from "./dashboard-handoff"
 import { BROWSER_DESIGN_STREAM_INPUTS, BROWSER_DESIGN_VIEWER_OUTPUTS } from "./browser-design"
+import { BROWSER_PASSWORD_STREAM_INPUTS, BROWSER_PASSWORD_VIEWER_OUTPUTS } from "./browser-passwords"
 import { BROWSER_RECORDING_FRAME_RATES, BrowserCapture, BrowserRecordingEndReason } from "./browser-capture"
 import {
   BrowserExtensionId,
@@ -310,6 +312,16 @@ const ExtensionNotificationClickInput = Schema.Struct({
   notificationId: ExtensionToken,
 })
 
+/**
+ * PAN-6051 (P15): is the page point under a tap editable? Answered with a `probe` output to the
+ * asking viewer only, outside the input queue, so the phone can raise its keyboard on touch end.
+ */
+const ProbeInput = Schema.Struct({
+  type: Schema.Literal("probe"),
+  x: Schema.Finite,
+  y: Schema.Finite,
+})
+
 export const BrowserStreamInput = Schema.Union([
   AckInput,
   TakeControlInput,
@@ -342,8 +354,11 @@ export const BrowserStreamInput = Schema.Union([
   ExtensionCommandInput,
   ExtensionPromptAnswerInput,
   ExtensionNotificationClickInput,
+  ProbeInput,
   // PAN-6040: Design Mode commands (browser-design.ts).
   ...BROWSER_DESIGN_STREAM_INPUTS,
+  // PAN-6046: saved-password answers and fills, and passkey cancel (browser-passwords.ts).
+  ...BROWSER_PASSWORD_STREAM_INPUTS,
 ])
 export type BrowserStreamInput = typeof BrowserStreamInput.Type
 
@@ -680,6 +695,14 @@ const ExtensionNotificationOutput = Schema.Struct({
   message: Schema.String,
 })
 
+/** PAN-6051 (P15): the answer to a `probe` input, sent only to the viewer that asked. */
+const ProbeOutput = Schema.Struct({
+  type: Schema.Literal("probe"),
+  x: Schema.Finite,
+  y: Schema.Finite,
+  editable: Schema.Boolean,
+})
+
 /** The JSON text messages the server sends a viewer. Frames travel as binary messages. */
 export const BrowserViewerOutput = Schema.Union([
   TabOutput,
@@ -717,7 +740,10 @@ export const BrowserViewerOutput = Schema.Union([
   ExtensionStoreOfferClearedOutput,
   ExtensionNoticeOutput,
   ExtensionNotificationOutput,
+  ProbeOutput,
   // PAN-6040: Design Mode state, grab text and Grab clicks (browser-design.ts), controller only.
   ...BROWSER_DESIGN_VIEWER_OUTPUTS,
+  // PAN-6046: save prompt, fill dropdown and result (person viewers), passkey request (every viewer).
+  ...BROWSER_PASSWORD_VIEWER_OUTPUTS,
 ])
 export type BrowserViewerOutput = typeof BrowserViewerOutput.Type

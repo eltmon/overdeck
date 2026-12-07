@@ -8,7 +8,8 @@
  *
  * Close codes: 4404 → `gone` (no reconnect); 4503 → `unavailable`; 1012 → reconnect at once;
  * 4401, 1008, or 1006 before open → the session is refreshed and the client retries, and after
- * three refusals it reports `unauthorized`; anything else reconnects with backoff
+ * three refusals it reports `unauthorized` (PAN-6051 D-15: a 1006 before open counts only while
+ * `isLinkLive()` says the link to the machine is up; an unreachable machine just reconnects); anything else reconnects with backoff
  * `min(500 · 2ⁿ, 10 000)` ms. `send` drops every input except `takeControl` and (PAN-6039) the
  * chrome's `adjust` unless this viewer controls the tab; both still need an operating viewer.
  *
@@ -41,6 +42,8 @@ export interface BrowserStreamTarget {
   /** Viewer backing-store size in device px. The server never sends larger frames. */
   readonly maxWidth: number
   readonly maxHeight: number
+  /** JPEG quality 1–100; the server's default (70) when absent (PAN-6051 D-17: the phone sends 50). */
+  readonly quality?: number
 }
 
 export interface BrowserStreamEvents {
@@ -70,6 +73,7 @@ export const browserStreamUrl = (target: BrowserStreamTarget, location: Pick<Loc
     maxWidth: String(Math.max(1, Math.round(target.maxWidth))),
     maxHeight: String(Math.max(1, Math.round(target.maxHeight))),
   })
+  if (target.quality !== undefined) query.set('quality', String(Math.min(100, Math.max(1, Math.round(target.quality)))))
   return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}${BROWSER_STREAM_PATH}?${query.toString()}`
 }
 
@@ -126,9 +130,14 @@ const parseUnavailableReason = (reason: string): BrowserStreamUnavailable => {
 export function createBrowserStreamClient(
   target: BrowserStreamTarget,
   events: BrowserStreamEvents,
-  options: { readonly ensureSession?: () => Promise<void> } = {},
+  options: {
+    readonly ensureSession?: () => Promise<void>
+    /** PAN-6051 D-15: false while the secure link to the machine is down; defaults to always live. */
+    readonly isLinkLive?: () => boolean
+  } = {},
 ): BrowserStreamClient {
   const ensureSession = options.ensureSession ?? (() => ensureDashboardSession())
+  const isLinkLive = options.isLinkLive ?? (() => true)
   const url = browserStreamUrl(target)
   let stopped = false
   let socket: WebSocket | null = null
@@ -200,8 +209,8 @@ export function createBrowserStreamClient(
         schedule(0)
         return
       }
-      // Rejected upgrades surface as 1006 before open.
-      if (event.code === BROWSER_STREAM_CLOSE.revoked || event.code === 1008 || (!opened && event.code === 1006)) {
+      // Rejected upgrades surface as 1006 before open; so does a dial to an unreachable machine (D-15).
+      if (event.code === BROWSER_STREAM_CLOSE.revoked || event.code === 1008 || (!opened && event.code === 1006 && isLinkLive())) {
         refusals += 1
         if (refusals >= MAX_UNAUTHORIZED_REFUSALS) {
           stopped = true

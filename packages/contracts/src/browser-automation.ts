@@ -143,6 +143,16 @@ export const BrowserAutomationFileChooserState = Schema.Struct({
 })
 export type BrowserAutomationFileChooserState = typeof BrowserAutomationFileChooserState.Type
 
+/**
+ * A passkey request the page is waiting on (PAN-6046 PRD §5.9). `message` says what to do:
+ * ask the user, or cancel it with `browser_dialog accept:false`.
+ */
+export const BrowserAutomationPasskeyRequest = Schema.Struct({
+  origin: Schema.String,
+  message: Schema.String,
+})
+export type BrowserAutomationPasskeyRequest = typeof BrowserAutomationPasskeyRequest.Type
+
 // ── Agent environment (PAN-6043 P7, PRD D-7, D-18) ────────────────────────
 // Defined here, not in browser-observe.ts, so the status below can carry it
 // without an import cycle (browser-observe.ts imports this module).
@@ -197,6 +207,7 @@ export const BrowserAutomationStatus = Schema.Struct({
   ),
   dialog: Schema.optional(Schema.NullOr(BrowserAutomationDialogState)),
   fileChooser: Schema.optional(Schema.NullOr(BrowserAutomationFileChooserState)),
+  passkeyRequest: Schema.optional(Schema.NullOr(BrowserAutomationPasskeyRequest)),
   viewportSetting: Schema.optional(BrowserViewportSetting),
   viewport: Schema.optional(BrowserRenderedViewportSize),
   profileId: Schema.optional(Schema.String),
@@ -217,10 +228,30 @@ export const BrowserAutomationDialogInput = Schema.Struct({
 })
 export type BrowserAutomationDialogInput = typeof BrowserAutomationDialogInput.Type
 
+/**
+ * PAN-6047 WI-22 (T3-30): a port of the owner's environment. It resolves to
+ * `<protocol>://localhost:<port><path>` on the owner's default execution host, so on a linked owner
+ * it reaches that machine's port.
+ */
+export const BrowserAutomationEnvironmentPortTarget = Schema.Struct({
+  kind: Schema.Literal("environment-port"),
+  port: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 })).annotate({
+    description: "The dev server's port, as browser_dev_servers lists it.",
+  }),
+  protocol: Schema.optional(Schema.Literals(["http", "https"])).annotate({ description: "Default http." }),
+  path: Schema.optional(
+    TrimmedNonEmptyString.check(Schema.isMaxLength(BROWSER_URL_MAX_LENGTH), Schema.isStartsWith("/")),
+  ).annotate({ description: "Starts with /. Default /." }),
+})
+export type BrowserAutomationEnvironmentPortTarget = typeof BrowserAutomationEnvironmentPortTarget.Type
+
 export const BrowserAutomationOpenInput = Schema.Struct({
   ...BrowserAutomationTabTargetFields,
   url: Schema.optional(BoundedUrl).annotate({
     description: `First page URL. ${URL_GUIDANCE} Omit to open a blank tab.`,
+  }),
+  target: Schema.optional(BrowserAutomationEnvironmentPortTarget).annotate({
+    description: "Open a port of your environment instead of a url (not with url).",
   }),
   show: Schema.optional(
     Schema.Boolean.annotate({
@@ -243,6 +274,11 @@ export const BrowserAutomationOpenInput = Schema.Struct({
       "tabId cannot be combined with reuse=false.",
   ),
 )
+  .check(
+    Schema.makeFilter(
+      (input) => !(input.url !== undefined && input.target !== undefined) || "Give url or target, not both.",
+    ),
+  )
 export type BrowserAutomationOpenInput = typeof BrowserAutomationOpenInput.Type
 
 export const BrowserAutomationCloseInput = Schema.Struct(BrowserAutomationTabTargetFields)
@@ -577,6 +613,8 @@ export const BrowserAutomationEffects = Schema.Struct({
   settled: Schema.Boolean,
   /** `window.print()` calls refused during the action on an agent-led tab (PRD D-12). */
   blockedPrints: Schema.optional(Schema.Int),
+  /** A passkey request the page is waiting on after the action (PAN-6046). */
+  passkeyRequest: Schema.optional(Schema.NullOr(BrowserAutomationPasskeyRequest)),
 })
 export type BrowserAutomationEffects = typeof BrowserAutomationEffects.Type
 

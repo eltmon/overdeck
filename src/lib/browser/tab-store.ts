@@ -5,7 +5,8 @@
  *
  * `infra.ts` is at its size cap, so this module creates the `browser_tabs` table itself, once
  * per database handle, with the idempotent `runSchemaTopUp`. PAN-6039 adds `chrome_json` (the
- * tab's viewport setting and mute) the same way.
+ * tab's viewport setting and mute) the same way, and PAN-6047 `execution_environment_id` (the
+ * linked machine the tab browses through; null is this machine).
  */
 import { getOverdeckDatabase, runSchemaTopUp } from '../overdeck/infra.js';
 import { ownerColumns, type StoredTab, type StoredTabPatch, type StoredTabRow, type TabStore } from './stored-tabs.js';
@@ -14,6 +15,7 @@ const CREATE_BROWSER_TABS =
   'CREATE TABLE IF NOT EXISTS `browser_tabs` (`tab_id` text PRIMARY KEY NOT NULL, `owner_kind` text NOT NULL, `owner_ref` text, `profile_id` text NOT NULL, `url` text, `title` text NOT NULL DEFAULT \'\', `history_json` text, `scroll_json` text, `viewport_json` text NOT NULL, `hidden` integer NOT NULL DEFAULT 0, `opener_tab_id` text, `position` integer NOT NULL, `created_at` integer NOT NULL, `updated_at` integer NOT NULL)';
 
 const ADD_CHROME_JSON = 'ALTER TABLE `browser_tabs` ADD COLUMN `chrome_json` text';
+const ADD_EXECUTION_ENVIRONMENT_ID = 'ALTER TABLE `browser_tabs` ADD COLUMN `execution_environment_id` text';
 
 type Database = ReturnType<typeof getOverdeckDatabase>;
 let ensured: Database | null = null;
@@ -23,6 +25,7 @@ function database(): Database {
   if (ensured !== db) {
     runSchemaTopUp(db, CREATE_BROWSER_TABS);
     runSchemaTopUp(db, ADD_CHROME_JSON);
+    runSchemaTopUp(db, ADD_EXECUTION_ENVIRONMENT_ID);
     ensured = db;
   }
   return db;
@@ -38,8 +41,8 @@ export function createSqliteTabStore(now: () => number = Date.now): TabStore {
       const owner = ownerColumns(tab.owner);
       database()
         .prepare(
-          `INSERT OR REPLACE INTO browser_tabs (tab_id, owner_kind, owner_ref, profile_id, url, title, history_json, scroll_json, viewport_json, hidden, opener_tab_id, position, created_at, updated_at, chrome_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT OR REPLACE INTO browser_tabs (tab_id, owner_kind, owner_ref, profile_id, url, title, history_json, scroll_json, viewport_json, hidden, opener_tab_id, position, created_at, updated_at, chrome_json, execution_environment_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           tab.tabId,
@@ -57,6 +60,7 @@ export function createSqliteTabStore(now: () => number = Date.now): TabStore {
           tab.createdAt,
           tab.updatedAt,
           json(tab.chrome),
+          tab.executionEnvironmentId ?? null,
         );
     },
     update: async (tabId: string, patch: StoredTabPatch) => {

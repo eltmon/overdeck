@@ -11,6 +11,87 @@ This page starts at v0.60.0, the release that removed Overdeck's state layer. Ol
 
 {/* RELEASE STEP: do not edit this page for an unreleased change. Each PR adds its bullets to changelog.d/<issue>.md (format: changelog.d/README.md), and pan release stable folds them into a dated <Update> block here. See docs/RELEASING.md "Update the public changelog". If a new model needs a newer Claude Code, say so in its entry and confirm its minClaudeCodeVersion is set. */}
 
+<Update label="v0.94.2" description="2026-12-07">
+  #### New
+
+  - **Send browser notes to an agent:** Design Mode's **Send all** and **Send now** open a **Send to**
+    popover that sends the notes to a conversation, an issue agent or a new conversation, or attaches
+    them to a conversation's composer as a chip you can preview. Screenshots travel with the notes,
+    and the notes leave the tray once the agent has them; a failed send keeps them. ([#6041](https://github.com/eltmon/overdeck/issues/6041))
+  - **Review notes on diffs:** in the work dock's **Changes** diff for a conversation or an issue, the
+    gutter **+** adds a note on a line or range, and the **Review notes** bar copies, clears or sends them through the
+    same popover. ([#6041](https://github.com/eltmon/overdeck/issues/6041))
+  - **Agents read unsent notes:** agents can read the Design Mode notes you have not sent yet on tabs
+    they can reach, with the `browser_annotations` tool or `pan browser annotations`. ([#6041](https://github.com/eltmon/overdeck/issues/6041))
+  - **Agents can watch and shape their browser tab:** an agent can read the tab's console and network, record its traffic as a HAR file, add request rules, go offline, send extra headers, set a location or media features, sign in to a site, read and change cookies, storage and the clipboard, save a PDF or a full-page screenshot, wait for a download and record a video of the tab. Every change applies to that one tab and ends when the agent lets go of it; **Take control** removes it at once. On your own profile's tabs an agent can only watch. New `browser_*` tools and `pan browser` verbs (`console`, `network`, `capture`, `intercept`, `set`, `cookie`, `storage`, `clipboard`, `pdf`, `full-screenshot`, `download`, `record`). ([#6043](https://github.com/eltmon/overdeck/issues/6043))
+  - **Printing a page saves a PDF:** when you print a page in a browser tab you control, the PDF lands in the tab's downloads shelf. ([#6043](https://github.com/eltmon/overdeck/issues/6043))
+  - **Import cookies into the browser:** copy sign-ins from Chrome, Edge, Brave, Vivaldi, Opera, Arc,
+    Helium, Comet, Firefox, Zen or Safari on the dashboard's machine, or from a JSON cookie file, into
+    an Overdeck browser profile, so you and your agents start signed in. Open it from Settings →
+    Browser → Session & cookies, the command palette, the new-tab page, the New profile dialog or
+    `pan browser import-cookies`. Google sign-ins are never imported.
+    ([#6045](https://github.com/eltmon/overdeck/issues/6045))
+  - **Sign-ins that last until the browser closes now survive restarts:** session cookies are kept
+    for every profile except Incognito across browser engine and dashboard restarts. Turn it off in
+    Settings → Browser → Session & cookies. ([#6045](https://github.com/eltmon/overdeck/issues/6045))
+  - **Saved passwords in the browser:** the Overdeck browser offers to save a login you type, fills it
+    back in from a list under the field, and keeps saved logins per profile on the dashboard's
+    machine, sealed with a key your operating system keeps. Manage them, import them from Chrome-family
+    browsers or a CSV export, and choose whether fills ask for your system password in Settings →
+    Browser → Passwords & passkeys. Agents never get a saved password.
+    ([#6046](https://github.com/eltmon/overdeck/issues/6046))
+  - **Passkey requests are visible:** when a page waits for a passkey or security key, the browser
+    pane shows which site is waiting, with Cancel and Open in system browser. Agents see the request
+    in `browser_status` and can cancel it. ([#6046](https://github.com/eltmon/overdeck/issues/6046))
+  - **Dev servers in the browser:** Overdeck finds the dev servers running for your issue or conversation, on this machine and on linked machines, through port discovery, and lists them on the new-tab page, in the address bar, the command palette and Project Home. Rows show running or stopped and the machine; **Stop** stops a server's process group, and a stopped workspace stack can be started from the pane. Optional `*.preview.localhost` names keep each workspace's cookies apart. ([#6047](https://github.com/eltmon/overdeck/issues/6047))
+  - **Browsing through a linked machine:** linked-machine browsing lets tabs of a workspace or conversation on a linked machine (a Fly workspace, for example) send their traffic through that machine, so its `localhost` and private network work in your browser. The toolbar chip shows where a tab browses from and moves it. Each machine keeps its own cookies, and incognito stays on this machine. ([#6047](https://github.com/eltmon/overdeck/issues/6047))
+  - **Remote agents drive your browser:** remote agents, the agents on linked machines, can use this browser for tabs that browse through their own machine, with the same tools as local agents; their badge names the machine and each change is recorded in the activity feed. Turn it off under **Settings → Browser → Network**. ([#6047](https://github.com/eltmon/overdeck/issues/6047))
+  - **Agent and CLI verbs:** `pan browser ports`, `pan browser open-url`, `pan browser open --port`, the `browser_dev_servers` tool and `environment-port` targets for `browser_open`. ([#6047](https://github.com/eltmon/overdeck/issues/6047))
+  - **DevTools in the browser pane:** open Chromium DevTools for a browser tab from ⋯ → Open DevTools, or right-click → Inspect to jump to an element. DevTools docks to the right or bottom of the pane and works on frames and workers. ([#6049](https://github.com/eltmon/overdeck/issues/6049))
+  - **Screenshots and recordings of browser tabs:** the camera button in the browser toolbar takes a
+    screenshot; Shift-click records the tab, with your pointer and, if you like, your clicks and key
+    presses (never in password fields). A toast offers Attach to chat, Copy path, Show in folder and
+    Open. Recordings stop at 500 MiB or 30 minutes. ([#6052](https://github.com/eltmon/overdeck/issues/6052))
+  - **Captures settings and retention:** Settings → Browser → Agents & memory → Captures sets how long
+    screenshots and recordings are kept (also agent captures), the recording frame rate and whether
+    recordings show input, and lists your 10 newest captures. `pan browser captures` lists them and
+    `--prune` deletes old ones. ([#6052](https://github.com/eltmon/overdeck/issues/6052))
+  - **Local HTML, PDF and SVG files in the browser:** open files of your registered projects from the
+    explorer (**Open in browser**), by typing a path or `file://` address, from suggestions and from
+    history; drag explorer files onto a page. A local page reads only its own folder and cannot reach
+    other sites. ([#6052](https://github.com/eltmon/overdeck/issues/6052))
+  - **Share as artifact:** share a local HTML page from the browser as an artifact and copy its link.
+    ([#6052](https://github.com/eltmon/overdeck/issues/6052))
+  - **Rename a project key:** `pan project rename-key <oldKey> <newKey>` changes a project's registration key and moves every store keyed by it: database rows, `projects.yaml`, the memory home, triggers, machine records and specialist and lock directories. Run it with `--dry-run` first and with the dashboard stopped. Old dashboard links that carry the former key redirect to the new one. ([#6230](https://github.com/eltmon/overdeck/issues/6230))
+  - **Overdeck plugins for Claude Code and Codex:** install with `claude plugin marketplace add eltmon/overdeck` and `claude plugin install overdeck@overdeck`, or `codex plugin marketplace add eltmon/overdeck` and `codex plugin add overdeck@overdeck`, connect once, and the assistant gets Overdeck's tools and skill. The Grok Build and Grok Bot plugins now carry the Overdeck logo. ([#6235](https://github.com/eltmon/overdeck/issues/6235))
+  - **Skills button on every conversation and issue agent:** the conversation header and each issue agent's session header now show **Skills** with the number of skills that are on. It opens a Skills panel that lists every skill with where it comes from, why it is on, whether the running session has it loaded, and who can run it. A skill only a person can run (`disable-model-invocation: true`, such as `/pstack:unslop`) shows the command to type with a Copy button. Switches turn one skill or a whole pack on or off in one click; for an issue agent the change applies to every agent on the issue at its next launch. **Skills…** replaces **Add skills…** in the conversation menu, and the agent row's menu gains **Skills…**. ([#6239](https://github.com/eltmon/overdeck/issues/6239))
+  - **Pause all notifications:** a bell icon on Home pauses phone and browser push, desktop notifications and spoken announcements with one click, for an hour, until tomorrow 8:00, or until you resume. The phone app, the command palette and `pan notifications` show and change the same pause. ([#6264](https://github.com/eltmon/overdeck/issues/6264))
+
+  #### Improved
+
+  - **MCP results name the project:** conversation, search, lane, order-book and skill-pack tool results now give the project's display name as `projectName` beside its registration key, so a bot tells you the project name you know. ([#6230](https://github.com/eltmon/overdeck/issues/6230))
+  - **Overdeck everywhere:** the Roles settings help text, docs, skills and design mockups no longer use the product's old name, and a CI check keeps it from coming back. ([#6230](https://github.com/eltmon/overdeck/issues/6230))
+  - **Add to Claude:** Connect a bot and the Bots page have an Add to Claude button that opens Claude's Add custom connector form with Overdeck's address and name filled in. ([#6236](https://github.com/eltmon/overdeck/issues/6236))
+  - **ChatGPT, Claude and Grok Bot steps match the apps:** the steps use the names the apps show today (Plugins, Add, Automatic registration (DCR), Confirm and add, Continue to Overdeck), and ChatGPT's optional icon can be downloaded beside them. Grok Bot gets numbered steps (Connect apps, Add a custom connector, Remote HTTPS, Add plugin, Connect) in place of an `mcp.json` snippet. ChatGPT, Claude and Grok Bot over the overdeck.ai relay are marked as verified live. ([#6236](https://github.com/eltmon/overdeck/issues/6236))
+  - **Sign-ins you have not approved:** a waiting MCP sign-in now raises a notification, a sign-in that expires unapproved leaves an activity entry, and Grok Bot's sign-in reads "Cursor (Grok Bot registers as Cursor)". ([#6236](https://github.com/eltmon/overdeck/issues/6236))
+  - **MCP tools have titles and hints:** every Overdeck MCP tool now has a title, and read tools say they only read while other tools say they may change or delete data, so assistants such as Claude can show and confirm them properly. ([#6237](https://github.com/eltmon/overdeck/issues/6237))
+  - **Grok Bot plugin points at your public MCP URL:** the plugin asks for your Overdeck MCP URL in Grok Bot's plugin settings instead of running the connector, and it has a logo. ([#6237](https://github.com/eltmon/overdeck/issues/6237))
+
+  #### Fixed
+
+  - **Resuming a conversation no longer exits Claude Code under another account:** if the machine's Claude Code login differs from the one that started a session, resuming it now waits for the "This session belongs to another account" dialog (or the composer) before typing anything, instead of racing the dialog with the resume notice and confirming "Exit Claude Code" by accident. The same wait also catches the folder-trust dialog and a harness that exits mid-resume, which now fails the resume with a clear error instead of silently ending. ([#6224](https://github.com/eltmon/overdeck/issues/6224))
+  - **Composer commands:** `/pan` commands and `/handoff` sent as a message now run only for the operator at the dashboard or the phone app, and are refused for access tokens. ([#6231](https://github.com/eltmon/overdeck/issues/6231))
+  - **Linked machines:** an agent on a linked machine, or any request over an agent-fenced link, can change only the work its own machine started on the other machine; every other write there is refused, and reading is unchanged. ([#6231](https://github.com/eltmon/overdeck/issues/6231))
+  - **Messages to agents:** control characters in a message, other than tabs and line breaks, are replaced before the text reaches the agent's terminal, and a shared-session prompt that contains them is refused. ([#6231](https://github.com/eltmon/overdeck/issues/6231))
+  - **Request path handling:** a linked-conversation request whose path the dashboard cannot parse is now refused cleanly instead of being passed on, and the planning, confirmation and health-ping routes take the id from the matched route. ([#6231](https://github.com/eltmon/overdeck/issues/6231))
+  - **Project config:** a project `.pan.yaml` can no longer choose a harness binary path (`kimiCode.binaryPath`, `acp.kimi.binaryPath`), a provider's harness (`models.providers.<provider>.harness`), a permission mode (`claude.permissionMode`, `codex.permissionMode`, `acp.permissionMode`) or the editor command (`ui.open_in_editor_command`). Overdeck ignores these keys in a project file; they stay in `~/.overdeck/config.yaml`. ([#6231](https://github.com/eltmon/overdeck/issues/6231))
+  - **Agent isolation:** more credential stores are hidden from isolated agents: more browser profiles (Brave, Edge, Vivaldi, Opera, snap and flatpak browsers, macOS profiles), the desktop app's profile, the desktop keyrings, the relay certificate key, the push key and more credential files in your home directory. ([#6231](https://github.com/eltmon/overdeck/issues/6231))
+  - **Browser uploads:** a file an agent uploads into a page is now read once, checked against the agent's allowed folders at the moment it is opened, and passed to the page as its contents. Only regular files can be uploaded, and one upload takes less than 50 MiB. ([#6231](https://github.com/eltmon/overdeck/issues/6231))
+  - **Unexplained /mcp 400s:** a refused MCP request now leaves an activity entry that names the reason and the request's shape. ([#6236](https://github.com/eltmon/overdeck/issues/6236))
+
+  [Compare v0.94.1...v0.94.2](https://github.com/eltmon/overdeck/compare/v0.94.1...v0.94.2)
+</Update>
+
 <Update label="v0.94.1" description="2026-12-06">
   #### New
 

@@ -111,14 +111,53 @@ const browserAnnotations: OverdeckTool = {
   },
 };
 
+/** PAN-6047 WI-21: dev servers of the caller's owner; process names are untrusted text. */
+const browserDevServers: OverdeckTool = {
+  name: 'browser_dev_servers',
+  title: 'List dev servers',
+  description:
+    'List the dev servers of your issue or conversation on this machine and on linked machines: port, machine, running or stopped, process and URL. Open one with browser_open.',
+  scope: 'read:state',
+  audience: 'agent',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      issue: { type: 'string', description: 'An issue id in your scope. Omit for your own.' },
+      conversation: { type: 'string', description: 'A conversation name in your scope. Omit for your own.' },
+    },
+  },
+  async run(args, ctx) {
+    const query =
+      typeof args['issue'] === 'string'
+        ? `?issue=${encodeURIComponent(args['issue'])}`
+        : typeof args['conversation'] === 'string'
+          ? `?conversation=${encodeURIComponent(args['conversation'])}`
+          : '';
+    const response = await ctx.api.request('GET', `/api/browser/dev-servers${query}`);
+    // Process names and labels come from other programs: mark the listing untrusted.
+    return untrusted(isOk(response) ? { ...response, json: { ...(response.json as object), untrusted: true } } : response);
+  },
+};
+
 const browserOpen = post(
   'browser_open',
   'Open browser page',
   '/api/browser/agent/open',
-  "Open a page in the server browser the operator sees in the dashboard. Reuses your current tab unless reuse=false or tabId says otherwise. Parallel subagents must pass reuse=false and keep their own tabId. show=false keeps it out of the operator's view.",
+  "Open a page in the server browser the operator sees in the dashboard. Reuses your current tab unless reuse=false or tabId says otherwise, or your current tab runs on another machine than your issue's default. Parallel subagents must pass reuse=false and keep their own tabId. show=false keeps it out of the operator's view. To open a dev server, pass target { kind: 'environment-port', port } instead of url: it opens localhost:<port> on the machine your issue runs on.",
   'tell',
   {
-    url: { type: 'string', description: 'Absolute http(s) URL, or about:blank. Omit for a blank tab.' },
+    url: { type: 'string', description: 'Absolute http(s) URL, or about:blank. Omit for a blank tab. Not with target.' },
+    target: {
+      type: 'object',
+      description: 'A port of your environment, as browser_dev_servers lists it. Not with url.',
+      properties: {
+        kind: { type: 'string', enum: ['environment-port'] },
+        port: { type: 'integer', minimum: 1, maximum: 65535 },
+        protocol: { type: 'string', enum: ['http', 'https'], description: 'Default http.' },
+        path: { type: 'string', description: 'Starts with /. Default /.' },
+      },
+      required: ['kind', 'port'],
+    },
     reuse: { type: 'boolean', description: 'Default true.' },
     show: { type: 'boolean', description: 'Show the tab in the dashboard. Default true for a new tab, false when reusing.' },
   },
@@ -272,7 +311,7 @@ const browserDialog = post(
   'browser_dialog',
   'Answer browser dialog',
   '/api/browser/agent/dialog',
-  'Accept or dismiss the pending alert, confirm, prompt or sign-in dialog.',
+  'Accept or dismiss the pending alert, confirm, prompt or sign-in dialog, or cancel a pending passkey request with accept:false.',
   'tell',
   { accept: { type: 'boolean' }, promptText: { type: 'string' }, authChallengeId: { type: 'string' } },
   ['accept'],
@@ -305,6 +344,7 @@ const browserSetAppearance = post(
 );
 
 export const BROWSER_TOOLS: readonly OverdeckTool[] = [
+  browserDevServers,
   browserStatus,
   browserTabs,
   browserAnnotations,

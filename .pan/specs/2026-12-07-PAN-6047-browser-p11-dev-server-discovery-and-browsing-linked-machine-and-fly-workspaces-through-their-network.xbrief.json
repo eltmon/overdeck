@@ -1,0 +1,2493 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-07T04:00:23.050Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6047: Browser P11: dev-server discovery and browsing linked-machine and Fly workspaces through their network",
+    "updated": "2026-12-07T04:02:02.450Z"
+  },
+  "plan": {
+    "id": "pan-6047",
+    "title": "Browser P11: dev-server discovery and browsing linked-machine and Fly workspaces through their network",
+    "status": "running",
+    "uid": "2a9ba170-dc11-4d28-af5c-5c3323810367",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-07T04:00:23.050Z",
+    "updated": "2026-12-07T04:02:02.450Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6047",
+        "label": "PAN-6047",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6035",
+        "label": "PAN-6035 epic",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6047.md",
+        "label": "PAN-6047 PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "browser",
+      "dev-servers",
+      "anywhere",
+      "linked-machines",
+      "fly",
+      "network",
+      "agents"
+    ],
+    "metadata": {
+      "sizeJustification": "One pillar of the browser epic with three tracks that ship together (local dev servers, linked-machine browsing, remote agents). They share the execution-host model, the browser.network settings block and the route tables, and the issue acceptance criterion requires every listed catalog feature (T3-4, ORCA-24, 26, 27, 29, 30; ORCA-28 retired). Sibling pillars P3, P6 and P8 shipped as single plans of 16–45 items for the same reason. The DAG lets the three tracks run in parallel waves.",
+      "canonicalFilename": "2026-12-07-PAN-6047-browser-p11-dev-server-discovery-and-browsing-linked-machine-and-fly-workspaces-through-their-network.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The browser pane only knows dev servers from workspace config and Traefik URLs, cannot stop a dev server, and cannot browse a linked machine's or Fly machine's localhost: P8 refuses linked execution hosts with \"not available yet\". Agents running on a linked or Fly machine have no browser at all, because Fly machines have no browser engine and nothing connects them to home's browser. P2, P3 and P6 handed several pieces (Start the workspace stack, stopped and linked rows, the egress chip, open-url, environment-port targets, recovery) to P11.",
+      "Proposal": "Follow .pan/drafts/PAN-6047.md. (1) Port t3code's listener scan for Linux, macOS and Windows, attribute listeners to issues and conversations, list them with configured stopped ports through GET /api/browser/dev-servers, stop them through a process-group stop with refusals, and add optional *.preview.localhost labels through a loopback proxy (Orca port). (2) Give every tab an execution host; launch linked partitions with --proxy-server=socks5 to a home SOCKS server whose CONNECTs become /ws/browser-tunnel WebSockets over Anywhere channels; the linked machine resolves names, refuses metadata, link-local and its own Overdeck listeners, and dials through an upstream proxy when configured (Orca ports); WebRTC non-proxied UDP is disabled through the profile preference (proved in planning); the toolbar shows and moves the egress; failures name the machine and recover on reconnect. (3) Home opens /ws/browser-bridge to linked machines so their agents' browser calls run against home's tabs, scoped only from home's records and audited by origin and outcome. Settings → Browser → Network, CLI/MCP additions and docs complete it.",
+      "NonGoals": "- Server-streamed tabs on a linked machine's own browser host, \"Reopen on server\", and \"open in <env>'s browser\" (retired, PRD §2.3)\n- Staging downloads of linked tabs on the linked machine (retired, PRD §2.3)\n- A WSL relay for ORCA-28 (retired, PRD §2.3)\n- A multiplexed framed tunnel; if CP-3 fails, file a follow-up issue instead\n- Changing /ws/forward, pan machines forward or the Open preview port forward\n- Cookie import into linked partitions (P9 CP-4)\n- Stop server from the CLI or MCP tools\n- Narrowing the agents' loopback rule to discovered dev-server ports\n- Bridging agent routes beyond the P6/P5 agent set plus WI-21/22; other routes answer browser_bridge_unsupported\n- Incognito tabs on a linked execution host (refused with a message)\n- Localhost labels for linked tabs\n- Docker/Traefik service URLs of workspaces on linked machines (container-proxy listeners are dropped; configured ports still appear)\n- Desktop preview tunnels and port forwarding (P14), mobile (P15), public tunnels\n- Raising any scripts/file-size-allowlist.txt cap"
+    },
+    "autoDecisions": [
+      {
+        "summary": "ORCA-29: keep client-hosted placement only; retire server-streamed and Reopen on server",
+        "rationale": "Machine credentials never carry admin (the tab routes' scope), Fly machines have no browser engine, and epic D1 makes home's host canonical; the tunnel gives the same network view and the bridge gives remote agents the tab."
+      },
+      {
+        "summary": "Linked partitions use a fixed --proxy-server=socks5 and no navigation PAC",
+        "rationale": "Planning probe on Chromium 153: a PAC never proxies loopback and wins over --proxy-server; P6 CP-6A proved layers 2 and 3 block all request paths without the PAC."
+      },
+      {
+        "summary": "WebRTC leak policy through the profile preference webrtc.ip_handling_policy",
+        "rationale": "Planning probe: --force-webrtc-ip-handling-policy had no effect; the preference produced zero UDP candidates."
+      },
+      {
+        "summary": "Per-connection tunnels with a warm pool of 2 per SOCKS server; CP-3 measures and a multiplexer becomes a follow-up issue if needed",
+        "rationale": "Reuses the proven /ws/forward per-connection pattern; warm tunnels take the channel handshake off the page-load path."
+      },
+      {
+        "summary": "ORCA-24 bridge is opened by home and scoped from home's records",
+        "rationale": "Fly links are one way, so the linked machine cannot call home; the linked machine's claims are untrusted."
+      },
+      {
+        "summary": "Keep ORCA-24 in this issue instead of a sibling issue",
+        "rationale": "The issue acceptance criterion lists it; sibling pillars shipped as single plans with a size justification."
+      },
+      {
+        "summary": "Retire ORCA-28 WSL browsing",
+        "rationale": "The browser host always runs on the same machine (or WSL2 distro) as its workspaces, so dev servers are already on its loopback."
+      },
+      {
+        "summary": "Refuse incognito on linked execution hosts",
+        "rationale": "The incognito context lives in the shared browser, which has no per-process proxy and no Preferences file for the WebRTC rule."
+      },
+      {
+        "summary": "Stop button, egress chip and Network settings panel follow /pan-style-guide without a new mockup round",
+        "rationale": "They are small additions to surfaces the operator already approved in docs/design/browser/SPEC.md, which already shows machine-labelled and stopped rows and Start the workspace stack."
+      },
+      {
+        "summary": "Localhost label suffix .preview.localhost, labels off by default",
+        "rationale": "Avoids confusion with Traefik feature-*.<project>.localhost hosts; Orca also defaults labels off."
+      },
+      {
+        "summary": "Stop server is UI and REST only, admin scope",
+        "rationale": "t3code offers it only in the UI; signalling processes stays an operator action."
+      },
+      {
+        "summary": "Discovery runs on request with a 3 s cache instead of a background poll",
+        "rationale": "Avoids a constant /proc walk on the dashboard; the views refetch every 10 s while mounted."
+      }
+    ],
+    "items": [
+      {
+        "id": "port-listeners",
+        "title": "WI-1: Port t3code listener scan for Linux, macOS and Windows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/dev-servers/listeners.ts",
+            "src/lib/browser/dev-servers/__tests__/listeners.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/dev-servers/__tests__/listeners.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "listeners.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.1 listeners.ts and WI-1. Port the listener half of t3code apps/server/src/preview/PortScanner.ts and apps/server/src/process/windowsTcpListeners.ts from fetched origin/main (provenance header per D-22, no ledger rows). Linux reads /proc/net/tcp and tcp6 (state 0A, loopback and wildcard only) and maps inodes to pids by walking /proc/<pid>/fd with a 50 000-link limit, falling back to lsof; macOS uses lsof -nP -iTCP -sTCP:LISTEN -F pcn; Windows uses netstat -ano -p TCP plus tasklist. Promisified execFile with timeout 5000 and maxBuffer 8 MiB; never execSync. Other platforms answer { supported: false, message }."
+        },
+        "items": [
+          {
+            "id": "port-listeners.ac1",
+            "title": "Given /proc/net/tcp and tcp6 fixtures with loopback, wildcard, external and non-listening rows, parseProcNetTcp returns only the loopback and wildcard listening ports with their inodes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "port-listeners.ac2",
+            "title": "parseLsofOutput and parseNetstatListeners each returns host, port, pid and process name for t3code-derived fixtures",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "port-listeners.ac3",
+            "title": "collectListeners on an unsupported platform returns supported: false with the message \"Dev-server discovery is not available on <platform>.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "port-listeners.ac4",
+            "title": "When the /proc fd walk passes 50 000 links, collectListeners falls back to the injected lsof runner",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dev-server-attribution",
+        "title": "WI-2: Attribute listeners to owners, add configured stopped ports and the web probe",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/dev-servers/attribution.ts",
+            "src/lib/browser/dev-servers/configured-ports.ts",
+            "src/lib/browser/dev-servers/web-probe.ts",
+            "src/dashboard/server/routes/conversation-preview-ports.ts",
+            "src/lib/browser/dev-servers/__tests__/attribution.test.ts",
+            "src/lib/browser/dev-servers/__tests__/web-probe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/dev-servers/__tests__/attribution.test.ts src/lib/browser/dev-servers/__tests__/web-probe.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "attribution and web-probe tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.1 attribution.ts, configured-ports.ts, web-probe.ts; decisions D-14 and D-15. Attribution order: environ OVERDECK_CONVERSATION, OVERDECK_AGENT_ID (agent state via agents/agent-state-read.js), OVERDECK_ISSUE_ID, up to 8 parent pids, then cwd under <projectRoot>/workspaces/feature-<id>/, then the longest matching conversation cwd; docker-proxy and unreadable processes are dropped. Move listPreviewPorts unchanged from routes/conversation-preview-ports.ts into configured-ports.ts and import it back. Web probe: GET http://<host>:<port>/ answers any status within 1 s, no redirects, cached 15 s."
+        },
+        "items": [
+          {
+            "id": "dev-server-attribution.ac1",
+            "title": "Given a listener whose environ has OVERDECK_CONVERSATION=foo, attribution returns conversation foo and foo's issue as its owners",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dev-server-attribution.ac2",
+            "title": "Attribution returns the parent's owner for a child process without Overdeck env, and returns issue PAN-12 for a cwd under workspaces/feature-pan-12/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dev-server-attribution.ac3",
+            "title": "Attribution returns no row for a listener held by docker-proxy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dev-server-attribution.ac4",
+            "title": "A configured workspace port with no listener produces a row with status stopped and source configured",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dev-server-attribution.ac5",
+            "title": "With fake timers, the web probe marks a server answering 404 as web and a port that does not answer within 1 s as not web",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dev-servers-route",
+        "title": "WI-3: DevServers service and GET /api/browser/dev-servers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/dev-servers/dev-servers.ts",
+            "packages/contracts/src/browser-dev-servers.ts",
+            "packages/contracts/src/index.ts",
+            "src/dashboard/server/routes/browser-dev-servers.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/lib/browser/dev-servers/__tests__/dev-servers.test.ts",
+            "src/dashboard/server/routes/__tests__/browser-dev-servers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/dev-servers/__tests__/dev-servers.test.ts src/dashboard/server/routes/__tests__/browser-dev-servers.test.ts tests/unit/lib/overdeck",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "dev-servers service and route tests pass",
+            "no-loss matrix tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.1 dev-servers.ts, the contracts schema browser-dev-servers.ts, §5.2 first row, D-13. One scan cached 3 s; refusedForwardPorts plus CLIPROXY_PORT and OPENAI_COMPATIBLE_PROXY_PORT are never listed; browser.network.port_discovery false answers discovery off with its message. Route GET /api/browser/dev-servers (read:state) resolves the caller with resolveBrowserCaller: operator any owner and all=1; agents only their scopes. Add route-scopes.ts and no-loss-matrix.ts rows in this item."
+        },
+        "items": [
+          {
+            "id": "dev-servers-route.ac1",
+            "title": "GET /api/browser/dev-servers?issue=PAN-1 by the operator returns a BrowserDevServerList whose rows decode with the contracts schema",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dev-servers-route.ac2",
+            "title": "An agent asking for an issue outside its scopes receives 403 browser_no_scope, and an agent asking for all=1 is refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dev-servers-route.ac3",
+            "title": "With browser.network.port_discovery false the route returns discovery off, no rows and the message naming Settings → Browser → Network",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dev-servers-route.ac4",
+            "title": "The route returns no row for a listener on the dashboard API port",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stop-server",
+        "title": "WI-4: Stop server with process-group refusals",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/dev-servers/stop-server.ts",
+            "src/dashboard/server/routes/browser-dev-servers.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/lib/browser/dev-servers/__tests__/stop-server.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/dev-servers/__tests__/stop-server.test.ts src/dashboard/server/routes/__tests__/browser-dev-servers.test.ts tests/unit/lib/overdeck",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "stop-server tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD D-16 and §5.2 second row (local stop only; the environmentId branch is WI-17). Port t3code stoppableProcessGroup, agentCommandsInGroup and the stop loop (STOP_GRACE_MS 3000, poll 250 ms). POST /api/browser/dev-servers/stop is admin scope; answers 204, 404 not-found, 409 shared-group, 501 unsupported, 502 signal-failed. Re-check that the pid still listens on the port right before signalling. Windows: taskkill /PID <pid> /T then /F after 3 s."
+        },
+        "items": [
+          {
+            "id": "stop-server.ac1",
+            "title": "With fake timers and an injected process table, stop sends SIGTERM to the negative process group and SIGKILL after 3 s when the group is still alive",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-server.ac2",
+            "title": "A process group containing the dashboard server pid, a harness process with OVERDECK_AGENT_ID, or a child of tmux returns 409 shared-group with the refusal message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-server.ac3",
+            "title": "A pid that no longer listens on the requested port returns 404 not-found without sending any signal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-server.ac4",
+            "title": "On win32 the stop runs taskkill /PID <pid> /T and then taskkill /F after 3 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "devservers-newtab",
+        "title": "WI-5: Dev-server rows, stopped rows and Stop on the new-tab page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/browserDevServers.ts",
+            "src/dashboard/frontend/src/lib/browserDevServers.test.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserNewTabPage.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserNewTabPage.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserNewTabPage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/lib/browserDevServers.test.ts src/dashboard/frontend/src/components/Stage/panes/browser/BrowserNewTabPage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "frontend dev-server tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-11",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.10 first four bullets and D-24 (openDevServer opens a row in the current tab only when the tab's execution host equals the row's machine, else in a new tab of the same owner with that executionHost). Keep useBrowserDevServers and loadBrowserDevServers exports; fetch GET /api/browser/dev-servers and, for issue owners, GET /api/workspaces/:issueId (Docker/Traefik service rows, stopped when hasDocker and stackHealth.healthy false or stackExpected false); drop a workspace row whose port equals a discovered row on the same machine. New-tab rows: machine prefix for linked machines, muted stopped rows, a Stop text button behind useConfirm, refusal message under the row, discovery off/unsupported/unreachable lines. Broadsheet style, no pill badges."
+        },
+        "items": [
+          {
+            "id": "devservers-newtab.ac1",
+            "title": "loadBrowserDevServers returns no workspace service row whose port equals a discovered row on the same machine, and marks a Docker workspace's service rows stopped when stackHealth.healthy is false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "devservers-newtab.ac2",
+            "title": "When a linked row is clicked in a local tab, openDevServer opens a new tab with that machine's executionHost, and a local row clicked in a local tab navigates the current tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "devservers-newtab.ac3",
+            "title": "Clicking Stop on a stoppable row opens a confirmation and, after confirming, posts to /api/browser/dev-servers/stop",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "devservers-newtab.ac4",
+            "title": "A refused stop renders the server's refusal message under the row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "devservers-newtab.ac5",
+            "title": "discovery off renders \"Dev-server discovery is off (Settings → Browser → Network).\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "devservers-elsewhere",
+        "title": "WI-6: Omnibox, palette, Project Home rows and Start the workspace stack",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/browserOmniboxSuggestions.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/browserOmniboxSuggestions.test.ts",
+            "src/dashboard/frontend/src/components/palette-browser-actions.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/BrowserHomeCard.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/BrowserHomeCard.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPaneMessage.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPaneMessage.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/browserOmniboxSuggestions.test.ts src/dashboard/frontend/src/components/Stage/HomePane/BrowserHomeCard.test.tsx src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPaneMessage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "omnibox, home card and pane message tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.10 omnibox, palette, Home card and load-failed bullets; every row opens through openDevServer (D-24) (P2 hand-off \"Start the workspace stack\", SPEC state 18). Omnibox hint \"Dev server · <machine> · :<port>\" for linked rows; stopped rows are not suggested; palette lists running rows only; Home card rows say \"stopped · opens an error page\". The load-failed view shows Start the workspace stack when the owner is an issue whose workspace hasDocker and the failed URL host equals a service, frontend or API URL host; it posts /api/workspaces/:issueId/stack/start, shows \"Starting the workspace stack…\", then reloads."
+        },
+        "items": [
+          {
+            "id": "devservers-elsewhere.ac1",
+            "title": "An omnibox suggestion for a linked row renders the hint \"Dev server · laptop · :3000\" and stopped rows produce no suggestion",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "devservers-elsewhere.ac2",
+            "title": "The load-failed view renders Start the workspace stack only when the failed host matches a Docker workspace service host of the issue owner",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "devservers-elsewhere.ac3",
+            "title": "Clicking Start the workspace stack posts /api/workspaces/PAN-1/stack/start and renders \"Starting the workspace stack…\" while it runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "devservers-elsewhere.ac4",
+            "title": "The Project Home card renders a stopped row with the text \"stopped · opens an error page\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "devservers-elsewhere.ac5",
+            "title": "Choosing a linked server suggestion in the omnibox of a local tab opens a new tab whose executionHost is that machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "localhost-labels",
+        "title": "WI-7: Localhost label proxy (*.preview.localhost)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/dev-servers/label-proxy.ts",
+            "src/lib/browser/dev-servers/dev-servers.ts",
+            "src/lib/browser/dev-servers/__tests__/label-proxy.test.ts",
+            "src/lib/browser/__tests__/label-proxy.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/dev-servers/__tests__/label-proxy.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/label-proxy.slow.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "label-proxy unit tests pass",
+            "label-proxy slow test passes (CP-5)",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD D-17 and WI-7; port Orca src/main/ports/workspace-labels/localhost-worktree-label-proxy.ts and src/shared/workspace/ports/localhost-worktree-labels.ts from origin/main. With browser.network.localhost_labels true, discovered local rows get labelUrl http://<slug>-<port>.preview.localhost:<proxyPort>/; the proxy listens on 127.0.0.1:0, forwards only to registered discovered ports on 127.0.0.1, keeps Host, adds X-Forwarded-Host and X-Forwarded-Proto, pipes WebSocket upgrades, and answers 404 \"Unknown Overdeck localhost label.\" for unknown labels. Registrations are replaced on each scan. Checkpoint CP-5 with its fallback."
+        },
+        "items": [
+          {
+            "id": "localhost-labels.ac1",
+            "title": "A conversation named \"Fix Login!!\" yields the label slug fix-login-<port>, and a second registration of a taken label returns the -2 suffix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "localhost-labels.ac2",
+            "title": "The label proxy sends the request to the target with the original Host header and X-Forwarded-Host set to the label host",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "localhost-labels.ac3",
+            "title": "A request for an unregistered label returns 404 with \"Unknown Overdeck localhost label.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "localhost-labels.ac4",
+            "title": "The slow test opens an HTTP page and a WebSocket echo through a label URL in the real browser host (CP-5)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "host-partitions-extract",
+        "title": "WI-8: Extract partition bookkeeping from server-browser.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/partition-contexts.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "existing browser host tests pass unchanged",
+            "typecheck completes without errors",
+            "file-size guard passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.7 third bullet and WI-8. Move profileContexts, openContext and assertPartitionHeadroom (server-browser.ts lines 208–230) and liveTabs, listedTabs, closePartition, the partition-lifecycle wiring and onContextClosed (lines 544–598) into createPartitionContexts in the new partition-contexts.ts, with no behaviour change. server-browser.ts is 955 lines and must stay at or under 1000 after WI-9c; never raise the file-size allowlist."
+        },
+        "items": [
+          {
+            "id": "host-partitions-extract.ac1",
+            "title": "server-browser.ts contains at least 60 fewer lines than on origin/main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-partitions-extract.ac2",
+            "title": "Every existing test under src/lib/browser/__tests__ passes without edits to its assertions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-partitions-extract.ac3",
+            "title": "bash scripts/lint-file-size.sh exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "exec-host-contract",
+        "title": "WI-9a: Execution host on the tab snapshot and in the restore list",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/browser.ts",
+            "src/lib/browser/tab-store.ts",
+            "src/lib/browser/stored-tabs.ts",
+            "src/lib/browser/host-types.ts",
+            "src/lib/browser/tab-manager.ts",
+            "src/lib/browser/__tests__/tab-store.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-store.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "stored-tabs and tab-store tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.7 contracts and store. Add BrowserExecutionHost and the snapshot field executionHost with a decoding default of { kind: \"local\" }; ServerTab.executionHost; ALTER TABLE browser_tabs ADD COLUMN execution_environment_id through runSchemaTopUp; stored-tabs writes and reads it (null = local). The label is read from the link store when the snapshot is built (\"unlinked machine\" when gone)."
+        },
+        "items": [
+          {
+            "id": "exec-host-contract.ac1",
+            "title": "Decoding a tab snapshot without executionHost returns executionHost { kind: \"local\" }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exec-host-contract.ac2",
+            "title": "A stored row with execution_environment_id persists and returns a snapshot whose executionHost is linked with that environment id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exec-host-contract.ac3",
+            "title": "When an existing database lacks the column, opening the store applies runSchemaTopUp and the table then contains execution_environment_id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linked-launch",
+        "title": "WI-9b: Linked partitions launch through SOCKS with WebRTC non-proxied UDP disabled",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/server-browser-contexts.ts",
+            "src/lib/browser/network/webrtc-preference.ts",
+            "src/lib/browser/__tests__/server-browser-contexts.test.ts",
+            "src/lib/browser/network/__tests__/webrtc-preference.test.ts",
+            "src/lib/browser/__tests__/linked-partition.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/server-browser-contexts.test.ts src/lib/browser/network/__tests__/webrtc-preference.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/linked-partition.slow.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "contexts and preference tests pass",
+            "linked-partition slow test passes (CP-1)",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §3 probe table, D-2, D-3, D-4, §5.7 second bullet. contextFor(profileId, isolationKey?, host); contextKey uses partitionKey(profileId, host); createContext uses partitionDirectory with the host; launchOptions(profileId, host) for a linked host calls the new linkedProxy(environmentId, policyClass) option and uses --proxy-server=socks5://127.0.0.1:<port> and --proxy-bypass-list=<-loopback> instead of policyArgs (the PAC wins over --proxy-server and never proxies loopback). Merge {\"webrtc\":{\"ip_handling_policy\":\"disable_non_proxied_udp\"}} into <dir>/Default/Preferences before every linked launch (atomic write; corrupt file renamed). Incognito or isolation contexts with a linked host are refused. clearProfile removes every partition directory of the profile."
+        },
+        "items": [
+          {
+            "id": "linked-launch.ac1",
+            "title": "A linked launch passes --proxy-server=socks5://127.0.0.1:<port> and --proxy-bypass-list=<-loopback> and passes no --proxy-pac-url argument",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-launch.ac2",
+            "title": "The preference merge preserves existing Preferences keys, stores webrtc.ip_handling_policy disable_non_proxied_udp, and saves an unparsable file as Preferences.corrupt-<ms>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-launch.ac3",
+            "title": "Requesting the incognito profile with a linked host rejects with \"Incognito tabs browse from this machine only.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-launch.ac4",
+            "title": "In the slow test the stand-in SOCKS server receives localhost:<port> as a name, and the page records zero WebRTC candidates on first launch and after a relaunch (CP-1)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "exec-host-host",
+        "title": "WI-9c: Host keys partitions by (profile, host) and opens linked tabs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "linked-owners",
+            "linked-load-failures",
+            "linked-recovery",
+            "egress-chip",
+            "linked-dev-servers",
+            "environment-port"
+          ],
+          "files_scope": [
+            "src/lib/browser/partition-contexts.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/server-browser-deps.ts",
+            "src/lib/browser/execution-host.ts",
+            "src/lib/browser/profiles.ts",
+            "src/dashboard/server/routes/browser.ts",
+            "src/dashboard/server/routes/browser-profiles.ts",
+            "src/lib/browser/__tests__/execution-host.test.ts",
+            "src/lib/browser/__tests__/server-browser.test.ts",
+            "src/lib/browser/__tests__/server-browser-partitions.test.ts",
+            "src/dashboard/server/routes/__tests__/browser.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/execution-host.test.ts src/lib/browser/__tests__/server-browser.test.ts src/lib/browser/__tests__/server-browser-partitions.test.ts src/lib/browser/__tests__/profiles.test.ts src/dashboard/server/routes/__tests__/browser.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "execution-host, host, profiles and route tests pass",
+            "typecheck completes without errors",
+            "file-size guard passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.7 host bullets, D-10, D-11 (validation only; WI-13 extends conversationExists), D-12, D-4. Key partition maps by partitionKey(profileId, host); profile-level operations cover every partition of the profile; the engine-loss rule applies only to the local default partition. openTab takes input.executionHost (operator routes only) else deps.resolveExecutionHost(owner, profileId) from the new execution-host.ts (incognito → local; linked_routing local → local; @<env>/<name> conversation → that link; issue → newest active linked remote agent env only; exceptions, missing/revoked links and links whose access is not operator → local). An explicit host naming an agent-fenced link answers 409 machine_access_insufficient (D-26). A missing or revoked link answers 404 machine_not_found. POST /api/browser/tabs and POST /api/browser/tabs/:tabId/reopen accept executionHost; reopen accepts { profileId?, executionHost? } and answers 400 same_partition when nothing changes. Wire linkedProxy from WI-12 in server-browser-deps.ts."
+        },
+        "items": [
+          {
+            "id": "exec-host-host.ac1",
+            "title": "resolveExecutionHost returns local for incognito, local when linked_routing is local, the link for an @<env>/<name> owner, the linked remote agent environment for an issue, and local for an excepted machine, in that order; a linked conversation that only names the issue leaves the issue's default local",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exec-host-host.ac2",
+            "title": "A local tab and a linked tab of the same profile run in two different browser contexts, and deleting the profile closes both partitions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exec-host-host.ac3",
+            "title": "POST /api/browser/tabs with an executionHost naming a revoked link returns 404 machine_not_found, and naming an agent-fenced link returns 409 machine_access_insufficient",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exec-host-host.ac4",
+            "title": "POST /api/browser/tabs/:tabId/reopen with a linked executionHost returns 201 with a snapshot whose executionHost is that link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tunnel-owner",
+        "title": "WI-10: Owner-side /ws/browser-tunnel door and destination policy",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "upstream-proxy",
+            "linked-socks",
+            "bridge-owner"
+          ],
+          "files_scope": [
+            "src/dashboard/server/ws-browser-tunnel.ts",
+            "src/lib/browser/network/tunnel-destination-policy.ts",
+            "src/lib/browser/network/tunnel-protocol.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-auth-policy.ts",
+            "src/dashboard/server/link-fence.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/ws-browser-tunnel.test.ts",
+            "src/lib/browser/network/__tests__/tunnel-destination-policy.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/ws-browser-tunnel.test.ts src/lib/browser/network/__tests__/tunnel-destination-policy.test.ts src/dashboard/server/__tests__/link-fence.test.ts tests/unit/lib/overdeck",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tunnel door, destination policy and link-fence tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.3, §5.4, D-7, D-8, D-9. Port Orca tunnels/browser-network-tunnel-destination-policy.ts (drop the allow-all env hatch). Owner listeners refused on loopback, unspecified and every own interface address: refusedForwardPorts() plus CLIPROXY_PORT and OPENAI_COMPATIBLE_PROXY_PORT. Upgrade checks copy handleForwardUpgrade (secure channel, machine credential with forward scope, linkActorFence); add /ws/browser-tunnel to FENCED_SOCKETS; route-auth-policy.ts row; setup call next to setupForwardWebSocket; no-loss-matrix row. First text frame {v,host,port,privateNetwork} within 60 s (close 4408); resolve on the owner, dial the first allowed address with a 10 s timeout, answer {\"ok\":true} or {\"ok\":false,code,message}; then pipe binary frames. The frame schemas live in tunnel-protocol.ts for WI-12."
+        },
+        "items": [
+          {
+            "id": "tunnel-owner.ac1",
+            "title": "An upgrade without a secure channel returns 403, and an upgrade whose actor is an agent returns 403 agent-fenced",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tunnel-owner.ac2",
+            "title": "The tunnel returns {\"ok\":false,\"code\":\"destination_blocked\"} for 169.254.169.254, metadata.google.internal, 2852039166 and [fd00:ec2::254]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tunnel-owner.ac3",
+            "title": "The tunnel returns destination_blocked with \"Port <port> is one of Overdeck's own ports on this machine.\" for localhost and for the owner's own interface address on the dashboard port",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tunnel-owner.ac4",
+            "title": "With privateNetwork loopback the tunnel refuses 10.0.0.5 and accepts localhost:<free port>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tunnel-owner.ac5",
+            "title": "With fake timers, a tunnel that sends no destination within 60 s is closed with code 4408; after {\"ok\":true} bytes written by either end arrive at the other",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "upstream-proxy",
+        "title": "WI-11: Owner dials through an upstream HTTP CONNECT or SOCKS5 proxy (ORCA-30)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/network/upstream-proxy.ts",
+            "src/lib/browser/network/proxy-bypass-rules.ts",
+            "src/dashboard/server/ws-browser-tunnel.ts",
+            "src/lib/browser/network/__tests__/upstream-proxy.test.ts",
+            "src/lib/browser/network/__tests__/proxy-bypass-rules.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/network/__tests__/upstream-proxy.test.ts src/lib/browser/network/__tests__/proxy-bypass-rules.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "upstream proxy tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.5. Port Orca tunnels/browser-network-tunnel-proxy-selection.ts, browser-network-tunnel-proxy-connect.ts, http-connect-tunnel-socket.ts, proxy-handshake-socket.ts, shared/network/network-proxy.ts and shared/network/proxy-bypass-rules.ts. Selection: browser.network.upstream_proxy (url, bypass) on the owner, else HTTPS_PROXY/HTTP_PROXY/ALL_PROXY (either case) with NO_PROXY; loopback always direct; http(s) → CONNECT with Basic auth from the URL; socks/socks5 → SOCKS5 with username/password; other schemes answer proxy_unsupported. Never log credentials."
+        },
+        "items": [
+          {
+            "id": "upstream-proxy.ac1",
+            "title": "Proxy selection returns the configured browser.network.upstream_proxy.url when HTTPS_PROXY is also set (config wins)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upstream-proxy.ac2",
+            "title": "With NO_PROXY=.internal,localhost, proxy selection returns direct for db.internal and for localhost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upstream-proxy.ac3",
+            "title": "A stand-in HTTP proxy receives \"CONNECT example.test:443\" with a Proxy-Authorization Basic header built from the URL credentials",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upstream-proxy.ac4",
+            "title": "A stand-in SOCKS5 proxy receives a username/password handshake and the tunnel returns {\"ok\":true}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upstream-proxy.ac5",
+            "title": "With an ftp:// proxy URL the tunnel returns proxy_unsupported with its message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linked-socks",
+        "title": "WI-12: Home SOCKS servers, warm tunnels and recorded failures",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/network/linked-socks.ts",
+            "src/lib/browser/network/socks-request.ts",
+            "src/lib/browser/network/linked-failures.ts",
+            "src/lib/browser/network/__tests__/linked-socks.test.ts",
+            "src/lib/browser/__tests__/linked-tunnel.slow.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/network/__tests__/linked-socks.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/linked-tunnel.slow.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "linked-socks tests pass",
+            "linked-tunnel slow test passes and prints four CP-3 timings",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-10",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.6, D-5, D-6, D-7. Port Orca tunnels/remote-browser-socks-server.ts and remote-browser-socks-request.ts. LinkedSocksServers: one server per (environment, policy class default|agents) on 127.0.0.1:0; each CONNECT takes a warm tunnel (≤ 2, closed after 30 s idle) or opens one via openLinkSocket with Bearer link token and operator actor; sends the destination frame with privateNetwork (agents class: browser.agent_access.private_network; default: all); maps answers to SOCKS replies (ok 0x00, destination_blocked 0x02, dns_failed 0x04, connect_refused 0x05, link unavailable 0x03, else 0x01); records failures per host:port for 30 s (≤ 256) incl. machine-offline and peer-unsupported (404 upgrade). linked-failures.ts exports the messages. The slow test wires openSocket to an in-process duplex connected to the real /ws/browser-tunnel handler (no second server) and injects 300 ms and 1 s open delays for CP-3. Checkpoints CP-2 and CP-3 with fallbacks; record timings in docs/BROWSER-ARCHITECTURE.md via WI-23."
+        },
+        "items": [
+          {
+            "id": "linked-socks.ac1",
+            "title": "A SOCKS CONNECT sends {\"v\":1,\"host\",\"port\",\"privateNetwork\"} on the tunnel and pipes bytes after {\"ok\":true}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-socks.ac2",
+            "title": "Each tunnel failure code produces its mapped SOCKS reply byte and a recorded failure returned by failureFor for 30 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-socks.ac3",
+            "title": "An offline link records machine-offline and a 404 upgrade records peer-unsupported with the message naming pan machines update",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-socks.ac4",
+            "title": "With fake timers, the warm pool never holds more than 2 tunnels and closes an idle warm tunnel after 30 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-socks.ac5",
+            "title": "The slow test loads a 30-subresource page through a linked partition wired to the real tunnel handler in process (CP-2), and prints cold and warm load times with injected 300 ms and 1 s channel-open delays (CP-3)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linked-owners",
+        "title": "WI-13: Linked conversations as tab owners and link routing",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/server-browser-deps.ts",
+            "src/lib/browser/owner-project.ts",
+            "src/lib/browser/__tests__/server-browser-deps.test.ts",
+            "src/dashboard/frontend/src/lib/browserLinkRouting.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/server-browser-deps.test.ts src/dashboard/frontend/src/lib/browserLinkRouting.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "owner tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD D-11 and WI-13. defaultConversationExists accepts @<env>/<name> when getLinkedConversation(env, name) exists with empty releasedTo; owner-project reads a linked conversation's project from its cached row, else null. Confirm the conversation header Browser button (ConversationHeader.tsx line 246) and terminal link routing open tabs for the linked owner; add a routing test."
+        },
+        "items": [
+          {
+            "id": "linked-owners.ac1",
+            "title": "conversationExists(\"@env-1/abc\") returns true for a cached unreleased linked conversation and false for a released one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-owners.ac2",
+            "title": "POST /api/browser/tabs with owner { kind: \"conversation\", name: \"@env-1/abc\" } returns 201 for a cached unreleased linked conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-owners.ac3",
+            "title": "browserLinkRouting opens a link clicked in a linked conversation in a tab owned by that linked conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linked-load-failures",
+        "title": "WI-14: Linked tab load failures name the machine and cause",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/tab-page.ts",
+            "src/lib/browser/network/linked-failures.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPaneMessage.tsx",
+            "src/lib/browser/__tests__/tab-page-linked.test.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPaneMessage.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-page-linked.test.ts src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPaneMessage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tab-page and pane message tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.8 first bullet. For a linked tab whose main frame fails with -130, -120, -121 or -111, replace the LoadFailed description with linkedFailureDescription(tab, url): the recorded failure message for the URL host and port, else \"<label> could not be reached.\". Pane title \"Can't reach <host> on <label>\" for linked tabs; local tabs unchanged."
+        },
+        "items": [
+          {
+            "id": "linked-load-failures.ac1",
+            "title": "When a linked tab fails with -130 after a recorded connect_refused for localhost:3000, its LoadFailed status records the description \"Nothing is listening on localhost:3000 on laptop.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-load-failures.ac2",
+            "title": "When a linked tab fails with -120 and no failure was recorded, its LoadFailed status records the description \"laptop could not be reached.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-load-failures.ac3",
+            "title": "The pane renders the title \"Can't reach localhost:3000 on laptop\" for a linked tab and the unchanged title for a local tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linked-recovery",
+        "title": "WI-15: Reload on reconnect and clean up on unlink",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/linked-browser-sync.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "src/lib/browser/partition-contexts.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPaneMessage.tsx",
+            "src/dashboard/server/services/__tests__/linked-browser-sync.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/linked-browser-sync.test.ts src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPaneMessage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "linked-browser-sync tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.8 second and third bullets (Orca restored-client-hosted-recovery-window adaptation; P1/P2 hand-offs). linked-browser-sync.ts with onConnect/onHeartbeat wired in anywhere-boot.ts lines 175–176 and the reconcile interval (lines 199–208): reload once per reconnect the live tabs of that environment whose navStatus is LoadFailed with -130/-120/-121/-111; on unlink stop the environment's SOCKS servers, close its partitions (tabs become Unloaded{restored}). Loading a tab of a gone environment answers 409 execution_host_gone; the pane renders its message with Open on this machine (reopen local)."
+        },
+        "items": [
+          {
+            "id": "linked-recovery.ac1",
+            "title": "When env-1 reconnects, the sync reloads only env-1 tabs whose LoadFailed code is a tunnel code, and each only once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-recovery.ac2",
+            "title": "When env-1 is unlinked, the sync closes its SOCKS servers and marks its tabs Unloaded with reason restored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-recovery.ac3",
+            "title": "Loading a tab whose environment is no longer linked returns 409 execution_host_gone with \"This tab browsed through a machine that is no longer linked. Open it on this machine instead.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-recovery.ac4",
+            "title": "The pane renders Open on this machine for execution_host_gone and clicking it posts a reopen with executionHost { kind: \"local\" }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "egress-chip",
+        "title": "WI-16: Egress chip and moving a tab between this machine and a linked machine",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserEgressChip.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserEgressChip.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserToolbar.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPane.module.css",
+            "src/dashboard/frontend/src/lib/browserTabsApi.ts",
+            "src/dashboard/server/routes/browser.ts",
+            "packages/contracts/src/browser.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/BrowserEgressChip.test.tsx src/dashboard/server/routes/__tests__/browser.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "egress chip and route tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.10 toolbar bullet, D-21. BrowserEgressChip before the profile chip: linked tab → \"Through <label>\" (title \"This tab's traffic leaves from <label>. localhost means <label>.\") with menu Open on this machine; local tab whose owner default is linked → \"On this machine\" with Browse through <label>; otherwise no chip. GET /api/browser/tabs with an owner filter adds optional defaultExecutionHost computed by calling resolveExecutionHost (no server-browser.ts change). Choosing an item posts the reopen with the other host and switches the pane to the new tab. Neutral styling per /pan-style-guide."
+        },
+        "items": [
+          {
+            "id": "egress-chip.ac1",
+            "title": "A linked tab renders the chip text \"Through laptop\" and choosing Open on this machine posts a reopen with executionHost { kind: \"local\" }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "egress-chip.ac2",
+            "title": "A local tab whose owner's defaultExecutionHost is linked renders \"On this machine\" and offers Browse through laptop",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "egress-chip.ac3",
+            "title": "A floating tab renders no egress chip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "egress-chip.ac4",
+            "title": "GET /api/browser/tabs?issue=PAN-1 returns defaultExecutionHost when the issue is worked on a linked machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linked-dev-servers",
+        "title": "WI-17: Linked machines' dev servers and remote Stop",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/machines-dev-servers.ts",
+            "src/lib/browser/dev-servers/dev-servers.ts",
+            "src/dashboard/server/routes/browser-dev-servers.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "src/dashboard/server/routes/__tests__/machines-dev-servers.test.ts",
+            "src/lib/browser/dev-servers/__tests__/dev-servers.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/machines-dev-servers.test.ts src/lib/browser/dev-servers/__tests__/dev-servers.test.ts src/dashboard/server/__tests__/link-fence.test.ts tests/unit/lib/overdeck",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "machine door, dev-server merge and link-fence tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.2 machine rows and WI-17. GET /api/machines/dev-servers (read:state, machine credential only, 403 machine-only) and POST /api/machines/dev-servers/stop (operate; machine credential, operator actor, operator-level link). Home merges, for every environment associated with the owner (issue: each active linked remote agent's environment and each unreleased cached linked conversation with that issueId; @<env>/<name>: that environment), linkFetch(env, \"/api/machines/dev-servers?…\", { actor: \"operator\" }) under 2.5 s; rows get machine { environmentId, label }; failures add the machine to unreachable. The owner maps ?issue= to its conversations with that issueId and its workspace dirs. Home stop with environmentId forwards to the owner door (503 machine-offline when unreachable). Classify the POST door as refused for agent actors in link-fence.test.ts."
+        },
+        "items": [
+          {
+            "id": "linked-dev-servers.ac1",
+            "title": "GET /api/browser/dev-servers?issue=PAN-1 for an issue worked on fly-abc returns the owner's :3000 row with machine label fly-abc",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-dev-servers.ac2",
+            "title": "When a linked machine does not answer within 2.5 s, the list returns it in unreachable and returns none of its rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-dev-servers.ac3",
+            "title": "POST /api/browser/dev-servers/stop with environmentId sends POST /api/machines/dev-servers/stop to that machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linked-dev-servers.ac4",
+            "title": "The machine door refuses a non-machine credential with 403 machine-only and an agent actor with 403 agent-fenced",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "network-config",
+        "title": "WI-18: browser.network config keys and the settings door",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/browser.ts",
+            "src/lib/browser/settings.ts",
+            "src/dashboard/server/routes/browser-profiles.ts",
+            "src/lib/config-yaml/__tests__/browser-config.test.ts",
+            "src/lib/browser/__tests__/settings.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/config-yaml/__tests__/browser-config.test.ts src/lib/browser/__tests__/settings.test.ts src/dashboard/server/routes/__tests__/browser-profiles.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "config and settings tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.11. Add browser.network { port_discovery: true, localhost_labels: false, linked_routing: linked|local, linked_routing_exceptions: [], remote_agents: true, remote_agents_exceptions: [], upstream_proxy: { url: \"\", bypass: \"\" } } to YamlBrowserConfig and NormalizedBrowserConfig; invalid values fall back with one warning; BrowserProfileSettings gains network; the path-scoped writer writes only browser.network.*; GET/PUT /api/browser/settings carry network; a proxy URL scheme other than http, https, socks or socks5 is 400 invalid_settings."
+        },
+        "items": [
+          {
+            "id": "network-config.ac1",
+            "title": "readBrowserConfig returns the documented browser.network defaults when the block is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "network-config.ac2",
+            "title": "linked_routing: sideways falls back to linked and logs one warning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "network-config.ac3",
+            "title": "PUT /api/browser/settings with network.localhost_labels true saves only browser.network keys and preserves the rest of config.yaml byte for byte",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "network-config.ac4",
+            "title": "PUT /api/browser/settings with upstream_proxy.url ftp://x returns 400 invalid_settings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "network-settings-panel",
+        "title": "WI-18b: Settings → Browser → Network panel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/browser/NetworkPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/subsections.ts",
+            "src/dashboard/frontend/src/components/Settings/browser/browserSettingsApi.ts",
+            "src/dashboard/frontend/src/components/Settings/browser/__tests__/NetworkPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Settings/browser/__tests__/NetworkPanel.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "NetworkPanel tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.10 last bullet, D-21. New Network subsection after General with rows: Find dev servers (toggle, on), Open dev servers at *.preview.localhost names (toggle, off, help text), Linked-machine workspaces browse through (That machine / This machine) with \"Always browse from this machine for\" machine checklist from GET /api/fleet/machines, Let agents on linked machines use this browser (toggle, on) with exceptions checklist, Upstream proxy for other machines' tabs (URL and bypass fields). Autosave through PUT /api/browser/settings. Broadsheet styling."
+        },
+        "items": [
+          {
+            "id": "network-settings-panel.ac1",
+            "title": "The Browser settings section nav renders Network directly after General",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "network-settings-panel.ac2",
+            "title": "Toggling \"Open dev servers at *.preview.localhost names\" sends PUT /api/browser/settings with network.localhost_labels true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "network-settings-panel.ac3",
+            "title": "Checking a machine under \"Always browse from this machine for\" saves its environment id in network.linked_routing_exceptions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "network-settings-panel.ac4",
+            "title": "Each machine checklist renders one row per linked machine label returned by GET /api/fleet/machines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bridge-owner",
+        "title": "WI-19: Linked machine forwards its agents' browser calls over /ws/browser-bridge",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "bridge-home"
+          ],
+          "files_scope": [
+            "src/dashboard/server/ws-browser-bridge.ts",
+            "src/lib/browser/bridge/bridge-registry.ts",
+            "src/lib/browser/bridge/bridge-protocol.ts",
+            "src/dashboard/server/routes/browser-agent.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-auth-policy.ts",
+            "src/dashboard/server/link-fence.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/lib/browser/bridge/__tests__/bridge-registry.test.ts",
+            "src/dashboard/server/__tests__/ws-browser-bridge.test.ts",
+            "src/dashboard/server/routes/__tests__/browser-agent-bridge.test.ts",
+            "src/dashboard/server/routes/__tests__/browser-agent.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/bridge/__tests__/bridge-registry.test.ts src/dashboard/server/__tests__/ws-browser-bridge.test.ts src/dashboard/server/routes/__tests__/browser-agent-bridge.test.ts src/dashboard/server/routes/__tests__/browser-agent.test.ts tests/unit/lib/overdeck",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "bridge owner tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "acJustification": "Six criteria: the forward rule has two branches (provenance, Fly mode), and the upload, refusal/timeout, operator/replacement and OPERATIONS-refactor behaviours are each security-relevant and independently checkable."
+        },
+        "narrative": {
+          "Action": "PRD §5.9 \"On the linked machine\", D-18. /ws/browser-bridge accepts home with the §5.3 step-2 checks, registers by the credential environment, replaces an older bridge (close 4409); add to FENCED_SOCKETS, route-auth-policy.ts, server.ts, no-loss row. First refactor each OPERATIONS entry to return a plain { status, body } (body null for 204), add agentErrorAnswer(error) beside agentErrorResponse, and build the HttpServerResponse in agentRoute; existing browser-agent tests must pass unchanged. In agentRoute, after the caller and the local access gate, bridgeFor(caller): forward when the caller is an agent and (provenance equals the bridge environment) or (no provenance, OVERDECK_PUBLIC_LINK_ONLY=1 and exactly one bridge). Frames per §5.9; upload paths opened with the agent-upload.ts checks and sent as bytes; only the OPERATIONS paths plus notes (and WI-21/22 additions) forward, others 501 browser_bridge_unsupported; 70 s timeout 504 browser_bridge_timeout; lost bridge 503 browser_bridge_lost; with no bridge and a missing engine, append \"No home machine has connected its browser to this machine.\" to the 503."
+        },
+        "items": [
+          {
+            "id": "bridge-owner.ac1",
+            "title": "When an agent caller's conversation provenance equals the bridge environment, POST /api/browser/agent/act sends the call over the bridge and returns the bridged status and body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bridge-owner.ac2",
+            "title": "On a server with OVERDECK_PUBLIC_LINK_ONLY=1, a no-provenance conversation call routes over the bridge when one bridge is connected and routes to the local host when two are",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bridge-owner.ac3",
+            "title": "An upload action sends the file bytes in uploads and blanks paths, and a path outside the caller's upload roots is refused locally with browser_upload_path_denied",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bridge-owner.ac4",
+            "title": "A path outside the allow-list returns 501 browser_bridge_unsupported, and with fake timers an unanswered call returns 504 browser_bridge_timeout after 70 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bridge-owner.ac5",
+            "title": "An operator caller never forwards, and a second bridge from the same environment closes the first with code 4409",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bridge-owner.ac6",
+            "title": "After the OPERATIONS refactor, every OPERATIONS entry returns { status, body } and the existing browser-agent route tests pass with unchanged assertions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bridge-home",
+        "title": "WI-20: Home opens bridges and runs bridged calls from its own records",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6047",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "docs"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/browser-bridge-client.ts",
+            "src/lib/browser/bridge/bridged-caller.ts",
+            "src/lib/browser/agent-caller.ts",
+            "src/lib/browser/agent-browser.ts",
+            "src/lib/browser/__tests__/agent-caller.test.ts",
+            "src/dashboard/server/services/linked-browser-sync.ts",
+            "src/dashboard/server/routes/browser-agent.ts",
+            "src/lib/browser/bridge/__tests__/bridged-caller.test.ts",
+            "src/dashboard/server/services/__tests__/browser-bridge-client.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/bridge/__tests__/bridged-caller.test.ts src/dashboard/server/services/__tests__/browser-bridge-client.test.ts src/lib/browser/__tests__/agent-caller.test.ts src/lib/browser/__tests__/agent-browser.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "bridge home tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-2"
+          ],
+          "acJustification": "Six criteria: scope derivation, the local-tab refusal and forced host, the routing-local refusal, labelling, upload staging and the audit entry are separate trust or observability properties of the one place where home decides what a remote agent may do."
+        },
+        "narrative": {
+          "Action": "PRD §5.9 \"On home\", D-19, D-20, D-25. The bridged caller carries requiredHost { kind: linked, environmentId }: callerReaches also requires tab.executionHost to equal it, AgentBrowser.open forces it as the new tab's executionHost, and linked_routing local or an excepted environment answers 403 browser_bridge_routing_local for every bridged call. Keep one bridge per online operator-level link when browser.network.remote_agents is true and the environment is not excepted; a 404 upgrade is not retried until the next descriptor. bridged-caller.ts: conversation scope @<env>/<name> from an unreleased cached linked conversation; issue scope from a linked remote agent state (environmentId and conversationName) or the cached row's issueId; none → 403 browser_no_scope; agentId remote:<env 8>:<agentId>; label \"<remote label ≤60> on <link label>\". Stage uploads under ~/.overdeck/tmp/browser-bridge/<uuid>/ (0600) and delete after; run isAgentBrowserAccessAllowed and the exported OPERATIONS with runtimeFor; one activity entry per POST through emitActivityEntry (src/lib/activity-logger.ts) with source dashboard, level info (warn for status ≥ 400), message \"Browser: agent on <link label> <path> → <status>\" and issueId when scoped — no URL or page text; frames over 32 MiB answer 413 browser_bridge_too_large."
+        },
+        "items": [
+          {
+            "id": "bridge-home.ac1",
+            "title": "For a bridged call naming a cached unreleased linked conversation, bridgedCaller returns the @<env>/<name> scope plus the issue scope from the linked remote agent state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bridge-home.ac2",
+            "title": "A bridged call naming a conversation home does not know returns 403 browser_no_scope",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bridge-home.ac3",
+            "title": "A bridged caller asking for a local-host tab of its own issue receives tab_not_found, and a tab it opens records executionHost linked to its own environment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bridge-home.ac4",
+            "title": "With browser.network.linked_routing local, every bridged call returns 403 browser_bridge_routing_local before any operation runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bridge-home.ac5",
+            "title": "The bridged caller label renders as \"Fix login on fly-abc\" on the tab agent badge, and upload bytes are stored in a 0600 staging directory that is deleted after the call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bridge-home.ac6",
+            "title": "Each bridged POST emits one activity entry containing the origin label, path and status and no page URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ports-cli-mcp",
+        "title": "WI-21: pan browser ports, browser_dev_servers and pan browser open-url",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/browser-dev-servers.ts",
+            "src/cli/commands/browser.ts",
+            "src/lib/mcp/tools-browser.ts",
+            "src/cli/commands/__tests__/browser-dev-servers.test.ts",
+            "tests/unit/lib/mcp/tools-browser.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/browser-dev-servers.test.ts tests/unit/lib/mcp/tools-browser.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "CLI and MCP tool tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-21 (ORCA-26 orca ports and P6 open-url hand-off). pan browser ports [--issue <id> | --conversation <name> | --all] [--json] prints PORT MACHINE STATUS OWNER PROCESS URL (agents send x-overdeck-browser-agent through browser-request.ts); pan browser open-url <url> posts /api/browser/agent/open { url, reuse: false, show: true } and prints the tab id; MCP tool browser_dev_servers { issue?, conversation? } proxies GET /api/browser/dev-servers and marks the result untrusted: true."
+        },
+        "items": [
+          {
+            "id": "ports-cli-mcp.ac1",
+            "title": "pan browser ports --json prints the BrowserDevServerList returned by GET /api/browser/dev-servers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ports-cli-mcp.ac2",
+            "title": "pan browser ports without --json prints the columns PORT MACHINE STATUS OWNER PROCESS URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ports-cli-mcp.ac3",
+            "title": "pan browser open-url https://example.test posts /api/browser/agent/open with reuse false and show true and prints the tab id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ports-cli-mcp.ac4",
+            "title": "The browser_dev_servers tool proxies GET /api/browser/dev-servers and returns its result with untrusted: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "environment-port",
+        "title": "WI-22: environment-port open target for agents",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/browser-automation.ts",
+            "src/lib/browser/agent-browser.ts",
+            "src/lib/mcp/tools-browser.ts",
+            "src/cli/commands/browser-agent.ts",
+            "src/lib/browser/__tests__/agent-browser.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/agent-browser.test.ts tests/unit/lib/mcp/tools-browser.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "agent-browser and tool tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-22 (T3-30 environment-port target, P6 hand-off) and D-24: open (url or target) reuses the current tab only when its execution host equals the owner's default, else opens a new tab. BrowserAutomationOpenInput.target { kind: \"environment-port\", port, protocol?: http|https, path? } exclusive with url; agent-browser resolves it to <protocol>://localhost:<port><path ?? \"/\"> and opens it in the owner's default execution host; MCP browser_open schema and pan browser open --port <n> [--path <p>] [--https]. The navigation policy still applies (port 3011 stays control_plane)."
+        },
+        "items": [
+          {
+            "id": "environment-port.ac1",
+            "title": "browser_open with { target: { kind: \"environment-port\", port: 5173, path: \"/x\" } } opens http://localhost:5173/x",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "environment-port.ac2",
+            "title": "browser_open with both url and target returns 400 bad_request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "environment-port.ac3",
+            "title": "browser_open refuses an environment-port target on the dashboard API port with control_plane",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "environment-port.ac4",
+            "title": "For an owner whose default execution host is linked, the environment-port tab opens with that linked executionHost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "environment-port.ac5",
+            "title": "When the agent's current tab is local and the owner's default is linked, open creates a new linked tab instead of reusing the current one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "WI-23: User docs, developer docs, upstream ledger and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/browser.mdx",
+            "configuration/browser.mdx",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            "CLAUDE.md",
+            "docs/research/browser/UPSTREAM.md",
+            "scripts/upstream-ports.json",
+            "changelog.d/PAN-6047.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:upstream-ports",
+            "npm run lint:last-verified"
+          ],
+          "expected_outputs": [
+            "docs lint passes",
+            "upstream-ports lint passes with one record per ported file",
+            "last-verified lint passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-23 and D-22. features/browser.mdx: sections \"Dev servers\", \"Browsing through a linked machine\", \"Agents on linked machines\", and the §9 limits under \"Limits in this release\". configuration/browser.mdx: the browser.network table (every key, default, meaning), Network panel rows, upstream proxy precedence and schemes, pan browser ports, open-url, open --port. docs/BROWSER-ARCHITECTURE.md: module-map rows for every new file, route rows, \"Linked partitions\" with the §3 probe table, \"Tunnel protocol\", \"Bridge protocol\", CP-1…CP-5 results, and the P8/P6 seam lines replaced with what shipped. docs/ANYWHERE-ARCHITECTURE.md: \"Browser tunnels and bridges (PAN-6047)\" section. CLAUDE.md Topic Index browser row and codebase architecture.md browser row mention dev servers, linked-machine browsing and remote agents (keep the last-verified line unchanged). One upstream-ports.json record and UPSTREAM.md row per ported file with the origin/main SHA. changelog.d/PAN-6047.md in the README format."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/browser.mdx contains the headings \"Dev servers\", \"Browsing through a linked machine\" and \"Agents on linked machines\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "configuration/browser.mdx contains every browser.network key with its default value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/BROWSER-ARCHITECTURE.md contains \"Tunnel protocol\" and \"Bridge protocol\" sections and the CP-3 timings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "npm run lint:upstream-ports exits 0 with a record for every file carrying a PAN-6047 port header",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac5",
+            "title": "changelog.d/PAN-6047.md contains entries for port discovery, linked-machine browsing and remote agents",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-matrix",
+        "title": "WI-24: Record P11 retirements in the epic gap matrix",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T04:00:23.050Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6047",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/drafts/pan-6035.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -oE '^\\| (ORCA|T3)-[0-9]+ ' .pan/drafts/pan-6035.md | sort | uniq -d"
+          ],
+          "expected_outputs": [
+            "the duplicate check prints nothing and the matrix still holds 105 IDs"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §2.3 and WI-24. Edit .pan/drafts/pan-6035.md §7: ORCA-28 row names the retirement and its reason; ORCA-29 row reads \"P11 (client-hosted; server-streamed and Reopen on server retired)\"; ORCA-37 parenthetical adds \"remote client-hosted: retired\"; T3-5 parenthetical reads \"linked-device choice: P11 move; open in <env>'s browser retired\"; add one paragraph under §7 pointing to .pan/drafts/PAN-6047.md §2.3."
+        },
+        "items": [
+          {
+            "id": "epic-matrix.ac1",
+            "title": "The ORCA-28 row of .pan/drafts/pan-6035.md contains the retirement and the reason from PAN-6047 §2.3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-matrix.ac2",
+            "title": "The ORCA-29 row contains \"P11 (client-hosted; server-streamed and Reopen on server retired)\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-matrix.ac3",
+            "title": "grep -oE '^\\| (ORCA|T3)-[0-9]+ ' .pan/drafts/pan-6035.md | sort | uniq -d prints nothing and the ID count stays 105",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "port-listeners",
+        "to": "dev-server-attribution",
+        "type": "blocks"
+      },
+      {
+        "from": "dev-server-attribution",
+        "to": "dev-servers-route",
+        "type": "blocks"
+      },
+      {
+        "from": "network-config",
+        "to": "dev-servers-route",
+        "type": "blocks"
+      },
+      {
+        "from": "tunnel-owner",
+        "to": "dev-servers-route",
+        "type": "blocks"
+      },
+      {
+        "from": "dev-servers-route",
+        "to": "stop-server",
+        "type": "blocks"
+      },
+      {
+        "from": "dev-servers-route",
+        "to": "localhost-labels",
+        "type": "blocks"
+      },
+      {
+        "from": "network-config",
+        "to": "localhost-labels",
+        "type": "blocks"
+      },
+      {
+        "from": "localhost-labels",
+        "to": "linked-dev-servers",
+        "type": "blocks"
+      },
+      {
+        "from": "dev-servers-route",
+        "to": "devservers-newtab",
+        "type": "blocks"
+      },
+      {
+        "from": "stop-server",
+        "to": "devservers-newtab",
+        "type": "blocks"
+      },
+      {
+        "from": "devservers-newtab",
+        "to": "devservers-elsewhere",
+        "type": "blocks"
+      },
+      {
+        "from": "devservers-elsewhere",
+        "to": "linked-load-failures",
+        "type": "blocks"
+      },
+      {
+        "from": "linked-load-failures",
+        "to": "linked-recovery",
+        "type": "blocks"
+      },
+      {
+        "from": "stop-server",
+        "to": "linked-dev-servers",
+        "type": "blocks"
+      },
+      {
+        "from": "linked-dev-servers",
+        "to": "bridge-owner",
+        "type": "blocks"
+      },
+      {
+        "from": "tunnel-owner",
+        "to": "upstream-proxy",
+        "type": "blocks"
+      },
+      {
+        "from": "network-config",
+        "to": "upstream-proxy",
+        "type": "blocks"
+      },
+      {
+        "from": "tunnel-owner",
+        "to": "linked-socks",
+        "type": "blocks"
+      },
+      {
+        "from": "tunnel-owner",
+        "to": "bridge-owner",
+        "type": "blocks"
+      },
+      {
+        "from": "host-partitions-extract",
+        "to": "exec-host-host",
+        "type": "blocks"
+      },
+      {
+        "from": "exec-host-contract",
+        "to": "exec-host-host",
+        "type": "blocks"
+      },
+      {
+        "from": "linked-launch",
+        "to": "exec-host-host",
+        "type": "blocks"
+      },
+      {
+        "from": "linked-socks",
+        "to": "exec-host-host",
+        "type": "blocks"
+      },
+      {
+        "from": "network-config",
+        "to": "exec-host-host",
+        "type": "blocks"
+      },
+      {
+        "from": "exec-host-host",
+        "to": "linked-owners",
+        "type": "blocks"
+      },
+      {
+        "from": "exec-host-host",
+        "to": "linked-load-failures",
+        "type": "blocks"
+      },
+      {
+        "from": "exec-host-host",
+        "to": "linked-recovery",
+        "type": "blocks"
+      },
+      {
+        "from": "exec-host-host",
+        "to": "egress-chip",
+        "type": "blocks"
+      },
+      {
+        "from": "exec-host-host",
+        "to": "linked-dev-servers",
+        "type": "blocks"
+      },
+      {
+        "from": "exec-host-host",
+        "to": "environment-port",
+        "type": "blocks"
+      },
+      {
+        "from": "linked-socks",
+        "to": "linked-load-failures",
+        "type": "blocks"
+      },
+      {
+        "from": "linked-socks",
+        "to": "linked-recovery",
+        "type": "blocks"
+      },
+      {
+        "from": "linked-recovery",
+        "to": "bridge-home",
+        "type": "blocks"
+      },
+      {
+        "from": "egress-chip",
+        "to": "linked-recovery",
+        "type": "blocks"
+      },
+      {
+        "from": "environment-port",
+        "to": "bridge-home",
+        "type": "blocks"
+      },
+      {
+        "from": "bridge-owner",
+        "to": "bridge-home",
+        "type": "blocks"
+      },
+      {
+        "from": "network-config",
+        "to": "network-settings-panel",
+        "type": "blocks"
+      },
+      {
+        "from": "network-config",
+        "to": "bridge-home",
+        "type": "blocks"
+      },
+      {
+        "from": "dev-servers-route",
+        "to": "ports-cli-mcp",
+        "type": "blocks"
+      },
+      {
+        "from": "ports-cli-mcp",
+        "to": "environment-port",
+        "type": "blocks"
+      },
+      {
+        "from": "port-listeners",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "dev-server-attribution",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "dev-servers-route",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "stop-server",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "devservers-newtab",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "devservers-elsewhere",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "localhost-labels",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "host-partitions-extract",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "exec-host-contract",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "linked-launch",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "exec-host-host",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "tunnel-owner",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "upstream-proxy",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "linked-socks",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "linked-owners",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "linked-load-failures",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "linked-recovery",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "egress-chip",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "linked-dev-servers",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "network-config",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "network-settings-panel",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "bridge-owner",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "bridge-home",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "ports-cli-mcp",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "environment-port",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

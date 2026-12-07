@@ -131,6 +131,16 @@ describe('runWithActionEffects', () => {
     expect((await without).effects.blockedPrints).toBe(0);
   });
 
+  it('reports the passkey request the page waits on after the action (PAN-6046)', async () => {
+    const request = { origin: 'https://a.test', message: 'm' };
+    const running = runWithActionEffects(host(fakePage(), { passkeyRequest: () => request }).value, async () => undefined);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((await running).effects.passkeyRequest).toEqual(request);
+    const without = runWithActionEffects(host(fakePage()).value, async () => undefined);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((await without).effects.passkeyRequest).toBeUndefined();
+  });
+
   it('refuses before the first step when the tab is not at expectUrl', async () => {
     const fake = fakePage();
     const action = vi.fn(async () => undefined);

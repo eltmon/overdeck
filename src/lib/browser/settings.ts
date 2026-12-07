@@ -9,8 +9,11 @@
  * default zoom, appearance and viewport, downloads folder) and `executable`. Each
  * is validated by the config normalizer itself, and an error names the field.
  *
- * PAN-6045 adds `keep_session_cookies` as one more General key.
+ * PAN-6045 adds `keep_session_cookies` as one more General key. PAN-6046 adds
+ * `offer_to_save_passwords` and `password_fill_reauth` the same way.
  *
+ * PAN-6047 (WI-18, §5.11) adds `network`: a partial input writes only the
+ * `browser.network.*` paths it sets, validated strictly (a bad value names its field).
  * PAN-6052 (P16) adds the Captures keys `capture_retention_days`, `recording_frame_rate` and
  * `recording_show_input`, validated the same way.
  *
@@ -42,6 +45,13 @@ import {
   type NormalizedBrowserConfig,
   type YamlBrowserConfig,
 } from '../config-yaml/browser.js';
+import {
+  DEFAULT_BROWSER_NETWORK,
+  normalizeBrowserNetwork,
+  validateBrowserNetworkInput,
+  type BrowserNetworkWrite,
+  type NormalizedBrowserNetwork,
+} from '../config-yaml/browser-network.js';
 
 export interface BrowserSettingsDeps {
   configPath?: string;
@@ -63,6 +73,11 @@ export interface BrowserProfileSettings {
   readonly executable: string | null;
   // PAN-6045 Session & cookies.
   readonly keepSessionCookies: boolean;
+  // PAN-6046 Passwords.
+  readonly offerToSavePasswords: boolean;
+  readonly passwordFillReauth: boolean;
+  // PAN-6047 Network.
+  readonly network: NormalizedBrowserNetwork;
   // PAN-6052 Captures.
   readonly captureRetentionDays: number;
   readonly recordingFrameRate: BrowserRecordingFrameRate;
@@ -71,7 +86,9 @@ export interface BrowserProfileSettings {
   readonly extensions: boolean;
 }
 
-export type BrowserProfileSettingsInput = Partial<BrowserProfileSettings>;
+export type BrowserProfileSettingsInput = Omit<Partial<BrowserProfileSettings>, 'network'> & {
+  readonly network?: unknown;
+};
 
 /** Bad request input (route → 400). */
 export class BrowserSettingsValidationError extends Error {
@@ -103,6 +120,9 @@ const KEY_PATHS = {
   downloadsDir: 'downloads_dir',
   executable: 'executable',
   keepSessionCookies: 'keep_session_cookies',
+  offerToSavePasswords: 'offer_to_save_passwords',
+  passwordFillReauth: 'password_fill_reauth',
+  network: 'network',
   captureRetentionDays: 'capture_retention_days',
   recordingFrameRate: 'recording_frame_rate',
   recordingShowInput: 'recording_show_input',
@@ -121,6 +141,8 @@ const GENERAL_KEYS = [
   'downloadsDir',
   'executable',
   'keepSessionCookies',
+  'offerToSavePasswords',
+  'passwordFillReauth',
   'captureRetentionDays',
   'recordingFrameRate',
   'recordingShowInput',
@@ -209,6 +231,9 @@ function viewFromDocument(doc: Document): BrowserProfileSettings {
     downloadsDir: normalizedKey('downloadsDir', raw),
     executable: normalizedKey('executable', raw),
     keepSessionCookies: normalizedKey('keepSessionCookies', raw),
+    offerToSavePasswords: normalizedKey('offerToSavePasswords', raw),
+    passwordFillReauth: normalizedKey('passwordFillReauth', raw),
+    network: normalizeBrowserNetwork(raw.network, DEFAULT_BROWSER_NETWORK, () => undefined),
     captureRetentionDays: normalizedKey('captureRetentionDays', raw),
     recordingFrameRate: normalizedKey('recordingFrameRate', raw),
     recordingShowInput: normalizedKey('recordingShowInput', raw),
@@ -225,6 +250,8 @@ export async function readBrowserProfileSettings(deps?: BrowserSettingsDeps): Pr
 interface ValidatedInput {
   readonly profile: { -readonly [K in 'defaultProfile' | 'profileScope' | 'identity']?: BrowserProfileSettings[K] };
   readonly general: Partial<Record<GeneralKey, unknown>>;
+  /** `browser.network.*` writes. */
+  readonly network: ReadonlyArray<BrowserNetworkWrite>;
 }
 
 function validateInput(input: unknown): ValidatedInput {
@@ -264,7 +291,15 @@ function validateInput(input: unknown): ValidatedInput {
     }
     out.identity = body.identity as BrowserIdentityMode;
   }
-  return { profile: out, general };
+  let network: BrowserNetworkWrite[] = [];
+  if (body.network !== undefined) {
+    try {
+      network = validateBrowserNetworkInput(body.network);
+    } catch (error) {
+      throw new BrowserSettingsValidationError(error instanceof Error ? error.message : String(error));
+    }
+  }
+  return { profile: out, general, network };
 }
 
 /**
@@ -290,6 +325,15 @@ export function saveBrowserProfileSettings(input: unknown, deps?: BrowserSetting
       const value = values.general[key];
       if (value === null) doc.deleteIn(['browser', KEY_PATHS[key]]);
       else doc.setIn(['browser', KEY_PATHS[key]], value);
+    }
+    if (values.network.length > 0 && !isMap(doc.getIn(['browser', 'network']))) {
+      doc.setIn(['browser', 'network'], doc.createNode({}));
+    }
+    for (const write of values.network) {
+      if (write.path.length === 2 && !isMap(doc.getIn(['browser', 'network', write.path[0]]))) {
+        doc.setIn(['browser', 'network', write.path[0]], doc.createNode({}));
+      }
+      doc.setIn(['browser', 'network', ...write.path], write.value);
     }
     await writeFileAtomic(path, doc.toString({ lineWidth: 120 }), 0o600);
     clearConfigCache();

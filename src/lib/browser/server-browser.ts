@@ -22,9 +22,16 @@
  * partition close is not an engine loss unless it is the default partition closing unasked
  * (D-4). Idle and incognito closes live in partition-lifecycle.ts.
  */
-import type { BrowserHostStatus, BrowserTabEvent, BrowserTabListResult, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts';
+import {
+  LOCAL_BROWSER_EXECUTION_HOST,
+  type BrowserExecutionHost,
+  type BrowserHostStatus,
+  type BrowserTabEvent,
+  type BrowserTabListResult,
+  type BrowserTabOwner,
+  type BrowserTabSnapshot,
+} from '@overdeck/contracts';
 import { Context, Effect, Layer, type Scope, Stream } from 'effect';
-import type { BrowserContext } from 'playwright-core';
 
 import { parseIssueId } from '../issue-id.js';
 import {
@@ -49,13 +56,13 @@ import { makeDevToolsSeams, type ServerBrowserDevToolsSeams } from './host-devto
 import { makeExtensionSeams, type ServerBrowserExtensionSeams } from './host-extension-seams.js';
 import { createSessionCookieKeeper } from './session-cookies.js';
 import { readHostStatus } from './host-status.js';
-import { createPartitionLifecycle } from './partition-lifecycle.js';
+import { createPartitionContexts } from './partition-contexts.js';
 import { createPopupAdopter } from './popups.js';
 import { createRecovery } from './recovery.js';
 import { normalizePreviewUrl } from './preview-url.js';
 import { stepHistory } from './restored-history.js';
 import { INCOGNITO_BROWSER_PROFILE_ID, presentIdentity } from './server-browser-contexts.js';
-import { readStoredTabs, type StoredTab, type StoredTabPatch } from './stored-tabs.js';
+import { executionEnvironmentIdOf, readStoredTabs, storedExecutionHost, type StoredTab, type StoredTabPatch } from './stored-tabs.js';
 import {
   BrowserInvalidUrlError,
   BrowserTabManager,
@@ -68,7 +75,6 @@ import {
 import { designOnNavigated, designTabClosed, designTabGone, makeWithTab, type WithTab } from './design/host-seam.js';
 import { createSqliteSiteStore, type SiteDisplayValue } from './site-store.js';
 import { createCertificateProbe, type CertificateDeps } from './certificate-trust.js';
-import { applyPartitionPermissions, clearAllSessionDecisions, clearSessionDecisions } from './site-permissions.js';
 import { installTabGuards } from './tab-guards.js';
 import { grantDocumentExit } from './documents/document-exit.js';
 import { revokeTabGrants } from './documents/document-grants.js';
@@ -88,6 +94,8 @@ import { createViewer, notifyViewersPageGone, type BrowserViewer, type BrowserVi
 export { BrowserControlBusyError, BrowserInvalidUrlError, BrowserTabNotFoundError };
 
 import {
+  BrowserExecutionHostError,
+  EXECUTION_HOST_GONE_MESSAGE,
   BrowserNoHistoryError,
   BrowserOperationError,
   BrowserOwnerNotFoundError,
@@ -112,6 +120,8 @@ export interface BrowserOpenTabInput {
   readonly hidden?: boolean;
   /** PAN-6044: the tab's profile; absent → profile resolution (§5.4). */
   readonly profileId?: string;
+  /** PAN-6047 D-12: where the tab browses from (operator routes only); absent → the owner's default (D-10). */
+  readonly executionHost?: BrowserExecutionHost;
   /** Launch a cold engine even under CPU or memory pressure (D-13). */
   readonly force?: boolean;
 }
@@ -191,6 +201,16 @@ const PREPARE_BUDGET_MS = 1_000;
 /** A dispose closure for the one live host; `stopServerBrowser` runs it (§5.11). */
 let disposeActiveHost: (() => Promise<void>) | null = null;
 
+/** PAN-6047 §5.8: what the linked-browser sync needs from the running host. */
+export interface BrowserHostLinkSeam {
+  readonly listTabs: () => Promise<readonly BrowserTabSnapshot[]>;
+  readonly reloadTab: (tabId: string) => Promise<void>;
+  readonly closeEnvironment: (environmentId: string) => Promise<void>;
+}
+let activeLinkSeam: BrowserHostLinkSeam | null = null;
+/** The running host's link seam, or null before the host is built. */
+export const browserHostLinkSeam = (): BrowserHostLinkSeam | null => activeLinkSeam;
+
 /** Saves live tabs, closes Chromium and releases the profile lock. A no-op without a host. */
 export async function stopServerBrowser(): Promise<void> {
   const dispose = disposeActiveHost;
@@ -210,31 +230,9 @@ export const make = (deps: ServerBrowserDeps) =>
     let lastFailure: BrowserEngineFailure | null = null;
     let lockHeld = false;
     let pendingOpens = 0;
-    /** PAN-6044: the open context of each profile's partition, and the reverse. */
-    const profileContexts = new Map<string, BrowserContext>();
-    const contextProfiles = new WeakMap<BrowserContext, string>();
-    /** Contexts the host closed on purpose (D-4). */
-    const deliberate = new WeakSet<BrowserContext>();
     const sessionCookies = createSessionCookieKeeper({ profilesDir: deps.profilesDir, initialEnabled: () => deps.readConfig().keepSessionCookies, warn: deps.warn });
     // PAN-6048: each partition's extension runtime opens after the cookie keeper attaches (host-extension-seams.ts).
     const extensionSeams = makeExtensionSeams({ warn: deps.warn, adoption: { internals: () => internals, hostCreationsSettled: (profileId) => partitions.settled(profileId) } });
-    const openContext = async (contexts: BrowserContextsPool, profileId: string) => {
-      const context = await contexts.contextFor(profileId);
-      // §5.9: a new partition context gets the profile's remembered permission grants.
-      if (!contextProfiles.has(context)) {
-        await applyPartitionPermissions(context, profileId, deps.sitePermissions).catch((error: unknown) =>
-          deps.warn('[browser] could not apply site permissions:', error),
-        );
-      }
-      contextProfiles.set(context, profileId);
-      profileContexts.set(profileId, context);
-      partitions.touch(profileId);
-      return context;
-    };
-    /** A cold partition is a Chromium launch: gated like the engine start (NFR-3). */
-    const assertPartitionHeadroom = async (profileId: string, force: boolean) => {
-      if (!profileContexts.has(profileId)) await assertLaunchHeadroom({ force }, deps.engineDeps(deps.readConfig()));
-    };
     /**
      * In-flight page creation per tab (upstream `pendingTabs`): a load, a crash replacement or an
      * open. A second load of the same tab waits for it instead of opening a second page.
@@ -305,6 +303,8 @@ export const make = (deps: ServerBrowserDeps) =>
           onContextClosing: async (context, profileId) => {
             await Promise.all([sessionCookies.detach(context, profileId), extensionSeams.onContextClosing(context, profileId)]);
           },
+          // PAN-6047 D-2, D-5: linked partitions launch through home's SOCKS servers.
+          ...(deps.linkedProxy ? { linkedProxy: deps.linkedProxy.portFor, releaseLinkedProxy: deps.linkedProxy.release } : {}),
         });
         try {
           await openContext(contexts, DEFAULT_PROFILE_ID);
@@ -346,7 +346,7 @@ export const make = (deps: ServerBrowserDeps) =>
 
     /** The idle close waits while a page is being made in the partition. */
     const createTabNow: BrowserHostInternals['createTab'] = async (snapshot, options = {}) => {
-      const release = partitions.creating(snapshot.profileId);
+      const release = partitions.creating(snapshot.profileId, snapshot.executionHost);
       try {
         return await createTabInPartition(snapshot, options);
       } finally {
@@ -356,8 +356,8 @@ export const make = (deps: ServerBrowserDeps) =>
 
     const createTabInPartition: BrowserHostInternals['createTab'] = async (snapshot, options = {}) => {
       const contexts = await ensureEngine(false);
-      if (!options.adopted) await assertPartitionHeadroom(snapshot.profileId, options.force === true);
-      const context = options.adopted?.context() ?? (await openContext(contexts, snapshot.profileId));
+      const context =
+        options.adopted?.context() ?? (await openPartition(contexts, snapshot.profileId, options.force === true, snapshot.executionHost));
       const page = options.adopted ?? (await context.newPage());
       try {
         const cdp = await context.newCDPSession(page);
@@ -372,6 +372,7 @@ export const make = (deps: ServerBrowserDeps) =>
           tabId: snapshot.tabId,
           owner: snapshot.owner,
           profileId: snapshot.profileId,
+          executionHost: snapshot.executionHost,
           hidden: snapshot.hidden,
           openerTabId: snapshot.openerTabId,
           page,
@@ -465,6 +466,7 @@ export const make = (deps: ServerBrowserDeps) =>
           position: Date.parse(snapshot.createdAt),
           createdAt: Date.parse(snapshot.createdAt),
           updatedAt: deps.now(),
+          executionEnvironmentId: executionEnvironmentIdOf(snapshot.executionHost),
         })
         .catch((error: unknown) => deps.warn('[browser] restore list insert failed:', error));
     };
@@ -507,6 +509,8 @@ export const make = (deps: ServerBrowserDeps) =>
       recordVisit: async (visit) => void (await deps.recordVisit?.(visit)),
       faviconFor: async (origin) => (await deps.favicons?.get(origin)) ?? null,
       storeFavicon: async (origin, dataUrl) => void (await deps.favicons?.set(origin, dataUrl)),
+      passwords: deps.passwords,
+      ...(deps.linkedProxy?.failureFor ? { linkedFailureFor: deps.linkedProxy.failureFor } : {}),
     };
 
     const adoptPopup = createPopupAdopter(internals);
@@ -560,59 +564,20 @@ export const make = (deps: ServerBrowserDeps) =>
       saveTimers.set(tab.tabId, timer);
     };
 
-    const liveTabs = (profileId: string) => [...tabs.values()].filter((tab) => tab.profileId === profileId);
-    const listedTabs = async (profileId: string) =>
-      (await run(manager.list({ includeHidden: true }))).tabs.filter((tab) => tab.profileId === profileId);
-
-    /** Closes a partition on purpose (D-4): its tabs unload, the engine keeps running. */
-    const closePartition = async (profileId: string) => {
-      const context = profileContexts.get(profileId);
-      if (!pool || !context) return;
-      deliberate.add(context);
-      // Unload its tabs first: the context's own close event may come turns after its pages'.
-      clearSessionDecisions(profileId);
-      partitions.onPartitionClosed(profileId);
-      recovery.onPartitionClosed(context);
-      profileContexts.delete(profileId);
-      await pool.closeContext(profileId);
-    };
-
-    const partitions = createPartitionLifecycle({
-      liveTabCount: (profileId) => liveTabs(profileId).length,
-      listedTabCount: async (profileId) => (await listedTabs(profileId)).length,
-      closePartition,
-      warn: deps.warn,
+    // PAN-6047 WI-8: partition bookkeeping (partition-contexts.ts).
+    const { partitions, openContext, openPartition, openedContext, liveTabs, listedTabs, closePartition, closeEnvironment, onContextClosed } = createPartitionContexts({
+      host: deps,
+      tabs,
+      listTabs: async () => (await run(manager.list({ includeHidden: true }))).tabs,
+      engine: { pool: () => pool, stopping: () => stopping, detach: () => detachEngine() },
+      onPartitionClosed: (context) => recovery.onPartitionClosed(context),
+      onEngineLost: (context) => hooks.onEngineLost(context),
     });
-
-    /**
-     * A context closed. D-4: a close the host asked for, or an unexpected close of any partition
-     * but the default local one, unloads only that partition's tabs. An unexpected close of the
-     * default partition is an engine loss (crash, kill): the next operation relaunches.
-     */
-    const onContextClosed = (context: BrowserContext) => {
-      if (stopping) return;
-      const profileId = contextProfiles.get(context);
-      if (profileId !== undefined && profileContexts.get(profileId) === context) profileContexts.delete(profileId);
-      if (profileId !== undefined && (deliberate.has(context) || profileId !== DEFAULT_PROFILE_ID)) {
-        clearSessionDecisions(profileId);
-        partitions.onPartitionClosed(profileId);
-        recovery.onPartitionClosed(context);
-        return;
-      }
+    const detachEngine = () => {
       const lost = pool;
       pool = null;
       engine = null;
-      clearAllSessionDecisions();
-      // Other partitions run their own Chromium; close them so none outlives the lost engine.
-      for (const [otherProfileId, other] of profileContexts) {
-        if (other === context) continue;
-        deliberate.add(other);
-        partitions.onPartitionClosed(otherProfileId);
-        recovery.onPartitionClosed(other);
-      }
-      profileContexts.clear();
-      hooks.onEngineLost(context);
-      void lost?.close().catch(() => undefined);
+      return lost;
     };
 
     const normalizeOwner = async (owner: BrowserTabOwner): Promise<BrowserTabOwner> => {
@@ -634,6 +599,12 @@ export const make = (deps: ServerBrowserDeps) =>
       } catch (cause) {
         throw invalidUrlError(url, cause);
       }
+    };
+
+    const validateHost = (host: BrowserExecutionHost, profileId: string): BrowserExecutionHost => {
+      if (deps.validateExecutionHost) return deps.validateExecutionHost(host, profileId);
+      if (host.kind === 'local') return LOCAL_BROWSER_EXECUTION_HOST;
+      throw new BrowserExecutionHostError({ reason: 'machine_not_found', detail: `No linked machine matches ${host.environmentId}.` });
     };
 
     const tabCount = async () => (await run(manager.list({ includeHidden: true }))).tabs.length + pendingOpens;
@@ -658,8 +629,13 @@ export const make = (deps: ServerBrowserDeps) =>
           throw new BrowserProfileNotFoundError({ profileId: input.profileId });
         }
         const profileId = input.profileId ?? (await deps.resolveProfile(owner));
+        // PAN-6047: an explicit host is checked (D-12, D-26, D-4); otherwise the owner's default (D-10).
+        const executionHost =
+          input.executionHost === undefined
+            ? (deps.resolveExecutionHost?.(owner, profileId) ?? LOCAL_BROWSER_EXECUTION_HOST)
+            : validateHost(input.executionHost, profileId);
         const snapshot = await run(
-          manager.open({ owner, profileId, ...(url === undefined ? {} : { url }), hidden: input.hidden === true }),
+          manager.open({ owner, profileId, executionHost, ...(url === undefined ? {} : { url }), hidden: input.hidden === true }),
         );
         release();
         let tab: ServerTab;
@@ -694,6 +670,13 @@ export const make = (deps: ServerBrowserDeps) =>
 
     const loadTabNow = async (tabId: string, force: boolean): Promise<ServerTab> => {
       const snapshot = await run(manager.get(tabId));
+      // PAN-6047 §5.8: a tab whose machine is no longer linked keeps its host and does not load.
+      const host = snapshot.executionHost;
+      if (host.kind === 'linked' && deps.linkLabel && deps.linkLabel(host.environmentId) === null) {
+        const url = navStatusUrl(snapshot) ?? 'about:blank';
+        await run(manager.reportStatus({ tabId, navStatus: { _tag: 'LoadFailed', url, title: '', code: -130, description: EXECUTION_HOST_GONE_MESSAGE }, canGoBack: snapshot.canGoBack, canGoForward: snapshot.canGoForward }));
+        throw new BrowserExecutionHostError({ reason: 'execution_host_gone', detail: EXECUTION_HOST_GONE_MESSAGE });
+      }
       await ensureEngine(force);
       const again = tabs.get(tabId);
       if (again) return again;
@@ -770,6 +753,7 @@ export const make = (deps: ServerBrowserDeps) =>
           tabId: saved.tabId,
           owner: saved.owner,
           profileId: saved.profileId,
+          executionHost: storedExecutionHost(saved.executionEnvironmentId, deps.linkLabel ?? (() => null)),
           hidden: saved.hidden,
           ...(saved.openerTabId === null ? {} : { openerTabId: saved.openerTabId }),
           viewport: saved.viewport,
@@ -787,7 +771,16 @@ export const make = (deps: ServerBrowserDeps) =>
       );
     }
 
+    activeLinkSeam = {
+      listTabs: async () => (await run(manager.list({ includeHidden: true }))).tabs,
+      reloadTab: async (tabId) => {
+        const tab = tabs.get(tabId);
+        if (tab) await runOnSystemLane(tab, (live) => reloadPage(live, { ignoreCache: false }));
+      },
+      closeEnvironment,
+    };
     disposeActiveHost = async () => {
+      activeLinkSeam = null;
       stopping = true;
       recovery.dispose();
       memorySaver.dispose();
@@ -958,10 +951,9 @@ export const make = (deps: ServerBrowserDeps) =>
         warn: deps.warn,
         openPartition: async (profileId) => {
           const contexts = await ensureEngine(false);
-          await assertPartitionHeadroom(profileId, false);
-          return openContext(contexts, profileId);
+          return openPartition(contexts, profileId, false);
         },
-        openedPartition: (profileId) => (pool ? (profileContexts.get(profileId) ?? null) : null),
+        openedPartition: openedContext,
         closePartition,
         liveTabs,
         listedTabs,
@@ -973,6 +965,11 @@ export const make = (deps: ServerBrowserDeps) =>
     });
   });
 
-export const layer = Layer.effect(ServerBrowser, Effect.suspend(() => make(defaultServerBrowserDeps()))).pipe(
-  Layer.provide(tabManagerLayer),
-);
+let activeService: ServerBrowser['Service'] | null = null;
+/** PAN-6047 WI-20: the server's browser service, for the bridge, which runs outside a route. */
+export const activeServerBrowser = (): ServerBrowser['Service'] | null => activeService;
+
+export const layer = Layer.effect(
+  ServerBrowser,
+  Effect.suspend(() => make(defaultServerBrowserDeps())).pipe(Effect.tap((service) => Effect.sync(() => void (activeService = service)))),
+).pipe(Layer.provide(tabManagerLayer));

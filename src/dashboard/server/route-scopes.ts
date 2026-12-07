@@ -5,7 +5,9 @@
  *
  * Read by the remote request gate (all HTTP under `/api/` and `/events/`), by
  * the per-route helpers in `routes/dashboard-auth.ts`, and by the WebSocket
- * upgrade gate (`WS_TERMINAL_SCOPE`; every other `/ws/*` path needs `admin`).
+ * upgrade gate (`WS_TERMINAL_SCOPE`; every other `/ws/*` path needs `admin`, except the
+ * phone's: `/ws/browser` also admits a paired phone and `/ws/browser-device-tunnel` admits phones
+ * only, PAN-6051).
  * Root credentials (internal token, root session) are `admin` and always pass.
  *
  * A `:param` segment matches exactly one non-empty path segment. Matching is
@@ -378,6 +380,19 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/extensions/:extensionId/update', scope: 'admin' },
   { method: 'POST', path: '/api/browser/extensions/:extensionId/options', scope: 'admin' },
   { method: 'GET', path: '/api/browser/extensions/:extensionId/icon', scope: 'admin' },
+  // PAN-6046: saved passwords (P10). Person-only on top of admin (routes/browser-passwords.ts, D-8).
+  { method: 'GET', path: '/api/browser/passwords/status', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/passwords/:profileId/entries', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/passwords/:profileId/entries', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/passwords/:profileId/entries/:entryId', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/passwords/:profileId/entries/:entryId', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/passwords/:profileId/entries', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/passwords/:profileId/never', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/passwords/reauth', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/passwords/:profileId/entries/:entryId/reveal', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/passwords/import/sources', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/passwords/:profileId/import/browser', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/passwords/:profileId/import/csv', scope: 'admin' },
   // PAN-6196: agents.isolation is the operator's switch; never an agent's.
   { method: 'GET', path: '/api/agent-isolation/settings', scope: 'admin' },
   { method: 'PUT', path: '/api/agent-isolation/settings', scope: 'admin' },
@@ -389,6 +404,12 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/tabs/:tabId/permission', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/certificate/trust', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/file-chooser/:chooserId', scope: 'admin' },
+  // PAN-6047: dev-server discovery; the handler resolves the caller and checks its scopes.
+  { method: 'GET', path: '/api/browser/dev-servers', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/dev-servers/stop', scope: 'admin' },
+  // PAN-6047 WI-17: the machine door; the handlers take only a machine credential.
+  { method: 'GET', path: '/api/machines/dev-servers', scope: 'read:state' },
+  { method: 'POST', path: '/api/machines/dev-servers/stop', scope: 'operate' },
   // PAN-6049: docked DevTools. GET /api/browser/devtools/:revision/* (frontend files) cannot be
   // listed: a :param matches one segment and the table has no wildcard, so it falls to the admin
   // default below, which is its intended scope. /ws/browser-devtools needs admin like every /ws/*.
@@ -462,7 +483,11 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // agent token holds. Never add a row that gives it an agent scope.
 ];
 
-/** `/ws/terminal` needs `operate`; every other WebSocket path keeps the `admin` default. */
+/**
+ * `/ws/terminal` needs `operate`; every other WebSocket path keeps the `admin` default, except
+ * `/ws/browser` (admin, or a paired phone with `operate`) and `/ws/browser-device-tunnel` (phones
+ * only), which check their own credentials (PAN-6051).
+ */
 export const WS_TERMINAL_SCOPE: AccessTokenScope = 'operate';
 
 /**
@@ -581,6 +606,29 @@ function pathMatches(pattern: string, pathname: string): boolean {
   if (expected.length !== actual.length) return false;
   // PAN-5687: literal segments compare case-insensitively, as the router matches.
   return expected.every((segment, index) => (segment.startsWith(':') ? actual[index] !== '' : segment.toLowerCase() === actual[index]!.toLowerCase()));
+}
+
+/**
+ * PAN-6051 D-1: the `admin` browser routes a paired phone may also use (the browser viewer).
+ * The table above keeps them at `admin`; `phone-browser-access.ts` admits a `phone`
+ * credential with `operate` to exactly these rows. The `/ws/browser` upgrade is
+ * judged by `authorizeBrowserViewerUpgrade` (`ws-auth.ts`), not by this list.
+ */
+export const PHONE_BROWSER_ROUTES: ReadonlyArray<{ readonly method: string; readonly path: string }> = [
+  { method: 'GET', path: '/api/browser/tabs' },
+  { method: 'POST', path: '/api/browser/tabs' },
+  { method: 'GET', path: '/api/browser/tabs/:tabId' },
+  { method: 'DELETE', path: '/api/browser/tabs/:tabId' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/permission' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/file-chooser/:chooserId' },
+  { method: 'GET', path: '/api/browser/tabs/:tabId/downloads/:downloadId' },
+  { method: 'GET', path: '/api/browser/profiles' },
+  { method: 'GET', path: '/api/browser/settings' },
+];
+
+/** True when `METHOD pathname` is a {@link PHONE_BROWSER_ROUTES} row. */
+export function isPhoneBrowserRoute(method: string, pathname: string): boolean {
+  return PHONE_BROWSER_ROUTES.some((row) => row.method === method && pathMatches(row.path, pathname));
 }
 
 const LINKED_CONVERSATION_PREFIX = '/api/conversations/@';

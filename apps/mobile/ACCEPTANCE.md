@@ -630,3 +630,170 @@ rtc 00000000 ice restart recovered
 3. Record here: the phone's `ice restart sent` / `ice restart recovered` lines, the dashboard's
    `ice restart from` lines and the count of `a new offer replaced it` for the phone (expected 0),
    and whether the typed message sent within 15 s of `ice restart recovered`.
+
+## PAN-6051 CP-15A byte bridge and covered WebView
+
+Checkpoint CP-15A of the phone browser ([PAN-6051](https://github.com/eltmon/overdeck/issues/6051),
+PRD WI-17). Open on this device relays each loopback connection's bytes between a native SOCKS
+listener and a `/ws/browser-device-tunnel` socket in JavaScript, because the secure channel exists
+only in the WebView. The relay is viable when the Capacitor bridge carries at least 4 MiB/s and the
+WebView keeps running while the native preview screen covers it.
+
+Run on 2026-12-07 on the Android emulator: AVD `galaxyA16d`, Android 16, Android System WebView
+133.0.6943.137, debug build of this branch with a throwaway `SpikeEcho` plugin (not committed). The
+page was driven over the WebView's DevTools socket.
+
+### Method
+
+- 64 KiB chunks of random bytes, base64-encoded in JavaScript, for 10 s each.
+- **call/resolve:** `echo` decodes the bytes in Java, re-encodes them and resolves the call with them.
+- **pump shape:** `echoEvent` resolves at once and sends the bytes back as a `data` event, which is
+  how the byte pump's `write` and `data` work. "Outstanding" is the number of chunks in flight.
+- **covered:** `cover` adds a full-screen native view over the activity content (the D-12
+  presentation; a screenshot showed only the cover). For 60 s a `setInterval` ticked once a second
+  and sent 1 KiB on a WebSocket to an echo server on the host (`adb reverse`) and on a WebRTC data
+  channel between two peers in the page. Then the bridge ran `echo` for 5 s, still covered. The
+  WebSocket needed cleartext to `localhost` in the throwaway build; the real tunnel socket rides the
+  secure channel, which is WebRTC.
+
+### Results
+
+| Measure | Result |
+| --- | --- |
+| call/resolve, 1 outstanding | 1370 chunks, 8.56 MiB/s |
+| pump shape, 1 outstanding | 956 chunks, 5.97 MiB/s |
+| pump shape, 4 outstanding | 1658 chunks, 10.36 MiB/s |
+| covered 60 s: timer ticks | 60 of 60 |
+| covered 60 s: WebSocket echoes | 60 of 60 |
+| covered 60 s: WebRTC data-channel messages | 60 of 60 |
+| covered: bridge call/resolve | 6.61 MiB/s |
+| `document.visibilityState` while covered | `visible` |
+
+### Decision
+
+**Proceed.** The pump shape carries 5.97 MiB/s with one chunk in flight, above the 4 MiB/s bar, and
+the covered WebView kept its timers, its WebSocket and its WebRTC channel running for the whole 60 s.
+The Android and iOS plugins (WI-19, WI-20) ship. The iOS half of this check is CP-15C (WI-20):
+`.overFullScreen` must keep the WebView's JavaScript and WebRTC running for 60 s on the Simulator.
+
+## PAN-6051 Open on this device on the Android emulator (WI-19, CP-15B)
+
+**Result: PASS.** The `OverdeckLocalPreview` plugin loaded a Vite dev server listening on the
+machine's `localhost:5173` in a native WebView on the phone, through the SOCKS listener, the byte
+pump's frames and the real `/ws/browser-device-tunnel` handler. Run on 2026-12-07, 12:10–12:12 UTC.
+
+- **App:** debug build of `feature/pan-6051` (commit `9db6dccc5eb` plus the connection-id fix in
+  this commit), AVD `galaxyA16d`, Android 16, Android System WebView 133.0.6943.137.
+- **Machine side:** the branch's `setupBrowserDeviceTunnelWebSocket` (the real upgrade handler,
+  `serveTunnel` and `resolveDeviceTunnelDestination`) served on host port 18766 from a throwaway
+  Vitest harness, with a stand-in channel marker and phone credential; `adb reverse tcp:18766`.
+  Vite 8.3.1 served a one-page site on the host's `127.0.0.1:5173`.
+- **Phone side:** the app is not paired, so the run drove the app's WebView over its DevTools socket:
+  it called the plugin and ran a copy of the byte pump's algorithm
+  (`apps/mobile/src/shell/localPreviewTunnel.ts`, which has its own unit tests) against
+  `ws://localhost:18766/ws/browser-device-tunnel`. For that socket only, the throwaway build also
+  allowed cleartext to `localhost`.
+
+### Deviation from the plan
+
+The PRD's run pairs the app with a machine and opens the dev server from the phone browser's
+UI. Pairing an emulator needs a GitHub sign-in or the local overdeck.ai stand-in stack (the
+PAN-5018 run above). Instead, this run replaced only the secure channel and the phone's UI
+entry point, and kept every native part and the machine's tunnel code real. The channel's
+`/ws/` routing is the same shim every other phone WebSocket uses. The UI entry points have
+unit tests (`openOnDevice.test.ts`, `MobileBrowserMenu.test.tsx`, `MobileBrowserNewTab.test.tsx`,
+`mobileLinkActions.test.tsx`).
+
+### Steps
+
+| # | Step | Evidence | Result |
+| --- | --- | --- | --- |
+| 1 | `support()` | `{"supported":true}`: the WebView has `PROXY_OVERRIDE`, `PROXY_OVERRIDE_REVERSE_BYPASS` and `MULTI_PROFILE`. On a WebView without one of them, `LocalPreviewView.supported()` is false and `support()` answers `{"supported":false,"reason":"webview-features"}` (code: `OverdeckLocalPreviewPlugin.support`); `open` rejects with the same message. | pass |
+| 2 | Open `http://ovdk.test:5173/` | Three SOCKS connections (`connect c1/c2/c3 ovdk.test:5173`), each answered `{"ok":true}` by the machine within 50 ms. The page, `/@vite/client` and the HMR WebSocket loaded: 218 300 bytes to the page, 3 077 bytes from it. The page read `location.host = ovdk.test:5173 · HMR client loaded: true`. The native bar showed the title and `http://localhost:5173/`. | pass |
+| 3 | CP-15B: the app while the override is set | With the preview open, the Capacitor WebView fetched its own `/index.html` (200), a `no-cors` fetch to `https://connect.overdeck.ai/healthz` completed (opaque), and its timers kept ticking (10 of 10). The same checks after Done gave the same answers. | pass |
+| 4 | Done | The screen closed, the plugin sent `closed`, and the app showed its sign-in screen again. | pass |
+| 5 | Nothing listening | `http://ovdk.test:5999/`: the machine answered `connect_refused` with "Nothing is listening on localhost:5999.", the SOCKS reply failed, and the screen showed that line. | pass |
+| 6 | System Back | Back on the preview with no page history closed it (`closed` sent). | pass |
+
+### CP-15B result
+
+The PRD's primary proxy override (`addBypassRule("*")` plus `removeImplicitRules()`, from t3code)
+cannot work with the stand-in host: `*` bypasses `ovdk.test` too, so the preview would dial it
+directly and fail. The plugin uses the PRD's fallback instead: `setReverseBypassEnabled(true)` with
+the single rule `ovdk.test`, so only the stand-in goes through the SOCKS listener and every other
+request of the app, the Capacitor WebView's included, stays direct (step 3). `support()` therefore
+also needs `PROXY_OVERRIDE_REVERSE_BYPASS`. There is no SOCKS4 fallback: Android's `socks://`
+resolves names on the phone, and the stand-in does not resolve.
+
+### Notes from the run
+
+- **The host swap also rewrites page text.** The swap runs over the whole plain-HTTP stream, as
+  t3code's `T3HostSwap` does, so the test page's own heading "localhost:5173" was shown as
+  "ovdk.test:5173". Links and redirects to `localhost` keep working because of this. Only text that
+  names `localhost` changes.
+- **Connection ids** restarted at `c1` with each new listener while the JavaScript pump lives for the
+  whole app session. They are now unique for the app process (`LocalPreviewSocksListener.NEXT_ID`).
+- **Cleartext:** the app's network security config allows cleartext for `ovdk.test` only; without
+  it the preview fails `ERR_CLEARTEXT_NOT_PERMITTED` (seen in the CP-15A run for `ws://localhost`).
+
+## PAN-6051 phone browser at 390×844 (UAT, PRD AC-5)
+
+**Result: PASS after two fixes.** Run on 2026-12-07 against a test dashboard built from
+`feature/pan-6051` (`node dist/dashboard/server.js`, port 3071, its own `OVERDECK_HOME`, Deacon off,
+the host's bundled Chromium 153), with Playwright Chromium at 390×844, touch and mobile emulation,
+in an isolated browser profile. The test page was a local page with a text field, a `<select>`, a link
+and a long scrolling block.
+
+![The phone browser at 390×844](acceptance/pan-6051-phone-browser-390x844.png)
+
+Left to right, top row: the Browser tab (fifth tab, empty list with New tab), the new-tab sheet
+(address, profile picker), the tab viewer ("Showing on <machine>", the bottom bar), the More menu.
+Bottom row: the keys row after a tap on the text field raised the keyboard and "hello" was typed,
+the page context sheet after a long press on the text field, the page after a one-finger drag
+scrolled it, and the mini player over the tab list after Float.
+
+Found and fixed during the run (follow-up commit):
+
+- The viewer's stream was 240 px tall: `BrowserStreamView`'s `.stream` is `flex: 1` and its phone
+  container was not a flex column. The viewer and the mini player now give it one.
+- The long-press context sheet opened and closed at once: the click that ends the long press landed on
+  the sheet's scrim. The scrim now closes only on a press that started on it.
+
+The Android preview screen from the WI-19 run:
+
+![Open on this device on the Android emulator](acceptance/pan-6051-android-open-on-device.png)
+
+## PAN-6051 Open on this device in the iOS Simulator (WI-20, CP-15C)
+
+**Result: PASS after one fix.** Run on 2026-12-07, 13:08–13:11 UTC, with the operator's go-ahead to
+use the Mac rig.
+
+- **Build:** `xcodebuild -project ios/App/App.xcodeproj -scheme App -sdk iphonesimulator
+  -destination "id=<own Simulator>" CODE_SIGN_IDENTITY=- build` on the rig (macOS 26.6.2, Xcode 26.6)
+  ended `** BUILD SUCCEEDED **` on the first try, with no warnings from the new Swift files. The
+  project and its five local Swift packages (`@capacitor/app`, `browser`, `filesystem`,
+  `push-notifications`, `share`) were copied to their own folder on the rig, and the Simulator was a
+  new iPhone 17 Pro (iOS 26.5) made for this run and deleted after it.
+- **Machine side:** the same throwaway harness as the Android run (the branch's real
+  `setupBrowserDeviceTunnelWebSocket` with a stand-in channel and phone credential) on this host,
+  and a Vite 8.3.1 page on this host's `127.0.0.1:5173`. An SSH reverse tunnel carried the rig's
+  `127.0.0.1:18766` to the harness.
+- **Phone side:** a throwaway build of the web bundle started the app's **real byte pump**
+  (`startLocalPreviewPump`, pointed at `ws://127.0.0.1:18766`), opened the plugin at
+  `http://ovdk.test:5173/`, and logged through the app's stdout. The app is unpaired, so the secure
+  channel was not in the path, as in the Android run.
+
+| # | Step | Evidence | Result |
+| --- | --- | --- | --- |
+| 1 | `support()` | `{"supported":true}` on iOS 26.5. Below iOS 17 the `#available(iOS 17.0, *)` gate in `OverdeckLocalPreviewPlugin.support` answers `{"supported":false,"reason":"ios-version"}` and `open` rejects with "Open on this device needs iOS 17 or later." (code inspection; no older runtime is installed). | pass |
+| 2 | Open `http://ovdk.test:5173/` | Three SOCKS connections (`connect c1/c2/c3 ovdk.test:5173`); the page, `/@vite/client` and the HMR socket loaded within 1.1 s; `navigation` reported `http://localhost:5173/` and the page title. The page read `location.host = ovdk.test:5173 · HMR client loaded: true`. | pass |
+| 3 | CP-15C: `.overFullScreen` | With the native screen over the Capacitor WebView for 60 s, that WebView's timer ticked 59 of 59 times and a WebRTC data channel between two peers in it delivered 59 of 59 messages; `document.visibilityState` stayed `visible`. The byte pump, which runs in that covered WebView, carried every page byte. | pass |
+
+![Open on this device in the iOS Simulator](acceptance/pan-6051-ios-open-on-device.png)
+
+**Found and fixed:** the first run loaded the page (its title reached the bar) but showed it with no
+height: the bar's height constraint was only a minimum, so Auto Layout grew the bar and gave the
+WebView none. The bar now has a fixed 52 pt height; the rerun above is with the fix.
+
+**Not exercised on iOS:** Done, Back and the refused-port message (no tap tool in this run). They use
+the same `closed` and `loadError` paths the Android run checked.

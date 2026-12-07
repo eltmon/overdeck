@@ -64,7 +64,7 @@ function mockFetch(onWrite?: (method: string, url: string, body: unknown) => Res
       return new Response(JSON.stringify({
         defaultProfileId: 'default', scope: 'shared', identity: 'standard', executable: null,
         searchEngine: 'duckduckgo', customSearchUrl: '', openLinksIn: 'overdeck', homePage: null,
-        defaultZoom: 100, defaultAppearance: 'system', defaultViewport: { _tag: 'Fill' }, downloadsDir: '/home/user/Downloads', keepSessionCookies: true,
+        defaultZoom: 100, defaultAppearance: 'system', defaultViewport: { _tag: 'Fill' }, downloadsDir: '/home/user/Downloads', keepSessionCookies: true, offerToSavePasswords: true, passwordFillReauth: false,
       }), { status: 200 });
     }
     if (method === 'GET' && url === '/api/browser/status') {
@@ -105,10 +105,12 @@ describe('ProfilesPanel (PAN-6044)', () => {
     expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Engine',
       'General',
+      'Network',
       'Profiles',
       'Session & cookies',
       'Site settings',
       'Browser identity',
+      'Passwords & passkeys',
       'Agents & memory',
       'Extensions',
     ]);
