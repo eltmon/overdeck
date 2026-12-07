@@ -107,7 +107,7 @@ vi.mock("../src/settings.js", () => ({
   getDesktopSettings: vi.fn(),
   updateDesktopSetting: vi.fn(),
 }));
-vi.mock("../src/server.js", () => ({ startServer: mocks.startServer, stopServer: mocks.stopServer }));
+vi.mock("../src/server.js", () => ({ startServer: mocks.startServer, stopServer: mocks.stopServer, setDesktopBrowserHost: vi.fn() }));
 vi.mock("../src/menu.js", () => ({ configureApplicationMenu: vi.fn(), refreshApplicationMenu: vi.fn() }));
 vi.mock("../src/notifications.js", () => ({ initializeNotifications: vi.fn(), registerNotificationHandlers: vi.fn() }));
 vi.mock("../src/autostart.js", () => ({ handleAutoStartNag: vi.fn() }));

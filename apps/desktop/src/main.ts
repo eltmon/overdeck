@@ -15,7 +15,7 @@ import {
 
 import { createTray, destroyTray, refreshTrayMode } from "./tray.js";
 import { loadDesktopSettings, getDesktopSettings, updateDesktopSetting } from "./settings.js";
-import { startServer, stopServer } from "./server.js";
+import { setDesktopBrowserHost, startServer, stopServer } from "./server.js";
 import { configureApplicationMenu, refreshApplicationMenu } from "./menu.js";
 import { initializeNotifications, registerNotificationHandlers } from "./notifications.js";
 import { handleAutoStartNag } from "./autostart.js";
@@ -23,7 +23,9 @@ import { registerDesktopProtocol } from "./protocol.js";
 import { initializeAutoUpdater, checkForUpdates, downloadUpdate, quitAndInstall, getUpdateStatus, onUpdateStatusChange } from "./updater.js";
 import { planBoot } from "./boot.js";
 import { guardNavigation, installDashboardCsp, installPermissionHandlers, isTrustedSender } from "./window-security.js";
-import { createBrowserSessions, useChromeUserAgentForGuests } from "./browser/browser-sessions.js";
+import { createBrowserSessions, nativePartitionName, useChromeUserAgentForGuests } from "./browser/browser-sessions.js";
+import { createDesktopBrowserHost, type DesktopRendererPort } from "./browser/desktop-browser-host.js";
+import { createGuestCookies } from "./browser/guest-cookies.js";
 import { installWebviewGuard } from "./browser/webview-guard.js";
 import { servedFileEtag } from "./csp-policy.js";
 import {
@@ -417,6 +419,42 @@ export const browserSessions = createBrowserSessions({
 export function setNativePermissionAsker(asker: typeof askServerPermission): void {
   askServerPermission = asker;
 }
+
+/** The dashboard renderer's webview host layer; WI-9 replaces this with its IPC port. */
+let rendererPort: DesktopRendererPort = {
+  createTab: () => {},
+  closeTab: () => {},
+  pointer: () => {},
+  viewerSize: () => {},
+  painting: () => {},
+};
+
+export function setNativeRendererPort(port: DesktopRendererPort): void {
+  rendererPort = port;
+}
+
+/** D-3: the desktop end of the browser channel; server.ts connects it to each server child. */
+export const desktopBrowserHost = createDesktopBrowserHost({
+  renderer: {
+    createTab: (command) => rendererPort.createTab(command),
+    closeTab: (tabId) => rendererPort.closeTab(tabId),
+    pointer: (tabId, phase, x, y) => rendererPort.pointer(tabId, phase, x, y),
+    viewerSize: (tabId, size) => rendererPort.viewerSize(tabId, size),
+    painting: (tabId, active) => rendererPort.painting(tabId, active),
+  },
+  preparePartition: (partition, proxy) => browserSessions.prepare(partition, { proxy }),
+  permissions: (name, action, params) => browserSessions.permissions(name, action, params),
+  cookies: createGuestCookies({
+    storeFor: (partition) => {
+      const name = nativePartitionName(partition);
+      return browserSessions.isMinted(name) ? session.fromPartition(name).cookies : null;
+    },
+    // A closure: the host exists by the time a cookie changes.
+    emit: (event) => desktopBrowserHost.emit(event),
+  }),
+});
+setNativePermissionAsker(desktopBrowserHost.askPermission);
+setDesktopBrowserHost(desktopBrowserHost);
 
 /** NFR-5: only the main window in local mode may host native tabs. */
 export function nativeBrowserPreference(): { webviewTag: boolean } {
