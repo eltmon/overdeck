@@ -20,7 +20,8 @@ export interface BrowserPaletteAction {
   readonly onSelect: () => void
 }
 
-function openInActiveDeck(dock: ActiveDock | null, owner: BrowserTabOwner, url?: string): void {
+/** Opens a browser pane for `owner` beside the active pane of the active deck (PAN-6045 reuses it). */
+export function openInActiveDeck(dock: ActiveDock | null, owner: BrowserTabOwner, url?: string): void {
   if (!dock) return
   const panesStore = usePanesStore.getState()
   const panes = panesStore.panesByWorkspace[dock.deckKey] ?? []

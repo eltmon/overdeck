@@ -62,10 +62,11 @@ export async function listOwnerTabs(owner: BrowserTabOwner): Promise<readonly Br
   return (await call<BrowserTabListResult>(`/api/browser/tabs?${query}`)).tabs
 }
 
-export function openBrowserTab(input: { readonly owner: BrowserTabOwner; readonly url?: string }): Promise<BrowserTabSnapshot> {
+/** PAN-6045: `profileId` opens the tab in that profile (the cookie-import wizard's "Open a tab with this profile"). */
+export function openBrowserTab(input: { readonly owner: BrowserTabOwner; readonly url?: string; readonly profileId?: string }): Promise<BrowserTabSnapshot> {
   return call<BrowserTabSnapshot>('/api/browser/tabs', {
     method: 'POST',
-    body: JSON.stringify({ owner: input.owner, ...(input.url ? { url: input.url } : {}) }),
+    body: JSON.stringify({ owner: input.owner, ...(input.url ? { url: input.url } : {}), ...(input.profileId ? { profileId: input.profileId } : {}) }),
   })
 }
 
