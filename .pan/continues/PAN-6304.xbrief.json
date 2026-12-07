@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6304",
   "created": "2026-12-07T21:43:24.351Z",
-  "updated": "2026-12-07T21:49:35.208Z",
+  "updated": "2026-12-07T22:01:03.117Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,26 @@
       "doneAt": "2026-12-07T21:49:12.404Z"
     },
     "mcp-visibility-filter": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6304",
-      "claimedAt": "2026-12-07T21:49:35.208Z"
+      "claimedAt": "2026-12-07T21:49:35.208Z",
+      "doneAt": "2026-12-07T22:01:03.116Z"
+    },
+    "mcp-visibility-filter.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:01:03.116Z"
+    },
+    "mcp-visibility-filter.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:01:03.116Z"
+    },
+    "mcp-visibility-filter.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:01:03.116Z"
+    },
+    "mcp-visibility-filter.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:01:03.116Z"
     }
   }
 }
