@@ -3,7 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { AttributionInputs } from '../attribution.js';
 import type { PreviewPort } from '../configured-ports.js';
-import { DEV_SERVER_SCAN_TTL_MS, DevServers, PORT_DISCOVERY_OFF_MESSAGE, type DevServersDeps } from '../dev-servers.js';
+import {
+  DEV_SERVER_SCAN_TTL_MS,
+  DevServers,
+  LINKED_DEV_SERVERS_BUDGET_MS,
+  PORT_DISCOVERY_OFF_MESSAGE,
+  type DevServersDeps,
+} from '../dev-servers.js';
 import type { ListenerScan, ListeningSocket } from '../listeners.js';
 
 const PAN_1: BrowserTabOwner = { kind: 'issue', issueId: 'PAN-1' };
@@ -140,5 +146,44 @@ describe('DevServers.list', () => {
     nowMs = DEV_SERVER_SCAN_TTL_MS;
     await service.list({ all: true });
     expect(collect).toHaveBeenCalledTimes(2);
+  });
+});
+
+// PAN-6047 WI-17: linked machines' rows.
+describe('DevServers linked machines (PAN-6047)', () => {
+  const FLY = { environmentId: 'env-fly', label: 'fly-abc', query: 'issue=PAN-1' };
+  const ownerRow = { label: 'next', url: 'http://localhost:3000/', port: 3000, status: 'running', source: 'discovered', owner: PAN_1, machine: null, pid: 77, processName: 'node', stoppable: true };
+  const linkedService = (fetch: (environmentId: string, query: string, signal: AbortSignal) => Promise<unknown>) =>
+    new DevServers({
+      collect: async () => ({ supported: true, sockets: [] }),
+      attributionInputs: async () => INPUTS,
+      attribute: async () => null,
+      webProbe: { isWeb: async () => true },
+      configuredPorts: async () => [],
+      refusedPorts: async () => new Set(),
+      portDiscovery: () => true,
+      linked: { machinesFor: (owner) => (owner.kind === 'issue' ? [FLY] : []), fetch },
+    });
+
+  it("lists an owner machine's rows with its machine label", async () => {
+    const fetch = vi.fn(async () => ({ servers: [ownerRow], discovery: 'on', unreachable: [] }));
+    const listed = await linkedService(fetch).list({ owner: PAN_1 });
+    expect(listed.servers).toEqual([{ ...ownerRow, owner: PAN_1, machine: { environmentId: 'env-fly', label: 'fly-abc' } }]);
+    expect(listed.unreachable).toEqual([]);
+    expect(fetch).toHaveBeenCalledWith('env-fly', 'issue=PAN-1', expect.any(AbortSignal));
+    // The machine door answers with this machine's rows only.
+    expect((await linkedService(fetch).list({ owner: PAN_1 }, { localOnly: true })).servers).toEqual([]);
+  });
+
+  it('lists a machine that does not answer within 2.5 s as unreachable, without its rows', async () => {
+    vi.useFakeTimers();
+    try {
+      const service = linkedService((_environmentId, _query, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))));
+      const listing = service.list({ owner: PAN_1 });
+      await vi.advanceTimersByTimeAsync(LINKED_DEV_SERVERS_BUDGET_MS);
+      expect(await listing).toMatchObject({ servers: [], unreachable: [{ environmentId: 'env-fly', label: 'fly-abc' }] });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

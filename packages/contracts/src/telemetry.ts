@@ -392,6 +392,8 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/lanes/:name",
   "/api/lanes/:name/stop",
   "/api/machines/conversations",
+  "/api/machines/dev-servers",
+  "/api/machines/dev-servers/stop",
   "/api/machines/heartbeat",
   "/api/machines/issue-activity",
   "/api/machines/needs-you",

@@ -2,15 +2,21 @@
  * Dev-server routes (PAN-6047 WI-3, PRD §5.2).
  *
  *   GET  /api/browser/dev-servers?issue=&conversation=&all=1  → BrowserDevServerList   (read:state)
- *   POST /api/browser/dev-servers/stop  { pid, port }          → 204                    (admin)
- *        400 bad_request, 404 not-found, 409 shared-group, 501 unsupported, 502 signal-failed (WI-4, D-16)
+ *   POST /api/browser/dev-servers/stop  { pid, port, environmentId? } → 204          (admin)
+ *        400 bad_request, 404 not-found, 409 shared-group, 501 unsupported, 502 signal-failed (WI-4, D-16);
+ *        with environmentId the stop is forwarded to that machine's door (WI-17), 503 machine-offline
  *
  * The caller comes from the credential (`resolveBrowserCaller`): the operator may ask for any
  * owner or for `all=1`; an agent only for an owner in its scopes (none given: its first scope),
  * and `all=1` is refused 403 `browser_no_scope`. Any other credential is 403
  * `browser_agent_only`. At most one of `issue`, `conversation` and `all` (400 otherwise).
  */
-import { BrowserStopDevServerInput, type BrowserStopDevServerError, type BrowserTabOwner } from '@overdeck/contracts';
+import {
+  BrowserStopDevServerInput,
+  parseLinkedConversationName,
+  type BrowserStopDevServerError,
+  type BrowserTabOwner,
+} from '@overdeck/contracts';
 import { Effect, Layer, Option, Schema } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
@@ -29,7 +35,11 @@ import { sharedLocalhostLabelProxy } from '../../../lib/browser/dev-servers/labe
 import { collectListeners } from '../../../lib/browser/dev-servers/listeners.js';
 import { DevServerStopError, stopDevServer } from '../../../lib/browser/dev-servers/stop-server.js';
 import { createWebProbe } from '../../../lib/browser/dev-servers/web-probe.js';
+import { linkFetch } from '../../../lib/anywhere/link-client.js';
+import { linksSnapshot } from '../../../lib/anywhere/link-store.js';
 import { CLIPROXY_PORT } from '../../../lib/cliproxy-endpoint.js';
+import { listLinkedConversations } from '../../../lib/overdeck/linked-conversations.js';
+import { listActiveRemoteAgentStates } from '../../../lib/remote/remote-agents.js';
 import { OPENAI_COMPATIBLE_PROXY_PORT } from '../../../lib/openai-compatible-proxy.js';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
@@ -46,11 +56,38 @@ export interface BrowserDevServersRouteDeps {
   readonly callerDeps?: BrowserCallerDeps;
   readonly devServers: () => DevServers;
   readonly stop: (input: { readonly pid: number; readonly port: number }) => Promise<void>;
+  /** WI-17: forwards a stop to a linked machine's door; rejects when it cannot be reached. */
+  readonly stopLinked: (environmentId: string, input: { readonly pid: number; readonly port: number }) => Promise<{ status: number; json: unknown }>;
 }
 
 /** Overdeck's own ports, CLIProxy's and the OpenAI-compatible proxy's: never listed. */
 export async function devServerRefusedPorts(): Promise<ReadonlySet<number>> {
   return new Set([...(await refusedForwardPorts()), CLIPROXY_PORT, OPENAI_COMPATIBLE_PROXY_PORT]);
+}
+
+/** WI-17: the linked machines an owner's dev servers may run on (D-26: operator links only). */
+function linkedMachinesFor(owner: BrowserTabOwner): Array<{ environmentId: string; label: string; query: string }> {
+  const links = linksSnapshot().filter((link) => link.revokedAt === null && link.access === 'operator');
+  const labelOf = (environmentId: string) => links.find((link) => link.environmentId === environmentId)?.label ?? null;
+  if (owner.kind === 'conversation') {
+    const linked = parseLinkedConversationName(owner.name);
+    const label = linked ? labelOf(linked.target) : null;
+    return linked && label !== null ? [{ environmentId: linked.target, label, query: `conversation=${encodeURIComponent(linked.name)}` }] : [];
+  }
+  if (owner.kind !== 'issue') return [];
+  const issueId = owner.issueId.toUpperCase();
+  const environments = new Set([
+    ...listActiveRemoteAgentStates().flatMap((state) =>
+      state.linked === true && state.environmentId && state.issueId.toUpperCase() === issueId ? [state.environmentId] : [],
+    ),
+    ...listLinkedConversations({ readOnly: true }).flatMap((record) =>
+      record.row.issueId?.toUpperCase() === issueId && !record.row.releasedTo ? [record.environmentId] : [],
+    ),
+  ]);
+  return [...environments].flatMap((environmentId) => {
+    const label = labelOf(environmentId);
+    return label === null ? [] : [{ environmentId, label, query: `issue=${encodeURIComponent(issueId)}` }];
+  });
 }
 
 async function defaultConfiguredPorts(owner: BrowserTabOwner) {
@@ -76,6 +113,14 @@ export function defaultDevServersDeps(): DevServersDeps {
       enabled: () => readBrowserConfig().network.localhostLabels,
       replaceRoutes: (routes) => sharedLocalhostLabelProxy().replaceRoutes(routes),
     },
+    linked: {
+      machinesFor: linkedMachinesFor,
+      fetch: async (environmentId, query, signal) => {
+        const answer = await linkFetch(environmentId, `/api/machines/dev-servers?${query}`, { actor: 'operator', signal });
+        if (answer.status !== 200) throw new Error(`the machine answered ${answer.status}`);
+        return answer.json;
+      },
+    },
   };
 }
 
@@ -92,6 +137,7 @@ const defaultDeps: BrowserDevServersRouteDeps = {
   trustedLocal: (request) => isTrustedLocalCaller(request),
   devServers: sharedDevServerList,
   stop: (input) => stopDevServer(input),
+  stopLinked: (environmentId, input) => linkFetch(environmentId, '/api/machines/dev-servers/stop', { method: 'POST', body: input, actor: 'operator' }),
 };
 
 const json = (body: unknown, status = 200) => jsonResponse(body, { status });
@@ -162,10 +208,19 @@ export function makeBrowserDevServersRouteLayer(deps: BrowserDevServersRouteDeps
         if (Option.isNone(input)) {
           return json({ error: 'bad_request', message: 'The body must be { pid, port } with a positive pid.' }, 400);
         }
-        if (input.value.environmentId !== undefined) {
-          return json({ error: 'unsupported', message: 'Stopping a server on a linked machine is not available yet.' }, 501);
+        const { pid, port, environmentId } = input.value;
+        if (environmentId !== undefined) {
+          // WI-17: the linked machine stops its own server and answers as a local stop would.
+          return yield* Effect.promise(async () => {
+            try {
+              const answer = await deps.stopLinked(environmentId, { pid, port });
+              deps.devServers().invalidate();
+              return answer.status === 204 ? HttpServerResponse.empty({ status: 204 }) : json(answer.json ?? {}, answer.status);
+            } catch (error) {
+              return json({ error: 'machine-offline', message: `The linked machine could not be reached: ${error instanceof Error ? error.message : String(error)}` }, 503);
+            }
+          });
         }
-        const { pid, port } = input.value;
         return yield* Effect.promise(async () => {
           try {
             await deps.stop({ pid, port });

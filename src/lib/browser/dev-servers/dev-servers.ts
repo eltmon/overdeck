@@ -13,8 +13,20 @@
  * With `browser.network.localhost_labels: true` (WI-7, D-17) each attributed server is registered
  * with the label proxy after the scan and its row carries `labelUrl`; a scan with labels off
  * unregisters every label.
+ *
+ * WI-17: an owner query also asks every linked machine associated with the owner (its own
+ * `/api/machines/dev-servers`) within LINKED_DEV_SERVERS_BUDGET_MS; their rows carry
+ * `machine: { environmentId, label }`, and a machine that does not answer is listed in
+ * `unreachable` with none of its rows.
  */
-import type { BrowserDevServer, BrowserDevServerList, BrowserTabOwner } from '@overdeck/contracts';
+import {
+  BrowserDevServerList as BrowserDevServerListSchema,
+  type BrowserDevServer,
+  type BrowserDevServerList,
+  type BrowserDevServerMachine,
+  type BrowserTabOwner,
+} from '@overdeck/contracts';
+import { Option, Schema } from 'effect';
 
 import type { AttributionInputs } from './attribution.js';
 import { isDroppedProcessName } from './attribution.js';
@@ -24,6 +36,7 @@ import type { ListenerScan, ListeningSocket } from './listeners.js';
 import type { WebProbe } from './web-probe.js';
 
 export const DEV_SERVER_SCAN_TTL_MS = 3_000;
+export const LINKED_DEV_SERVERS_BUDGET_MS = 2_500;
 export const PORT_DISCOVERY_OFF_MESSAGE =
   'Dev-server discovery is off. Turn it on in Settings → Browser → Network.';
 
@@ -52,7 +65,15 @@ export interface DevServersDeps {
   readonly now?: () => number;
   /** The dashboard's own pid: its listeners (label proxy, SOCKS servers) are never dev servers. */
   readonly selfPid?: number;
+  /** WI-17: the linked machines an owner's dev servers may run on, and how to ask one. */
+  readonly linked?: {
+    readonly machinesFor: (owner: BrowserTabOwner) => ReadonlyArray<BrowserDevServerMachine & { readonly query: string }>;
+    /** The owner machine's answer body for `/api/machines/dev-servers?<query>`; rejects on failure. */
+    readonly fetch: (environmentId: string, query: string, signal: AbortSignal) => Promise<unknown>;
+  };
 }
+
+const decodeLinkedList = Schema.decodeUnknownOption(BrowserDevServerListSchema);
 
 /** One port's listener as a scan found it. */
 interface ScannedServer {
@@ -161,14 +182,49 @@ export class DevServers {
     }));
   }
 
-  async list(query: DevServerQuery): Promise<BrowserDevServerList> {
+  /** `localOnly`: this machine's rows only (the machine door answers linked machines with it). */
+  async list(query: DevServerQuery, options: { readonly localOnly?: boolean } = {}): Promise<BrowserDevServerList> {
     if (!this.deps.portDiscovery()) {
       return { servers: [], discovery: 'off', message: PORT_DISCOVERY_OFF_MESSAGE, unreachable: [] };
     }
+    const linked = 'owner' in query && options.localOnly !== true ? this.linkedRows(query.owner) : Promise.resolve({ servers: [], unreachable: [] });
     const scan = await this.scan();
-    if (!scan.supported) return { servers: [], discovery: 'unsupported', message: scan.message, unreachable: [] };
+    const remote = await linked;
+    if (!scan.supported) return { servers: remote.servers, discovery: 'unsupported', message: scan.message, unreachable: remote.unreachable };
     const servers = 'all' in query ? this.allRows(scan) : await this.ownerRows(scan, query.owner);
-    return { servers, discovery: 'on', unreachable: [] };
+    return { servers: [...servers, ...remote.servers], discovery: 'on', unreachable: remote.unreachable };
+  }
+
+  /** WI-17: rows of the linked machines associated with the owner, each asked within the budget. */
+  private async linkedRows(owner: BrowserTabOwner): Promise<{ servers: BrowserDevServer[]; unreachable: BrowserDevServerMachine[] }> {
+    const linked = this.deps.linked;
+    if (!linked) return { servers: [], unreachable: [] };
+    const answers = await Promise.all(
+      linked.machinesFor(owner).map(async ({ environmentId, label, query }) => {
+        const machine = { environmentId, label };
+        const controller = new AbortController();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const budget = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(new Error('timed out'));
+          }, LINKED_DEV_SERVERS_BUDGET_MS);
+        });
+        try {
+          const decoded = decodeLinkedList(await Promise.race([linked.fetch(environmentId, query, controller.signal), budget]));
+          if (Option.isNone(decoded)) return { machine, rows: null };
+          return { machine, rows: decoded.value.servers.map((server) => ({ ...server, owner, machine })) };
+        } catch {
+          return { machine, rows: null };
+        } finally {
+          clearTimeout(timer);
+        }
+      }),
+    );
+    return {
+      servers: answers.flatMap((answer) => answer.rows ?? []),
+      unreachable: answers.flatMap((answer) => (answer.rows === null ? [answer.machine] : [])),
+    };
   }
 
   private allRows(scan: Scan): BrowserDevServer[] {

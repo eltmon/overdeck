@@ -877,6 +877,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /ws/browser-tunnel', kind: 'http', disposition: 'READ', door: 'browser tunnel owner door (PAN-6047)' },
   { surface: 'GET /api/browser/dev-servers', kind: 'http', disposition: 'READ', door: 'DevServers (PAN-6047)' },
   { surface: 'POST /api/browser/dev-servers/stop', kind: 'http', disposition: 'WRITE', door: 'DevServers stop (PAN-6047)' },
+  { surface: 'GET /api/machines/dev-servers', kind: 'http', disposition: 'READ', door: 'DevServers machine door (PAN-6047)' },
+  { surface: 'POST /api/machines/dev-servers/stop', kind: 'http', disposition: 'WRITE', door: 'DevServers machine door stop (PAN-6047)' },
   { surface: 'GET /api/browser/agent/status', kind: 'http', disposition: 'READ', door: 'ServerBrowser agent control (PAN-6042)' },
   { surface: 'GET /api/browser/agent/tabs', kind: 'http', disposition: 'READ', door: 'ServerBrowser agent control (PAN-6042)' },
   { surface: 'GET /api/browser/agent/notes', kind: 'http', disposition: 'READ', door: 'ServerBrowser agent control (PAN-6041)' },

@@ -376,6 +376,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-6047: dev-server discovery; the handler resolves the caller and checks its scopes.
   { method: 'GET', path: '/api/browser/dev-servers', scope: 'read:state' },
   { method: 'POST', path: '/api/browser/dev-servers/stop', scope: 'admin' },
+  // PAN-6047 WI-17: the machine door; the handlers take only a machine credential.
+  { method: 'GET', path: '/api/machines/dev-servers', scope: 'read:state' },
+  { method: 'POST', path: '/api/machines/dev-servers/stop', scope: 'operate' },
   // PAN-6042: agent browser control (P6). Reads read:state, writes tell; the handler admits only agent tokens and root (D-3).
   { method: 'GET', path: '/api/browser/agent/status', scope: 'read:state' },
   { method: 'GET', path: '/api/browser/agent/tabs', scope: 'read:state' },

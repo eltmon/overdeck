@@ -133,6 +133,7 @@ import { agentIsolationRouteLayer } from './routes/agent-isolation.js'
 import { browserRouteLayer } from './routes/browser.js'
 import { browserAgentRouteLayer } from './routes/browser-agent.js'
 import { browserDevServersRouteLayer } from './routes/browser-dev-servers.js'
+import { machinesDevServersRouteLayer } from './routes/machines-dev-servers.js'
 import { browserProfilesRouteLayer } from './routes/browser-profiles.js'
 import { browserCookieImportRouteLayer } from './routes/browser-cookie-import.js'
 import { browserSitesRouteLayer } from './routes/browser-sites.js'
@@ -495,6 +496,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   browserRouteLayer,
   browserAgentRouteLayer,
   browserDevServersRouteLayer, // PAN-6047
+  machinesDevServersRouteLayer, // PAN-6047
   browserProfilesRouteLayer, // PAN-6044
   browserCookieImportRouteLayer, // PAN-6045
   browserSitesRouteLayer, // PAN-6044

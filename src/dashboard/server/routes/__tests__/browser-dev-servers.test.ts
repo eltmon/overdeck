@@ -27,6 +27,7 @@ let sockets: ListeningSocket[] = [];
 let owners: Record<number, ReadonlyArray<BrowserTabOwner>> = {};
 let stopCalls: Array<{ pid: number; port: number }> = [];
 let stopFailure: BrowserStopDevServerError | null = null;
+let linkedStops: Array<{ environmentId: string; pid: number; port: number }> = [];
 
 function deps(): BrowserDevServersRouteDeps {
   const service = new DevServers({
@@ -54,6 +55,11 @@ function deps(): BrowserDevServersRouteDeps {
     stop: async (input) => {
       stopCalls.push(input);
       if (stopFailure !== null) throw new DevServerStopError(stopFailure);
+    },
+    stopLinked: async (environmentId, input) => {
+      linkedStops.push({ environmentId, ...input });
+      if (environmentId === 'env-offline') throw new Error('machine-offline');
+      return { status: 204, json: null };
     },
   };
 }
@@ -88,6 +94,7 @@ beforeEach(() => {
   owners = { 200: [PAN_1], 300: [PAN_2] };
   stopCalls = [];
   stopFailure = null;
+  linkedStops = [];
 });
 
 describe('GET /api/browser/dev-servers', () => {
@@ -183,5 +190,15 @@ describe('POST /api/browser/dev-servers/stop', () => {
       body: { error: 'bad_request' },
     });
     expect(stopCalls).toEqual([]);
+  });
+
+  it('forwards a stop with environmentId to that machine, and answers 503 when it cannot be reached (PAN-6047 WI-17)', async () => {
+    expect((await callRoute('/api/browser/dev-servers/stop', ROOT, { pid: 77, port: 3000, environmentId: 'env-fly' })).status).toBe(204);
+    expect(linkedStops).toEqual([{ environmentId: 'env-fly', pid: 77, port: 3000 }]);
+    expect(stopCalls).toEqual([]);
+    expect(await callRoute('/api/browser/dev-servers/stop', ROOT, { pid: 77, port: 3000, environmentId: 'env-offline' })).toMatchObject({
+      status: 503,
+      body: { error: 'machine-offline' },
+    });
   });
 });
