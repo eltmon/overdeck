@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6230",
   "created": "2026-12-06T22:16:49.831Z",
-  "updated": "2026-12-07T01:09:18.053Z",
+  "updated": "2026-12-07T01:15:57.646Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -27,6 +27,11 @@
       "reason": "feedback",
       "note": "[2026-12-07T01:09Z] ci-monitor → FAILED — seq 4",
       "timestamp": "2026-12-07T01:09:18.053Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-07T01:15:57.645Z"
     }
   ],
   "items": {
@@ -514,5 +519,6 @@
       "timestamp": "2026-12-07T01:09:17Z",
       "markdownBody": "# CI Failure Feedback for PAN-6230\n\nPull request: https://github.com/eltmon/overdeck/pull/6261 (head `634a9914`)\n\nSource: check_run:test-shard (4/4)\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146325354536/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47726298660/job/146325354536  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/scripts/lint-overdeck-boundaries.test.ts\u001b[2m > \u001b[22mlint-overdeck-boundaries.sh\u001b[2m > \u001b[22mpasses strict mode when route code imports only resolver and writer services\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/scripts/lint-overdeck-boundaries.test.ts\u001b[2m > \u001b[22mlint-overdeck-boundaries.sh\u001b[2m > \u001b[22mpasses strict mode when route code imports only resolver and writer services\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected false to be true // Object.is equality\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- true\u001b[39m\n\u001b[31m+ false\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/scripts/lint-overdeck-boundaries.test.ts:\u001b[2m90:16\u001b[22m\u001b[39m\n    \u001b[90m 88|\u001b[39m\n    \u001b[90m 89|\u001b[39m     \u001b[35mconst\u001b[39m { ok\u001b[33m,\u001b[39m output } \u001b[33m=\u001b[39m \u001b[34mrunLint\u001b[39m(root)\u001b[33m;\u001b[39m\n    \u001b[90m 90|\u001b[39m     \u001b[34mexpect\u001b[39m(ok)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[35mtrue\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                \u001b[31m^\u001b[39m\n    \u001b[90m 91|\u001b[39m     expect(output).toContain('overdeck boundary gate: zero consumers o…\n    \u001b[90m 92|\u001b[39m   })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m856 passed\u001b[39m\u001b[22m\u001b[90m (857)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
     }
-  ]
+  ],
+  "agentModel": "claude-opus-5-5"
 }
