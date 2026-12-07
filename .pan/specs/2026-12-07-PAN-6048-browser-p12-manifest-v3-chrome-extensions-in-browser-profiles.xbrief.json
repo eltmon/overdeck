@@ -4,17 +4,17 @@
     "created": "2026-12-07T09:30:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6048: Browser P12: Manifest V3 Chrome extensions in browser profiles",
-    "updated": "2026-12-07T09:22:41.989Z"
+    "updated": "2026-12-07T09:23:48.671Z"
   },
   "plan": {
     "id": "pan-6048",
     "title": "Browser P12: Manifest V3 Chrome extensions in browser profiles",
-    "status": "proposed",
+    "status": "running",
     "uid": "967b8538-d0f2-4c6f-a401-4dec5ff94b52",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-07T09:30:00Z",
-    "updated": "2026-12-07T09:22:41.989Z",
+    "updated": "2026-12-07T09:23:48.671Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6048",
@@ -2255,5 +2255,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
