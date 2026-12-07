@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6315",
   "created": "2026-12-07T23:09:04.131Z",
-  "updated": "2026-12-07T23:15:57.841Z",
+  "updated": "2026-12-07T23:16:04.435Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,6 +62,11 @@
     "prd-case-orders.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T23:15:57.841Z"
+    },
+    "tasks-panel-acs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6315",
+      "claimedAt": "2026-12-07T23:16:04.435Z"
     }
   }
 }
