@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6045",
   "created": "2026-12-06T22:29:17.929Z",
-  "updated": "2026-12-07T00:58:57.208Z",
+  "updated": "2026-12-07T00:59:27.212Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -396,9 +396,10 @@
       "doneAt": "2026-12-07T00:49:10.742Z"
     },
     "wizard-source": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6045",
-      "claimedAt": "2026-12-07T00:49:53.501Z"
+      "claimedAt": "2026-12-07T00:49:53.501Z",
+      "doneAt": "2026-12-07T00:59:27.212Z"
     },
     "settings-cookies": {
       "status": "in_progress",
@@ -406,9 +407,46 @@
       "claimedAt": "2026-12-07T00:55:33.982Z"
     },
     "wizard-import": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6045",
-      "claimedAt": "2026-12-07T00:58:57.208Z"
+      "claimedAt": "2026-12-07T00:58:57.208Z",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "wizard-source.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "wizard-source.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "wizard-source.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "wizard-source.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "wizard-source.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "wizard-import.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "wizard-import.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "wizard-import.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "wizard-import.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:59:27.212Z"
     }
   }
 }
