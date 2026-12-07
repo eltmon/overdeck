@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5602",
   "created": "2026-12-06T20:13:17.098Z",
-  "updated": "2026-12-07T17:11:24.045Z",
+  "updated": "2026-12-07T17:11:39.647Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -164,6 +164,11 @@
     "hosted-apps-live-record.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T17:11:24.044Z"
+    },
+    "changelog-entry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5602",
+      "claimedAt": "2026-12-07T17:11:39.647Z"
     }
   }
 }
