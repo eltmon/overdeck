@@ -97,6 +97,7 @@ describe('ProfilesPanel (PAN-6044)', () => {
     expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Engine',
       'General',
+      'Network',
       'Profiles',
       'Session & cookies',
       'Site settings',

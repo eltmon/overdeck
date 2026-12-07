@@ -9,6 +9,7 @@ import type {
   BrowserAppearance,
   BrowserGeneralSettings,
   BrowserIdentityMode,
+  BrowserNetworkSettings,
   BrowserProfileBindingScope,
   BrowserProfileList,
   BrowserProfileScope,
@@ -30,7 +31,16 @@ export interface BrowserSettingsView extends BrowserGeneralSettings {
   readonly identity: BrowserIdentityMode;
   /** Absolute path of an external Chromium, or null for the bundled engine. */
   readonly executable: string | null;
+  /** PAN-6047: `browser.network`; a write sends any subset of its fields. */
+  readonly network?: BrowserNetworkSettings;
 }
+
+/** What `PUT /api/browser/settings` takes: any settings, and any subset of `network` (PAN-6047). */
+export type BrowserSettingsWrite = Partial<Omit<BrowserSettingsView, 'network'>> & {
+  readonly network?: Partial<Omit<BrowserNetworkSettings, 'upstreamProxy'>> & {
+    readonly upstreamProxy?: Partial<BrowserNetworkSettings['upstreamProxy']>;
+  };
+};
 
 /** A browser route answered with an error. */
 export class BrowserRouteError extends Error {
@@ -139,7 +149,7 @@ export function useClearBrowserCookies() {
 export function useWriteBrowserSettings() {
   const invalidate = useInvalidateBrowser();
   return useMutation({
-    mutationFn: (input: Partial<BrowserSettingsView>) =>
+    mutationFn: (input: BrowserSettingsWrite) =>
       write<BrowserSettingsView>('PUT', '/api/browser/settings', input, 'Could not save browser settings'),
     onSuccess: invalidate,
   });
