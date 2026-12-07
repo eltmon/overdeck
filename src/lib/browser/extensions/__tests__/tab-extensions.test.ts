@@ -178,3 +178,98 @@ describe('extension commands', () => {
     await view.close();
   });
 });
+
+describe('permission prompts (§5.13b)', () => {
+  /** A loaded partition whose worker events the test emits; reload and the shim calls are spied. */
+  function promptRuntime() {
+    const listeners = new Set<(change: unknown) => void>();
+    const evaluate = vi.fn(async (_fn: unknown, _arg?: unknown) => undefined);
+    const reload = vi.fn(async () => undefined);
+    const runtime = {
+      ...fakeRuntime().runtime,
+      reload,
+      workers: () => ({
+        worker: () => ({ evaluate }),
+        state: () => ({ menus: [], action: { global: {}, tabs: {} }, notice: null }),
+        readToolbar: async () => null,
+        refresh: async () => ({ menus: [], action: { global: {}, tabs: {} }, notice: null }),
+        subscribe: (listener: (change: unknown) => void) => {
+          listeners.add(listener);
+          return () => void listeners.delete(listener);
+        },
+        close: () => undefined,
+      }),
+    } as unknown as PartitionExtensionRuntime;
+    const emit = (requestId: string) => {
+      for (const listener of listeners) {
+        listener({ kind: 'event', extensionId: A, event: { type: 'permissionRequest', requestId, permissions: [], origins: ['https://example.com/*'] } });
+      }
+    };
+    return { runtime, emit, evaluate, reload };
+  }
+
+  async function threeTabs(harness: HostHarness, runtime: PartitionExtensionRuntime) {
+    registerExtensionRuntime(harness.context as unknown as BrowserContext, Promise.resolve(runtime));
+    const host = await harness.host();
+    const scope = await Effect.runPromise(Scope.make());
+    const viewers: Array<{ input: (message: BrowserStreamInput) => Promise<void>; outputs: () => Promise<ViewerOutput[]> } | null> = [];
+    for (const withViewer of [true, false, true]) {
+      const snapshot = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-1' }, url: 'https://a.test/' }));
+      harness.context.pagesOpened.at(-1)!.load('https://a.test/', 'A');
+      await settle();
+      if (!withViewer) {
+        viewers.push(null);
+        continue;
+      }
+      const viewer = await Effect.runPromise(
+        host.attachViewer({ tabId: snapshot.tabId, canOperate: true, maxWidth: 1280, maxHeight: 800, quality: 70 }).pipe(Scope.provide(scope)),
+      );
+      await settle();
+      const seen: ViewerOutput[] = [];
+      viewers.push({
+        input: async (message) => {
+          await Effect.runPromise(viewer.input(message));
+          await settle();
+        },
+        outputs: async () => {
+          seen.push(...(await Effect.runPromise(Queue.clear(viewer.output))));
+          return seen;
+        },
+      });
+    }
+    return { viewers, close: () => Effect.runPromise(Scope.close(scope, Exit.void)) };
+  }
+
+  const prompts = (outputs: ViewerOutput[]) => outputs.filter((output) => output.type === 'extensionPrompt');
+  const closings = (outputs: ViewerOutput[]) => outputs.filter((output) => output.type === 'extensionPromptClosed');
+
+  it('asks every human-controlled tab, grants once on Allow and closes the prompt elsewhere', async () => {
+    const { runtime, emit, evaluate, reload } = promptRuntime();
+    const { viewers, close } = await threeTabs(hostHarness(), runtime);
+    const [first, , third] = viewers;
+    emit('req-1');
+    await settle();
+    expect(prompts(await first!.outputs())).toEqual([
+      { type: 'extensionPrompt', requestId: 'req-1', kind: 'permissions', extensionId: A, name: A, warnings: ['Read and change your data on example.com'], hostAccess: ['example.com'] },
+    ]);
+    expect(prompts(await third!.outputs())).toHaveLength(1);
+    await first!.input({ type: 'extensionPromptAnswer', requestId: 'req-1', allow: true });
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(evaluate.mock.calls.at(-1)?.[1]).toEqual({ name: 'answerPermission', args: ['req-1', true] });
+    expect(closings(await third!.outputs())).toEqual([{ type: 'extensionPromptClosed', requestId: 'req-1' }]);
+    await third!.input({ type: 'extensionPromptAnswer', requestId: 'req-1', allow: true });
+    expect(reload).toHaveBeenCalledTimes(1);
+    await close();
+  });
+
+  it('answers the page false on Deny without granting', async () => {
+    const { runtime, emit, evaluate, reload } = promptRuntime();
+    const { viewers, close } = await threeTabs(hostHarness(), runtime);
+    emit('req-2');
+    await settle();
+    await viewers[2]!.input({ type: 'extensionPromptAnswer', requestId: 'req-2', allow: false });
+    expect(evaluate.mock.calls.at(-1)?.[1]).toEqual({ name: 'answerPermission', args: ['req-2', false] });
+    expect(reload).not.toHaveBeenCalled();
+    await close();
+  });
+});

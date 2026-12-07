@@ -10,8 +10,13 @@
  *   the extension (an older menu id is dropped); `extensionCommand` runs `_execute_action` as a
  *   toolbar click and other commands through the worker shim; `extensionNotificationClick` reaches
  *   the extension's `notifications.onClicked`; `extensionOptions` opens the options page in a new tab;
- *   `extensionAction` is the toolbar click (`Extensions.triggerAction` on the tab target, D-13).
+ *   `extensionAction` is the toolbar click (`Extensions.triggerAction` on the tab target, D-13) and
+ *   shows the popup it opens; `extensionSidePanel` opens or closes the side panel (surfaces.ts).
  * - `extensionNotice` and `extensionNotification` go to the controller when the worker reports them.
+ * - Permission prompts (§5.13b): a worker's `permissionRequest` becomes `extensionPrompt` for the
+ *   human controller of every tab of the partition (agent-controlled tabs get nothing). The first
+ *   `extensionPromptAnswer` wins: Allow stores the grant and reloads the extension with it, Deny
+ *   answers the page `false`; every tab then gets `extensionPromptClosed`, as after 120 s unanswered.
  */
 import { AGENT_BROWSER_PROFILE_ID, type BrowserExtensionPartitionState, type BrowserExtensionToolbarItem, type BrowserViewerOutput } from '@overdeck/contracts';
 import { Effect } from 'effect';
@@ -25,8 +30,12 @@ import type { ExtensionToolbarRead } from './extension-workers.js';
 import { browserExtensionsDir, createSqliteExtensionInstallStore, pristineExtensionDirectory, type StoredExtension } from './install-store.js';
 import { readBrowserExtensionManifest, type BrowserExtensionManifestSummary } from './manifest.js';
 import type { PartitionExtensionRuntime } from './partition-runtime.js';
+import { PAGE_SHIM_PERMISSION_TIMEOUT_MS } from './page-shim-source.js';
+import { describeBrowserExtensionAccess, describeBrowserExtensionHostAccess, isHostPattern } from './permission-warnings.js';
 import { readExtensionsPolicy } from './policy.js';
 import { extensionRuntimeFor } from './runtime-registry.js';
+import { grantOptionalPermissions } from './grants.js';
+import { closeSidePanel, openPopup, openSidePanel } from './surfaces.js';
 
 type ToolbarOutput = Extract<BrowserViewerOutput, { type: 'extensionToolbar' }>;
 
@@ -119,6 +128,16 @@ export async function runToolbarAction(tab: Pick<ServerTab, 'tabId' | 'pageGener
   });
 }
 
+/** The toolbar click and the popup it opens (or the side panel the extension opens itself). */
+async function clickAction(tab: ServerTab, runtime: PartitionExtensionRuntime, extensionId: string, viewerId: string): Promise<void> {
+  const install = await store.getInstall(extensionId);
+  const summary = install ? await summaryOf(install) : null;
+  await openPopup(
+    { tab, runtime, extensionId, name: summary?.name ?? extensionId, viewerId, sidePanelPage: summary?.sidePanelPage ?? null },
+    () => runToolbarAction(tab, runtime, extensionId),
+  );
+}
+
 interface TabState {
   readonly runtime: PartitionExtensionRuntime;
   readonly unsubscribe: () => void;
@@ -135,13 +154,18 @@ interface ShimEntryPoints {
   readonly dispatchMenu: (info: unknown, tabId: number) => Promise<void>;
   readonly dispatchCommand: (command: string, tabId: number) => Promise<void>;
   readonly dispatchNotificationClick: (notificationId: string) => void;
+  readonly answerPermission: (requestId: string, allow: boolean) => void;
 }
 
 /** Calls one shim entry point in the extension's worker (no eval: extension CSP forbids it). */
 async function callShim(
   runtime: PartitionExtensionRuntime,
   extensionId: string,
-  call: { readonly name: 'dispatchMenu'; readonly args: readonly [unknown, number] } | { readonly name: 'dispatchCommand'; readonly args: readonly [string, number] } | { readonly name: 'dispatchNotificationClick'; readonly args: readonly [string] },
+  call:
+    | { readonly name: 'dispatchMenu'; readonly args: readonly [unknown, number] }
+    | { readonly name: 'dispatchCommand'; readonly args: readonly [string, number] }
+    | { readonly name: 'dispatchNotificationClick'; readonly args: readonly [string] }
+    | { readonly name: 'answerPermission'; readonly args: readonly [string, boolean] },
 ): Promise<void> {
   const worker = runtime.workers()?.worker(extensionId);
   if (!worker) return;
@@ -151,10 +175,86 @@ async function callShim(
       if (!shim) return;
       if (name === 'dispatchMenu') await shim.dispatchMenu(args[0], args[1] as number);
       else if (name === 'dispatchCommand') await shim.dispatchCommand(args[0] as string, args[1] as number);
+      else if (name === 'answerPermission') shim.answerPermission(args[0] as string, args[1] as boolean);
       else shim.dispatchNotificationClick(args[0] as string);
     },
     { name: call.name, args: [...call.args] as unknown[] },
   );
+}
+
+// ── Permission prompts (§5.13b) ───────────────────────────────────────────
+
+type PromptOutput = Extract<BrowserViewerOutput, { type: 'extensionPrompt' }>;
+
+interface PendingPrompt {
+  readonly runtime: PartitionExtensionRuntime;
+  readonly extensionId: string;
+  readonly permissions: readonly string[];
+  readonly origins: readonly string[];
+  readonly output: PromptOutput;
+  readonly timer: ReturnType<typeof setTimeout>;
+}
+
+const pendingPrompts = new Map<string, PendingPrompt>();
+const partitionTabs = new WeakMap<PartitionExtensionRuntime, Set<ServerTab>>();
+const routedRuntimes = new WeakSet<PartitionExtensionRuntime>();
+
+const tabsOf = (runtime: PartitionExtensionRuntime): Set<ServerTab> => {
+  let set = partitionTabs.get(runtime);
+  if (!set) {
+    set = new Set();
+    partitionTabs.set(runtime, set);
+  }
+  return set;
+};
+
+/** To the tab's human controller only; a tab an agent controls has none, so it gets nothing. */
+const pushToHuman = (tab: ServerTab, output: BrowserViewerOutput) => {
+  if (tab.control.controller !== null) pushChromeOutput(tab, output, { controllerOnly: true });
+};
+
+function closePrompt(requestId: string): PendingPrompt | null {
+  const pending = pendingPrompts.get(requestId);
+  if (!pending) return null;
+  pendingPrompts.delete(requestId);
+  clearTimeout(pending.timer);
+  for (const tab of tabsOf(pending.runtime)) pushChromeOutput(tab, { type: 'extensionPromptClosed', requestId }, { controllerOnly: true });
+  return pending;
+}
+
+/** Routes the partition's permission requests to people, once per runtime. */
+function routePermissionRequests(runtime: PartitionExtensionRuntime, nameOf: (extensionId: string) => Promise<string>): void {
+  if (routedRuntimes.has(runtime)) return;
+  routedRuntimes.add(runtime);
+  runtime.workers()?.subscribe((change) => {
+    if (change.kind !== 'event' || change.event.type !== 'permissionRequest') return;
+    const { requestId, permissions, origins } = change.event;
+    void nameOf(change.extensionId).then((name) => {
+      const hosts = origins.filter(isHostPattern);
+      const output: PromptOutput = {
+        type: 'extensionPrompt',
+        requestId,
+        kind: 'permissions',
+        extensionId: change.extensionId,
+        name,
+        warnings: describeBrowserExtensionAccess(permissions, hosts),
+        hostAccess: describeBrowserExtensionHostAccess(hosts),
+      };
+      const timer = setTimeout(() => void closePrompt(requestId), PAGE_SHIM_PERMISSION_TIMEOUT_MS);
+      timer.unref?.();
+      pendingPrompts.set(requestId, { runtime, extensionId: change.extensionId, permissions, origins: hosts, output, timer });
+      for (const tab of tabsOf(runtime)) pushToHuman(tab, output);
+    });
+  });
+}
+
+async function answerPrompt(requestId: string, allow: boolean, warn: (message: string, error?: unknown) => void): Promise<void> {
+  const pending = closePrompt(requestId);
+  if (!pending) return;
+  const { runtime, extensionId } = pending;
+  await callShim(runtime, extensionId, { name: 'answerPermission', args: [requestId, allow] }).catch((error: unknown) => warn('[browser] permission answer failed:', error));
+  if (!allow) return;
+  await grantOptionalPermissions(store, runtime, runtime.profileId, extensionId, { permissions: [...pending.permissions], hostPermissions: [...pending.origins] });
 }
 
 async function pushToolbar(tab: ServerTab, runtime: PartitionExtensionRuntime, viewer?: ViewerHandle): Promise<void> {
@@ -193,12 +293,17 @@ export const feature: TabChromeFeature = {
         }
       }) ?? (() => undefined);
     tabs.set(tab, { runtime, unsubscribe, refresh });
+    tabsOf(runtime).add(tab);
+    routePermissionRequests(runtime, nameOf);
   },
   onAttach: async (tab, viewer) => {
     const state = tabs.get(tab);
-    if (state) await pushToolbar(tab, state.runtime, viewer);
+    if (!state) return;
+    await pushToolbar(tab, state.runtime, viewer);
+    // A request that waited for a person: offer it to a viewer that can operate the tab.
+    if (viewer.canOperate) for (const pending of pendingPrompts.values()) if (pending.runtime === state.runtime) viewer.push(pending.output);
   },
-  input: (tab, _viewer, message, internals) =>
+  input: (tab, viewer, message, internals) =>
     Effect.promise(async () => {
       if (!message.type.startsWith('extension')) return false;
       const state = tabs.get(tab);
@@ -210,12 +315,26 @@ export const feature: TabChromeFeature = {
           refreshPartition(runtime);
           return true;
         case 'extensionAction':
-          if (running(runtime, message.extensionId)) await runToolbarAction(tab, runtime, message.extensionId);
+          if (running(runtime, message.extensionId)) await clickAction(tab, runtime, message.extensionId, viewer.id);
+          return true;
+        case 'extensionSidePanel': {
+          if (!message.open) {
+            await closeSidePanel(runtime);
+            return true;
+          }
+          if (!running(runtime, message.extensionId)) return true;
+          const install = await store.getInstall(message.extensionId);
+          const summary = install ? await summaryOf(install) : null;
+          await openSidePanel({ tab, runtime, extensionId: message.extensionId, name: summary?.name ?? message.extensionId, viewerId: viewer.id, sidePanelPage: summary?.sidePanelPage ?? null });
+          return true;
+        }
+        case 'extensionPromptAnswer':
+          await answerPrompt(message.requestId, message.allow, internals.warn);
           return true;
         case 'extensionCommand': {
           if (!running(runtime, message.extensionId)) return true;
           if (message.command === '_execute_action') {
-            await runToolbarAction(tab, runtime, message.extensionId);
+            await clickAction(tab, runtime, message.extensionId, viewer.id);
             return true;
           }
           const identity = await runtime.tabIdentity.resolve(tab);
@@ -251,13 +370,13 @@ export const feature: TabChromeFeature = {
           return true;
         }
         default:
-          // extensionSidePanel and extensionPromptAnswer belong to the surfaces (surfaces.ts).
           return false;
       }
     }),
   dispose: (tab) => {
     const state = tabs.get(tab);
     if (!state) return;
+    tabsOf(state.runtime).delete(tab);
     state.unsubscribe();
     refreshers.get(state.runtime)?.delete(state.refresh);
     tabs.delete(tab);

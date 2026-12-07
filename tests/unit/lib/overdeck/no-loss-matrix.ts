@@ -923,6 +923,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/browser/tabs/:tabId/devtools',          kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser docked DevTools open (PAN-6049)' },
   { surface: 'GET /api/browser/devtools/:revision/*',             kind: 'http', disposition: 'READ',       door: 'DevTools frontend files from the engine (PAN-6049)' },
   { surface: 'GET /ws/browser-devtools',                          kind: 'http', disposition: 'READ',       door: 'DevTools CDP relay (PAN-6049)' },
+  { surface: 'GET /ws/browser-extension',                         kind: 'http', disposition: 'READ',       door: 'browser extensions (PAN-6048)' },
   { surface: 'GET /api/browser/history',                          kind: 'http', disposition: 'READ',       door: 'browser history store (PAN-6039)' },
   { surface: 'POST /api/browser/history',                         kind: 'http', disposition: 'WRITE',      door: 'browser history store (PAN-6039)' },
   { surface: 'DELETE /api/browser/history',                       kind: 'http', disposition: 'WRITE',      door: 'browser history store (PAN-6039)' },

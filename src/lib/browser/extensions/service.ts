@@ -57,6 +57,7 @@ import { describeNativeHosts } from './native-hosts.js';
 import type { PartitionExtensionRuntime } from './partition-runtime.js';
 import { summarizeExtensionAccess } from './permission-warnings.js';
 import { readExtensionsPolicy, type ExtensionsDecision } from './policy.js';
+import { grantOptionalPermissions as grantOptionalPermissionsIn } from './grants.js';
 import { createExtensionUpdater, type ExtensionUpdater } from './updater.js';
 import { extensionIdFromManifestKey } from './prepare.js';
 import { downloadWebStoreCrx, type WebStoreFetcher } from './web-store.js';
@@ -368,14 +369,7 @@ export function makeBrowserExtensions(deps: BrowserExtensionsDeps) {
   /** D-10: stores a person's grant in the profile and reloads the extension there with it. */
   const grantOptionalPermissions = async (profileId: string, extensionId: string, request: BrowserExtensionGrants) => {
     await requireInstall(extensionId);
-    const current = (await deps.store.getProfileState(profileId, extensionId))?.granted ?? { permissions: [], hostPermissions: [] };
-    const granted = {
-      permissions: [...new Set([...current.permissions, ...request.permissions])],
-      hostPermissions: [...new Set([...current.hostPermissions, ...request.hostPermissions])],
-    };
-    await deps.store.setProfileState(profileId, extensionId, { granted });
-    const runtime = await deps.runtime(profileId);
-    if (runtime?.status().state === 'loaded') await runtime.reload(extensionId);
+    await grantOptionalPermissionsIn(deps.store, await deps.runtime(profileId), profileId, extensionId, request);
   };
 
   const openOptions = async (extensionId: string, tabId: string): Promise<BrowserTabSnapshot> => {

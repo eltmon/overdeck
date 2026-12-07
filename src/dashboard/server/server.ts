@@ -146,6 +146,7 @@ import { browserCapturesRouteLayer } from './routes/browser-captures.js'
 import { browserDocumentsRouteLayer } from './routes/browser-documents.js'
 import { browserStreamRouteLayer } from './routes/browser-stream.js'
 import { browserDevToolsRouteLayer } from './routes/browser-devtools.js'
+import { browserExtensionSurfaceRouteLayer } from './routes/browser-extension-surface.js'
 import { browserDesignRouteLayer } from './routes/browser-design.js'
 import { colorThemesRouteLayer } from './routes/color-themes.js'
 import { vaultRouteLayer } from './routes/vault.js'
@@ -517,6 +518,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   browserDocumentsRouteLayer, // PAN-6052
   browserStreamRouteLayer,
   browserDevToolsRouteLayer, // PAN-6049
+  browserExtensionSurfaceRouteLayer, // PAN-6048
   browserDesignRouteLayer,
   colorThemesRouteLayer,
   vaultRouteLayer,
