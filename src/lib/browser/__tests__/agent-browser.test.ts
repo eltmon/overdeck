@@ -82,12 +82,13 @@ function fakeHost() {
   const live = new Map<string, ReturnType<typeof fakeTab>>();
   const viewers = new Map<string, number>();
   let next = 0;
-  const add = (owner: BrowserTabOwner, profileId = 'agents', url = 'https://example.com/') => {
+  const add = (owner: BrowserTabOwner, profileId = 'agents', url = 'https://example.com/', executionHost?: BrowserTabSnapshot['executionHost']) => {
     const tabId = `tab-${++next}`;
     snapshots.set(tabId, {
       tabId,
       owner,
       profileId,
+      ...(executionHost ? { executionHost } : {}),
       navStatus: { _tag: 'Success', url, title: 'Example' },
       lifecycle: { _tag: 'Live' },
       canGoBack: false,
@@ -108,7 +109,8 @@ function fakeHost() {
       return { ...snapshot, agent: agentId === null ? null : { id: agentId, label: agentId } };
     }),
     viewerCounts: async () => viewers,
-    openTab: vi.fn(async (input: { owner: BrowserTabOwner; url?: string; profileId?: string }) => snapshots.get(add(input.owner, input.profileId ?? 'default', input.url))!),
+    openTab: vi.fn(async (input: { owner: BrowserTabOwner; url?: string; profileId?: string; executionHost?: BrowserTabSnapshot['executionHost'] }) =>
+      snapshots.get(add(input.owner, input.profileId ?? 'default', input.url, input.executionHost))!),
     closeTab: vi.fn(async (tabId: string) => {
       snapshots.delete(tabId);
       live.delete(tabId);
@@ -378,8 +380,27 @@ describe('environment-port target and the owner default host (PAN-6047 WI-22, D-
     expect(status.tabId).not.toBe(local);
     expect(fake.live.get(local)!.page.goto).not.toHaveBeenCalled();
     expect(fake.host.openTab).toHaveBeenCalledWith(expect.objectContaining({ executionHost: LINKED }));
-    // The same tab is reused when its host is the owner's default.
-    const again = await withDefault(fake, { kind: 'local' }).open(agentA, { url: 'https://example.org/next' });
+    // The linked tab is reused once it is the current tab and its host is the owner's default.
+    const again = await withDefault(fake, LINKED).open(agentA, { url: 'https://example.org/next' });
+    expect(again.tabId).toBe(status.tabId);
     expect(fake.live.get(again.tabId)!.page.goto).toHaveBeenCalledWith('https://example.org/next', expect.any(Object));
+  });
+});
+
+describe('bridged callers (PAN-6047 WI-20, D-25)', () => {
+  const FLY = { kind: 'linked', environmentId: 'env-fly-abc', label: 'fly-abc' } as const;
+  const bridged: BrowserCaller = { ...agentA, agentId: 'remote:env-fly-:conv-abc', label: 'Fix login on fly-abc', requiredHost: FLY } as BrowserCaller;
+
+  it('cannot reach a local tab of its own issue, and opens its tabs on its own machine', async () => {
+    const fake = fakeHost();
+    const local = fake.add({ kind: 'issue', issueId: 'PAN-1' });
+    await expect(fake.browser.status(bridged, local)).rejects.toMatchObject({ code: 'tab_not_found' });
+    await fake.browser.open(bridged, { url: 'https://example.org/' });
+    expect(fake.live.get(local)!.page.goto).not.toHaveBeenCalled();
+    expect(fake.host.openTab).toHaveBeenCalledWith({ owner: { kind: 'issue', issueId: 'PAN-1' }, url: 'https://example.org/', profileId: 'agents', executionHost: FLY });
+    // Its own tab on its machine is reachable, and is reused by the next open.
+    const status = await fake.browser.open(bridged, { url: 'https://example.org/next' });
+    expect(fake.host.openTab).toHaveBeenCalledTimes(1);
+    expect(fake.live.get(status.tabId)!.page.goto).toHaveBeenCalledWith('https://example.org/next', expect.any(Object));
   });
 });

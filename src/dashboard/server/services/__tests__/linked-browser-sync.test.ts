@@ -78,4 +78,18 @@ describe('LinkedBrowserSync', () => {
     expect(refused.message).toBe('This tab browsed through a machine that is no longer linked. Open it on this machine instead.');
     expect((await Effect.runPromise(service.getTab(opened.tabId))).navStatus).toMatchObject({ _tag: 'LoadFailed' });
   });
+
+  it('ensures the browser bridge on descriptor and heartbeat, and prunes it with the links (WI-20)', async () => {
+    const bridge = { ensure: vi.fn(async () => undefined), prune: vi.fn() };
+    const sync = new LinkedBrowserSync({ host: () => fakeHost([]).host, stopEnvironment: vi.fn(), warn: vi.fn(), bridge });
+    const link = { environmentId: 'env-a', label: 'laptop', access: 'operator', revokedAt: null };
+    await sync.onConnect(link);
+    await sync.onHeartbeat(link);
+    expect(bridge.ensure.mock.calls).toEqual([
+      [{ environmentId: 'env-a', label: 'laptop', access: 'operator', revokedAt: null }, { descriptor: true }],
+      [{ environmentId: 'env-a', label: 'laptop', access: 'operator', revokedAt: null }, { descriptor: false }],
+    ]);
+    await sync.prune(['env-a']);
+    expect(bridge.prune).toHaveBeenCalledWith(['env-a']);
+  });
 });

@@ -98,6 +98,8 @@ export interface LinkTunnelOpenerDeps {
   readonly token: (environmentId: string) => Promise<string | null>;
   readonly openSocket: (environmentId: string) => Promise<Duplex>;
   readonly label: (environmentId: string) => string;
+  /** The upgrade path; default `/ws/browser-tunnel` (the bridge uses `/ws/browser-bridge`). */
+  readonly path?: string;
 }
 
 /** Opens a tunnel over a fresh secure channel, as the operator (D-23), like `openForwardSocket`. */
@@ -115,7 +117,7 @@ export function createLinkTunnelOpener(deps: LinkTunnelOpenerDeps): (environment
       }
       throw new TunnelOpenError('machine-unreachable', `${label} could not be reached: ${String(error)}`);
     }
-    const ws = new WebSocket(`ws://link.invalid${BROWSER_TUNNEL_PATH}`, {
+    const ws = new WebSocket(`ws://link.invalid${deps.path ?? BROWSER_TUNNEL_PATH}`, {
       createConnection: () => channel as unknown as Socket,
       headers: { authorization: `Bearer ${token}`, [LINK_ACTOR_HEADER]: 'operator' },
       perMessageDeflate: false,
@@ -125,8 +127,9 @@ export function createLinkTunnelOpener(deps: LinkTunnelOpenerDeps): (environment
 }
 
 /** The default opener: the link store's token and `openLinkSocket`. */
-export const defaultLinkTunnelOpener = (label: (environmentId: string) => string) =>
+export const defaultLinkTunnelOpener = (label: (environmentId: string) => string, path?: string) =>
   createLinkTunnelOpener({
+    ...(path === undefined ? {} : { path }),
     token: async (environmentId) => {
       const link = await getLink(environmentId);
       return link && link.revokedAt === null ? link.token : null;

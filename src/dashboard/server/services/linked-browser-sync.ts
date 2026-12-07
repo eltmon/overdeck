@@ -9,13 +9,15 @@
  *   tabs become Unloaded{restored} and keep their execution host, so loading one later answers
  *   `execution_host_gone`.
  *
- * The bridge (WI-20) also hangs off onConnect/onHeartbeat.
+ * WI-20: onConnect and onHeartbeat also ensure the link's browser bridge (D-20): a descriptor
+ * clears a 404 refusal, a heartbeat reopens a dropped bridge, and prune closes unlinked ones.
  */
 import type { BrowserTabSnapshot } from '@overdeck/contracts';
 
 import { LINKED_PROXY_ERROR_CODES } from '../../../lib/browser/network/linked-failures.js';
 import { sharedLinkedSocksServers } from '../../../lib/browser/network/linked-socks.js';
 import { browserHostLinkSeam, type BrowserHostLinkSeam } from '../../../lib/browser/server-browser.js';
+import { BrowserBridgeClient, type BridgeLink } from './browser-bridge-client.js';
 
 export interface LinkedBrowserSyncDeps {
   /** The running browser host, or null before it exists. */
@@ -23,12 +25,23 @@ export interface LinkedBrowserSyncDeps {
   /** Stops an environment's SOCKS servers. */
   readonly stopEnvironment: (environmentId: string) => void;
   readonly warn: (message: string, error?: unknown) => void;
+  /** WI-20: the browser bridges home keeps to its links. */
+  readonly bridge?: Pick<BrowserBridgeClient, 'ensure' | 'prune'>;
 }
+
+/** The link fields the sync reads; the bridge needs the label, access and revocation too. */
+export type SyncedLink = { readonly environmentId: string } & Partial<Omit<BridgeLink, 'environmentId'>>;
+
+const asBridgeLink = (link: SyncedLink): BridgeLink | null =>
+  link.label === undefined || link.access === undefined
+    ? null
+    : { environmentId: link.environmentId, label: link.label, access: link.access, revokedAt: link.revokedAt ?? null };
 
 const defaultDeps: LinkedBrowserSyncDeps = {
   host: browserHostLinkSeam,
   stopEnvironment: (environmentId) => sharedLinkedSocksServers().stopEnvironment(environmentId),
   warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
+  bridge: new BrowserBridgeClient(),
 };
 
 const environmentOf = (tab: BrowserTabSnapshot): string | null =>
@@ -48,13 +61,19 @@ export class LinkedBrowserSync {
   constructor(private readonly deps: LinkedBrowserSyncDeps = defaultDeps) {}
 
   /** A new connection: a new recovery window, then reload the tunnel failures. */
-  async onConnect(link: { readonly environmentId: string }): Promise<void> {
+  async onConnect(link: SyncedLink): Promise<void> {
     this.reloaded.set(link.environmentId, new Set());
-    await this.reloadFailures(link.environmentId);
+    await Promise.all([this.reloadFailures(link.environmentId), this.ensureBridge(link, true)]);
   }
 
-  async onHeartbeat(link: { readonly environmentId: string }): Promise<void> {
-    await this.reloadFailures(link.environmentId);
+  async onHeartbeat(link: SyncedLink): Promise<void> {
+    await Promise.all([this.reloadFailures(link.environmentId), this.ensureBridge(link, false)]);
+  }
+
+  private async ensureBridge(link: SyncedLink, descriptor: boolean): Promise<void> {
+    const bridgeLink = asBridgeLink(link);
+    if (!bridgeLink || !this.deps.bridge) return;
+    await this.deps.bridge.ensure(bridgeLink, { descriptor }).catch((error: unknown) => this.deps.warn('[browser] browser bridge failed:', error));
   }
 
   /** Stops and closes everything of environments that are no longer linked. */
@@ -67,6 +86,7 @@ export class LinkedBrowserSync {
       }
     }
     const active = new Set(activeEnvironmentIds);
+    this.deps.bridge?.prune(activeEnvironmentIds);
     for (const environmentId of active) this.gone.delete(environmentId);
     for (const environmentId of [...this.seen]) {
       if (active.has(environmentId) || this.gone.has(environmentId)) continue;

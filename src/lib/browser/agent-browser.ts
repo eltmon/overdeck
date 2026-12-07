@@ -137,7 +137,7 @@ export class AgentBrowser {
   /** The caller's in-scope tabs with their viewer counts. */
   async tabsInScope(caller: BrowserCaller): Promise<TargetTab[]> {
     const [tabs, viewers] = await Promise.all([this.deps.host.listTabs(), this.deps.host.viewerCounts()]);
-    const reachable = tabs.filter((snapshot) => callerReaches(caller, snapshot.owner));
+    const reachable = tabs.filter((snapshot) => callerReaches(caller, snapshot.owner, snapshot));
     // One resolution per owner, not per tab.
     const profiles = new Map<string, Promise<string>>();
     const profileFor = (owner: BrowserTabOwner) => {
@@ -316,7 +316,13 @@ export class AgentBrowser {
     const profileId = caller.kind === 'agent' ? await this.deps.agentProfile(newOwner) : undefined;
     // D-24: an agent's new tabs run on the owner's default machine, and a tab on another machine
     // is reused only when the agent named it for a plain url.
-    const defaultHost = caller.kind === 'agent' && profileId !== undefined ? (this.deps.defaultExecutionHost?.(newOwner, profileId) ?? null) : null;
+    // D-25: a bridged caller's tabs always run on its own machine.
+    const defaultHost =
+      caller.kind === 'agent' && caller.requiredHost
+        ? caller.requiredHost
+        : caller.kind === 'agent' && profileId !== undefined
+          ? (this.deps.defaultExecutionHost?.(newOwner, profileId) ?? null)
+          : null;
     let reused: TargetTab | undefined;
     if (input.reuse !== false) {
       if (input.tabId !== undefined) reused = await this.resolveTarget(caller, input.tabId);

@@ -946,6 +946,11 @@ export const make = (deps: ServerBrowserDeps) =>
     });
   });
 
-export const layer = Layer.effect(ServerBrowser, Effect.suspend(() => make(defaultServerBrowserDeps()))).pipe(
-  Layer.provide(tabManagerLayer),
-);
+let activeService: ServerBrowser['Service'] | null = null;
+/** PAN-6047 WI-20: the server's browser service, for the bridge, which runs outside a route. */
+export const activeServerBrowser = (): ServerBrowser['Service'] | null => activeService;
+
+export const layer = Layer.effect(
+  ServerBrowser,
+  Effect.suspend(() => make(defaultServerBrowserDeps())).pipe(Effect.tap((service) => Effect.sync(() => void (activeService = service)))),
+).pipe(Layer.provide(tabManagerLayer));

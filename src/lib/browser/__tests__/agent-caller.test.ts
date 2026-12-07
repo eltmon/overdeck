@@ -65,6 +65,19 @@ describe('callerReaches', () => {
     expect(callerReaches({ kind: 'operator', label: 'Operator' }, { kind: 'floating' })).toBe(true);
   });
 
+  it('a bridged caller reaches only tabs that browse through its own machine (PAN-6047 D-25)', () => {
+    const bridged = {
+      kind: 'agent', agentId: 'remote:env-fly-:conv-abc', agentKind: 'conversation', label: 'Fix login on fly-abc',
+      scopes: [{ kind: 'issue', issueId: 'PAN-7' }], projectKey: null, uploadRoots: [],
+      requiredHost: { kind: 'linked', environmentId: 'env-fly-abc', label: 'fly-abc' },
+    } as const;
+    const owner = { kind: 'issue', issueId: 'PAN-7' } as const;
+    expect(callerReaches(bridged, owner, { executionHost: { kind: 'linked', environmentId: 'env-fly-abc' } })).toBe(true);
+    expect(callerReaches(bridged, owner, { executionHost: { kind: 'local' } })).toBe(false);
+    expect(callerReaches(bridged, owner, { executionHost: { kind: 'linked', environmentId: 'env-other' } })).toBe(false);
+    expect(callerReaches(bridged, owner, {})).toBe(false);
+  });
+
   it('checks upload paths against the caller roots', async () => {
     const agent = await resolve({ kind: 'token', agentId: 'agent-pan-7', agentKind: 'agent' });
     if ('refused' in agent) throw new Error('unexpected refusal');

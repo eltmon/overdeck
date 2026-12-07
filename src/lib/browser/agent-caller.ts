@@ -37,6 +37,11 @@ export type BrowserCaller =
       readonly scopes: readonly BrowserTabOwner[];
       readonly projectKey: string | null;
       readonly uploadRoots: readonly string[];
+      /**
+       * PAN-6047 D-25: a bridged caller (an agent on a linked machine) reaches only tabs that browse
+       * through its own machine, and the tabs it opens run there.
+       */
+      readonly requiredHost?: { readonly kind: 'linked'; readonly environmentId: string; readonly label: string };
     }
   | { readonly kind: 'operator'; readonly label: 'Operator' };
 
@@ -151,8 +156,16 @@ const sameOwner = (a: BrowserTabOwner, b: BrowserTabOwner) =>
   (a.kind === 'conversation' && b.kind === 'conversation' && a.name === b.name);
 
 /** Whether the caller may reach a tab of `owner`. The operator reaches every tab. */
-export function callerReaches(caller: BrowserCaller, owner: BrowserTabOwner): boolean {
+export function callerReaches(
+  caller: BrowserCaller,
+  owner: BrowserTabOwner,
+  tab?: { readonly executionHost?: { readonly kind: string; readonly environmentId?: string } },
+): boolean {
   if (caller.kind === 'operator') return true;
+  // D-25: a bridged caller never reaches a tab on another machine (a tab without a host is local).
+  if (caller.requiredHost && (tab?.executionHost?.kind !== 'linked' || tab.executionHost.environmentId !== caller.requiredHost.environmentId)) {
+    return false;
+  }
   return caller.scopes.some((scope) => sameOwner(scope, owner));
 }
 
