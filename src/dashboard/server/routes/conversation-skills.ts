@@ -2,8 +2,10 @@
  * Conversation skill routes (PAN-5465 WI-5): add skill packs to a running conversation.
  *
  * - `GET /api/conversations/:name/skills` (`read:conversations`, FR-7) →
- *   `{ conversation, harness, running, skillOverrides }` for the `/clear`
- *   chain head, so the dashboard dialog can preselect current values.
+ *   `{ conversation, harness, running, skillOverrides, effective }` for the
+ *   `/clear` chain head. `effective` (PAN-6239) is its effective skill set for
+ *   the Skills panel: every native and pack skill with its value, source, live
+ *   state and invocation (`effective-skills.ts`). The read writes nothing.
  * - `POST /api/conversations/:name/skills { skills?, packs?, off?, restart? }`
  *   (`operate`, FR-2) → `applyConversationSkills`; answers
  *   `{ outcome, added, warnings }`. `{ refresh: true }` alone (PAN-6152) is a

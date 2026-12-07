@@ -20,8 +20,9 @@
  * Skills panel's live state follows it. A failed record update never changes
  * the apply answer.
  *
- * `readConversationSkills` answers FR-7 for the dashboard dialog. Every effect
- * is injectable through `SkillApplyDeps`.
+ * `readConversationSkills` answers FR-7 for the dashboard; since PAN-6239 its
+ * body also carries `effective`, the chain head's effective skill set for the
+ * Skills panel. Every effect is injectable through `SkillApplyDeps`.
  */
 import { getHarnessBehavior } from '@overdeck/contracts';
 import type { LivenessVerdict } from '../agents/liveness.js';
@@ -31,6 +32,7 @@ import {
   expandConversationSkillFlags,
   parseSkillFlagList,
 } from '../skill-overrides/conversation-flags.js';
+import type { EffectiveSkillSet, EffectiveSkillsInput } from '../skill-overrides/effective-skills.js';
 import { packsOfSelection } from '../skill-overrides/launch-record.js';
 import { skillPackLinkPath } from '../skill-overrides/launcher-lines.js';
 import { isCoreSkill, isPackSkillId } from '../skill-overrides/resolve.js';
@@ -64,6 +66,8 @@ export interface ConversationSkillsBody {
   harness: string;
   running: boolean;
   skillOverrides: Record<string, boolean>;
+  /** PAN-6239: the session's effective skill set. */
+  effective: EffectiveSkillSet;
 }
 
 export interface SkillApplyDeps {
@@ -78,6 +82,8 @@ export interface SkillApplyDeps {
   hotApplyRun: typeof hotApplyRun;
   /** Stop the harness and resume the same conversation (as native compaction does); returns the resume status. */
   resumeApply: (head: LegacyConversation) => Promise<number>;
+  /** PAN-6239: the effective skill set of one session (read-only). */
+  loadEffective: (input: EffectiveSkillsInput) => Promise<EffectiveSkillSet>;
   /** PAN-6239: update the launch record of `launchKey` after a hot apply. */
   recordHotApply: (launchKey: string, packs: Record<string, string[]>, outcome: 'hot' | 'sent' | 'queued') => Promise<void>;
 }
@@ -118,6 +124,7 @@ const defaultDeps: SkillApplyDeps = {
     });
     return resumed.status;
   },
+  loadEffective: async (input) => (await import('../skill-overrides/effective-skills.js')).loadEffectiveSkills(input),
   recordHotApply: async (launchKey, packs, outcome) => {
     const { launchRecordPath, recordHotApply } = await import('../skill-overrides/launch-record.js');
     const path = launchRecordPath(launchKey);
@@ -275,7 +282,7 @@ async function applyToHead(
   return answer(result.outcome, [...precheck.warnings, ...result.warnings]);
 }
 
-/** FR-7: the chain head's skill map and whether it runs, for the dashboard dialog. */
+/** FR-7: the chain head's skill map, whether it runs, and (PAN-6239) its effective skill set. */
 export async function readConversationSkills(
   name: string,
   depsOverride?: Partial<SkillApplyDeps>,
@@ -284,13 +291,26 @@ export async function readConversationSkills(
   const head = resolveHead(name, deps);
   if (!head) return errorResponse(404, 'Conversation not found');
   const verdict = await deps.isAlive(head.tmuxSession);
+  const harness = head.harness ?? 'claude-code';
+  const effective = await deps.loadEffective({
+    cwd: head.cwd,
+    issueId: head.issueId ?? undefined,
+    harness,
+    conversation: head.tmuxSession,
+    conversationOverrides: head.skillOverrides ?? undefined,
+    launchKey: head.tmuxSession,
+    running: verdict.alive,
+    target: 'conversation',
+    name: head.name,
+  });
   return {
     status: 200,
     body: {
       conversation: head.name,
-      harness: head.harness ?? 'claude-code',
+      harness,
       running: verdict.alive,
       skillOverrides: head.skillOverrides ?? {},
+      effective,
     },
   };
 }

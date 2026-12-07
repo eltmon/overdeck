@@ -10,7 +10,12 @@ const mocks = vi.hoisted(() => ({
   getConversationByName: vi.fn(),
   applyConversationSkills: vi.fn(),
   listRunningSkillConversations: vi.fn(),
+  isAlive: vi.fn(),
+  loadEffectiveSkills: vi.fn(),
 }));
+
+vi.mock('../../../../lib/agents/liveness.js', () => ({ isAlive: mocks.isAlive }));
+vi.mock('../../../../lib/skill-overrides/effective-skills.js', () => ({ loadEffectiveSkills: mocks.loadEffectiveSkills }));
 
 vi.mock('../../../../lib/overdeck/running-skill-conversations.js', () => ({
   listRunningSkillConversations: mocks.listRunningSkillConversations,
@@ -78,6 +83,24 @@ describe('conversation skill routes', () => {
   it('GET of an unknown conversation answers 404', async () => {
     expect(await request('GET', '/api/conversations/conv-zz/skills')).toEqual({ status: 404, body: { error: 'Conversation not found' } });
     expect(mocks.getConversationByName).toHaveBeenCalledWith('conv-zz');
+    expect(mocks.loadEffectiveSkills).not.toHaveBeenCalled();
+  });
+
+  it('GET answers the row and its effective skill set (PAN-6239)', async () => {
+    const effective = {
+      harness: 'claude-code', running: true, appliesSkills: true, liveKnown: true,
+      changeTarget: { kind: 'conversation', name: 'conv-a' }, count: 0, skills: [], packs: [],
+    };
+    mocks.getConversationByName.mockReturnValue({
+      id: 1, name: 'conv-a', tmuxSession: 'conv-a', cwd: '/w', issueId: null, harness: 'claude-code',
+      skillOverrides: { 'pstack/unslop': true }, clearedToConvId: null,
+    });
+    mocks.isAlive.mockResolvedValue({ alive: true, paneAlive: true });
+    mocks.loadEffectiveSkills.mockResolvedValue(effective);
+    expect(await request('GET', '/api/conversations/conv-a/skills')).toEqual({
+      status: 200,
+      body: { conversation: 'conv-a', harness: 'claude-code', running: true, skillOverrides: { 'pstack/unslop': true }, effective },
+    });
   });
 
   it('POST with a malformed packs value answers 400 Invalid packs without applying', async () => {
