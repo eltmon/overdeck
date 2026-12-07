@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6300",
   "created": "2026-12-07T16:56:37.882Z",
-  "updated": "2026-12-07T16:58:20.990Z",
+  "updated": "2026-12-07T16:58:33.777Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "server-id-sort.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T16:58:20.990Z"
+    },
+    "panel-muted-off-row": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6300",
+      "claimedAt": "2026-12-07T16:58:33.777Z"
     }
   }
 }
