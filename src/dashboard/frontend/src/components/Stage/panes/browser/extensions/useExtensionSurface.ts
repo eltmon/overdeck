@@ -61,7 +61,8 @@ export function useExtensionSurface(
 ): ExtensionSurfaceStream {
   const [size, setSize] = useState({ width: surface.width, height: surface.height })
   const socketRef = useRef<WebSocket | null>(null)
-  const { surfaceId } = surface
+  // The opening size is fixed for a surface id, so listing it never reconnects the socket.
+  const { surfaceId, width: openWidth, height: openHeight } = surface
 
   useEffect(() => {
     if (tabId === null) return
@@ -79,7 +80,7 @@ export function useExtensionSurface(
         const fit = () => {
           const box = canvasRef.current?.parentElement
           if (!box || socket.readyState !== WebSocket.OPEN) return
-          socket.send(JSON.stringify({ type: 'resize', width: Math.round(box.clientWidth || surface.width), height: Math.round(box.clientHeight || surface.height) }))
+          socket.send(JSON.stringify({ type: 'resize', width: Math.round(box.clientWidth || openWidth), height: Math.round(box.clientHeight || openHeight) }))
         }
         if (fitParent) {
           ws.addEventListener('open', fit)
@@ -119,9 +120,7 @@ export function useExtensionSurface(
       ws?.close()
       if (socketRef.current === ws) socketRef.current = null
     }
-    // The surface's first size only seeds `fit`; a new size arrives as a `size` message.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tabId, surfaceId, canvasRef, fitParent])
+  }, [tabId, surfaceId, openWidth, openHeight, canvasRef, fitParent])
 
   const send = (message: SurfaceMessage) => {
     const ws = socketRef.current
