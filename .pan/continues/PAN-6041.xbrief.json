@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6041",
   "created": "2026-12-06T22:21:59.149Z",
-  "updated": "2026-12-07T00:31:35.580Z",
+  "updated": "2026-12-07T00:53:00.524Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -276,9 +276,30 @@
       "doneAt": "2026-12-07T00:31:26.074Z"
     },
     "browser-send-wiring": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6041",
-      "claimedAt": "2026-12-07T00:31:35.580Z"
+      "claimedAt": "2026-12-07T00:31:35.580Z",
+      "doneAt": "2026-12-07T00:53:00.524Z"
+    },
+    "browser-send-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:53:00.524Z"
+    },
+    "browser-send-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:53:00.524Z"
+    },
+    "browser-send-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:53:00.524Z"
+    },
+    "browser-send-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:53:00.524Z"
+    },
+    "browser-send-wiring.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:53:00.524Z"
     }
   }
 }
