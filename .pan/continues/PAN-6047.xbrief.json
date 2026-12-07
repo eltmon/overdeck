@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T07:12:29.518Z",
+  "updated": "2026-12-07T07:17:40.937Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -508,6 +508,11 @@
     "bridge-owner.ac6": {
       "status": "completed",
       "doneAt": "2026-12-07T07:12:29.518Z"
+    },
+    "ports-cli-mcp": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6047",
+      "claimedAt": "2026-12-07T07:17:40.937Z"
     }
   }
 }
