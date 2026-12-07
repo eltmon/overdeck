@@ -109,6 +109,9 @@ describe("capture list and failure copy", () => {
     expect(browserCaptureFailureMessage("recording_busy", { title: "Docs" })).toBe(
       "Another tab is being recorded: Docs. Stop that recording first.",
     )
+    expect(browserCaptureFailureMessage("recording_busy", { title: "a $& b $' c" })).toBe(
+      "Another tab is being recorded: a $& b $' c. Stop that recording first.",
+    )
   })
 
   it("is exported from the package index", () => {

@@ -139,6 +139,7 @@ import { browserSitesRouteLayer } from './routes/browser-sites.js'
 import { browserHistoryRouteLayer } from './routes/browser-history.js'
 import { browserDownloadsRouteLayer } from './routes/browser-downloads.js'
 import { browserDropRouteLayer } from './routes/browser-drop.js'
+import { browserCapturesRouteLayer } from './routes/browser-captures.js'
 import { browserStreamRouteLayer } from './routes/browser-stream.js'
 import { browserDesignRouteLayer } from './routes/browser-design.js'
 import { colorThemesRouteLayer } from './routes/color-themes.js'
@@ -505,6 +506,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   browserHistoryRouteLayer, // PAN-6039
   browserDownloadsRouteLayer, // PAN-6039
   browserDropRouteLayer, // PAN-6039
+  browserCapturesRouteLayer, // PAN-6052
   browserStreamRouteLayer,
   browserDesignRouteLayer,
   colorThemesRouteLayer,

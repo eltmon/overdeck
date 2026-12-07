@@ -146,7 +146,8 @@ export function browserCaptureFailureMessage(
   code: BrowserCaptureFailureCode,
   vars: { readonly reason?: string; readonly title?: string } = {},
 ): string {
+  // Function replacers: a page title may contain `$&` or `$'`, which a replacement string would expand.
   return browserCaptureFailureCopy[code]
-    .replace("{reason}", vars.reason ?? "unknown error")
-    .replace("{title}", vars.title ?? "untitled tab")
+    .replace("{reason}", () => vars.reason ?? "unknown error")
+    .replace("{title}", () => vars.title ?? "untitled tab")
 }
