@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6043",
   "created": "2026-12-06T22:35:11.920Z",
-  "updated": "2026-12-07T00:34:09.835Z",
+  "updated": "2026-12-07T00:34:11.431Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -204,6 +204,11 @@
     "cookies.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T00:34:09.834Z"
+    },
+    "web-storage": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6043",
+      "claimedAt": "2026-12-07T00:34:11.431Z"
     }
   }
 }
