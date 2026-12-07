@@ -31,13 +31,17 @@ const RELAY_OFF: McpRelayStatus = {
   certificateExpiresAt: null,
   certificateRetryAt: null,
   ctAlert: null,
+  shared: false,
+  sharedAvailable: false,
+  sharedUrl: 'https://mcp.overdeck.ai/mcp',
+  sharedAutoApprove: null,
 };
 const RELAY_ONLINE: McpRelayStatus = { ...RELAY_OFF, enabled: true, hostname: 'desk-1a2b.mcp.overdeck.ai', url: RELAY_URL, state: 'online' };
 const PUBLIC_OFF: PublicMcpStatus = { enabled: false, funnelCommands: [], funnelOffCommands: [], mcpUrl: null };
 const FUNNEL_ON: PublicMcpStatus = { ...PUBLIC_OFF, enabled: true, mcpUrl: FUNNEL_URL };
 
 function facts(overrides: Partial<MachineFacts> = {}): MachineFacts {
-  return { signedIn: true, canSignIn: true, manageUrl: 'https://overdeck.ai/account', relayAddon: 'yes', publicMcp: PUBLIC_OFF, relay: RELAY_OFF, ...overrides };
+  return { signedIn: true, canSignIn: true, manageUrl: 'https://overdeck.ai/account', relayAddon: 'yes', publicMcp: PUBLIC_OFF, relay: RELAY_OFF, shared: false, ...overrides };
 }
 
 const SIGNED_OUT = facts({ signedIn: false, relayAddon: 'unknown' });
@@ -124,7 +128,13 @@ describe('machineFacts relay add-on (D-5)', () => {
       relayAddon: 'unknown',
       publicMcp: null,
       relay: null,
+      shared: false,
     });
+  });
+
+  it('reads shared from the relay status (PAN-6240)', () => {
+    expect(machineFacts({ ...base, status: null, relay: { ...RELAY_ONLINE, shared: true } }).shared).toBe(true);
+    expect(machineFacts({ ...base, status: null }).shared).toBe(false);
   });
 });
 
@@ -281,5 +291,27 @@ describe('parseBotsLink', () => {
     expect(parseBotsLink('?other=1')).toEqual({ kind: 'none' });
     expect(parseBotsLink('?connect=hermes')).toEqual({ kind: 'known', platform: 'hermes' });
     expect(parseBotsLink('?connect=nope')).toEqual({ kind: 'unknown', requested: 'nope' });
+  });
+});
+
+describe('statusItems shared address (PAN-6240)', () => {
+  const ids = (f: MachineFacts) => statusItems(f).map((item) => [item.id, item.tone, item.text]);
+
+  it('adds "Shared address off" while the relay is on and offers the shared address', () => {
+    expect(ids(facts({ publicMcp: { ...PUBLIC_OFF, enabled: true }, relay: { ...RELAY_ONLINE, sharedAvailable: true } })).at(-1)).toEqual([
+      'shared', 'neutral', 'Shared address off',
+    ]);
+  });
+
+  it('adds "Shared address on" while the shared switch is on', () => {
+    const relay = { ...RELAY_ONLINE, shared: true };
+    expect(ids(facts({ publicMcp: { ...PUBLIC_OFF, enabled: true }, relay, shared: true })).at(-1)).toEqual([
+      'shared', 'neutral', 'Shared address on',
+    ]);
+  });
+
+  it('has no shared item while the relay is off, or on without the shared address offered or saved', () => {
+    expect(statusItems(facts({ relay: { ...RELAY_OFF, sharedAvailable: true, shared: true }, shared: true })).map((i) => i.id)).not.toContain('shared');
+    expect(statusItems(RELAY_ADDRESS).map((i) => i.id)).not.toContain('shared');
   });
 });

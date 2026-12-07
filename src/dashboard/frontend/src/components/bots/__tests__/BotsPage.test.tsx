@@ -47,12 +47,17 @@ const RELAY_OFF: McpRelayStatus = {
   certificateExpiresAt: null,
   certificateRetryAt: null,
   ctAlert: null,
+  shared: false,
+  sharedAvailable: false,
+  sharedUrl: 'https://mcp.overdeck.ai/mcp',
+  sharedAutoApprove: null,
 };
 const ENVIRONMENT = { descriptorVersion: 1, environmentId: 'env', label: 'desk', serverVersion: '0.70.0', platform: { os: 'linux', arch: 'x64' }, protocolVersion: 1, capabilities: {} };
 
 interface Machine {
   account?: AccountView | Promise<AccountView>;
   publicMcp?: PublicMcpStatus;
+  relay?: McpRelayStatus;
   connectorsStatus?: number;
 }
 
@@ -73,7 +78,7 @@ function stubFetch(machine: Machine = {}) {
       case '/api/mcp/public':
         return json(machine.publicMcp ?? PUBLIC_OFF);
       case '/api/mcp/relay':
-        return json(RELAY_OFF);
+        return json(machine.relay ?? RELAY_OFF);
       case '/api/environment':
         return json(ENVIRONMENT);
       case '/api/connectors':
@@ -218,5 +223,29 @@ describe('BotsPage', () => {
     renderPage();
     expect(await screen.findByText(FORBIDDEN_NOTICE)).toBeInTheDocument();
     expect(screen.queryAllByRole('button', { name: /^(Connect|Sign in to connect|Get an address) / })).toEqual([]);
+  });
+});
+
+describe('BotsPage shared address (PAN-6240)', () => {
+  const RELAY_ON: McpRelayStatus = {
+    ...RELAY_OFF, enabled: true, hostname: 'abcdefghijk2.mcp.overdeck.ai', url: 'https://abcdefghijk2.mcp.overdeck.ai/mcp', state: 'online',
+  };
+
+  it('shows the shared-address switch and status item while the relay offers it', async () => {
+    stubFetch({ relay: { ...RELAY_ON, sharedAvailable: true } });
+    renderPage();
+    expect(await screen.findByText('Reachable through mcp.overdeck.ai')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Reachable through mcp.overdeck.ai' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByTestId('bots-status-shared')).toHaveTextContent('Shared address off');
+    expect(screen.getByText(/overdeck\.ai can read the MCP traffic that comes through that shared address/)).toBeInTheDocument();
+  });
+
+  it('shows neither while the relay is on without the shared address offered or saved', async () => {
+    stubFetch({ relay: RELAY_ON });
+    renderPage();
+    expect(await screen.findByTestId('bots-status-address')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('bots-status-address')).toHaveTextContent('Public address on'));
+    expect(screen.queryByText('Reachable through mcp.overdeck.ai')).toBeNull();
+    expect(screen.queryByTestId('bots-status-shared')).toBeNull();
   });
 });
