@@ -1,0 +1,37 @@
+# PAN-6230: paths where the pre-rename product name may appear. One path or git
+# pathspec glob per line, each with a reason. Read by check 5 of
+# scripts/lint-overdeck-boundaries.sh and by scripts/rebrand-codemod.sh.
+# New live code puts a legacy literal in src/lib/legacy-names.ts instead.
+
+# Historical records: point-in-time documents that stay as written.
+.pan/**                              # closed-issue PRDs, specs, continues and records
+vbrief/**                            # the retired vBRIEF tree
+docs/overdeck-remodel/**             # the remodel's planning record
+changelog.mdx                        # released changelog entries
+.release/**                          # release records
+docs/history/**                      # history documents
+docs/prds/**                         # archived PRDs
+docs/audits/**                       # dated audits
+docs/research/**                     # dated research notes
+docs/launch/**                       # launch records
+docs/codebase-health/**              # dated debt campaign records
+marketing/**                         # dated marketing material
+evals/fixtures/**                    # recorded eval transcripts
+docs/REBRAND-DEPLOYMENT-RUNBOOK.md   # the rename's own runbook
+docs/OVERDECK-REMODEL-KICKOFF.md     # the remodel kickoff record
+tests/unit/lib/overdeck/no-loss-matrix.ts  # record of removed database surfaces
+
+# Legacy detection and descriptions of old state.
+src/lib/legacy-names.ts              # the legacy-name constants
+scripts/legacy-name-allowlist.txt    # this file
+scripts/lint-overdeck-boundaries.sh  # the guard and the old-database gate
+scripts/rebrand-codemod.sh           # the rename codemod and its carve-outs
+scripts/install.sh                   # removes the old npm global package
+.gitignore                           # ignores files an old install left behind
+quickstart.mdx                       # names the package install.sh removes
+configuration/agent-isolation.mdx    # lists the denied legacy database
+introduction.mdx                     # product history
+sync-sources/skills/conv-lookup/SKILL.md  # where pre-rename sessions live
+sync-sources/skills/conv-lookup/scripts/conv-find.py  # finds pre-rename sessions
+docs/overdeck-db-erd-notes.md        # the legacy database in the ERD notes
+docs/token-spend-report/index.html   # the published spend report's history

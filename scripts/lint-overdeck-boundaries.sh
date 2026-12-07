@@ -99,6 +99,7 @@ violations=$(
     | grep -vE '^[[:space:]]*$' | comment_filter | sort -u || true
 )
 
+failed=0
 if [[ -n "$violations" ]]; then
   count=$(printf '%s\n' "$violations" | grep -c .)
   files=$(printf '%s\n' "$violations" | sed -E 's/:[0-9]+:.*//' | sort -u | grep -c .)
@@ -107,7 +108,40 @@ if [[ -n "$violations" ]]; then
   echo "$violations" >&2
   echo "" >&2
   echo "Each must go through an overdeck door (src/lib/overdeck/*) — not getDatabase() or a database/* store." >&2
-  exit 1
+  failed=1
+else
+  echo "✓ overdeck boundary gate: zero consumers on the old database"
 fi
 
-echo "✓ overdeck boundary gate: zero consumers on the old database"
+# 5) PAN-6230: the pre-rename product name. Allowed only in src/lib/legacy-names.ts
+#    and the paths listed in scripts/legacy-name-allowlist.txt (history, legacy detection).
+#    Checks tracked file contents and tracked file names.
+mapfile -t legacy_allow < <(sed -E 's/[[:space:]]*#.*$//; /^[[:space:]]*$/d' scripts/legacy-name-allowlist.txt)
+legacy_excludes=()
+for p in "${legacy_allow[@]}"; do legacy_excludes+=(":(exclude,glob)$p"); done
+legacy_word='panopticon'
+legacy_hits=$( { git grep -n -I -i -e "$legacy_word" -- . "${legacy_excludes[@]}"; } || true )
+legacy_names=$(
+  git ls-files | { grep -i "$legacy_word" || true; } | while IFS= read -r f; do
+    keep=1
+    for p in "${legacy_allow[@]}"; do
+      if [[ "$p" == */\*\* ]]; then
+        [[ "$f" == "${p%/\*\*}"/* ]] && keep=0
+      else
+        # shellcheck disable=SC2053 # $p is a glob on purpose
+        [[ "$f" == $p ]] && keep=0
+      fi
+    done
+    if (( keep )); then echo "$f"; fi
+  done
+)
+if [[ -n "$legacy_hits" || -n "$legacy_names" ]]; then
+  echo "✗ legacy-name guard: the pre-rename product name appears outside the allowlist; rename it to Overdeck, or add a legacy-detection constant in src/lib/legacy-names.ts" >&2
+  [[ -n "$legacy_hits" ]] && printf '%s\n' "$legacy_hits" >&2
+  [[ -n "$legacy_names" ]] && printf '%s\n' "$legacy_names" | sed 's/^/file name: /' >&2
+  failed=1
+else
+  echo "✓ legacy-name guard: the pre-rename name appears only in legacy constants and allowlisted paths"
+fi
+
+exit "$failed"

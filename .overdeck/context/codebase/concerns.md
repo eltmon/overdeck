@@ -315,7 +315,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   row, and projects imported before PAN-1990 (mind-your-now, lexerra,
   papers-please, …) have no `kind='main'` row (only `finishProjectSetup` creates
   one). Two identity keyings coexist: agents use folder names (`overdeck/feature-x`),
-  conversations use workspace rows (`panopticon-cli/<uuid>`), and
+  conversations use workspace rows (`<projectKey>/<workspaceUuid>`), and
   `resolveWorkspaceForCwd` does not skip archived rows. Every inject call appends a
   `rag-decision` line to `rag-runs/<date>.jsonl`, so the logs show whether a
   conversation is reached.
