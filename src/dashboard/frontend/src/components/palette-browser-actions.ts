@@ -1,9 +1,10 @@
-/** Browser rows for the app command palette (PAN-6039, FR-19). */
+/** Browser rows for the app command palette (PAN-6039, FR-19; PAN-6045 adds Import cookies…). */
 import type { ElementType } from 'react'
-import { Globe, Server } from 'lucide-react'
+import { Cookie, Globe, Server } from 'lucide-react'
 import type { BrowserTabOwner } from '@overdeck/contracts'
 
 import { useBrowserDevServers } from '../lib/browserDevServers'
+import { useCookieImportWizard } from '../lib/cookieImportWizardStore'
 import { useCommandDeckSelection } from '../lib/commandDeckSelection'
 import { useDeckLayoutStore } from '../lib/deckLayoutStore'
 import { openBrowserPane, usePanesStore } from '../lib/panesStore'
@@ -74,5 +75,14 @@ export function useBrowserPaletteActions(onNavigate: (tab: string) => void): Bro
       keywords: ['browser', 'dev server', server.label, server.url],
       onSelect: () => open(selectedOwner, server.url),
     })),
+    {
+      id: 'browser-import-cookies',
+      label: 'Import cookies…',
+      description: 'Copy sign-ins from a browser on this machine',
+      icon: Cookie,
+      group: 'Navigation' as const,
+      keywords: ['cookies', 'import', 'sign in', 'browser', 'chrome', 'firefox', 'safari'],
+      onSelect: () => useCookieImportWizard.getState().open(),
+    },
   ]
 }
