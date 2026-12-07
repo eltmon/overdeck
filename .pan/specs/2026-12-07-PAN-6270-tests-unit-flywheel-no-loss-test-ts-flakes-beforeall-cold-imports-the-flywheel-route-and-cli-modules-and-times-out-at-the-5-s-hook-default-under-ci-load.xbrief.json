@@ -4,17 +4,17 @@
     "created": "2026-12-07T04:31:30Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6270: tests/unit/flywheel/no-loss.test.ts flakes: beforeAll cold-imports the flywheel route and CLI modules and times out at the 5 s hook default under CI load",
-    "updated": "2026-12-07T04:34:44.179Z"
+    "updated": "2026-12-07T04:36:15.673Z"
   },
   "plan": {
     "id": "pan-6270",
     "title": "tests/unit/flywheel/no-loss.test.ts flakes: beforeAll cold-imports the flywheel route and CLI modules and times out at the 5 s hook default under CI load",
-    "status": "proposed",
+    "status": "running",
     "uid": "344188ff-bb06-4236-9bb1-82ae76eb4c05",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-07T04:31:30Z",
-    "updated": "2026-12-07T04:34:44.179Z",
+    "updated": "2026-12-07T04:36:15.673Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6270",
@@ -136,5 +136,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
