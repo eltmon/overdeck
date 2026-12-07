@@ -34,6 +34,7 @@ import type {
   BrowserChromeUi,
   BrowserContextMenuOffer,
   BrowserDocumentPage,
+  BrowserExtensionToolbar,
   BrowserTabRecording,
 } from './browserChromeContext'
 import { showCaptureToast } from './BrowserCaptureToast'
@@ -153,6 +154,7 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
   const [findResult, setFindResult] = useState<BrowserFindResult | null>(null)
   const [recording, setRecording] = useState<BrowserTabRecording | null>(null)
   const [documentPage, setDocumentPage] = useState<BrowserDocumentPage | null>(null)
+  const [extensionToolbar, setExtensionToolbar] = useState<BrowserExtensionToolbar | null>(null)
   const [closedTabs, setClosedTabs] = useState<readonly { readonly url: string | null; readonly owner: BrowserTabOwner }[]>([])
   const [ui, dispatch] = useReducer(uiReducer, undefined, initialUi)
   // A mute asked for a tab that is not shown: it applies once that tab's stream can take input.
@@ -169,6 +171,7 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
     setFindResult(null)
     setRecording(null)
     setDocumentPage(null)
+    setExtensionToolbar(null)
     dispatch({ type: 'contextMenu', menu: null })
   }
 
@@ -342,6 +345,12 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
       case 'documentNotice':
         toast(output.message)
         return
+      // PAN-6048: the extensions toolbar of the shown tab.
+      case 'extensionToolbar': {
+        const { type: _type, ...toolbar } = output
+        setExtensionToolbar(toolbar)
+        return
+      }
       case 'shortcut':
         if (output.action === 'find') dispatch({ type: 'panel', panel: 'find' })
         else actions.zoom(output.action === 'zoomIn' ? 'in' : output.action === 'zoomOut' ? 'out' : 'reset')
@@ -367,6 +376,7 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
       settings,
       recording,
       documentPage,
+      extensionToolbar,
       send,
       stream: () => streamRef.current,
       ui,

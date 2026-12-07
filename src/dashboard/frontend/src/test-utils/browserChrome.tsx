@@ -98,6 +98,7 @@ export function fakeBrowserChrome(
     settings: null,
     recording: null,
     documentPage: null,
+    extensionToolbar: null,
     stream: () => null,
     ...rest,
     snapshot,

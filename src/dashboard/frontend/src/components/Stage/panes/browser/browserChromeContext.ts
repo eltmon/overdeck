@@ -7,6 +7,7 @@
 import type {
   BrowserAppearance,
   BrowserDownloadItem,
+  BrowserExtensionMenuItem,
   BrowserFindResult,
   BrowserGeneralSettings,
   BrowserStreamInput,
@@ -29,6 +30,9 @@ export type BrowserDocumentPage = NonNullable<Extract<BrowserViewerOutput, { typ
 
 export type BrowserChromePanel = 'find' | 'device' | 'history' | null
 
+/** PAN-6048: the shown tab's extension toolbar, from the latest `extensionToolbar` output. */
+export type BrowserExtensionToolbar = Omit<Extract<BrowserViewerOutput, { type: 'extensionToolbar' }>, 'type'>
+
 /** A `contextMenu` output plus where to draw it in the pane. */
 export interface BrowserContextMenuOffer {
   readonly id: string
@@ -39,6 +43,8 @@ export interface BrowserContextMenuOffer {
   readonly selectionText: string
   readonly editable: boolean
   readonly anchor: StreamBox | null
+  /** PAN-6048 §5.12: items extensions added, grouped by extension. */
+  readonly extensionItems?: readonly BrowserExtensionMenuItem[]
 }
 
 /** PAN-6049 (D-14): docked DevTools in this pane. */
@@ -125,6 +131,8 @@ export interface BrowserChromeContextValue {
   readonly recording: BrowserTabRecording | null
   /** PAN-6052: the shown tab's local document, or null on a web page. */
   readonly documentPage: BrowserDocumentPage | null
+  /** PAN-6048: the shown tab's extensions toolbar, or null before the first one arrives. */
+  readonly extensionToolbar: BrowserExtensionToolbar | null
   /** Sends an input on the stream; false when it is not connected. */
   readonly send: (input: BrowserStreamInput) => boolean
   readonly stream: () => BrowserStreamHandle | null
