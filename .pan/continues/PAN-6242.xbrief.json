@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6242",
   "created": "2026-12-07T17:24:03.623Z",
-  "updated": "2026-12-07T17:33:20.656Z",
+  "updated": "2026-12-07T17:35:59.363Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,9 +102,22 @@
       "doneAt": "2026-12-07T17:33:17.964Z"
     },
     "wi-5-healthz": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6242",
-      "claimedAt": "2026-12-07T17:33:20.655Z"
+      "claimedAt": "2026-12-07T17:33:20.655Z",
+      "doneAt": "2026-12-07T17:35:59.363Z"
+    },
+    "wi-5-healthz.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:35:59.363Z"
+    },
+    "wi-5-healthz.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:35:59.363Z"
+    },
+    "wi-5-healthz.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:35:59.363Z"
     }
   }
 }
