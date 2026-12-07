@@ -5,7 +5,9 @@
 // route modules; the sign-in routes are rate limited per client IP here,
 // /mcp per machine in its own module. Each request writes exactly one
 // gateway_request log line with a fixed route name and nothing from the
-// request itself.
+// request itself. Node enforces headersTimeout and requestTimeout only on a
+// server that listens, so each socket carries its own scheduler deadline: 10 s
+// to start a request (the TLS handshake included), 30 s to deliver it.
 
 import { randomBytes } from 'node:crypto';
 import http from 'node:http';
@@ -151,9 +153,46 @@ function rawPathOf(url: string): string {
 export function createGatewayServer(deps: GatewayDeps, log: RelayLog): GatewayServer {
   const clients = new WeakMap<net.Socket | Duplex, ClientAddress>();
   const sockets = new Set<Duplex>();
+  const deadlines = new Map<Duplex, unknown>();
+
+  function clearDeadline(socket: Duplex): void {
+    const handle = deadlines.get(socket);
+    if (handle === undefined) return;
+    deps.scheduler.clearTimeout(handle);
+    deadlines.delete(socket);
+  }
+
+  /** Destroys `socket` unless the deadline is cleared or replaced within `ms`. */
+  function armDeadline(socket: Duplex, ms: number): void {
+    clearDeadline(socket);
+    if (socket.destroyed) return;
+    deadlines.set(
+      socket,
+      deps.scheduler.setTimeout(() => {
+        deadlines.delete(socket);
+        socket.destroy();
+      }, ms),
+    );
+  }
 
   async function serve(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const startedAt = deps.scheduler.now();
+    const socket = req.socket;
+    // The request must arrive in full within the request deadline; the response has none.
+    armDeadline(socket, REQUEST_TIMEOUT_MS);
+    let delivered = false;
+    const requestDelivered = () => {
+      if (delivered) return;
+      delivered = true;
+      clearDeadline(socket);
+    };
+    req.once('end', requestDelivered);
+    res.once('close', requestDelivered);
+    // A kept-alive socket must start its next request within the headers deadline.
+    res.once('finish', () => {
+      requestDelivered();
+      armDeadline(socket, HEADERS_TIMEOUT_MS);
+    });
     const rawUrl = req.url ?? '/';
     const path = rawPathOf(rawUrl);
     const chosen = resolveRoute(req.method ?? '', path);
@@ -223,11 +262,18 @@ export function createGatewayServer(deps: GatewayDeps, log: RelayLog): GatewaySe
       clients.set(socket, client);
       sockets.add(socket);
       socket.on('error', () => {});
-      socket.once('close', () => sockets.delete(socket));
+      socket.once('close', () => {
+        sockets.delete(socket);
+        clearDeadline(socket);
+      });
+      // Armed before the handshake, so a client that stalls the TLS handshake is dropped too.
+      armDeadline(socket, HEADERS_TIMEOUT_MS);
       server.emit('connection', socket);
     },
     async close() {
       for (const socket of [...sockets]) socket.destroy();
+      for (const handle of deadlines.values()) deps.scheduler.clearTimeout(handle);
+      deadlines.clear();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
   };

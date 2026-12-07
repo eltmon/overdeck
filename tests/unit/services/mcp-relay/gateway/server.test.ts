@@ -1,12 +1,13 @@
 import https from 'node:https';
-import type { AddressInfo } from 'node:net';
+import net, { type AddressInfo } from 'node:net';
 import tls from 'node:tls';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { GatewayDeps } from '../../../../../services/mcp-relay/src/gateway/context.ts';
 import { authorizationServerMetadata } from '../../../../../services/mcp-relay/src/gateway/metadata.ts';
 import { wrapToken } from '../../../../../services/mcp-relay/src/gateway/seal.ts';
 import { type GatewayServer, createGatewayServer } from '../../../../../services/mcp-relay/src/gateway/server.ts';
 import type { LogEvent, LogFields } from '../../../../../services/mcp-relay/src/log.ts';
+import type { Scheduler } from '../../../../../services/mcp-relay/src/tunnels.ts';
 import { type IssuedCert, makeTestCa, type TestCa } from '../../../../../services/mcp-relay/test-support/test-ca.ts';
 import { CLIENT, HOST_LABEL, ORIGIN, makeDeps } from './harness.ts';
 
@@ -18,7 +19,34 @@ beforeAll(async () => {
   cert = await ca.issue(['mcp.overdeck.ai']);
 });
 
+/** Records timers instead of running them; `fire()` runs every pending callback. */
+class ManualScheduler implements Scheduler {
+  private nextId = 1;
+  private readonly timers = new Map<number, () => void>();
+  setTimeout(fn: () => void): unknown {
+    const id = this.nextId++;
+    this.timers.set(id, fn);
+    return id;
+  }
+  clearTimeout(handle: unknown): void {
+    this.timers.delete(handle as number);
+  }
+  now(): number {
+    return Date.now();
+  }
+  pending(): number {
+    return this.timers.size;
+  }
+  fire(): void {
+    for (const [id, fn] of [...this.timers]) {
+      this.timers.delete(id);
+      fn();
+    }
+  }
+}
+
 interface Running {
+  port: number;
   lines: Array<{ event: LogEvent; fields?: LogFields }>;
   get(path: string, headers?: Record<string, string>): Promise<{ status: number; headers: Record<string, unknown>; body: string }>;
 }
@@ -28,11 +56,18 @@ afterEach(async () => {
   for (const fn of cleanup.splice(0)) await fn();
 });
 
-/** The gateway behind a loopback TLS server that hands each socket to handleSecureSocket. */
+/**
+ * The gateway behind a loopback TCP server that, like dispatch.ts, wraps each connection in a
+ * server TLSSocket and hands it to handleSecureSocket before the handshake.
+ */
 async function run(deps: GatewayDeps): Promise<Running> {
   const lines: Running['lines'] = [];
   const gateway: GatewayServer = createGatewayServer(deps, (event, fields) => lines.push({ event, fields }));
-  const tlsServer = tls.createServer({ key: cert.keyPem, cert: cert.certPem }, (socket) => gateway.handleSecureSocket(socket, CLIENT));
+  const secureContext = tls.createSecureContext({ key: cert.keyPem, cert: cert.certPem });
+  const tlsServer = net.createServer((raw) => {
+    raw.on('error', () => {});
+    gateway.handleSecureSocket(new tls.TLSSocket(raw, { isServer: true, secureContext, ALPNProtocols: ['http/1.1'] }), CLIENT);
+  });
   await new Promise<void>((resolve) => tlsServer.listen(0, '127.0.0.1', resolve));
   const port = (tlsServer.address() as AddressInfo).port;
   cleanup.push(async () => {
@@ -40,6 +75,7 @@ async function run(deps: GatewayDeps): Promise<Running> {
     await new Promise<void>((resolve) => tlsServer.close(() => resolve()));
   });
   return {
+    port,
     lines,
     get(path, headers = {}) {
       return new Promise((resolve, reject) => {
@@ -154,5 +190,32 @@ describe('gateway server (PAN-6243 WI-18)', () => {
     const broken = await running.get('/oauth/jwks');
     expect(broken.status).toBe(500);
     expect(JSON.parse(broken.body)).toEqual({ error: 'server_error' });
+  });
+
+  it('drops a socket that stalls the TLS handshake or never sends a request when its deadline fires', async () => {
+    const scheduler = new ManualScheduler();
+    const running = await run(makeDeps({ scheduler }));
+
+    const stalled = net.connect(running.port, '127.0.0.1');
+    stalled.on('error', () => {});
+    await new Promise<void>((resolve) => stalled.once('connect', () => resolve()));
+    await vi.waitFor(() => expect(scheduler.pending()).toBe(1));
+    const stalledClosed = new Promise<void>((resolve) => stalled.once('close', () => resolve()));
+    scheduler.fire();
+    await stalledClosed;
+
+    const idle = tls.connect({ host: '127.0.0.1', port: running.port, servername: 'mcp.overdeck.ai', ca: ca.caPem });
+    idle.on('error', () => {});
+    await new Promise<void>((resolve) => idle.once('secureConnect', () => resolve()));
+    const idleClosed = new Promise<void>((resolve) => idle.once('close', () => resolve()));
+    scheduler.fire();
+    await idleClosed;
+  });
+
+  it('keeps a socket whose request arrived in time and answers it', async () => {
+    const scheduler = new ManualScheduler();
+    const running = await run(makeDeps({ scheduler }));
+    const answer = await running.get('/.well-known/oauth-authorization-server');
+    expect(answer.status).toBe(200);
   });
 });
