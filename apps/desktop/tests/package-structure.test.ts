@@ -158,6 +158,15 @@ describe("scripts/prepare-server-resources.mjs", () => {
     expect(script).toContain("Staged CLI smoke run failed");
   });
 
+  it("ships playwright-core and keeps playwright skipped (PAN-6050 D-19)", async () => {
+    const { SERVER_SKIP_PACKAGES } = await import("../scripts/package-policy.mjs");
+    expect(SERVER_SKIP_PACKAGES.has("playwright")).toBe(true);
+    expect(SERVER_SKIP_PACKAGES.has("playwright-core")).toBe(false);
+    const header = FS.readFileSync(scriptPath, "utf8").split("*/")[0]!;
+    expect(header).toContain("playwright-core, the driver");
+    expect(header).toContain("ships for native desktop tabs");
+  });
+
   it("stages the full sync-sources tree instead of only hooks", () => {
     const script = FS.readFileSync(scriptPath, "utf8");
 
