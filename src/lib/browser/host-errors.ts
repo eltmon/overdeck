@@ -128,6 +128,19 @@ export class BrowserExecutionHostError extends Schema.TaggedErrorClass<BrowserEx
   }
 }
 
+/**
+ * PAN-6050 FR-6: a render-mode switch the host cannot make: the tab already renders that way
+ * (`same_render`, 400) or no desktop app is attached to render it natively (`desktop_unavailable`, 409).
+ */
+export class BrowserRenderError extends Schema.TaggedErrorClass<BrowserRenderError>()('BrowserRenderError', {
+  reason: Schema.Literals(['same_render', 'desktop_unavailable']),
+  detail: Schema.String,
+}) {
+  override get message() {
+    return this.detail;
+  }
+}
+
 export const EXECUTION_HOST_GONE_MESSAGE = 'This tab browsed through a machine that is no longer linked. Open it on this machine instead.';
 
 export type ServerBrowserError =
@@ -141,6 +154,7 @@ export type ServerBrowserError =
   | BrowserRequestNotPendingError
   | BrowserCertificateTrustUnavailableError
   | BrowserExecutionHostError
+  | BrowserRenderError
   | BrowserOperationError;
 
 export const isServerBrowserError = (cause: unknown): cause is ServerBrowserError =>
@@ -154,6 +168,7 @@ export const isServerBrowserError = (cause: unknown): cause is ServerBrowserErro
   cause instanceof BrowserRequestNotPendingError ||
   cause instanceof BrowserCertificateTrustUnavailableError ||
   cause instanceof BrowserExecutionHostError ||
+  cause instanceof BrowserRenderError ||
   cause instanceof BrowserOperationError;
 
 export const toServerBrowserError = (cause: unknown): ServerBrowserError => {

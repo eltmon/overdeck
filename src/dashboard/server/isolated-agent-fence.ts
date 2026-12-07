@@ -235,7 +235,7 @@ export function isolatedLaunchRefusal(
   return null;
 }
 
-const FENCED_SOCKETS: ReadonlySet<string> = new Set(['/ws/terminal', '/ws/forward']);
+const FENCED_SOCKETS: ReadonlySet<string> = new Set(['/ws/terminal', '/ws/forward', '/ws/browser-desktop-tunnel']);
 
 /** Routes that start an unisolated conversation, or change operator-wide state. */
 const FENCED_ROUTES: ReadonlySet<string> = new Set([

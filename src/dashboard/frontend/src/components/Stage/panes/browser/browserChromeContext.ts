@@ -114,6 +114,11 @@ export interface BrowserChromeActions {
   toggleDictation(): void
   /** Opens Settings → Browser. */
   openBrowserSettings(): void
+  /**
+   * PAN-6050 FR-6: reopens the shown tab streamed (`server`) or in the desktop app (`desktop`) at
+   * its URL; `unavailable` when no desktop app is attached (409).
+   */
+  renderAs(render: 'server' | 'desktop'): Promise<'done' | 'unavailable'>
   closeContextMenu(): void
   /** PAN-6049: opens or closes DevTools for the shown tab. */
   toggleDevTools(): void

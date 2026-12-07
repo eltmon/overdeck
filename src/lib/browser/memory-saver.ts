@@ -167,6 +167,9 @@ export function createMemorySaver(internals: BrowserHostInternals, options: Memo
     );
   };
 
+  /** PAN-6050: a native desktop tab is never frozen or discarded (t3code skips idle close). */
+  const visible = (tab: ServerTab) => tab.viewers > 0 || tab.render === 'desktop';
+
   // Orca's order: `retired` (the page is being freed) comes before `destroyed` (the page is
   // gone, which settles the request). A page that went away first was settled by `destroyed`.
   const send = (request: BrowserGuestIdleDiscardRequest) =>
@@ -180,15 +183,16 @@ export function createMemorySaver(internals: BrowserHostInternals, options: Memo
       if (current(tabId, guestId) !== tab || tab.closing) return;
       // Viewed during the probe: `restart` dropped this request and began a new idle period.
       if (generations.get(tabId) !== generation) return;
-      if (protection !== 'clean' || tab.viewers > 0) return scheduler.refuse(tabId, guestId, policyToken);
+      if (protection !== 'clean' || visible(tab)) return scheduler.refuse(tabId, guestId, policyToken);
       scheduler.retired(tabId, guestId);
       await freeTab(tab).catch((error: unknown) => internals.warn('[browser] Memory Saver could not free a tab:', error));
     })();
 
-  const report = (tab: ServerTab, visible: boolean) => {
+  const report = (tab: ServerTab, shown: boolean) => {
     const generation = (generations.get(tab.tabId) ?? 0) + 1;
     generations.set(tab.tabId, generation);
-    scheduler.report({ browserPageId: tab.tabId, webContentsId: tab.pageGeneration, generation, visible }, 0, send);
+    const reported = { browserPageId: tab.tabId, webContentsId: tab.pageGeneration, generation, visible: shown || tab.render === 'desktop' };
+    scheduler.report(reported, 0, send);
   };
 
   /**

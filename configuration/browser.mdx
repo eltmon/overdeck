@@ -157,6 +157,9 @@ browser:
     upstream_proxy:
       url: ""                     # http(s):// or socks5:// for traffic this machine carries; empty = environment
       bypass: ""                  # Chromium bypass-list syntax
+  desktop:
+    native_render: true           # the desktop app renders tabs natively
+    preview_tunnel: true          # remote desktops may open this machine's localhost pages
 ```
 
 | Key | Default | Range | What it does |
@@ -194,6 +197,8 @@ browser:
 | `network.remote_agents_exceptions` | empty | environment ids | Linked machines whose agents never get a bridge. |
 | `network.upstream_proxy.url` | empty | empty, or an `http:`, `https:`, `socks:` or `socks5:` URL | The proxy this machine dials through when another machine browses through it. Empty uses the environment. |
 | `network.upstream_proxy.bypass` | empty | Chromium bypass-list syntax | Destinations that skip `upstream_proxy.url`. |
+| `desktop.native_render` | `true` | `true`, `false` | Whether the desktop app on this machine renders new tabs natively. See [Desktop app](#desktop-app). |
+| `desktop.preview_tunnel` | `true` | `true`, `false` | Whether a desktop app in remote mode may open this machine's `localhost` pages and forward its ports. |
 
 An invalid value stops the config from loading with a message such as
 `config.yaml: browser.engine must be one of auto, bundled, external`. `browser.network` is the
@@ -647,6 +652,33 @@ pan browser agent-access off                   # turn agent browser use off
 pan browser agent-access on --project acme     # override for one project (on, off or default)
 pan browser agent-access --private-network none
 ```
+
+## Desktop app
+
+**Settings → Browser → Desktop app** holds the desktop app's browser settings. They are server
+config, so you can change them from any browser, but they apply when you use the
+[desktop app](/features/desktop-app).
+
+- **Render tabs natively** (`browser.desktop.native_render`). On: the desktop app on this machine
+  shows new person-opened tabs in its own Chromium, and the server drives them. Off: every tab is
+  streamed. A tab still opens streamed when it is a local document, when the app does not answer
+  within 10 seconds, or when it was asked for with `render: "server"`.
+- **Preview tunnel** (`browser.desktop.preview_tunnel`). On: a desktop app connected to this machine
+  in remote mode may open this machine's `localhost`, `127.0.0.1` and `::1` pages on its own
+  computer (**Open on this computer**) and forward this machine's ports to it. The door is
+  `/ws/browser-desktop-tunnel`: it takes a person's device or sign-in credential only (never an
+  agent token), reaches loopback only and never Overdeck's own ports. An administrator can set or
+  lock it with `browser.previewTunnel` in the [managed policy](#managed-policy); while it is locked
+  the toggle is disabled and shows the policy's sentence. Turning it off closes open tunnels within
+  30 seconds.
+- **Forwarded ports** lists the ports forwarded to the computer you are on (desktop app, remote mode
+  only), with **Stop** for each.
+- **Default browser.** On macOS, choose Overdeck in System Settings → Desktop & Dock → Default web
+  browser. Elsewhere it reads "Setting Overdeck as the default browser is available on macOS."
+
+On your computer, the desktop app's tunnel listener and forwarded ports serve only programs of your
+own user account: on Linux it reads `/proc/net/tcp`, on macOS it asks `lsof`. Windows has no such
+check, so any user of a shared Windows computer can reach a forwarded port.
 
 ### Managed policy
 

@@ -191,6 +191,8 @@ export function createRecovery(internals: BrowserHostInternals, options: Recover
     // Page close comes just before its context's close when the engine dies; wait one turn to
     // tell an engine loss (tabs stay, Unloaded) from a page that closed itself (tab closes).
     onPageClosed: (tab) => {
+      // PAN-6050 D-4: a native page closes when its guest detaches; desktop-tabs.ts decides what follows.
+      if (tab.render === 'desktop') return;
       const context = tab.page.context();
       setTimeout(() => {
         if (options.isStopping() || closedContexts.has(context) || reopening.has(tab.tabId)) return;

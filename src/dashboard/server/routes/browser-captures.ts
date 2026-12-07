@@ -36,6 +36,7 @@ import {
   pruneCaptures,
   readCapture,
 } from '../../../lib/browser/captures/capture-store.js';
+import { BrowserAgentError } from '../../../lib/browser/agent-refs.js';
 import { startUserRecording, stopUserRecording } from '../../../lib/browser/captures/user-recording.js';
 import { takeUserScreenshot } from '../../../lib/browser/captures/user-screenshot.js';
 import type { ServerTab } from '../../../lib/browser/host-types.js';
@@ -101,6 +102,11 @@ class CaptureRouteFailure extends Data.TaggedError('CaptureRouteFailure')<{ read
 export function captureErrorResponse(failure: unknown): HttpServerResponse.HttpServerResponse {
   const error = failure instanceof CaptureRouteFailure ? failure.cause : failure;
   if (error instanceof BrowserCaptureError) return failWith(error.code, error.message);
+  // PAN-6050 D-8: a native tab cannot record without the engine; the pane matches this exact
+  // sentence to offer Stream this tab, so it must reach the client unchanged.
+  if (error instanceof BrowserAgentError && error.code === 'browser_native_unsupported') {
+    return jsonResponse({ error: error.code, message: error.message }, { status: 409 });
+  }
   if (error instanceof BrowserTabNotFoundError) return failWith('tab_not_found', browserCaptureFailureMessage('tab_not_found'));
   if (error instanceof BrowserTabNotLiveError) return failWith('tab_not_live', browserCaptureFailureMessage('tab_not_live'));
   return failWith('capture_failed', browserCaptureFailureMessage('capture_failed', { reason: error instanceof Error ? error.message : String(error) }));

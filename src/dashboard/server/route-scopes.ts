@@ -353,6 +353,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/tabs/:tabId/reload', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/history', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/load', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/render', scope: 'admin' }, // PAN-6050 FR-6
   // PAN-6044: browser profiles and site settings (P8). admin until P6.
   { method: 'GET', path: '/api/browser/profiles', scope: 'admin' },
   { method: 'POST', path: '/api/browser/profiles', scope: 'admin' },

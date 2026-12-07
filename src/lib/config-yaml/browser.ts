@@ -82,6 +82,11 @@ export interface YamlBrowserConfig {
   recording_frame_rate?: number;
   /** Draw click rings and key labels in user recordings (PAN-6052 D-7). */
   recording_show_input?: boolean;
+  /** The desktop app's native tabs and preview tunnel (PAN-6050 D-20). */
+  desktop?: {
+    native_render?: boolean;
+    preview_tunnel?: boolean;
+  };
 }
 
 /** Which private addresses agents may load (PAN-6042 D-8). */
@@ -96,6 +101,16 @@ export interface NormalizedBrowserAgentAccess {
 }
 
 export type BrowserEngineSetting = 'auto' | 'bundled' | 'external';
+
+/** `browser.desktop` (PAN-6050 D-20). */
+export interface NormalizedBrowserDesktop {
+  /** Render new tabs in the desktop app's own webview when it can (D-2). */
+  nativeRender: boolean;
+  /** Serve remote-mode desktops through `/ws/browser-desktop-tunnel` (D-13). */
+  previewTunnel: boolean;
+  /** Whether config.yaml sets `preview_tunnel`; an unlocked managed-policy value applies only when it does not. */
+  previewTunnelSet: boolean;
+}
 
 export interface NormalizedBrowserConfig {
   engine: BrowserEngineSetting;
@@ -134,6 +149,8 @@ export interface NormalizedBrowserConfig {
   captureRetentionDays: number;
   recordingFrameRate: BrowserRecordingFrameRate;
   recordingShowInput: boolean;
+  // PAN-6050 (P14) Desktop app.
+  desktop: NormalizedBrowserDesktop;
 }
 
 export const BROWSER_ENGINE_SETTINGS: readonly BrowserEngineSetting[] = ['auto', 'bundled', 'external'];
@@ -226,6 +243,7 @@ export const DEFAULT_NORMALIZED_BROWSER: NormalizedBrowserConfig = {
   captureRetentionDays: BROWSER_CAPTURE_RETENTION_DAYS.default,
   recordingFrameRate: 30,
   recordingShowInput: true,
+  desktop: { nativeRender: true, previewTunnel: true, previewTunnelSet: false },
 };
 
 function isMapping(value: unknown): value is Record<string, unknown> {
@@ -349,7 +367,41 @@ export function normalizeBrowserConfig(
   }
   // PAN-6047: an invalid network value falls back with a warning instead of failing the load.
   next.network = normalizeBrowserNetwork(block.network, current.network);
+  // PAN-6050: an invalid desktop value falls back the same way.
+  next.desktop = normalizeBrowserDesktop(block.desktop, current.desktop);
   return normalizeGeneralSettings(block, next);
+}
+
+/**
+ * Folds one layer's `browser.desktop` block onto `current` (PAN-6050 D-20). Like
+ * `browser.network`, an invalid value keeps the current value and logs one warning per key.
+ */
+export function normalizeBrowserDesktop(
+  raw: unknown,
+  current: NormalizedBrowserDesktop,
+  warn: (message: string) => void = (message) => console.warn(message),
+): NormalizedBrowserDesktop {
+  if (raw === undefined || raw === null) return current;
+  if (!isMapping(raw)) {
+    warn(`config.yaml: browser.desktop must be a mapping (got: ${String(raw)}); using the defaults`);
+    return current;
+  }
+  const next = { ...current };
+  const nativeRender = raw.native_render;
+  if (nativeRender !== undefined) {
+    if (typeof nativeRender === 'boolean') next.nativeRender = nativeRender;
+    else warn(`config.yaml: browser.desktop.native_render must be true or false (got: ${String(nativeRender)}); using ${String(next.nativeRender)}`);
+  }
+  const previewTunnel = raw.preview_tunnel;
+  if (previewTunnel !== undefined) {
+    if (typeof previewTunnel === 'boolean') {
+      next.previewTunnel = previewTunnel;
+      next.previewTunnelSet = true;
+    } else {
+      warn(`config.yaml: browser.desktop.preview_tunnel must be true or false (got: ${String(previewTunnel)}); using ${String(next.previewTunnel)}`);
+    }
+  }
+  return next;
 }
 
 function normalizeAgentAccess(access: unknown, next: NormalizedBrowserAgentAccess): void {

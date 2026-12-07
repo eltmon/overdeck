@@ -97,3 +97,44 @@ describe('useBrowserShortcuts', () => {
     expect(chrome.send).toHaveBeenCalledWith({ type: 'extensionCommand', extensionId: 'cjpalhdlnbpafiamejdnhcphjbkeiagm', command: 'toggle' })
   })
 })
+
+describe('desktop app shortcuts (PAN-6050 WI-14, D-14)', () => {
+  const pressCtrl = (name: string, key: string) => fireEvent.keyDown(screen.getByRole('button', { name }), { key, ctrlKey: true })
+
+  it('does not bind Ctrl+T outside the desktop app (ac5)', () => {
+    render(<Host />)
+    pressCtrl('Inside browser', 't')
+    expect(chrome.actions.newTab).not.toHaveBeenCalled()
+  })
+
+  it('opens a new tab for Ctrl+T in the desktop app and publishes the forwarded shortcuts (ac5)', () => {
+    let menuListener: ((action: string) => void) | null = null
+    const setForwardedShortcuts = vi.fn()
+    const browser = { onCreateTab: () => () => {}, onCloseTab: () => () => {}, onPointer: () => () => {}, onViewerSize: () => () => {}, onPainting: () => () => {}, reportHostReady: () => {}, registerGuest: () => {}, reportShown: () => {}, setForwardedShortcuts }
+    vi.stubGlobal('overdeckBridge', {
+      isDesktopApp: () => true,
+      browser,
+      onMenuAction: (listener: (action: string) => void) => {
+        menuListener = listener
+        return () => undefined
+      },
+    })
+    render(<Host />)
+    pressCtrl('Inside browser', 't')
+    expect(chrome.actions.newTab).toHaveBeenCalledOnce()
+    expect(setForwardedShortcuts).toHaveBeenCalledWith(expect.arrayContaining([{ id: 'focus-address', key: 'l', mod: true, shift: false, alt: false }]))
+
+    // A focused guest of this pane's tab forwards Ctrl+L back as a menu action.
+    const webview = document.createElement('webview')
+    webview.setAttribute('data-native-tab', 'tab-7')
+    webview.tabIndex = 0
+    document.body.appendChild(webview)
+    webview.focus()
+    menuListener!('browser-shortcut:focus-address')
+    expect(chrome.actions.focusOmnibox).toHaveBeenCalledOnce()
+    webview.remove()
+    menuListener!('browser-shortcut:focus-address')
+    expect(chrome.actions.focusOmnibox).toHaveBeenCalledOnce()
+    vi.unstubAllGlobals()
+  })
+})

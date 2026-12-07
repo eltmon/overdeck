@@ -42,7 +42,9 @@ import {
   DEFAULT_NORMALIZED_BROWSER,
   formatBrowserViewportSetting,
   normalizeBrowserConfig,
+  normalizeBrowserDesktop,
   type NormalizedBrowserConfig,
+  type NormalizedBrowserDesktop,
   type YamlBrowserConfig,
 } from '../config-yaml/browser.js';
 import {
@@ -84,6 +86,8 @@ export interface BrowserProfileSettings {
   readonly recordingShowInput: boolean;
   // PAN-6048 Extensions.
   readonly extensions: boolean;
+  // PAN-6050 D-20: Settings → Browser → Desktop app.
+  readonly desktop: NormalizedBrowserDesktop;
 }
 
 export type BrowserProfileSettingsInput = Omit<Partial<BrowserProfileSettings>, 'network'> & {
@@ -127,6 +131,7 @@ const KEY_PATHS = {
   recordingFrameRate: 'recording_frame_rate',
   recordingShowInput: 'recording_show_input',
   extensions: 'extensions',
+  desktop: 'desktop',
 } as const satisfies Record<keyof BrowserProfileSettings, keyof YamlBrowserConfig>;
 
 /** PAN-6039: keys the config normalizer validates; their view reads the normalized value. */
@@ -238,7 +243,26 @@ function viewFromDocument(doc: Document): BrowserProfileSettings {
     recordingFrameRate: normalizedKey('recordingFrameRate', raw),
     recordingShowInput: normalizedKey('recordingShowInput', raw),
     extensions: normalizedKey('extensions', raw),
+    desktop: normalizeBrowserDesktop(raw.desktop, DEFAULT_NORMALIZED_BROWSER.desktop, () => undefined),
   };
+}
+
+/** PAN-6050 D-20: `desktop` input → the `browser.desktop.*` keys it writes. */
+function validateDesktopInput(value: unknown): ReadonlyArray<readonly ['native_render' | 'preview_tunnel', boolean]> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new BrowserSettingsValidationError('desktop must be an object with nativeRender and/or previewTunnel');
+  }
+  const writes: Array<readonly ['native_render' | 'preview_tunnel', boolean]> = [];
+  for (const [key, yamlKey] of [['nativeRender', 'native_render'], ['previewTunnel', 'preview_tunnel']] as const) {
+    const field = (value as Record<string, unknown>)[key];
+    if (field === undefined) continue;
+    if (typeof field !== 'boolean') throw new BrowserSettingsValidationError(`desktop.${key} must be true or false`);
+    writes.push([yamlKey, field]);
+  }
+  const unknownKey = Object.keys(value).find((key) => key !== 'nativeRender' && key !== 'previewTunnel');
+  if (unknownKey !== undefined) throw new BrowserSettingsValidationError(`unknown key desktop.${unknownKey}; expected nativeRender or previewTunnel`);
+  if (writes.length === 0) throw new BrowserSettingsValidationError('desktop must set nativeRender or previewTunnel');
+  return writes;
 }
 
 /** Reads the three profile settings. A missing config.yaml reads as the defaults. */
@@ -252,6 +276,8 @@ interface ValidatedInput {
   readonly general: Partial<Record<GeneralKey, unknown>>;
   /** `browser.network.*` writes. */
   readonly network: ReadonlyArray<BrowserNetworkWrite>;
+  /** `browser.desktop.*` writes (PAN-6050). */
+  readonly desktop: ReadonlyArray<readonly ['native_render' | 'preview_tunnel', boolean]>;
 }
 
 function validateInput(input: unknown): ValidatedInput {
@@ -299,7 +325,8 @@ function validateInput(input: unknown): ValidatedInput {
       throw new BrowserSettingsValidationError(error instanceof Error ? error.message : String(error));
     }
   }
-  return { profile: out, general, network };
+  const desktop = body.desktop === undefined ? [] : validateDesktopInput(body.desktop);
+  return { profile: out, general, network, desktop };
 }
 
 /**
@@ -335,6 +362,8 @@ export function saveBrowserProfileSettings(input: unknown, deps?: BrowserSetting
       }
       doc.setIn(['browser', 'network', ...write.path], write.value);
     }
+    if (values.desktop.length > 0 && !isMap(doc.getIn(['browser', 'desktop']))) doc.setIn(['browser', 'desktop'], doc.createNode({}));
+    for (const [key, value] of values.desktop) doc.setIn(['browser', 'desktop', key], value);
     await writeFileAtomic(path, doc.toString({ lineWidth: 120 }), 0o600);
     clearConfigCache();
     return viewFromDocument(doc);

@@ -155,6 +155,7 @@ pan browser setup                      # download Chromium; prints a sudo comman
 pan browser status                     # engine, tabs and Memory Saver
 pan browser tabs --issue PAN-1 --all   # list tabs (--conversation <name>, --all includes hidden ones)
 pan browser open http://localhost:5173 --issue PAN-1
+pan browser open http://localhost:5173 --issue PAN-1 --render server   # streamed, even in the desktop app
 pan browser close 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10
 pan browser navigate 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10 example.com
 pan browser reload 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10 --hard
@@ -164,7 +165,9 @@ pan browser load 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10 --force
 ```
 
 Flags: `open` takes `--conversation <name>` or `--issue <id>` (neither means a floating tab),
-`--profile <id>`, `--hidden` and `--force` (start a cold engine even under CPU or memory pressure);
+`--profile <id>`, `--hidden`, `--force` (start a cold engine even under CPU or memory pressure)
+and `--render server` (open a streamed tab even when the desktop app would render it natively;
+agents pass `render: "server"` to `browser_open` for the same);
 `navigate` and `load` take `--force`; `status`, `tabs` and `open` take `--json`. See
 [Browser](/configuration/browser).
 

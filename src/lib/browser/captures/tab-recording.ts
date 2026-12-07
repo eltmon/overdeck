@@ -29,6 +29,7 @@ import { captureViewport } from '../agent-snapshot.js';
 import { evaluateInChromeWorld } from '../chrome-probe.js';
 import type { ServerTab } from '../host-types.js';
 import { BrowserCaptureError } from './capture-store.js';
+import { helperPageFor } from '../desktop/native-unsupported.js';
 
 export const RECORDING_SCREENCAST = { format: 'jpeg', quality: 90, everyNthFrame: 1 } as const;
 /** How long the sensitivity check of a key label may take; slower → no label (D-7). */
@@ -523,7 +524,7 @@ export function recordingStateOf(
  * is already recorded (by a person or an agent).
  */
 export async function beginRecording(
-  tab: Pick<ServerTab, 'page' | 'cdp' | 'closing'>,
+  tab: Pick<ServerTab, 'page' | 'cdp' | 'closing'> & Partial<Pick<ServerTab, 'render'>>,
   options: BeginRecordingOptions,
 ): Promise<{ readonly startedAt: string }> {
   if (recordings.has(tab) || starting.has(tab)) throw BrowserCaptureError.of('recording_active');
@@ -533,7 +534,8 @@ export async function beginRecording(
   let session: CDPSession | null = null;
   try {
     await append(options.partPath, new Uint8Array(0));
-    encoder = await tab.page.context().newPage();
+    // PAN-6050 D-8: a native desktop tab's encoder runs on the engine's scratch page.
+    encoder = await helperPageFor(tab);
     await encoder.evaluate(recordingEncoderScript(options.frameRate, options.maxBytes));
     // Seed idle pages before returning so an immediate stop has a frame to encode.
     const firstFrame = await captureViewport(tab.cdp, { format: 'jpeg', quality: RECORDING_SCREENCAST.quality });

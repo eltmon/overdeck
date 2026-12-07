@@ -44,6 +44,8 @@ export interface BrowserStreamTarget {
   readonly maxHeight: number
   /** JPEG quality 1–100; the server's default (70) when absent (PAN-6051 D-17: the phone sends 50). */
   readonly quality?: number
+  /** PAN-6050: false asks for every output but no frames (a native desktop tab's own pane). */
+  readonly frames?: boolean
 }
 
 export interface BrowserStreamEvents {
@@ -72,6 +74,7 @@ export const browserStreamUrl = (target: BrowserStreamTarget, location: Pick<Loc
     tabId: target.tabId,
     maxWidth: String(Math.max(1, Math.round(target.maxWidth))),
     maxHeight: String(Math.max(1, Math.round(target.maxHeight))),
+    ...(target.frames === false ? { frames: '0' } : {}),
   })
   if (target.quality !== undefined) query.set('quality', String(Math.min(100, Math.max(1, Math.round(target.quality)))))
   return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}${BROWSER_STREAM_PATH}?${query.toString()}`

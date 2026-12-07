@@ -65,6 +65,9 @@ export interface AgentBrowserHost {
     readonly hidden?: boolean;
     readonly profileId?: string;
     readonly executionHost?: BrowserExecutionHost;
+    /** PAN-6050 D-2: `server` streams the tab even in the desktop app; `opener` is who asked. */
+    readonly render?: 'server';
+    readonly opener?: 'agent' | 'person';
   }) => Promise<BrowserTabSnapshot>;
   readonly closeTab: (tabId: string) => Promise<void>;
   readonly withLiveTab: <A>(tabId: string, work: (tab: ServerTab) => Promise<A>) => Promise<A>;
@@ -366,6 +369,7 @@ export class AgentBrowser {
       passkeyRequest: agentPasskeyRequest(tab),
       ...(viewport ? { viewport } : {}),
       profileId: snapshot.profileId,
+      render: snapshot.render ?? 'server',
       // D-13: download URLs can carry signed tokens, so an agent never sees another profile's.
       ...(caller.kind === 'agent' && target.foreignProfile ? {} : { downloads: listTabDownloads(snapshot.tabId) }),
       ...(this.deps.environmentOf ? { environment: this.deps.environmentOf(tab) } : {}),
@@ -400,6 +404,8 @@ export class AgentBrowser {
       else if (caller.kind === 'agent') reused = await this.resolveTarget(caller, undefined).catch(() => undefined);
       const named = input.tabId !== undefined && input.target === undefined;
       if (reused && defaultHost !== null && !named && !sameHost(reused.snapshot.executionHost, defaultHost)) reused = undefined;
+      // PAN-6050: a streamed tab was asked for; the current desktop tab is not reused for it.
+      if (reused && !named && input.render === 'server' && reused.snapshot.render === 'desktop') reused = undefined;
     }
     let tabId: string;
     let show: boolean;
@@ -421,6 +427,8 @@ export class AgentBrowser {
         ...(url === undefined ? {} : { url }),
         ...(profileId === undefined ? {} : { profileId }),
         ...(defaultHost?.kind === 'linked' ? { executionHost: defaultHost } : {}),
+        ...(input.render === 'server' ? { render: 'server' as const } : {}),
+        opener: caller.kind === 'agent' ? 'agent' : 'person',
       });
       tabId = snapshot.tabId;
       this.deps.sessions.recordOpened(caller, tabId);

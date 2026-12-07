@@ -2,7 +2,7 @@
 // upstream: apps/server/src/preview/ServerBrowserContexts.ts @ c60c07ab2a1
 // upstream: packages/contracts/src/browserProfile.ts @ c60c07ab2a1
 //
-// PAN-6037 adaptations: `connectDesktopPage` is dropped (P14); the sandbox comes from the
+// PAN-6037 adaptations: the sandbox comes from the
 // `sandbox` option (browser.sandbox) instead of an environment variable; launch options add
 // `channel: "chromium"` so Playwright's full Chromium runs in new headless mode (D-4, CP-1);
 // `stubWorkerBadges` reports whether it found Playwright's in-process session, so a test can
@@ -34,12 +34,15 @@
 // `agents`) launches with `--enable-unsafe-extension-debugging` and without Playwright's default
 // `--disable-extensions`, so extensions load at runtime through `Extensions.loadUnpacked` (D-2). The
 // shared browser (Incognito, isolated contexts, scratch pages) keeps today's options.
+//
+// PAN-6050 (P14 D-1): `connectDesktopPage` is ported as a module function, not a pool method, so a
+// native desktop tab needs no installed engine.
 import { constVoid } from "effect/Function";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeModule from "node:module";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import type { Browser, BrowserContext, CDPSession } from "playwright-core";
+import type { Browser, BrowserContext, CDPSession, Page } from "playwright-core";
 import { AGENT_BROWSER_PROFILE_ID } from "@overdeck/contracts";
 
 import { ensureWebRtcPreference } from "./network/webrtc-preference.js";
@@ -64,6 +67,21 @@ export const isExtensionEligibleProfile = (profileId: string): boolean =>
 const requirePlaywright = NodeModule.createRequire(import.meta.url);
 const loadPlaywright = () =>
   requirePlaywright("playwright-core") as typeof import("playwright-core");
+
+/**
+ * Connects Playwright to one desktop tab's relay endpoint (PAN-6050 D-1). Only the desktop app
+ * that spawned this server gets the channel, so `isLocal` lets uploads pass file paths.
+ */
+export async function connectDesktopPage(endpoint: string): Promise<{ readonly browser: Browser; readonly page: Page }> {
+  const { chromium } = loadPlaywright();
+  const browser = await chromium.connectOverCDP(endpoint, { isLocal: true, timeout: 15_000 });
+  const page = browser.contexts().flatMap((context) => context.pages())[0];
+  if (!page) {
+    await browser.close().catch(constVoid);
+    throw new Error("The desktop tab has no page.");
+  }
+  return { browser, page };
+}
 
 const BADGE_STUB = `if (typeof WorkerNavigator === "function") for (const name of ["setAppBadge", "clearAppBadge"]) WorkerNavigator.prototype[name] = () => Promise.resolve();`;
 

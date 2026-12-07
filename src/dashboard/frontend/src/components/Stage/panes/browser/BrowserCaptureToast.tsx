@@ -12,6 +12,7 @@ import { captureFile, captureFileUrl, revealCapture, startRecording, stopRecordi
 import { useComposerStore } from '../../../../lib/composerStore'
 import { openConversationBeside } from '../../openConversationInDeck'
 import styles from './BrowserCaptureToast.module.css'
+import { isNativeUnsupportedMessage, useNativeNoticeStore } from './NativeUnsupportedNotice'
 
 /** The composer's attachment limit (`MAX_UPLOAD_BYTES`, src/lib/overdeck/conversation-message.ts). */
 export const CAPTURE_ATTACH_MAX_BYTES = 5 * 1024 * 1024
@@ -107,7 +108,12 @@ export function captureScreenshot(target: CaptureTarget): void {
 /** Starts recording the shown tab; the stream's `recordingState` shows it. */
 export function startTabRecording(target: CaptureTarget): void {
   if (!target.tabId) return
-  startRecording(target.tabId).catch((error: unknown) => toast(messageOf(error)))
+  const tabId = target.tabId
+  startRecording(tabId).catch((error: unknown) => {
+    // PAN-6050 D-8: a native tab without the engine offers Stream this tab instead of a toast.
+    if (isNativeUnsupportedMessage(messageOf(error))) useNativeNoticeStore.getState().show(tabId, messageOf(error))
+    else toast(messageOf(error))
+  })
 }
 
 /** Stops the shown tab's recording and shows its toast. */

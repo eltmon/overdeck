@@ -7,13 +7,18 @@
  * (PAN-6049: opens DevTools on the right-clicked element). Paste reads this viewer's clipboard; a
  * refusal says so. PAN-6048 §5.12: items extensions added come after a separator; an extension
  * with more than one item gets one submenu named after it.
+ * refusal says so. PAN-6050 (D-16): on a native desktop tab a misspelled word adds a first group
+ * with up to five suggestions (or a disabled "No suggestions") and Add to dictionary; a streamed
+ * tab has no spelling (headless Chromium reports none).
  */
 import { BROWSER_STREAM_TEXT_LIMIT, type BrowserExtensionMenuItem } from '@overdeck/contracts'
 import { useEffect, useState, type ReactNode } from 'react'
 
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../../../shared/ContextMenu'
+import { desktopBrowserBridge } from '../../../../lib/desktopBrowserBridge'
 import { useBrowserChromeContext } from './browserChromeContext'
 import styles from './BrowserContextMenu.module.css'
+import { useNativeSpellingStore } from './native/nativeSpellingStore'
 
 export const CLIPBOARD_BLOCKED = 'Your browser blocked clipboard access'
 const NOTICE_MS = 5_000
@@ -84,7 +89,8 @@ function extensionSection(
 }
 
 export function BrowserContextMenu() {
-  const { ui, snapshot, send, actions, extensionToolbar } = useBrowserChromeContext()
+  const { ui, snapshot, send, actions, tabId, extensionToolbar } = useBrowserChromeContext()
+  const spelling = useNativeSpellingStore((state) => (tabId === null ? undefined : state.byTab[tabId]))
   const [notice, setNotice] = useState<string | null>(null)
   useEffect(() => {
     if (notice === null) return
@@ -120,6 +126,18 @@ export function BrowserContextMenu() {
     )
 
   const sections: ReactNode[][] = []
+  // D-16: a native tab's misspelled word comes first.
+  const word = snapshot?.render === 'desktop' && tabId !== null ? spelling?.misspelledWord : undefined
+  if (menu && word) {
+    const choose = (action: 'replace' | 'addToDictionary', text: string) => desktopBrowserBridge()?.chooseSpelling?.(tabId!, action, text)
+    const suggestions = spelling!.suggestions.slice(0, 5)
+    sections.push([
+      ...(suggestions.length > 0
+        ? suggestions.map((suggestion) => item(suggestion, () => choose('replace', suggestion)))
+        : [item('No suggestions', () => undefined, { disabled: true })]),
+      item('Add to dictionary', () => choose('addToDictionary', word)),
+    ])
+  }
   if (menu) {
     if (menu.editable) {
       sections.push([

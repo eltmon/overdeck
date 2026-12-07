@@ -258,6 +258,8 @@ src/components/Settings/anywhere/__tests__/botPlatformIds.test.ts
 src/components/Settings/anywhere/__tests__/botSnippets.test.ts
 src/components/Settings/anywhere/__tests__/botsApi.test.ts
 src/components/Settings/anywhere/__tests__/mcpOAuthApi.test.ts
+src/components/Settings/browser/__tests__/DesktopPanel.test.tsx
+src/components/Settings/browser/__tests__/ForwardedPortsList.test.tsx
 src/components/Settings/primitives/__tests__/SettingsSection.test.tsx
 src/components/Settings/sections/TrackerKeysSection.test.tsx
 src/components/Settings/sections/__tests__/AccessTokensSection.test.tsx
@@ -340,8 +342,11 @@ src/components/Stage/panes/browser/BrowserStreamView.test.tsx
 src/components/Stage/panes/browser/BrowserTabStrip.test.tsx
 src/components/Stage/panes/browser/BrowserToolbar.test.tsx
 src/components/Stage/panes/browser/BrowserZoomIndicator.test.tsx
+src/components/Stage/panes/browser/NativeUnsupportedNotice.test.tsx
 src/components/Stage/panes/browser/browserOmniboxSuggestions.test.ts
 src/components/Stage/panes/browser/browserPictureInPicture.test.ts
+src/components/Stage/panes/browser/native/DesktopWebviewHost.test.tsx
+src/components/Stage/panes/browser/native/nativeSlotStore.test.ts
 src/components/Stage/panes/browser/browserTouchInput.test.ts
 src/components/Stage/panes/browser/useBrowserChrome.test.tsx
 src/components/Stage/panes/browser/useBrowserClipboard.test.ts
@@ -828,6 +833,7 @@ src/lib/__tests__/useDecisions.test.ts
 src/lib/__tests__/wsTransport-native.test.ts
 src/lib/__tests__/wsTransport-pairing.test.ts
 src/lib/decisionContext.test.ts
+src/lib/desktopWebLinks.test.tsx
 src/lib/markup/__tests__/markup.test.ts
 src/lib/loop/__tests__/groups.test.ts
 src/lib/loop/__tests__/loopPopupHold.test.ts

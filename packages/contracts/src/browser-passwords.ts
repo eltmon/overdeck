@@ -155,6 +155,8 @@ export const BrowserPasskeyRequest = Schema.Struct({
   platform: BrowserPasswordsPlatform,
   /** True while an agent leads the tab and the request was not passed to Chromium (D-13). */
   held: Schema.Boolean,
+  /** PAN-6050 D-15: the tab renders in the desktop app; `touchId` when Touch ID passkeys work there. */
+  desktop: Schema.optional(Schema.Struct({ touchId: Schema.Boolean })),
 })
 export type BrowserPasskeyRequest = typeof BrowserPasskeyRequest.Type
 
@@ -356,8 +358,19 @@ export function browserPasswordReauthUnavailableCopy(vars: { readonly machine: s
   return `Overdeck cannot check your system password on ${vars.machine}, so it cannot show or copy saved passwords. Filling still works.`
 }
 
-/** The passkey banner's line for the OS that runs Chromium (D-12). */
-export function browserPasskeyPlatformLine(platform: BrowserPasswordsPlatform): string {
+/**
+ * The passkey banner's line for the OS that runs Chromium (D-12). A native desktop tab
+ * (PAN-6050 D-15) runs in the desktop app: on macOS Touch ID works there only in a signed build.
+ */
+export function browserPasskeyPlatformLine(
+  platform: BrowserPasswordsPlatform,
+  desktop?: { readonly touchId: boolean },
+): string {
+  if (desktop !== undefined && platform === "darwin") {
+    return desktop.touchId
+      ? "Touch ID is available in this desktop tab."
+      : "Touch ID passkeys need a signed desktop build; open the page in your system browser."
+  }
   switch (platform) {
     case "linux":
       return "Passkeys on this machine work with USB security keys only."

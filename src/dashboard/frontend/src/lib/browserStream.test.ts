@@ -235,3 +235,11 @@ describe('browserStreamControlLabel', () => {
     expect(browserStreamControlLabel(control('unclaimed') as BrowserStreamControl)).toBe('Watching')
   })
 })
+
+describe('browserStreamUrl frames (PAN-6050 WI-10)', () => {
+  it('asks for an outputs-only stream with frames=0 and leaves it out by default', () => {
+    const location = { protocol: 'http:', host: 'dash.test' }
+    expect(browserStreamUrl({ tabId: 't', maxWidth: 10, maxHeight: 10, frames: false }, location)).toContain('&frames=0')
+    expect(browserStreamUrl({ tabId: 't', maxWidth: 10, maxHeight: 10 }, location)).not.toContain('frames=')
+  })
+})

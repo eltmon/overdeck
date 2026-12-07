@@ -92,13 +92,20 @@ function fakeHost() {
   const live = new Map<string, ReturnType<typeof fakeTab>>();
   const viewers = new Map<string, number>();
   let next = 0;
-  const add = (owner: BrowserTabOwner, profileId = 'agents', url = 'https://example.com/', executionHost?: BrowserTabSnapshot['executionHost']) => {
+  const add = (
+    owner: BrowserTabOwner,
+    profileId = 'agents',
+    url = 'https://example.com/',
+    executionHost?: BrowserTabSnapshot['executionHost'],
+    render?: BrowserTabSnapshot['render'],
+  ) => {
     const tabId = `tab-${++next}`;
     snapshots.set(tabId, {
       tabId,
       owner,
       profileId,
       ...(executionHost ? { executionHost } : {}),
+      ...(render ? { render } : {}),
       navStatus: { _tag: 'Success', url, title: 'Example' },
       lifecycle: { _tag: 'Live' },
       canGoBack: false,
@@ -157,7 +164,7 @@ describe('open', () => {
 
     const opened = await fake.browser.open(agentA, { url: 'https://example.org/', reuse: false });
     expect(opened.tabId).not.toBe(tabId);
-    expect(fake.host.openTab).toHaveBeenCalledWith({ owner: { kind: 'issue', issueId: 'PAN-1' }, url: 'https://example.org/', profileId: 'agents' });
+    expect(fake.host.openTab).toHaveBeenCalledWith({ owner: { kind: 'issue', issueId: 'PAN-1' }, url: 'https://example.org/', profileId: 'agents', opener: 'agent' });
     expect(opened.profileId).toBe('agents');
   });
 
@@ -172,7 +179,7 @@ describe('open', () => {
       agentProfile: async () => 'm-issue-PAN-1',
     })
     const opened = await managed.open(agentA, { reuse: false, show: false })
-    expect(fake.host.openTab).toHaveBeenCalledWith({ owner: { kind: 'issue', issueId: 'PAN-1' }, profileId: 'm-issue-PAN-1' })
+    expect(fake.host.openTab).toHaveBeenCalledWith({ owner: { kind: 'issue', issueId: 'PAN-1' }, profileId: 'm-issue-PAN-1', opener: 'agent' })
     expect(opened.profileId).toBe('m-issue-PAN-1')
   });
 
@@ -488,7 +495,7 @@ describe('environment-port target and the owner default host (PAN-6047 WI-22, D-
     expect(environmentPortUrl({ kind: 'environment-port', port: 8443, protocol: 'https' })).toBe('https://localhost:8443/');
     const fake = fakeHost();
     await withDefault(fake, { kind: 'local' }).open(agentA, { target: { kind: 'environment-port', port: 5173, path: '/x' }, reuse: false });
-    expect(fake.host.openTab).toHaveBeenCalledWith({ owner: { kind: 'issue', issueId: 'PAN-1' }, url: 'http://localhost:5173/x', profileId: 'agents' });
+    expect(fake.host.openTab).toHaveBeenCalledWith({ owner: { kind: 'issue', issueId: 'PAN-1' }, url: 'http://localhost:5173/x', profileId: 'agents', opener: 'agent' });
   });
 
   it('refuses url and target together with bad_request', async () => {
@@ -515,6 +522,7 @@ describe('environment-port target and the owner default host (PAN-6047 WI-22, D-
       url: 'http://localhost:5173/',
       profileId: 'agents',
       executionHost: LINKED,
+      opener: 'agent',
     });
   });
 
@@ -542,10 +550,27 @@ describe('bridged callers (PAN-6047 WI-20, D-25)', () => {
     await expect(fake.browser.status(bridged, local)).rejects.toMatchObject({ code: 'tab_not_found' });
     await fake.browser.open(bridged, { url: 'https://example.org/' });
     expect(fake.live.get(local)!.page.goto).not.toHaveBeenCalled();
-    expect(fake.host.openTab).toHaveBeenCalledWith({ owner: { kind: 'issue', issueId: 'PAN-1' }, url: 'https://example.org/', profileId: 'agents', executionHost: FLY });
+    expect(fake.host.openTab).toHaveBeenCalledWith({ owner: { kind: 'issue', issueId: 'PAN-1' }, url: 'https://example.org/', profileId: 'agents', executionHost: FLY, opener: 'agent' });
     // Its own tab on its machine is reachable, and is reused by the next open.
     const status = await fake.browser.open(bridged, { url: 'https://example.org/next' });
     expect(fake.host.openTab).toHaveBeenCalledTimes(1);
     expect(fake.live.get(status.tabId)!.page.goto).toHaveBeenCalledWith('https://example.org/next', expect.any(Object));
+  });
+});
+
+describe('render in browser_status (PAN-6050 WI-26)', () => {
+  it('reports render desktop for a native tab and server otherwise (ac3)', async () => {
+    const fake = fakeHost();
+    const native = fake.add({ kind: 'issue', issueId: 'PAN-1' }, 'agents', 'https://example.com/', undefined, 'desktop');
+    expect(await fake.browser.status(agentA, native)).toMatchObject({ tabId: native, render: 'desktop' });
+    const streamed = fake.add({ kind: 'issue', issueId: 'PAN-1' });
+    expect(await fake.browser.status(agentA, streamed)).toMatchObject({ tabId: streamed, render: 'server' });
+  });
+
+  it('does not reuse a desktop tab when the agent asks for a streamed one', async () => {
+    const fake = fakeHost();
+    fake.add({ kind: 'issue', issueId: 'PAN-1' }, 'agents', 'https://example.com/', undefined, 'desktop');
+    await fake.browser.open(agentA, { url: 'https://example.org/', render: 'server' });
+    expect(fake.host.openTab).toHaveBeenCalledWith(expect.objectContaining({ render: 'server', opener: 'agent' }));
   });
 });

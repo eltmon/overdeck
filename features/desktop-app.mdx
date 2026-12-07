@@ -169,6 +169,18 @@ In every case, the **Open another machine** window opens with the reason and off
 
 **Use this computer** keeps the pairing on record but starts the embedded server and shows it instead. **Forget `<label>`** revokes this computer's access on that machine, then removes the local record either way; if the machine cannot be reached, revoke the device from that machine's **Settings → Anywhere → Paired devices** instead. While a chosen machine is shown, links to other origins open in your regular browser, and restarting the dashboard from the app is refused: restart it on the machine that is showing it.
 
+## Native browser tabs
+
+On your own machine the app shows browser tabs natively: pages run in the app's own Chromium, so
+scrolling and video feel like a normal browser, while agents, Design Mode and other viewers keep
+working on them. **Stream this tab** in a tab's ⋯ menu switches one back to a stream. When the app
+shows another machine, a `localhost` page can open on your computer with **Open on this computer**,
+and **Forwarded ports** makes that machine's ports reachable at `localhost` here. See
+[In the desktop app](/features/browser#in-the-desktop-app).
+
+On macOS you can make Overdeck your default web browser in System Settings → Desktop & Dock →
+Default web browser; links you open elsewhere then open as Overdeck browser tabs.
+
 ## Get help
 
 - Ask questions on the [Overdeck Discord](https://discord.gg/ZpHE2ZTv5P).

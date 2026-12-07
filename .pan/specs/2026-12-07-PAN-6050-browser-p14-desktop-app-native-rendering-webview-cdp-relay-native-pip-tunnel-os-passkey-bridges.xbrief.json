@@ -1,0 +1,2658 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-07T13:05:45Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6050: Browser P14: desktop app native rendering (webview + CDP relay), native PiP, tunnel, OS passkey bridges",
+    "updated": "2026-12-07T13:07:12.534Z"
+  },
+  "plan": {
+    "id": "pan-6050",
+    "title": "Browser P14: desktop app native rendering (webview + CDP relay), native PiP, tunnel, OS passkey bridges",
+    "status": "running",
+    "uid": "464fda2e-eb1d-4791-8f8b-8fd55b28b83f",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-07T13:05:45Z",
+    "updated": "2026-12-07T13:07:12.534Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6050",
+        "label": "PAN-6050",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6035",
+        "label": "PAN-6035 epic",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6050.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "browser",
+      "desktop",
+      "electron",
+      "cdp",
+      "p14"
+    ],
+    "narratives": {
+      "Problem": "The desktop app shows browser tabs only as a JPEG stream from the server's headless Chromium, which gives no native scrolling, sound, spelling, OS passkeys or native PiP. Remote-mode desktops cannot open a remote dev server natively or forward its ports. Epic PAN-6035 assigns these to P14 (T3-13, T3-27 desktop, T3-33, T3-38, T3-39, T3-44 bridge, ORCA-51 spelling, T3-5 default browser, T3-7 audio, P1 D-18 packaging).",
+      "Proposal": "Port t3code's desktop render: local tabs render in an Electron <webview> guest that the server's Playwright drives through a ported CDP relay over inherited pipes. A cookie mirror keeps one cookie jar per profile. A Stage-root host layer keeps guests alive, and a feature-compatibility table makes every streamed feature work or show a message with Stream this tab. Add guest shortcut forwarding, spelling, a native PiP window, Touch ID passkeys and the macOS default browser. For remote mode add a person-credential loopback tunnel door, a local preview window and port forwards. Ship playwright-core in the packaged app. Docs and the upstream ledger cover every change. Full detail: .pan/drafts/PAN-6050.md.",
+      "NonGoals": "- Native render in remote mode; remote-mode windows keep streamed tabs plus the local preview window\n- Mirroring local storage, IndexedDB, cache or service workers between engines\n- The electron-webauthn iCloud passkey bridge (retired, PRD section 7)\n- Default-browser registration on Windows or Linux\n- Extensions on native tabs (P12 decides)\n- Any change to the linked-machine Open preview forward (services/port-forwards.ts)\n- Mobile (P15)\n- Tunnel destinations other than loopback, or public tunnels\n- Native render in terminal windows or any window other than the main dashboard window\n- Raising any scripts/file-size-allowlist.txt cap"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Native render is on by default in the desktop app (browser.desktop.native_render: true).",
+        "rationale": "FR-14 says the desktop app renders local tabs natively; t3code renders server tabs natively whenever the desktop attaches. The setting and Stream this tab give an exit."
+      },
+      {
+        "summary": "Port t3code's model: a native tab stays a host tab whose page is an Electron <webview> guest driven by Playwright connectOverCDP through a ported CDP relay.",
+        "rationale": "The issue and epic glossary name the <webview> + CDP relay design; a <webview> composites under the dashboard's React overlays (Design Mode, menus), which a WebContentsView would cover."
+      },
+      {
+        "summary": "Desktop channel over inherited pipes (fds 3/4), not a network socket.",
+        "rationale": "In local mode the desktop spawns the server, so pipes add no network surface and need no token; t3code uses the same design."
+      },
+      {
+        "summary": "One cookie jar per profile through a cookie mirror; other storage stays per engine.",
+        "rationale": "P8/P9/P7 cookie operations act on the server context; without the mirror a user would be signed out between render modes, failing FR-14. Local storage cannot be mirrored safely."
+      },
+      {
+        "summary": "Guests live in a Stage-root host layer with a 10 s re-attach grace after a dashboard reload, else the tab reopens streamed.",
+        "rationale": "Keeps pages alive across pane switches and avoids permanently de-nativing tabs on one reload."
+      },
+      {
+        "summary": "Local documents (P16) always render streamed.",
+        "rationale": "Their context route and grant origins are unproven over the relay; streamed rendering already works."
+      },
+      {
+        "summary": "Remote-mode tunnel (T3-38) shows a separate local preview window instead of a client-local host tab.",
+        "rationale": "Overdeck has no client-local tabs, and its streamed tabs already carry Design Mode and agents, so the window loses no feature."
+      },
+      {
+        "summary": "New tunnel door /ws/browser-desktop-tunnel for person credentials on plain sockets, loopback destinations only.",
+        "rationale": "P11's door accepts only linked-machine channels; the remote-mode desktop holds a device credential. Loopback-only and own-port refusal keep the new trust path narrow."
+      },
+      {
+        "summary": "Passkeys: Electron Touch ID authenticator only (behind a keychain-group checkpoint); the electron-webauthn iCloud bridge is retired.",
+        "rationale": "The bridge requires Apple's managed-browser entitlement, which Overdeck does not hold; Touch ID via configureWebAuthn exists in Electron 43.8.13 typings."
+      },
+      {
+        "summary": "Default-browser registration on macOS only.",
+        "rationale": "The catalog feature (T3-5) is macOS-only and build-time."
+      },
+      {
+        "summary": "Port from t3code origin/main 1773b175cbc, recorded in headers and the upstream ledger.",
+        "rationale": "Epic Licensing rule: port from current origin/main and record that SHA; porting is pre-approved."
+      },
+      {
+        "summary": "Five items carry requiresInspection (contracts, relay, partitions/hardening, lifecycle seam, tunnel door).",
+        "rationale": "Each is either a protocol other items encode or a security boundary; a wrong choice there cascades."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "P14 is one pillar of the already-decomposed browser epic (16 pillar issues), and the issue AC binds T3-13, T3-33, T3-38, T3-39 and the desktop part of T3-27 to it, plus four features other pillars moved here (T3-44 bridge, ORCA-51 spelling, T3-5 default browser, T3-7 audio) and P1 D-18 packaging. Native render is one vertical capability: the relay, the channel, the guest host layer, the lifecycle seam and the cookie mirror have no user value apart, and the compatibility rows must ship with it or FR-14 fails. The remote-mode tunnel and forwards share one new door. Sibling pillars (P4, P6, P8, P10, P11) shipped at the same scale with the same justification. Items are small and the DAG lets independent tracks (relay, tunnel, passkeys, default browser) run in parallel.",
+      "canonicalFilename": "2026-12-07-PAN-6050-browser-p14-desktop-app-native-rendering-webview-cdp-relay-native-pip-tunnel-os-passkey-bridges.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "wi-0",
+        "title": "Config keys browser.desktop.* and decidePreviewTunnel",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/browser.ts",
+            "src/lib/browser/config.ts",
+            "src/lib/browser/desktop/tunnel-policy.ts",
+            "src/lib/browser/desktop/__tests__/tunnel-policy.test.ts",
+            "src/lib/config-yaml/__tests__/browser-config.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/desktop/__tests__/tunnel-policy.test.ts src/lib/config-yaml/__tests__/browser-config.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-11",
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-0 and D-20: add browser.desktop.native_render / preview_tunnel (lenient parse, defaults true) to NormalizedBrowserConfig and write decidePreviewTunnel() copying decideCookieImport (cookie-import/policy.ts:30-48) order exactly."
+        },
+        "items": [
+          {
+            "id": "wi-0.ac1",
+            "title": "Given no browser.desktop block, when the config loads, then nativeRender and previewTunnel default to true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-0.ac2",
+            "title": "Given browser.desktop.native_render: \"yes\", when the config loads, then it emits one warning and keeps the default true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-0.ac3",
+            "title": "Given an invalid managed policy file, when decidePreviewTunnel runs, then it returns allowed false (fails closed)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-0.ac4",
+            "title": "Given policy browser.previewTunnel locked false and config true, when decidePreviewTunnel runs, then it returns allowed false with locked true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-1",
+        "title": "Contracts: desktop channel schemas, snapshot render field, browser_native_unsupported",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6050",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/desktop-browser.ts",
+            "packages/contracts/src/browser.ts",
+            "packages/contracts/src/browser-automation.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/desktop-browser.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/desktop-browser.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "desktop-browser.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ],
+          "foundationFor": [
+            "wi-3",
+            "wi-4",
+            "wi-8",
+            "wi-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-1: new packages/contracts/src/desktop-browser.ts (port of t3code desktopBrowser.ts @ 1773b175cbc, adapted) with every DesktopBrowserEvent and DesktopBrowserCommand variant listed in WI-1; BrowserTabSnapshot.render; optional render on tab-open inputs; browser_native_unsupported: 409; BROWSER_NATIVE_UNSUPPORTED_COPY."
+        },
+        "items": [
+          {
+            "id": "wi-1.ac1",
+            "title": "Given each DesktopBrowserEvent and DesktopBrowserCommand variant, when encoded and decoded, then the decoded value equals the input",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1.ac2",
+            "title": "Given a line with an unknown type, when decoded, then decoding fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1.ac3",
+            "title": "Given BROWSER_AGENT_ERROR_STATUS, when browser_native_unsupported is looked up, then it returns 409",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1.ac4",
+            "title": "Given a tab snapshot without render, when decoded, then render defaults to server",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-2",
+        "title": "Desktop: port the CDP relay with cookie and permission mappings",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/browser/cdp-relay.ts",
+            "apps/desktop/tests/cdp-relay.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/cdp-relay.test.ts",
+            "cd apps/desktop && npx tsc --noEmit"
+          ],
+          "expected_outputs": [
+            "cdp-relay.test.ts passes",
+            "desktop typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5"
+          ],
+          "foundationFor": [
+            "wi-4",
+            "wi-7",
+            "wi-28"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-2 and D-7: port apps/desktop/src/preview/CdpRelay.ts @ 1773b175cbc to apps/desktop/src/browser/cdp-relay.ts (ids renamed overdeck-desktop*), adding Storage.getCookies/setCookies/clearCookies -> Network.getAllCookies/setCookies/clearBrowserCookies and Browser.grantPermissions/resetPermissions -> target.permissions hook."
+        },
+        "items": [
+          {
+            "id": "wi-2.ac1",
+            "title": "Given a fresh relay, when Playwright sends Target.setAutoAttach, then the relay replies {} and then emits one Target.attachedToTarget for the page session",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2.ac2",
+            "title": "Given Target.attachToTarget with a foreign targetId, when sent, then the relay returns an error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2.ac3",
+            "title": "Given a reply larger than 64 MiB, when relayed, then the client receives error -32000 \"CDP payload too large\"; given an oversize event, then the relay closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2.ac4",
+            "title": "Given two page sessions with screencast, when one has not acked, then the other still receives frames and the unacked session later receives only the newest skipped frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2.ac5",
+            "title": "Given Storage.getCookies on the browser session, when sent, then the relay calls Network.getAllCookies on the guest and returns its cookies",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-3",
+        "title": "Server: desktop channel service over inherited fds",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/desktop/desktop-channel.ts",
+            "src/lib/browser/desktop/__tests__/desktop-channel.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/desktop/__tests__/desktop-channel.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "desktop-channel.test.ts passes with fake timers",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-3 and D-3: port apps/server/src/preview/DesktopBrowserChannel.ts @ 1773b175cbc to src/lib/browser/desktop/desktop-channel.ts reading OVERDECK_DESKTOP_BROWSER_EVENTS_FD / _COMMANDS_FD, NDJSON with schema validation, one-permit writes, per-tab secret relay endpoint accepting one connection, awaitAttached with timeout."
+        },
+        "items": [
+          {
+            "id": "wi-3.ac1",
+            "title": "Given no fd environment variables, when the service starts, then available is false and endpoint fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3.ac2",
+            "title": "Given an invalid NDJSON line on the events fd, when read, then it is skipped and the next valid event is delivered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3.ac3",
+            "title": "Given a tab that never attaches, when awaitAttached(tab, 10 s) runs under fake timers, then it rejects after 10 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3.ac4",
+            "title": "Given an open relay endpoint, when a second WebSocket connects, then it is refused, and a frame from the first becomes a cdp command on the commands fd",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-4",
+        "title": "Desktop: browser host and server spawn with fds 3/4",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/browser/desktop-browser-host.ts",
+            "apps/desktop/src/server.ts",
+            "apps/desktop/tests/desktop-browser-host.test.ts",
+            "apps/desktop/tests/server-env.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/desktop-browser-host.test.ts tests/server-env.test.ts",
+            "cd apps/desktop && npx tsc --noEmit"
+          ],
+          "expected_outputs": [
+            "both desktop test files pass",
+            "desktop typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-4: port apps/desktop/src/preview/DesktopBrowserHost.ts @ 1773b175cbc to apps/desktop/src/browser/desktop-browser-host.ts (attach wait, focus emulation, paint nudges, screenshot queue, turn, pointer, viewerSize, controlLock, humanInput, cookie events) and change server.ts to spawn with five stdio entries and the two fd env vars, sending hello first."
+        },
+        "items": [
+          {
+            "id": "wi-4.ac1",
+            "title": "Given the server spawns, when server-env.test inspects the spawn, then stdio has five entries and env carries OVERDECK_DESKTOP_BROWSER_EVENTS_FD=3 and _COMMANDS_FD=4",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-4.ac2",
+            "title": "Given a guest still loading, when attach runs, then attached is emitted only after dom-ready (or 5 s)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-4.ac3",
+            "title": "Given a stalled guest under fake timers, when paint nudges run, then capturePage is called at 250, 500, 1000, 2000 and 2000 ms intervals",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-4.ac4",
+            "title": "Given controlLock agentHolds true, when a trusted key reaches the guest, then before-input-event calls preventDefault",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-4.ac5",
+            "title": "Given three cookie changes within 100 ms, when the batch flushes, then exactly one cookiesChanged event is emitted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-5",
+        "title": "Desktop: native partitions, webviewTag and will-attach-webview hardening",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "apps/desktop/src/browser/browser-sessions.ts",
+            "apps/desktop/src/browser/webview-guard.ts",
+            "apps/desktop/src/browser/guest-preload.ts",
+            "apps/desktop/tsdown.config.ts",
+            "apps/desktop/src/main.ts",
+            "apps/desktop/src/window-security.ts",
+            "apps/desktop/tests/browser-sessions.test.ts",
+            "apps/desktop/tests/webview-guard.test.ts",
+            "apps/desktop/tests/window-security.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/browser-sessions.test.ts tests/webview-guard.test.ts tests/window-security.test.ts",
+            "cd apps/desktop && npx tsc --noEmit"
+          ],
+          "expected_outputs": [
+            "all three desktop test files pass",
+            "desktop typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "wi-9",
+            "wi-13",
+            "wi-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-5, D-5, D-10, NFR-5: stub guest-preload.ts plus its tsdown entry (WI-14 fills it); browser-sessions.ts mints partition names and configures UA, proxy, WebRTC policy and permission handlers (server round trip, 30 s deny); webview-guard.ts refuses un-minted partitions and forces prefs; createWindow gets webviewTag true in local mode only."
+        },
+        "items": [
+          {
+            "id": "wi-5.ac1",
+            "title": "Given profile default on local and profile p1 on env-1, when partition names are minted, then each is persist:overdeck-browser- plus a stable 20-hex suffix, and incognito has no persist: prefix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-5.ac2",
+            "title": "Given will-attach-webview with a partition not minted by browser-sessions, when it fires, then the attach is prevented",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-5.ac3",
+            "title": "Given an allowed attach, when will-attach-webview runs, then webPreferences carry sandbox, contextIsolation, nodeIntegration false, nodeIntegrationInSubFrames false and zoomMode isolated",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-5.ac4",
+            "title": "Given a geolocation request and no server answer, when 30 s pass under fake timers, then the permission is denied; notifications are denied immediately",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-5.ac5",
+            "title": "Given remote mode, when createWindow runs, then webviewTag is false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-6",
+        "title": "Desktop: port guest input routing",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/browser/guest-input.ts",
+            "apps/desktop/tests/guest-input.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/guest-input.test.ts",
+            "cd apps/desktop && npx tsc --noEmit"
+          ],
+          "expected_outputs": [
+            "guest-input.test.ts passes",
+            "desktop typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-6: port apps/desktop/src/preview/GuestInput.ts @ 1773b175cbc to apps/desktop/src/browser/guest-input.ts verbatim apart from names."
+        },
+        "items": [
+          {
+            "id": "wi-6.ac1",
+            "title": "Given Page.reload with ignoreCache true, when sent through sendPageCommand, then reloadIgnoringCache is called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-6.ac2",
+            "title": "Given a key event with no focused frame and no cross-site route, when sent, then it rejects with the cross-site focus message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-6.ac3",
+            "title": "Given an editing command copy, when requested, then it is not executed (only selectAll, undo, redo run)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-7",
+        "title": "Checkpoint CP-14.1: real-Electron relay handshake slow test",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/tests/relay-handshake.slow.test.ts",
+            "apps/desktop/tests/fixtures/relay-probe-main.ts",
+            "package.json"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd apps/desktop && node node_modules/electron/install.js && VITEST_INCLUDE_SLOW=1 xvfb-run -a npx vitest run --configLoader runner tests/relay-handshake.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "relay-handshake.slow.test.ts passes under xvfb-run"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-7 and CP-14.1: fixture Electron main hosts a webview and attaches its bare webContents.debugger to the WI-2 relay (no WI-3/WI-4 code), serving the endpoint itself; this gates wi-3, wi-4 and wi-8; the slow test drives it with chromium.connectOverCDP (playwright-core 1.63.0). Apply the CP-14.1 fallback order if it fails and record the outcome for WI-25."
+        },
+        "items": [
+          {
+            "id": "wi-7.ac1",
+            "title": "Given the fixture webview, when Playwright connects over the relay endpoint, then page.goto loads the fixture and page.evaluate(\"1+1\") returns 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-7.ac2",
+            "title": "Given the connected page, when page.screenshot runs, then it returns PNG bytes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-7.ac3",
+            "title": "Given a second CDP session, when it starts a screencast, then it receives at least one frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-7.ac4",
+            "title": "Given context.addCookies through the relay, when context.cookies() runs, then it returns the added cookie",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-8",
+        "title": "Server: native tab lifecycle seam and the render route",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/browser/desktop/desktop-tabs.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/server-browser-contexts.ts",
+            "src/lib/browser/host-types.ts",
+            "src/lib/browser/tab-manager.ts",
+            "src/lib/browser/memory-saver.ts",
+            "src/lib/browser/recovery.ts",
+            "src/dashboard/server/routes/browser.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/lib/browser/desktop/__tests__/desktop-tabs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/desktop/__tests__/desktop-tabs.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run typecheck",
+            "npm run lint:file-size"
+          ],
+          "expected_outputs": [
+            "desktop-tabs.test.ts passes with fake timers",
+            "typecheck completes without errors",
+            "lint:file-size reports no violations"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-6",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "wi-10",
+            "wi-11",
+            "wi-12",
+            "wi-13",
+            "wi-24",
+            "wi-26",
+            "wi-27"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-8, D-1, D-2, D-4, section 5: ServerTab.render; connectDesktopPage in server-browser-contexts.ts; desktop-tabs.ts with decideRender, openDesktopPage, onDetached (10 s grace), reopenInMode; server-browser.ts:355 calls pageFor (growth <= 20 lines); Memory Saver exempts native tabs; crash recreates natively; POST /api/browser/tabs/:tabId/render with route-scopes and no-loss rows."
+        },
+        "items": [
+          {
+            "id": "wi-8.ac1",
+            "title": "Given each of the six D-2 conditions false in turn, when a tab opens, then its snapshot render is server; given all true, then render is desktop",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-8.ac2",
+            "title": "Given a native tab whose desktop never attaches, when 10 s pass under fake timers, then the tab opens streamed and a notice is emitted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-8.ac3",
+            "title": "Given a native tab detached with renderer-gone, when hostReady arrives within 10 s, then the tab is recreated natively at its last URL; when it does not, then it reopens streamed at that URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-8.ac4",
+            "title": "Given an agent action in flight when the tab detaches, when the detach is handled, then the action rejects with browser_interrupted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-8.ac5",
+            "title": "Given POST /api/browser/tabs/:tabId/render with the current mode, when called, then it returns 400 same_render; with desktop while no desktop is attached, then 409 desktop_unavailable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-9",
+        "title": "Frontend: webview host layer, native slot and preload bridge",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/native/DesktopWebviewHost.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/native/NativeBrowserSlot.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/native/nativeSlotStore.ts",
+            "src/dashboard/frontend/src/lib/desktopBrowserBridge.ts",
+            "src/dashboard/frontend/src/types/ambient.d.ts",
+            "src/dashboard/frontend/src/components/Stage/index.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx",
+            "apps/desktop/src/preload.ts",
+            "apps/desktop/src/main.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/native/DesktopWebviewHost.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/native/nativeSlotStore.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/native/DesktopWebviewHost.test.tsx src/dashboard/frontend/src/components/Stage/panes/browser/native/nativeSlotStore.test.ts",
+            "npm run typecheck",
+            "cd apps/desktop && npx tsc --noEmit"
+          ],
+          "expected_outputs": [
+            "both frontend test files pass",
+            "typecheck and desktop typecheck complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-9, D-4: DesktopWebviewHost mounted once at Stage root (next to BrowserFloatingPlayer, Stage/index.tsx:843) owns one webview per createTab and positions it over the NativeBrowserSlot rect or off screen; overdeckBridge.browser namespace in preload.ts/main.ts with explicit IPC channels via handleTrusted/onTrusted; BrowserPane renders the slot for render desktop in the desktop app."
+        },
+        "items": [
+          {
+            "id": "wi-9.ac1",
+            "title": "Given a createTab bridge event, when DesktopWebviewHost handles it, then one webview with the minted partition is mounted, and closeTab removes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-9.ac2",
+            "title": "Given a registered slot rect, when the rect changes, then the webview style moves to the new rect; given no slot, then it renders off screen at 1280x800",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-9.ac3",
+            "title": "Given a snapshot with render desktop, when BrowserPane renders in the desktop app, then it renders NativeBrowserSlot and not BrowserStreamView; outside the desktop app it renders BrowserStreamView",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-9.ac4",
+            "title": "Given the host layer mounts, when mounting completes, then reportHostReady(true) is called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-10",
+        "title": "Outputs-only viewer (frames=0) and native control rules",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/browser-stream.ts",
+            "src/lib/browser/viewer.ts",
+            "src/lib/browser/tab-control.ts",
+            "src/lib/browser/desktop/desktop-tabs.ts",
+            "src/dashboard/frontend/src/lib/browserStream.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/native/NativeBrowserSlot.tsx",
+            "src/lib/browser/__tests__/viewer-frames-off.test.ts",
+            "src/lib/browser/desktop/__tests__/native-control.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/viewer-frames-off.test.ts src/lib/browser/desktop/__tests__/native-control.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-10, D-9: /ws/browser?frames=0 skips screencast and stills; NativeBrowserSlot opens it; humanInput auto-takes for the desktop viewer; agent claims send controlLock; agent pointer is drawn over the slot."
+        },
+        "items": [
+          {
+            "id": "wi-10.ac1",
+            "title": "Given a viewer attached with frames=0, when the tab paints, then the viewer receives tab and control outputs and no binary frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-10.ac2",
+            "title": "Given an agent controls a native tab, when a humanInput event arrives, then the controller stays the agent and the desktop received controlLock agentHolds true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-10.ac3",
+            "title": "Given an unclaimed native tab, when a humanInput event arrives, then the controller becomes human for the desktop viewer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-10.ac4",
+            "title": "Given the agent releases control, when release completes, then controlLock agentHolds false is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-11",
+        "title": "Cookie mirror: one cookie jar per profile across render modes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/desktop/cookie-mirror.ts",
+            "src/lib/browser/cookie-clear.ts",
+            "src/lib/browser/cookie-import/import-write.ts",
+            "src/lib/browser/session-cookies.ts",
+            "src/lib/browser/server-browser-deps.ts",
+            "src/lib/browser/desktop/__tests__/cookie-mirror.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/desktop/__tests__/cookie-mirror.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "cookie-mirror.test.ts passes with fake timers",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-11 and D-6 rules 1-5: cookie-mirror.ts keyed by (profile, execution host) (three-way join against a hash-only base file in OVERDECK_HOME/browser/cookie-mirror, desktop->server immediate, server->desktop 2 s diff, pushNow from cookie-clear, import-write and session-cookies); values only on the desktop channel."
+        },
+        "items": [
+          {
+            "id": "wi-11.ac1",
+            "title": "Given base A, partition A and server B (stale partition), when the two sides join in either start order, then both jars hold B",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-11.ac2",
+            "title": "Given base A, server A and partition C (stale server), when the two sides join in either start order, then both jars hold C; given both changed, then both hold the server value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-11.ac3",
+            "title": "Given both live, when the server jar gains a cookie, then applyCookies carries only that cookie at the next 2 s tick, and an unchanged jar sends nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-11.ac4",
+            "title": "Given clear-cookies or a cookie import on the profile, when it completes, then pushNow sends the change without waiting for the tick",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-11.ac5",
+            "title": "Given any mirror activity, when viewer outputs are inspected, then no cookie value appears in them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-12",
+        "title": "Native zoom, viewport and audio",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/desktop/native-chrome.ts",
+            "src/lib/browser/tab-display.ts",
+            "src/lib/browser/tab-viewport.ts",
+            "src/lib/browser/tab-audio.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/native/NativeBrowserSlot.tsx",
+            "apps/desktop/src/browser/desktop-browser-host.ts",
+            "src/lib/browser/desktop/__tests__/native-chrome.test.ts",
+            "apps/desktop/tests/desktop-browser-host.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/desktop/__tests__/native-chrome.test.ts",
+            "cd apps/desktop && npx vitest run --configLoader runner tests/desktop-browser-host.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "native-chrome.test.ts and desktop-browser-host.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-12 and D-12: native-chrome.ts routes tab-display zoom to zoom{factor}, tab-viewport Fill/Preset/Freeform to viewerSize (no Emulation), tab-audio mute to audio{muted} and audible events into the snapshot; the slot letterboxes presets; desktop host applies setZoomFactor, setAudioMuted and reports audio-state-changed."
+        },
+        "items": [
+          {
+            "id": "wi-12.ac1",
+            "title": "Given a native tab at 150 % zoom, when tab-display applies it, then zoom{1.5} is sent and no Emulation call is made",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-12.ac2",
+            "title": "Given the iPhone 12 Pro preset on a native tab, when tab-viewport applies it, then viewerSize{390,844} is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-12.ac3",
+            "title": "Given mute on a native tab, when tab-audio applies it, then audio{muted:true} is sent and the desktop calls setAudioMuted(true)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-12.ac4",
+            "title": "Given an audible event from the guest, when it arrives, then the tab snapshot audible flag updates",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-13",
+        "title": "Native popups, new tabs and downloads",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/browser/guest-windows.ts",
+            "apps/desktop/src/browser/guest-downloads.ts",
+            "apps/desktop/src/browser/desktop-browser-host.ts",
+            "apps/desktop/src/browser/browser-sessions.ts",
+            "src/lib/browser/desktop/desktop-tabs.ts",
+            "src/lib/browser/tab-downloads.ts",
+            "apps/desktop/tests/guest-windows.test.ts",
+            "apps/desktop/tests/guest-downloads.test.ts",
+            "src/lib/browser/desktop/__tests__/native-downloads.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/guest-windows.test.ts tests/guest-downloads.test.ts",
+            "npx vitest run src/lib/browser/desktop/__tests__/native-downloads.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-13 and D-11: guest-windows.ts (new-window -> sandboxed popup in same partition, tab dispositions -> openTab, denied schemes) and guest-downloads.ts (agent behavior via relay, human downloads into downloads_dir with name (n).ext, download events into tab-downloads shelf)."
+        },
+        "items": [
+          {
+            "id": "wi-13.ac1",
+            "title": "Given window.open with features, when the guest asks, then a sandboxed popup window opens in the same partition",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-13.ac2",
+            "title": "Given a target=_blank link, when clicked in the guest, then the guest denies it and an openTab event creates a host tab with the same owner and profile",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-13.ac3",
+            "title": "Given a javascript: popup URL, when requested, then it is denied",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-13.ac4",
+            "title": "Given name.ext exists in the downloads folder, when a person downloads name.ext, then the file is saved as name (1).ext and the shelf shows it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-14",
+        "title": "Shortcut forwarding, editing keys, thumb buttons, primary paste, desktop originals",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/browser/guest-shortcuts.ts",
+            "apps/desktop/src/browser/guest-preload.ts",
+            "apps/desktop/src/browser/primary-paste.ts",
+            "apps/desktop/src/browser/desktop-browser-host.ts",
+            "apps/desktop/tsdown.config.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserShortcuts.ts",
+            "apps/desktop/tests/guest-shortcuts.test.ts",
+            "apps/desktop/tests/primary-paste.test.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserShortcuts.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/guest-shortcuts.test.ts tests/primary-paste.test.ts",
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserShortcuts.test.tsx",
+            "cd apps/desktop && npx tsc --noEmit",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "both typechecks complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-14 and D-14: port Manager.ts shortcut/thumb parts, PickPreload.ts shortcut/thumb parts, preview-pick-preload.ts and DesktopPrimaryPaste.ts (async execFile) @ 1773b175cbc; guest preload bundle in tsdown.config.ts; useBrowserShortcuts binds Cmd/Ctrl-T/W/Shift-T/L/R/Shift-R in the desktop app and publishes setForwardedShortcuts."
+        },
+        "items": [
+          {
+            "id": "wi-14.ac1",
+            "title": "Given the isPreviewEditingShortcut table, when evaluated, then mac Cmd-A/C/V/X/Z/Shift-Z and Windows Ctrl-Y return true and Ctrl+Alt+L returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-14.ac2",
+            "title": "Given Cmd-L in the forwarded list and a focused guest, when pressed, then before-input-event prevents it and sends menu action browser-shortcut:focus-address",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-14.ac3",
+            "title": "Given an AltGr chord on Linux, when pressed, then it is not forwarded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-14.ac4",
+            "title": "Given gsettings prints false, when primary paste is resolved, then the guest receives --overdeck-primary-paste-disabled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-14.ac5",
+            "title": "Given isDesktopApp() false, when useBrowserShortcuts binds, then Cmd/Ctrl-T is not bound; given true, then it opens a new tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-15",
+        "title": "Spelling suggestions and Add to dictionary on native tabs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/browser/guest-context-menu.ts",
+            "apps/desktop/src/browser/browser-sessions.ts",
+            "apps/desktop/src/browser/desktop-browser-host.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserContextMenu.tsx",
+            "src/dashboard/frontend/src/lib/desktopBrowserBridge.ts",
+            "apps/desktop/tests/guest-context-menu.test.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserContextMenu.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/guest-context-menu.test.ts",
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/BrowserContextMenu.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-15 and D-16: guest-context-menu.ts forwards misspelledWord and up to 5 suggestions to the renderer; BrowserContextMenu shows the spelling group first; Add to dictionary calls addWordToSpellCheckerDictionary; non-mac sessions set spell-check languages from the OS."
+        },
+        "items": [
+          {
+            "id": "wi-15.ac1",
+            "title": "Given a misspelled word with 7 suggestions, when the menu opens, then it renders 5 suggestion rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-15.ac2",
+            "title": "Given a misspelled word with no suggestions, when the menu opens, then it renders a disabled \"No suggestions\" row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-15.ac3",
+            "title": "Given Add to dictionary, when chosen, then session.addWordToSpellCheckerDictionary is called with the word",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-15.ac4",
+            "title": "Given a streamed tab, when its menu opens, then no spelling group renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-16",
+        "title": "Native PiP window for desktop tabs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/browser/pip-window.ts",
+            "apps/desktop/src/browser/pip-preload.ts",
+            "apps/desktop/tsdown.config.ts",
+            "apps/desktop/src/main.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/browserPictureInPicture.ts",
+            "apps/desktop/tests/pip-window.test.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/browserPictureInPicture.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/pip-window.test.ts",
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/browserPictureInPicture.test.ts",
+            "cd apps/desktop && npx tsc --noEmit"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "desktop typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-16 and D-18: port openPictureInPicture, capturePreviewFrame and fitPictureInPictureContentSize (Manager.ts) and preview-pip-preload.ts @ 1773b175cbc; pip preload bundle in tsdown.config.ts; browserPictureInPicture.ts routes native tabs to the bridge."
+        },
+        "items": [
+          {
+            "id": "wi-16.ac1",
+            "title": "Given a native tab, when PiP opens, then a window is created 480x320 with minimum 240x160, alwaysOnTop and skipTaskbar, and type panel on darwin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-16.ac2",
+            "title": "Given two captures with the same CRC32 fingerprint, when the second arrives, then no frame is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-16.ac3",
+            "title": "Given the page aspect changes, when the next frame arrives, then the window content size keeps its area and the new aspect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-16.ac4",
+            "title": "Given a streamed tab, when PiP is requested, then the video PiP path runs and the bridge is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-17",
+        "title": "Server door /ws/browser-desktop-tunnel for remote-mode desktops",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/ws-browser-desktop-tunnel.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-auth-policy.ts",
+            "src/dashboard/server/link-fence.ts",
+            "src/dashboard/server/isolated-agent-fence.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/ws-browser-desktop-tunnel.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/ws-browser-desktop-tunnel.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ws-browser-desktop-tunnel.test.ts and the no-loss matrix test pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-11",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "wi-18",
+            "wi-19"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-17 and D-13: new ws-browser-desktop-tunnel.ts wired in server.ts next to setupBrowserTunnelWebSocket; plain sockets only, person credential with forward scope, loopback destinations only, own ports refused, decidePreviewTunnel gate re-checked every 30 s, revocation closes; rows in route-auth-policy.ts, link-fence.ts and isolated-agent-fence.ts FENCED_SOCKETS, route-scopes.ts and no-loss-matrix.ts."
+        },
+        "items": [
+          {
+            "id": "wi-17.ac1",
+            "title": "Given an upgrade on a linked-machine secure channel, when it arrives, then it is refused 403 channel_refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-17.ac2",
+            "title": "Given an agent token, when it upgrades, then it is refused 403 person_only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-17.ac3",
+            "title": "Given managed policy browser.previewTunnel locked false, when a device upgrades, then it is refused 403 tunnel_disabled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-17.ac4",
+            "title": "Given destination host 10.0.0.5 or the dashboard port, when requested, then the door answers destination_blocked or port-refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-17.ac5",
+            "title": "Given a device credential and a loopback echo server, when the tunnel opens, then bytes flow both ways and revoking the device closes the socket with 4401",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-18",
+        "title": "Desktop loopback tunnel and the local preview window (remote mode)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/browser/loopback-tunnel.ts",
+            "apps/desktop/src/browser/socket-owner.ts",
+            "apps/desktop/src/browser/local-preview-window.ts",
+            "apps/desktop/src/main.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.tsx",
+            "apps/desktop/tests/loopback-tunnel.test.ts",
+            "apps/desktop/tests/socket-owner.test.ts",
+            "apps/desktop/tests/local-preview-window.test.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/loopback-tunnel.test.ts tests/socket-owner.test.ts tests/local-preview-window.test.ts",
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.test.tsx",
+            "cd apps/desktop && npx tsc --noEmit"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "desktop typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-18 and D-13: port LoopbackTunnel.ts route/SOCKS/owner-check @ 1773b175cbc to loopback-tunnel.ts and socket-owner.ts (async lsof); local-preview-window.ts with a tunnel partition; Open on this computer in BrowserMenu only in remote mode on loopback URLs."
+        },
+        "items": [
+          {
+            "id": "wi-18.ac1",
+            "title": "Given a SOCKS CONNECT to example.com, when the listener handles it, then it replies 0x02 and opens no tunnel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-18.ac2",
+            "title": "Given a /proc/net/tcp row whose uid differs from the current user, when a connection arrives, then the owner check refuses it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-18.ac3",
+            "title": "Given the door answers 403 tunnel_disabled, when the window loads, then it shows \"The remote machine has the preview tunnel turned off.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-18.ac4",
+            "title": "Given local mode or a non-loopback URL, when the toolbar menu renders, then Open on this computer is absent; given remote mode and http://localhost:5173, then it is present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-19",
+        "title": "Desktop port forwards and the Forwarded ports list",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/browser/port-forwards.ts",
+            "src/dashboard/frontend/src/components/Settings/browser/ForwardedPortsList.tsx",
+            "src/dashboard/frontend/src/components/palette-browser-actions.ts",
+            "apps/desktop/tests/port-forwards.test.ts",
+            "src/dashboard/frontend/src/components/Settings/browser/ForwardedPortsList.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/port-forwards.test.ts",
+            "npx vitest run src/dashboard/frontend/src/components/Settings/browser/ForwardedPortsList.test.tsx",
+            "cd apps/desktop && npx tsc --noEmit",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "both typechecks complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-19 and D-13: port forward/stopForward/forwards/sharesLoopback from LoopbackTunnel.ts @ 1773b175cbc to port-forwards.ts over the WI-17 door (<=64 connections, 8 ephemeral attempts); ForwardedPortsList and palette entries Forward a port... and Forwarded ports; Cmd/Ctrl-click a dev-server row forwards and opens the system browser."
+        },
+        "items": [
+          {
+            "id": "wi-19.ac1",
+            "title": "Given local port P is taken, when forwarding remote P, then the forward binds an ephemeral port and reports it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-19.ac2",
+            "title": "Given 64 open connections on a forward, when a 65th connects, then it is closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-19.ac3",
+            "title": "Given sharesLoopback is true, when a forward is requested, then it is refused with \"This machine shares your computer's localhost; open the page directly.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-19.ac4",
+            "title": "Given two forwards, when ForwardedPortsList renders, then it lists both and Stop calls the bridge with that forward id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-20",
+        "title": "Passkeys on native tabs: Touch ID and Windows Hello lines (CP-14.4)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/browser/passkeys.ts",
+            "apps/desktop/src/main.ts",
+            "apps/desktop/package.json",
+            "apps/desktop/build/entitlements.mac.plist",
+            "apps/desktop/scripts/afterPack.cjs",
+            "src/lib/browser/tab-passkeys.ts",
+            "src/lib/browser/passkey-watch-script.ts",
+            "packages/contracts/src/browser-passwords.ts",
+            "apps/desktop/tests/passkeys.test.ts",
+            "src/lib/browser/__tests__/tab-passkeys-native.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/passkeys.test.ts",
+            "npx vitest run src/lib/browser/__tests__/tab-passkeys-native.test.ts",
+            "npm run typecheck",
+            "cd apps/desktop && npx tsc --noEmit"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "both typechecks complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-20, D-15, CP-14.4: port Passkeys.ts part A @ 1773b175cbc (configureWebAuthn touchID when the packaged package.json carries overdeckWebAuthn.touchIdKeychainAccessGroup; select-webauthn-account picker); native darwin tabs with Touch ID skip the capability patch; platform lines per case; entitlement only if CP-14.4 passes."
+        },
+        "items": [
+          {
+            "id": "wi-20.ac1",
+            "title": "Given a packaged darwin build with a keychain group, when the app is ready, then configureWebAuthn is called once with that group; on linux or without the group it is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-20.ac2",
+            "title": "Given one webauthn account, when select-webauthn-account fires, then it is chosen without a dialog; given several, then the picker opens and the callback runs exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-20.ac3",
+            "title": "Given a darwin native tab with Touch ID configured, when the passkey watch installs, then the capability patch is not applied and the platform line reads \"Touch ID is available in this desktop tab.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-20.ac4",
+            "title": "Given a darwin native tab without the group, a win32 native tab and a linux tab, when the platform line is computed, then each returns its PRD D-15 sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-21",
+        "title": "macOS default browser registration and link routing",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/package.json",
+            "apps/desktop/src/browser/web-links.ts",
+            "apps/desktop/src/main.ts",
+            "src/dashboard/frontend/src/lib/browserLinkRouting.ts",
+            "apps/desktop/tests/web-links.test.ts",
+            "apps/desktop/tests/package-structure.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/web-links.test.ts tests/package-structure.test.ts",
+            "cd apps/desktop && npx tsc --noEmit",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both desktop test files pass",
+            "both typechecks complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-21 and D-17: build.protocols http/https and build.mac.extendInfo CFBundleDocumentTypes; web-links.ts registers open-url and open-file before ready, buffers until the window loads, sends webLinkOpen; browserLinkRouting opens the URL in the active pane owner or a floating tab."
+        },
+        "items": [
+          {
+            "id": "wi-21.ac1",
+            "title": "Given apps/desktop/package.json, when package-structure.test reads build, then protocols include http and https and mac extendInfo declares public.html with role Viewer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-21.ac2",
+            "title": "Given an open-url event before the window exists, when the window loads, then webLinkOpen is delivered exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-21.ac3",
+            "title": "Given an open-url with a mailto: URL, when received, then it is ignored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-21.ac4",
+            "title": "Given open-file for /tmp/x.html, when received, then webLinkOpen carries file:///tmp/x.html",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-22",
+        "title": "Ship playwright-core in the packaged desktop server",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/scripts/package-policy.mjs",
+            "apps/desktop/scripts/prepare-server-resources.mjs",
+            "apps/desktop/tests/package-structure.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/package-structure.test.ts"
+          ],
+          "expected_outputs": [
+            "package-structure.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-22 and D-19: remove playwright-core from SERVER_SKIP_PACKAGES (keep playwright) and update the prepare-server-resources.mjs comment."
+        },
+        "items": [
+          {
+            "id": "wi-22.ac1",
+            "title": "Given SERVER_SKIP_PACKAGES, when package-structure.test reads it, then it contains playwright and does not contain playwright-core",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-22.ac2",
+            "title": "Given the prepare-server-resources header comment, when read, then it no longer lists playwright-core as skipped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-23",
+        "title": "Settings -> Browser -> Desktop app panel",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/browser/DesktopPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/BrowserSection.tsx",
+            "src/lib/browser/settings.ts",
+            "src/dashboard/server/routes/browser-profiles.ts",
+            "src/dashboard/frontend/src/components/Settings/browser/DesktopPanel.test.tsx",
+            "src/lib/browser/__tests__/settings-desktop.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Settings/browser/DesktopPanel.test.tsx src/lib/browser/__tests__/settings-desktop.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-23 and D-20: DesktopPanel with Render tabs natively, Preview tunnel (policy lock), Forwarded ports (ForwardedPortsList) and Default browser text; settings GET/PUT carry desktop; outside the desktop app the panel explains it applies to the desktop app."
+        },
+        "items": [
+          {
+            "id": "wi-23.ac1",
+            "title": "Given the Render tabs natively toggle, when switched off, then PUT /api/browser/settings carries desktop.nativeRender false and the config persists it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-23.ac2",
+            "title": "Given policy browser.previewTunnel locked, when the panel renders, then the tunnel toggle is disabled and shows the lock sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-23.ac3",
+            "title": "Given a non-macOS server, when the panel renders, then it shows \"Setting Overdeck as the default browser is available on macOS.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-23.ac4",
+            "title": "Given the dashboard outside the desktop app, when the panel renders, then it shows \"These settings apply when you use the Overdeck desktop app.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-24",
+        "title": "Native helper pages and unsupported-feature notices",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/desktop/native-unsupported.ts",
+            "src/lib/browser/agent-observe-runtime.ts",
+            "src/lib/browser/captures/tab-recording.ts",
+            "src/lib/browser/agent-clipboard.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/NativeUnsupportedNotice.tsx",
+            "src/lib/browser/desktop/__tests__/native-unsupported.test.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/NativeUnsupportedNotice.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/desktop/__tests__/native-unsupported.test.ts src/dashboard/frontend/src/components/Stage/panes/browser/NativeUnsupportedNotice.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-24 and D-8: native-unsupported.ts (helperPageFor seam: scratchPage for native tabs, browser_native_unsupported errors); withHelperPage and the recording encoder use it; agent clipboard refuses on native tabs; NativeUnsupportedNotice renders the D-8 sentence with Stream this tab."
+        },
+        "items": [
+          {
+            "id": "wi-24.ac1",
+            "title": "Given a native tab and an installed engine, when a recording starts, then the encoder page comes from scratchPage and not from the tab context",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-24.ac2",
+            "title": "Given a native tab and no installed engine, when a recording starts, then it fails with the D-8 sentence and NativeUnsupportedNotice offers Stream this tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-24.ac3",
+            "title": "Given a native tab, when the agent clipboard tool runs, then it answers 409 browser_native_unsupported",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-24.ac4",
+            "title": "Given Stream this tab in the notice, when clicked, then POST /api/browser/tabs/:tabId/render with render server is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-26",
+        "title": "Agents and CLI choose the render mode",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-browser.ts",
+            "src/dashboard/server/routes/browser-agent.ts",
+            "src/cli/commands/browser-agent.ts",
+            "cli/core-commands.mdx",
+            "src/lib/browser/__tests__/agent-open-render.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/agent-open-render.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "agent-open-render.test.ts passes",
+            "typecheck and lint:docs complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-26: browser_open gains optional render: server (tools-browser.ts, routes/browser-agent.ts), pan browser open --render server, browser_status reports render, cli/core-commands.mdx documents the flag."
+        },
+        "items": [
+          {
+            "id": "wi-26.ac1",
+            "title": "Given the desktop is attached, when an agent calls browser_open with render server, then the new tab snapshot has render server",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-26.ac2",
+            "title": "Given render \"native\", when browser_open is called, then it answers 400 bad_request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-26.ac3",
+            "title": "Given a native tab, when browser_status runs, then its answer includes render desktop",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-26.ac4",
+            "title": "Given cli/core-commands.mdx, when read, then pan browser open documents --render server",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-27",
+        "title": "Pane: Stream this tab / Render natively and the fallback notice",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPaneMessage.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserChrome.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPaneMessage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.test.tsx src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPaneMessage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-27: BrowserMenu shows Stream this tab on native tabs and Render natively on streamed tabs in the desktop app (local mode), both posting the WI-8 render route; a 409 disables with \"The desktop app is not attached.\"; BrowserPaneMessage shows the dismissible notice \"Opened as a streamed tab: the desktop app did not respond.\""
+        },
+        "items": [
+          {
+            "id": "wi-27.ac1",
+            "title": "Given a native tab in the desktop app, when the toolbar menu opens, then it shows Stream this tab; given a streamed tab, then Render natively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-27.ac2",
+            "title": "Given Render natively, when clicked and the route answers 409, then the item is disabled with \"The desktop app is not attached.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-27.ac3",
+            "title": "Given a snapshot carrying the fallback notice, when the pane renders, then \"Opened as a streamed tab: the desktop app did not respond.\" shows and Dismiss removes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-27.ac4",
+            "title": "Given the dashboard outside the desktop app, when the menu opens, then neither item shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-28",
+        "title": "Real-Electron native compatibility test (CP-14.3, CP-14.5, CP-14.6)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "test",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/tests/native-compat.slow.test.ts",
+            "apps/desktop/tests/fixtures/native-compat-site.ts",
+            "src/lib/browser/desktop/desktop-tabs.ts",
+            "src/lib/browser/devtools-tabs.ts",
+            "src/lib/browser/agent-pdf.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build && cd apps/desktop && npm run build && node node_modules/electron/install.js && VITEST_INCLUDE_SLOW=1 xvfb-run -a npx vitest run --configLoader runner tests/native-compat.slow.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "native-compat.slow.test.ts passes under xvfb-run",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-24 slow test and checkpoints CP-14.3, CP-14.5, CP-14.6: Playwright _electron launches the built desktop app with isolated HOME/OVERDECK_HOME under xvfb-run (its own profile dirs; never another agent's browser) and checks agents, a second viewer, Design Mode capture, user screenshot, window reload re-attach, P2 prompts path, agent address blocks without the PAC, DevTools and PDF. Apply the recorded fallbacks (CP-14.6: agent-opened tabs render server in decideRender; CP-14.3/14.5: unsupported messages) and record results for WI-25."
+        },
+        "items": [
+          {
+            "id": "wi-28.ac1",
+            "title": "Given the real desktop app with a native tab on a fixture page, when browser_act click runs, then the page changes and a second /ws/browser viewer receives frames",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-28.ac2",
+            "title": "Given the desktop window reloads, when 10 s pass, then the same tab id is native again at its last URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-28.ac3",
+            "title": "Given an agent-opened native tab, when it navigates to http://169.254.169.254/, loads it as an img, and fetches it from a service worker, then all three are refused, or (CP-14.6 fallback) the agent-opened tab has render server and the result is recorded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-28.ac4",
+            "title": "Given a JS confirm, an HTTP auth page, a select and a file input on a native tab, when each triggers, then it goes through the P2 host path (output to viewers), or the observed native UI is recorded per the PRD section 4 rule",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-28.ac5",
+            "title": "Given the recorded CP-14.3 and CP-14.5 results, when DevTools or browser_pdf is requested on a native tab, then the behavior equals the recorded result (attached dock or PDF bytes; else the PRD section 4 sentence or browser_native_unsupported)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-25",
+        "title": "Documentation, upstream ledger, epic matrix notes and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T13:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6050",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/browser.mdx",
+            "configuration/browser.mdx",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "docs/DESKTOP-APP.md",
+            "features/desktop-app.mdx",
+            "CLAUDE.md",
+            "docs/research/browser/UPSTREAM.md",
+            "scripts/upstream-ports.json",
+            ".pan/drafts/pan-6035.md",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-6050.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:upstream-ports",
+            "grep -oE '^\\| (ORCA|T3)-[0-9]+ ' .pan/drafts/pan-6035.md | sort | uniq -d"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "lint:upstream-ports passes",
+            "the epic AC-1 grep prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6050.md WI-25: features/browser.mdx \"In the desktop app\" plus updated PiP, shortcuts, passkeys and limits sections; configuration/browser.mdx \"Desktop app\"; docs/BROWSER-ARCHITECTURE.md \"Desktop native render (P14)\" with channel table, relay mappings, cookie mirror, sections 4 and 5 and CP-14.x results; docs/DESKTOP-APP.md; features/desktop-app.mdx; CLAUDE.md topic row; UPSTREAM.md and scripts/upstream-ports.json rows for every ported file @ 1773b175cbc; pan-6035.md section 7 notes; codebase architecture.md row; changelog.d/pan-6050.md."
+        },
+        "items": [
+          {
+            "id": "wi-25.ac1",
+            "title": "Given features/browser.mdx, when read, then a section \"In the desktop app\" explains native tabs, Stream this tab, per-engine local storage, the PiP window, Open on this computer, Forwarded ports and the macOS default browser",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-25.ac2",
+            "title": "Given configuration/browser.mdx, when read, then a \"Desktop app\" section documents browser.desktop.native_render, browser.desktop.preview_tunnel and managed policy browser.previewTunnel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-25.ac3",
+            "title": "Given docs/BROWSER-ARCHITECTURE.md, when read, then a \"Desktop native render (P14)\" section contains the desktop channel wire table, the cookie mirror rules and the CP-14.1 to CP-14.6 results",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-25.ac4",
+            "title": "Given scripts/upstream-ports.json, when lint:upstream-ports runs, then every P14 ported file has a record at 1773b175cbc and the check passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-25.ac5",
+            "title": "Given changelog.d/pan-6050.md, when lint:docs runs, then it parses with a #### New section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi-1",
+        "to": "wi-3",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-1",
+        "to": "wi-4",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-1",
+        "to": "wi-8",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-1",
+        "to": "wi-9",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-0",
+        "to": "wi-8",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-0",
+        "to": "wi-17",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-0",
+        "to": "wi-23",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2",
+        "to": "wi-4",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-6",
+        "to": "wi-4",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2",
+        "to": "wi-7",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-7",
+        "to": "wi-3",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-7",
+        "to": "wi-4",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-7",
+        "to": "wi-8",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-3",
+        "to": "wi-8",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-3",
+        "to": "wi-11",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-8",
+        "to": "wi-10",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-9",
+        "to": "wi-10",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-8",
+        "to": "wi-11",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-8",
+        "to": "wi-12",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-10",
+        "to": "wi-12",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-4",
+        "to": "wi-12",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-12",
+        "to": "wi-13",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-10",
+        "to": "wi-13",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-5",
+        "to": "wi-13",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-13",
+        "to": "wi-14",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-5",
+        "to": "wi-14",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-9",
+        "to": "wi-14",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-14",
+        "to": "wi-15",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-14",
+        "to": "wi-16",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-5",
+        "to": "wi-9",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-9",
+        "to": "wi-16",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-8",
+        "to": "wi-17",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-17",
+        "to": "wi-18",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-16",
+        "to": "wi-18",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-18",
+        "to": "wi-19",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-18",
+        "to": "wi-20",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-1",
+        "to": "wi-20",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-20",
+        "to": "wi-21",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-21",
+        "to": "wi-22",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-19",
+        "to": "wi-23",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-1",
+        "to": "wi-24",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-8",
+        "to": "wi-24",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-1",
+        "to": "wi-26",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-8",
+        "to": "wi-26",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-8",
+        "to": "wi-27",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-9",
+        "to": "wi-27",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-27",
+        "to": "wi-18",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-24",
+        "to": "wi-28",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-26",
+        "to": "wi-28",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-27",
+        "to": "wi-28",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-10",
+        "to": "wi-28",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-11",
+        "to": "wi-28",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-12",
+        "to": "wi-28",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-13",
+        "to": "wi-28",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-5",
+        "to": "wi-28",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-28",
+        "to": "wi-25",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-7",
+        "to": "wi-25",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-14",
+        "to": "wi-25",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-15",
+        "to": "wi-25",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-16",
+        "to": "wi-25",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-19",
+        "to": "wi-25",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-20",
+        "to": "wi-25",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-22",
+        "to": "wi-25",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-23",
+        "to": "wi-25",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-26",
+        "to": "wi-25",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-27",
+        "to": "wi-25",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

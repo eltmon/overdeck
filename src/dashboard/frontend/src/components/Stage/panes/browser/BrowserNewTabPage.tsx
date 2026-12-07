@@ -29,6 +29,7 @@ import { listBrowserHistory } from '../../../../lib/browserHistoryApi'
 import { getBrowserHostStatus } from '../../../../lib/browserTabsApi'
 import { useCookieImportSources } from '../../../../lib/cookieImportApi'
 import { useCookieImportWizard } from '../../../../lib/cookieImportWizardStore'
+import { portForwardsBridge } from '../../../../lib/desktopBrowserBridge'
 import { useConfirm } from '../../../DialogProvider'
 import { useBrowserChromeContext } from './browserChromeContext'
 import styles from './BrowserNewTabPage.module.css'
@@ -90,14 +91,25 @@ function DevServerRow({ server }: { readonly server: BrowserDevServer }) {
   const { owner, snapshot, actions } = useBrowserChromeContext()
   const [refusal, setRefusal] = useState<string | null>(null)
   const stopped = server.status === 'stopped'
-  const open = () =>
+  const open = (event?: { readonly metaKey: boolean; readonly ctrlKey: boolean }) => {
+    // PAN-6050 WI-19: Cmd/Ctrl-click forwards the port to this computer and opens the system browser.
+    const forwards = portForwardsBridge()
+    if (event && (event.metaKey || event.ctrlKey) && forwards && server.port !== null && !server.machine) {
+      void forwards.forward(server.port).then((answer) => {
+        if (!answer.ok) return setRefusal(answer.message)
+        const target = new URL(server.url)
+        void window.overdeckBridge?.openExternal(`http://localhost:${answer.forward.localPort}${target.pathname}${target.search}`)
+      })
+      return
+    }
     void openDevServer(server, { owner, snapshot, navigate: actions.navigate, activateTab: actions.activateTab }).catch(
       (error: unknown) => setRefusal(error instanceof Error ? error.message : String(error)),
     )
+  }
   return (
     <div className={styles.serverRow} data-dev-server-status={server.status}>
       <div className={styles.serverLine}>
-        <button type="button" className={`${styles.row} ${stopped ? styles.isStopped : ''}`} onClick={open} title={server.labelUrl ?? server.url}>
+        <button type="button" className={`${styles.row} ${stopped ? styles.isStopped : ''}`} onClick={(event) => open(event)} title={server.labelUrl ?? server.url}>
           <Server size={14} className={styles.icon} aria-hidden="true" />
           <span className={styles.rowTitle}>
             {server.machine ? <span className={styles.machine}>{server.machine.label} </span> : null}

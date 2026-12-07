@@ -28,6 +28,7 @@ import type { ServerTab, TabChromeFeature } from './host-types.js';
 import { PASSKEY_BINDING, PASSKEY_CANCEL, PASSKEY_POLICY, passkeyWatchSource } from './passkey-watch-script.js';
 import { toBrowserPasswordOrigin } from './passwords/origin.js';
 import { agentLeads, onAgentLeadChanged } from './tab-control.js';
+import { nativeTouchIdAvailable } from './desktop/native-passkeys.js';
 
 interface PendingContext {
   readonly origin: string;
@@ -49,9 +50,25 @@ interface PasskeyTabState {
 }
 
 const states = new WeakMap<ServerTab, PasskeyTabState>();
-const supportsSystemPasskeys = () => process.platform === 'win32';
 const platformOf = (platform: NodeJS.Platform): BrowserPasskeyRequest['platform'] =>
   platform === 'darwin' || platform === 'linux' || platform === 'win32' ? platform : 'other';
+
+/**
+ * PAN-6050 D-15: how a tab handles passkeys. Chromium's own system passkeys work on Windows; a
+ * native macOS tab gets them too when the desktop configured Touch ID, so the capability patch
+ * is skipped there. A native tab's request carries `desktop` for the banner's line.
+ */
+export function passkeyPlatformOf(
+  tab: Partial<Pick<ServerTab, 'render'>>,
+  platform: NodeJS.Platform = process.platform,
+  touchId: boolean = nativeTouchIdAvailable(),
+): { readonly supportsSystemPasskeys: boolean; readonly desktop: { readonly touchId: boolean } | undefined } {
+  const native = tab.render === 'desktop';
+  return {
+    supportsSystemPasskeys: platform === 'win32' || (native && platform === 'darwin' && touchId),
+    desktop: native ? { touchId: platform === 'darwin' && touchId } : undefined,
+  };
+}
 
 const requestId = (contextId: number, entry: PendingContext) => `${contextId}:${entry.sequence}`;
 
@@ -68,6 +85,7 @@ function publish(tab: ServerTab, state: PasskeyTabState): void {
         requestedAt: new Date(oldest[1].since).toISOString(),
         platform: platformOf(process.platform),
         held: oldest[1].held,
+        ...(tab.render === 'desktop' ? { desktop: passkeyPlatformOf(tab).desktop! } : {}),
       }
     : null;
   const previous = state.published;
@@ -95,7 +113,7 @@ export async function cancelPasskeyRequest(tab: ServerTab, id?: string): Promise
 
 async function registerScript(tab: ServerTab, state: PasskeyTabState): Promise<void> {
   const added = (await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', {
-    source: passkeyWatchSource({ hold: state.hold, supportsSystemPasskeys: supportsSystemPasskeys() }),
+    source: passkeyWatchSource({ hold: state.hold, supportsSystemPasskeys: passkeyPlatformOf(tab).supportsSystemPasskeys }),
     runImmediately: true,
   })) as { identifier?: string };
   state.scriptId = added?.identifier ?? null;

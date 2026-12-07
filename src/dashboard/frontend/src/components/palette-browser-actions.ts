@@ -5,11 +5,12 @@
  * `openDevServer` (D-24).
  */
 import type { ElementType } from 'react'
-import { Camera, Cookie, Globe, Puzzle, Server } from 'lucide-react'
+import { ArrowRightLeft, Camera, Cookie, Globe, Puzzle, Server } from 'lucide-react'
 import type { BrowserTabOwner } from '@overdeck/contracts'
 
 import { openDevServer, useBrowserDevServers, type BrowserDevServer } from '../lib/browserDevServers'
 import { useCookieImportWizard } from '../lib/cookieImportWizardStore'
+import { portForwardsBridge } from '../lib/desktopBrowserBridge'
 import { useExtensionDialogs } from './Stage/panes/browser/extensions/extensionDialogStore'
 import { useCommandDeckSelection } from '../lib/commandDeckSelection'
 import { useDeckLayoutStore } from '../lib/deckLayoutStore'
@@ -130,5 +131,28 @@ export function useBrowserPaletteActions(onNavigate: (tab: string) => void): Bro
       keywords: ['extension', 'install', 'chrome', 'web store', 'browser', 'add-on'],
       onSelect: () => useExtensionDialogs.getState().openAdd(),
     },
+    // PAN-6050 WI-19: only in the desktop app on a remote machine's dashboard.
+    ...(portForwardsBridge()
+      ? [
+          {
+            id: 'browser-forward-port',
+            label: 'Forward a port…',
+            description: "Reach a port of this machine at localhost on your computer",
+            icon: ArrowRightLeft,
+            group: 'Navigation' as const,
+            keywords: ['forward', 'port', 'tunnel', 'localhost'],
+            onSelect: () => openSettingsSection('browser-desktop'),
+          },
+          {
+            id: 'browser-forwarded-ports',
+            label: 'Forwarded ports',
+            description: 'The ports forwarded to your computer',
+            icon: ArrowRightLeft,
+            group: 'Navigation' as const,
+            keywords: ['forwarded', 'ports', 'tunnel'],
+            onSelect: () => openSettingsSection('browser-desktop'),
+          },
+        ]
+      : []),
   ]
 }

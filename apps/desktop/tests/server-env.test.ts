@@ -14,14 +14,14 @@ const dir = mkdtempSync(join(tmpdir(), "pan-5756-server-"));
 const entry = join(dir, "server.js");
 writeFileSync(entry, "");
 
-const spawned = vi.hoisted(() => [] as Array<{ env: Record<string, string | undefined> }>);
+const spawned = vi.hoisted(() => [] as Array<{ env: Record<string, string | undefined>; stdio: unknown[] }>);
 
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>();
   return {
     ...actual,
-    spawn: vi.fn((_cmd: string, _args: string[], options: { env: Record<string, string | undefined> }) => {
-      spawned.push({ env: options.env });
+    spawn: vi.fn((_cmd: string, _args: string[], options: { env: Record<string, string | undefined>; stdio: unknown[] }) => {
+      spawned.push({ env: options.env, stdio: options.stdio });
       const child = Object.assign(new EventEmitter(), {
         stdout: new EventEmitter(),
         stderr: new EventEmitter(),
@@ -65,5 +65,16 @@ describe("embedded server env (PAN-5756)", () => {
     } finally {
       if (originalHost !== undefined) process.env["HOST"] = originalHost;
     }
+  });
+});
+
+describe("desktop browser channel (PAN-6050 D-3)", () => {
+  it("spawns the server with five stdio entries and the channel fds 3 and 4", () => {
+    stopServer();
+    startServer(() => undefined);
+    const { env, stdio } = spawned.at(-1)!;
+    expect(stdio).toEqual(["ignore", "pipe", "pipe", "pipe", "pipe"]);
+    expect(env["OVERDECK_DESKTOP_BROWSER_EVENTS_FD"]).toBe("3");
+    expect(env["OVERDECK_DESKTOP_BROWSER_COMMANDS_FD"]).toBe("4");
   });
 });

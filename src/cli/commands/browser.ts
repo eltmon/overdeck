@@ -111,10 +111,16 @@ export async function browserTabsCommand(options: OwnerFlags & { all?: boolean; 
 
 export async function browserOpenCommand(
   url: string | undefined,
-  options: OwnerFlags & { hidden?: boolean; force?: boolean; json?: boolean; profile?: string },
+  options: OwnerFlags & { hidden?: boolean; force?: boolean; json?: boolean; profile?: string; render?: string },
 ): Promise<void> {
   const owner = ownerFromFlags(options);
   if (!owner) return;
+  // PAN-6050: only a streamed tab can be asked for; the desktop app decides native render.
+  if (options.render !== undefined && options.render !== 'server') {
+    console.error("--render takes only server (a streamed tab even in the desktop app).");
+    process.exitCode = 1;
+    return;
+  }
   await tabVerb(
     '/api/browser/tabs',
     {
@@ -123,6 +129,7 @@ export async function browserOpenCommand(
       ...(options.profile === undefined ? {} : { profileId: options.profile }),
       ...(options.hidden ? { hidden: true } : {}),
       ...(options.force ? { force: true } : {}),
+      ...(options.render === 'server' ? { render: 'server' } : {}),
     },
     options.json,
   );
@@ -180,11 +187,12 @@ export function registerBrowserCommands(program: Command): void {
     .option('--hidden', 'Keep the tab out of default listings')
     .option('--profile <id>', 'Open the tab in this browser profile (default: the profile rules choose)')
     .option('--force', 'Start the engine even under CPU or memory pressure')
+    .option('--render <mode>', 'server: open a streamed tab even in the desktop app')
     .option('--json', 'Print the tab as JSON')
     .option('--port <n>', "Agents: open this port of your environment (localhost on your issue's machine) instead of a URL")
     .option('--path <path>', 'With --port: the path, starting with / (default /)')
     .option('--https', 'With --port: use https')
-    .action((url: string | undefined, options: OwnerFlags & { hidden?: boolean; force?: boolean; json?: boolean; profile?: string; port?: string; path?: string; https?: boolean }) =>
+    .action((url: string | undefined, options: OwnerFlags & { hidden?: boolean; force?: boolean; json?: boolean; profile?: string; render?: string; port?: string; path?: string; https?: boolean }) =>
       options.port === undefined ? browserOpenCommand(url, options) : browserOpenPortCommand(url, options),
     );
 

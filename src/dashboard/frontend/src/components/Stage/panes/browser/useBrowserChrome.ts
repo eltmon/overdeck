@@ -23,7 +23,7 @@ import { toast } from 'sonner'
 
 import { useBrowserFloatingStore } from '../../../../lib/browserFloatingStore'
 import type { BrowserStreamControl } from '../../../../lib/browserStream'
-import { closeBrowserTab, navigateBrowserTab, openBrowserTab } from '../../../../lib/browserTabsApi'
+import { BrowserTabsApiError, closeBrowserTab, navigateBrowserTab, openBrowserTab, renderBrowserTab } from '../../../../lib/browserTabsApi'
 import { usePanesStore, type WorkspacePane } from '../../../../lib/panesStore'
 import { openSettingsSection } from '../../../../lib/settingsSection'
 import { useBrowserSettings } from '../../../Settings/browser/browserSettingsApi'
@@ -41,7 +41,8 @@ import type {
   BrowserTabRecording,
 } from './browserChromeContext'
 import { showCaptureToast } from './BrowserCaptureToast'
-import { startPictureInPicture } from './browserPictureInPicture'
+import { desktopBrowserBridge } from '../../../../lib/desktopBrowserBridge'
+import { NATIVE_PICTURE_IN_PICTURE_NEEDS_PAGE, startTabPictureInPicture } from './browserPictureInPicture'
 import type { BrowserStreamHandle } from './BrowserStreamView'
 import {
   normalizeBrowserDevToolsDockLayout,
@@ -284,15 +285,28 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
       else window.open(target, '_blank', 'noopener,noreferrer')
     },
     pictureInPicture: () => {
-      const canvas = streamRef.current?.canvas() ?? null
-      if (!canvas) return onError('Picture in picture needs the page on screen first.')
-      startPictureInPicture(canvas).catch((error: unknown) => onError(`Picture in picture failed: ${messageOf(error)}`))
+      // PAN-6050 D-18: a native desktop tab opens the desktop's own picture-in-picture window.
+      const native = snapshot?.render === 'desktop' && desktopBrowserBridge() !== null
+      startTabPictureInPicture({ tabId, native, canvas: streamRef.current?.canvas() ?? null, bridge: desktopBrowserBridge() }).catch((error: unknown) =>
+        onError(error instanceof Error && error.message === NATIVE_PICTURE_IN_PICTURE_NEEDS_PAGE ? error.message : `Picture in picture failed: ${messageOf(error)}`),
+      )
     },
     floatTab: () => {
       if (tabId) useBrowserFloatingStore.getState().float(deckKey, tabId, owner)
     },
     toggleDictation: () => dispatch({ type: 'toggleDictation' }),
     openBrowserSettings: () => openSettingsSection('browser'),
+    renderAs: async (render) => {
+      if (!tabId) return 'done'
+      try {
+        await renderBrowserTab(tabId, render)
+        return 'done'
+      } catch (error) {
+        if (error instanceof BrowserTabsApiError && error.status === 409) return 'unavailable'
+        onError(`Could not reopen the tab: ${messageOf(error)}`)
+        return 'done'
+      }
+    },
     closeContextMenu: () => dispatch({ type: 'contextMenu', menu: null }),
     toggleDevTools: () => {
       if (tabId) dispatch({ type: 'devtoolsToggle', tabId })

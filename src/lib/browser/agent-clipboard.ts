@@ -20,6 +20,7 @@ import type { BrowserCaller } from './agent-caller.js';
 import { denyForeignData, withHelperPage, type ObserveRuntime } from './agent-observe-runtime.js';
 import { BrowserAgentError } from './agent-refs.js';
 import { evaluateInChromeWorld } from './chrome-probe.js';
+import { nativeUnsupported } from './desktop/native-unsupported.js';
 import type { ServerTab } from './host-types.js';
 import { lastClipboardText, recordClipboardText } from './tab-clipboard.js';
 
@@ -64,6 +65,8 @@ export async function clipboard(
   if (input.action === 'write') {
     const text = input.text ?? '';
     return rt.browser.runMutation(caller, target, async (tab) => {
+      // PAN-6050 D-8: the clipboard tools need the tab's own context, which a desktop tab lacks.
+      if (tab.render === 'desktop') throw nativeUnsupported('clipboard');
       const copied = await evaluateInChromeWorld(tab, copyScript(text), { userGesture: true });
       if (copied !== true) throw new BrowserAgentError('bad_request', 'The page did not allow the copy.');
       recordClipboardText(tab, text);
@@ -71,6 +74,7 @@ export async function clipboard(
     });
   }
   return rt.browser.runRead(target, async (tab) => {
+    if (tab.render === 'desktop') throw nativeUnsupported('clipboard');
     if (platform === 'linux') return { text: await readBrowserClipboard(tab), source: 'browser', untrusted: true };
     return { text: lastClipboardText(tab) ?? '', source: 'tab', note: TAB_CLIPBOARD_NOTE, untrusted: true };
   });

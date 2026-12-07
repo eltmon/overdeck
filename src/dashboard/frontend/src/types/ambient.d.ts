@@ -24,6 +24,14 @@ interface OverdeckBridgeDesktopSettings {
   autoStart: { enabled: boolean; nagCount: number; nagDismissed: boolean };
 }
 
+/** PAN-6050 WI-19: a forwarded port (`id` is `<environmentId>:<remotePort>`). */
+interface DesktopPortForward {
+  readonly id: string;
+  readonly environmentId: string;
+  readonly remotePort: number;
+  readonly localPort: number;
+}
+
 interface OverdeckBridge {
   isDesktopApp(): boolean;
   getServerUrl(): string | null;
@@ -33,6 +41,18 @@ interface OverdeckBridge {
   openTerminalWindow(sessionName: string, title: string): void;
   setAlwaysOnTop(value: boolean): void;
   onMenuAction(listener: (action: string) => void): () => void;
+  /** PAN-6050 D-17: links macOS opens with Overdeck as the default browser (older builds lack it). */
+  onWebLinkOpen?(listener: (url: string) => void): () => void;
+  /** PAN-6050 D-13: Open on this computer; `available` only on a remote machine's dashboard. */
+  readonly previewTunnel?: {
+    readonly available: boolean;
+    open(tabId: string, url: string): void;
+    /** WI-19: the remote machine's ports forwarded to this computer. */
+    listForwards?(): Promise<DesktopPortForward[]>;
+    forward?(port: number): Promise<{ readonly ok: true; readonly forward: DesktopPortForward } | { readonly ok: false; readonly message: string }>;
+    stopForward?(id: string): void;
+    onForwardsChanged?(listener: (forwards: DesktopPortForward[]) => void): () => void;
+  };
   getDesktopSettings(): Promise<OverdeckBridgeDesktopSettings>;
   updateDesktopSetting(key: string, value: unknown): Promise<void>;
   notify(
@@ -48,6 +68,39 @@ interface OverdeckBridge {
   onUpdateStatus(listener: (status: import('@overdeck/contracts').UpdateSnapshot) => void): () => void;
   /** Show and focus this window (PAN-5349); older desktop builds lack it. */
   raiseWindow?(): void;
+  /** PAN-6050: the webview host layer of native browser tabs; older desktop builds lack it. */
+  browser?: OverdeckDesktopBrowserBridge;
+}
+
+/** PAN-6050 WI-9: one native tab the desktop asks the host layer to mount. */
+interface OverdeckDesktopBrowserTab {
+  readonly tabId: string;
+  readonly url: string;
+  /** The partition name desktop main minted; it refuses any other. */
+  readonly partition: string;
+  readonly zoomFactor: number;
+  readonly colorScheme: 'system' | 'light' | 'dark';
+  readonly audioMuted: boolean;
+}
+
+interface OverdeckDesktopBrowserBridge {
+  onCreateTab(listener: (tab: OverdeckDesktopBrowserTab) => void): () => void;
+  onCloseTab(listener: (tabId: string) => void): () => void;
+  onPointer(listener: (pointer: { tabId: string; phase: 'move' | 'click'; x: number; y: number }) => void): () => void;
+  onViewerSize(listener: (change: { tabId: string; size: { width: number; height: number } | null }) => void): () => void;
+  onPainting(listener: (change: { tabId: string; active: boolean }) => void): () => void;
+  reportHostReady(ready: boolean): void;
+  registerGuest(tabId: string, webContentsId: number): void;
+  reportShown(tabId: string, shown: boolean): void;
+  /** PAN-6050 WI-15: a right-click in a guest, with its misspelled word and suggestions. */
+  onContextMenu?(listener: (spelling: { tabId: string; misspelledWord: string; suggestions: string[] }) => void): () => void;
+  /** PAN-6050 WI-15: replaces the misspelled word, or adds it to the dictionary. */
+  chooseSpelling?(tabId: string, action: 'replace' | 'addToDictionary', word: string): void;
+  /** PAN-6050 WI-16: a native tab's picture-in-picture window; older desktop builds lack it. */
+  openPictureInPicture?(tabId: string): void;
+  closePictureInPicture?(tabId: string): void;
+  /** PAN-6050 WI-14: the shortcuts a focused guest forwards; older desktop builds lack it. */
+  setForwardedShortcuts?(shortcuts: ReadonlyArray<import('../components/Stage/panes/browser/useBrowserShortcuts').ForwardedBrowserShortcut>): void;
 }
 
 interface Window {

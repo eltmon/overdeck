@@ -211,6 +211,8 @@ export const BrowserAutomationStatus = Schema.Struct({
   viewportSetting: Schema.optional(BrowserViewportSetting),
   viewport: Schema.optional(BrowserRenderedViewportSize),
   profileId: Schema.optional(Schema.String),
+  /** PAN-6050: `desktop` when the tab renders in the desktop app (some tools need `server`). */
+  render: Schema.optional(Schema.Literals(["server", "desktop"])),
   /** The tab's downloads. Omitted for an agent on a tab of another profile (PRD D-13). */
   downloads: Schema.optional(Schema.Array(BrowserDownloadItem)),
   environment: Schema.optional(BrowserAgentEnvironment),
@@ -266,6 +268,11 @@ export const BrowserAutomationOpenInput = Schema.Struct({
   ),
   owner: Schema.optional(BrowserTabOwner).annotate({
     description: "Operator only. Agents' tabs belong to their issue or conversation.",
+  }),
+  // PAN-6050 (P14 D-2 rule 5): only "server" can be asked for; the host decides native render.
+  render: Schema.optional(Schema.Literal("server")).annotate({
+    description:
+      "Open as a streamed tab even in the desktop app; use it for tools that answer browser_native_unsupported.",
   }),
 }).check(
   Schema.makeFilter(
@@ -893,6 +900,8 @@ export const BROWSER_AGENT_ERROR_STATUS = {
   // PAN-6048 (P12, D-11)
   extension_page: 403,
   extension_not_found: 404,
+  // PAN-6050 (P14 D-8): the feature needs a streamed tab.
+  browser_native_unsupported: 409,
 } as const
 
 export type BrowserAgentErrorCode = keyof typeof BROWSER_AGENT_ERROR_STATUS

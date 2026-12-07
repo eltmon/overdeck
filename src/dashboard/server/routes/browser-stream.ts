@@ -15,7 +15,8 @@
  * adds the `unavailable` message (then 4503) and the `stats` latency message.
  *
  * Query: `tabId` (required), `maxWidth` (default 1280, ≤ 7680), `maxHeight` (default 800,
- * ≤ 4320), `quality` (default 70, ≤ 100). Close codes: `BROWSER_STREAM_CLOSE`.
+ * ≤ 4320), `quality` (default 70, ≤ 100), `frames` (`0`: every output but no frames, for a native
+ * desktop tab's own pane, PAN-6050 WI-10). Close codes: `BROWSER_STREAM_CLOSE`.
  *
  * `POST /api/browser/tabs/:tabId/file-chooser/:chooserId` (WI-10, t3code `receiveUpload`) answers
  * the page's file chooser with a multipart upload: at most 20 files and 100 MiB. Parts stream to
@@ -126,6 +127,7 @@ const stream = (
           quality: intParam(params, 'quality', DEFAULT_QUALITY, 100),
           // PAN-6046 (D-8): only a person's session gets saved-password outputs.
           person: isPersonCredential(credential),
+          frames: params.get('frames') !== '0',
         })
         .pipe(
           Effect.map((viewer): Attached => ({ _tag: 'attached', viewer })),

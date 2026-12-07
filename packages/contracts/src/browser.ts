@@ -221,6 +221,10 @@ export type BrowserExecutionHost = typeof BrowserExecutionHost.Type
 
 export const LOCAL_BROWSER_EXECUTION_HOST: BrowserExecutionHost = { kind: "local" }
 
+/** PAN-6050: where a tab's page lives, the server's Chromium (streamed) or a desktop `<webview>` (native). */
+export const BrowserTabRender = Schema.Literals(["server", "desktop"])
+export type BrowserTabRender = typeof BrowserTabRender.Type
+
 export const BrowserTabSnapshot = Schema.Struct({
   tabId: BrowserTabId,
   owner: BrowserTabOwner,
@@ -258,10 +262,19 @@ export const BrowserTabSnapshot = Schema.Struct({
   favicon: Schema.optional(Schema.NullOr(FaviconDataUrl)),
   /** The PDF the tab shows. Absent or null: not a PDF. */
   pdf: Schema.optional(Schema.NullOr(BrowserTabPdf)),
+  /** PAN-6050 D-2: decided at open, live only (never persisted). Absent: server. */
+  render: Schema.optional(BrowserTabRender),
+  /** PAN-6050 §5: a one-line notice about the render choice, such as the desktop not attaching. Live only. */
+  renderNotice: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 })
 export type BrowserTabSnapshot = typeof BrowserTabSnapshot.Type
+
+/** PAN-6050: a snapshot's render mode; an absent `render` is a streamed tab. */
+export function browserTabRenderOf(snapshot: Pick<BrowserTabSnapshot, "render">): BrowserTabRender {
+  return snapshot.render ?? "server"
+}
 
 export const BrowserTabListResult = Schema.Struct({
   tabs: Schema.Array(BrowserTabSnapshot),

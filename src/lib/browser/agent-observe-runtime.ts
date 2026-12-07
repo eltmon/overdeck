@@ -18,6 +18,7 @@ import { insideUploadRoots, type BrowserCaller } from './agent-caller.js';
 import { BrowserAgentError } from './agent-refs.js';
 import type { AgentSessions } from './agent-sessions.js';
 import type { ServerTab } from './host-types.js';
+import { helperPageFor } from './desktop/native-unsupported.js';
 
 export interface ObserveRuntime {
   readonly browser: AgentBrowser;
@@ -119,9 +120,12 @@ export function checkHeaderNames(names: Iterable<string>): void {
   }
 }
 
-/** Runs `work` on a short-lived page in the tab's own context and closes it afterwards. It never becomes a tab. */
+/**
+ * Runs `work` on a short-lived page in the tab's own context and closes it afterwards. It never
+ * becomes a tab. PAN-6050 (D-8): a native desktop tab's helper page is the engine's scratch page.
+ */
 export async function withHelperPage<A>(tab: ServerTab, work: (page: Page) => Promise<A>): Promise<A> {
-  const page = await tab.page.context().newPage();
+  const page = await helperPageFor(tab);
   try {
     return await work(page);
   } finally {

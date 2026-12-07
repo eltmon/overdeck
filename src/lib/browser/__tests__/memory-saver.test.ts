@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createAwakeClock } from '../lifecycle/awake-clock.js';
 import type { SystemMemoryLevel } from '../lifecycle/browser-page-urgent-discard.js';
-import { ServerBrowser } from '../server-browser.js';
+import { ServerBrowser, type ServerBrowserDeps } from '../server-browser.js';
+import { desktopPages, fakeDesktop } from '../desktop/__tests__/desktop-fakes.js';
 import { hostHarness, settle, stopServerBrowser, type HostHarness } from './browser-host-fakes.js';
 
 const MIN = 60_000;
@@ -25,7 +26,7 @@ describe('Memory Saver on the host (PAN-6037, ORCA-55)', () => {
   });
 
   /** A host whose Memory Saver runs on an awake clock over the fake wall and monotonic clocks. */
-  function harness(): HostHarness {
+  function harness(extra: Partial<ServerBrowserDeps> = {}): HostHarness {
     const clock = createAwakeClock({
       wallNow: () => Date.now(),
       // Like Linux CLOCK_MONOTONIC: a system-time jump (sleep) does not move it.
@@ -45,6 +46,7 @@ describe('Memory Saver on the host (PAN-6037, ORCA-55)', () => {
             return () => {};
           },
         },
+        ...extra,
       },
     });
   }
@@ -76,6 +78,16 @@ describe('Memory Saver on the host (PAN-6037, ORCA-55)', () => {
     await advance(MIN);
     expect(await lifecycle(h, tab.tabId)).toEqual({ _tag: 'Unloaded', reason: 'freed' });
     expect(h.context.pagesOpened[0]!.closed).toBe(true);
+  });
+
+  it('PAN-6050: never frees a native desktop tab', async () => {
+    const pages = desktopPages();
+    const h = harness({ desktopChannel: fakeDesktop().channel, connectDesktopPage: pages.connect as never });
+    const tab = await open(h);
+    expect(tab.render).toBe('desktop');
+    await advance(5 * HOUR);
+    expect(await lifecycle(h, tab.tabId)).toEqual({ _tag: 'Live' });
+    expect(pages.context.pagesOpened[0]!.closed).toBe(false);
   });
 
   it('does not count a 3 h sleep as idle time', async () => {

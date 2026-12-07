@@ -11,7 +11,8 @@ import { join, relative } from "node:path";
 export const SERVER_SKIP_PACKAGES = new Set([
   "@effect/platform-bun", // bun-only dynamic import, never reached under Node
   "playwright", // lazy import, degrades gracefully (PAN-1645)
-  "playwright-core",
+  // playwright-core ships (PAN-6050 D-19): native desktop tabs drive their guests over the CDP
+  // relay with it. It carries no browser binary; streamed tabs still need `pan browser setup`.
   // Bundled into dist/dashboard/transformers.node-*.js; the scanner matches a
   // JSDoc `from "@huggingface/transformers"` in that chunk. Installing it drags
   // in ~720 MB of onnxruntime (PAN-5424). The server only reads fact vectors;

@@ -14,6 +14,7 @@
 import type { BrowserContext } from 'playwright-core';
 
 import { cookieIdentity, type ImportPlan, type PlannedCookie } from './import-plan.js';
+import { cookiesWritten } from '../desktop/cookie-mirror.js';
 
 export const IMPORT_BATCH_SIZE = 100;
 
@@ -35,6 +36,8 @@ export async function writeImport(input: {
   readonly context: ImportWriteContext;
   readonly plan: ImportPlan;
   readonly onProgress: (written: number, currentDomain: string | null) => void;
+  /** PAN-6050 D-6 rule 4: the profile whose native desktop partition hears the import at once. */
+  readonly profileId?: string;
 }): Promise<ImportWriteResult> {
   const { context, plan, onProgress } = input;
   for (const domain of plan.domains) await context.clearCookies({ domain: domainReplacePattern(domain) });
@@ -64,5 +67,6 @@ export async function writeImport(input: {
     ),
   );
   const imported = new Set(plan.writes.filter((write) => !refused.has(write) && present.has(write.identity)).map((write) => write.identity));
+  if (input.profileId !== undefined) await cookiesWritten(input.profileId);
   return { imported: imported.size, rejected: refused.size };
 }

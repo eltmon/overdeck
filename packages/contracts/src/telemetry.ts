@@ -351,6 +351,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/browser/tabs/:tabId/permission",
   "/api/browser/tabs/:tabId/recording",
   "/api/browser/tabs/:tabId/reload",
+  "/api/browser/tabs/:tabId/render",
   "/api/browser/tabs/:tabId/reopen",
   "/api/browser/tabs/:tabId/screenshot",
   "/api/browser/tabs/:tabId/share-artifact",

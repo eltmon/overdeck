@@ -264,7 +264,12 @@ describe('GET /ws/browser streaming', () => {
   it('passes the size and quality query to attachViewer, clamped', async () => {
     await connect(await adminToken(), 'tabId=tab-9&maxWidth=1920&maxHeight=99999&quality=55');
     // PAN-6046 (D-8): an access token is not a person's session.
-    expect(attachedWith).toEqual({ tabId: 'tab-9', canOperate: true, maxWidth: 1920, maxHeight: 4320, quality: 55, person: false });
+    expect(attachedWith).toEqual({ tabId: 'tab-9', canOperate: true, maxWidth: 1920, maxHeight: 4320, quality: 55, person: false, frames: true });
+  });
+
+  it('PAN-6050: frames=0 asks for an outputs-only viewer', async () => {
+    await connect(await adminToken(), 'tabId=tab-9&frames=0');
+    expect(attachedWith).toMatchObject({ tabId: 'tab-9', frames: false });
   });
 
   it('sends frames as binary behind a 0-byte probe and releases the next frame only on acks', async () => {

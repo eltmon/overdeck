@@ -407,7 +407,7 @@ export const make = (deps: BrowserCookieImportDeps): BrowserCookieImport['Servic
         throw failure('sessionUnavailable', { detail: error instanceof Error ? error.message : String(error) });
       });
       const written = await withCookieMutationLock(profileId, () =>
-        writeImport({ context, plan, onProgress: (count, currentDomain) => update({ written: count, currentDomain }) }),
+        writeImport({ context, plan, profileId, onProgress: (count, currentDomain) => update({ written: count, currentDomain }) }),
       );
       await Effect.runPromise(deps.browser.saveSessionCookies(profileId));
       // A cold partition is closed again so Chromium flushes the imported cookies to disk (H-5).

@@ -115,6 +115,11 @@ export function loadBrowserTab(tabId: string): Promise<BrowserTabSnapshot> {
   return call<BrowserTabSnapshot>(`${tabPath(tabId)}/load`, { method: 'POST', body: '{}' })
 }
 
+/** PAN-6050 FR-6: reopens the tab streamed (`server`) or in the desktop app (`desktop`) at its URL. */
+export function renderBrowserTab(tabId: string, render: 'server' | 'desktop'): Promise<BrowserTabSnapshot> {
+  return call<BrowserTabSnapshot>(`${tabPath(tabId)}/render`, { method: 'POST', body: JSON.stringify({ render }) })
+}
+
 /** PAN-6039: where a finished download is fetched (Save to this device). */
 export const browserDownloadPath = (tabId: string, downloadId: string) => `${tabPath(tabId)}/downloads/${encodeURIComponent(downloadId)}`
 

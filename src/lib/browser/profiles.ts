@@ -82,6 +82,8 @@ import {
   saveBrowserProfileSettings,
   type BrowserProfileSettings,
 } from './settings.js';
+import type { NormalizedBrowserDesktop } from '../config-yaml/browser.js';
+import { readPreviewTunnelPolicy, type PreviewTunnelDecision } from './desktop/tunnel-policy.js';
 
 export class BrowserProfileNameError extends Schema.TaggedErrorClass<BrowserProfileNameError>()('BrowserProfileNameError', {
   detail: Schema.String,
@@ -168,6 +170,20 @@ export interface BrowserProfileSettingsView extends BrowserGeneralSettings {
   readonly captureRetentionDays: number;
   readonly recordingFrameRate: BrowserRecordingFrameRate;
   readonly recordingShowInput: boolean;
+  /** PAN-6050 D-20: Settings → Browser → Desktop app. A write takes `nativeRender` and/or `previewTunnel`. */
+  readonly desktop: BrowserDesktopSettingsView;
+}
+
+/** PAN-6050 D-20: the desktop app's settings and the preview tunnel's effective switch. */
+export interface BrowserDesktopSettingsView {
+  readonly nativeRender: boolean;
+  readonly previewTunnel: boolean;
+  /** True when the managed policy decides the tunnel, so the toggle is disabled. */
+  readonly previewTunnelLocked: boolean;
+  /** Why the tunnel is off, or null when it is on. */
+  readonly previewTunnelReason: string | null;
+  /** The server's platform: the default-browser note depends on it (D-17). */
+  readonly platform: NodeJS.Platform;
 }
 
 /** PAN-6039: the settings keys the routes pass to the door under their own names. */
@@ -188,6 +204,7 @@ export const BROWSER_GENERAL_SETTING_KEYS = [
   'captureRetentionDays',
   'recordingFrameRate',
   'recordingShowInput',
+  'desktop',
 ] as const satisfies ReadonlyArray<keyof BrowserProfileSettingsView>;
 
 export interface BrowserProfilesDeps {
@@ -197,6 +214,8 @@ export interface BrowserProfilesDeps {
   readonly readConfig: () => NormalizedBrowserConfig;
   readonly readSettings: () => Promise<BrowserProfileSettings>;
   readonly saveSettings: (input: unknown) => Promise<BrowserProfileSettings>;
+  /** PAN-6050 D-20: the preview tunnel's switch for these settings (default: config + managed policy). */
+  readonly previewTunnel?: (desktop: NormalizedBrowserDesktop) => Promise<PreviewTunnelDecision>;
   readonly profilesDir: () => string;
   /** PAN-6048: extension rows and prepared folders go with a deleted profile. */
   readonly extensions: Pick<ExtensionInstallStore, 'deleteProfileRows'>;
@@ -455,7 +474,18 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     return view;
   };
 
-  const settingsView = (settings: BrowserProfileSettings): BrowserProfileSettingsView => ({
+  const desktopView = async (desktop: NormalizedBrowserDesktop): Promise<BrowserDesktopSettingsView> => {
+    const decision = await (deps.previewTunnel ?? ((config) => readPreviewTunnelPolicy({ config: () => config })))(desktop);
+    return {
+      nativeRender: desktop.nativeRender,
+      previewTunnel: desktop.previewTunnel,
+      previewTunnelLocked: decision.locked,
+      previewTunnelReason: decision.reason,
+      platform: process.platform,
+    };
+  };
+
+  const settingsView = async (settings: BrowserProfileSettings): Promise<BrowserProfileSettingsView> => ({
     defaultProfileId: settings.defaultProfile,
     scope: settings.profileScope,
     identity: settings.identity,
@@ -475,6 +505,7 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     captureRetentionDays: settings.captureRetentionDays,
     recordingFrameRate: settings.recordingFrameRate,
     recordingShowInput: settings.recordingShowInput,
+    desktop: await desktopView(settings.desktop),
   });
 
   /** Deletes a profile: tabs, partition, directories, rows (extension rows and prepared folder too), and the default setting naming it. */
@@ -627,13 +658,13 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
         // No cookies to clear when it is not open; closing it drops every incognito cookie.
         const context = await run(browser.liveContext(profileId));
         if (context === null) return { removed: 0, reloadedTabs: 0 };
-        if (scope === 'google') return { ...(await clearProfileCookies(context, scope)), reloadedTabs: 0 };
+        if (scope === 'google') return { ...(await clearProfileCookies(context, scope, profileId)), reloadedTabs: 0 };
         const removed = (await countCookies(profileId)) ?? 0;
         return { removed, reloadedTabs: await run(browser.restartPartition(profileId)) };
       }
       const context = await run(browser.partitionContext(profileId));
       // PAN-6045 H-4: under the cookie lock, then the session snapshot is rewritten so a stale one cannot resurrect them.
-      const { removed } = await withCookieMutationLock(profileId, () => clearProfileCookies(context, scope));
+      const { removed } = await withCookieMutationLock(profileId, () => clearProfileCookies(context, scope, profileId));
       await run(browser.saveSessionCookies(profileId));
       if (scope === 'google' || (await deps.sites.deleteTrustForProfile(profileId)) === 0) return { removed, reloadedTabs: 0 };
       return { removed, reloadedTabs: await run(browser.restartPartition(profileId)) };

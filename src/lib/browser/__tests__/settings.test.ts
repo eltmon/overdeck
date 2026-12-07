@@ -33,6 +33,7 @@ const GENERAL_DEFAULTS = {
   recordingShowInput: true,
   extensions: true,
   network: DEFAULT_BROWSER_NETWORK,
+  desktop: DEFAULT_NORMALIZED_BROWSER.desktop,
 };
 
 describe('browser profile settings door (PAN-6044)', () => {

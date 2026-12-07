@@ -19,7 +19,7 @@
  * Design Mode (PAN-6040, §5.6) is held by useDesignMode. The pane root catches its keys before
  * the stream, and DesignLayer draws over the page. Switching tabs stops the current session.
  */
-import type { BrowserTabOwner, BrowserTabSnapshot, BrowserViewerOutput } from '@overdeck/contracts'
+import { fixedViewportSize, type BrowserTabOwner, type BrowserTabSnapshot, type BrowserViewerOutput } from '@overdeck/contracts'
 import { Globe, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
@@ -51,6 +51,8 @@ import { BrowserPaneMessage, type BrowserPaneMessageState } from './browser/Brow
 import { BrowserPdfView } from './browser/BrowserPdfView'
 import { BrowserSelectMenu, type BrowserSelectMenuOffer } from './browser/BrowserSelectMenu'
 import { BrowserStreamView, type BrowserStreamHandle, type StreamBox } from './browser/BrowserStreamView'
+import { isNativeBrowserHost } from '../../../lib/desktopBrowserBridge'
+import { NativeUnsupportedNotice, RenderFallbackNotice } from './browser/NativeUnsupportedNotice'
 import { BrowserTabStrip } from './browser/BrowserTabStrip'
 import { BrowserToolbar } from './browser/BrowserToolbar'
 import { BrowserCredentialLayer } from './browser/passwords/BrowserCredentialLayer'
@@ -229,6 +231,8 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   }
 
   const cover = snapshot?.pdf ? 'pdf' : snapshot?.navStatus._tag === 'Idle' ? 'newtab' : null
+  // PAN-6050: a native tab shows its desktop guest over a slot; every other viewer streams it.
+  const native = snapshot?.render === 'desktop' && isNativeBrowserHost()
 
   return (
     <BrowserChromeContext.Provider value={chrome.value}>
@@ -288,6 +292,8 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
               ) : null}
               <BrowserStreamView
                 key={`${shownTabId}:${streamGeneration}`}
+                native={native}
+                nativeSize={native && snapshot?.viewportSetting ? fixedViewportSize(snapshot.viewportSetting) : null}
                 ref={streamRef}
                 tabId={shownTabId}
                 onOutput={onOutput}
@@ -390,6 +396,8 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
         </div>
         {ui.panel === 'history' ? <BrowserHistoryDialog /> : null}
         {ui.downloadsOpen ? <BrowserDownloadsShelf /> : null}
+        {shownTabId ? <NativeUnsupportedNotice tabId={shownTabId} /> : null}
+        {shownTabId ? <RenderFallbackNotice key={shownTabId} notice={snapshot?.renderNotice} /> : null}
         {promptError ? (
           <div className={styles.promptError} role="alert">
             {promptError}
