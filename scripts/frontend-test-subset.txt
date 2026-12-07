@@ -95,6 +95,8 @@ src/components/Settings/browser/__tests__/NewProfileDialog.test.tsx
 src/components/Settings/browser/__tests__/ProfilesPanel.test.tsx
 src/components/Settings/browser/__tests__/SiteSettingsPanel.test.tsx
 src/components/__tests__/ActivityFeedTab.test.tsx
+src/components/chat/__tests__/ComposerFooter.chips.test.tsx
+src/components/chat/citations/__tests__/ContextChips.test.tsx
 src/components/chat/messagesTimeline/__tests__/ContextEnvelopeBlock.test.tsx
 src/components/diff/__tests__/DiffFileBar.test.tsx
 src/components/diff/__tests__/DiffMarkdownPreview.test.tsx
@@ -710,6 +712,7 @@ src/lib/__tests__/commandDeckSelection.test.ts
 src/lib/__tests__/composerCancel.test.ts
 src/lib/__tests__/composerCitations.test.ts
 src/lib/__tests__/composerCommandText.test.ts
+src/lib/__tests__/composerContextChips.test.ts
 src/lib/__tests__/composerDraft.test.ts
 src/lib/__tests__/composerEchoes.test.ts
 src/lib/__tests__/composerSendQueue.test.ts
