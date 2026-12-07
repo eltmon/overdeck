@@ -22,6 +22,10 @@ export interface NativeBrowserIpcDeps {
   readonly guestById: (id: number) => WebContents | undefined;
   /** Whether `guest` runs on a partition browser-sessions.ts minted. */
   readonly isNativeGuest: (guest: WebContents) => boolean;
+  /** WI-14: installs the keyboard and thumb-button rules on a newly registered guest. */
+  readonly onGuest?: (guest: WebContents) => void;
+  /** WI-14: the dashboard published the shortcuts guests forward. */
+  readonly setForwardedShortcuts?: (shortcuts: unknown) => void;
 }
 
 /** The renderer port the host uses; sends to the main window only. */
@@ -56,6 +60,7 @@ export function installNativeBrowserIpc(deps: NativeBrowserIpcDeps): void {
   deps.onTrusted(NATIVE_BROWSER_IPC.HOST_READY, (_event, ready) => {
     if (typeof ready === "boolean") deps.host.setHostReady(ready);
   });
+  deps.onTrusted(NATIVE_BROWSER_IPC.SET_FORWARDED_SHORTCUTS, (_event, shortcuts) => deps.setForwardedShortcuts?.(shortcuts));
   deps.onTrusted(NATIVE_BROWSER_IPC.SHOWN, (_event, tabId, shown) => {
     if (isTabId(tabId) && typeof shown === "boolean") deps.host.setShown(tabId, shown);
   });
@@ -73,6 +78,7 @@ export function installNativeBrowserIpc(deps: NativeBrowserIpcDeps): void {
       }
     }
     deps.host.attach(tabId, { webContents: guest, debugger: guest.debugger });
+    deps.onGuest?.(guest);
   });
 }
 

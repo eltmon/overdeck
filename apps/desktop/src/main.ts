@@ -28,6 +28,9 @@ import { createBrowserSessions, nativePartitionName, useChromeUserAgentForGuests
 import { createDesktopBrowserHost } from "./browser/desktop-browser-host.js";
 import { createGuestCookies } from "./browser/guest-cookies.js";
 import { handleGuestDownload } from "./browser/guest-downloads.js";
+import { PRIMARY_PASTE_DISABLED_ARGUMENT } from "./browser/guest-channels.js";
+import { installGuestShortcuts, type ForwardedShortcut } from "./browser/guest-shortcuts.js";
+import { readPrimaryPasteEnabled } from "./browser/primary-paste.js";
 import { installNativeBrowserIpc, nativeRendererPort, watchHostLayer } from "./browser/native-browser-ipc.js";
 import { installWebviewGuard } from "./browser/webview-guard.js";
 import { servedFileEtag } from "./csp-policy.js";
@@ -258,6 +261,17 @@ function registerIpcHandlers(): void {
     onTrusted,
     guestById: (id) => webContents.fromId(id) ?? undefined,
     isNativeGuest: (guest) => browserSessions.ownsSession(guest.session),
+    onGuest: (guest) =>
+      installGuestShortcuts(guest, {
+        platform: process.platform,
+        shortcuts: () => forwardedShortcuts,
+        sendMenuAction: (action) => {
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.MENU_ACTION, action);
+        },
+      }),
+    setForwardedShortcuts: (shortcuts) => {
+      if (Array.isArray(shortcuts)) forwardedShortcuts = shortcuts.filter(isForwardedShortcut).slice(0, 200);
+    },
   });
   onTrusted(IPC.GET_SERVER_URL, (event) => {
     event.returnValue = serverUrl;
@@ -458,6 +472,17 @@ export const desktopBrowserHost = createDesktopBrowserHost({
 });
 setNativePermissionAsker(desktopBrowserHost.askPermission);
 setDesktopBrowserHost(desktopBrowserHost);
+
+/** WI-14: Linux primary paste (resolved at startup) and the shortcuts guests forward. */
+let primaryPasteEnabled = true;
+let forwardedShortcuts: ReadonlyArray<ForwardedShortcut> = [];
+
+const isForwardedShortcut = (value: unknown): value is ForwardedShortcut => {
+  if (typeof value !== "object" || value === null) return false;
+  const shortcut = value as Record<string, unknown>;
+  return typeof shortcut["id"] === "string" && typeof shortcut["key"] === "string" && typeof shortcut["mod"] === "boolean"
+    && typeof shortcut["shift"] === "boolean" && typeof shortcut["alt"] === "boolean";
+};
 
 /** NFR-5: only the main window in local mode may host native tabs. */
 export function nativeBrowserPreference(): { webviewTag: boolean } {
@@ -686,6 +711,7 @@ export function createWindow(): BrowserWindow {
     installWebviewGuard(win.webContents, {
       isMinted: browserSessions.isMinted,
       guestPreloadPath: Path.join(__dirname, "guest-preload.js"),
+      additionalArguments: () => (primaryPasteEnabled ? [] : [PRIMARY_PASTE_DISABLED_ARGUMENT]),
     });
     watchHostLayer(win, desktopBrowserHost);
   }
@@ -763,6 +789,10 @@ if (process.platform === "linux") {
 // ─── App Lifecycle ────────────────────────────────────────────────────────────
 
 app.on("ready", () => {
+  // WI-14: asked once before any guest exists, so the first guest gets the right argument.
+  void readPrimaryPasteEnabled({ platform: process.platform, env: process.env }).then((enabled) => {
+    primaryPasteEnabled = enabled;
+  });
   loadDesktopSettings();
   registerIpcHandlers();
   registerNotificationHandlers();

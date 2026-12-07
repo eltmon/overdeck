@@ -16,6 +16,7 @@ import { contextBridge, ipcRenderer } from "electron";
 import type { UpdateSnapshot } from '@overdeck/contracts';
 
 import { NATIVE_BROWSER_IPC, type NativeBrowserRendererTab } from "./browser/native-ipc-channels.js";
+import type { ForwardedShortcut } from "./browser/guest-shortcuts.js";
 
 // ─── IPC channel names (must match main.ts IPC constants) ────────────────────
 
@@ -132,6 +133,8 @@ export interface NativeBrowserBridge {
   reportHostReady(ready: boolean): void;
   registerGuest(tabId: string, webContentsId: number): void;
   reportShown(tabId: string, shown: boolean): void;
+  /** WI-14: the shortcuts a focused guest forwards as `browser-shortcut:<id>` menu actions. */
+  setForwardedShortcuts(shortcuts: ReadonlyArray<ForwardedShortcut>): void;
 }
 
 /** Subscribes to one main → renderer channel; returns the unsubscribe. */
@@ -209,6 +212,7 @@ const bridge: OverdeckBridge = {
     reportHostReady: (ready) => ipcRenderer.send(NATIVE_BROWSER_IPC.HOST_READY, ready),
     registerGuest: (tabId, webContentsId) => ipcRenderer.send(NATIVE_BROWSER_IPC.REGISTER_GUEST, tabId, webContentsId),
     reportShown: (tabId, shown) => ipcRenderer.send(NATIVE_BROWSER_IPC.SHOWN, tabId, shown),
+    setForwardedShortcuts: (shortcuts) => ipcRenderer.send(NATIVE_BROWSER_IPC.SET_FORWARDED_SHORTCUTS, shortcuts),
   },
 };
 

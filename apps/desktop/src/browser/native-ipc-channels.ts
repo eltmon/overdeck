@@ -14,6 +14,8 @@ export const NATIVE_BROWSER_IPC = {
   HOST_READY: "pan:browser-host-ready",
   REGISTER_GUEST: "pan:browser-register-guest",
   SHOWN: "pan:browser-shown",
+  /** The shortcuts a focused guest forwards to the dashboard (WI-14, D-14). */
+  SET_FORWARDED_SHORTCUTS: "pan:browser-set-forwarded-shortcuts",
 } as const;
 
 /** What the renderer needs to mount one guest (no proxy port, no downloads folder). */
