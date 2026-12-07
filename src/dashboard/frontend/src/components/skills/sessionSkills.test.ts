@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   agentSavedSentence,
+  agentSkillSavedSentence,
   fetchSessionSkills,
   liveLabel,
   originLabel,
@@ -12,6 +13,7 @@ import {
   SessionSkillsError,
   sessionSkillsPath,
   sessionSkillsQueryKey,
+  skillOutcomeSentence,
   sourceLabel,
   useSkillsPanelStore,
   whoRunsLabel,
@@ -75,6 +77,39 @@ describe('outcomeSentence', () => {
     expect(outcomeSentence('hot', 2, 'lead', 'refresh')).toBe('Reloaded 2 skills in lead. They match its settings now.');
     expect(outcomeSentence('unchanged', 0, 'lead', 'refresh')).toBe('lead already matches its settings.');
     expect(agentSavedSentence('PAN-6239', 'work agent')).toBe('Saved for every agent on PAN-6239. The work agent loads it at its next launch.');
+  });
+
+  it('names the skill for one switch, on or off', () => {
+    expect(skillOutcomeSentence('hot', 'acestep', 'lead', 'add')).toBe('Added acestep to lead. It is available now.');
+    expect(skillOutcomeSentence('sent', 'acestep', 'lead', 'add')).toBe(
+      'Added acestep to lead and sent /reload-plugins; the reload was not confirmed. Check the conversation.',
+    );
+    expect(skillOutcomeSentence('queued', 'acestep', 'lead', 'add')).toBe('Added acestep to lead. The reload runs when its current turn ends.');
+    expect(skillOutcomeSentence('needs-restart', 'acestep', 'lead', 'add')).toBe(
+      'Saved acestep on lead. This conversation must restart to load it; Restart and load resumes it with its history.',
+    );
+    expect(skillOutcomeSentence('restarted', 'acestep', 'lead', 'add')).toBe('Added acestep to lead and resumed it.');
+    expect(skillOutcomeSentence('next-launch', 'acestep', 'lead', 'add')).toBe('Saved acestep on lead. It loads when the conversation resumes.');
+    expect(skillOutcomeSentence('unchanged', 'acestep', 'lead', 'add')).toBe('lead already has acestep.');
+
+    expect(skillOutcomeSentence('hot', 'acestep', 'lead', 'off')).toBe('Turned off acestep in lead. It is unloaded now.');
+    expect(skillOutcomeSentence('sent', 'acestep', 'lead', 'off')).toBe(
+      'Turned off acestep in lead and sent /reload-plugins; the reload was not confirmed. Check the conversation.',
+    );
+    expect(skillOutcomeSentence('queued', 'acestep', 'lead', 'off')).toBe('Turned off acestep in lead. The reload runs when its current turn ends.');
+    expect(skillOutcomeSentence('needs-restart', 'acestep', 'lead', 'off')).toBe(
+      'Saved acestep as off on lead. This conversation must restart to unload it; Restart and load resumes it with its history.',
+    );
+    expect(skillOutcomeSentence('restarted', 'acestep', 'lead', 'off')).toBe('Turned off acestep in lead and resumed it.');
+    expect(skillOutcomeSentence('next-launch', 'acestep', 'lead', 'off')).toBe('Saved acestep as off on lead. It stays off when the conversation resumes.');
+    expect(skillOutcomeSentence('unchanged', 'acestep', 'lead', 'off')).toBe('lead already has acestep off.');
+
+    expect(agentSkillSavedSentence('acestep', true, 'PAN-6239', 'work agent')).toBe(
+      'Saved acestep as on for every agent on PAN-6239. The work agent loads it at its next launch.',
+    );
+    expect(agentSkillSavedSentence('acestep', false, 'PAN-6239', 'work agent')).toBe(
+      'Saved acestep as off for every agent on PAN-6239. The work agent starts without it at its next launch.',
+    );
   });
 });
 
