@@ -361,6 +361,14 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
         ),
       )
     : null;
+  // Who opened each tab is kept for its life only.
+  const closings = Effect.runFork(
+    Stream.runForEach(internals.manager.events, (event) =>
+      Effect.sync(() => {
+        if (event.type === 'closed') openers.delete(event.tabId);
+      }),
+    ),
+  );
   // D-8: helper pages of native tabs come from the engine's scratch context.
   setNativeScratchPage(deps.scratchPage ?? null);
   // D-15: the passkey watch asks whether the desktop has Touch ID passkeys.
@@ -415,6 +423,7 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
       setNativeTouchIdReader(null);
       if (watching) Effect.runFork(Fiber.interrupt(watching));
       if (humanInputs) Effect.runFork(Fiber.interrupt(humanInputs));
+      Effect.runFork(Fiber.interrupt(closings));
       stopLeadWatch();
       openers.clear();
     },
