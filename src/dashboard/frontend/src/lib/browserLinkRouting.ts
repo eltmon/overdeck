@@ -54,7 +54,8 @@ async function openSystem(url: string): Promise<void> {
 
 const DEFAULT_DEPS: BrowserLinkRoutingDeps = { readOpenLinksIn, listOwnerTabs, openBrowserTab, openSystem }
 
-function ownerPane(deckKey: string, owner: BrowserTabOwner): WorkspacePane | undefined {
+/** The deck's browser pane that shows `owner`'s tabs (not a pinned-tab pane), if any. */
+export function ownerPane(deckKey: string, owner: BrowserTabOwner): WorkspacePane | undefined {
   return (usePanesStore.getState().panesByWorkspace[deckKey] ?? []).find(
     (pane) => pane.paneType === 'browser' && !pane.browserPinnedTab && sameBrowserTabOwner(pane.browserOwner ?? { kind: 'floating' }, owner),
   )

@@ -15,7 +15,7 @@
  *   and what a document page was refused (`documentNotice`, at most 3 per load).
  */
 import { realpath, stat } from 'node:fs/promises';
-import { basename, extname } from 'node:path';
+import { basename, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { BROWSER_DOCUMENT_EXTENSIONS, type BrowserViewerOutput } from '@overdeck/contracts';
@@ -37,9 +37,13 @@ export interface DocumentAddressDeps {
 }
 
 const defaultDeps: DocumentAddressDeps = {
+  // A project's directory, and its workspaces folder, which may be configured outside it.
   projectDirs: async () => {
     const { listProjectsAsync } = await import('../../projects.js');
-    return (await listProjectsAsync()).map((project) => project.config.path);
+    return (await listProjectsAsync()).flatMap((project) => {
+      const workspaces = project.config.workspace?.workspaces_dir;
+      return workspaces ? [project.config.path, resolve(project.config.path, workspaces)] : [project.config.path];
+    });
   },
 };
 

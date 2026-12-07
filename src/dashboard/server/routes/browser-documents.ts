@@ -63,12 +63,16 @@ export async function resolveDocumentInput(
         return { response: jsonResponse({ error: 'bad_request', message: 'document must be { root, path }.' }, { status: 400 }) };
       }
       let path: string;
+      let rootPath: string;
       try {
-        path = await resolveInsideRoot(await resolveExplorerRoot(ref.value.root), ref.value.path, { forWrite: false });
+        const root = await resolveExplorerRoot(ref.value.root);
+        rootPath = root.absPath;
+        path = await resolveInsideRoot(root, ref.value.path, { forWrite: false });
       } catch {
         throw BrowserCaptureError.of('document_not_found');
       }
-      return { url: await documentUrlForAddress(pathToFileURL(path).href) };
+      // The explorer root is a registered project, issue workspace or scratch workspace: it is the authority.
+      return { url: await documentUrlForAddress(pathToFileURL(path).href, { projectDirs: async () => [rootPath] }) };
     }
     if (url !== undefined && /^file:/i.test(url.trim())) return { url: await documentUrlForAddress(url.trim()) };
     return url === undefined ? {} : { url };
