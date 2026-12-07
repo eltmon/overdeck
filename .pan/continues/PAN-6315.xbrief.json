@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6315",
   "created": "2026-12-07T23:09:04.131Z",
-  "updated": "2026-12-07T23:14:39.832Z",
+  "updated": "2026-12-07T23:15:57.841Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -46,9 +46,22 @@
       "doneAt": "2026-12-07T23:14:33.093Z"
     },
     "prd-case-orders": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6315",
-      "claimedAt": "2026-12-07T23:14:39.831Z"
+      "claimedAt": "2026-12-07T23:14:39.831Z",
+      "doneAt": "2026-12-07T23:15:57.841Z"
+    },
+    "prd-case-orders.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:15:57.841Z"
+    },
+    "prd-case-orders.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:15:57.841Z"
+    },
+    "prd-case-orders.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:15:57.841Z"
     }
   }
 }
