@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T05:02:49.899Z",
+  "updated": "2026-12-07T05:09:10.631Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -192,6 +192,11 @@
     "devservers-elsewhere.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T05:02:49.899Z"
+    },
+    "localhost-labels": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6047",
+      "claimedAt": "2026-12-07T05:09:10.631Z"
     }
   }
 }
