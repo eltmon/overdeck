@@ -2480,7 +2480,7 @@ maps a conversation to an explorer root id. The first matching rule wins:
 5. A cwd at or under a project path → `project:<key>`; the longest path wins.
 6. Otherwise `null`.
 
-`useRootLabel(rootId)` returns the project name (never `panopticon-cli` when a
+`useRootLabel(rootId)` returns the project name (never a key such as `od-registry` when a
 name exists), `<ID> · <title cut to 40 chars>` for an issue, the workspace row
 name or `Edit workspace`, and `null` for a `null` root.
 
@@ -3331,7 +3331,7 @@ the differences below.
   (`conversationProjectGroups.tsx`) renders a button for a real project when
   `ConversationList` gets `onOpenProject`; `ConversationsSection` supplies it and
   calls `selectProject(projectDeckKey(project))`, because the header carries the
-  registry key (`panopticon-cli`) while the deck key is the project's name
+  registry key (`od-registry`) while the deck key is the project's name
   (`overdeck`). The **No project** header has no button.
 
 ### Home-less decks in `panesStore`

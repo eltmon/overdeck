@@ -19,9 +19,15 @@ cd "$(git rev-parse --show-toplevel)"
 # and machine-generated DATA/HISTORY records (issue tracker, xBRIEF plan data, per-issue
 # specs/continues/records/review). Those are point-in-time history, not rebrand targets.
 _matches() {
+  # PAN-6230: never rewrite legacy constants or history (scripts/legacy-name-allowlist.txt).
+  local -a allow excludes=()
+  mapfile -t allow < <(sed -E 's/[[:space:]]*#.*$//; /^[[:space:]]*$/d' scripts/legacy-name-allowlist.txt)
+  local p
+  for p in "${allow[@]}"; do excludes+=(":(exclude,glob)$p"); done
   git grep -lI "$1" -- . \
     ':!*.lock' ':!*-lock.json' ':!dist' ':!**/dist/**' ':!scripts/rebrand-codemod.sh' \
-    ':!.beads' ':!vbrief' ':!.pan/specs' ':!.pan/continues' ':!.pan/records' ':!.pan/review'
+    ':!.beads' ':!vbrief' ':!.pan/specs' ':!.pan/continues' ':!.pan/records' ':!.pan/review' \
+    "${excludes[@]}"
 }
 
 # _apply <grep-pattern> <perl-expr>
@@ -87,13 +93,5 @@ _apply 'panopticon-cli' 's/panopticon-cli/overdeck/g'
 echo "Family 6: lowercase panopticon -> overdeck (except .db / -agent)"
 _apply 'panopticon' 's/panopticon(?!\.db|-agent)/overdeck/g'
 
-# ===========================================================================
-# Family 7 — legacy-home reader (HAND-EDIT, not scripted)
-# Family 6 renamed .panopticon -> .overdeck everywhere, including the one reader
-# that must keep the OLD home: the `--seed-from-legacy` importer. Fixed by hand:
-#   * src/lib/paths.ts      — add getLegacyHome() -> ~/.panopticon (hardcoded)
-#   * src/dashboard/server/main.ts:645 — legacyDbPath uses getLegacyHome()
-# The active DB path (getDatabasePath / the migration snapshot) correctly follows
-# the renamed home (~/.overdeck) and is intentionally left alone.
-# ===========================================================================
-echo "Family 7: legacy-home reader — applied by hand (see comment above)"
+# Family 7 — legacy names are constants in src/lib/legacy-names.ts; the codemod skips every allowlisted path.
+echo "Family 7: legacy names live in src/lib/legacy-names.ts (allowlisted, skipped)"

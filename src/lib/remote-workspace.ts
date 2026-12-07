@@ -22,6 +22,7 @@ import { recordComputeOwner } from './costs/compute-events.js';
 import { shellQuote } from './remote/remote-tmux.js';
 import { extractTeamPrefix, findProjectByTeam, resolveProjectFromIssueSync, getIssuePrefix } from './projects.js';
 import { pushFeatureBranch } from './overdeck/feature-branch-push.js';
+import { AGENT_GIT_IDENTITY } from './anywhere/agent-git-identity.js';
 
 const execAsync = promisify(exec);
 
@@ -215,7 +216,7 @@ export async function createRemoteWorkspace(
       throw new Error(`Failed to clone: ${cloneResult.output}`);
     }
     await Effect.runPromise(
-      fly.ssh(vmName, `cd /workspace && git config user.email "panopticon-agent[bot]@users.noreply.github.com" && git config user.name "panopticon-agent[bot]"`)
+      fly.ssh(vmName, `cd /workspace && ${AGENT_GIT_IDENTITY}`)
     );
 
     // Step 4: Check out the feature branch — track the existing origin branch if

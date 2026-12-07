@@ -51,6 +51,17 @@ describe('MCP read tools (PAN-4649 W-5)', () => {
     expect(resultJson(result)).toEqual([{ name: 'conv-a', title: 'Alpha', harness: 'claude-code', status: 'active', sessionAlive: true, pendingInputCount: 1 }]);
   });
 
+  it('PAN-6230 FR-3: list_conversations returns the project display name beside the registration key', async () => {
+    const api = fakeApi({
+      'GET /api/conversations?limit=50': {
+        status: 200,
+        json: [{ name: 'conv-a', projectKey: 'od-registry', projectName: 'overdeck', cwd: '/home/x' }],
+      },
+    });
+    const client = await connectClient(api, SCOPES);
+    expect(resultJson(await callTool(client, 'list_conversations'))).toEqual([{ name: 'conv-a', projectKey: 'od-registry', projectName: 'overdeck' }]);
+  });
+
   it('list_conversations rejects an out-of-range limit before any request', async () => {
     const api = fakeApi({});
     const client = await connectClient(api, SCOPES);
@@ -73,7 +84,7 @@ describe('MCP read tools (PAN-4649 W-5)', () => {
       'GET /api/palette/search?q=deploy+fix&limit=20': { status: 200, json: { conversations: [{ name: 'conv-b' }], memory: [{ id: 'm1' }] } },
     });
     const client = await connectClient(api, SCOPES);
-    expect(resultJson(await callTool(client, 'search_conversations', { query: 'deploy fix' }))).toEqual([{ name: 'conv-b' }]);
+    expect(resultJson(await callTool(client, 'search_conversations', { query: 'deploy fix' }))).toEqual([{ name: 'conv-b', projectName: null, projectKey: null }]);
   });
 
   it('PAN-4651: search_conversations merges the linked machines\' hits with their machine label', async () => {
@@ -83,8 +94,30 @@ describe('MCP read tools (PAN-4649 W-5)', () => {
     });
     const client = await connectClient(api, SCOPES);
     expect(resultJson(await callTool(client, 'search_conversations', { query: 'cache' }))).toEqual([
-      { conversationId: 'conv-b' }, { conversationId: '@env-laptop/conv-z', machineLabel: 'laptop' },
+      { conversationId: 'conv-b', projectName: null, projectKey: null },
+      { conversationId: '@env-laptop/conv-z', machineLabel: 'laptop', projectName: null, projectKey: null },
     ]);
+  });
+
+  it('PAN-6230 FR-3: search_conversations gives the display name as projectName and the registration key as projectKey', async () => {
+    const api = fakeApi({
+      'GET /api/palette/search?q=cache&limit=20': {
+        status: 200,
+        json: { conversations: [{ conversationId: 'conv-b', projectKey: 'overdeck', projectRegistrationKey: 'od-registry' }] },
+      },
+      'GET /api/fleet/search?q=cache&limit=20': {
+        status: 200,
+        json: { machines: [{ label: 'laptop', conversations: [{ conversationId: '@env-laptop/conv-z', projectKey: 'laptop-deck' }] }] },
+      },
+    });
+    const client = await connectClient(api, SCOPES);
+    const hits = resultJson(await callTool(client, 'search_conversations', { query: 'cache' })) as Array<Record<string, unknown>>;
+    expect(hits).toEqual([
+      { conversationId: 'conv-b', projectName: 'overdeck', projectKey: 'od-registry' },
+      // A linked machine older than PAN-6230 sends no registration key.
+      { conversationId: '@env-laptop/conv-z', machineLabel: 'laptop', projectName: 'laptop-deck', projectKey: null },
+    ]);
+    expect(hits.some((hit) => 'projectRegistrationKey' in hit)).toBe(false);
   });
 
   it('search_conversations requires a query', async () => {

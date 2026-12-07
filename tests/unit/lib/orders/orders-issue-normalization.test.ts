@@ -41,7 +41,7 @@ let fakeHome: string;
 const roots: string[] = [];
 
 /** A plan-home pan directory: <fakeHome>/<checkout>/.pan (PAN-3917). */
-function panRoot(checkout = 'panopticon-cli'): string {
+function panRoot(checkout = 'overdeck'): string {
   const root = join(fakeHome!, checkout, '.pan');
   roots.push(root);
   mkdirSync(join(root, 'orders'), { recursive: true });
@@ -94,7 +94,7 @@ afterEach(() => {
 describe('order-book issue id normalization', () => {
   it('expands bare-number items and prereqs through the read door', async () => {
     const root = panRoot();
-    projectMocks.findProjectByPath.mockReturnValue({ name: 'panopticon-cli', path: root, issue_prefix: 'PAN' });
+    projectMocks.findProjectByPath.mockReturnValue({ name: 'overdeck', path: root, issue_prefix: 'PAN' });
     writeBook(root, book([item('2351', ['2350']), item('PAN-1166')]));
 
     const read = await getBookAsync(root, '2026-08-09-anywhere');
@@ -126,7 +126,7 @@ describe('order-book issue id normalization', () => {
 
   it('canonicalizes bare numbers at the write door (addItems)', async () => {
     const root = panRoot();
-    projectMocks.findProjectByPath.mockReturnValue({ name: 'panopticon-cli', path: root, issue_prefix: 'PAN' });
+    projectMocks.findProjectByPath.mockReturnValue({ name: 'overdeck', path: root, issue_prefix: 'PAN' });
     writeBook(root, book([]));
 
     await addItems(root, '2026-08-09-anywhere', [item('2351'), item('pan-2352')], 'operator');
@@ -136,7 +136,7 @@ describe('order-book issue id normalization', () => {
 
   it('matches per-issue verbs by canonical id (removeItem accepts bare numbers)', async () => {
     const root = panRoot();
-    projectMocks.findProjectByPath.mockReturnValue({ name: 'panopticon-cli', path: root, issue_prefix: 'PAN' });
+    projectMocks.findProjectByPath.mockReturnValue({ name: 'overdeck', path: root, issue_prefix: 'PAN' });
     writeBook(root, book([item('2351'), item('2352')]));
 
     const updated = await removeItem(root, '2026-08-09-anywhere', '2351');

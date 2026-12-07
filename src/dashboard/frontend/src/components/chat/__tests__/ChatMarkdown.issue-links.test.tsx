@@ -18,7 +18,7 @@ import { IssueDrawerAvailableContext } from '../../drawer/issueDrawerAvailableCo
 import { useDashboardStore } from '../../../lib/store';
 
 const REGISTERED_PROJECTS = [
-  { key: 'panopticon-cli', name: 'Overdeck', path: '/p', linearTeam: 'PAN', githubRepo: 'eltmon/overdeck', tracker: 'github' },
+  { key: 'overdeck', name: 'Overdeck', path: '/p', linearTeam: 'PAN', githubRepo: 'eltmon/overdeck', tracker: 'github' },
   { key: 'lexerra', name: 'Lexerra', path: '/l', linearTeam: 'LEX', githubRepo: 'eltmon/lexerra', tracker: 'linear' },
   { key: 'mind-your-now', name: 'MYN', path: '/m', linearTeam: 'MIN', githubRepo: null, tracker: 'linear' },
 ];

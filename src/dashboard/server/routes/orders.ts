@@ -26,6 +26,7 @@ import {
   type NewOrderBookItem,
 } from '../../../lib/orders/writer.js';
 import { findProjectByPath, getProjectSync, listProjectsSync, resolveProjectPath, type ProjectConfig } from '../../../lib/projects.js';
+import { projectNameForKey, projectNameMap } from '../../../lib/projects/display-name.js';
 import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
 import { jsonResponse } from '../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
@@ -257,7 +258,7 @@ function fallbackPhase(book: OrderBook): OrderBookPhaseView {
   };
 }
 
-function enrichedBook(
+function enrichBook(
   book: OrderBook,
   deps: OrdersRouteDeps,
   snapshot?: OrdersReadSnapshot,
@@ -287,6 +288,21 @@ function enrichedBook(
       return [issue, state ? !state.open || state.parked : false];
     })),
   };
+}
+
+/**
+ * PAN-6230 FR-3: a book that names its project (`project`, the registration key)
+ * also carries the project's display name, `projectName` (null when the key is
+ * not registered here).
+ */
+async function enrichedBook(
+  book: OrderBook,
+  deps: OrdersRouteDeps,
+  snapshot?: OrdersReadSnapshot,
+  projectKey?: string,
+): Promise<ReturnType<typeof enrichBook> & { projectName?: string | null }> {
+  const enriched = enrichBook(book, deps, snapshot, projectKey);
+  return enriched.project === undefined ? enriched : { ...enriched, projectName: await projectNameForKey(enriched.project) };
 }
 
 function parseItems(book: OrderBook, value: unknown): NewOrderBookItem[] {
@@ -325,9 +341,15 @@ export async function getOrdersPayload(deps: OrdersRouteDeps = {}, projectKey?: 
     await backfillFor(deps)(listBooks(stateRoot));
     const snapshot = buildOrdersReadSnapshot(deps, projectKey);
     const phases = bookPhases(snapshot.books, snapshot.issueLookup);
+    if (snapshot.project === undefined) {
+      return { books: snapshot.books.map((book) => enrichBook(book, deps, snapshot, undefined, phases)) };
+    }
+    // PAN-6230 FR-3: one registry read names the project for the snapshot and every book.
+    const projectName = (await projectNameMap()).get(snapshot.project) ?? null;
     return {
-      ...(snapshot.project !== undefined ? { project: snapshot.project } : {}),
-      books: snapshot.books.map((book) => enrichedBook(book, deps, snapshot, undefined, phases)),
+      project: snapshot.project,
+      projectName,
+      books: snapshot.books.map((book) => ({ ...enrichBook(book, deps, snapshot, undefined, phases), projectName })),
     };
   });
 }

@@ -100,6 +100,7 @@ async function buildRows(deps: SharedConversationsDeps): Promise<SharedConversat
   for (const row of rows as readonly EnrichedConversationInput[]) {
     if (row.origin !== 'local' || row.archivedAt !== null) continue;
     const projectKey = row.projectKey ?? (await projectOf(row.cwd));
+    const projectName = projectKey ? configs.get(projectKey)?.name : undefined;
     shared.push({
       name: row.name,
       title: row.title,
@@ -111,6 +112,8 @@ async function buildRows(deps: SharedConversationsDeps): Promise<SharedConversat
       isWorking: row.isWorking ?? false,
       lastActivityAt: row.lastActivityAt ?? null,
       projectKey,
+      // PAN-6230 FR-3: only when known, so a row with no project keeps its list hash.
+      ...(projectName ? { projectName } : {}),
       gitOrigin: gitOriginOf(projectKey ? configs.get(projectKey) : undefined),
       cwd: row.cwd || null,
       issueId: row.issueId,

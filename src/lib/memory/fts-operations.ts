@@ -25,6 +25,18 @@ export function getMemoryFtsDatabaseSync(projectId: string): SqliteDatabase {
   return db;
 }
 
+/**
+ * Open the memory search database at an explicit path with its schema brought
+ * up to date, uncached (PAN-6230 `pan project rename-key`, a CLI-only caller
+ * that moves memory homes; the caller closes it).
+ */
+export function openMemoryFtsDatabaseAt(dbPath: string): SqliteDatabase {
+  const db = openDatabase(dbPath);
+  configureDatabase(db);
+  initializeMemoryFtsSchema(db);
+  return db;
+}
+
 export function runMemoryFtsStatementSync<T = unknown>(projectId: string, statement: MemoryFtsStatement): T {
   return runStatement(getMemoryFtsDatabaseSync(projectId), statement) as T;
 }

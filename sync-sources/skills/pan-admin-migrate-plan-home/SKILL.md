@@ -91,7 +91,7 @@ condition for every registered project.
 ## When to Use
 
 - Once per project, before that project's record plane is deleted (PAN-3917
-  D8) — `panopticon-cli` and `mind-your-now` first (FR-16).
+  D8) — `overdeck` and `mind-your-now` first (FR-16).
 - `--dry-run` first, always — see how many open issues and files it found
   before `--commit`.
 

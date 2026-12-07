@@ -114,7 +114,7 @@ vi.mock('./components/frame/LeftColumn', async () => {
     LeftColumn: () => {
       const navigation = useDeckNavigation();
       return (
-        <button onClick={() => navigation.openInDeck({ projectKey: 'panopticon-cli', conversationRouteKey: '42' })}>
+        <button onClick={() => navigation.openInDeck({ projectKey: 'overdeck', conversationRouteKey: '42' })}>
           Left column conversation
         </button>
       );
@@ -190,7 +190,7 @@ vi.mock('./components/CommandDeck', () => ({
       <div data-testid="conv-id">{convId ?? ''}</div>
       <button onClick={() => onConversationViewModeChange?.('terminal')}>Terminal</button>
       <button onClick={() => onConversationViewModeChange?.('conversation')}>Conversation</button>
-      <button onClick={() => onSelectProject?.('panopticon-cli')}>Select panopticon</button>
+      <button onClick={() => onSelectProject?.('overdeck')}>Select overdeck</button>
     </div>
   ),
 }));
@@ -273,9 +273,9 @@ describe('conversation route helpers', () => {
   });
 
   it('extracts command deck project routes without swallowing issue cockpit routes', () => {
-    expect(getCommandDeckProjectRouteFromPath('/command-deck/panopticon-cli')).toBe('panopticon-cli');
-    expect(getCommandDeckProjectRouteFromPath('/command-deck/panopticon%20cli')).toBe('panopticon cli');
-    expect(getCommandDeckProjectRouteFromPath('/command-deck/panopticon-cli/PAN-1')).toBeNull();
+    expect(getCommandDeckProjectRouteFromPath('/command-deck/overdeck')).toBe('overdeck');
+    expect(getCommandDeckProjectRouteFromPath('/command-deck/overdeck%20cli')).toBe('overdeck cli');
+    expect(getCommandDeckProjectRouteFromPath('/command-deck/overdeck/PAN-1')).toBeNull();
     expect(getCommandDeckProjectRouteFromPath('/command-deck')).toBeNull();
   });
 
@@ -422,15 +422,15 @@ describe('App primary routing', () => {
   });
 
   it('restores the selected project from a command deck project URL', () => {
-    window.history.replaceState(null, '', '/command-deck/panopticon-cli');
+    window.history.replaceState(null, '', '/command-deck/overdeck');
     renderApp();
-    expect(screen.getByTestId('selected-project')).toHaveTextContent('panopticon-cli');
+    expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
   });
 
   it('keeps route views mounted and visible while the server is unreachable', () => {
-    window.history.replaceState(null, '', '/command-deck/panopticon-cli');
+    window.history.replaceState(null, '', '/command-deck/overdeck');
     renderApp();
-    expect(screen.getByTestId('selected-project')).toHaveTextContent('panopticon-cli');
+    expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
 
     act(() => {
       useConnectionState.setState({ hasSnapshot: true, serverReachable: false });
@@ -438,23 +438,23 @@ describe('App primary routing', () => {
 
     // Degraded mode never hides or unmounts the route view (PAN-4279).
     expect(screen.getByTestId('selected-project')).toBeVisible();
-    expect(screen.getByTestId('selected-project')).toHaveTextContent('panopticon-cli');
+    expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
     expect(document.querySelector('[data-component="first-load-screen"]')).toBeNull();
 
     act(() => {
       useConnectionState.setState({ serverReachable: true });
     });
-    expect(screen.getByTestId('selected-project')).toHaveTextContent('panopticon-cli');
+    expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
   });
 
   it('updates the URL when a command deck project is selected', () => {
     window.history.replaceState(null, '', '/command-deck');
     renderApp();
 
-    fireEvent.click(screen.getByText('Select panopticon'));
+    fireEvent.click(screen.getByText('Select overdeck'));
 
-    expect(window.location.pathname).toBe('/command-deck/panopticon-cli');
-    expect(screen.getByTestId('selected-project')).toHaveTextContent('panopticon-cli');
+    expect(window.location.pathname).toBe('/command-deck/overdeck');
+    expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
   });
 
   it('the top-bar brand navigates Home (PAN-5293 F-D14)', () => {
@@ -474,7 +474,7 @@ describe('App primary routing', () => {
 
     expect(window.location.pathname).toBe('/conv/42');
     expect(screen.getByTestId('conv-id').textContent).toBe('42');
-    expect(screen.getByTestId('selected-project')).toHaveTextContent('panopticon-cli');
+    expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
   });
 
   it('clears a stale conversation route when a command deck project is selected', () => {
@@ -486,10 +486,10 @@ describe('App primary routing', () => {
     renderApp();
     expect(screen.getByTestId('conv-id').textContent).toBe('55');
 
-    fireEvent.click(screen.getByText('Select panopticon'));
+    fireEvent.click(screen.getByText('Select overdeck'));
 
-    expect(window.location.pathname).toBe('/command-deck/panopticon-cli');
-    expect(screen.getByTestId('selected-project')).toHaveTextContent('panopticon-cli');
+    expect(window.location.pathname).toBe('/command-deck/overdeck');
+    expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
     expect(screen.getByTestId('conv-id').textContent).toBe('');
   });
 
@@ -628,19 +628,19 @@ describe('App remembers the last project (PAN-5335 WI-5)', () => {
   }
 
   it('restores a stored project on a fresh load of /activity', async () => {
-    window.localStorage.setItem('overdeck.ui.lastProjectKey', 'panopticon-cli');
+    window.localStorage.setItem('overdeck.ui.lastProjectKey', 'overdeck');
     window.history.replaceState(null, '', '/activity');
-    stubFetch([{ key: 'panopticon-cli', name: 'panopticon-cli', path: '/p' }]);
+    stubFetch([{ key: 'overdeck', name: 'overdeck', path: '/p' }]);
 
     renderApp();
 
-    await waitFor(() => expect(screen.getByTestId('activity-panel')).toHaveTextContent('panopticon-cli'));
+    await waitFor(() => expect(screen.getByTestId('activity-panel')).toHaveTextContent('overdeck'));
   });
 
   it('drops an unknown stored project once the registered-projects query resolves', async () => {
     window.localStorage.setItem('overdeck.ui.lastProjectKey', 'gone');
     window.history.replaceState(null, '', '/activity');
-    stubFetch([{ key: 'panopticon-cli', name: 'panopticon-cli', path: '/p' }]);
+    stubFetch([{ key: 'overdeck', name: 'overdeck', path: '/p' }]);
 
     renderApp();
 
@@ -653,9 +653,9 @@ describe('App remembers the last project (PAN-5335 WI-5)', () => {
     stubFetch([]);
 
     renderApp();
-    fireEvent.click(screen.getByText('Select panopticon'));
+    fireEvent.click(screen.getByText('Select overdeck'));
 
-    expect(window.localStorage.getItem('overdeck.ui.lastProjectKey')).toBe('panopticon-cli');
+    expect(window.localStorage.getItem('overdeck.ui.lastProjectKey')).toBe('overdeck');
   });
 
   // Review finding (PAN-5335): validation checks the storage-derived key, not
@@ -676,20 +676,20 @@ describe('App remembers the last project (PAN-5335 WI-5)', () => {
 
     renderApp();
     fireEvent.click(screen.getByText('Left column conversation'));
-    expect(screen.getByTestId('selected-project')).toHaveTextContent('panopticon-cli');
+    expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
 
     await act(async () => {
-      resolveRegistered(new Response(JSON.stringify([{ key: 'panopticon-cli', name: 'panopticon-cli', path: '/p' }]), { status: 200 }));
+      resolveRegistered(new Response(JSON.stringify([{ key: 'overdeck', name: 'overdeck', path: '/p' }]), { status: 200 }));
     });
 
-    expect(screen.getByTestId('selected-project')).toHaveTextContent('panopticon-cli');
+    expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
   });
 
   // Review finding (PAN-5335): a registered-projects query error must not
   // leave the validation pending forever, nor clear a stored selection it
   // never got to check.
   it('leaves a stored selection in place when the registered-projects query errors', async () => {
-    window.localStorage.setItem('overdeck.ui.lastProjectKey', 'panopticon-cli');
+    window.localStorage.setItem('overdeck.ui.lastProjectKey', 'overdeck');
     window.history.replaceState(null, '', '/activity');
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -702,8 +702,8 @@ describe('App remembers the last project (PAN-5335 WI-5)', () => {
 
     renderApp();
 
-    await waitFor(() => expect(screen.getByTestId('activity-panel')).toHaveTextContent('panopticon-cli'));
-    expect(window.localStorage.getItem('overdeck.ui.lastProjectKey')).toBe('panopticon-cli');
+    await waitFor(() => expect(screen.getByTestId('activity-panel')).toHaveTextContent('overdeck'));
+    expect(window.localStorage.getItem('overdeck.ui.lastProjectKey')).toBe('overdeck');
   });
 });
 

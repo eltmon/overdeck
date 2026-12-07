@@ -1,5 +1,5 @@
 /**
- * WAL Import — scan project repos and import cost events into panopticon.db
+ * WAL Import — scan project repos and import cost events through the overdeck cost door
  *
  * Called:
  * - On `pan up` (after startup) to pick up events written by other developers

@@ -362,6 +362,88 @@ steps, and the route audit that every dialog path posts only to the create core)
 of that repository on a specific branch. Register a project once, then create
 workspaces from it.
 
+## Renaming a project key (PAN-6230)
+
+A project's registration key is the YAML map key of its entry in
+`~/.overdeck/projects.yaml`. `pan project rename` changes only the display
+name; `pan project rename-key` changes the key and moves every store keyed
+by it.
+
+```bash
+pan project rename-key <oldKey> <newKey> --dry-run   # one "would move <step>: <count>" line per step; writes nothing
+pan down                                             # a real run refuses while the dashboard answers GET /api/health
+pan project rename-key <oldKey> <newKey>
+pan up
+```
+
+The dashboard must be stopped because the server caches memory search
+database handles per project id and re-seeds `projects` rows from the
+registry at boot. A dry run may run while it is up.
+
+**Validation.** The new key matches `^[a-z0-9][a-z0-9_-]{0,63}$` (Fly VM
+names, the strictest store, allow no dots or upper case). It may not equal,
+ignoring case, another project's key or display name; it may equal the
+project's own display name. Any step's preflight refusal stops the rename
+before a write.
+
+**Stores, in apply order** (code: `src/lib/projects/rename-key/`):
+
+1. **`overdeck.db` and `projects.yaml`** (`src/lib/overdeck/project-key-rename.ts`):
+   one `BEGIN IMMEDIATE` transaction with deferred foreign keys updates
+   `projects.id`, `workspaces.project_id`, `project_targets.project_id`,
+   project-scope `pinned_docs.scope_id`, `conversations`, `merge_queue`,
+   `merge_sets`, `release_sets` and `pending_auto_merges.project_key`,
+   `transcript_checkpoints.project_id`, `browser_history.project_key` and the
+   project-scope browser profile owner and binding refs. The YAML rewrite runs
+   inside the open transaction: it renames the entry's key in place (comments
+   and order kept), appends the old key to `former_keys`, and, when the entry
+   had no `issue_prefix` or `issue_prefixes`, pins `issue_prefix` to the
+   prefix the old key derived (upper case, hyphens removed). A failed `COMMIT`
+   restores the previous YAML text. Preflight refuses when a uniquely keyed
+   table already holds rows under the new key.
+2. **The memory home** (`src/lib/memory/project-key-rename.ts`):
+   `memory/<old>/` is renamed to `memory/<new>/`, or merged into it when it
+   exists (agents key their home by checkout folder, so it often does).
+   Search rows, project-scope reset markers, observation index paths,
+   workspace `metadata.json` and `reset-markers.json` move to the new key.
+   A merge moves workspace directories with rename(2), copies the old search
+   database's rows, unions reset markers, and renames what is left to
+   `memory/.renamed-<old>-<UTC yyyymmddHHMMss>/`. Nothing is deleted.
+   Preflight refuses when both homes hold the same workspace directory.
+3. **Other Overdeck-home stores** (`overdeck-files.ts`): project triggers in
+   `triggers.json`, `fly-machines.json`, `sprite-machines.json`,
+   `agents/*/remote-state.json`, `remote-lanes/*/lane.json`, the `projects`
+   map of `specialists/registry.json`, and the directories
+   `specialists/<key>`, `packs/sageox/bindings/<key>`, `locks/records/<key>`
+   and `state/<key>`. Preflight refuses when a target already exists, and
+   while `locks/records/<old>` holds an entry (a pipeline write is in
+   progress).
+
+**Resume mode.** Every step matches only the old key, so it is idempotent. When
+a step after the first fails, the command names the steps still to run;
+re-running the same command detects resume mode (the old key is gone and the
+new key lists it in `former_keys`) and finishes them.
+
+**`former_keys` and redirects.** `former_keys` is read structurally
+(`src/lib/projects/former-keys.ts`) and is not a `ProjectConfig` field. A page
+load of `/command-deck/<former>[/<issue>]` or `/workspaces/new?project=<former>`
+gets a 302 to the current key (`src/dashboard/server/former-project-key-redirect.ts`,
+before the SPA fallback).
+
+**Not migrated:**
+
+- `events.payload.projectKey` rows: append-only history; the CI read model
+  they feed is rebuilt from REST at boot.
+- Observation JSONL lines keep their old `projectId`: they are append-only and
+  `observation_index.byte_offset` points into them. No reader chooses a memory
+  home or a search row's project from a line's `projectId`, so the old value
+  is inert.
+- Frontend localStorage keyed by the real key (explorer project, talk project,
+  merge-train filter, mobile expansion): a stale value resets that filter or
+  expansion state once.
+- Remote machines: a Fly VM's own `/workspace/<key>` copy and peers' cached
+  project lists are not reachable from the local command.
+
 ## Memory homes
 
 This section is **observation memory**: the automatically extracted session log substrate below.

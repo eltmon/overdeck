@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 const SCRIPT_SOURCE = new URL('../../../scripts/guard-allowlist-raise.sh', import.meta.url);
 const HELPER_SOURCE = new URL('../../../scripts/lib/pusher-identity.sh', import.meta.url);
 
-function makeTempRepo(userName = 'panopticon-agent[bot]'): string {
+function makeTempRepo(userName = 'overdeck-agent[bot]'): string {
   const root = mkdtempSync(join(tmpdir(), 'guard-allowlist-raise-'));
   execFileSync('git', ['init', '--quiet'], { cwd: root });
   execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root });

@@ -52,7 +52,7 @@ afterEach(() => {
 
 describe('pan open', () => {
   it('opens in the listening tab and opens no browser', async () => {
-    const deps = makeDeps(json({ projectKey: 'panopticon-cli', deckKey: 'overdeck', rootId: 'project:panopticon-cli', relPath: 'docs', kind: 'dir', delivered: 1 }));
+    const deps = makeDeps(json({ projectKey: 'od-registry', deckKey: 'overdeck', rootId: 'project:od-registry', relPath: 'docs', kind: 'dir', delivered: 1 }));
     await runOpen('docs', {}, deps);
     expect(deps.callDashboard).toHaveBeenCalledWith('/api/ui/open', {
       method: 'POST',
@@ -64,7 +64,7 @@ describe('pan open', () => {
 
   it('names an issue workspace by its issue id', async () => {
     const deps = makeDeps(
-      json({ projectKey: 'panopticon-cli', deckKey: 'overdeck', rootId: 'issue:PAN-5295', relPath: '', kind: 'dir', delivered: 1 }),
+      json({ projectKey: 'od-registry', deckKey: 'overdeck', rootId: 'issue:PAN-5295', relPath: '', kind: 'dir', delivered: 1 }),
     );
     await runOpen('docs', {}, deps);
     expect(logs).toEqual(['Opened the PAN-5295 workspace in overdeck']);

@@ -10,11 +10,13 @@
  *
  * Registration is delta-only: existing entries (including hand-customized
  * matchers) are left alone; only missing Overdeck hooks are appended, and
- * stale pre-rebrand `panopticon/bin` twins are pruned (PAN-2530).
+ * stale twins in the pre-rename hook directory (`LEGACY_HOOK_BIN_SEGMENT`)
+ * are pruned (PAN-2530).
  */
 
 import { join } from 'path';
 
+import { LEGACY_HOOK_BIN_SEGMENT } from './legacy-names.js';
 import { pruneRetiredOverdeckHooks } from './retired-hooks-prune.js';
 
 export interface HookConfig {
@@ -160,19 +162,20 @@ export function isAutoApproveHookRegistered(settings: ClaudeSettings, binDir: st
 }
 
 /**
- * PAN-2530: Remove stale pre-rebrand hook entries that point at the old
- * `~/.panopticon/bin/<scriptName>` path.
+ * PAN-2530: Remove stale hook entries that point at `<scriptName>` in the
+ * pre-rename hook directory (`LEGACY_HOOK_BIN_SEGMENT`).
  *
- * Before the PAN-1952 rebrand, hooks were installed under `panopticon/bin/`.
+ * Before the PAN-1952 rebrand, hooks were installed under the pre-rename hook
+ * directory (`LEGACY_HOOK_BIN_SEGMENT`).
  * `isHookConfigured()` only recognizes the current `overdeck/bin/` path, so a
  * re-sync after the rename added the new hook *alongside* the legacy one,
  * leaving both registered and both firing (e.g. ask-user-question-hook fired
- * twice, one copy still branded "Panopticon"). Prune any legacy entry for this
+ * twice, one copy still carrying the old brand). Prune any legacy entry for this
  * script so exactly one hook survives after install.
  *
  * Mutates `settings` in place. Returns true if anything was removed.
  */
-export function pruneLegacyPanopticonHook(
+export function pruneLegacyHookTwin(
   settings: ClaudeSettings,
   hookType: HookType,
   scriptName: string,
@@ -181,7 +184,7 @@ export function pruneLegacyPanopticonHook(
   if (!list) return false;
 
   const isLegacy = (command: string | undefined): boolean =>
-    command?.includes(`panopticon/bin/${scriptName}`) ?? false;
+    command?.includes(`${LEGACY_HOOK_BIN_SEGMENT}/${scriptName}`) ?? false;
 
   let removed = false;
   const next: HookConfig[] = [];
@@ -217,9 +220,10 @@ export function addOverdeckHookIfMissing(
   if (!settings.hooks) {
     settings.hooks = {};
   }
-  // PAN-2530: drop any stale panopticon/bin/<scriptName> twin so the rebrand
-  // never leaves two copies of this hook registered and firing together.
-  pruneLegacyPanopticonHook(settings, hookType, scriptName);
+  // PAN-2530: drop any stale <scriptName> twin in the pre-rename hook directory
+  // (`LEGACY_HOOK_BIN_SEGMENT`) so the rebrand never leaves two copies of this
+  // hook registered and firing together.
+  pruneLegacyHookTwin(settings, hookType, scriptName);
   if (isHookConfigured(settings, hookType, binDir, scriptName)) {
     // PAN-5151: auto-approve-hook gates every tool call under resolved mode
     // auto, so a registration under a narrower matcher (e.g. a hand-edited
@@ -295,7 +299,7 @@ export function applyOverdeckHookRegistrations(
   const added: string[] = [];
   const removed: string[] = pruneRetiredOverdeckHooks(settings, binDir);
   for (const reg of OVERDECK_HOOK_REGISTRATIONS) {
-    if (pruneLegacyPanopticonHook(settings, reg.hookType, reg.scriptName)) {
+    if (pruneLegacyHookTwin(settings, reg.hookType, reg.scriptName)) {
       removed.push(`${reg.hookType}:${reg.scriptName}`);
     }
     if (addOverdeckHookIfMissing(settings, reg.hookType, binDir, reg.scriptName, reg.matcher ?? '.*')) {

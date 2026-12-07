@@ -260,7 +260,7 @@ The configuration the Overdeck maintainers run (per-machine
 applying that rule:
 
 ```yaml
-panopticon-cli:
+overdeck:
   quality_gates:
     install:
       command: bun install --frozen-lockfile

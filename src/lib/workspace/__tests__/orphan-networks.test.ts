@@ -54,7 +54,7 @@ describe('orphaned workspace networks (PAN-3900)', () => {
     for (const r of [
       row('bridge', '', ''),
       row('overdeck', '', ''),
-      row('panopticon', '', ''),
+      row('acme', '', ''),
       row('myn-main_devnet', 'myn-main', 'devnet'),
       // Name looks like a workspace network but carries no compose label.
       row('overdeck-feature-pan-1_devnet', '', ''),

@@ -86,7 +86,7 @@ describe('doctor checkDockerBridgeNetworkPool (PAN-2510, PAN-3053)', () => {
     const networks = [
       'bridge',
       'overdeck',
-      'panopticon',
+      'acme',
       'myn-main_devnet',
       ...Array.from({ length: 10 }, (_, i) => `myn-feature-min-${800 + i}_devnet`),
       ...Array.from({ length: 12 }, (_, i) => `overdeck-feature-pan-${1000 + i}_devnet`),

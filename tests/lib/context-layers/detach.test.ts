@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planManagedRegionDetach } from '../../../src/lib/context-layers/detach.js';
+import { LEGACY_CONTEXT_BEGIN_MARKER, LEGACY_CONTEXT_END_MARKER } from '../../../src/lib/legacy-names.js';
 
 describe('planManagedRegionDetach', () => {
   it('returns the exact removable block and preserves all surrounding bytes', () => {
@@ -19,8 +20,8 @@ describe('planManagedRegionDetach', () => {
     expect(planManagedRegionDetach('/repo/AGENTS.md', '<!-- BEGIN OVERDECK CONTEXT -->')?.status).toBe('ambiguous');
   });
 
-  it('recognizes the pre-rebrand Panopticon region', () => {
-    const content = '<!-- BEGIN PANOPTICON CONTEXT -->\nlegacy\n<!-- END PANOPTICON CONTEXT -->\n';
+  it('recognizes the pre-rename region', () => {
+    const content = `${LEGACY_CONTEXT_BEGIN_MARKER} -->\nlegacy\n${LEGACY_CONTEXT_END_MARKER}\n`;
     expect(planManagedRegionDetach('/repo/CLAUDE.md', content)?.status).toBe('removable');
   });
 });
