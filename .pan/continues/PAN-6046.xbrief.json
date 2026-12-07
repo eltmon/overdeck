@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6046",
   "created": "2026-12-07T08:44:33.866Z",
-  "updated": "2026-12-07T11:14:16.675Z",
+  "updated": "2026-12-07T11:14:18.016Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -550,6 +550,11 @@
     "passwords-slow-check.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T11:14:16.674Z"
+    },
+    "passkeys-slow-check": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6046",
+      "claimedAt": "2026-12-07T11:14:18.015Z"
     }
   }
 }
