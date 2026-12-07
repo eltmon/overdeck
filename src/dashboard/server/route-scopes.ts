@@ -383,6 +383,18 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/agent/dialog', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/resize', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/appearance', scope: 'tell' },
+  // PAN-6043: agent observe and environment (P7).
+  { method: 'POST', path: '/api/browser/agent/console', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/agent/network', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/agent/capture', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/intercept', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/emulate', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/cookies', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/storage', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/clipboard', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/pdf', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/agent/download', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/recording', scope: 'tell' },
   { method: 'GET', path: '/api/browser/agent-access', scope: 'admin' },
   { method: 'PUT', path: '/api/browser/agent-access', scope: 'admin' },
   // PAN-6039: browser history (P3). admin until P6.

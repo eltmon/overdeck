@@ -107,7 +107,8 @@ async function defaultDeckKeyFor(owner: BrowserTabOwner): Promise<string | null>
   return project ? projectDeckKey({ key: project.projectKey, name: project.projectName }) : null;
 }
 
-const defaultDeps: BrowserAgentRouteDeps = {
+/** The production seams; the observe routes (PAN-6043) reuse them. */
+export const browserAgentRouteDeps: BrowserAgentRouteDeps = {
   credential: (request) => resolveRequestCredential(request),
   trustedLocal: (request) => isTrustedLocalCaller(request),
   publish: publishUiCommand,
@@ -362,7 +363,7 @@ function settingsRoutes(deps: BrowserAgentRouteDeps) {
 }
 
 /** The agent browser routes; tests pass their own credential and dependency seams. */
-export function makeBrowserAgentRouteLayer(deps: BrowserAgentRouteDeps = defaultDeps) {
+export function makeBrowserAgentRouteLayer(deps: BrowserAgentRouteDeps = browserAgentRouteDeps) {
   return Layer.mergeAll(settingsRoutes(deps), ...OPERATIONS.map(([method, path, operation]) => agentRoute(method, path, operation, deps)));
 }
 

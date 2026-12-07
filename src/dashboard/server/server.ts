@@ -130,6 +130,7 @@ import { computerUseRouteLayer } from './routes/computer-use.js'
 import { agentIsolationRouteLayer } from './routes/agent-isolation.js'
 import { browserRouteLayer } from './routes/browser.js'
 import { browserAgentRouteLayer } from './routes/browser-agent.js'
+import { browserAgentObserveRouteLayer } from './routes/browser-agent-observe.js'
 import { browserProfilesRouteLayer } from './routes/browser-profiles.js'
 import { browserSitesRouteLayer } from './routes/browser-sites.js'
 import { browserHistoryRouteLayer } from './routes/browser-history.js'
@@ -489,6 +490,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   agentIsolationRouteLayer,
   browserRouteLayer,
   browserAgentRouteLayer,
+  browserAgentObserveRouteLayer, // PAN-6043
   browserProfilesRouteLayer, // PAN-6044
   browserSitesRouteLayer, // PAN-6044
   browserHistoryRouteLayer, // PAN-6039
