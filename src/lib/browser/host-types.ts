@@ -19,6 +19,7 @@ import type {
   BrowserDesignTheme,
   BrowserDesignTool,
   BrowserNavStatus,
+  BrowserPasswordsAvailability,
   BrowserStreamDialog,
   BrowserStreamInput,
   BrowserTabOwner,
@@ -34,6 +35,7 @@ import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
 import type { BrowserEngineFailure } from './engine.js';
 
 import type { RestoredHistory } from './restored-history.js';
+import type { BrowserPasswordStore } from './passwords/vault-store.js';
 import type { SiteDisplayValue } from './site-store.js';
 import type { HistoryPageVisit } from './history-store.js';
 import type { SessionControl } from './session-control.js';
@@ -281,6 +283,22 @@ export interface BrowserHostInternals {
   /** PAN-6039 FR-13: an origin's stored favicon, and its writer. */
   readonly faviconFor: (origin: string) => Promise<string | null>;
   readonly storeFavicon: (origin: string, dataUrl: string) => Promise<void>;
+  /** PAN-6046 (§5.4): saved passwords; absent (tests that do not pass it) installs nothing. */
+  readonly passwords?: BrowserPasswordHostPort;
+}
+
+/**
+ * PAN-6046 (§5.4): what the tab passwords feature needs from the host. Lazy: building it touches no
+ * key store and spawns nothing; the first `availability()` does.
+ */
+export interface BrowserPasswordHostPort {
+  readonly availability: () => Promise<BrowserPasswordsAvailability>;
+  /** The profile's vault; null for Incognito. */
+  readonly vaultFor: (profileId: string) => BrowserPasswordStore | null;
+  readonly settings: () => { readonly offerToSave: boolean; readonly fillRequiresReauth: boolean };
+  /** Consumes a one-time fill ticket from a `purpose: 'fill'` re-auth; true only for this tab. */
+  readonly takeFillTicket: (ticket: string | undefined, tabId: string) => boolean;
+  readonly profileName: (profileId: string) => Promise<string>;
 }
 
 /** Hooks the host core calls; later modules supply them (popups, recovery, Memory Saver). */
@@ -304,7 +322,19 @@ export interface BrowserHostHooks {
 }
 
 /** PAN-6039: the `/ws/browser` inputs the chrome features handle; P2's dispatch handles every other type. */
-export type ChromeInputType = 'adjust' | 'dropStart' | 'find' | 'findStop' | 'editCommand' | 'contextAction' | 'paste';
+export type ChromeInputType =
+  | 'adjust'
+  | 'dropStart'
+  | 'find'
+  | 'findStop'
+  | 'editCommand'
+  | 'contextAction'
+  | 'paste'
+  // PAN-6046: saved passwords and passkeys (tab-passwords.ts, tab-passkeys.ts).
+  | 'passwordSaveAnswer'
+  | 'passwordFill'
+  | 'passwordFieldDismiss'
+  | 'passkeyCancel';
 export type ChromeInput = Extract<BrowserStreamInput, { readonly type: ChromeInputType }>;
 
 /**

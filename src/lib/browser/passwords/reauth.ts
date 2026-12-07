@@ -246,3 +246,11 @@ export function createReauth(deps: ReauthDeps): Reauth {
 
   return { method, verify, hasGrace, takeFillTicket };
 }
+
+let defaultReauth: Reauth | null = null;
+
+/** The server's one re-auth: its grace, attempt limit and fill tickets are shared by the routes and the tabs. */
+export function defaultBrowserPasswordReauth(): Reauth {
+  defaultReauth ??= createReauth(defaultReauthDeps());
+  return defaultReauth;
+}
