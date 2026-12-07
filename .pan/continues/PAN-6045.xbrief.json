@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6045",
   "created": "2026-12-06T22:29:17.929Z",
-  "updated": "2026-12-07T00:12:41.669Z",
+  "updated": "2026-12-07T00:12:43.464Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -158,6 +158,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6045",
       "claimedAt": "2026-12-07T00:12:41.669Z"
+    },
+    "safari-cookies": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T00:12:43.464Z"
     }
   }
 }
