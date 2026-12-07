@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6236",
   "created": "2026-12-06T22:26:51.872Z",
-  "updated": "2026-12-06T23:18:32.954Z",
+  "updated": "2026-12-07T00:22:34.463Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T00:22Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-07T00:22:34.463Z"
+    }
+  ],
   "items": {
     "known-clients": {
       "status": "completed",
@@ -343,5 +349,14 @@
       "status": "completed",
       "doneAt": "2026-12-06T23:18:32.953Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T00:22:34Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6236\n\nPull request: https://github.com/eltmon/overdeck/pull/6259 (head `bb7fca25`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146309376213/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47721273847/job/146309376213  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/integrations/grok-bot.test.ts\u001b[2m > \u001b[22mintegrations/grok-bot README\u001b[2m > \u001b[22mcontains the dialog snippets verbatim and names both examples\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/integrations/grok-bot.test.ts\u001b[2m > \u001b[22mintegrations/grok-bot README\u001b[2m > \u001b[22mcontains the dialog snippets verbatim and names both examples\n\u001b[31m\u001b[1mTypeError\u001b[22m: grokBotMcpJson is not a function\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/integrations/grok-bot.test.ts:\u001b[2m55:30\u001b[22m\u001b[39m\n    \u001b[90m 53|\u001b[39m     \u001b[35mconst\u001b[39m readme \u001b[33m=\u001b[39m \u001b[34mreadFileSync\u001b[39m(readmePath\u001b[33m,\u001b[39m \u001b[32m'utf-8'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 54|\u001b[39m\n    \u001b[90m 55|\u001b[39m     expect(readme).toContain(grokBotMcpJson({ url: PUBLIC_MCP_PLACEHOL…\n    \u001b[90m   |\u001b[39m                              \u001b[31m^\u001b[39m\n    \u001b[90m 56|\u001b[39m     expect(readme).toContain(xaiExample({ url: PUBLIC_MCP_PLACEHOLDER_…\n    \u001b[90m 57|\u001b[39m     expect(readme).toContain(oauthIssueCommand({ name: 'xai-api', leve…\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m852 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (854)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
