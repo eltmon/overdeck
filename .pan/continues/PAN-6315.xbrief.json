@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6315",
+  "created": "2026-12-07T23:09:04.131Z",
+  "updated": "2026-12-07T23:09:04.131Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "finalize-message": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6315",
+      "claimedAt": "2026-12-07T23:09:04.131Z"
+    }
+  }
+}
