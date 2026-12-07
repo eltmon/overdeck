@@ -31,7 +31,9 @@ import { machineLabelOf, usePhoneCapabilities } from '../phoneCapabilities';
 import { desktopSiteResize, readDesktopSite, writeDesktopSite } from './desktopSite';
 import { MobileBrowserBar } from './MobileBrowserBar';
 import { MobileBrowserDownloads } from './MobileBrowserDownloads';
+import { startPictureInPicture } from '../../Stage/panes/browser/browserPictureInPicture';
 import { MobileBrowserKeys } from './MobileBrowserKeys';
+import { useMobileBrowserFloat } from './mobileBrowserFloatStore';
 import { MobileBrowserMenu } from './MobileBrowserMenu';
 import { MobileBrowserPrompts, usePhonePrompts } from './MobileBrowserPrompts';
 import { getBrowserTab, tabTitle, tabUrl } from './mobileBrowserApi';
@@ -68,6 +70,7 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
   const [downloads, setDownloads] = useState<readonly BrowserDownloadItem[]>([]);
   const prompts = usePhonePrompts();
   const [keyboardUp, setKeyboardUp] = useState(false);
+  const floatTab = useMobileBrowserFloat((state) => state.float);
 
   const snapshot = live ?? initial.data ?? null;
   const gone = initial.isSuccess && initial.data === null;
@@ -189,6 +192,14 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
           onReleaseControl={() => send({ type: 'releaseControl' })}
           onTabClosed={onBack}
           onClose={() => setMenuOpen(false)}
+          onPictureInPicture={() => {
+            const canvas = streamRef.current?.canvas();
+            return canvas ? startPictureInPicture(canvas) : Promise.reject(new Error('No picture yet.'));
+          }}
+          onFloat={() => {
+            floatTab(tabId);
+            onBack();
+          }}
         />
       )}
     </div>

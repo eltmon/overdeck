@@ -47,6 +47,7 @@ import { MobilePipeline } from './MobilePipeline';
 import { MobileUsage } from './MobileUsage';
 import { MobileBrowserScreen } from './browser/MobileBrowserScreen';
 import { MobileBrowserLinkProvider } from './browser/mobileLinkActions';
+import { MobileBrowserFloat } from './browser/MobileBrowserFloat';
 import { mobileBrowserPath, navigateMobilePath } from './mobileNavigation';
 import { type PhoneCapabilities, PhoneCapabilitiesContext } from './phoneCapabilities';
 
@@ -272,6 +273,8 @@ export default function MobileApp({ headerSlot, capabilities }: { headerSlot?: R
             </nav>
           )}
           {!native && <MobileSettingsSheet open={settingsOpen} onClose={closeSettings} prompt={installPrompt} />}
+          {/* PAN-6051 D-8: the floating tab over every /m screen. */}
+          <MobileBrowserFloat openTabId={route.tab === 'browser' ? (route.browserTabId ?? null) : null} onOpen={openBrowserTab} />
         </>
       )}
       {/* PAN-5208 D-9: an overlay over the mounted app, never a gate. The phone app plays its own from ShellApp. */}

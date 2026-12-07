@@ -10,6 +10,7 @@ import { useState } from 'react';
 
 import type { BrowserStreamControl } from '../../../lib/browserStream';
 import { machineLabelOf, openExternalUrl, usePhoneCapabilities } from '../phoneCapabilities';
+import { PICTURE_IN_PICTURE_UNAVAILABLE } from '../../Stage/panes/browser/browserPictureInPicture';
 import { isLoopbackUrl } from './loopbackUrl';
 import { MobileSheet, SheetItem } from './MobileSheet';
 import { closeBrowserTab } from './mobileBrowserApi';
@@ -26,7 +27,11 @@ export interface MobileBrowserMenuProps {
   /** The tab was closed: leave the viewer. */
   readonly onTabClosed: () => void;
   readonly onClose: () => void;
-  /** More items (Picture in picture, Float, Open on this device). */
+  /** Picture in picture of the stream canvas (D-8); rejects where the WebView has no element PiP. */
+  readonly onPictureInPicture?: () => Promise<void>;
+  /** Floats the tab in the mini player and leaves the viewer (D-8). */
+  readonly onFloat?: () => void;
+  /** More items (Open on this device, WI-18). */
   readonly extra?: ReactNode;
 }
 
@@ -77,6 +82,24 @@ export function MobileBrowserMenu(props: MobileBrowserMenuProps) {
         />
         <SheetItem label="Copy link" onClick={copyLink} />
         <SheetItem label="Open in system browser" onClick={openInSystemBrowser} />
+        {props.onPictureInPicture && (
+          <SheetItem
+            label="Picture in picture"
+            onClick={() => {
+              const start = props.onPictureInPicture!;
+              start().then(onClose, () => setMessage(PICTURE_IN_PICTURE_UNAVAILABLE));
+            }}
+          />
+        )}
+        {props.onFloat && (
+          <SheetItem
+            label="Float"
+            onClick={() => {
+              onClose();
+              props.onFloat!();
+            }}
+          />
+        )}
         {props.extra}
         {control?.canOperate &&
           (controlling ? (
