@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6045",
   "created": "2026-12-06T22:29:17.929Z",
-  "updated": "2026-12-07T00:59:27.212Z",
+  "updated": "2026-12-07T01:01:47.410Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -447,6 +447,11 @@
     "wizard-import.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "upstream-ledger": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T01:01:47.410Z"
     }
   }
 }
