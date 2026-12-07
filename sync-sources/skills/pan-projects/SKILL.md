@@ -83,7 +83,7 @@ pan project rename-key myproject my-project
 pan up
 ```
 
-`rename-key` moves every store keyed by the registration key (overdeck.db rows, `projects.yaml`, the memory home, triggers, machine records, specialist and lock directories) and records the old key in the entry's `former_keys`, so old dashboard URLs redirect. The new key is lower case (`a-z`, `0-9`, `-`, `_`) and may not match another project's key or display name. If a step fails partway, re-run the same command to finish.
+`rename-key` moves every store keyed by the registration key (overdeck.db rows, `projects.yaml`, the memory home, triggers, machine records, specialist and lock directories) and records the old key in the entry's `former_keys`, so old dashboard URLs redirect. The new key is lower case (`a-z`, `0-9`, `-`, `_`) and may not match another project's key or display name. If a step fails partway, re-run the same command to finish. A record lock left by a writer that is no longer running is stale: `--dry-run` lists it as `stale lock: <ISSUE>.lock (…)`, and the real run removes it. A lock held by a running process refuses the rename and names the issue and pid.
 
 ### Remove a Project
 
