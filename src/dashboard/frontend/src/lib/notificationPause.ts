@@ -142,7 +142,7 @@ export function useNotificationPauseView(): { paused: boolean; until: string | n
     // Re-arms whenever `until` changes, so a pause longer than the clamp keeps rearming.
   }, [until]);
 
-  return { paused: status?.paused === true && until !== expiredFor, until };
+  return { paused: status?.paused === true && (until === null || until !== expiredFor), until };
 }
 
 /** "9:00 PM" when `until` is today in local time, else "Tue 8:00 AM". */
