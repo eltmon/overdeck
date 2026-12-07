@@ -43,3 +43,12 @@ export function isLoopbackPageUrl(url: string | null | undefined): boolean {
     return false
   }
 }
+
+/** PAN-6050 WI-19: the desktop's port forwards, only on a remote machine's dashboard. */
+export function portForwardsBridge() {
+  if (typeof window === 'undefined') return null
+  const bridge = window.overdeckBridge
+  const tunnel = bridge?.isDesktopApp() === true && bridge.previewTunnel?.available === true ? bridge.previewTunnel : null
+  if (!tunnel?.listForwards || !tunnel.forward || !tunnel.stopForward || !tunnel.onForwardsChanged) return null
+  return { list: tunnel.listForwards, forward: tunnel.forward, stop: tunnel.stopForward, onChange: tunnel.onForwardsChanged }
+}

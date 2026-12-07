@@ -10,6 +10,7 @@ import { BaseWindow, session as electronSession, WebContentsView, type BaseWindo
 import { isLoopbackPageUrl, listenSocks, probeDoor, routeSession, tunnelPartitionName, type RoutedSession, type TunnelRemote } from "./loopback-tunnel.js";
 import { openLocalPreview, STRIP_HEIGHT, type PreviewContents, type PreviewViews } from "./local-preview-window.js";
 import { PREVIEW_TUNNEL_IPC } from "./native-ipc-channels.js";
+import { createPortForwards, PortForwardError } from "./port-forwards.js";
 import { isOwnConnection } from "./socket-owner.js";
 
 export interface PreviewTunnelRemote extends TunnelRemote {
@@ -19,6 +20,9 @@ export interface PreviewTunnelRemote extends TunnelRemote {
 
 export interface PreviewTunnelMainDeps {
   readonly onTrusted: (channel: string, listener: (event: unknown, ...args: unknown[]) => void) => void;
+  readonly handleTrusted: (channel: string, listener: (event: unknown, ...args: unknown[]) => unknown) => void;
+  /** Sends to the dashboard window (forwards changed). */
+  readonly sendToDashboard: (channel: string, payload: unknown) => void;
   /** The remote dashboard, or null in local mode (the menu item never shows there). */
   readonly remote: () => PreviewTunnelRemote | null;
   /** Sends a page back to its streamed tab and raises the dashboard window. */
@@ -63,11 +67,30 @@ function createPreviewViews(partition: string, title: string): PreviewViews {
 export function installPreviewTunnel(deps: PreviewTunnelMainDeps): void {
   let listening: Promise<number> | null = null;
   const routed = new Set<string>();
-  const socksPort = () =>
-    (listening ??= listenSocks({
-      remote: deps.remote,
-      isOwnConnection: (socket) => isOwnConnection(socket, { platform: process.platform, uid: process.getuid?.() }),
-    }).then(({ port }) => port));
+  const ownConnection = (socket: Parameters<typeof isOwnConnection>[0]) => isOwnConnection(socket, { platform: process.platform, uid: process.getuid?.() });
+  const socksPort = () => (listening ??= listenSocks({ remote: deps.remote, isOwnConnection: ownConnection }).then(({ port }) => port));
+
+  // WI-19 (T3-39): forwarded ports, listed in Settings → Browser → Desktop app.
+  const forwards = createPortForwards({
+    remote: () => {
+      const remote = deps.remote();
+      return remote === null ? null : { ...remote, environmentId: environmentIdOf(remote) };
+    },
+    isOwnConnection: ownConnection,
+  });
+  forwards.subscribe((list) => deps.sendToDashboard(PREVIEW_TUNNEL_IPC.FORWARDS_CHANGED, list));
+  deps.handleTrusted(PREVIEW_TUNNEL_IPC.LIST_FORWARDS, () => forwards.list());
+  deps.handleTrusted(PREVIEW_TUNNEL_IPC.FORWARD, async (_event, port) => {
+    if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) return { ok: false, message: "Give a port from 1 to 65535." };
+    try {
+      return { ok: true, forward: await forwards.forward(port) };
+    } catch (error) {
+      return { ok: false, message: error instanceof PortForwardError || error instanceof Error ? error.message : String(error) };
+    }
+  });
+  deps.onTrusted(PREVIEW_TUNNEL_IPC.STOP_FORWARD, (_event, id) => {
+    if (typeof id === "string") forwards.stop(id);
+  });
 
   deps.onTrusted(PREVIEW_TUNNEL_IPC.OPEN, (_event, tabId, url) => {
     const remote = deps.remote();

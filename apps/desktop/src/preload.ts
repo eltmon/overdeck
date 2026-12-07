@@ -18,6 +18,15 @@ import type { UpdateSnapshot } from '@overdeck/contracts';
 import { NATIVE_BROWSER_IPC, PREVIEW_TUNNEL_IPC, REMOTE_DASHBOARD_ARGUMENT, WEB_LINK_IPC, type NativeBrowserRendererTab } from "./browser/native-ipc-channels.js";
 import type { ForwardedShortcut } from "./browser/guest-shortcuts.js";
 
+/** WI-19: one forwarded port, as port-forwards.ts lists it (type-only, so the preload stays small). */
+interface PortForwardView {
+  readonly id: string;
+  readonly environmentId: string;
+  readonly remotePort: number;
+  readonly localPort: number;
+}
+type PortForwardAnswer = { readonly ok: true; readonly forward: PortForwardView } | { readonly ok: false; readonly message: string };
+
 // ─── IPC channel names (must match main.ts IPC constants) ────────────────────
 
 const IPC = {
@@ -94,7 +103,14 @@ export interface OverdeckBridge {
    */
   onMenuAction(listener: (action: string) => void): () => void;
   onWebLinkOpen(listener: (url: string) => void): () => void;
-  readonly previewTunnel: { readonly available: boolean; open(tabId: string, url: string): void };
+  readonly previewTunnel: {
+    readonly available: boolean;
+    open(tabId: string, url: string): void;
+    listForwards(): Promise<PortForwardView[]>;
+    forward(port: number): Promise<PortForwardAnswer>;
+    stopForward(id: string): void;
+    onForwardsChanged(listener: (forwards: PortForwardView[]) => void): () => void;
+  };
 
   /** Gets all desktop-specific settings */
   getDesktopSettings(): Promise<DesktopSettings>;
@@ -186,6 +202,17 @@ const bridge: OverdeckBridge = {
   previewTunnel: {
     available: process.argv.includes(REMOTE_DASHBOARD_ARGUMENT),
     open: (tabId: string, url: string) => ipcRenderer.send(PREVIEW_TUNNEL_IPC.OPEN, tabId, url),
+    /** WI-19: forwarded ports of the remote machine. */
+    listForwards: () => ipcRenderer.invoke(PREVIEW_TUNNEL_IPC.LIST_FORWARDS) as Promise<PortForwardView[]>,
+    forward: (port: number) => ipcRenderer.invoke(PREVIEW_TUNNEL_IPC.FORWARD, port) as Promise<PortForwardAnswer>,
+    stopForward: (id: string) => ipcRenderer.send(PREVIEW_TUNNEL_IPC.STOP_FORWARD, id),
+    onForwardsChanged: (listener: (forwards: PortForwardView[]) => void) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, forwards: unknown) => {
+        if (Array.isArray(forwards)) listener(forwards as PortForwardView[]);
+      };
+      ipcRenderer.on(PREVIEW_TUNNEL_IPC.FORWARDS_CHANGED, wrapped);
+      return () => ipcRenderer.removeListener(PREVIEW_TUNNEL_IPC.FORWARDS_CHANGED, wrapped);
+    },
   },
 
   /** PAN-6050 D-17: a link the OS opened with Overdeck; subscribing tells main the dashboard listens. */

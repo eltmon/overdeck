@@ -24,6 +24,14 @@ interface OverdeckBridgeDesktopSettings {
   autoStart: { enabled: boolean; nagCount: number; nagDismissed: boolean };
 }
 
+/** PAN-6050 WI-19: a forwarded port (`id` is `<environmentId>:<remotePort>`). */
+interface DesktopPortForward {
+  readonly id: string;
+  readonly environmentId: string;
+  readonly remotePort: number;
+  readonly localPort: number;
+}
+
 interface OverdeckBridge {
   isDesktopApp(): boolean;
   getServerUrl(): string | null;
@@ -36,7 +44,15 @@ interface OverdeckBridge {
   /** PAN-6050 D-17: links macOS opens with Overdeck as the default browser (older builds lack it). */
   onWebLinkOpen?(listener: (url: string) => void): () => void;
   /** PAN-6050 D-13: Open on this computer; `available` only on a remote machine's dashboard. */
-  readonly previewTunnel?: { readonly available: boolean; open(tabId: string, url: string): void };
+  readonly previewTunnel?: {
+    readonly available: boolean;
+    open(tabId: string, url: string): void;
+    /** WI-19: the remote machine's ports forwarded to this computer. */
+    listForwards?(): Promise<DesktopPortForward[]>;
+    forward?(port: number): Promise<{ readonly ok: true; readonly forward: DesktopPortForward } | { readonly ok: false; readonly message: string }>;
+    stopForward?(id: string): void;
+    onForwardsChanged?(listener: (forwards: DesktopPortForward[]) => void): () => void;
+  };
   getDesktopSettings(): Promise<OverdeckBridgeDesktopSettings>;
   updateDesktopSetting(key: string, value: unknown): Promise<void>;
   notify(

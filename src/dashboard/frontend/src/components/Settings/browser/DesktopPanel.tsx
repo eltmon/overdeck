@@ -5,6 +5,7 @@
  * The toggles are server config, so they stay editable outside the desktop app.
  */
 import { Toggle } from '../Shared/Toggle';
+import { ForwardedPortsList } from './ForwardedPortsList';
 import { useBrowserSettings, useWriteBrowserSettings } from './browserSettingsApi';
 
 export const OUTSIDE_DESKTOP_NOTE = 'These settings apply when you use the Overdeck desktop app.';
@@ -52,6 +53,11 @@ export function DesktopPanel() {
           locked={desktop?.previewTunnelLocked === true}
           onChange={(previewTunnel) => write.mutate({ desktop: { previewTunnel } })}
         />
+      </div>
+
+      <div className="py-3" id="browser-forwarded-ports">
+        <span className="text-sm font-medium text-foreground">Forwarded ports</span>
+        <ForwardedPortsList />
       </div>
 
       <div className="py-3">

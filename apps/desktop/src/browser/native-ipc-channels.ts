@@ -29,6 +29,14 @@ export const NATIVE_BROWSER_IPC = {
 export const PREVIEW_TUNNEL_IPC = {
   /** renderer → main: open a streamed tab's loopback page on this computer (`tabId`, `url`). */
   OPEN: "pan:browser-preview-tunnel-open",
+  /** renderer → main (invoke): the forwarded ports. */
+  LIST_FORWARDS: "pan:browser-port-forwards-list",
+  /** renderer → main (invoke): forward a remote port; answers `{ ok, forward }` or `{ ok: false, message }`. */
+  FORWARD: "pan:browser-port-forward",
+  /** renderer → main: stop a forward by id. */
+  STOP_FORWARD: "pan:browser-port-forward-stop",
+  /** main → renderer: the forwarded ports changed. */
+  FORWARDS_CHANGED: "pan:browser-port-forwards-changed",
 } as const;
 
 /** The preload's argument when the window shows a remote machine's dashboard (WI-18). */

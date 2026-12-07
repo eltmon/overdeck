@@ -4,11 +4,12 @@
  * each opened on its own machine through `openDevServer` (D-24).
  */
 import type { ElementType } from 'react'
-import { Camera, Cookie, Globe, Server } from 'lucide-react'
+import { ArrowRightLeft, Camera, Cookie, Globe, Server } from 'lucide-react'
 import type { BrowserTabOwner } from '@overdeck/contracts'
 
 import { openDevServer, useBrowserDevServers, type BrowserDevServer } from '../lib/browserDevServers'
 import { useCookieImportWizard } from '../lib/cookieImportWizardStore'
+import { portForwardsBridge } from '../lib/desktopBrowserBridge'
 import { useCommandDeckSelection } from '../lib/commandDeckSelection'
 import { useDeckLayoutStore } from '../lib/deckLayoutStore'
 import { openBrowserPane, usePanesStore } from '../lib/panesStore'
@@ -109,5 +110,28 @@ export function useBrowserPaletteActions(onNavigate: (tab: string) => void): Bro
       keywords: ['captures', 'screenshots', 'recordings', 'browser', 'video'],
       onSelect: () => openSettingsSection('captures'),
     },
+    // PAN-6050 WI-19: only in the desktop app on a remote machine's dashboard.
+    ...(portForwardsBridge()
+      ? [
+          {
+            id: 'browser-forward-port',
+            label: 'Forward a port…',
+            description: "Reach a port of this machine at localhost on your computer",
+            icon: ArrowRightLeft,
+            group: 'Navigation' as const,
+            keywords: ['forward', 'port', 'tunnel', 'localhost'],
+            onSelect: () => openSettingsSection('browser-desktop'),
+          },
+          {
+            id: 'browser-forwarded-ports',
+            label: 'Forwarded ports',
+            description: 'The ports forwarded to your computer',
+            icon: ArrowRightLeft,
+            group: 'Navigation' as const,
+            keywords: ['forwarded', 'ports', 'tunnel'],
+            onSelect: () => openSettingsSection('browser-desktop'),
+          },
+        ]
+      : []),
   ]
 }

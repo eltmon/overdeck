@@ -277,6 +277,10 @@ function registerIpcHandlers(): void {
   // PAN-6050 D-13: Open on this computer (remote mode); Open in Overdeck browser sends the page back.
   installPreviewTunnel({
     onTrusted,
+    handleTrusted,
+    sendToDashboard: (channel, payload) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
+    },
     remote: () => {
       const active = getActiveDashboard();
       return active.kind === "remote" ? active : null;
