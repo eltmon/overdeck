@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6041",
   "created": "2026-12-06T22:21:59.149Z",
-  "updated": "2026-12-07T01:30:45.938Z",
+  "updated": "2026-12-07T01:30:55.830Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -380,6 +380,9 @@
       "doneAt": "2026-12-07T01:12:31.315Z"
     },
     "uat-delivery": {
+      "status": "cancelled"
+    },
+    "uat-delivery.ac1": {
       "status": "cancelled"
     }
   }
