@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6242",
   "created": "2026-12-07T17:24:03.623Z",
-  "updated": "2026-12-07T17:37:33.408Z",
+  "updated": "2026-12-07T17:37:35.221Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -136,6 +136,11 @@
     "wi-6-retention.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T17:37:33.407Z"
+    },
+    "wi-7-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6242",
+      "claimedAt": "2026-12-07T17:37:35.221Z"
     }
   }
 }
