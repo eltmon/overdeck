@@ -20,7 +20,7 @@ import { useEffect, useState, type KeyboardEvent, type PointerEvent } from 'reac
 import { dashboardMutationJsonHeaders } from '../../../../../lib/wsTransport'
 import paneStyles from '../BrowserPane.module.css'
 import { useBrowserChromeContext } from '../browserChromeContext'
-import { browserDevToolsDockFraction, normalizeBrowserDevToolsDockLayout } from './browserDevToolsDock'
+import { browserDevToolsDockFraction, normalizeBrowserDevToolsDockLayout } from './browserDevToolsDockLayout'
 import styles from './BrowserDevToolsDock.module.css'
 
 /** The iframe's sandbox: same origin, because DevTools needs module workers and storage (P-12). */

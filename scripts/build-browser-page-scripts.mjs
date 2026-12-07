@@ -63,6 +63,14 @@ export const PAGE_SCRIPTS = [
     // CP-3: the same install runs at document start, before React, so react-grab's hook sees it.
     extra: { PAGE_WORLD_INSTALL: (bundle) => `(function(){${installPageWorld(bundle)}})()` },
   },
+  {
+    // PAN-6046 (D-6): the saved-password detector, installed in the isolated world `overdeck-passwords`.
+    entry: 'src/dashboard/frontend/src/browser-page/passwords/index.ts',
+    output: 'password-detector.generated.ts',
+    constant: 'PASSWORD_DETECTOR_SOURCE',
+    globalName: undefined,
+    wrap: (bundle) => bundle,
+  },
 ];
 
 /** The committed file for one script's bundle. */

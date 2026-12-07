@@ -11,6 +11,8 @@ import { LOCAL_EXECUTION_HOST, partitionDirectory } from '../partitions.js';
 import { createSqliteProfileStore, type ProfileStore } from '../profile-store.js';
 import { SESSION_COOKIE_FILE } from '../session-cookies.js';
 import { createSqliteSiteStore } from '../site-store.js';
+import { createOsSeal } from '../passwords/os-seal.js';
+import { createPasswordVaults, vaultFilePath } from '../passwords/vaults.js';
 import {
   BrowserProfileLimitError,
   BrowserProfileNameError,
@@ -68,6 +70,7 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
     newProfileId: () => `p-${String(nextId++).padStart(8, '0')}`,
     now: () => Date.parse('2026-12-05T00:00:00.000Z'),
     warn: () => undefined,
+    forgetPasswordVault: async () => true,
     ...overrides,
   });
 
@@ -200,6 +203,29 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
     expect(await profiles.getProfile('p-00000001')).toBeNull();
     expect(await profiles.listBindings()).toEqual([]);
     expect((await runP(host.listTabs({ includeHidden: true }))).tabs).toEqual([]);
+  });
+
+  it('deletes the profile\'s saved-password vault with it (PAN-6046 D-20)', async () => {
+    const seal = createOsSeal({ platform: 'linux', passwordsDir: '/unused', homeTag: 't', machine: 'm', keyProvider: () => Buffer.alloc(32, 1) });
+    await seal.availability();
+    const vaults = createPasswordVaults({ passwordsDir: join(home, 'browser', 'passwords'), seal, machine: 'm' });
+    const profilesService = await service({ forgetPasswordVault: (profileId) => vaults.forget(profileId) });
+    await runP(profilesService.create({ name: 'Work' }));
+    await vaults.vaultFor('p-00000001')!.add({ origin: 'https://a.test', username: 'u', password: ['p', 'w'].join('') });
+    const file = vaultFilePath(join(home, 'browser', 'passwords'), 'p-00000001');
+    expect(existsSync(file)).toBe(true);
+
+    await runP(profilesService.remove('p-00000001'));
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it('still deletes the profile when its vault cannot be deleted, warning with the profile id only', async () => {
+    const warn = vi.fn();
+    const profilesService = await service({ warn, forgetPasswordVault: () => Promise.reject(new Error('EBUSY secret detail')) });
+    await runP(profilesService.create({ name: 'Work' }));
+    await runP(profilesService.remove('p-00000001'));
+    expect(await profiles.getProfile('p-00000001')).toBeNull();
+    expect(warn).toHaveBeenCalledWith('[browser] could not delete saved passwords for profile p-00000001');
   });
 
   it('GC deletes a managed profile whose workspace is gone and keeps one that has tabs', async () => {

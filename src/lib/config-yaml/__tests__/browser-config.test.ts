@@ -39,6 +39,8 @@ describe('config-yaml browser block (PAN-6037)', () => {
       cookieImport: true,
       cookieImportSet: false,
       keepSessionCookies: true,
+      offerToSavePasswords: true,
+      passwordFillReauth: false,
       captureRetentionDays: 30,
       recordingFrameRate: 30,
       recordingShowInput: true,

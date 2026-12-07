@@ -182,6 +182,14 @@ describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
     for (const path of found) expect(without.denyRead).not.toContain(path);
   });
 
+  it('read-denies the browser passwords directory only when it exists (PAN-6046)', () => {
+    const passwords = `${OD}/browser/passwords`;
+    const policy = buildIsolationPolicy(input({ overdeckSecretPaths: [passwords] }));
+    expect(policy.denyRead).toContain(passwords);
+    expect(policy.denyWrite).toContain(passwords);
+    expect(buildIsolationPolicy(input()).denyRead).not.toContain(passwords);
+  });
+
   it('serializes the guard hook view of the policy', () => {
     const policy = buildIsolationPolicy(input());
     expect(JSON.parse(serializePolicy(policy))).toEqual({ version: 1, allowWrite: policy.allowWrite, denyWrite: policy.denyWrite });
@@ -253,7 +261,7 @@ describe('resolveIsolationPolicyInput', () => {
       '.config/Overdeck', '.var/app/org.mozilla.firefox', '.var/app/com.google.ChromeDev', '.local/share/keyrings', '.netrc',
       'Library/Application Support/Google/Chrome Canary', 'Library/Application Support/Overdeck',
     ];
-    const overdeckEntries = ['mcp-relay', 'push/vapid.json', 'browser/profiles', 'triggers.json'];
+    const overdeckEntries = ['mcp-relay', 'push/vapid.json', 'browser/profiles', 'browser/passwords', 'triggers.json'];
     // Entries no list names: a sibling flatpak app, the rest of a snap, and files beside a secret.
     const unlisted = ['.var/app/org.example.Editor', 'snap/firefox/common/notes', '.config/gh', '.git-credentials'];
     const overdeckUnlisted = ['push/subscriptions.json', 'browser/host.lock', 'config.yaml'];

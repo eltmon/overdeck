@@ -33,7 +33,7 @@ absent — it never changes a present value and never throws.
   says and throws, so an isolated launch fails closed.
 - **Policy.** `buildIsolationPolicy` (`agent-isolation/policy.ts`) is pure: `denyRead` (the operator secret set,
   Overdeck's databases, the Overdeck home secrets found at launch (`OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT`:
-  `mcp-relay/`, `push/vapid.json`, `browser/profiles/`, `bridge-tokens/`, `shared-sessions.json`,
+  `mcp-relay/`, `push/vapid.json`, `browser/profiles/`, `browser/passwords/`, `bridge-tokens/`, `shared-sessions.json`,
   `sprite-token.json`, `triggers.json`, `voice-settings.json`, `tailscale/state/`,
   `transcript-preservation/password`), the home credentials and browser profiles found at launch
   (`HOME_SECRET_ENTRIES`) and the masked socket dirs), `allowRead` (own token dir, `~/.ssh/known_hosts` and

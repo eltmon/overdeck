@@ -58,6 +58,7 @@ import {
 import { createSqliteProfileStore, scopeColumns, type ProfileStore, type StoredProfile } from './profile-store.js';
 import { normalizeZoomPercent, siteKey } from './site-display.js';
 import { applyPartitionPermissions, clearSessionDecision } from './site-permissions.js';
+import { forgetPasswordVault } from './passwords/vaults.js';
 import { createSqliteSiteStore, type SiteStore } from './site-store.js';
 import { documentUrlForAddress } from './documents/document-address.js';
 import { documentAddressOf } from './documents/document-grants.js';
@@ -175,6 +176,8 @@ export const BROWSER_GENERAL_SETTING_KEYS = [
   'downloadsDir',
   'executable',
   'keepSessionCookies',
+  'offerToSavePasswords',
+  'passwordFillReauth',
   'network',
   'captureRetentionDays',
   'recordingFrameRate',
@@ -203,6 +206,8 @@ export interface BrowserProfilesDeps {
   readonly newProfileId: () => string;
   readonly now: () => number;
   readonly warn: (message: string, error?: unknown) => void;
+  /** PAN-6046 (D-20): deletes the profile's saved-password vault; false or a rejection when it could not. */
+  readonly forgetPasswordVault: (profileId: string) => Promise<boolean>;
 }
 
 /** What the GC knows about a managed profile's owner. Only `gone` deletes. */
@@ -265,6 +270,7 @@ export function defaultBrowserProfilesDeps(overrides: Partial<BrowserProfilesDep
     newProfileId: () => `p-${randomBytes(4).toString('hex')}`,
     now: Date.now,
     warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
+    forgetPasswordVault,
     ...overrides,
   };
 }
@@ -451,6 +457,8 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     downloadsDir: settings.downloadsDir,
     executable: settings.executable,
     keepSessionCookies: settings.keepSessionCookies,
+    offerToSavePasswords: settings.offerToSavePasswords,
+    passwordFillReauth: settings.passwordFillReauth,
     network: settings.network,
     captureRetentionDays: settings.captureRetentionDays,
     recordingFrameRate: settings.recordingFrameRate,
@@ -465,6 +473,10 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     const entries = await deps.readdir(profilesDir).catch(() => [] as readonly string[]);
     for (const entry of entries) {
       if (isPartitionOfProfile(entry, profileId)) await deps.rm(NodePath.join(profilesDir, entry), { recursive: true, force: true });
+    }
+    // PAN-6046 (D-20): its saved logins go with it; a failure does not stop the deletion.
+    if (!(await deps.forgetPasswordVault(profileId).catch(() => false))) {
+      deps.warn(`[browser] could not delete saved passwords for profile ${profileId}`);
     }
     await deps.profiles.deleteProfileRows(profileId);
     if (deps.readConfig().defaultProfile === profileId) {

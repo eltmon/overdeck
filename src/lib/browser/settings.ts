@@ -9,7 +9,8 @@
  * default zoom, appearance and viewport, downloads folder) and `executable`. Each
  * is validated by the config normalizer itself, and an error names the field.
  *
- * PAN-6045 adds `keep_session_cookies` as one more General key.
+ * PAN-6045 adds `keep_session_cookies` as one more General key. PAN-6046 adds
+ * `offer_to_save_passwords` and `password_fill_reauth` the same way.
  *
  * PAN-6047 (WI-18, §5.11) adds `network`: a partial input writes only the
  * `browser.network.*` paths it sets, validated strictly (a bad value names its field).
@@ -69,6 +70,9 @@ export interface BrowserProfileSettings {
   readonly executable: string | null;
   // PAN-6045 Session & cookies.
   readonly keepSessionCookies: boolean;
+  // PAN-6046 Passwords.
+  readonly offerToSavePasswords: boolean;
+  readonly passwordFillReauth: boolean;
   // PAN-6047 Network.
   readonly network: NormalizedBrowserNetwork;
   // PAN-6052 Captures.
@@ -111,6 +115,8 @@ const KEY_PATHS = {
   downloadsDir: 'downloads_dir',
   executable: 'executable',
   keepSessionCookies: 'keep_session_cookies',
+  offerToSavePasswords: 'offer_to_save_passwords',
+  passwordFillReauth: 'password_fill_reauth',
   network: 'network',
   captureRetentionDays: 'capture_retention_days',
   recordingFrameRate: 'recording_frame_rate',
@@ -129,6 +135,8 @@ const GENERAL_KEYS = [
   'downloadsDir',
   'executable',
   'keepSessionCookies',
+  'offerToSavePasswords',
+  'passwordFillReauth',
   'captureRetentionDays',
   'recordingFrameRate',
   'recordingShowInput',
@@ -216,6 +224,8 @@ function viewFromDocument(doc: Document): BrowserProfileSettings {
     downloadsDir: normalizedKey('downloadsDir', raw),
     executable: normalizedKey('executable', raw),
     keepSessionCookies: normalizedKey('keepSessionCookies', raw),
+    offerToSavePasswords: normalizedKey('offerToSavePasswords', raw),
+    passwordFillReauth: normalizedKey('passwordFillReauth', raw),
     network: normalizeBrowserNetwork(raw.network, DEFAULT_BROWSER_NETWORK, () => undefined),
     captureRetentionDays: normalizedKey('captureRetentionDays', raw),
     recordingFrameRate: normalizedKey('recordingFrameRate', raw),

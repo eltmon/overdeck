@@ -7,7 +7,7 @@
  * server-browser.ts re-exports this module, so importers keep using that path.
  */
 import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
-import { parseLinkedConversationName, type BrowserExecutionHost, type BrowserTabOwner } from '@overdeck/contracts';
+import { BUILT_IN_BROWSER_PROFILES, parseLinkedConversationName, type BrowserExecutionHost, type BrowserTabOwner } from '@overdeck/contracts';
 import { Effect } from 'effect';
 import type { BrowserContext, Page } from 'playwright-core';
 
@@ -21,9 +21,12 @@ import { createCertificateProbe, type CertificateDeps } from './certificate-trus
 import { readBrowserConfig } from './config.js';
 import { defaultEngineDeps, type BrowserEngineDeps } from './engine.js';
 import { browserProfilesDir, defaultHostLockDeps, type HostLockDeps } from './host-lock.js';
+import type { BrowserPasswordHostPort } from './host-types.js';
 import type { MemorySaverOptions } from './memory-saver.js';
 import { sandboxBlocked } from './preview-browser-host.js';
-import { profileExists, resolveProfileForOwner } from './profile-resolution.js';
+import { defaultPasswordVaults } from './passwords/vaults.js';
+import { defaultBrowserPasswordReauth } from './passwords/reauth.js';
+import { defaultProfileResolutionDeps, profileExists, resolveProfileForOwner } from './profile-resolution.js';
 import type { RecoveryOptions } from './recovery.js';
 import type { ExecutionHost } from './partitions.js';
 import { ServerBrowserContexts } from './server-browser-contexts.js';
@@ -102,6 +105,25 @@ export interface ServerBrowserDeps {
     /** §5.8: the failure recorded for a host and port through an environment. */
     readonly failureFor?: (environmentId: string, host: string, port: number) => LinkedFailure | null;
   };
+  /** PAN-6046 (§5.4): saved passwords; absent (tests) installs nothing. Lazy: building it touches no key store. */
+  readonly passwords?: BrowserPasswordHostPort;
+}
+
+/** PAN-6046 (§5.4): the saved-password port, over this home's vaults, the server re-auth and config. */
+export function defaultBrowserPasswordHostPort(readConfig: () => NormalizedBrowserConfig): BrowserPasswordHostPort {
+  return {
+    availability: () => defaultPasswordVaults().seal.availability(),
+    vaultFor: (profileId) => defaultPasswordVaults().vaultFor(profileId),
+    settings: () => {
+      const config = readConfig();
+      return { offerToSave: config.offerToSavePasswords, fillRequiresReauth: config.passwordFillReauth };
+    },
+    takeFillTicket: (ticket, tabId) => defaultBrowserPasswordReauth().takeFillTicket(ticket, tabId),
+    profileName: async (profileId) =>
+      BUILT_IN_BROWSER_PROFILES.find((profile) => profile.id === profileId)?.name ??
+      (await defaultProfileResolutionDeps().profiles.getProfile(profileId))?.name ??
+      profileId,
+  };
 }
 
 /** D-11: a local conversation, or a cached linked conversation that was not released to this machine. */
@@ -168,6 +190,7 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     ),
     sitePermissions: sites,
     certificates: { probe: createCertificateProbe() },
+    passwords: defaultBrowserPasswordHostPort(readBrowserConfig),
     resolveExecutionHost: (owner, profileId) => resolveExecutionHost(owner, profileId, executionHostDeps),
     validateExecutionHost: (host, profileId) => validateExecutionHost(host, profileId, executionHostDeps),
     linkedProxy: linkedProxyOf(sharedLinkedSocksServers()),

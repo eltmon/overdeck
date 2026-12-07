@@ -6,7 +6,7 @@ import {
   normalizeBrowserDevToolsDockLayout,
   readDevToolsDockLayout,
   writeDevToolsDockLayout,
-} from './browserDevToolsDock'
+} from './browserDevToolsDockLayout'
 
 // PAN-6049 WI-8: the dock layout (Orca port) and its stored preference.
 

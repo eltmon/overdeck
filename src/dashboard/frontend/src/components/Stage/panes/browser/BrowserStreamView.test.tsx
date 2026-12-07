@@ -48,8 +48,8 @@ const control = (controller: 'you' | 'another-viewer'): BrowserViewerOutput => (
   type: 'control', canOperate: true, controller, agent: null, generation: 1, dialog: null,
 })
 
-async function mount(controller: 'you' | 'another-viewer' = 'you') {
-  const view = render(<BrowserStreamView tabId="tab-1" />)
+async function mount(controller: 'you' | 'another-viewer' = 'you', onKeyIntercept?: (event: { readonly key: string }) => boolean) {
+  const view = render(<BrowserStreamView tabId="tab-1" onKeyIntercept={onKeyIntercept} />)
   await waitFor(() => expect(stream.events).not.toBeNull())
   act(() => {
     stream.events!.onOutput({ type: 'viewport', width: 1600, height: 1600 })
@@ -102,6 +102,15 @@ describe('BrowserStreamView', () => {
       { type: 'key', action: 'down', key: 'a', code: 'KeyA', keyCode: 65, text: 'a', modifiers: 0 },
       { type: 'key', action: 'up', key: 'a', code: 'KeyA', keyCode: 65, modifiers: 0 },
     ])
+  })
+
+  it('keeps a key the pane intercepts, and its keyup, from the page (PAN-6046)', async () => {
+    const { textarea } = await mount('you', (event) => event.key === 'ArrowDown')
+    fireEvent.keyDown(textarea, { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40 })
+    fireEvent.keyUp(textarea, { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40 })
+    expect(stream.sent).toEqual([])
+    fireEvent.keyDown(textarea, { key: 'a', code: 'KeyA', keyCode: 65 })
+    expect(stream.sent).toHaveLength(1)
   })
 
   it('sends a paste as one text input', async () => {

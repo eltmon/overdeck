@@ -72,6 +72,7 @@ const profilesService = async () => {
     newProfileId: () => `p-${String(++next).padStart(8, '0')}`,
     now: Date.now,
     warn: () => undefined,
+    forgetPasswordVault: async () => true,
   });
   return service;
 };
@@ -122,6 +123,8 @@ beforeEach(() => {
     downloadsDir: DEFAULT_NORMALIZED_BROWSER.downloadsDir,
     executable: null,
     keepSessionCookies: true,
+    offerToSavePasswords: true,
+    passwordFillReauth: false,
     captureRetentionDays: 30,
     recordingFrameRate: 30,
     recordingShowInput: true,
@@ -243,6 +246,18 @@ describe('browser profile routes (PAN-6044, §5.13)', () => {
       status: 200,
       body: { recordingFrameRate: 60, captureRetentionDays: 7, recordingShowInput: false },
     });
+  });
+
+  it('reads and writes the saved-password keys (PAN-6046)', async () => {
+    expect(await callRoute('GET', '/api/browser/settings')).toMatchObject({
+      status: 200,
+      body: { offerToSavePasswords: true, passwordFillReauth: false },
+    });
+    expect(await callRoute('PUT', '/api/browser/settings', { offerToSavePasswords: false })).toMatchObject({
+      status: 200,
+      body: { offerToSavePasswords: false, passwordFillReauth: false },
+    });
+    expect(await callRoute('GET', '/api/browser/settings')).toMatchObject({ status: 200, body: { offerToSavePasswords: false } });
   });
 
   it('reads and writes keepSessionCookies (PAN-6045)', async () => {

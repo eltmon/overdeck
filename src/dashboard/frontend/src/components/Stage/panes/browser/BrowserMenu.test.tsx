@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { browserTestSnapshot, fakeBrowserChrome, renderWithBrowserChrome } from '../../../../test-utils/browserChrome'
 import { BrowserMenu } from './BrowserMenu'
-import { DEFAULT_BROWSER_DEVTOOLS_DOCK_LAYOUT } from './devtools/browserDevToolsDock'
+import { DEFAULT_BROWSER_DEVTOOLS_DOCK_LAYOUT } from './devtools/browserDevToolsDockLayout'
 import { BrowserReloadMenu } from './BrowserReloadMenu'
 
 // PAN-6039 (WI-22, FR-10, FR-5): the ⋯ menu and the reload menu.
