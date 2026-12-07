@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6041",
   "created": "2026-12-06T22:21:59.149Z",
-  "updated": "2026-12-07T01:10:29.969Z",
+  "updated": "2026-12-07T01:10:39.215Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -352,6 +352,11 @@
     "review-notes-send.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T01:10:29.968Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6041",
+      "claimedAt": "2026-12-07T01:10:39.215Z"
     }
   }
 }
