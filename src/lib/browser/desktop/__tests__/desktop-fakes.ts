@@ -12,7 +12,7 @@ import type { DesktopBrowserChannelShape, DesktopTabDetached } from '../desktop-
 export function fakeDesktop(options: { autoAttach?: boolean; hostReady?: boolean } = {}) {
   const commands: DesktopBrowserCommand[] = [];
   const attached = new Set<string>();
-  const state = { connected: true, hostReady: options.hostReady ?? true, autoAttach: options.autoAttach ?? true };
+  const state = { connected: true, hostReady: options.hostReady ?? true, autoAttach: options.autoAttach ?? true, touchId: false };
   const attachWaiters = new Map<string, Array<(attached: boolean) => void>>();
   const readyWaiters: Array<(ready: boolean) => void> = [];
   const detached = Effect.runSync(PubSub.unbounded<DesktopTabDetached>());
@@ -25,6 +25,7 @@ export function fakeDesktop(options: { autoAttach?: boolean; hostReady?: boolean
   const channel: DesktopBrowserChannelShape = {
     available: true,
     isConnected: () => state.connected,
+    hasTouchIdPasskeys: () => state.connected && state.touchId,
     isHostReady: () => state.hostReady,
     awaitHostReady: (ms) =>
       Effect.promise(

@@ -38,7 +38,7 @@ export function BrowserPasskeyBanner({ credentials, pageUrl, openWindow = openIn
     <div className={styles.passkeyBanner} role="status">
       <KeyRound size={15} aria-hidden="true" className={styles.passkeyIcon} />
       <span className={styles.passkeyText}>
-        <span className={styles.mono}>{host}</span> is waiting for a passkey. {browserPasskeyPlatformLine(request.platform)}
+        <span className={styles.mono}>{host}</span> is waiting for a passkey. {browserPasskeyPlatformLine(request.platform, request.desktop)}
       </span>
       <button
         type="button"

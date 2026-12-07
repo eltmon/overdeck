@@ -5,6 +5,7 @@ import * as Path from "node:path";
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
@@ -34,6 +35,7 @@ import { readPrimaryPasteEnabled } from "./browser/primary-paste.js";
 import { spellCheckerLanguages } from "./browser/guest-context-menu.js";
 import { createPipWindows } from "./browser/pip-window.js";
 import { installNativeBrowserIpc, nativeRendererPort, watchHostLayer } from "./browser/native-browser-ipc.js";
+import { configureTouchIdPasskeys, installAccountPicker, touchIdKeychainGroup } from "./browser/passkeys.js";
 import { createWebLinkInbox, installWebLinks, WEB_LINK_IPC } from "./browser/web-links.js";
 import { installWebviewGuard } from "./browser/webview-guard.js";
 import { servedFileEtag } from "./csp-policy.js";
@@ -148,6 +150,15 @@ export function handleSecondInstance(argv: readonly string[]): void {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+/** The packaged app's package.json text (D-15 reads `overdeckWebAuthn` from it), or null. */
+function readAppPackageJson(): string | null {
+  try {
+    return FS.readFileSync(Path.join(app.getAppPath(), "package.json"), "utf8");
+  } catch {
+    return null;
+  }
+}
 
 export function resolveResourcePath(fileName: string): string | null {
   const candidates = [
@@ -443,6 +454,9 @@ function remotePartitionPreference(): { partition?: string } {
 /** The server's answer to a guest's permission request; the desktop host (WI-4) replaces it. */
 let askServerPermission: (requester: Electron.WebContents, origin: string, permission: string) => Promise<boolean> = async () => false;
 let guestUserAgentSet = false;
+/** D-15: set after `ready` when Touch ID passkeys were configured (packaged, signed macOS build). */
+let touchIdPasskeys = false;
+const passkeyPicker = { showMessageBox: (options: Electron.MessageBoxOptions) => dialog.showMessageBox(options) };
 
 /** D-5: one session per (profile, execution host); only these back a `<webview>`. */
 export const browserSessions = createBrowserSessions({
@@ -456,6 +470,7 @@ export const browserSessions = createBrowserSessions({
   chromeVersion: process.versions.chrome ?? "0",
   platform: process.platform,
   askServer: (requester, origin, permission) => askServerPermission(requester, origin, permission),
+  onSession: (nativeSession) => installAccountPicker(nativeSession, passkeyPicker),
   // D-16: macOS spell-checks in the system's languages itself.
   ...(process.platform === "darwin" ? {} : { spellCheckerLanguages: (available: readonly string[]) => spellCheckerLanguages(app.getPreferredSystemLanguages(), available) }),
   onWillDownload: (item, source) =>
@@ -480,6 +495,7 @@ export function setNativePermissionAsker(asker: typeof askServerPermission): voi
 export const desktopBrowserHost = createDesktopBrowserHost({
   renderer: nativeRendererPort(() => mainWindow),
   preparePartition: (partition, proxy) => browserSessions.prepare(partition, { proxy }),
+  touchIdPasskeys: () => touchIdPasskeys,
   permissions: (name, action, params) => browserSessions.permissions(name, action, params),
   cookies: createGuestCookies({
     storeFor: (partition) => {
@@ -813,6 +829,8 @@ app.on("ready", () => {
   void readPrimaryPasteEnabled({ platform: process.platform, env: process.env }).then((enabled) => {
     primaryPasteEnabled = enabled;
   });
+  // D-15: Touch ID passkeys for native tabs, before the embedded server's channel says hello.
+  touchIdPasskeys = configureTouchIdPasskeys(app, touchIdKeychainGroup({ platform: process.platform, isPackaged: app.isPackaged, readPackageJson: () => readAppPackageJson() }));
   loadDesktopSettings();
   registerIpcHandlers();
   registerNotificationHandlers();

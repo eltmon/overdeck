@@ -44,6 +44,7 @@ import { connectDesktopPage, INCOGNITO_BROWSER_PROFILE_ID } from '../server-brow
 import { getOverdeckHome } from '../../paths.js';
 import { createCookieMirror, setActiveCookieMirror, type MirrorContext } from './cookie-mirror.js';
 import { setNativeChromePort } from './native-chrome.js';
+import { setNativeTouchIdReader } from './native-passkeys.js';
 import { setNativeScratchPage } from './native-unsupported.js';
 import { recordNativeDownload } from '../tab-downloads.js';
 import { agentLeads, onAgentLeadChanged, takeControl } from '../tab-control.js';
@@ -362,6 +363,8 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
     : null;
   // D-8: helper pages of native tabs come from the engine's scratch context.
   setNativeScratchPage(deps.scratchPage ?? null);
+  // D-15: the passkey watch asks whether the desktop has Touch ID passkeys.
+  setNativeTouchIdReader(() => channel.hasTouchIdPasskeys());
   // D-12: zoom, viewer size and mute of native tabs go to the desktop.
   if (channel.available) setNativeChromePort((command) => void run(channel.send(command)));
   // D-9: an agent's lead on a native tab locks the person's input out of the guest.
@@ -409,6 +412,7 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
       setActiveCookieMirror(null);
       setNativeChromePort(null);
       setNativeScratchPage(null);
+      setNativeTouchIdReader(null);
       if (watching) Effect.runFork(Fiber.interrupt(watching));
       if (humanInputs) Effect.runFork(Fiber.interrupt(humanInputs));
       stopLeadWatch();

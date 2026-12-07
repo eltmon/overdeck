@@ -81,7 +81,12 @@ export type DesktopBrowserDownloadState = typeof DesktopBrowserDownloadState.Typ
 /** Desktop main → server (fd 3). */
 export const DesktopBrowserEvent = Schema.Union([
   /** First line on the channel. */
-  Schema.Struct({ type: Schema.Literal("hello"), version: Schema.Literal(DESKTOP_BROWSER_CHANNEL_VERSION) }),
+  Schema.Struct({
+    type: Schema.Literal("hello"),
+    version: Schema.Literal(DESKTOP_BROWSER_CHANNEL_VERSION),
+    /** D-15: Touch ID passkeys are configured for native tabs (packaged, signed macOS build). */
+    touchIdPasskeys: Schema.optional(Schema.Boolean),
+  }),
   /** The main window's webview host layer finished mounting (true) or went away (false). */
   Schema.Struct({ type: Schema.Literal("hostReady"), ready: Schema.Boolean }),
   /** The tab's `<webview>` loaded far enough for the relay to serve it. */

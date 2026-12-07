@@ -108,6 +108,8 @@ export interface BrowserSessionsDeps {
   readonly onWillDownload?: (item: DownloadItem, source: WebContents) => void;
   /** D-16: off macOS, the languages a new session spell-checks in (from the system's). */
   readonly spellCheckerLanguages?: (available: readonly string[]) => readonly string[];
+  /** D-15: installs the passkey account picker on each native session (passkeys.ts). */
+  readonly onSession?: (session: NativeSession) => void;
 }
 
 export interface BrowserSessions {
@@ -191,6 +193,7 @@ export function createBrowserSessions(deps: BrowserSessionsDeps): BrowserSession
     });
     const languages = deps.spellCheckerLanguages?.((session as Partial<Session>).availableSpellCheckerLanguages ?? []);
     if (languages && languages.length > 0) (session as Partial<Session>).setSpellCheckerLanguages?.([...languages]);
+    deps.onSession?.(session);
     const onWillDownload = deps.onWillDownload;
     if (onWillDownload) session.on("will-download", (_event, item, source) => onWillDownload(item, source));
     if (options.proxy !== null) {

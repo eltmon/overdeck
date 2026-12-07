@@ -63,6 +63,8 @@ export interface DesktopBrowserChannelShape {
   readonly available: boolean;
   /** The desktop sent `hello` on this channel and the channel is still open (D-2 condition 1). */
   readonly isConnected: () => boolean;
+  /** D-15: the desktop said Touch ID passkeys are configured for native tabs. */
+  readonly hasTouchIdPasskeys: () => boolean;
   /** The main window's webview host layer reported ready (D-2 condition 2). */
   readonly isHostReady: () => boolean;
   /** True once the host layer is ready, or false on timeout. */
@@ -98,6 +100,7 @@ const unavailableError = new DesktopChannelError({ message: 'No desktop app is a
 export const unavailableDesktopBrowserChannel: DesktopBrowserChannelShape = {
   available: false,
   isConnected: () => false,
+  hasTouchIdPasskeys: () => false,
   isHostReady: () => false,
   awaitHostReady: () => Effect.succeed(false),
   awaitAttached: () => Effect.succeed(false),
@@ -139,6 +142,7 @@ export const makeDesktopBrowserChannel = (
     const inbound = new Map<string, { readonly deliver: (message: string) => void; readonly end: () => void }>();
     const cookieRequests = new Map<string, Deferred.Deferred<ReadonlyArray<DesktopBrowserCookie>, DesktopChannelError>>();
     let connected = false;
+    let touchIdPasskeys = false;
     let hostReady = false;
     let open = true;
     let dropped = 0;
@@ -174,6 +178,7 @@ export const makeDesktopBrowserChannel = (
         case 'hello':
           return Effect.sync(() => {
             connected = true;
+            touchIdPasskeys = event.touchIdPasskeys === true;
           });
         case 'hostReady':
           return Effect.suspend(() => {
@@ -323,6 +328,7 @@ export const makeDesktopBrowserChannel = (
     return {
       available: true,
       isConnected: () => connected && open,
+      hasTouchIdPasskeys: () => connected && open && touchIdPasskeys,
       isHostReady: () => hostReady && open,
       awaitHostReady: (timeoutMs) => awaitChange(hostReadyChanges, () => hostReady && open, (ready) => ready, timeoutMs),
       awaitAttached: (tabId, timeoutMs) =>

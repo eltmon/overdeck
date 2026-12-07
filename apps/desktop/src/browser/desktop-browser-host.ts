@@ -81,6 +81,8 @@ export interface DesktopBrowserHostDeps {
   readonly permissions: (partitionName: string, action: "grant" | "reset", params: Record<string, unknown>) => void;
   readonly cookies: GuestCookies;
   readonly now?: () => number;
+  /** D-15: whether Touch ID passkeys are configured for native tabs (sent in `hello`). */
+  readonly touchIdPasskeys?: () => boolean;
 }
 
 export interface DesktopBrowserHost {
@@ -813,7 +815,7 @@ export function createDesktopBrowserHost(deps: DesktopBrowserHostDeps): DesktopB
   return {
     connect: (next) => {
       write = next;
-      emit({ type: "hello", version: 1 });
+      emit({ type: "hello", version: 1, ...(deps.touchIdPasskeys?.() ? { touchIdPasskeys: true } : {}) });
       emit({ type: "hostReady", ready: hostReady });
       announceAll();
     },
