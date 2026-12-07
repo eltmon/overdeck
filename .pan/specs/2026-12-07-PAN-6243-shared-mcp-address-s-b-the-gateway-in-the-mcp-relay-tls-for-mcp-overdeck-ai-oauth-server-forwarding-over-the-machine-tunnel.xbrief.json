@@ -4,17 +4,17 @@
     "created": "2026-12-07T14:36:16Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6243: Shared MCP address S-B: the gateway in the MCP relay",
-    "updated": "2026-12-07T14:36:19.922Z"
+    "updated": "2026-12-07T14:37:44.351Z"
   },
   "plan": {
     "id": "pan-6243",
     "title": "Shared MCP address S-B: the gateway in the MCP relay (TLS for mcp.overdeck.ai, OAuth server, forwarding over the machine tunnel)",
-    "status": "proposed",
+    "status": "running",
     "uid": "2122c798-125a-412c-94d5-54905a298575",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-07T14:36:16Z",
-    "updated": "2026-12-07T14:36:19.922Z",
+    "updated": "2026-12-07T14:37:44.351Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6243",
@@ -1846,5 +1846,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
