@@ -1,18 +1,15 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-07T06:57:13Z · model: claude-opus-5-5 · open: 785_
+_Last sequenced: 2026-12-07T07:27:43Z · model: claude-opus-5-5 · open: 782_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
-| 6 | PAN-6230 | L | high | ok |  |  | Finish the panopticon rename: live text, tests, tool output show Overdeck; add pan project rename-key; CI guard against new uses. |
 | 6 | PAN-6236 | L | high | ok |  |  | Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6235 | L | medium | ok |  |  | Overdeck plugins for local assistants (Claude Code, Codex, Grok Build, Gemini CLI) using the stdio connector; no relay needed. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
-| 7 | PAN-6239 | L | medium | ok |  |  | Skills button on conversation and issue-agent views: effective skill set, source, who can run it, add/remove; mockup first. |
-| 7 | PAN-6240 | XL | high | ok |  |  | Shared mcp.overdeck.ai gateway (OAuth, machine pick, opt-in, no body logging) plus the ChatGPT/Codex directory plugin. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 8 | PAN-6162 | S | critical | ok |  |  | Sandbox mount-point placeholders (.bashrc, .gitconfig, .vscode...) show as untracked files and block pan done; exclude them at launch. |
@@ -73,9 +70,9 @@ _Last sequenced: 2026-12-07T06:57:13Z · model: claude-opus-5-5 · open: 785_
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
 | 18 | PAN-5913 | S | high | needs-refinement |  |  | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
 | 18 | PAN-6009 | S | high | ok |  |  | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
-| 18 | PAN-6242 | M | high | ok |  | PAN-6240 | S-A of shared MCP address: overdeck.ai sign-in for mcp.overdeck.ai without a device, verified email, single-use code. |
-| 18 | PAN-6243 | L | high | ok |  | PAN-6240 | S-B of shared MCP address: gateway in the MCP relay (TLS, OAuth server, forwarding over the machine tunnel, no body logs). |
-| 18 | PAN-6244 | M | high | ok |  | PAN-6240, PAN-6237 | S-C of shared MCP address: ChatGPT/Codex directory plugin, submission kit, openWorldHint on every MCP tool. |
+| 18 | PAN-6242 | M | high | ok |  |  | S-A of shared MCP address: overdeck.ai sign-in for mcp.overdeck.ai without a device, verified email, single-use code. |
+| 18 | PAN-6243 | L | high | ok |  |  | S-B of shared MCP address: gateway in the MCP relay (TLS, OAuth server, forwarding over the machine tunnel, no body logs). |
+| 18 | PAN-6244 | M | high | ok |  | PAN-6237 | S-C of shared MCP address: ChatGPT/Codex directory plugin, submission kit, openWorldHint on every MCP tool. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 19 | PAN-5969 | S | high | ok |  |  | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
 | 19 | PAN-5971 | S | high | ok |  |  | heartbeat-hook appends a sessions.json line per tool call (files up to 9 MB); dedupe while keeping the restart-recovery signal. |
@@ -797,10 +794,6 @@ _Last sequenced: 2026-12-07T06:57:13Z · model: claude-opus-5-5 · open: 785_
 
 New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.
 
-### PAN-6230 (rank 6)
-
-New in-pipeline issue from a direct operator instruction (2026-12-06) after a bot showed the old project key to a user; it also owns friction-log item 6, so it is placed with the other new in-pipeline items.
-
 ### PAN-6236 (rank 6)
 
 New in-pipeline issue that takes the unowned fixes from friction log PAN-6227; it is the next step of the bot-connection work the operator is driving, so it sits with the other new in-pipeline items near the top.
@@ -816,14 +809,6 @@ New in-pipeline catalog work for Bots Together; self-contained packaging, so med
 ### PAN-6237 (rank 7)
 
 New in-pipeline catalog work; Phase 1 is mostly submission material and benefits from the live connector checks in PAN-5602, so it is pinned beside PAN-6235.
-
-### PAN-6239 (rank 7)
-
-New in-pipeline issue (planning); pinned with the other in-pipeline planning items at rank 7. It closes an operator-reported discoverability gap: the effective skill set is invisible today and only conversation overrides are editable via the hidden Add skills dialog.
-
-### PAN-6240 (rank 7)
-
-New in-pipeline issue (planning), split out of PAN-6237 to own the shared-address design and build; pinned at rank 7 next to PAN-6237. Operator approved it on 2026-12-06 to get Overdeck and MYN into the ChatGPT marketplace; deploys and submission stay with the lead conversation.
 
 ### PAN-6131 (rank 8)
 
@@ -1067,15 +1052,15 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
 
 ### PAN-6242 (rank 18)
 
-Sibling slice of PAN-6240 (shared mcp.overdeck.ai address, operator-approved 2026-12-06 for the ChatGPT marketplace); new issue ranked just behind the in-pipeline parent's tier. It is blocked until PAN-6240's PRD lands on main, and the gateway slice S-B (PAN-6243) uses its identity route at deploy time.
+PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice is unblocked; rank held at 18 behind the critical substrate bugs.
 
 ### PAN-6243 (rank 18)
 
-Sibling slice of PAN-6240 (shared mcp.overdeck.ai address, operator-approved 2026-12-06 for the ChatGPT marketplace); new issue and the core of the build. It needs PAN-6240's wire contract and PRD on main; tests use a fake of S-A's identity route, so it can run beside PAN-6242.
+PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside PAN-6242; rank held at 18 behind the critical substrate bugs.
 
 ### PAN-6244 (rank 18)
 
-Sibling slice of PAN-6240 (shared mcp.overdeck.ai address, operator-approved 2026-12-06 for the ChatGPT marketplace); new issue blocked by PAN-6240 (PRD) and PAN-6237 (tool titles and hints). It is the slice that produces the marketplace submission, so it scores slightly below the gateway it points at.
+PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PAN-6237 (tool titles and hints), so rank stays at 18.
 
 ### PAN-4544 (rank 19)
 
@@ -1113,6 +1098,18 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
 
 New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-5970): large conversations show "Couldn't load history" under load, and the fix is self-contained with clear acceptance.
 
+### PAN-6185 (rank 19)
+
+New spawn-storm follow-up to PAN-6174, split out of in-pipeline PAN-6022. Dashboard child-process storms starve the event loop, so it ranks with PAN-5972 and PAN-6176; the target and acceptance test are measurable.
+
+### PAN-4551 (rank 20)
+
+Moves 705 importing files off a four-month-old beta onto the supported line, which is substrate hardening. PAN-4527, PAN-4531 and PAN-4540 closed on 2026-10-24, so it now waits only on PAN-4534 (in pipeline); rank holds at 14.
+
+### PAN-5970 (rank 20)
+
+New substrate issue split out of PAN-5812: the first conversation-list request after a reload waits 3-29 s on a busy host. Well-scoped caching with call-count tests.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1120,10 +1117,10 @@ New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-59
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-07T06:57:13Z",
+  "generatedAt": "2026-12-07T07:27:43Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 785,
+  "openCount": 782,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1135,19 +1132,6 @@ New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-59
       "dependsOn": [],
       "why": "Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design.",
       "rationale": "New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6230",
-      "rank": 6,
-      "size": "L",
-      "importance": "high",
-      "score": 64,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Finish the panopticon rename: live text, tests, tool output show Overdeck; add pan project rename-key; CI guard against new uses.",
-      "rationale": "New in-pipeline issue from a direct operator instruction (2026-12-06) after a bot showed the old project key to a user; it also owns friction-log item 6, so it is placed with the other new in-pipeline items.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1200,32 +1184,6 @@ New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-59
       "dependsOn": [],
       "why": "Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design.",
       "rationale": "New in-pipeline catalog work; Phase 1 is mostly submission material and benefits from the live connector checks in PAN-5602, so it is pinned beside PAN-6235.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6239",
-      "rank": 7,
-      "size": "L",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Skills button on conversation and issue-agent views: effective skill set, source, who can run it, add/remove; mockup first.",
-      "rationale": "New in-pipeline issue (planning); pinned with the other in-pipeline planning items at rank 7. It closes an operator-reported discoverability gap: the effective skill set is invisible today and only conversation overrides are editable via the hidden Add skills dialog.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6240",
-      "rank": 7,
-      "size": "XL",
-      "importance": "high",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Shared mcp.overdeck.ai gateway (OAuth, machine pick, opt-in, no body logging) plus the ChatGPT/Codex directory plugin.",
-      "rationale": "New in-pipeline issue (planning), split out of PAN-6237 to own the shared-address design and build; pinned at rank 7 next to PAN-6237. Operator approved it on 2026-12-06 to get Overdeck and MYN into the ChatGPT marketplace; deploys and submission stay with the lead conversation.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2016,11 +1974,9 @@ New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-59
       "importance": "high",
       "score": 64,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6240"
-      ],
+      "dependsOn": [],
       "why": "S-A of shared MCP address: overdeck.ai sign-in for mcp.overdeck.ai without a device, verified email, single-use code.",
-      "rationale": "Sibling slice of PAN-6240 (shared mcp.overdeck.ai address, operator-approved 2026-12-06 for the ChatGPT marketplace); new issue ranked just behind the in-pipeline parent's tier. It is blocked until PAN-6240's PRD lands on main, and the gateway slice S-B (PAN-6243) uses its identity route at deploy time.",
+      "rationale": "PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice is unblocked; rank held at 18 behind the critical substrate bugs.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2031,11 +1987,9 @@ New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-59
       "importance": "high",
       "score": 64,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6240"
-      ],
+      "dependsOn": [],
       "why": "S-B of shared MCP address: gateway in the MCP relay (TLS, OAuth server, forwarding over the machine tunnel, no body logs).",
-      "rationale": "Sibling slice of PAN-6240 (shared mcp.overdeck.ai address, operator-approved 2026-12-06 for the ChatGPT marketplace); new issue and the core of the build. It needs PAN-6240's wire contract and PRD on main; tests use a fake of S-A's identity route, so it can run beside PAN-6242.",
+      "rationale": "PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside PAN-6242; rank held at 18 behind the critical substrate bugs.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2047,11 +2001,10 @@ New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-59
       "score": 60,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6240",
         "PAN-6237"
       ],
       "why": "S-C of shared MCP address: ChatGPT/Codex directory plugin, submission kit, openWorldHint on every MCP tool.",
-      "rationale": "Sibling slice of PAN-6240 (shared mcp.overdeck.ai address, operator-approved 2026-12-06 for the ChatGPT marketplace); new issue blocked by PAN-6240 (PRD) and PAN-6237 (tool titles and hints). It is the slice that produces the marketplace submission, so it scores slightly below the gateway it points at.",
+      "rationale": "PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PAN-6237 (tool titles and hints), so rank stays at 18.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11789,13 +11742,6 @@ New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-59
       "confidence": 0.4
     },
     {
-      "from": "PAN-5497",
-      "to": "PAN-6239",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-5532",
       "to": "PAN-2344",
       "type": "informs",
@@ -11847,13 +11793,6 @@ New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-59
     {
       "from": "PAN-5602",
       "to": "PAN-6237",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-5602",
-      "to": "PAN-6240",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
@@ -12377,39 +12316,11 @@ New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-59
       "confidence": 0.8
     },
     {
-      "from": "PAN-6218",
-      "to": "PAN-6240",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-6227",
-      "to": "PAN-6230",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-6227",
       "to": "PAN-6236",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-6227",
-      "to": "PAN-6239",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6230",
-      "to": "PAN-6236",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
     },
     {
       "from": "PAN-6231",
@@ -12455,41 +12366,6 @@ New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-59
     },
     {
       "from": "PAN-6237",
-      "to": "PAN-6240",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-6237",
-      "to": "PAN-6244",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6239",
-      "to": "PAN-6274",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-6240",
-      "to": "PAN-6242",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6240",
-      "to": "PAN-6243",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6240",
       "to": "PAN-6244",
       "type": "unblocks",
       "source": "github-ref",
