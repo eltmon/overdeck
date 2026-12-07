@@ -33,6 +33,15 @@ export function BrowserCaptureButton() {
   const { tabId, owner, deckKey, recording } = useBrowserChromeContext()
   const now = useClock(recording !== null)
   const target = { tabId, owner, deckKey }
+  // An agent's recording is stopped by the agent (browser_record stop), not from the pane.
+  if (recording?.by === 'agent') {
+    return (
+      <span className={styles.recording} role="status" aria-label="An agent is recording this tab" title="An agent is recording this tab">
+        <span className={styles.dot} aria-hidden="true" />
+        <span className={styles.elapsed}>{recordingElapsed(recording.startedAt, now)}</span>
+      </span>
+    )
+  }
   if (recording) {
     return (
       <button type="button" className={styles.recording} aria-label="Stop recording" title="Stop recording" onClick={() => stopTabRecording(target)}>

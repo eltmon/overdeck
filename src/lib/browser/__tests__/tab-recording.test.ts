@@ -38,7 +38,13 @@ function fakeEncoder(options: { drains?: string[][]; stopHangs?: boolean; tooLar
     const method = ['frame', 'cursor', 'ring', 'key', 'drain', 'stop'].find((name) => source.includes(`.${name}(`)) ?? 'unknown';
     calls.push({ method, arg });
     if (method === 'frame') return true;
-    if (method === 'drain') return { chunks: drains.shift() ?? [], mimeType: 'video/webm;codecs=vp9', tooLarge: options.tooLarge ?? false };
+    if (method === 'drain') {
+      const batch = drains.shift() ?? [];
+      const max = arg as number;
+      // The encoder hands over at most `max` chunks per call and says whether more wait.
+      if (batch.length > max) drains.unshift(batch.slice(max))
+      return { chunks: batch.slice(0, max), mimeType: 'video/webm;codecs=vp9', tooLarge: options.tooLarge ?? false, more: batch.length > max };
+    }
     if (method === 'stop') {
       if (options.stopHangs) return new Promise(() => undefined);
       return { mimeType: 'video/webm;codecs=vp9', tooLarge: false };
@@ -143,6 +149,15 @@ describe('drainRecording', () => {
     expect(h.session.send).toHaveBeenCalledWith('Page.stopScreencast');
     await expect(drainRecording(h.tab)).resolves.toEqual({ bytes: 4, truncated: true });
     expect(h.part()).toBe('1234');
+  });
+
+  it('drains a long backlog in batches of 8 chunks', async () => {
+    const backlog = Array.from({ length: 20 }, (_, index) => b64(String.fromCharCode(97 + index)))
+    const h = harness({ encoder: fakeEncoder({ drains: [backlog] }) });
+    await h.begin();
+    await expect(drainRecording(h.tab)).resolves.toEqual({ bytes: 20, truncated: false });
+    expect(h.encoder.of('drain').map((call) => call.arg)).toEqual([8, 8, 8]);
+    expect(h.part()).toBe('abcdefghijklmnopqrst');
   });
 
   it('reports truncated when the encoder hit its own limit', async () => {

@@ -39,7 +39,7 @@ function fakeEncoder(options: { chunks?: string[]; stopHangs?: boolean } = {}) {
       if (options.stopHangs) return new Promise(() => undefined);
       return { mimeType: 'video/webm;codecs=vp9', tooLarge: false };
     }
-    if (source.includes('.drain()')) {
+    if (source.includes('.drain(')) {
       const chunks = pending;
       pending = [];
       return { chunks, mimeType: 'video/webm;codecs=vp9', tooLarge: false };

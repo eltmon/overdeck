@@ -102,7 +102,9 @@ export function BrowserMenu() {
           <MenuItemButton onClick={run(actions.toggleDownloads)}>Downloads</MenuItemButton>
           {/* PAN-6052 (D-15): a person's screenshot and recording of the tab. */}
           <MenuItemButton onClick={run(() => captureScreenshot(captureTarget))}>Take screenshot</MenuItemButton>
-          {recording ? (
+          {recording?.by === 'agent' ? (
+            <MenuItemButton disabled>An agent is recording</MenuItemButton>
+          ) : recording ? (
             <MenuItemButton onClick={run(() => stopTabRecording(captureTarget))}>Stop recording</MenuItemButton>
           ) : (
             <MenuItemButton onClick={run(() => startTabRecording(captureTarget))}>Record tab</MenuItemButton>

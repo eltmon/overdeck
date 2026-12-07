@@ -49,6 +49,10 @@ function mockFetch(onWrite?: (method: string, url: string, body: unknown) => Res
     const method = init?.method ?? 'GET';
     if (method === 'GET' && url === '/api/browser/profiles') return new Response(JSON.stringify(LIST), { status: 200 });
     if (method === 'GET' && url === '/api/registered-projects') return new Response(JSON.stringify([]), { status: 200 });
+    // PAN-6052: the Captures section of Agents & memory.
+    if (method === 'GET' && url === '/api/browser/captures') {
+      return new Response(JSON.stringify({ captures: [], count: 0, totalBytes: 0, directory: '/c' }), { status: 200 });
+    }
     if (method === 'GET' && url.startsWith('/api/browser/sites')) {
       return new Response(JSON.stringify({ profileId: 'default', permissions: [], display: [], certificates: [] }), { status: 200 });
     }

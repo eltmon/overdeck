@@ -155,7 +155,9 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
   const closeTab = (closing: string) => {
     const index = ownerTabs.findIndex((tab) => tab.tabId === closing)
     const closed = ownerTabs[index] ?? (closing === tabId ? snapshot : null)
-    setClosedTabs((stack) => [...stack, { url: urlOf(closed), owner }].slice(-BROWSER_CLOSED_TABS_KEPT))
+    // PAN-6052: a closed document's grant is revoked, so it reopens from its file address.
+    const closedUrl = closing === tabId && documentPage ? documentPage.address : urlOf(closed)
+    setClosedTabs((stack) => [...stack, { url: closedUrl, owner }].slice(-BROWSER_CLOSED_TABS_KEPT))
     void closeBrowserTab(closing).catch((error: unknown) => onError(`Could not close the tab: ${messageOf(error)}`))
     const remaining = ownerTabs.filter((tab) => tab.tabId !== closing)
     setOwnerTabs(remaining)
@@ -219,6 +221,8 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
     setViewport: (setting) => void send({ type: 'adjust', viewport: setting }),
     // The desktop app's own browser opener when present, else a new tab of this browser.
     openInSystemBrowser: (url) => {
+      // PAN-6052: a local document exists only on the dashboard's machine, in this browser.
+      if (url === undefined && documentPage) return onError('A local document opens only in the Overdeck browser.')
       const target = url ?? urlOf(snapshot)
       if (!target) return
       const bridge = window.overdeckBridge

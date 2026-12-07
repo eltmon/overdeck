@@ -121,6 +121,15 @@ describe('opening documents', () => {
     expect(navigated.status).toBe(200);
   });
 
+  it("gives a tab opened on another tab's document URL its own grant (Duplicate tab)", async () => {
+    const { url } = await openDocumentTab({ root: 'issue:PAN-1', path: 'docs/a.html' })
+    const duplicate = await callRoute('POST', '/api/browser/tabs', { owner: { kind: 'issue', issueId: 'PAN-1' }, url })
+    expect(duplicate.status).toBe(201)
+    const second = harness.context.pagesOpened.at(-1)!.gotos.at(-1) ?? ''
+    expect(second).toMatch(/\.doc\.overdeck\.invalid\/a\.html$/)
+    expect(second).not.toBe(url)
+  })
+
   it('refuses url and document together, other types, outside files and unknown roots', async () => {
     const owner = { kind: 'issue', issueId: 'PAN-1' };
     expect(await callRoute('POST', '/api/browser/tabs', { owner, url: 'https://a.test/', document: { root: 'issue:PAN-1', path: 'docs/a.html' } })).toMatchObject({

@@ -35,6 +35,8 @@ export const RECORDING_SCREENCAST = { format: 'jpeg', quality: 90, everyNthFrame
 export const RECORDING_KEY_CHECK_MS = 250;
 /** How long the final-frame capture may take before the recording ends without it (t3code `FRAME_ANSWER_MS`). */
 const FRAME_ANSWER_MS = 1_000;
+/** Most encoder chunks (about one second each) one drain call moves. */
+const DRAIN_BATCH = 8;
 /** The width the first frame is scaled from when the page reports none. */
 const FALLBACK_VIEWPORT_WIDTH = 1280;
 
@@ -235,8 +237,8 @@ export const recordingEncoderScript = (frameRate: number, maxBytes: number) => `
       animate();
       paint();
     },
-    async drain() {
-      const taken = chunks.splice(0);
+    async drain(max) {
+      const taken = chunks.splice(0, max);
       const out = [];
       for (const blob of taken) {
         const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -247,7 +249,7 @@ export const recordingEncoderScript = (frameRate: number, maxBytes: number) => `
         }
         out.push(btoa(binary));
       }
-      return { chunks: out, mimeType: recorder ? recorder.mimeType : null, tooLarge };
+      return { chunks: out, mimeType: recorder ? recorder.mimeType : null, tooLarge, more: chunks.length > 0 };
     },
     async stop() {
       if (!recorder) return { mimeType: null, tooLarge };
@@ -282,14 +284,14 @@ export const recordingEncoderScript = (frameRate: number, maxBytes: number) => `
   };
 })()`;
 
-type EncoderDrain = { chunks: string[]; mimeType: string | null; tooLarge: boolean };
+type EncoderDrain = { chunks: string[]; mimeType: string | null; tooLarge: boolean; more?: boolean };
 type EncoderWindow = {
   __overdeckRecorder: {
     frame: (data: string, cssWidth: number) => Promise<boolean>;
     cursor: (kind: RecordingCursorKind, x: number, y: number, phase: RecordingCursorPhase) => void;
     ring: (x: number, y: number, phase: 'down' | 'up') => void;
     key: (label: string | null) => void;
-    drain: () => Promise<EncoderDrain>;
+    drain: (max: number) => Promise<EncoderDrain>;
     stop: () => Promise<{ mimeType: string | null; tooLarge: boolean }>;
   };
 };
@@ -598,20 +600,25 @@ export async function beginRecording(
 /** Moves the encoder's finished chunks into the part file; stops the screencast at the size limit. */
 function drain(recording: TabRecording): Promise<RecordingDrain> {
   const run = recording.draining.then(async (): Promise<RecordingDrain> => {
-    const out = await encoderCall(recording, () => (globalThis as unknown as EncoderWindow).__overdeckRecorder.drain(), undefined);
-    if (out.mimeType) recording.mimeType = out.mimeType;
-    for (const chunk of out.chunks) {
-      // Once a chunk is dropped, later chunks would not play after the prefix: append nothing more.
-      if (recording.truncated) break;
-      const data = Buffer.from(chunk, 'base64');
-      if (recording.bytes + data.byteLength > recording.maxBytes) {
-        recording.truncated = true;
-        break;
+    // At most DRAIN_BATCH chunks cross CDP per call (an agent recording drains only at stop).
+    let more = true;
+    while (more) {
+      const out = await encoderCall(recording, (max) => (globalThis as unknown as EncoderWindow).__overdeckRecorder.drain(max), DRAIN_BATCH);
+      more = out.more === true && out.chunks.length > 0;
+      if (out.mimeType) recording.mimeType = out.mimeType;
+      for (const chunk of out.chunks) {
+        // Once a chunk is dropped, later chunks would not play after the prefix: append nothing more.
+        if (recording.truncated) break;
+        const data = Buffer.from(chunk, 'base64');
+        if (recording.bytes + data.byteLength > recording.maxBytes) {
+          recording.truncated = true;
+          break;
+        }
+        await recording.append(recording.partPath, data);
+        recording.bytes += data.byteLength;
       }
-      await recording.append(recording.partPath, data);
-      recording.bytes += data.byteLength;
+      if (out.tooLarge) recording.truncated = true;
     }
-    if (out.tooLarge) recording.truncated = true;
     if (recording.truncated) await recording.session.send('Page.stopScreencast').catch(noop);
     return { bytes: recording.bytes, truncated: recording.truncated };
   });

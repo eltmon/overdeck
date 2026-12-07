@@ -75,6 +75,9 @@ export async function resolveDocumentInput(
       return { url: await documentUrlForAddress(pathToFileURL(path).href, { projectDirs: async () => [rootPath] }) };
     }
     if (url !== undefined && /^file:/i.test(url.trim())) return { url: await documentUrlForAddress(url.trim()) };
+    // A grant serves only its own tab: another tab (Duplicate tab, Reopen closed tab) gets a fresh grant.
+    const address = url === undefined ? null : documentAddressOf(url);
+    if (address !== null) return { url: await documentUrlForAddress(address) };
     return url === undefined ? {} : { url };
   } catch (error) {
     if (error instanceof BrowserCaptureError) return { response: documentErrorResponse(error) };

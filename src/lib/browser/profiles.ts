@@ -57,6 +57,8 @@ import { createSqliteProfileStore, scopeColumns, type ProfileStore, type StoredP
 import { normalizeZoomPercent, siteKey } from './site-display.js';
 import { applyPartitionPermissions, clearSessionDecision } from './site-permissions.js';
 import { createSqliteSiteStore, type SiteStore } from './site-store.js';
+import { documentUrlForAddress } from './documents/document-address.js';
+import { documentAddressOf } from './documents/document-grants.js';
 import {
   BrowserOperationError,
   BrowserProfileNotFoundError,
@@ -654,12 +656,18 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
       return readSiteSettings(input.profileId);
     });
 
+  // PAN-6052: a document's grant serves only its tab, so the reopened tab gets a fresh one.
+  const reopenableUrl = async (url: string | undefined): Promise<string | undefined> => {
+    const address = url === undefined ? null : documentAddressOf(url);
+    return address === null ? url : documentUrlForAddress(address).catch(() => url);
+  };
+
   const reopen: BrowserProfiles['Service']['reopen'] = (tabId, profileId) =>
     attempt(async () => {
       const old = await run(browser.getTab(tabId));
       if (old.profileId === profileId) throw new BrowserSameProfileError({ profileId });
       await requireExisting(profileId);
-      const url = navigableUrl(old);
+      const url = await reopenableUrl(navigableUrl(old));
       const opened = await run(
         browser.openTab({ owner: old.owner, profileId, hidden: old.hidden, ...(url === undefined ? {} : { url }) }),
       );

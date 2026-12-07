@@ -79,10 +79,14 @@ const COMPACTING: ReadonlySet<ViewerOutput['type']> = new Set([
   'dropTicket',
   // PAN-6040: the latest Design Mode state always survives a full queue.
   'designState',
+  // PAN-6052: the tab's recording and local document are latest-only state too.
+  'recordingState',
+  'documentPage',
 ]);
 /**
  * Without its latest size, control and tab the viewer cannot draw or map input at all; the
- * owner's tabs, downloads, hovered link and Design Mode state are also latest-only.
+ * owner's tabs, downloads, hovered link, Design Mode state, recording state and document page
+ * (PAN-6052) are also latest-only.
  */
 const STATE: ReadonlyArray<ViewerOutput['type']> = [
   'control',
@@ -92,6 +96,8 @@ const STATE: ReadonlyArray<ViewerOutput['type']> = [
   'downloads',
   'linkHover',
   'designState',
+  'recordingState',
+  'documentPage',
 ];
 
 /** The viewer's own CDP session could not be opened; the host reports it as an operation error. */

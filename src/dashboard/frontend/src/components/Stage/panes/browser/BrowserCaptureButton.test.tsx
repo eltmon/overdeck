@@ -71,6 +71,13 @@ describe('BrowserCaptureButton', () => {
     await waitFor(() => expect(calls[0]).toMatchObject({ url: '/api/browser/tabs/tab-1/recording', body: { action: 'stop' } }))
   })
 
+  it("shows an agent's recording without a Stop button", () => {
+    const startedAt = new Date(Date.now() - 5_000).toISOString()
+    renderWithBrowserChrome(<BrowserCaptureButton />, fakeBrowserChrome({ recording: { startedAt, endsAt: startedAt, by: 'agent', frameRate: 30, showInput: false } }))
+    expect(screen.queryByRole('button', { name: 'Stop recording' })).toBeNull()
+    expect(screen.getByRole('status', { name: 'An agent is recording this tab' })).toHaveTextContent('0:05')
+  })
+
   it('formats the elapsed time as m:ss', () => {
     const start = '2026-12-06T10:00:00.000Z'
     expect(recordingElapsed(start, Date.parse(start) + 75_000)).toBe('1:15')
