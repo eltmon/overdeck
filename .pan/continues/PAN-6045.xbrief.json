@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6045",
   "created": "2026-12-06T22:29:17.929Z",
-  "updated": "2026-12-07T00:12:39.855Z",
+  "updated": "2026-12-07T00:12:41.669Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -153,6 +153,11 @@
     "chromium-keys.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T23:58:51.525Z"
+    },
+    "firefox-cookies": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T00:12:41.669Z"
     }
   }
 }
