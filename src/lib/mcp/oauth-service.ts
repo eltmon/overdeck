@@ -19,9 +19,10 @@
  * activity entry naming the client and the approval code. A restart drops
  * in-flight approvals with their timers, so it records no expiry.
  *
- * PAN-6240 D-16: with `mcp.public.relay.shared_auto_approve` set, a sign-in from a client
- * registered through the shared address's gateway is approved at that level without a
- * person (a review machine); any other client always waits for the operator.
+ * PAN-6240 D-16: with `mcp.public.relay.shared_auto_approve` set, a sign-in is approved at
+ * that level without a person (a review machine) only when the client was registered through
+ * the shared address's gateway and the authorize request itself arrived over gateway ingress.
+ * Every other sign-in waits for the operator.
  *
  * `createMcpOAuthService(deps)` takes the clock and the random source so tests
  * can move time; `mcpOAuthService` is the default instance. A store or
@@ -62,7 +63,7 @@ import {
   type OAuthLevel,
 } from './oauth-flow.js';
 import { MAX_PRIOR_REFRESH_HASHES, mutateMcpOAuthData, readMcpOAuthData, type OAuthClientRecord, type OAuthFamilyRecord } from './oauth-store.js';
-import { publicMcpSharedAutoApprove } from './public-mcp.js';
+import { publicMcpSharedAutoApprove, type PublicIngress } from './public-mcp.js';
 
 export interface McpOAuthServiceDeps {
   now(): number;
@@ -118,7 +119,8 @@ export type DecideResult = { ok: true; status: 'approved' | 'denied' } | { ok: f
 export interface McpOAuthService {
   /** PAN-6240 D-8: `ingress: 'gateway'` binds the client and its tokens to gateway ingress. */
   registerClient(body: unknown, opts?: { ingress?: 'gateway' }): Promise<RegisterResult>;
-  authorize(params: URLSearchParams): Promise<AuthorizeOutcome>;
+  /** `ingress`: how the authorize request reached the dashboard (`publicIngressOf`), null for a local request. */
+  authorize(params: URLSearchParams, opts?: { ingress?: PublicIngress | null }): Promise<AuthorizeOutcome>;
   approvalStatus(requestId: string): ApprovalStatus;
   listApprovals(): PendingApprovalView[];
   decideApproval(id: string, decision: unknown, level: unknown): DecideResult;
@@ -342,7 +344,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
     };
   }
 
-  async function authorize(params: URLSearchParams): Promise<AuthorizeOutcome> {
+  async function authorize(params: URLSearchParams, opts: { ingress?: PublicIngress | null } = {}): Promise<AuthorizeOutcome> {
     const at = now();
     cleanup(at);
     const clientId = params.get('client_id');
@@ -390,8 +392,10 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
     }, Math.max(0, approval.expiresAt - now())); // From the stored expiry: the store read above may have taken a while.
     timer.unref?.();
     approval.timer = timer;
-    // PAN-6240 D-16: a review machine approves gateway sign-ins at its standing level.
-    const autoLevel = client.ingress === 'gateway' ? sharedAutoApprove() : null;
+    // PAN-6240 D-16: a review machine approves gateway sign-ins at its standing level, and only
+    // when this request came through the gateway: a gateway client's sign-in started at the
+    // machine's own address, over Funnel or locally always waits for the operator.
+    const autoLevel = client.ingress === 'gateway' && opts.ingress === 'gateway' ? sharedAutoApprove() : null;
     if (autoLevel !== null && decideApproval(approval.id, 'approve', autoLevel).ok) {
       emitActivityEntry({
         source: 'dashboard',

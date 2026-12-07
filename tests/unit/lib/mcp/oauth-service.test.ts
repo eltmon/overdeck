@@ -576,6 +576,13 @@ describe('standing approval of gateway sign-ins (PAN-6240 D-16)', () => {
     vi.doUnmock('../../../../src/lib/activity-logger.js');
   });
 
+  /** Start a sign-in as if the authorize request arrived over `ingress` (gateway by default). */
+  async function signInVia(clientId: string, extra: Record<string, string> = {}, ingress: 'gateway' | 'relay' | 'funnel' | null = 'gateway'): Promise<string> {
+    const outcome = await service.authorize(authorizeParams(clientId, extra), { ingress });
+    if (outcome.kind !== 'page') throw new Error(`authorize gave ${outcome.kind}`);
+    return outcome.requestId;
+  }
+
   async function registerClient(opts?: { ingress: 'gateway' }): Promise<string> {
     const result = await service.registerClient({ client_name: 'ChatGPT', redirect_uris: [REDIRECT] }, opts);
     if (!result.ok) throw new Error(`register failed: ${JSON.stringify(result.body)}`);
@@ -584,7 +591,7 @@ describe('standing approval of gateway sign-ins (PAN-6240 D-16)', () => {
 
   it('approves a gateway sign-in at the standing level, and the token has that level', async () => {
     const clientId = await registerClient({ ingress: 'gateway' });
-    const requestId = await startSignIn(clientId, { scope: 'operate' });
+    const requestId = await signInVia(clientId, { scope: 'operate' });
     const status = service.approvalStatus(requestId);
     expect(status.status).toBe('approved');
     expect(service.listApprovals()).toEqual([]);
@@ -597,7 +604,7 @@ describe('standing approval of gateway sign-ins (PAN-6240 D-16)', () => {
 
   it('emits exactly one warn activity entry with no client id or token', async () => {
     const clientId = await registerClient({ ingress: 'gateway' });
-    await startSignIn(clientId);
+    await signInVia(clientId);
     expect(emitted).toHaveBeenCalledTimes(1);
     const entry = emitted.mock.calls[0]![0] as { level: string; message: string };
     expect(entry.level).toBe('warn');
@@ -609,15 +616,25 @@ describe('standing approval of gateway sign-ins (PAN-6240 D-16)', () => {
 
   it('never approves a client registered outside the gateway', async () => {
     const clientId = await registerClient();
-    const requestId = await startSignIn(clientId);
+    const requestId = await signInVia(clientId);
     expect(service.approvalStatus(requestId)).toEqual({ status: 'pending' });
     expect(emitted).not.toHaveBeenCalled();
   });
 
+  it.each(['relay', 'funnel', null] as const)(
+    'leaves a gateway client pending when its authorize request arrived over %s ingress',
+    async (ingress) => {
+      const clientId = await registerClient({ ingress: 'gateway' });
+      const requestId = await signInVia(clientId, {}, ingress);
+      expect(service.approvalStatus(requestId)).toEqual({ status: 'pending' });
+      expect(emitted).not.toHaveBeenCalled();
+    },
+  );
+
   it('leaves a gateway sign-in pending when no standing level is set', async () => {
     level = null;
     const clientId = await registerClient({ ingress: 'gateway' });
-    const requestId = await startSignIn(clientId);
+    const requestId = await signInVia(clientId);
     expect(service.approvalStatus(requestId)).toEqual({ status: 'pending' });
     expect(emitted).not.toHaveBeenCalled();
   });

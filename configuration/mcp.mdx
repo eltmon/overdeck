@@ -645,7 +645,9 @@ through it.
 review, with sample data, can approve sign-ins through the shared address
 without a person: set `mcp.public.relay.shared_auto_approve` to `read`,
 `message` or `operate` in `~/.overdeck/config.yaml` (there is no switch for it
-in the dashboard). Every automatic approval writes a warning to the activity
+in the dashboard). It applies only to a sign-in that comes through
+mcp.overdeck.ai; a sign-in started at this machine's own address still waits for
+you. Every automatic approval writes a warning to the activity
 feed, and Settings → Anywhere shows a warning while it is set. Do not set it on
 a machine with your own data.
 

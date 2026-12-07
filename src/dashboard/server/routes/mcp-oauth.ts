@@ -152,7 +152,8 @@ export function makeMcpOAuthRouteLayer(deps: McpOAuthRouteDeps) {
 
   const authorizeRoute = HttpRouter.add('GET', '/oauth/mcp/authorize', httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const outcome = yield* Effect.promise(() => deps.service.authorize(queryOf(request)));
+    // PAN-6240 D-16: the standing approval needs the request itself to arrive over gateway ingress.
+    const outcome = yield* Effect.promise(() => deps.service.authorize(queryOf(request), { ingress: publicIngressOf(request) }));
     if (outcome.kind === 'redirect') {
       return HttpServerResponse.empty({ status: 302, headers: { Location: outcome.location, 'Cache-Control': 'no-store' } });
     }

@@ -12,7 +12,7 @@ import { PassThrough } from 'node:stream';
 
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const LOOPBACK = '127.0.0.1';
 const REDIRECT = 'http://127.0.0.1:8123/callback';
@@ -372,5 +372,32 @@ describe('hosted app registration (PAN-5954)', () => {
     }));
     expect(registered.status).toBe(201);
     expect(entries).toEqual([]);
+  });
+});
+
+describe('authorize passes the request ingress to the service (PAN-6240 D-16)', () => {
+  /** GET /oauth/mcp/authorize through the route alone, on a relay socket tagged with `via` when given. */
+  async function authorizeVia(via: 'gateway' | 'passthrough' | null): Promise<unknown> {
+    const authorize = vi.fn(async () => ({ kind: 'error-page' as const, message: 'stub' }));
+    const routes = makeMcpOAuthRouteLayer({ service: { ...service, authorize }, issuerFor });
+    const base = HttpServerRequest.fromWeb(new Request('http://localhost:3011/oauth/mcp/authorize?client_id=x', { headers: { host: 'localhost:3011' } }));
+    if (via !== null) {
+      const socket = new PassThrough();
+      markRelaySocket(socket, { clientIp: '198.51.100.7', via });
+      Object.defineProperty(base.source, 'socket', { value: socket });
+    }
+    const request = base.modify({ remoteAddress: Option.some(LOOPBACK) });
+    await Effect.runPromise(Effect.scoped(Effect.flatMap(
+      HttpRouter.toHttpEffect(routes),
+      (handler) => Effect.provideService(handler, HttpServerRequest.HttpServerRequest, request),
+    )));
+    expect(authorize).toHaveBeenCalledTimes(1);
+    return (authorize.mock.calls[0] as unknown[])[1];
+  }
+
+  it('names gateway, relay or local ingress', async () => {
+    expect(await authorizeVia('gateway')).toEqual({ ingress: 'gateway' });
+    expect(await authorizeVia('passthrough')).toEqual({ ingress: 'relay' });
+    expect(await authorizeVia(null)).toEqual({ ingress: null });
   });
 });
