@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6238",
+  "created": "2026-12-07T14:31:49.231Z",
+  "updated": "2026-12-07T14:31:49.231Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "sync-skill-antigravity": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6238",
+      "claimedAt": "2026-12-07T14:31:49.231Z"
+    }
+  }
+}
