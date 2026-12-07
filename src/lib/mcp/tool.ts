@@ -3,7 +3,10 @@
  * argument helpers the tool files use. Kept apart from `server.ts` so the tool
  * files and the server do not import each other. Also carries the visibility
  * fields (PAN-4927 W-MCP1): a tool's `scope` and `audience`, and the caller's
- * `isAgent` flag.
+ * `isAgent` flag. PAN-6304 adds `fencedForIsolated` and the caller's `isolated`
+ * flag: a tool marked this way calls only routes `isolatedAgentFence` always
+ * refuses for an isolated token, so `tools/list` drops it instead of offering
+ * a tool that can only ever answer 403.
  */
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
 
@@ -16,6 +19,8 @@ export interface McpToolContext {
   scopes: readonly string[];
   /** True when the token belongs to a managed agent (`hasAgentId`, PAN-4927 D-14). */
   isAgent: boolean;
+  /** PAN-6304: true when the caller is an isolated agent token and isolation is on. */
+  isolated?: boolean;
 }
 
 export interface OverdeckTool {
@@ -30,6 +35,8 @@ export interface OverdeckTool {
   audience: 'any' | 'agent';
   /** PAN-6244 D-C1: true when the tool reaches arbitrary web pages (the `browser_*` tools); tools/list emits it as annotations.openWorldHint. */
   openWorld?: true;
+  /** PAN-6304: true when every route this tool calls is always refused for an isolated agent token; `tools/list` drops it for an isolated caller. */
+  fencedForIsolated?: true;
   run(args: Record<string, unknown>, ctx: McpToolContext): Promise<CallToolResult>;
 }
 

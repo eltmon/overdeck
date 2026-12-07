@@ -1,12 +1,32 @@
 /**
  * PAN-4927 W-MCP1: `tools/list` and `tools/call` show only a caller's visible
  * tools (scope and audience, D-14); a hidden tool answers like an unknown one.
+ * PAN-6304: a tool marked `fencedForIsolated` is also dropped for an isolated
+ * caller, because every route it calls always answers 403 for one.
  */
 import { describe, expect, it } from 'vitest';
 
+import { AGENT_TOKEN_SCOPES } from '../../../../src/lib/mcp/agent-token.js';
 import { jsonResult, type OverdeckTool } from '../../../../src/lib/mcp/tool.js';
 import { ALL_TOOLS } from '../../../../src/lib/mcp/server.js';
 import { callTool, connectClient, fakeApi, resultJson, resultText } from './harness.js';
+
+const FENCED_FOR_ISOLATED_TOOLS = [
+  'search_conversations',
+  'list_pending_input',
+  'start_conversation',
+  'start_worker',
+  'start_issue',
+  'create_order_book',
+  'update_order_book',
+  'add_order_book_issues',
+  'update_order_book_issue',
+  'remove_order_book_issue',
+  'start_order_book',
+  'preview_skill_pack',
+  'add_skill_pack',
+  'set_skill_pack',
+];
 
 const agentProbe: OverdeckTool = {
   name: 'agent_probe',
@@ -80,5 +100,39 @@ describe('MCP tool visibility (PAN-4927 W-MCP1)', () => {
     expect(result.isError).toBe(true);
     expect(resultText(result)).toBe('Unknown tool answer_permission');
     expect(api.calls).toEqual([]);
+  });
+
+  it('ALL_TOOLS marks exactly the fourteen tools PAN-6304 fences for an isolated caller', () => {
+    const marked = ALL_TOOLS.filter((tool) => tool.fencedForIsolated === true).map((tool) => tool.name);
+    expect(marked.sort()).toEqual([...FENCED_FOR_ISOLATED_TOOLS].sort());
+  });
+
+  it('an isolated work-role agent token sees none of the fourteen fenced tools but keeps the rest (PAN-6304)', async () => {
+    const client = await connectClient(fakeApi({}), AGENT_TOKEN_SCOPES.work, true, undefined, true);
+    const { tools } = await client.listTools();
+    const names = tools.map((tool) => tool.name);
+    for (const fenced of FENCED_FOR_ISOLATED_TOOLS) expect(names).not.toContain(fenced);
+    for (const kept of ['list_conversations', 'read_conversation', 'send_message', 'list_skill_packs', 'add_skills', 'delegate_task']) {
+      expect(names).toContain(kept);
+    }
+  });
+
+  it('an isolated caller gets Unknown tool for a fenced tool, with no dashboard request (PAN-6304)', async () => {
+    const api = fakeApi({});
+    const client = await connectClient(api, AGENT_TOKEN_SCOPES.work, true, undefined, true);
+    for (const name of ['search_conversations', 'list_pending_input']) {
+      const result = await callTool(client, name, { query: 'x' });
+      expect(result.isError).toBe(true);
+      expect(resultText(result)).toBe(`Unknown tool ${name}`);
+    }
+    expect(api.calls).toEqual([]);
+  });
+
+  it('a non-isolated work-role agent token still sees search_conversations and list_pending_input (PAN-6304)', async () => {
+    const client = await connectClient(fakeApi({}), AGENT_TOKEN_SCOPES.work, true);
+    const { tools } = await client.listTools();
+    const names = tools.map((tool) => tool.name);
+    expect(names).toContain('search_conversations');
+    expect(names).toContain('list_pending_input');
   });
 });

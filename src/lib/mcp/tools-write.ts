@@ -73,6 +73,7 @@ const startConversation: OverdeckTool = {
   description: 'Start a new conversation with a first message, on this machine or a linked one.',
   scope: 'operate',
   audience: 'any',
+  fencedForIsolated: true,
   inputSchema: {
     type: 'object',
     properties: {
@@ -105,6 +106,7 @@ const startWorker: OverdeckTool = {
   description: 'Start a registered worker agent on an issue whose workspace exists on the chosen machine (this one by default).',
   scope: 'operate',
   audience: 'any',
+  fencedForIsolated: true,
   inputSchema: {
     type: 'object',
     properties: {
@@ -146,6 +148,7 @@ const startIssue: OverdeckTool = {
   description: 'Start an issue\'s work agent, on this machine or a linked one, through the same gates as the dashboard\'s Start button. The issue must be planned.',
   scope: 'operate',
   audience: 'any',
+  fencedForIsolated: true,
   inputSchema: {
     type: 'object',
     properties: {
