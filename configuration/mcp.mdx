@@ -651,6 +651,23 @@ credentials only). The setting is `mcp.public.relay.shared` in
 "Turn on Public MCP through overdeck.ai first. The shared address reaches this
 machine through it."
 
+**Connecting an assistant.** In the assistant, add the MCP server
+`https://mcp.overdeck.ai/mcp`. The assistant opens a sign-in page in your
+browser:
+
+1. Sign in to overdeck.ai with GitHub, with the account this machine is signed
+   in to.
+2. Choose the machine. The list shows only your machines that are online with
+   "Reachable through mcp.overdeck.ai" on. If this machine is missing, turn the
+   switch on (or start the machine), then press Check again.
+3. Approve the sign-in in the dashboard. The sign-in page shows a code; type
+   that code into the approval card in this machine's dashboard and approve.
+
+The browser then returns to the assistant, which can call this machine's tools.
+When this machine is offline, tool calls fail with "The Overdeck machine for
+this sign-in is offline. Try again when it is online." The assistant stays
+signed in and works again once the machine is back online.
+
 **You approve every sign-in**, unless a standing approval is set (see below). A
 sign-in through the shared address waits for your approval in the dashboard,
 like any other. The approval card and the

@@ -1,8 +1,10 @@
 // PAN-5491 (PAN-5058 S-B, FR-1, FR-2, D-7, D-11): route one accepted TCP
 // connection. Reads the PROXY v2 header (mode v2) and the ClientHello, then:
-// control host → terminate TLS here (D-7); a relay hostname with a live
-// tunnel → hand the still-encrypted bytes to a stream; anything else → close
-// without sending a byte. Nothing past the ClientHello is ever parsed.
+// control host → terminate TLS here (D-7); the gateway host, when the gateway
+// runs (PAN-6243) → terminate TLS with its own certificate and hand the socket
+// to the gateway with the client address; a relay hostname with a live tunnel
+// → hand the still-encrypted bytes to a stream; anything else → close without
+// sending a byte. Nothing past the ClientHello is ever parsed.
 
 import type net from 'node:net';
 import tls from 'node:tls';
@@ -10,6 +12,7 @@ import { relayLabelOf } from '../../../packages/contracts/src/mcp-relay.ts';
 import { MAX_CLIENT_HELLO_BYTES, parseClientHello } from './client-hello.ts';
 import type { ControlServer } from './control-server.ts';
 import { type ControlCertSource, prefixedDuplex } from './control-tls.ts';
+import type { GatewayServer } from './gateway/server.ts';
 import type { RelayLog } from './log.ts';
 import { parseProxyV2 } from './proxy-v2.ts';
 import type { RelayLimits, Scheduler, TunnelRegistry } from './tunnels.ts';
@@ -24,6 +27,8 @@ export interface DispatchContext {
   readonly registry: TunnelRegistry;
   readonly control: ControlServer;
   readonly certs: ControlCertSource;
+  /** PAN-6243: the shared-address gateway, or null when MCP_GATEWAY_HOSTNAME is unset. */
+  readonly gateway: { readonly hostname: string; readonly certs: ControlCertSource; readonly server: GatewayServer } | null;
   readonly limits: RelayLimits;
   readonly scheduler: Scheduler;
   readonly log: RelayLog;
@@ -113,21 +118,37 @@ export function handleConnection(socket: net.Socket, ctx: DispatchContext): void
     const initial = buffered;
     const serverName = hello.serverName;
     if (serverName === null) return refuse('no_sni');
-    if (serverName === ctx.controlHost) return serveControl(initial, hello.alpn);
+    const from = client;
+    if (serverName === ctx.controlHost) {
+      return serveTerminated(initial, hello.alpn, ctx.controlHost, ctx.certs, (tlsSocket) => ctx.control.handleSecureSocket(tlsSocket));
+    }
+    const gateway = ctx.gateway;
+    if (gateway !== null && serverName === gateway.hostname) {
+      return serveTerminated(initial, hello.alpn, gateway.hostname, gateway.certs, (tlsSocket) => gateway.server.handleSecureSocket(tlsSocket, from));
+    }
     if (relayLabelOf(serverName) === null) return refuse('unknown_host');
 
-    const requested = ctx.registry.requestStream(serverName, client, { socket, initial, hostname: serverName });
+    const requested = ctx.registry.requestStream(serverName, from, { socket, initial, hostname: serverName });
     if (!requested.ok) {
       socket.destroy();
       log('conn_refused', { hostname: serverName, outcome: requested.reason });
     }
   }
 
-  /** D-7: TLS for the control host, or the TLS-ALPN-01 challenge answer while an order holds one. */
-  function serveControl(initial: Buffer, alpn: readonly string[]): void {
+  /**
+   * D-7: TLS for a hostname the relay terminates (the control host, or the gateway host), or the
+   * TLS-ALPN-01 challenge answer while that hostname's order holds one.
+   */
+  function serveTerminated(
+    initial: Buffer,
+    alpn: readonly string[],
+    host: string,
+    certs: ControlCertSource,
+    onSecure: (tlsSocket: tls.TLSSocket) => void,
+  ): void {
     if (alpn.includes(ACME_TLS_ALPN)) {
-      const challenge = ctx.certs.challenge();
-      if (challenge === null) return refuse('no_challenge', ctx.controlHost);
+      const challenge = certs.challenge();
+      if (challenge === null) return refuse('no_challenge', host);
       const tlsSocket = new tls.TLSSocket(prefixedDuplex(initial, socket), {
         isServer: true,
         secureContext: challenge,
@@ -140,15 +161,15 @@ export function handleConnection(socket: net.Socket, ctx: DispatchContext): void
       tlsSocket.once('secure', () => tlsSocket.destroy());
       return;
     }
-    const serving = ctx.certs.serving();
-    if (serving === null) return refuse('no_cert', ctx.controlHost);
+    const serving = certs.serving();
+    if (serving === null) return refuse('no_cert', host);
     const tlsSocket = new tls.TLSSocket(prefixedDuplex(initial, socket), {
       isServer: true,
       secureContext: serving,
       ALPNProtocols: ['http/1.1'],
     });
-    // Handed over before the handshake so the upgrade deadline also covers a stalled handshake.
-    ctx.control.handleSecureSocket(tlsSocket);
+    // Handed over before the handshake so the server's deadlines also cover a stalled handshake.
+    onSecure(tlsSocket);
   }
 
   socket.on('data', onData);

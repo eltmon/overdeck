@@ -11,6 +11,7 @@ import {
   TUNNEL_REPLACED_CLOSE_CODE,
   type MachineReceivedFrame,
   type RelayErrorCode,
+  type SharedDeclaration,
 } from '../../../packages/contracts/src/mcp-relay.ts';
 import type { RelayLog } from './log.ts';
 
@@ -79,7 +80,13 @@ export interface Tunnel {
   readonly hostname: string;
 }
 
-interface TunnelState extends Tunnel {
+/** The ticket's account and the hello's shared declaration (PAN-6243 FR-11). */
+export interface TunnelOwner {
+  readonly userId: string;
+  readonly shared: SharedDeclaration | null;
+}
+
+interface TunnelState extends Tunnel, TunnelOwner {
   readonly peer: TunnelPeer;
   expiry: unknown;
   closed: boolean;
@@ -109,14 +116,27 @@ export class TunnelRegistry {
     this.randomId = opts.randomId;
   }
 
-  openTunnel(hostname: string, exp: number, peer: TunnelPeer): { ok: true; tunnel: Tunnel } | { ok: false; code: 'busy' } {
+  openTunnel(
+    hostname: string,
+    exp: number,
+    peer: TunnelPeer,
+    owner: TunnelOwner,
+  ): { ok: true; tunnel: Tunnel } | { ok: false; code: 'busy' } {
     const existing = this.byHostname.get(hostname);
     if (existing !== undefined) {
       this.endTunnel(existing, 'replaced', { code: 'replaced', closeCode: TUNNEL_REPLACED_CLOSE_CODE });
     } else if (this.byHostname.size >= this.limits.maxTunnels) {
       return { ok: false, code: 'busy' };
     }
-    const state: TunnelState = { hostname, peer, expiry: undefined, closed: false, streams: new Set() };
+    const state: TunnelState = {
+      hostname,
+      userId: owner.userId,
+      shared: owner.shared,
+      peer,
+      expiry: undefined,
+      closed: false,
+      streams: new Set(),
+    };
     const tunnel: Tunnel = { hostname };
     this.states.set(tunnel, state);
     this.byHostname.set(hostname, state);
@@ -125,10 +145,12 @@ export class TunnelRegistry {
     return { ok: true, tunnel };
   }
 
-  refresh(tunnel: Tunnel, hostname: string, exp: number): 'ok' | 'wrong_hostname' | 'closed' {
+  /** A refresh may not move a tunnel to another hostname or another account (PAN-6243 G-17). */
+  refresh(tunnel: Tunnel, hostname: string, userId: string, exp: number): 'ok' | 'wrong_hostname' | 'wrong_account' | 'closed' {
     const state = this.states.get(tunnel);
     if (state === undefined || state.closed) return 'closed';
     if (hostname !== state.hostname) return 'wrong_hostname';
+    if (userId !== state.userId) return 'wrong_account';
     this.armExpiry(state, exp);
     return 'ok';
   }
@@ -143,6 +165,7 @@ export class TunnelRegistry {
     hostname: string,
     client: { ip: string; port: number },
     stream: PendingStream,
+    opts: { via?: 'gateway' } = {},
   ): { ok: true; streamId: string } | { ok: false; reason: 'no_tunnel' | 'busy' } {
     const tunnel = this.byHostname.get(hostname);
     if (tunnel === undefined) return { ok: false, reason: 'no_tunnel' };
@@ -165,8 +188,31 @@ export class TunnelRegistry {
     stream.socket.once('close', () => {
       if (this.streams.get(streamId) === entry && entry.state === 'pending') this.forgetStream(streamId, entry);
     });
-    tunnel.peer.send(encodeFrame({ type: 'open', streamId, clientIp: client.ip, clientPort: client.port }));
+    tunnel.peer.send(
+      encodeFrame({
+        type: 'open',
+        streamId,
+        clientIp: client.ip,
+        clientPort: client.port,
+        ...(opts.via === 'gateway' ? { via: 'gateway' as const } : {}),
+      }),
+    );
     return { ok: true, streamId };
+  }
+
+  /** The open tunnel's account and shared declaration, or null when no tunnel is open for the hostname. */
+  tunnelFor(hostname: string): { userId: string; shared: SharedDeclaration | null } | null {
+    const state = this.byHostname.get(hostname);
+    return state === undefined ? null : { userId: state.userId, shared: state.shared };
+  }
+
+  /** Every open tunnel of the account that declared shared, sorted by display label then hostname. */
+  sharedTunnelsFor(userId: string): Array<{ hostname: string; label: string }> {
+    const out: Array<{ hostname: string; label: string }> = [];
+    for (const state of this.byHostname.values()) {
+      if (state.userId === userId && state.shared !== null) out.push({ hostname: state.hostname, label: state.shared.label });
+    }
+    return out.sort((a, b) => (a.label === b.label ? cmp(a.hostname, b.hostname) : cmp(a.label, b.label)));
   }
 
   /** Single use: moves a pending stream to active and returns it, or null for an unknown, expired or claimed id. */
@@ -235,4 +281,8 @@ export class TunnelRegistry {
     }
     this.log('tunnel_close', { hostname: state.hostname, outcome, tunnels: this.byHostname.size });
   }
+}
+
+function cmp(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }

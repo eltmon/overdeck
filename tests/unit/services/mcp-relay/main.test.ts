@@ -103,3 +103,37 @@ describe('main (PAN-5491 W-11)', () => {
     expect(run.stdout()).toContain('"event":"shutdown"');
   }, 30_000);
 });
+
+describe('main with the gateway (PAN-6243)', () => {
+  it('exits 1 with the MCP_GATEWAY_KEY problem line when the gateway key is bad', async () => {
+    const run = startMain({
+      MCP_RELAY_TICKET_KEY: randomBytes(32).toString('base64'),
+      MCP_GATEWAY_HOSTNAME: 'mcp.overdeck.ai',
+      MCP_GATEWAY_KEY: randomBytes(16).toString('base64'),
+      MCP_GATEWAY_SECRET: randomBytes(32).toString('base64'),
+    });
+    expect(await run.exited).toBe(1);
+    expect(run.stderr()).toBe('mcp-relay: MCP_GATEWAY_KEY must be 32 random bytes in standard base64\n');
+  }, 30_000);
+
+  it('starts with the gateway configured and shuts down cleanly', async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), 'mcp-relay-main-gateway-'));
+    dirs.push(dataDir);
+    const run = startMain({
+      MCP_RELAY_TICKET_KEY: randomBytes(32).toString('base64'),
+      MCP_RELAY_PROXY_PROTOCOL: 'off',
+      MCP_RELAY_LISTEN_HOST: '127.0.0.1',
+      MCP_RELAY_LISTEN_PORT: '0',
+      MCP_RELAY_DATA_DIR: dataDir,
+      MCP_RELAY_ACME_DIRECTORY: 'https://127.0.0.1:9/directory',
+      MCP_GATEWAY_HOSTNAME: 'mcp.overdeck.ai',
+      MCP_GATEWAY_KEY: randomBytes(32).toString('base64'),
+      MCP_GATEWAY_SECRET: randomBytes(32).toString('base64'),
+    });
+    await run.waitForEvent('listening');
+    const shutdownLogged = run.waitForEvent('shutdown');
+    run.child.kill('SIGTERM');
+    await shutdownLogged;
+    expect(await run.exited).toBe(0);
+  }, 30_000);
+});
