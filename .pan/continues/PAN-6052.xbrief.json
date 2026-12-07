@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6052",
   "created": "2026-12-07T04:34:02.978Z",
-  "updated": "2026-12-07T07:29:49.580Z",
+  "updated": "2026-12-07T08:05:14.421Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T08:05Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-07T08:05:14.421Z"
+    }
+  ],
   "items": {
     "p16-contracts": {
       "status": "completed",
@@ -453,5 +459,14 @@
       "status": "completed",
       "doneAt": "2026-12-07T07:29:49.580Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T08:05:14Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6052\n\nPull request: https://github.com/eltmon/overdeck/pull/6276 (head `22671417`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146482482867/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47775746496/job/146482482867  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/telemetry-docs.test.ts\u001b[2m > \u001b[22mtelemetry documentation\u001b[2m > \u001b[22mkeeps every event, property, and allowed value domain in exact contract sync\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/telemetry-docs.test.ts\u001b[2m > \u001b[22mtelemetry documentation\u001b[2m > \u001b[22mkeeps every event, property, and allowed value domain in exact contract sync\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected { events: { …(31) }, …(1) } to deeply equal { events: { …(31) }, …(1) }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[33m@@ -176,14 +176,10 @@\u001b[39m\n\u001b[2m        \"/api/browser/agent/snapshot\",\u001b[22m\n\u001b[2m        \"/api/browser/agent/status\",\u001b[22m\n\u001b[2m        \"/api/browser/agent/storage\",\u001b[22m\n\u001b[2m        \"/api/browser/agent/tabs\",\u001b[22m\n\u001b[2m        \"/api/browser/agent/wait\",\u001b[22m\n\u001b[32m-       \"/api/browser/captures\",\u001b[39m\n\u001b[32m-       \"/api/browser/captures/:name\",\u001b[39m\n\u001b[32m-       \"/api/browser/captures/:name/reveal\",\u001b[39m\n\u001b[32m-       \"/api/browser/captures/prune\",\u001b[39m\n\u001b[2m        \"/api/browser/cookie-import/:checkId\",\u001b[22m\n\u001b[2m        \"/api/browser/cookie-import/:checkId/run\",\u001b[22m\n\u001b[2m        \"/api/browser/cookie-import/check\",\u001b[22m\n\u001b[2m        \"/api/browser/cookie-import/open-full-disk-access\",\u001b[22m\n\u001b[2m        \"/api/browser/cookie-import/sources\",\u001b[22m\n\u001b[33m@@ -215,15 +211,12 @@\u001b[39m\n\u001b[2m        \"/api/browser/tabs/:tabId/notes\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId/notes/:noteId\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId/notes/:noteId/screenshot\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId/notes/prepare\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId/permission\",\u001b[22m\n\u001b[32m-       \"/api/browser/tabs/:tabId/recording\",\u001b[39m\n\u001b[2m        \"/api/browser/tabs/:tabId/reload\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId/reopen\",\u001b[22m\n\u001b[32m-       \"/api/browser/tabs/:tabId/\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m871 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (873)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
