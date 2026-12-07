@@ -60,6 +60,17 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/dashboard/server/routes/browser-profiles.ts`, `browser-sites.ts` | The fifteen P8 routes. |
 | `src/cli/commands/browser-profiles.ts`, `browser-sites.ts` | The P8 `pan browser` verbs. |
 | `src/dashboard/frontend/src/components/Settings/browser/*`, `sections/BrowserSection.tsx` | Settings → Browser: Profiles, Session & cookies, Site settings, Browser identity. |
+| `packages/contracts/src/browser-cookie-import.ts` | Cookie-import wire schemas, failure reasons and the approved copy (`browserCookieImportFailureCopy`). Port of t3code `browserImport.ts`. |
+| `src/lib/browser/cookie-import/policy.ts` | `decideCookieImport`: config `browser.cookie_import` and the managed policy `browser.cookieImport`. |
+| `src/lib/browser/cookie-import/sources.ts`, `source-state.ts` | Source definitions and profile discovery; installed, running, cookie counts and app-bound detection (t3code `Sources.ts`, split). |
+| `src/lib/browser/cookie-import/cookie-database.ts` | `ImportedCookie` and the private copy of a cookie database (never opened in place). |
+| `src/lib/browser/cookie-import/chromium-keys.ts`, `linux-secret-service.ts` | Chromium cookie keys: macOS `security`, Linux Secret Service over D-Bus (`dbus-next`), Windows DPAPI. |
+| `src/lib/browser/cookie-import/chromium-cookies.ts`, `firefox-cookies.ts`, `safari-cookies.ts`, `json-cookies.ts` | The four readers (t3code and Orca ports). |
+| `src/lib/browser/cookie-import/import-plan.ts`, `import-write.ts`, `mutation-lock.ts`, `import-history.ts` | Write planning, the domain-scoped write with read-back, the per-profile cookie lock, the `browser_cookie_imports` table. |
+| `src/lib/browser/cookie-import/service.ts` | The `BrowserCookieImport` Effect service: list, check, run, status. |
+| `src/lib/browser/session-cookies.ts` | The session-cookie keeper (snapshot and restore per partition). |
+| `src/dashboard/server/routes/browser-cookie-import.ts`, `src/cli/commands/browser-import-cookies.ts` | The five cookie-import routes and `pan browser import-cookies`. |
+| `src/dashboard/frontend/src/components/browser-import/*`, `src/dashboard/frontend/src/lib/cookieImportApi.ts`, `cookieImportWizardStore.ts` | The cookie-import wizard, its API hooks and the store every entry point opens. |
 | `packages/contracts/src/browser-stream.ts` | `/ws/browser` wire schemas (`BrowserStreamInput`, `BrowserViewerOutput`, `BrowserStreamDialog`) and constants (close codes, text, select and upload limits). Port of t3code `serverBrowserStream.ts` and `ServerBrowser.ts` types. |
 | `src/lib/browser/session-control.ts` | The per-tab controller and ordered work queue (`human`, `agent`, `system`, `observe` lanes, `generation`). Port of t3code `SessionControl.ts`. |
 | `src/lib/browser/frame-window.ts` | Frame flow control for one viewer. Port of t3code `PreviewFrameWindow.ts`. |
@@ -602,3 +613,68 @@ The table is kept in `src/lib/browser/__tests__/agent-browser.slow.test.ts`.
 - **P11 (network):** remote agents and dev-server discovery (`environment-port` targets) can narrow
   the loopback rule to known dev-server ports.
 
+## Cookie import (P9)
+
+PAN-6045 imports cookies from browsers on the dashboard's machine (Chrome family, Firefox and Zen,
+Safari) and from JSON files into a P8 profile, and keeps session cookies across engine restarts.
+
+**Check, then run.** `check` validates the source and profile (a requested profile directory must be
+one the listing returns), refuses a running browser, missing Full Disk Access, an app-bound Windows
+profile or a denied policy, copies the cookie database into a private 0700 directory under
+`~/.overdeck/browser/import-tmp/` (the browser's own file is never opened; the copy is deleted in a
+`finally`), reads and decrypts it, and plans the import (`import-plan.ts`: Google exclusion, expiry,
+cookie-prefix rules, partition keys). The cookies stay in server memory under a random `checkId`
+for 10 minutes, at most 4 checks at once. The response holds counts and up to 12 domain names, never
+a value. `run` validates the target (never Incognito; a new profile is created with kind `imported`
+and its source), answers `202` at once and writes in the background, not tied to the request: under
+the profile's cookie mutation lock, it clears the imported domains only, writes in batches of 100
+(one at a time when a batch is refused) and counts imported cookies by one read-back. A partition
+that was cold is closed again so Chromium flushes the cookies to disk. The finished run drops its
+cookies, keeps its status for 10 minutes, and adds a row to `browser_cookie_imports`:
+
+```sql
+CREATE TABLE IF NOT EXISTS `browser_cookie_imports` (`id` integer PRIMARY KEY AUTOINCREMENT, `profile_id` text NOT NULL, `profile_name` text NOT NULL, `source_label` text NOT NULL, `imported` integer NOT NULL, `skipped` integer NOT NULL, `created_at` integer NOT NULL)
+```
+
+The newest 50 rows are kept; deleting a profile keeps its rows.
+
+| Route | Body → answer |
+| --- | --- |
+| `GET /api/browser/cookie-import/sources` | → `BrowserCookieImportSourceList` |
+| `POST /api/browser/cookie-import/check` | `BrowserCookieImportCheckInput` → `BrowserCookieImportCheck` |
+| `POST /api/browser/cookie-import/:checkId/run` | `{ target }` → 202 `BrowserCookieImportRunStatus` |
+| `GET /api/browser/cookie-import/:checkId` | → `BrowserCookieImportRunStatus` |
+| `POST /api/browser/cookie-import/open-full-disk-access` | → 204 (macOS) |
+
+A policy refusal is 403 `cookie_import_disabled`, an expired check 404 `check_not_found`, every other
+failure 409 `cookie_import_failed` with `reason`, `title` and the approved `message`. All five routes
+are `admin`; agents get no import route or tool.
+
+**Session cookies.** `session-cookies.ts` keeps each non-isolated, non-incognito partition's session
+cookies in `<partition dir>/overdeck-session-cookies.json`: restored in `onContextOpen`, saved every
+30 s when they changed and in the new `onContextClosing` hook, which `ServerBrowserContexts` awaits
+(at most 5 s) before it closes a partition on purpose (`closeContext`, shutdown). `onContextOpen`
+receives the isolation key so isolated shared contexts are skipped. Saves and restores take the
+cookie mutation lock; `BrowserProfiles.clearCookies` clears under it and then rewrites the snapshot,
+so a stale snapshot cannot bring cleared cookies back. The host seams `saveSessionCookies` and
+`setSessionCookiesEnabled` carry the import service's save and the Settings toggle.
+
+**Seam for P8b.** Every entry point opens the wizard with
+`useCookieImportWizard.getState().open({ targetProfileId?, opener? })`
+(`src/dashboard/frontend/src/lib/cookieImportWizardStore.ts`); P8b's profile chip menu calls it with
+the chip's profile.
+
+### P9 checkpoint results
+
+- **CP-P9-1 macOS Keychain prompt:** not run (no Mac available during PAN-6045). Unit tests cover the
+  `security` exit codes and the 30 s timeout; the fallback copy applies.
+- **CP-P9-2 Windows DPAPI and app-bound detection:** not run (no Windows machine). Unit tests cover
+  the DPAPI unwrap and app-bound detection.
+- **CP-P9-3 "Open a tab with this profile" without an opener:** the fallback shipped: the done step
+  creates the tab in the profile, navigates to the command deck, opens the floating owner's pane in
+  the active deck and toasts "Opened a tab with {profile}.".
+- **CP-P9-4 Linux listing:** not run during PAN-6045: the running dashboard serves `main`, which
+  has no cookie-import route until this change ships. Run the read-only
+  `pan browser import-cookies --list` after the release.
+- **CP-P9-5 Linux locked keyring:** unit tests cover `Unlock` + `Prompt` with a fake bus; not run
+  against a locked keyring.
