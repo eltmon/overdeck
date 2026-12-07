@@ -22,6 +22,7 @@
     "test": "Core",
     "dev": "Core",
     "tts": "Core",
+    "notifications": "Core",
     "ohmypi-auth": "Core",
     "start": "Lifecycle",
     "plan": "Lifecycle",
