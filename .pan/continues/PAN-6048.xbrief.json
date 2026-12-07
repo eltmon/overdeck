@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T10:59:13.581Z",
+  "updated": "2026-12-07T10:59:19.785Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -226,6 +226,11 @@
     "wi-11-page-adoption.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T10:59:13.581Z"
+    },
+    "wi-16-options-pages": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T10:59:19.785Z"
     }
   }
 }
