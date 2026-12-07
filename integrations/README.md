@@ -14,6 +14,7 @@ licensed (see [LICENSE](LICENSE)).
 | `grok-bot/` | Grok Bot and the xAI API | `.cursor-plugin/plugin.json` (with an `OVERDECK_MCP_URL` variable and a logo) and an `mcp.json` that points at the public MCP URL |
 | `claude-code/` | Claude Code | `.claude-plugin/plugin.json` and `.mcp.json`; listed by the root `.claude-plugin/marketplace.json` |
 | `codex/` | Codex | Agent Plugins `plugin.json` and `mcp.json`; listed by the root `.agents/plugins/marketplace.json` |
+| `antigravity/` | Antigravity CLI (`agy`) | native `plugin.json` and `mcp_config.json`; installed from its GitHub folder URL, no catalog file |
 | `claude/` | Claude directory (claude.ai) | submission material, not a plugin: [`SUBMISSION.md`](claude/SUBMISSION.md) |
 | `chatgpt/` | ChatGPT | not a plugin: the [plugin-template request](chatgpt/PLUGIN-TEMPLATE-REQUEST.md) |
 | `shared/` | all of them | the shared skill, the logo and the sync scripts |
@@ -29,10 +30,10 @@ from the repository root:
 node integrations/shared/sync-skill.mjs
 ```
 
-It writes the copy at `<platform>/skills/overdeck/SKILL.md` for six
-packages: `hermes`, `openclaw`, `grok-build`, `grok-bot`, `claude-code` and
-`codex`. It also copies the Overdeck logo, [`shared/logo.svg`](shared/logo.svg),
-to `<package>/assets/logo.svg` for `claude-code`, `codex` and `grok-build`.
+It writes the copy at `<platform>/skills/overdeck/SKILL.md` for seven
+packages: `hermes`, `openclaw`, `grok-build`, `grok-bot`, `claude-code`,
+`codex` and `antigravity`. It also copies the Overdeck logo, [`shared/logo.svg`](shared/logo.svg),
+to `<package>/assets/logo.svg` for `claude-code`, `codex`, `grok-build` and `antigravity`.
 `grok-bot/assets/logo.svg` is its own file, the mark on a white plate, because
 the grok.com form asks for a logo on a background plate. Never edit a copy by hand. `node integrations/shared/sync-skill.mjs --check`
 covers the skill and the logo: it writes nothing and exits 1 when a copy
@@ -60,9 +61,9 @@ fixtures and checks the committed pins. Placeholders such as
 by a digit under `integrations/` counts as a pin, so write a historical
 version without that prefix.
 
-`sync-core-pins.mjs` also stamps the `version` of `claude-code/.claude-plugin/plugin.json`
-and `codex/plugin.json` with the root version, because Claude Code and Codex
-cache an installed plugin by its version: a release that moves the pin
+`sync-core-pins.mjs` also stamps the `version` of `claude-code/.claude-plugin/plugin.json`,
+`codex/plugin.json` and `antigravity/plugin.json` with the root version, because Claude Code and Codex
+cache an installed plugin by its version, and `agy plugin list` shows it: a release that moves the pin
 reaches installed users only when the version changes too. Each such version
 counts as one pin. The two root marketplace files,
 `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json`,
@@ -78,7 +79,7 @@ request. It runs the shared skill check
 on Python 3.11 with its `test` extra and runs `python -m pytest integrations/hermes`,
 and runs `npm ci`, `npm run build` and `npm test` in `openclaw/`. The
 `test` check requires it, so a red package blocks merge. `grok-build/`,
-`grok-bot/`, `claude-code/` and `codex/` have no build; their tests are in `tests/unit/integrations/`
+`grok-bot/`, `claude-code/`, `codex/` and `antigravity/` have no build; their tests are in `tests/unit/integrations/`
 and run in the root test shards.
 
 Run the same checks locally from the repository root:
