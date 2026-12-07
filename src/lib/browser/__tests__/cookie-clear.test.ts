@@ -98,6 +98,7 @@ describe('BrowserProfiles.clearCookies (PAN-6044)', () => {
       newProfileId: () => 'p-00000001',
       now: Date.now,
       warn: () => undefined,
+      forgetPasswordVault: async () => true,
     });
     return { browserProfiles, restartPartition };
   };

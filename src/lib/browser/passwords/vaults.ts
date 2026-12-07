@@ -5,7 +5,7 @@
 // `<browserHome>/passwords/<encodeURIComponent(profileId)>.vault.json`; Incognito has none
 // (`vaultFor('incognito')` is null). The registry is keyed by file path, as in Orca, so two Overdeck
 // homes (a test home, a peer dashboard) never share a store. `forgetPasswordVault` deletes a
-// profile's vault for `deleteProfile`; a failure is logged with the profile id only and answers
+// profile's vault for `deleteProfile`, which logs a failure with the profile id only; it answers
 // false. The default registry builds its os-seal lazily: creating it touches no key store.
 import { hostname } from 'node:os';
 import { join } from 'node:path';
@@ -62,8 +62,6 @@ export function createPasswordVaults(config: BrowserPasswordVaultsConfig): Brows
     }
     if (deleted) {
       stores.delete(filePath);
-    } else {
-      console.warn('[browser-passwords] Could not delete saved logins for profile', profileId);
     }
     return deleted;
   };
