@@ -69,8 +69,9 @@ describe("BrowserInterceptInput", () => {
     expect(decodes(BrowserInterceptInput, { ...enable, rule: { action: "fulfill", body: "x".repeat(BROWSER_INTERCEPT_BODY_MAX_BYTES) } })).toBe(true)
   })
 
-  it("needs patterns for enable and refuses them elsewhere", () => {
-    expect(decodes(BrowserInterceptInput, { action: "enable" })).toBe(false)
+  it("defaults enable's patterns and refuses patterns elsewhere", () => {
+    expect(decodes(BrowserInterceptInput, { action: "enable" })).toBe(true)
+    expect(decodes(BrowserInterceptInput, { action: "enable", ruleId: "r1" })).toBe(false)
     expect(decodes(BrowserInterceptInput, { action: "disable", ruleId: "r1" })).toBe(true)
     expect(decodes(BrowserInterceptInput, { action: "list", patterns: ["*"] })).toBe(false)
   })

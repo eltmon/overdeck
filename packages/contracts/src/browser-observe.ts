@@ -191,16 +191,14 @@ export const BrowserInterceptInput = Schema.Struct({
   action: Schema.Literals(["enable", "disable", "list"]),
   patterns: Schema.optional(
     Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(BROWSER_INTERCEPT_RULES_MAX)),
-  ).annotate({ description: "URL globs for enable (Playwright route patterns)." }),
+  ).annotate({ description: "URL globs for enable (Playwright route patterns), one rule each. Default **/*." }),
   rule: Schema.optional(BrowserInterceptRuleSpec),
   ruleId: Schema.optional(TrimmedNonEmptyString).annotate({
     description: "disable: remove only this rule. Omit to remove every rule.",
   }),
 }).check(
   Schema.makeFilter((input) => {
-    if (input.action === "enable") {
-      return (input.patterns?.length ?? 0) > 0 || "enable needs at least one pattern."
-    }
+    if (input.action === "enable") return input.ruleId === undefined || "enable does not take a ruleId."
     if (input.patterns !== undefined || input.rule !== undefined) {
       return `${input.action} does not take patterns or a rule.`
     }
