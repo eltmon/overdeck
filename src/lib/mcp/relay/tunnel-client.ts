@@ -7,6 +7,11 @@
  * `open` the machine dials `/v1/stream/<streamId>` and hands the resulting duplex (the
  * public client's raw bytes, ClientHello first) to `onStream`.
  *
+ * PAN-6240: before each connect the client asks `shared()` whether this machine opts in to the
+ * shared address mcp.overdeck.ai; if so, `hello` carries `shared: { label }`. `ready.gateway`
+ * says the relay runs that address's gateway (`gatewayAvailable`, false while not online), and
+ * `open.via: "gateway"` marks a stream the gateway opened; it reaches `onStream` unchanged.
+ *
  * Lifecycle: `connecting` → `online` on `ready`. A dropped socket reconnects with
  * exponential back-off (1 s doubling to 60 s, ±20 % jitter). A fatal ticket refusal, a
  * hostname mismatch, or close 4011 (another dashboard for this device took the hostname)
@@ -50,6 +55,8 @@ export interface RelayTunnelStatus {
   state: RelayTunnelState;
   error: { code: string; message: string } | null;
   hostname: string;
+  /** PAN-6240 D-23: the last `ready` carried `gateway: true`. False whenever not online. */
+  gatewayAvailable: boolean;
 }
 
 /** The control socket surface the client uses; `ws`'s `WebSocket` satisfies it. */
@@ -73,7 +80,9 @@ export interface RelayTunnelDeps {
   connect: (url: string) => RelayControlSocket;
   /** Resolves an open data socket as a duplex, or rejects within `STREAM_OPEN_TIMEOUT_MS`. */
   openStream: (url: string) => Promise<Duplex>;
-  onStream: (stream: Duplex, open: { clientIp: string }) => void;
+  onStream: (stream: Duplex, open: { clientIp: string; via?: 'gateway' }) => void;
+  /** PAN-6240: the shared-address declaration for `hello`, or null when this machine does not opt in. Asked once per connect. */
+  shared: () => Promise<{ label: string } | null>;
   onStatus?: (status: RelayTunnelStatus) => void;
   /** Jitter source; tests pass `() => 0.5` for exact delays. */
   random?: () => number;
@@ -179,12 +188,13 @@ export class RelayTunnelClient {
   private readonly streams = new Set<Duplex>();
   /** Data sockets being dialled; they count toward the stream cap. */
   private readonly pendingStreams = new Set<object>();
+  private gatewayAvailable = false;
   private current: RelayTunnelStatus;
 
   constructor(private readonly deps: RelayTunnelDeps) {
     this.hostname = deps.hostname.toLowerCase();
     this.random = deps.random ?? Math.random;
-    this.current = { state: 'off', error: null, hostname: this.hostname };
+    this.current = { state: 'off', error: null, hostname: this.hostname, gatewayAvailable: false };
   }
 
   status(): RelayTunnelStatus {
@@ -204,7 +214,8 @@ export class RelayTunnelClient {
   }
 
   private setStatus(state: RelayTunnelState, error: RelayTunnelStatus['error']): void {
-    this.current = { state, error, hostname: this.hostname };
+    if (state !== 'online') this.gatewayAvailable = false;
+    this.current = { state, error, hostname: this.hostname, gatewayAvailable: this.gatewayAvailable };
     this.deps.onStatus?.(this.status());
   }
 
@@ -256,6 +267,14 @@ export class RelayTunnelClient {
     }
   }
 
+  private async sharedDeclaration(): Promise<{ label: string } | null> {
+    try {
+      return await this.deps.shared();
+    } catch {
+      return null;
+    }
+  }
+
   private async connect(): Promise<void> {
     const generation = ++this.generation;
     this.relayError = null;
@@ -275,6 +294,15 @@ export class RelayTunnelClient {
       this.fail('hostname_mismatch', 'The account service issued a relay ticket for a different hostname than the one configured.');
       return;
     }
+    // Resolved before connect, so no await sits between the socket's open and the hello send.
+    const shared = await this.sharedDeclaration();
+    if (generation !== this.generation || this.stopped) return;
+    const hello = {
+      type: 'hello',
+      v: MCP_RELAY_PROTOCOL,
+      ticket: ticket.ticket,
+      ...(shared ? { shared: { label: shared.label } } : {}),
+    };
 
     let socket: RelayControlSocket;
     try {
@@ -290,7 +318,7 @@ export class RelayTunnelClient {
     socket.on('error', () => undefined);
     socket.on('open', () => {
       if (!live()) return;
-      socket.send(JSON.stringify({ type: 'hello', v: MCP_RELAY_PROTOCOL, ticket: ticket.ticket }));
+      socket.send(JSON.stringify(hello));
       this.pingTimer = setInterval(() => {
         if (!live()) return;
         if (!pongSeen) {
@@ -320,11 +348,12 @@ export class RelayTunnelClient {
             return;
           }
           this.attempt = 0;
+          this.gatewayAvailable = frame.gateway === true;
           this.setStatus('online', null);
           this.armRefresh(generation, socket, TICKET_REFRESH_MS);
           return;
         case 'open':
-          this.openStream(frame.streamId, frame.clientIp);
+          this.openStream(frame.streamId, frame.clientIp, frame.via);
           return;
         case 'error':
           this.relayError = frame.code;
@@ -375,7 +404,7 @@ export class RelayTunnelClient {
    * Dial one data socket. Beyond the cap the frame is ignored; the relay drops that connection.
    * A data socket does not depend on the control socket, so a reconnect keeps it; only stop() ends it.
    */
-  private openStream(streamId: string, clientIp: string): void {
+  private openStream(streamId: string, clientIp: string, via: 'gateway' | undefined): void {
     if (this.streams.size + this.pendingStreams.size >= MAX_RELAY_STREAMS) return;
     const token = {};
     this.pendingStreams.add(token);
@@ -389,7 +418,7 @@ export class RelayTunnelClient {
         this.streams.add(stream);
         stream.on('error', () => stream.destroy());
         stream.once('close', () => this.streams.delete(stream));
-        this.deps.onStream(stream, { clientIp });
+        this.deps.onStream(stream, via === undefined ? { clientIp } : { clientIp, via });
       },
       () => {
         this.pendingStreams.delete(token);

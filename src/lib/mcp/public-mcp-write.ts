@@ -54,9 +54,11 @@ export function savePublicMcpEnabled(enabled: boolean): Promise<void> {
  * PAN-5492 W-1: write `mcp.public.relay`. Enabling the relay also turns `mcp.public.enabled`
  * on (PAN-5058 D-9); disabling leaves `mcp.public.enabled` and the hostname as they were.
  * The hostname is written only when given, lowercased, and an invalid one rejects before
- * anything is read or written.
+ * anything is read or written. PAN-6240: `enabled` and `shared` are each written only when
+ * given, so a patch without `shared` keeps the saved shared switch. `shared_auto_approve` has
+ * no write door (D-16): the operator edits config.yaml.
  */
-export function savePublicMcpRelay(patch: { enabled: boolean; hostname?: string }): Promise<void> {
+export function savePublicMcpRelay(patch: { enabled?: boolean; hostname?: string; shared?: boolean }): Promise<void> {
   let hostname: string | undefined;
   if (patch.hostname !== undefined) {
     hostname = patch.hostname.toLowerCase();
@@ -68,9 +70,10 @@ export function savePublicMcpRelay(patch: { enabled: boolean; hostname?: string 
     ensureMapAt(doc, ['mcp']);
     ensureMapAt(doc, ['mcp', 'public']);
     ensureMapAt(doc, ['mcp', 'public', 'relay']);
-    if (patch.enabled) doc.setIn(['mcp', 'public', 'enabled'], true);
-    doc.setIn(['mcp', 'public', 'relay', 'enabled'], patch.enabled);
+    if (patch.enabled === true) doc.setIn(['mcp', 'public', 'enabled'], true);
+    if (patch.enabled !== undefined) doc.setIn(['mcp', 'public', 'relay', 'enabled'], patch.enabled);
     if (hostname !== undefined) doc.setIn(['mcp', 'public', 'relay', 'hostname'], hostname);
+    if (patch.shared !== undefined) doc.setIn(['mcp', 'public', 'relay', 'shared'], patch.shared);
     await commitConfig(path, doc);
   });
 }

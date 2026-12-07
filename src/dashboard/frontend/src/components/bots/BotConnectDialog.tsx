@@ -89,7 +89,7 @@ export function BotConnectDialog({ facts, account, ready = true }: BotConnectDia
               Opens this machine&apos;s MCP address to the internet. Only a sign-in that you approve can use it.
             </ConsentStep>
             <ConsentStep n={2} title="Get this machine an address through overdeck.ai" alreadyOn={relayOn}>
-              The relay passes encrypted traffic. It cannot read it.
+              At this machine&apos;s own address the relay passes encrypted traffic and cannot read it.
             </ConsentStep>
           </ol>
           <p className={`${formStyles.hint} mt-3`}>You can turn both off at any time, on the Bots page or in Settings → Anywhere.</p>
