@@ -26,6 +26,7 @@ const CONVERSATION_PROPERTY = {
 
 const scheduleMessage: OverdeckTool = {
   name: 'schedule_message',
+  title: 'Schedule message after limit reset',
   description:
     "Queue a message to send to a Claude Code conversation after its usage limit resets. If the conversation is not rate-limited, Overdeck sends it within a minute. Claude Code conversations only; at most 20 queued; /pan commands are refused.",
   scope: 'tell',
@@ -50,6 +51,7 @@ const scheduleMessage: OverdeckTool = {
 
 const scheduleRecurring: OverdeckTool = {
   name: 'schedule_recurring',
+  title: 'Create recurring schedule',
   description:
     'Create a recurring schedule that sends a stored prompt to a conversation on a 5-field cron (minute hour day-of-month month day-of-week), for example `0 9 * * 1-5` for weekdays at 09:00. Runs must be at least 15 minutes apart. Agent conversations and Session Vault copies cannot be scheduled; at most 20 schedules per conversation.',
   scope: 'tell',
@@ -87,6 +89,7 @@ const scheduleRecurring: OverdeckTool = {
 
 const listScheduled: OverdeckTool = {
   name: 'list_scheduled',
+  title: 'List scheduled messages',
   description:
     "List a conversation's pending one-shot scheduled messages (`once`) and its recurring schedules (`recurring`). `onceSupported` is false for conversations that cannot hold one-shot messages; `usageLimit` is the conversation's current usage-limit state.",
   scope: 'read:conversations',
@@ -113,6 +116,7 @@ const listScheduled: OverdeckTool = {
 
 const updateScheduled: OverdeckTool = {
   name: 'update_scheduled',
+  title: 'Update scheduled item',
   description:
     'Change a scheduled item. kind once: replace the text of a pending one-shot message (`message`). kind recurring: change any of `prompt`, `cron`, `timeZone`, `enabled` (false pauses, true resumes) of a schedule.',
   scope: 'tell',
@@ -170,6 +174,7 @@ const updateScheduled: OverdeckTool = {
 
 const deleteScheduled: OverdeckTool = {
   name: 'delete_scheduled',
+  title: 'Delete scheduled item',
   description: 'Cancel a one-shot scheduled message that has not been sent (kind once) or delete a recurring schedule (kind recurring).',
   scope: 'tell',
   audience: 'any',

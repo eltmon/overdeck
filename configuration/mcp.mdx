@@ -456,8 +456,8 @@ Give the bot the public URL `https://<machine>.<tailnet>.ts.net:8443/mcp`.
 
 **Grok Bot and the xAI API.** The Grok Bot plugin and runnable xAI API
 examples live in [`integrations/grok-bot/`](https://github.com/eltmon/overdeck/tree/main/integrations/grok-bot).
-Its `mcp.json` runs the connector over stdio; for Public MCP, replace it
-with the public URL. Use Public MCP for Grok Bot: the connector route fails
+The plugin's `mcp.json` reads the public URL from the `OVERDECK_MCP_URL`
+plugin variable, which you set in Grok Bot's plugin settings. Use Public MCP for Grok Bot: the connector route fails
 from Grok Bot's sandbox, which has no WebRTC egress
 ([PAN-5242](https://github.com/eltmon/overdeck/issues/5242)).
 Public MCP with Grok Bot has not been verified live yet. Grok Bot signs in with OAuth on first use. The xAI API

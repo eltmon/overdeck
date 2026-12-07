@@ -13,6 +13,7 @@ const LANE_PROPERTY = { type: 'string', description: 'The lane conversation name
 
 const laneStart: OverdeckTool = {
   name: 'lane_start',
+  title: 'Start lane',
   description: 'Launch a gauntlet lane (a conversation with a run, key and role) under this conversation. Then call lane_wait for its report.',
   scope: 'operate',
   audience: 'agent',
@@ -51,6 +52,7 @@ const laneStart: OverdeckTool = {
 
 const laneStatus: OverdeckTool = {
   name: 'lane_status',
+  title: 'Get lane status',
   description: 'Read one lane: its role, run, key, state and newest report.',
   scope: 'read:state',
   audience: 'agent',
@@ -64,6 +66,7 @@ const laneStatus: OverdeckTool = {
 
 const laneStop: OverdeckTool = {
   name: 'lane_stop',
+  title: 'Stop lane',
   description: 'Stop a lane, here or on the machine it runs on.',
   scope: 'operate',
   audience: 'agent',
@@ -77,6 +80,7 @@ const laneStop: OverdeckTool = {
 
 const laneWait: OverdeckTool = {
   name: 'lane_wait',
+  title: 'Wait for lane report',
   description:
     'Wait up to 50 s for the next report of any lane you launched (or of run). Answers done with the report and a cursor, or running with next. Pass the cursor as after to get the next report. Never sleep or poll.',
   scope: 'read:state',
@@ -101,6 +105,7 @@ const laneWait: OverdeckTool = {
 
 const laneReport: OverdeckTool = {
   name: 'lane_report',
+  title: 'File lane report',
   description: 'File this lane\'s report (Markdown). A critic or verifier\'s done report needs a verdict. A builder\'s done report needs a clean, pushed tree.',
   scope: 'tell',
   audience: 'agent',

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // PAN-4927 W-INT0 (FR-15): one Overdeck skill for every integration.
-// PAN-6235 (FR-3): one Overdeck logo for every plugin that shows one.
+// PAN-6235 (FR-3): one Overdeck logo for every plugin that shows one, except grok-bot (PAN-6237).
 // Copies integrations/shared/SKILL.md to integrations/<platform>/skills/overdeck/SKILL.md
 // and integrations/shared/logo.svg to integrations/<platform>/assets/logo.svg.
 // --check writes nothing and exits 1 when a copy differs or is missing.
@@ -13,7 +13,9 @@ import { fileURLToPath } from 'node:url';
 const SKILL_SOURCE = 'integrations/shared/SKILL.md';
 const LOGO_SOURCE = 'integrations/shared/logo.svg';
 const SKILL_PLATFORMS = ['hermes', 'openclaw', 'grok-build', 'grok-bot', 'claude-code', 'codex'];
-const LOGO_PLATFORMS = ['claude-code', 'codex', 'grok-build', 'grok-bot'];
+// grok-bot keeps its own plated logo: the grok.com form asks for a square logo on a
+// background plate (PAN-6237).
+const LOGO_PLATFORMS = ['claude-code', 'codex', 'grok-build'];
 const COPIES = [
   ...SKILL_PLATFORMS.map((p) => ({ source: SKILL_SOURCE, path: `integrations/${p}/skills/overdeck/SKILL.md` })),
   ...LOGO_PLATFORMS.map((p) => ({ source: LOGO_SOURCE, path: `integrations/${p}/assets/logo.svg` })),

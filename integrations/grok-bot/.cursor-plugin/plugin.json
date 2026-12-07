@@ -10,5 +10,16 @@
   "keywords": ["overdeck", "coding-agents", "mcp", "orchestration"],
   "logo": "assets/logo.svg",
   "skills": "./skills/",
-  "mcpServers": "./mcp.json"
+  "mcpServers": "./mcp.json",
+  "variables": {
+    "type": "object",
+    "properties": {
+      "OVERDECK_MCP_URL": {
+        "type": "string",
+        "title": "Overdeck MCP URL",
+        "description": "Your machine's public MCP URL, shown in Overdeck under Settings, Anywhere, Bots, Connect a bot. With the overdeck.ai relay it looks like https://<label>.mcp.overdeck.ai/mcp."
+      }
+    },
+    "required": ["OVERDECK_MCP_URL"]
+  }
 }

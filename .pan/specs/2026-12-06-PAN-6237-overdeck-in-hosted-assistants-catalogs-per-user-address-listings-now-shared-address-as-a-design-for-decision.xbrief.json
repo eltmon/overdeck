@@ -1,0 +1,1118 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T22:24:50Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6237: Overdeck in hosted assistants' catalogs: per-user address listings now, shared address as a design for decision",
+    "updated": "2026-12-06T22:32:06.186Z"
+  },
+  "plan": {
+    "id": "pan-6237",
+    "title": "Overdeck in hosted assistants' catalogs: per-user address listings now, shared address as a design for decision",
+    "status": "running",
+    "uid": "97b54096-3e65-45ad-afb4-45747a970a8a",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-06T22:24:50Z",
+    "updated": "2026-12-06T22:32:06.186Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6237",
+        "label": "PAN-6237",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6237.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "mcp",
+      "integrations",
+      "grok-bot",
+      "claude-directory",
+      "chatgpt",
+      "mcp-relay",
+      "design-doc"
+    ],
+    "narratives": {
+      "Problem": "A catalog listing is one entry for every user, but each Overdeck machine has its own Public MCP address (https://<label>.mcp.overdeck.ai/mcp). Claude accepts a per-user URL pattern (Verified label needed); ChatGPT only through plugin templates for trusted developers; Grok Bot probably through plugin variables (syntax in url undocumented); Muse asks for one endpoint. Claude's directory also requires every tool to have a title and a readOnlyHint or destructiveHint, and Overdeck's tools/list (src/lib/mcp/server.ts:67-69) emits neither. The Grok Bot package's mcp.json runs the connector over stdio, which failed in Grok Bot's cloud sandbox (PAN-5242).",
+      "Proposal": "Phase 1: tools/list emits a hand-written title (top-level and annotations.title) and hints derived from each tool's scope (read:* => read-only; tell/operate/approve => destructive); prepare integrations/claude/SUBMISSION.md with the URL pattern ^https://[a-z0-9-]+\\.mcp\\.overdeck\\.ai/mcp$; switch integrations/grok-bot to the remote URL through a required OVERDECK_MCP_URL plugin variable, ship the label variant as replacement files for the lead's live test, add a square logo, fix PUBLISHING.md; write the ChatGPT plugin-template request. Phase 2: docs/design/shared-mcp-address.md for the operator's decision, including chosen labels. Full detail in .pan/drafts/PAN-6237.md.",
+      "NonGoals": "- Submitting to any portal (Claude, Grok, OpenAI, Muse) or testing inside the Grok Bot app\n- Building the shared address, chosen labels, or any relay, account-service or DNS change\n- Publishing a privacy policy or editing the overdeck-landing repository\n- Removing displayName from the Grok Bot plugin.json\n- Changing any MCP tool's scope, name, input schema or run behavior, or Codex's defaultToolsApprovalMode 'approve'\n- Dashboard UI changes (Connect a bot dialog, Bots page, relay panel text)\n- A ChatGPT listing or a ChatGPT plugin package\n- Local assistants (PAN-6235)\n- Changing sync-skill.mjs PLATFORMS or sync-core-pins.mjs"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Tool hints are derived centrally from the tool's token scope (read:* => readOnlyHint true/destructiveHint false; every other scope => readOnlyHint false/destructiveHint true).",
+        "rationale": "Claude's criteria give destructiveHint true to every tool that modifies or deletes data, and the route-scope table is already the authority on read vs write (tests check it), so no per-tool hint can drift from enforcement."
+      },
+      {
+        "summary": "Titles are hand-written per tool (PRD table, verbatim) and emitted both as Tool.title and annotations.title.",
+        "rationale": "Claude's docs say 'every tool has a title' without naming the field; emitting both satisfies either reading and costs nothing."
+      },
+      {
+        "summary": "The title field is added optional first, then made required after the four title items land.",
+        "rationale": "A required field from the start breaks typecheck until every tool file is edited, which would force one serial item; staging allows parallel title items."
+      },
+      {
+        "summary": "The committed Grok Bot mcp.json uses url ${OVERDECK_MCP_URL}; the label variant ships as replacement files under variants/label/.",
+        "rationale": "The full-URL variable also serves Tailscale Funnel users; the label variant serves relay users only. Replacement files avoid a second plugin with an untracked skill copy."
+      },
+      {
+        "summary": "The work agent reports both variants by a PAN-6237 comment and records 'Not run' verification rows; it never tests inside Grok Bot.",
+        "rationale": "The issue reserves the Grok Bot test for the lead conversation, and pipeline agents cannot pan tell conversations outside their issue."
+      },
+      {
+        "summary": "The Claude privacy policy URL is https://overdeck.ai/privacy, recorded as the first operator prerequisite because it returned 404 on 2026-12-06; no policy is written or published.",
+        "rationale": "Publishing legal text and editing the landing repo are operator steps; the issue reserves submission to the operator."
+      },
+      {
+        "summary": "Claude icon = apps/desktop/resources/icon.png; documentation URL = https://docs.overdeck.ai/configuration/bots#claude; support = https://overdeck.ai/support; primary review contact is filled by the operator in the portal.",
+        "rationale": "Those URLs answered 200 on 2026-12-06; the portal documents no icon spec; no personal email belongs in a public repo."
+      },
+      {
+        "summary": "The ChatGPT request lives at integrations/chatgpt/PLUGIN-TEMPLATE-REQUEST.md, and claude/ and chatgpt/ are documented as catalog material, not plugin packages.",
+        "rationale": "The issue names no path; integrations/ is where per-platform material lives, and the README must stop calling every directory a package."
+      },
+      {
+        "summary": "Grok Bot logo is a 512x512 SVG of the favicon mark on a white rounded plate at integrations/grok-bot/assets/logo.svg.",
+        "rationale": "The grok.com form asks for a square SVG or PNG on a background plate; the Grok docs prefer a relative path; the favicon mark is the existing brand asset."
+      },
+      {
+        "summary": "Copilot and Muse catalog rules are marked 'not verified (2026-12-06)' in the design doc.",
+        "rationale": "No fetched source documents Copilot's rules; Muse documents one endpoint only."
+      },
+      {
+        "summary": "One issue with plan.metadata.sizeJustification instead of sibling issues.",
+        "rationale": "The operator scoped these pieces into one issue; the surface exceeds six path prefixes because it touches single leaf doc files in separate directories, and the only code is one mechanical slice in src/lib/mcp."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The operator scoped Phase 1 (three catalog preparations) and the Phase 2 design document into this one issue. The surface crosses more than six two-segment path prefixes and 25 files because it touches many single leaf documents in separate directories (integrations/claude, integrations/chatgpt, integrations/grok-bot, docs/design, configuration, changelog.d, .overdeck/context) that cannot conflict with each other. The only code is one mechanical slice in src/lib/mcp (a title per tool plus one tools/list change), staged so its items run in parallel.",
+      "canonicalFilename": "2026-12-06-PAN-6237-overdeck-in-hosted-assistants-catalogs-per-user-address-listings-now-shared-address-as-a-design-for-decision.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "tool-hints-in-tools-list",
+        "title": "tools/list emits tool titles and scope-derived read-only/destructive hints",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:24:50Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6237",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tool.ts",
+            "src/lib/mcp/server.ts",
+            "tests/unit/lib/mcp/tool-annotations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tool-annotations.test.ts tests/unit/lib/mcp/visibility.test.ts tests/unit/lib/mcp/tools-read.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "titles-hosted-tools",
+            "titles-orders-skill-packs",
+            "titles-self-delegate-lanes",
+            "titles-browser",
+            "title-required"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Add optional `title?: string` to OverdeckTool (src/lib/mcp/tool.ts) and export `toolHints(scope)` returning {readOnlyHint: scope.startsWith('read:'), destructiveHint: !readOnly}. In src/lib/mcp/server.ts replace the ListToolsRequestSchema map (line 67-69, `visible.map(({ name, description, inputSchema }) => ...)`) with the PRD's after-snippet: emit `title` (when set) top-level and in `annotations.title`, plus `...toolHints(scope)` in `annotations`. Update the server.ts header comment. Add tests in tests/unit/lib/mcp/tool-annotations.test.ts that go through connectClient(fakeApi({}), all five scopes, true).listTools() (harness.ts) — never read .ts source. No scope, name, schema or run change."
+        },
+        "items": [
+          {
+            "id": "tool-hints-in-tools-list.ac1",
+            "title": "Given a client connected with all five scopes as an agent, when it calls listTools, then list_conversations returns annotations.readOnlyHint true and destructiveHint false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-hints-in-tools-list.ac2",
+            "title": "Given the same client, when it calls listTools, then send_message returns annotations.readOnlyHint false and destructiveHint true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-hints-in-tools-list.ac3",
+            "title": "listTools returns exactly ALL_TOOLS.length tools, and every tool's readOnlyHint equals whether its ALL_TOOLS scope starts with 'read:'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-hints-in-tools-list.ac4",
+            "title": "toolHints('read:state') returns {readOnlyHint: true, destructiveHint: false} and toolHints('approve') returns {readOnlyHint: false, destructiveHint: true}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "titles-hosted-tools",
+        "title": "Add titles to the read, write, schedule, PR and approve tools",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:24:50Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6237",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-read.ts",
+            "src/lib/mcp/tools-write.ts",
+            "src/lib/mcp/tools-schedule.ts",
+            "src/lib/mcp/tools-pr.ts",
+            "src/lib/mcp/tools-approve.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-read.test.ts tests/unit/lib/mcp/tools-write.test.ts tests/unit/lib/mcp/tools-schedule.test.ts tests/unit/lib/mcp/tools-pr.test.ts tests/unit/lib/mcp/tools-approve.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the five tool test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add `title: '<title>'` after `name` in every tool literal in tools-read.ts, tools-write.ts, tools-schedule.ts, tools-pr.ts and tools-approve.ts, using the PRD 'Tool title table' verbatim. Change `conversationControlTool(name, action, description)` (tools-write.ts:180) to `conversationControlTool(name, title, action, description)` and pass the table titles at its five call sites."
+        },
+        "items": [
+          {
+            "id": "titles-hosted-tools.ac1",
+            "title": "listTools returns title 'Send message to conversation' for send_message and 'List conversations' for list_conversations",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "titles-hosted-tools.ac2",
+            "title": "listTools returns title 'Stop conversation' for stop_conversation, set through the conversationControlTool title parameter",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "titles-hosted-tools.ac3",
+            "title": "the completeness check returns the exact PRD-table title for every tool in READ_TOOLS, WRITE_TOOLS, SCHEDULE_TOOLS, PR_LINK_TOOLS, PR_WATCH_TOOLS and APPROVE_TOOLS",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "titles-orders-skill-packs",
+        "title": "Add titles to the order-book and skill-pack tools",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:24:50Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6237",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-orders.ts",
+            "src/lib/mcp/tools-skill-packs.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-orders.test.ts tests/unit/lib/mcp/tools-skill-packs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add `title` per the PRD 'Tool title table' to every tool literal in tools-orders.ts and tools-skill-packs.ts."
+        },
+        "items": [
+          {
+            "id": "titles-orders-skill-packs.ac1",
+            "title": "every tool in ORDER_TOOLS has the exact title the PRD table gives (e.g. create_order_book returns 'Create order book')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "titles-orders-skill-packs.ac2",
+            "title": "every tool in SKILL_PACK_TOOLS has the exact title the PRD table gives (e.g. set_skill_pack returns 'Set skill pack state')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "titles-self-delegate-lanes",
+        "title": "Add titles to the agent self, delegate and lane tools",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:24:50Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6237",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-self.ts",
+            "src/lib/mcp/tools-delegate.ts",
+            "src/lib/mcp/tools-lanes.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-self.test.ts tests/unit/lib/mcp/tools-delegate.test.ts tests/unit/lib/mcp/tools-lanes.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add `title` per the PRD 'Tool title table' to every tool literal in tools-self.ts, tools-delegate.ts and tools-lanes.ts."
+        },
+        "items": [
+          {
+            "id": "titles-self-delegate-lanes.ac1",
+            "title": "every tool in SELF_TOOLS has the exact title the PRD table gives (e.g. task_done returns 'Mark checklist items done')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "titles-self-delegate-lanes.ac2",
+            "title": "every tool in DELEGATE_TOOLS and LANE_TOOLS has the exact title the PRD table gives (e.g. lane_report returns 'File lane report')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "titles-browser",
+        "title": "Add titles to the browser tools",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:24:50Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6237",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-browser.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-browser.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tools-browser.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In tools-browser.ts change `const post = (name, path, description, scope, ...)` (line 61) to take `title` as its second parameter and set it on the returned tool; pass the PRD table title at every post( call; add `title` to the browser_status and browser_tabs literals."
+        },
+        "items": [
+          {
+            "id": "titles-browser.ac1",
+            "title": "every tool in BROWSER_TOOLS has the exact title the PRD table gives (e.g. browser_evaluate returns 'Run JavaScript in page')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "titles-browser.ac2",
+            "title": "the post helper accepts the title as its second parameter and every post( call site passes one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "title-required",
+        "title": "Make the tool title required and add the completeness test",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:24:50Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6237",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tool.ts",
+            "tests/unit/lib/mcp/tool-annotations.test.ts",
+            "tests/unit/lib/mcp/visibility.test.ts",
+            "src/lib/mcp/agent-injection.ts",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tool-annotations.test.ts tests/unit/lib/mcp/visibility.test.ts tests/unit/lib/mcp/agent-injection.test.ts tests/unit/lib/mcp/connector/serve.test.ts",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "typecheck completes without errors",
+            "lint completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Make `title: string` required in OverdeckTool (tool.ts). Add `title: 'Agent probe'` to the agentProbe fixture (tests/unit/lib/mcp/visibility.test.ts:11-20). In tool-annotations.test.ts add: every ALL_TOOLS title non-empty, at most 40 characters and unique; through listTools with all scopes as an agent, title === annotations.title and both hints are booleans; every name at most 64 characters. Rewrite the agent-injection.ts comment at lines 244-248 and the concerns.md 'Codex blocks un-annotated MCP tools' sentence per the PRD wording (write tools carry readOnlyHint: false, so approve mode is still needed). Keep the concerns.md last-verified line unchanged. No code change in agent-injection.ts beyond the comment."
+        },
+        "items": [
+          {
+            "id": "title-required.ac1",
+            "title": "Given a tool literal without a title, npm run typecheck rejects it because OverdeckTool.title is required",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "title-required.ac2",
+            "title": "the completeness test passes: all 85+ ALL_TOOLS titles are non-empty, at most 40 characters and unique, and every name is at most 64 characters",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "title-required.ac3",
+            "title": "listTools returns title equal to annotations.title for every tool",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "title-required.ac4",
+            "title": "grep -n \"carry no \\`readOnlyHint\\`\" src/lib/mcp/agent-injection.ts and grep -n \"tools carry no annotations\" .overdeck/context/codebase/concerns.md each prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "grok-bot-remote-url",
+        "title": "Point the Grok Bot plugin's mcp.json at the public URL through OVERDECK_MCP_URL",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:24:50Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6237",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/grok-bot/mcp.json",
+            "integrations/grok-bot/.cursor-plugin/plugin.json",
+            "integrations/grok-bot/README.md",
+            "tests/unit/integrations/grok-bot.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/grok-bot.test.ts tests/unit/integrations/sync-core-pins.test.ts tests/unit/integrations/sync-skill.test.ts",
+            "node integrations/shared/sync-core-pins.mjs --check",
+            "node integrations/shared/sync-skill.mjs --check"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "sync-core-pins --check prints '✓ ... core pins match'",
+            "sync-skill --check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Replace integrations/grok-bot/mcp.json with grokBotMcpJson({ url: '${OVERDECK_MCP_URL}' }) + newline. Add the PRD's `variables` JSON Schema object (property OVERDECK_MCP_URL, required) to .cursor-plugin/plugin.json; keep displayName and every other key. Rewrite README '## Grok Bot over Public MCP' step 1 (install, set OVERDECK_MCP_URL in Plugins -> Configure, show the new mcp.json) and step 2 (or add the URL as a custom MCP server, keeping the grokBotMcpJson(PUBLIC_MCP_PLACEHOLDER_URL) block verbatim); reword the two connector-section sentences that say this package's mcp.json holds the connector registration (keep the registration block); update 'What it includes' and 'Status'. Update tests/unit/integrations/grok-bot.test.ts per PRD WI-7 step 4."
+        },
+        "items": [
+          {
+            "id": "grok-bot-remote-url.ac1",
+            "title": "grok-bot.test.ts passes its assertion that integrations/grok-bot/mcp.json contains exactly grokBotMcpJson({ url: '${OVERDECK_MCP_URL}' }) followed by one newline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-bot-remote-url.ac2",
+            "title": "plugin.json contains a variables object with type 'object', required ['OVERDECK_MCP_URL'] and a string property OVERDECK_MCP_URL, and the test rejects any ${NAME} in mcp.json that is not one of its properties",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-bot-remote-url.ac3",
+            "title": "README.md contains the new mcp.json block, the custom-server snippet that grokBotMcpJson returns for the Tailscale example URL constant, and the connector registration that registrationLines('grok-bot', ...) prints",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-bot-remote-url.ac4",
+            "title": "plugin.json preserves displayName 'Overdeck' and every key it had before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "grok-bot-logo",
+        "title": "Add a square Overdeck logo to the Grok Bot plugin",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:24:50Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6237",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/grok-bot/assets/logo.svg",
+            "integrations/grok-bot/.cursor-plugin/plugin.json",
+            "tests/unit/integrations/grok-bot.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/grok-bot.test.ts"
+          ],
+          "expected_outputs": [
+            "grok-bot.test.ts passes including the logo case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Create integrations/grok-bot/assets/logo.svg exactly as the PRD's snippet (512x512 viewBox, white rounded rect plate, the favicon mark scaled 12x). Add `\"logo\": \"assets/logo.svg\"` to .cursor-plugin/plugin.json. Add a grok-bot.test.ts case: logo key, file exists, root viewBox width equals height, and a <rect whose width equals the viewBox width."
+        },
+        "items": [
+          {
+            "id": "grok-bot-logo.ac1",
+            "title": "plugin.json returns logo 'assets/logo.svg' and the file exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-bot-logo.ac2",
+            "title": "the SVG's root viewBox is square (512 by 512) and it contains a background rect as wide as the viewBox",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "grok-bot-label-variant",
+        "title": "Ship the label-variant files and report both variants to the lead",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:24:50Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6237",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/grok-bot/variants/label/mcp.json",
+            "integrations/grok-bot/variants/label/variables.json",
+            "integrations/grok-bot/docs/url-variable-checkpoint.md",
+            "tests/unit/integrations/grok-bot.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/grok-bot.test.ts",
+            "gh issue view 6237 --comments"
+          ],
+          "expected_outputs": [
+            "grok-bot.test.ts passes including the variant cases",
+            "the issue shows a comment with both url lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Create integrations/grok-bot/variants/label/mcp.json (url https://${OVERDECK_LABEL}.mcp.overdeck.ai/mcp via grokBotMcpJson) and variants/label/variables.json (OVERDECK_LABEL schema per PRD), plus integrations/grok-bot/docs/url-variable-checkpoint.md (why, both variants, swap steps for B, what to record, follow-up rule, displayName check). Add grok-bot.test.ts cases for the variant files. After pushing the item commit, post ONE comment on PAN-6237 with `gh issue comment 6237 --body-file <scratchpad file>` addressed to the lead conversation, with both url lines, both variable names, the checkpoint doc path and the swap steps. The agent never tests inside Grok Bot."
+        },
+        "items": [
+          {
+            "id": "grok-bot-label-variant.ac1",
+            "title": "variants/label/mcp.json contains exactly grokBotMcpJson({ url: 'https://${OVERDECK_LABEL}.mcp.overdeck.ai/mcp' }) plus one newline, and the test rejects any ${NAME} in it that variants/label/variables.json does not declare",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-bot-label-variant.ac2",
+            "title": "docs/url-variable-checkpoint.md shows both url lines and the swap steps for variant B",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-bot-label-variant.ac3",
+            "title": "gh issue view 6237 --comments shows a comment containing both '${OVERDECK_MCP_URL}' and 'https://${OVERDECK_LABEL}.mcp.overdeck.ai/mcp'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "grok-bot-publishing-docs",
+        "title": "Update Grok Bot PUBLISHING, verification and CHANGELOG text",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:24:50Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6237",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/grok-bot/PUBLISHING.md",
+            "integrations/grok-bot/docs/verification.md",
+            "integrations/grok-bot/CHANGELOG.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/grok-bot.test.ts",
+            "grep -n 'grok.com/marketplace/submit-a-plugin' integrations/grok-bot/PUBLISHING.md"
+          ],
+          "expected_outputs": [
+            "grok-bot.test.ts passes (secret scan covers the edited files)",
+            "grep prints the form URL line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. PUBLISHING.md: logo bullet names assets/logo.svg and its raw.githubusercontent URL; the submission form is https://grok.com/marketplace/submit-a-plugin with its fields; keep the not-Grok-Build bullet; note public-repository requirement. docs/verification.md: two 'Not run' rows (variant A and B, PAN-6237, lead runs them) and correct the 2026-11-22 package-structure note. CHANGELOG.md 0.1.0 bullets per PRD."
+        },
+        "items": [
+          {
+            "id": "grok-bot-publishing-docs.ac1",
+            "title": "PUBLISHING.md contains https://grok.com/marketplace/submit-a-plugin and assets/logo.svg, and grep for 'ships without one' prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-bot-publishing-docs.ac2",
+            "title": "docs/verification.md contains two new rows naming PAN-6237 whose result column shows 'Not run'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-bot-publishing-docs.ac3",
+            "title": "CHANGELOG.md's first 0.1.0 bullet contains OVERDECK_MCP_URL and no longer says mcp.json runs the connector over stdio",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claude-submission",
+        "title": "Write the Claude directory submission with the URL pattern",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:24:50Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6237",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/claude/SUBMISSION.md",
+            "tests/unit/integrations/claude-submission.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/claude-submission.test.ts",
+            "npm run lint:source-introspection"
+          ],
+          "expected_outputs": [
+            "claude-submission.test.ts passes",
+            "source-introspection lint passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. Create integrations/claude/SUBMISSION.md with the 11 sections in the PRD order; every portal field marked † is a '### <Field>' heading followed by one ```text block. URL pattern exactly ^https://[a-z0-9-]+\\.mcp\\.overdeck\\.ai/mcp$. Operator prerequisites list the 404 privacy policy first (D-10). No personal email, no credential. Create tests/unit/integrations/claude-submission.test.ts that parses the .md (never .ts source) and checks lengths, categories, slug, https URLs, and the URL pattern accept/reject list (import relayHostnameFor from packages/contracts/src/mcp-relay.ts)."
+        },
+        "items": [
+          {
+            "id": "claude-submission.ac1",
+            "title": "claude-submission.test.ts passes its checks that Server name is at most 100, One-liner at most 200 and Description at most 2,000 characters, and that Categories contains 1 to 5 lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-submission.ac2",
+            "title": "the URL pattern accepts https://<relayHostnameFor('abcdefghijk2')>/mcp and https://my-brand.mcp.overdeck.ai/mcp",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-submission.ac3",
+            "title": "the URL pattern rejects https://mcp-relay.overdeck.ai/mcp, the http: form, a .evil.com suffix, an extra path segment and a two-level label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-submission.ac4",
+            "title": "SUBMISSION.md contains publishing https://overdeck.ai/privacy as the first operator prerequisite, and its Reviewer notes section shows that a person must approve the reviewer's sign-in code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-submission.ac5",
+            "title": "the file contains no email address",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chatgpt-template-request",
+        "title": "Write the ChatGPT plugin-template request",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:24:50Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6237",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/chatgpt/PLUGIN-TEMPLATE-REQUEST.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c '{label}.mcp.overdeck.ai/mcp' integrations/chatgpt/PLUGIN-TEMPLATE-REQUEST.md"
+          ],
+          "expected_outputs": [
+            "the count is at least 1"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. Create integrations/chatgpt/PLUGIN-TEMPLATE-REQUEST.md: heading, one-line note, exactly two prose paragraphs (who and the request; technical shape with OAuth DCR+PKCE, per-machine approval, relay cannot read traffic, docs and repo links), then 'Template URL: https://{label}.mcp.overdeck.ai/mcp'. Do not change configuration/bots.mdx '### ChatGPT'."
+        },
+        "items": [
+          {
+            "id": "chatgpt-template-request.ac1",
+            "title": "the file contains exactly two prose paragraphs between the note line and the 'Template URL:' line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chatgpt-template-request.ac2",
+            "title": "the file contains 'Template URL: https://{label}.mcp.overdeck.ai/mcp' as its last line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "integrations-readme-rows",
+        "title": "Add claude/ and chatgpt/ rows to the integrations README",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:24:50Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6237",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/README.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'claude/\\|chatgpt/\\|OVERDECK_MCP_URL' integrations/README.md"
+          ],
+          "expected_outputs": [
+            "grep prints the claude/ row, the chatgpt/ row and the updated grok-bot/ row"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. In integrations/README.md update the grok-bot/ row's format cell, add rows for claude/ (Claude directory submission material, not a plugin) and chatgpt/ (plugin-template request, not a plugin), and reword the intro so plugin directories are packages and claude/ and chatgpt/ hold catalog material only."
+        },
+        "items": [
+          {
+            "id": "integrations-readme-rows.ac1",
+            "title": "the table shows a claude/ row naming SUBMISSION.md and a chatgpt/ row naming the plugin-template request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "integrations-readme-rows.ac2",
+            "title": "the grok-bot/ row contains OVERDECK_MCP_URL, and grep for 'runs the connector over stdio' in integrations/README.md prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shared-address-design",
+        "title": "Write the shared MCP address design document",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:24:50Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-6237",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/shared-mcp-address.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c '^## ' docs/design/shared-mcp-address.md",
+            "grep -n 'not verified' docs/design/shared-mcp-address.md"
+          ],
+          "expected_outputs": [
+            "the heading count is at least 13",
+            "grep prints the Copilot and Muse rows"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14. Create docs/design/shared-mcp-address.md with the 13 '## ' sections in the PRD order, using the facts the PRD lists for each (relay passthrough and limits from docs/MCP-RELAY.md, per-machine OAuth issuer from mcp-oauth.ts issuerFor and oauth-flow.ts protectedResourceMetadata, OAUTH_LEVELS, the PublicMcpRelayPanel.tsx:110-112 sentence and MCP-RELAY.md line 10, label regex and reserved labels, LE/GTS limits). State a recommendation in 'Decision asked'. Mark Copilot and Muse 'not verified (2026-12-06)'. Build nothing."
+        },
+        "items": [
+          {
+            "id": "shared-address-design.ac1",
+            "title": "the document contains each of the 13 PRD headings exactly once, from '## Decision asked' to '## Chosen labels'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-address-design.ac2",
+            "title": "'## Privacy statement changes' contains the docs/MCP-RELAY.md line-10 sentence and the PublicMcpRelayPanel.tsx sentence it would change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-address-design.ac3",
+            "title": "'## If the answer is no' contains an alternative for each of Claude, ChatGPT, Grok Bot, Meta Muse and Copilot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-address-design.ac4",
+            "title": "'## Decision asked' contains exactly one stated recommendation (build or do not build)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bots-docs-changelog-map",
+        "title": "Update bots.mdx, the changelog entry and the architecture map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:24:50Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6237",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/bots.mdx",
+            "configuration/mcp.mdx",
+            "changelog.d/pan-6237.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:last-verified"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "lint:last-verified passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15. configuration/bots.mdx '### Grok Bot': install the plugin and set OVERDECK_MCP_URL, or add a custom MCP server; one sentence that the variable is not verified live. Add changelog.d/pan-6237.md exactly per the PRD (#### Improved, two bullets). .overdeck/context/codebase/architecture.md integrations/ row: grok-bot mcp.json via OVERDECK_MCP_URL (variants/label/), claude/ and chatgpt/ catalog material, docs/design/shared-mcp-address.md. Keep the last-verified line unchanged. Also configuration/mcp.mdx line ~453 ('Its `mcp.json` runs the connector over stdio; for Public MCP, replace it with the public URL'): say the plugin's mcp.json reads the public URL from the OVERDECK_MCP_URL plugin variable, set in Grok Bot's plugin settings."
+        },
+        "items": [
+          {
+            "id": "bots-docs-changelog-map.ac1",
+            "title": "configuration/bots.mdx '### Grok Bot' contains OVERDECK_MCP_URL, and grep for 'replace its `mcp.json`' in configuration/bots.mdx prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bots-docs-changelog-map.ac4",
+            "title": "configuration/mcp.mdx contains OVERDECK_MCP_URL, and grep for 'runs the connector over stdio' in configuration/mcp.mdx prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bots-docs-changelog-map.ac2",
+            "title": "changelog.d/pan-6237.md has one '#### Improved' heading with two bullets linking #6237 and npm run lint:docs accepts it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bots-docs-changelog-map.ac3",
+            "title": "architecture.md's integrations/ row contains OVERDECK_MCP_URL, integrations/claude/ and docs/design/shared-mcp-address.md, and npm run lint:last-verified passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "tool-hints-in-tools-list",
+        "to": "titles-hosted-tools",
+        "type": "blocks"
+      },
+      {
+        "from": "tool-hints-in-tools-list",
+        "to": "titles-orders-skill-packs",
+        "type": "blocks"
+      },
+      {
+        "from": "tool-hints-in-tools-list",
+        "to": "titles-self-delegate-lanes",
+        "type": "blocks"
+      },
+      {
+        "from": "tool-hints-in-tools-list",
+        "to": "titles-browser",
+        "type": "blocks"
+      },
+      {
+        "from": "titles-hosted-tools",
+        "to": "title-required",
+        "type": "blocks"
+      },
+      {
+        "from": "titles-orders-skill-packs",
+        "to": "title-required",
+        "type": "blocks"
+      },
+      {
+        "from": "titles-self-delegate-lanes",
+        "to": "title-required",
+        "type": "blocks"
+      },
+      {
+        "from": "titles-browser",
+        "to": "title-required",
+        "type": "blocks"
+      },
+      {
+        "from": "grok-bot-remote-url",
+        "to": "grok-bot-logo",
+        "type": "blocks"
+      },
+      {
+        "from": "grok-bot-logo",
+        "to": "grok-bot-label-variant",
+        "type": "blocks"
+      },
+      {
+        "from": "grok-bot-label-variant",
+        "to": "grok-bot-publishing-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "grok-bot-remote-url",
+        "to": "integrations-readme-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-submission",
+        "to": "integrations-readme-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "chatgpt-template-request",
+        "to": "integrations-readme-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "grok-bot-label-variant",
+        "to": "bots-docs-changelog-map",
+        "type": "blocks"
+      },
+      {
+        "from": "tool-hints-in-tools-list",
+        "to": "title-required",
+        "type": "blocks"
+      },
+      {
+        "from": "grok-bot-remote-url",
+        "to": "grok-bot-label-variant",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

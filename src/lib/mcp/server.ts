@@ -12,6 +12,12 @@
  * unknown one. It uses the low-level SDK `Server` with hand-written JSON
  * Schemas (D-4649-12).
  *
+ * `tools/list` also carries each tool's `title` (top-level and in
+ * `annotations.title`) and the `readOnlyHint`/`destructiveHint` annotations
+ * derived from its scope (`toolHints`, PAN-6237 D-1): `read:` scopes are
+ * read-only, every other scope may modify or delete data. Catalogs such as
+ * Claude's directory require both.
+ *
  * A labelled server also records `mcp_tool_called` through
  * `../telemetry/mcp.js` (PAN-5083); an unlabelled one records nothing.
  *
@@ -24,7 +30,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 
 import { scopeSatisfies } from '../access-tokens.js';
 import { mcpUsageTelemetry, type McpUsageLabel, type McpUsageTelemetry } from '../telemetry/mcp.js';
-import { errorResult, type McpToolContext, type OverdeckTool } from './tool.js';
+import { errorResult, toolHints, type McpToolContext, type OverdeckTool } from './tool.js';
 import { APPROVE_TOOLS } from './tools-approve.js';
 import { BROWSER_TOOLS } from './tools-browser.js';
 import { DELEGATE_TOOLS } from './tools-delegate.js';
@@ -65,7 +71,13 @@ export function createOverdeckMcpServer(
   const byName = new Map(visible.map((tool) => [tool.name, tool]));
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: visible.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
+    tools: visible.map(({ name, title, description, inputSchema, scope }) => ({
+      name,
+      ...(title ? { title } : {}),
+      description,
+      inputSchema,
+      annotations: { ...(title ? { title } : {}), ...toolHints(scope) },
+    })),
   }));
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {

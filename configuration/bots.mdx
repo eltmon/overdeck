@@ -344,9 +344,12 @@ Grok Bot runs on xAI's servers, so use
 [Public MCP](/configuration/mcp#public-mcp-for-hosted-bots). Pick **Grok Bot**
 in Connect a bot; Public MCP is its default reach. Install the
 [Grok Bot plugin](https://github.com/eltmon/overdeck/tree/main/integrations/grok-bot)
-and replace its `mcp.json`, which runs the connector, with your public URL
+and set its `OVERDECK_MCP_URL` variable (Plugins → Configure) to your public
+URL, or add the URL as a custom MCP server in Grok Bot
 (`https://<machine>.<tailnet>.ts.net:8443/mcp`, or, with the relay on,
-`https://<label>.mcp.overdeck.ai/mcp`). On first use Grok Bot opens
+`https://<label>.mcp.overdeck.ai/mcp`). Whether Grok Bot fills a plugin
+variable into the MCP URL has not been verified live yet; if the plugin
+does not connect, add the URL as a custom MCP server. On first use Grok Bot opens
 an Overdeck sign-in page that shows an approval code. Approve it in your
 dashboard's Needs-you card, or run
 `pan mcp oauth approve <code> --level read`, and choose the access level there

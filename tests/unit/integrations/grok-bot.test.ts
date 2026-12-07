@@ -11,6 +11,8 @@ import { registrationFor, registrationLines } from '../../../src/lib/mcp/connect
 const pluginJsonPath = new URL('../../../integrations/grok-bot/.cursor-plugin/plugin.json', import.meta.url);
 const mcpJsonPath = new URL('../../../integrations/grok-bot/mcp.json', import.meta.url);
 const licensePath = new URL('../../../integrations/grok-bot/LICENSE', import.meta.url);
+const labelMcpJsonPath = new URL('../../../integrations/grok-bot/variants/label/mcp.json', import.meta.url);
+const labelVariablesPath = new URL('../../../integrations/grok-bot/variants/label/variables.json', import.meta.url);
 const skillPath = new URL('../../../integrations/grok-bot/skills/overdeck/SKILL.md', import.meta.url);
 const rootLicensePath = new URL('../../../integrations/LICENSE', import.meta.url);
 const readmePath = new URL('../../../integrations/grok-bot/README.md', import.meta.url);
@@ -32,7 +34,7 @@ describe('integrations/grok-bot manifest', () => {
     expect(plugin.description.length).toBeGreaterThan(0);
   });
 
-  // PAN-6235 WI-7 (FR-3): the logo is the shared copy written by sync-skill.mjs.
+  // PAN-6235 WI-7 (FR-3): plugin.json names the logo. PAN-6237 keeps Grok Bot's own plated copy.
   it('plugin.json names the Overdeck logo and the file exists', () => {
     const plugin = JSON.parse(readFileSync(pluginJsonPath, 'utf-8'));
 
@@ -44,11 +46,51 @@ describe('integrations/grok-bot manifest', () => {
     expect(existsSync(skillPath)).toBe(true);
   });
 
-  it('mcp.json is the connector registration connect prints for the root package version', () => {
+  it('mcp.json points at the public MCP URL through the OVERDECK_MCP_URL variable (PAN-6237)', () => {
     const text = readFileSync(mcpJsonPath, 'utf-8');
-    expect(text).toBe(
-      registrationLines('grok-bot', registrationFor({ version: ROOT_VERSION, env: {} })).slice(1).join('\n') + '\n',
-    );
+    expect(text).toBe(grokBotMcpJson({ url: '${OVERDECK_MCP_URL}' }) + '\n');
+  });
+
+  it('plugin.json declares OVERDECK_MCP_URL as a required string variable (PAN-6237)', () => {
+    const plugin = JSON.parse(readFileSync(pluginJsonPath, 'utf-8'));
+    expect(plugin.variables).toMatchObject({
+      type: 'object',
+      required: ['OVERDECK_MCP_URL'],
+      properties: { OVERDECK_MCP_URL: { type: 'string' } },
+    });
+  });
+
+  it('every ${NAME} placeholder in mcp.json names a declared plugin variable', () => {
+    const plugin = JSON.parse(readFileSync(pluginJsonPath, 'utf-8'));
+    const names = [...readFileSync(mcpJsonPath, 'utf-8').matchAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((m) => m[1]);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) expect(Object.keys(plugin.variables.properties), name).toContain(name);
+  });
+
+  it('plugin.json names a square logo on a background plate (PAN-6237)', () => {
+    const plugin = JSON.parse(readFileSync(pluginJsonPath, 'utf-8'));
+    expect(plugin.logo).toBe('assets/logo.svg');
+    const logoPath = new URL(`../../../integrations/grok-bot/${plugin.logo}`, import.meta.url);
+    expect(existsSync(logoPath)).toBe(true);
+    const svg = readFileSync(logoPath, 'utf-8');
+    const viewBox = svg.match(/<svg[^>]*\sviewBox="0 0 (\d+) (\d+)"/);
+    expect(viewBox?.[1]).toBeDefined();
+    expect(viewBox?.[1]).toBe(viewBox?.[2]);
+    const plate = svg.match(/<rect[^>]*\swidth="(\d+)"/);
+    expect(plate?.[1]).toBe(viewBox?.[1]);
+  });
+
+  it('the label variant mcp.json builds the relay URL from OVERDECK_LABEL (PAN-6237)', () => {
+    const text = readFileSync(labelMcpJsonPath, 'utf-8');
+    expect(text).toBe(grokBotMcpJson({ url: 'https://${OVERDECK_LABEL}.mcp.overdeck.ai/mcp' }) + '\n');
+  });
+
+  it('every ${NAME} placeholder in the label variant names a variable in variables.json', () => {
+    const variables = JSON.parse(readFileSync(labelVariablesPath, 'utf-8'));
+    expect(variables).toMatchObject({ type: 'object', required: ['OVERDECK_LABEL'], properties: { OVERDECK_LABEL: { type: 'string' } } });
+    const names = [...readFileSync(labelMcpJsonPath, 'utf-8').matchAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((m) => m[1]);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) expect(Object.keys(variables.properties), name).toContain(name);
   });
 
   it('LICENSE is a byte copy of integrations/LICENSE', () => {
@@ -79,6 +121,7 @@ describe('integrations/grok-bot README', () => {
       connectMessage({ platform: 'grok-bot', botName: defaultBotName('grok-bot'), machineLabel: '<machine>', version: '<version>', pairingString: '<pairing string>' }),
     );
     expect(readme).toContain(readFileSync(mcpJsonPath, 'utf-8').trimEnd());
+    expect(readme).toContain(registrationLines('grok-bot', registrationFor({ version: ROOT_VERSION, env: {} })).slice(1).join('\n'));
   });
 });
 
