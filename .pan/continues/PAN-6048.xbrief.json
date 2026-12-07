@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T11:07:23.120Z",
+  "updated": "2026-12-07T11:07:29.696Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -248,6 +248,11 @@
     "wi-16-options-pages.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T11:07:23.120Z"
+    },
+    "wi-12-service-routes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T11:07:29.696Z"
     }
   }
 }
