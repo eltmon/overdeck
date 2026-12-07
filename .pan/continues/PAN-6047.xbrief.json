@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T06:57:50.823Z",
+  "updated": "2026-12-07T07:02:05.476Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -456,6 +456,11 @@
     "linked-dev-servers.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T06:57:50.823Z"
+    },
+    "network-settings-panel": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6047",
+      "claimedAt": "2026-12-07T07:02:05.476Z"
     }
   }
 }
