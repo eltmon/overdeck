@@ -286,10 +286,10 @@ download it copies elsewhere must land in its workspace or `~/.overdeck/tmp`. Se
 
 Agent isolation does not cover these. Each needs its own fix.
 
-- **R-1. Code that runs outside the sandbox.** The verification gate, dependency installs in a workspace and the
-  `pan reload` build run workspace or repository content (`npm run …`, install scripts) with your rights, so
-  an agent's edits reach your rights there. This is the main gap layer 1 leaves; see
-  [epic #6004](https://github.com/eltmon/overdeck/issues/6004).
+- **R-1. Code that runs outside the sandbox.** The verification gate, dependency installs in a workspace, the
+  `pan reload` build, and the contract checks `pan done` runs all run workspace or repository content (`npm run …`,
+  install scripts) with your rights, so an agent's edits reach your rights there. This is the main gap layer 1
+  leaves; see [epic #6004](https://github.com/eltmon/overdeck/issues/6004).
 - **R-2. Harnesses without a sandbox.** A `none`-class harness can still read your secret files, and it can reach
   the dashboard as a local caller by detaching from its process tree (`setsid`).
 - **R-3. Docker.** `allow_docker: true` gives the agent the Docker socket, which is root-equivalent.
