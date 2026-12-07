@@ -18,6 +18,7 @@ import { useDashboardStore } from '../lib/store';
 import { useLoopPopupHold } from '../lib/loop/loopPopupHold';
 import { usePendingInputDialogs } from './hooks/usePendingInputDialogs';
 import { useDesktopActivityNotifications } from './hooks/useDesktopActivityNotifications';
+import { useMcpSignInNotifications } from './hooks/useMcpSignInNotifications';
 
 /**
  * How many store agents an update restart would interrupt, for UpdateDialog
@@ -75,6 +76,7 @@ export function AppLiveStoreHost() {
     handleCloseConfirmation,
   } = usePendingInputDialogs();
   useDesktopActivityNotifications();
+  useMcpSignInNotifications(); // PAN-6236 FR-7 (b)
   useRebuildStackInvalidation();
   // PAN-6143 (FR-21): the Loop page answers these three in its Queue column.
   const loopActive = useLoopPopupHold((s) => s.active);

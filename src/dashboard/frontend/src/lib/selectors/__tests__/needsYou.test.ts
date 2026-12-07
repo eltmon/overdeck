@@ -15,7 +15,7 @@ vi.mock('../../agentRequestDialogStore', async (importOriginal) => ({
 import type { DerivedIssueState } from '@overdeck/contracts'
 import { needsYouItemKey, parseNeedsYouTarget } from '@overdeck/contracts'
 import type { PendingInputSubject } from '../../store'
-import type { Decision } from '../../useDecisions'
+import { mcpSignInDecisions, type Decision } from '../../useDecisions'
 import type { NeedsYouRow } from '../../../components/flywheel/needsYouRows'
 import { buildNeedsYouItems, isSubjectUnresolved, type NeedsYouSources } from '../needsYou'
 import { useAskUserQuestionUiStore } from '../../askUserQuestionUiStore'
@@ -286,6 +286,17 @@ describe('buildNeedsYouItems (PAN-5287 §6.5)', () => {
     item.open()
     expect(window.location.pathname + window.location.search).toBe('/issues/PAN-6010?tab=terminal&agent=planning-pan-6010')
     expect(requestReopen).not.toHaveBeenCalled()
+  })
+})
+
+describe('buildNeedsYouItems MCP sign-ins (PAN-6236 FR-7)', () => {
+  it('counts one waiting sign-in as exactly one item', () => {
+    const decisions = mcpSignInDecisions([{
+      id: 'approval-1', clientId: 'c', clientName: 'Cursor', redirectHost: 'grok.com', requestedLevel: 'read',
+      approvalCode: 'XKWS-YKCA', createdAt: '2026-12-06T21:58:00.000Z', expiresAt: '2026-12-06T22:08:00.000Z',
+    }])
+    const items = buildNeedsYouItems(sources({ decisions }))
+    expect(items.map((i) => i.key)).toEqual(['decision:approval-1'])
   })
 })
 

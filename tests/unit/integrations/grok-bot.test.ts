@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { connectMessage } from '../../../src/dashboard/frontend/src/components/Settings/anywhere/connectMessage';
-import { defaultBotName, grokBotMcpJson, oauthIssueCommand, xaiExample, PUBLIC_MCP_PLACEHOLDER_URL } from '../../../src/dashboard/frontend/src/components/Settings/anywhere/botSnippets';
+import { defaultBotName, oauthIssueCommand, xaiExample, PUBLIC_MCP_PLACEHOLDER_URL } from '../../../src/dashboard/frontend/src/components/Settings/anywhere/botSnippets';
 import { registrationFor, registrationLines } from '../../../src/lib/mcp/connector/connect-output.js';
 
 // PAN-4956 W-INT4 WI-2 (AC-2), WI-5 (AC-5): the Grok Bot plugin manifest, mcp.json, LICENSE,
@@ -99,10 +99,12 @@ describe('integrations/grok-bot manifest', () => {
 });
 
 describe('integrations/grok-bot README', () => {
-  it('contains the dialog snippets verbatim and names both examples', () => {
+  it('contains the dialog snippets verbatim, the Public MCP mcp.json, and names both examples', () => {
     const readme = readFileSync(readmePath, 'utf-8');
 
-    expect(readme).toContain(grokBotMcpJson({ url: PUBLIC_MCP_PLACEHOLDER_URL }));
+    // PAN-6236: the dialog now shows Grok Bot's in-app steps instead of this file; the README's
+    // plugin-package route still replaces mcp.json with the public URL.
+    expect(readme).toContain(JSON.stringify({ mcpServers: { overdeck: { url: PUBLIC_MCP_PLACEHOLDER_URL } } }, null, 2));
     expect(readme).toContain(xaiExample({ url: PUBLIC_MCP_PLACEHOLDER_URL }));
     expect(readme).toContain(oauthIssueCommand({ name: 'xai-api', level: 'read' }));
     expect(readme).toContain('examples/xai-api.ts');
