@@ -37,7 +37,8 @@ import type {
   BrowserTabRecording,
 } from './browserChromeContext'
 import { showCaptureToast } from './BrowserCaptureToast'
-import { startPictureInPicture } from './browserPictureInPicture'
+import { desktopBrowserBridge } from '../../../../lib/desktopBrowserBridge'
+import { NATIVE_PICTURE_IN_PICTURE_NEEDS_PAGE, startTabPictureInPicture } from './browserPictureInPicture'
 import type { BrowserStreamHandle } from './BrowserStreamView'
 import {
   normalizeBrowserDevToolsDockLayout,
@@ -270,9 +271,11 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
       else window.open(target, '_blank', 'noopener,noreferrer')
     },
     pictureInPicture: () => {
-      const canvas = streamRef.current?.canvas() ?? null
-      if (!canvas) return onError('Picture in picture needs the page on screen first.')
-      startPictureInPicture(canvas).catch((error: unknown) => onError(`Picture in picture failed: ${messageOf(error)}`))
+      // PAN-6050 D-18: a native desktop tab opens the desktop's own picture-in-picture window.
+      const native = snapshot?.render === 'desktop' && desktopBrowserBridge() !== null
+      startTabPictureInPicture({ tabId, native, canvas: streamRef.current?.canvas() ?? null, bridge: desktopBrowserBridge() }).catch((error: unknown) =>
+        onError(error instanceof Error && error.message === NATIVE_PICTURE_IN_PICTURE_NEEDS_PAGE ? error.message : `Picture in picture failed: ${messageOf(error)}`),
+      )
     },
     floatTab: () => {
       if (tabId) useBrowserFloatingStore.getState().float(deckKey, tabId, owner)

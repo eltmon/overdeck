@@ -20,6 +20,9 @@ export const NATIVE_BROWSER_IPC = {
   SET_FORWARDED_SHORTCUTS: "pan:browser-set-forwarded-shortcuts",
   /** A spelling choice: replace the word or add it to the dictionary (WI-15). */
   SPELLING: "pan:browser-spelling",
+  /** Opens or closes a native tab's picture-in-picture window (WI-16, D-18). */
+  OPEN_PICTURE_IN_PICTURE: "pan:browser-open-pip",
+  CLOSE_PICTURE_IN_PICTURE: "pan:browser-close-pip",
 } as const;
 
 /** What the renderer needs to mount one guest (no proxy port, no downloads folder). */

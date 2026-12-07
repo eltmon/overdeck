@@ -39,4 +39,12 @@ export default defineConfig([
       neverBundle: ["electron"],
     },
   },
+  // PAN-6050 WI-16: the native picture-in-picture window's preload.
+  {
+    ...shared,
+    entry: ["src/browser/pip-preload.ts"],
+    deps: {
+      neverBundle: ["electron"],
+    },
+  },
 ]);

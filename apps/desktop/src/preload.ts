@@ -137,6 +137,9 @@ export interface NativeBrowserBridge {
   onContextMenu(listener: (spelling: { tabId: string; misspelledWord: string; suggestions: string[] }) => void): () => void;
   /** WI-15: replaces the misspelled word, or adds it to the dictionary. */
   chooseSpelling(tabId: string, action: "replace" | "addToDictionary", word: string): void;
+  /** WI-16: opens or closes a native tab's picture-in-picture window. */
+  openPictureInPicture(tabId: string): void;
+  closePictureInPicture(tabId: string): void;
   /** WI-14: the shortcuts a focused guest forwards as `browser-shortcut:<id>` menu actions. */
   setForwardedShortcuts(shortcuts: ReadonlyArray<ForwardedShortcut>): void;
 }
@@ -219,6 +222,8 @@ const bridge: OverdeckBridge = {
     setForwardedShortcuts: (shortcuts) => ipcRenderer.send(NATIVE_BROWSER_IPC.SET_FORWARDED_SHORTCUTS, shortcuts),
     onContextMenu: (listener) => listen(NATIVE_BROWSER_IPC.CONTEXT_MENU, listener),
     chooseSpelling: (tabId, action, word) => ipcRenderer.send(NATIVE_BROWSER_IPC.SPELLING, tabId, action, word),
+    openPictureInPicture: (tabId) => ipcRenderer.send(NATIVE_BROWSER_IPC.OPEN_PICTURE_IN_PICTURE, tabId),
+    closePictureInPicture: (tabId) => ipcRenderer.send(NATIVE_BROWSER_IPC.CLOSE_PICTURE_IN_PICTURE, tabId),
   },
 };
 

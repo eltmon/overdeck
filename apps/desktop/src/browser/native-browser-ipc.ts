@@ -29,6 +29,8 @@ export interface NativeBrowserIpcDeps {
   readonly setForwardedShortcuts?: (shortcuts: unknown) => void;
   /** WI-15: the guest of a tab, for a spelling choice. */
   readonly guestOf?: (tabId: string) => WebContents | undefined;
+  /** WI-16: the native picture-in-picture windows. */
+  readonly pictureInPicture?: { readonly open: (tabId: string) => boolean; readonly close: (tabId: string) => void };
 }
 
 /** The renderer port the host uses; sends to the main window only. */
@@ -69,6 +71,12 @@ export function installNativeBrowserIpc(deps: NativeBrowserIpcDeps): void {
   deps.onTrusted(NATIVE_BROWSER_IPC.SPELLING, (_event, tabId, action, word) => {
     if (!isTabId(tabId) || (action !== "replace" && action !== "addToDictionary") || typeof word !== "string") return;
     applySpellingChoice(deps.guestOf?.(tabId), { action, word });
+  });
+  deps.onTrusted(NATIVE_BROWSER_IPC.OPEN_PICTURE_IN_PICTURE, (_event, tabId) => {
+    if (isTabId(tabId)) deps.pictureInPicture?.open(tabId);
+  });
+  deps.onTrusted(NATIVE_BROWSER_IPC.CLOSE_PICTURE_IN_PICTURE, (_event, tabId) => {
+    if (isTabId(tabId)) deps.pictureInPicture?.close(tabId);
   });
   deps.onTrusted(NATIVE_BROWSER_IPC.SHOWN, (_event, tabId, shown) => {
     if (isTabId(tabId) && typeof shown === "boolean") deps.host.setShown(tabId, shown);

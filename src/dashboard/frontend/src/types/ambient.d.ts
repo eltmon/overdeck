@@ -76,6 +76,9 @@ interface OverdeckDesktopBrowserBridge {
   onContextMenu?(listener: (spelling: { tabId: string; misspelledWord: string; suggestions: string[] }) => void): () => void;
   /** PAN-6050 WI-15: replaces the misspelled word, or adds it to the dictionary. */
   chooseSpelling?(tabId: string, action: 'replace' | 'addToDictionary', word: string): void;
+  /** PAN-6050 WI-16: a native tab's picture-in-picture window; older desktop builds lack it. */
+  openPictureInPicture?(tabId: string): void;
+  closePictureInPicture?(tabId: string): void;
   /** PAN-6050 WI-14: the shortcuts a focused guest forwards; older desktop builds lack it. */
   setForwardedShortcuts?(shortcuts: ReadonlyArray<import('../components/Stage/panes/browser/useBrowserShortcuts').ForwardedBrowserShortcut>): void;
 }

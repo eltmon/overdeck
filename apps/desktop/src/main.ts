@@ -32,6 +32,7 @@ import { PRIMARY_PASTE_DISABLED_ARGUMENT } from "./browser/guest-channels.js";
 import { installGuestShortcuts, type ForwardedShortcut } from "./browser/guest-shortcuts.js";
 import { readPrimaryPasteEnabled } from "./browser/primary-paste.js";
 import { spellCheckerLanguages } from "./browser/guest-context-menu.js";
+import { createPipWindows } from "./browser/pip-window.js";
 import { installNativeBrowserIpc, nativeRendererPort, watchHostLayer } from "./browser/native-browser-ipc.js";
 import { installWebviewGuard } from "./browser/webview-guard.js";
 import { servedFileEtag } from "./csp-policy.js";
@@ -263,6 +264,12 @@ function registerIpcHandlers(): void {
     guestById: (id) => webContents.fromId(id) ?? undefined,
     isNativeGuest: (guest) => browserSessions.ownsSession(guest.session),
     guestOf: desktopBrowserHost.guestOf,
+    pictureInPicture: createPipWindows({
+      platform: process.platform,
+      preloadPath: Path.join(__dirname, "pip-preload.js"),
+      createWindow: (options) => new BrowserWindow(options),
+      guestOf: desktopBrowserHost.guestOf,
+    }),
     onGuest: (guest) =>
       installGuestShortcuts(guest, {
         platform: process.platform,
