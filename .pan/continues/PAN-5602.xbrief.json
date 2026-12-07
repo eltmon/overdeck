@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5602",
   "created": "2026-12-06T20:13:17.098Z",
-  "updated": "2026-12-07T17:09:09.271Z",
+  "updated": "2026-12-07T17:09:35.139Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,7 +62,7 @@
       "status": "blocked"
     },
     "hosted-apps-live-record": {
-      "status": "blocked"
+      "status": "pending"
     },
     "cp1-record.ac1": {
       "status": "completed",
