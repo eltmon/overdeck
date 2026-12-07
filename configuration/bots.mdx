@@ -416,6 +416,22 @@ and revoke sign-ins.
 
 ### ChatGPT
 
+#### Through the shared address mcp.overdeck.ai
+
+ChatGPT can reach your machine through one address for everyone,
+`https://mcp.overdeck.ai/mcp`, once the machine's owner turns on **Reachable
+through mcp.overdeck.ai** (see
+[The shared address mcp.overdeck.ai](/configuration/mcp#the-shared-address-mcpoverdeckai)).
+ChatGPT signs in with your overdeck.ai account, you pick the machine, and the
+owner approves the sign-in as usual. overdeck.ai can read the MCP traffic that
+goes through this address.
+
+The Overdeck plugin for OpenAI's plugin directory (ChatGPT and Codex) uses this
+address. It is listed once OpenAI approves it. Until then, the same address
+works as a custom MCP server in the steps below.
+
+#### As a custom MCP server
+
 ChatGPT adds Overdeck as a custom MCP server and signs in with OAuth through
 [Public MCP](/configuration/mcp#public-mcp-for-hosted-bots). Pick **ChatGPT** in
 Connect a bot and click **Show setup**: the dialog shows your public URL
@@ -445,7 +461,9 @@ read on 2026-12-03.
 
 Sign-in returns to `https://chatgpt.com/connector/oauth/{callback_id}` (or
 `https://chatgpt.com/connector_platform_oauth_redirect` for servers that
-support RFC 9207 issuer identification, which Overdeck does not advertise).
+support RFC 9207 issuer identification). A machine's own address does not
+advertise it; the shared address does, so ChatGPT returns to
+`https://chatgpt.com/connector_platform_oauth_redirect` there.
 
 ChatGPT was verified live over the overdeck.ai relay on 2026-12-06
 ([#5602](https://github.com/eltmon/overdeck/issues/5602)).

@@ -722,10 +722,13 @@ MCP allow-list, so instead of a launcher flag it gets an
 `~/.overdeck/agents/conv-<name>/codex-home-v2/config.toml` for a
 conversation), alongside any MCP servers the role itself declares. The table
 names only the token file in its `env`, never the token. It also carries
-`default_tools_approval_mode = "approve"`, because Overdeck's MCP tools carry
-no `readOnlyHint` annotations: without that key, Codex refuses every
-model-initiated call with "MCP tool call requires approval, but approval
-policy is never" under `approval_policy = "never"`.
+`default_tools_approval_mode = "approve"`, because Overdeck's write tools carry
+`readOnlyHint: false` (PAN-6237), so Codex asks for approval on them: without
+that key, Codex refuses every such model-initiated call with "MCP tool call
+requires approval, but approval policy is never" under
+`approval_policy = "never"`. Every tool also carries `openWorldHint`: `true`
+for the `browser_*` tools, which reach arbitrary web pages, and `false` for the
+rest (PAN-6244).
 
 The token's scopes follow the agent's role:
 
