@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T07:02:57.663Z",
+  "updated": "2026-12-07T07:12:06.162Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -478,6 +478,11 @@
     "network-settings-panel.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T07:02:57.662Z"
+    },
+    "bridge-owner": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6047",
+      "claimedAt": "2026-12-07T07:12:06.162Z"
     }
   }
 }
