@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6043",
   "created": "2026-12-06T22:35:11.920Z",
-  "updated": "2026-12-07T00:45:17.027Z",
+  "updated": "2026-12-07T00:45:18.708Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -252,6 +252,11 @@
     "clipboard.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T00:45:17.027Z"
+    },
+    "pdf": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6043",
+      "claimedAt": "2026-12-07T00:45:18.708Z"
     }
   }
 }
