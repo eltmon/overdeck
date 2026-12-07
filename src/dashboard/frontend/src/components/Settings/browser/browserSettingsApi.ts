@@ -38,10 +38,25 @@ export interface BrowserSettingsView extends BrowserGeneralSettings {
   readonly captureRetentionDays: number;
   readonly recordingFrameRate: BrowserRecordingFrameRate;
   readonly recordingShowInput: boolean;
+  /** PAN-6050 D-20: Settings → Browser → Desktop app (older servers omit it). */
+  readonly desktop?: BrowserDesktopSettingsView;
+}
+
+/** PAN-6050 D-20: the desktop app's settings and the preview tunnel's effective switch. */
+export interface BrowserDesktopSettingsView {
+  readonly nativeRender: boolean;
+  readonly previewTunnel: boolean;
+  /** True when the managed policy decides the tunnel. */
+  readonly previewTunnelLocked: boolean;
+  /** Why the tunnel is off, or null when it is on. */
+  readonly previewTunnelReason: string | null;
+  /** The server's platform (the default-browser note depends on it). */
+  readonly platform: string;
 }
 
 /** What `PUT /api/browser/settings` takes: any settings, and any subset of `network` (PAN-6047). */
-export type BrowserSettingsWrite = Partial<Omit<BrowserSettingsView, 'network'>> & {
+export type BrowserSettingsWrite = Partial<Omit<BrowserSettingsView, 'network' | 'desktop'>> & {
+  readonly desktop?: { readonly nativeRender?: boolean; readonly previewTunnel?: boolean };
   readonly network?: Partial<Omit<BrowserNetworkSettings, 'upstreamProxy'>> & {
     readonly upstreamProxy?: Partial<BrowserNetworkSettings['upstreamProxy']>;
   };

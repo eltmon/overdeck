@@ -108,6 +108,7 @@ describe('ProfilesPanel (PAN-6044)', () => {
       'Browser identity',
       'Passwords & passkeys',
       'Agents & memory',
+      'Desktop app',
     ]);
     expect(await screen.findByTestId('browser-profiles-table')).toBeInTheDocument();
   });

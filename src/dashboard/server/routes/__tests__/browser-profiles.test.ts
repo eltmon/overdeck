@@ -1,4 +1,5 @@
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -42,6 +43,7 @@ const AUTHED = { [INTERNAL_TOKEN_HEADER]: 'test-token' };
 let home: string;
 const originalHome = process.env.OVERDECK_HOME;
 let settings: BrowserProfileSettings;
+let tunnelDecision: { allowed: boolean; locked: boolean; reason: string | null } = { allowed: true, locked: false, reason: null };
 let harness: HostHarness;
 let service: BrowserProfiles['Service'] | null;
 
@@ -64,6 +66,8 @@ const profilesService = async () => {
       return settings;
     },
     profilesDir: () => '/test/browser/profiles',
+    // PAN-6050: a fixed tunnel decision keeps the machine's managed policy out of the test.
+    previewTunnel: async () => tunnelDecision,
     linkedEnvironmentIds: async () => [],
     readdir: async () => [],
     rm: async () => undefined,
@@ -101,6 +105,7 @@ async function callRoute(method: string, path: string, body?: unknown, headers: 
 }
 
 beforeEach(() => {
+  tunnelDecision = { allowed: true, locked: false, reason: null };
   home = mkdtempSync(join(tmpdir(), 'pan-6044-profile-routes-'));
   process.env.OVERDECK_HOME = home;
   closeOverdeckDatabase();
@@ -246,6 +251,23 @@ describe('browser profile routes (PAN-6044, §5.13)', () => {
       status: 200,
       body: { recordingFrameRate: 60, captureRetentionDays: 7, recordingShowInput: false },
     });
+  });
+
+  it('reads and writes the desktop app settings with the tunnel lock (PAN-6050 WI-23)', async () => {
+    expect(await callRoute('GET', '/api/browser/settings')).toMatchObject({
+      status: 200,
+      body: { desktop: { nativeRender: true, previewTunnel: true, previewTunnelLocked: false, previewTunnelReason: null, platform: process.platform } },
+    });
+    expect(await callRoute('PUT', '/api/browser/settings', { desktop: { nativeRender: false } })).toMatchObject({
+      status: 200,
+      body: { desktop: { nativeRender: false, previewTunnel: true } },
+    });
+    expect(await readFile(join(home, 'config.yaml'), 'utf8')).toMatch(/desktop:\n\s+native_render: false/);
+    tunnelDecision = { allowed: false, locked: true, reason: 'ACME turned off the preview tunnel on this machine.' };
+    expect(await callRoute('GET', '/api/browser/settings')).toMatchObject({
+      body: { desktop: { previewTunnelLocked: true, previewTunnelReason: 'ACME turned off the preview tunnel on this machine.' } },
+    });
+    expect(await callRoute('PUT', '/api/browser/settings', { desktop: { nativeRender: 'no' } })).toMatchObject({ status: 400, body: { error: 'invalid_settings' } });
   });
 
   it('reads and writes the saved-password keys (PAN-6046)', async () => {
