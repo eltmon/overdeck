@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T12:03:53.526Z",
+  "updated": "2026-12-07T12:04:01.043Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -336,6 +336,11 @@
     "wi-18-agent-surface.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T12:03:53.526Z"
+    },
+    "wi-19-cli": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T12:04:01.042Z"
     }
   }
 }
