@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T14:14:51.610Z",
+  "updated": "2026-12-07T15:25:56.726Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T15:25Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-07T15:25:56.725Z"
+    }
+  ],
   "items": {
     "wi-1-contracts": {
       "status": "completed",
@@ -557,5 +563,14 @@
       "status": "completed",
       "doneAt": "2026-12-07T14:14:51.610Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T15:25:56Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6048\n\nPull request: https://github.com/eltmon/overdeck/pull/6296 (head `487695c8`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146742851188/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47852005185/job/146742851188  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m packages/contracts/src/__tests__/browser-automation.test.ts\u001b[2m > \u001b[22mother inputs\u001b[2m > \u001b[22mlists every error code with its status\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m packages/contracts/src/__tests__/browser-automation.test.ts\u001b[2m > \u001b[22mother inputs\u001b[2m > \u001b[22mlists every error code with its status\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ 'browser_agent_only', …(34) ] to have a length of 33 but got 35\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- 33\u001b[39m\n\u001b[31m+ 35\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m packages/contracts/src/__tests__/browser-automation.test.ts:\u001b[2m189:39\u001b[22m\u001b[39m\n    \u001b[90m187|\u001b[39m\n    \u001b[90m188|\u001b[39m   \u001b[34mit\u001b[39m(\u001b[32m\"lists every error code with its status\"\u001b[39m\u001b[33m,\u001b[39m () \u001b[33m=>\u001b[39m {\n    \u001b[90m189|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[33mBROWSER_AGENT_ERROR_CODES\u001b[39m)\u001b[33m.\u001b[39m\u001b[34mtoHaveLength\u001b[39m(\u001b[34m33\u001b[39m)\n    \u001b[90m   |\u001b[39m                                       \u001b[31m^\u001b[39m\n    \u001b[90m190|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[33mBROWSER_AGENT_ERROR_STATUS\u001b[39m\u001b[33m.\u001b[39mbrowser_timeout)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[34m408\u001b[39m)\n    \u001b[90m191|\u001b[39m     expect(BROWSER_AGENT_ERROR_STATUS.browser_result_too_large).toBe(4…\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m890 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (892)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
