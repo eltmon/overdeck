@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useCookieImportWizard } from '../../../../lib/cookieImportWizardStore';
 import { NewProfileDialog } from '../NewProfileDialog';
 
 vi.mock('../../../../lib/wsTransport', () => ({
@@ -78,5 +79,29 @@ describe('NewProfileDialog (PAN-6044)', () => {
     renderDialog();
     expect(screen.getByLabelText('Name')).toHaveAttribute('maxLength', '48');
     expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();
+  });
+
+  // PAN-6045 WI-22: Start from.
+  it('with Import cookies chosen, says Create and import… and opens the wizard for the new profile', async () => {
+    useCookieImportWizard.getState().close();
+    mockFetch(() => new Response(JSON.stringify({ id: 'p-0a1b2c3d', name: 'Work' }), { status: 201 }));
+    const onClose = renderDialog();
+    expect(screen.getByRole('button', { name: 'Create' })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Work' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Import cookies from a browser' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create and import…' }));
+    await waitFor(() => expect(useCookieImportWizard.getState()).toMatchObject({ isOpen: true, targetProfileId: 'p-0a1b2c3d' }));
+    expect(onClose).toHaveBeenCalled();
+    useCookieImportWizard.getState().close();
+  });
+
+  it('with Empty chosen, creates without opening the wizard', async () => {
+    useCookieImportWizard.getState().close();
+    mockFetch(() => new Response(JSON.stringify({ id: 'p-1', name: 'Plain' }), { status: 201 }));
+    const onClose = renderDialog();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Plain' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(useCookieImportWizard.getState().isOpen).toBe(false);
   });
 });

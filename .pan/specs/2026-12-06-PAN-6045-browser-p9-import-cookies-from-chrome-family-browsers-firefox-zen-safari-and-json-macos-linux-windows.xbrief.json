@@ -1,0 +1,2133 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T22:40:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6045: Browser P9: import cookies from Chrome-family browsers, Firefox/Zen, Safari and JSON (macOS, Linux, Windows)",
+    "updated": "2026-12-06T22:26:47.367Z"
+  },
+  "plan": {
+    "id": "pan-6045",
+    "title": "Browser P9: import cookies from Chrome-family browsers, Firefox/Zen, Safari and JSON (macOS, Linux, Windows)",
+    "status": "running",
+    "uid": "7e343708-7060-458e-88e1-8e7b225b8a1e",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-06T22:40:00Z",
+    "updated": "2026-12-06T22:26:47.367Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6045",
+        "label": "PAN-6045",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6035",
+        "label": "PAN-6035 epic",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "browser",
+      "cookies",
+      "import",
+      "security",
+      "frontend",
+      "backend"
+    ],
+    "metadata": {
+      "sizeJustification": "P9 is one pillar of the already-decomposed browser epic (16 pillar issues), and the issue AC binds all eight catalog features (ORCA-5/6/7/8/9/10/12, T3-43) to it. They share one contract file, one service with one in-memory check/run lifecycle, one route file, one wizard and one Settings panel; the readers are small leaf modules feeding that service. Splitting readers, service and wizard into sibling issues would ship an import path no user can reach, or a wizard with no backend. Inside the issue the plan is 24 items with explicit edges, so readers, keys and frontend steps run in parallel slots.",
+      "canonicalFilename": "2026-12-06-PAN-6045-browser-p9-import-cookies-from-chrome-family-browsers-firefox-zen-safari-and-json-macos-linux-windows.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck's server-owned browser starts every profile signed out. Operators and agents must sign in again to every site they already use in Chrome, Firefox or Safari, and session sign-ins vanish whenever the browser engine restarts. Both reference products (Orca, t3code) import cookies from installed browsers and JSON; Overdeck has none of it (ORCA-5..10, ORCA-12, T3-43).",
+      "Proposal": "Port t3code's BrowserImport (sources, running detection, Chromium/Firefox/Safari readers, wizard logic) and Orca's import semantics (Google exclusion, domain-scoped replace, CHIPS, JSON import, mutation lock) into src/lib/browser/cookie-import/, with Overdeck adaptations: Linux keys over D-Bus (dbus-next), macOS keys through the security CLI, a check-then-run service that keeps decrypted cookies in server memory, five admin routes, a CLI verb, the approved nine-state wizard with four entry points, a policy switch, and per-partition session-cookie snapshots. Full detail and decisions D-1..D-18 are in .pan/drafts/PAN-6045.md.",
+      "NonGoals": "- Importing into tabs on a linked machine or a Fly remote workspace (moved to P11)\n- Reading Windows-side browsers from a server running under WSL2\n- KWallet 5 without its Secret Service interface\n- Decrypting Chrome app-bound (v20) cookies\n- Importing Firefox container (userContextId) or private-browsing cookies\n- Importing passwords, history or bookmarks\n- Any MCP tool or agent verb for cookie import, or any response, log or CLI output containing a cookie value\n- A Settings toggle for browser.cookie_import\n- Building the P8b profile chip menu\n- A separate import diagnostics log file\n- Running an import against the operator's real browser profiles in tests or UAT"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Linux v11 cookie keys are read from the Secret Service over D-Bus with the pure-JS dbus-next dependency, not secret-tool or a compiled helper.",
+        "rationale": "Probed on the operator's machine: Chrome cookies are all v11, secret-tool is absent, and dbus-next read the key and decrypted a row. secret-tool would need a sudo install and t3code's C helper needs a native build pipeline Overdeck lacks."
+      },
+      {
+        "summary": "macOS keys come from the 'security find-generic-password' CLI (Orca), not @napi-rs/keyring (t3code).",
+        "rationale": "No new native addon in the server bundle; Orca ships this path in production."
+      },
+      {
+        "summary": "A running source browser blocks the import (the approved import.quit step); Safari never blocks.",
+        "rationale": "The approved design includes the quit step; t3code's running detection matches it, and Firefox holds an exclusive lock while running."
+      },
+      {
+        "summary": "Session-cookie persistence (ORCA-12) snapshots session cookies every 30 s and before a planned close, restores on open, default on.",
+        "rationale": "Probed: Playwright persistent contexts drop session cookies on relaunch, and Playwright has no cookie-change event to port Orca's tracker onto."
+      },
+      {
+        "summary": "Check-then-run: decrypted cookies stay in server memory under a checkId with a 10-minute TTL; responses carry counts and domains only; the wizard polls run status every 250 ms during the import.",
+        "rationale": "The approved configure step previews domains before Import and the progress step is determinate; NFR-3 forbids cookie values reaching the frontend."
+      },
+      {
+        "summary": "Imports target local profiles only; linked-machine import (CP-4) takes the D6 fallback and moves to P11.",
+        "rationale": "P8 exposes no linked-machine tab route yet; P11 adds executionHost."
+      },
+      {
+        "summary": "Policy: new config key browser.cookie_import (default true) plus the existing managed-policy key browser.cookieImport; an invalid policy file refuses import.",
+        "rationale": "The managed policy documents that an unlocked value is a default config overrides, which needs a config key; cookies are credentials, so unreadable policy fails closed like agent access."
+      },
+      {
+        "summary": "The P8b profile chip menu item is not built here; P9 exposes the wizard store's open() as the seam.",
+        "rationale": "P8b (#6071) owns that menu and is still open."
+      },
+      {
+        "summary": "Windows Chromium sources are listed and blocked per profile when Local State holds an app-bound key; DPAPI v10 profiles import; v20 rows are skipped.",
+        "rationale": "Reconciles Orca (DPAPI works) with the approved import.blocked rows for Chrome and Edge."
+      },
+      {
+        "summary": "The CLI verb is 'pan browser import-cookies'.",
+        "rationale": "P7 will need 'pan browser cookie get|set|delete' for agents (Orca CLI); a distinct verb avoids a collision."
+      },
+      {
+        "summary": "JSON import accepts an array or a Playwright storageState object, 5 MiB max, uploaded from the browser.",
+        "rationale": "A dashboard in a browser tab has no native file picker on the server; both formats are what users and agents export."
+      }
+    ],
+    "items": [
+      {
+        "id": "contracts",
+        "title": "Add the cookie-import contracts and failure copy",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6045",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/browser-cookie-import.ts",
+            "packages/contracts/src/browser-cookie-import.test.ts",
+            "packages/contracts/src/index.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/browser-cookie-import.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-cookie-import.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "config-policy",
+            "import-sources",
+            "chromium-keys",
+            "json-cookies",
+            "import-history",
+            "import-service",
+            "import-cli",
+            "wizard-source"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-1 (§5.2, §5.13). Create packages/contracts/src/browser-cookie-import.ts as a port of t3code packages/contracts/src/browserImport.ts (provenance header as src/lib/browser/cookie-clear.ts lines 1-2, plus a 'PAN-6045 adaptations:' paragraph): source ids (12, Comet added), engine, block reasons, failure reasons, source/profile/policy/record/source-list (with importedProfileIds: string[])/check-input/check/target/result/run-status schemas, the five constants, and browserCookieImportFailureCopy(reason, vars) returning { title: string | null, body } for every string of PRD §5.13 (vars per §5.2 BrowserCookieImportCopyVars; keychain copy varies by vars.platform). Export it from index.ts after the browser-profile line (line 78). No ledger rows here (WI-24 adds them)."
+        },
+        "items": [
+          {
+            "id": "contracts.ac1",
+            "title": "Given each BrowserCookieImportFailureReason literal, browserCookieImportFailureCopy returns a non-empty body, and for browserRunning with browser 'Chrome' it returns the title 'Close Chrome to import its cookies'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts.ac2",
+            "title": "BrowserCookieImportCheckInput decodes { kind: 'browser', sourceId: 'chrome', profileDirectory: 'Default' } and { kind: 'file', fileName: 'c.json', text: '[]' } and rejects { kind: 'url' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts.ac3",
+            "title": "browserCookieImportFailureCopy returns a non-null title for browserRunning, needsKeychainApproval, needsFullDiskAccess and appBoundEncryption, and for needsKeychainApproval it returns a title starting 'Unlock your keyring' when platform is linux and 'Allow Keychain access' when platform is darwin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts.ac4",
+            "title": "When a test imports BrowserCookieImportSourceList and browserCookieImportFailureCopy from the contracts package entry, both resolve (the index re-exports the new module)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "config-policy",
+        "title": "Add browser.cookie_import and browser.keep_session_cookies config with the import policy decision",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/browser.ts",
+            "src/lib/browser/settings.ts",
+            "src/lib/browser/profiles.ts",
+            "src/lib/browser/cookie-import/policy.ts",
+            "src/lib/browser/cookie-import/__tests__/policy.test.ts",
+            "src/lib/browser/__tests__/settings.test.ts",
+            "packages/contracts/src/browser-chrome.ts",
+            "src/dashboard/server/routes/__tests__/browser-profiles.test.ts",
+            "src/dashboard/frontend/src/components/Settings/browser/__tests__/GeneralPanel.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/__tests__/EnginePanel.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/__tests__/ProfilesPanel.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserOmnibox.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/cookie-import/__tests__/policy.test.ts src/lib/browser/__tests__/settings.test.ts src/dashboard/server/routes/__tests__/browser-profiles.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/browser/__tests__/GeneralPanel.test.tsx src/components/Settings/browser/__tests__/EnginePanel.test.tsx src/components/Settings/browser/__tests__/ProfilesPanel.test.tsx src/components/Stage/panes/browser/BrowserOmnibox.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three backend test files pass",
+            "the four frontend test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-10"
+          ],
+          "parallelSafeReason": "Shares profiles.ts with session-cookies and import-service, which are ordered after it by edges."
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-2 and D-10. In src/lib/config-yaml/browser.ts normalize browser.cookie_import (boolean; cookieImport + cookieImportSet like agent_access.enabled at lines 283-291) and browser.keep_session_cookies (boolean, default true) with errors 'config.yaml: browser.<key> must be true or false (got: …)'. Add keepSessionCookies: Schema.Boolean to BrowserGeneralSettings (packages/contracts/src/browser-chrome.ts line 465). In settings.ts add keepSessionCookies to BrowserProfileSettings, KEY_PATHS ('keep_session_cookies'), GENERAL_KEYS and viewFromDocument; in profiles.ts add it to BROWSER_GENERAL_SETTING_KEYS (the PUT /api/browser/settings route then accepts it unchanged) and settingsView. Add keepSessionCookies: true to test fixtures typed as the settings view (route test and the four frontend tests listed in files_scope) so typecheck and the frontend tests stay green. Create src/lib/browser/cookie-import/policy.ts: decideCookieImport(config, policyResult) in D-10 order (invalid policy refuses with path and reason; locked policy value; config value when set; unlocked policy value; true) and readCookieImportPolicy(deps) returning BrowserCookieImportPolicy with the §5.13 policyDenied copy (uses readManagedPolicy from src/lib/policy/managed-policy.ts, injectable)."
+        },
+        "items": [
+          {
+            "id": "config-policy.ac1",
+            "title": "Given a locked policy browser.cookieImport false and config cookie_import true, decideCookieImport returns allowed false with the organization copy; given an unlocked policy false and config true it returns allowed true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-policy.ac2",
+            "title": "Given an invalid managed policy result, readCookieImportPolicy returns allowed false and a message containing the policy path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-policy.ac3",
+            "title": "Given config.yaml without keep_session_cookies, readBrowserProfileSettings returns keepSessionCookies true, and saving keepSessionCookies false persists keep_session_cookies: false under browser",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-policy.ac4",
+            "title": "normalizeBrowserConfig throws 'config.yaml: browser.cookie_import must be true or false (got: yes)' for the string 'yes'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-policy.ac5",
+            "title": "PUT /api/browser/settings with { keepSessionCookies: false } returns 200 and GET /api/browser/settings then returns keepSessionCookies false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "import-sources",
+        "title": "Port the source catalog and profile discovery (t3code Sources.ts)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/cookie-import/sources.ts",
+            "src/lib/browser/cookie-import/__tests__/sources.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/cookie-import/__tests__/sources.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "sources.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-3 (§5.3, D-6). Port t3code apps/desktop/src/preview/BrowserImport/Sources.ts (definitions, sourcePathContext, listSourceProfiles, parseFirefoxProfiles, resolveCookieDatabase, isSafeProfileDirectory) into src/lib/browser/cookie-import/sources.ts with D-2 imports; add Comet from Orca src/main/browser/cookies/sources/browser-cookie-source-profiles.ts and the Windows roots of D-6 (Opera via an appDataSegments option). Path context values are injectable for tests. Keep the rule that a requested profile directory must equal a listed one. Test fixtures are built at runtime in temp dirs."
+        },
+        "items": [
+          {
+            "id": "import-sources.ac1",
+            "title": "Given a runtime Linux fixture with google-chrome/Local State naming Default and Profile 1, listSourceProfiles returns both directories with their display names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-sources.ac2",
+            "title": "Given a Firefox profiles.ini with one relative and one absolute Path and an [Install…] section, listSourceProfiles returns exactly the two profiles, and the snap root ~/snap/firefox/common/.mozilla/firefox is also searched",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-sources.ac3",
+            "title": "resolveCookieDatabase returns <profile>/Network/Cookies when both it and <profile>/Cookies exist, and refuses a profileDirectory that is not in the listing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-sources.ac4",
+            "title": "With injected platform win32 and LOCALAPPDATA set, the edge source's user-data directory resolves to <LOCALAPPDATA>/Microsoft/Edge/User Data",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "source-state",
+        "title": "Detect installed and running sources, cookie counts and app-bound keys",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/cookie-import/source-state.ts",
+            "src/lib/browser/cookie-import/__tests__/source-state.test.ts",
+            "src/lib/browser/cookie-import/cookie-database.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/cookie-import/__tests__/source-state.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "source-state.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-4 (§5.3 second paragraph, D-5). Port the running/installed parts of t3code Sources.ts into src/lib/browser/cookie-import/source-state.ts: isSourceInstalled, isSourceRunning (Chromium SingletonLock host-pid with ESRCH-only stale, Firefox lock/.parentlock via an injectable fcntl probe/parent.lock, Windows exclusive open), countProfileCookies (copy the DB with copyCookieDatabase from cookie-database.ts, count on the copy, dispose; in-memory cache keyed by (path, mtimeMs, size); any error including Windows EBUSY → null; never open the source file, even read-only), appBoundKeyPresent(localStatePath). Safari is never running. Inject fs, process liveness and hostname for tests."
+        },
+        "items": [
+          {
+            "id": "source-state.ac1",
+            "title": "Given a SingletonLock symlink to '<thisHost>-<livePid>', isSourceRunning returns true; for a pid whose kill(0) throws ESRCH it returns false; for '<otherHost>-1' it returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-state.ac2",
+            "title": "Given an injected Windows open that fails with EBUSY on the cookie DB, isSourceRunning returns true; for Safari it returns false without touching the filesystem",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-state.ac3",
+            "title": "countProfileCookies returns 3 for a runtime-built Cookies DB with three rows while the source directory gains no new file, returns the cached count without copying again when mtime and size are unchanged, and returns null for a file that is not SQLite",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-state.ac4",
+            "title": "appBoundKeyPresent returns true for a Local State with os_crypt.app_bound_encrypted_key and false when only encrypted_key exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cookie-database",
+        "title": "Copy source databases into a private temp dir and share the ImportedCookie types",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/cookie-import/cookie-database.ts",
+            "src/lib/browser/cookie-import/__tests__/cookie-database.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/cookie-import/__tests__/cookie-database.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "cookie-database.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-2",
+            "NFR-3",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-5 (§5.4). Port t3code CookieDatabase.ts (ImportedCookie with an added optional partitionKey, CookieReadResult, cookieScope, bareHost) into src/lib/browser/cookie-import/cookie-database.ts and replace snapshotCookieDatabase with async copyCookieDatabase(source): mkdtemp under ~/.overdeck/browser/import-tmp (0700), fs.promises.copyFile of the DB and any -wal/-shm/-journal sidecar, macOS EPERM/EACCES → access-denied error, Windows EBUSY retried 5 times 200 ms apart then a running error, dispose() removes the dir. Never open the source path. Use vi.useFakeTimers for the retry test."
+        },
+        "items": [
+          {
+            "id": "cookie-database.ac1",
+            "title": "When the source has a -wal sidecar, copyCookieDatabase copies both files and the copy returns the rows committed only in the WAL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cookie-database.ac2",
+            "title": "The temp directory is created with mode 0700 and no longer exists after dispose(), including when the caller throws before dispose in a try/finally",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cookie-database.ac3",
+            "title": "Given an injected copyFile that fails with EBUSY five times, the call rejects with the running error after advancing fake timers by 1,000 ms, and given EPERM it rejects with the access-denied error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cookie-database.ac4",
+            "title": "cookieScope('example.com', '/a', false) returns url 'http://example.com/a' with domain undefined, and cookieScope('.example.com', '/', true) keeps domain '.example.com'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chromium-keys",
+        "title": "Read Chromium cookie keys: macOS Keychain, Linux Secret Service over D-Bus, Windows DPAPI",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/browser/cookie-import/chromium-keys.ts",
+            "src/lib/browser/cookie-import/linux-secret-service.ts",
+            "src/lib/browser/cookie-import/__tests__/chromium-keys.test.ts",
+            "src/lib/browser/cookie-import/__tests__/linux-secret-service.test.ts",
+            "package.json",
+            "bun.lock"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/cookie-import/__tests__/chromium-keys.test.ts src/lib/browser/cookie-import/__tests__/linux-secret-service.test.ts",
+            "npm run typecheck",
+            "node -e \"import('dbus-next').then(() => console.log('dbus-next loads'))\""
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors",
+            "prints 'dbus-next loads'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-6",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "chromium-cookies",
+            "import-service"
+          ],
+          "parallelSafeReason": "Touches only its two new files, package.json and bun.lock; no other item edits package.json."
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-6 (§5.5, D-3, D-4, D-6). Port t3code ChromiumKeys.ts (key material, derive, DPAPI script, decodeWindowsWrappedKey) into chromium-keys.ts; macOS reads the secret with the Orca command 'security find-generic-password -s <service> -a <account> -w' (async, 30 s timeout; exit 51/128/timeout → needsKeychainApproval, exit 44 → keychainItemMissing). Create linux-secret-service.ts: readLinuxSecret(application) over dbus-next (dynamic import; bus address from DBUS_SESSION_BUS_ADDRESS or /run/user/<uid>/bus; OpenSession plain, SearchItems, Unlock + Prompt with a 60 s Completed wait, GetSecrets; disconnect in finally) returning ok/secret or keychainItemMissing/needsKeychainApproval/keychainUnavailable. Linux material always has cbcV10 ('peanuts') and cbcEmpty; cbcV11 only with a secret, else cbcV11Error. Windows app_bound_encrypted_key → reason appBoundEncryption. Add \"dbus-next\": \"0.10.2\" to root dependencies and update the lockfile with bun install. Inject spawner, bus factory and fs; fake timers for timeouts. No secret or key bytes in any log or error message. dbus-next lists usocket as an optional native dependency; do not add it to trustedDependencies (Bun leaves it unbuilt and dbus-next works without it). Map a missing security binary and any unlisted non-zero exit to keychainUnavailable."
+        },
+        "items": [
+          {
+            "id": "chromium-keys.ac1",
+            "title": "Given an injected security process that exits 0 with 'pw', the macOS material's cbcV10 equals PBKDF2-SHA1('pw','saltysalt',1003,16); exit 44 returns keychainItemMissing and a process still running after 30 s of fake time returns needsKeychainApproval",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chromium-keys.ac2",
+            "title": "Given a fake bus whose SearchItems returns only a locked item and whose prompt emits Completed(dismissed=true), readLinuxSecret returns needsKeychainApproval, and disconnect is called on every success and failure path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chromium-keys.ac3",
+            "title": "Given no DBUS_SESSION_BUS_ADDRESS and no /run/user/<uid>/bus, Linux key material returns cbcV11Error keychainUnavailable while cbcV10 is still present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chromium-keys.ac4",
+            "title": "Given a Windows Local State containing os_crypt.app_bound_encrypted_key, key loading fails with reason appBoundEncryption; given a DPAPI stdout of base64 for 32 bytes it returns gcmV10 of length 32",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chromium-keys.ac5",
+            "title": "No error message or log call produced in these tests contains the fixture secret string (asserted by scanning captured logs and error messages)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chromium-cookies",
+        "title": "Decrypt and read Chromium cookie databases",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/cookie-import/chromium-cookies.ts",
+            "src/lib/browser/cookie-import/__tests__/chromium-cookies.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/cookie-import/__tests__/chromium-cookies.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "chromium-cookies.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5"
+          ],
+          "parallelSafeReason": "Touches only its own new file and test."
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-7 (§5.6 Chromium, D-17). Port t3code ChromiumCookies.ts into chromium-cookies.ts reading the private copy (WI-5) with openDatabase: select the cookie columns plus top_frame_site_key/has_cross_site_ancestor when pragma table_info lists them; decryptChromiumValue by prefix (CBC IV of 16 spaces; Linux v11 tries cbcV11 then cbcEmpty; Windows v10 GCM; v20 undecryptable); strip the SHA-256(host_key) prefix only when meta.version >= 24; WebKit expiry conversion; session rows get no expiry; partition via Orca readChromiumRowPartition (verified: Playwright's partitionKey string writes hasCrossSiteAncestor true, so has_cross_site_ancestor = 1 rows import with partitionKey and = 0 rows are invalid). If no row decrypts and v11 rows failed for cbcV11Error, fail with that reason. Tests build databases at runtime and encrypt fixture values in the test; fixture values are assembled at runtime."
+        },
+        "items": [
+          {
+            "id": "chromium-cookies.ac1",
+            "title": "A runtime schema-24 database with v10 CBC, v11 CBC and v11 empty-passphrase rows returns all three plaintext values with the 32-byte host-hash prefix removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chromium-cookies.ac2",
+            "title": "A schema-23 database returns the decrypted value unchanged (no prefix stripped), and a Windows v10 GCM row decrypts with gcmV10",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chromium-cookies.ac3",
+            "title": "A v20 row is counted in undecryptable with its host in undecryptableHosts, and a row with an empty encrypted_value returns the plaintext value column",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chromium-cookies.ac4",
+            "title": "A row with top_frame_site_key 'https://example.com' and has_cross_site_ancestor 1 returns partitionKey 'https://example.com'; with has_cross_site_ancestor 0 it is counted invalid",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chromium-cookies.ac5",
+            "title": "Given material with cbcV11Error keychainUnavailable and only v11 rows, the read fails with reason keychainUnavailable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "firefox-cookies",
+        "title": "Read Firefox and Zen cookies with CHIPS partition keys",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/cookie-import/firefox-cookies.ts",
+            "src/lib/browser/cookie-import/__tests__/firefox-cookies.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/cookie-import/__tests__/firefox-cookies.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "firefox-cookies.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-8 (§5.6 Firefox). Port t3code FirefoxCookies.ts into firefox-cookies.ts over the private copy: moz_cookies rows, expiry values above 1e11 treated as milliseconds, sameSite 0/1/2/other mapping, partitionKey parsed from originAttributes 'partitionKey=(https,example.com)' (Orca browser-cookie-source-partition.ts), rows with other origin attributes (userContextId, privateBrowsingId) counted invalid, macOS EPERM → needsFullDiskAccess."
+        },
+        "items": [
+          {
+            "id": "firefox-cookies.ac1",
+            "title": "A runtime moz_cookies row with originAttributes '^partitionKey=(https,example.com)' returns partitionKey 'https://example.com'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "firefox-cookies.ac2",
+            "title": "When moz_cookies rows hold expiry 1893456000 and 1893456000000, the reader returns expirationDate 1893456000 for both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "firefox-cookies.ac3",
+            "title": "When a row has originAttributes '^userContextId=2', the reader counts it invalid and returns no cookie for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "firefox-cookies.ac4",
+            "title": "Given an injected copy failure with EPERM on platform darwin, the read fails with reason needsFullDiskAccess",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "safari-cookies",
+        "title": "Parse Safari Cookies.binarycookies and detect Full Disk Access",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/cookie-import/safari-cookies.ts",
+            "src/lib/browser/cookie-import/__tests__/safari-cookies.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/cookie-import/__tests__/safari-cookies.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "safari-cookies.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-9 (§5.6 Safari). Port t3code SafariCookies.ts and SafariPermission.ts into safari-cookies.ts: page parsing, 56-byte record headers, flags secure 0x1 and httpOnly 0x4, 2001-epoch expiry (+978,307,200), truncated data → readFailed, safariAccessDenied(jar) true on EPERM/EACCES open. Tests build the binary buffer at runtime."
+        },
+        "items": [
+          {
+            "id": "safari-cookies.ac1",
+            "title": "A runtime binarycookies buffer with two pages and records flagged 0x1, 0x4 and 0x5 returns secure/httpOnly true exactly where the flags set them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "safari-cookies.ac2",
+            "title": "A record with 2001-epoch expiry 0 returns expirationDate 978307200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "safari-cookies.ac3",
+            "title": "A buffer truncated inside a record fails with reason readFailed, and an injected open failing with EPERM makes safariAccessDenied return true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "json-cookies",
+        "title": "Import cookies from a JSON file (Cookie-Editor and Playwright formats)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/cookie-import/json-cookies.ts",
+            "src/lib/browser/cookie-import/__tests__/json-cookies.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/cookie-import/__tests__/json-cookies.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "json-cookies.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-10 (§5.6 JSON, D-16). Port Orca imports/import-cookie-file.ts and sources/browser-cookie-validation.ts into json-cookies.ts as parseCookieFile(text): byte length over 5 MiB → fileTooLarge; JSON.parse failure → fileInvalidJson; neither array nor { cookies: [] } → fileNotArray; empty → fileEmpty; none valid → fileNoValidCookies with count; entries past 20,000 counted invalid. Per entry accept expirationDate or expires (-1 = session), hostOnly, sameSite strings or 0/1/2, partitionKey string or { topLevelSite }."
+        },
+        "items": [
+          {
+            "id": "json-cookies.ac1",
+            "title": "A Cookie-Editor array entry with expirationDate, hostOnly true and sameSite 'no_restriction' returns a host-only cookie with sameSite no_restriction and that expiry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "json-cookies.ac2",
+            "title": "A Playwright storageState object { cookies: [{ …, expires: -1 }] } returns one session cookie with no expirationDate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "json-cookies.ac3",
+            "title": "parseCookieFile returns fileTooLarge for 5 MiB + 1 byte, fileNotArray for '{}', fileEmpty for '[]' and fileNoValidCookies with count 2 for '[1, {\"name\": \"\"}]'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "json-cookies.ac4",
+            "title": "Given one valid and one invalid entry it returns one cookie and invalid 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "import-plan",
+        "title": "Plan imports: Google exclusion, expiry, partitions and host-only rules",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/cookie-import/import-plan.ts",
+            "src/lib/browser/cookie-import/__tests__/import-plan.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/cookie-import/__tests__/import-plan.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "import-plan.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-11 (§5.7). Port the plan part of Orca browser-cookie-import-write.ts and policy/cookie-import-exclusions.ts into import-plan.ts as planImport(read, nowSeconds): normalize domains with normalizeCookieDomain and skip Google with isGoogleCookieDomain (both from src/lib/browser/cookie-clear.ts), skip expired, unreadable partitions, __Host- without secure, __Secure- or SameSite=None without secure; host-only cookies get url and no domain, __Host- forced host-only with path '/'; domain list by cookie count descending; skipped domains Google first, capped at 20."
+        },
+        "items": [
+          {
+            "id": "import-plan.ac1",
+            "title": "When the read holds cookies for accounts.google.com and .google.com, planImport counts them in skippedGoogle and the writes contain none of them, while youtube.com and notgoogle.com cookies appear in writes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-plan.ac2",
+            "title": "A host-only cookie produces a write with url and without a domain property, and a __Host- cookie read with a domain produces a host-only write with path '/'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-plan.ac3",
+            "title": "When a cookie is expired, a __Host- cookie lacks secure, or a SameSite=None cookie lacks secure, planImport increases skippedInvalid by one for each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-plan.ac4",
+            "title": "domains is ordered by cookie count descending and skippedDomains lists Google domains first and contains at most 20 entries",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "import-write",
+        "title": "Write planned cookies with domain-scoped replace and a per-profile mutation lock",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/cookie-import/import-write.ts",
+            "src/lib/browser/cookie-import/mutation-lock.ts",
+            "src/lib/browser/cookie-import/__tests__/import-write.test.ts",
+            "src/lib/browser/cookie-import/__tests__/mutation-lock.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/cookie-import/__tests__/import-write.test.ts src/lib/browser/cookie-import/__tests__/mutation-lock.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-12 (§5.8, D-9). import-write.ts writeImport({ context, plan, onProgress }): clearCookies with an anchored regex per imported domain (exact and dotted form), addCookies in batches of 100 with per-cookie retry on a batch error, one context.cookies() read-back counting (name, domain, path, partitionKey) identities as imported. mutation-lock.ts: port Orca mutation/cookie-mutation-lock.ts as withCookieMutationLock(key, fn) (per-key promise chain)."
+        },
+        "items": [
+          {
+            "id": "import-write.ac1",
+            "title": "Given a fake context holding cookies for example.com and other.com and a plan for example.com only, other.com's cookie remains after writeImport",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-write.ac2",
+            "title": "Given a fake addCookies that rejects a batch containing one bad cookie, writeImport retries that batch one cookie at a time and returns rejected 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-write.ac3",
+            "title": "Given a fake context that silently drops one written cookie, writeImport returns imported equal to the read-back count, one less than the planned writes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-write.ac4",
+            "title": "When two withCookieMutationLock calls use the same key the second resolves only after the first, and when they use different keys both run at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "import-history",
+        "title": "Store import history in browser_cookie_imports",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/cookie-import/import-history.ts",
+            "src/lib/browser/cookie-import/__tests__/import-history.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/cookie-import/__tests__/import-history.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "import-history.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-13 (§5.9). Create the table lazily with runSchemaTopUp as src/lib/browser/tab-store.ts lines 12-25 do; recordImport keeps the newest 50 rows; lastImport() returns a BrowserCookieImportRecord with an ISO importedAt; importedProfileIds() returns distinct profile ids. Tests use a temporary overdeck.db the way existing browser store tests do."
+        },
+        "items": [
+          {
+            "id": "import-history.ac1",
+            "title": "After two recordImport calls, lastImport returns the second record with importedAt as an ISO string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-history.ac2",
+            "title": "When 51 records are inserted, the table contains 50 rows and lastImport no longer returns the first record's data",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-history.ac3",
+            "title": "importedProfileIds returns each profile id once when a profile has two imports",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "import-service",
+        "title": "Add the BrowserCookieImport service: list, check, run, status",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/cookie-import/service.ts",
+            "src/lib/browser/cookie-import/__tests__/service.test.ts",
+            "src/lib/browser/profiles.ts",
+            "src/lib/browser/__tests__/profiles.test.ts",
+            "src/dashboard/server/server.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/cookie-import/__tests__/service.test.ts src/lib/browser/__tests__/profiles.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "FR-10",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "import-routes"
+          ],
+          "parallelSafeReason": "Shares profiles.ts and server.ts with earlier items; edges from config-policy and session-cookies order those edits, and import-routes edits server.ts only after it."
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-14 (§5.10, D-8, D-11). Create service.ts: BrowserCookieImport Context.Service + layer over ServerBrowser and BrowserProfiles with listSources (policy, sources omitting uninstalled/unsupported, blocked appBoundEncryption, machine os.hostname(), platform, lastImport, importedProfileIds), check (policy, source/profile validation, blocked, running, Safari access, copy → read → plan; noCookies; file input via parseCookieFile), run (202 status; checkExpired, importBusy, invalidTarget for incognito, new target via BrowserProfiles.create({ name, source }) mapping name/limit errors, partitionContext → sessionUnavailable, withCookieMutationLock + writeImport, saveSessionCookies, restartPartition when the partition was cold and has no tabs, recordImport, drop the stored cookies), status, openFullDiskAccessSettings (darwin only). Sessions in memory: randomUUID key, 10 min TTL, max 4. The run is forked on the service scope, not the request. Extend BrowserProfiles.create in profiles.ts with optional source (kind imported). Provide the layer in server.ts next to BrowserProfilesLive (lines 655-671)."
+        },
+        "items": [
+          {
+            "id": "import-service.ac1",
+            "title": "Given a stored fixture cookie value, JSON.stringify of the check response and of every status response contains neither that value nor a property named 'value'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-service.ac2",
+            "title": "run on an unknown checkId fails with checkExpired, a second run on a running check fails with importBusy, and a target of incognito fails with invalidTarget",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-service.ac3",
+            "title": "A run with target { kind: 'new', name: 'ACME' } creates a profile whose kind is imported and whose source names the browser and source profile, and records one history row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-service.ac4",
+            "title": "When the target partition was not live before the run, restartPartition is called after the write; when the profile has open tabs it is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-service.ac5",
+            "title": "When fake timers advance 10 minutes past a check, status fails with checkExpired for it; for a finished run, status returns state done with the result counts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "session-cookies",
+        "title": "Keep session cookies across restarts with per-partition snapshots",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/session-cookies.ts",
+            "src/lib/browser/__tests__/session-cookies.test.ts",
+            "src/lib/browser/server-browser-contexts.ts",
+            "src/lib/browser/__tests__/server-browser-contexts.test.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/host-site-seams.ts",
+            "src/lib/browser/profiles.ts",
+            "src/lib/browser/__tests__/profiles.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/session-cookies.test.ts src/lib/browser/__tests__/server-browser-contexts.test.ts src/lib/browser/__tests__/profiles.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "three test files pass",
+            "typecheck completes without errors",
+            "file-size lint reports no file over its allowed count"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Edits profiles.ts after config-policy and before import-service (edges); no other ready item touches server-browser*.ts or host-site-seams.ts."
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-15 (§5.11, D-7). Create src/lib/browser/session-cookies.ts (createSessionCookieKeeper: attach restores then saves every 30 s only on change; detach saves and stops; saveNow; setEnabled(false) deletes every snapshot under profilesDir; snapshot <partition dir>/overdeck-session-cookies.json, format overdeck-browser-session-cookies-v1, atomic write, mode 0600, empty set deletes the file; incognito and isolated contexts never tracked; every save/restore inside withCookieMutationLock). server-browser-contexts.ts: onContextOpen gains a third argument isolationKey (the keeper ignores isolated contexts); Options.onContextClosing(context, profileId) is awaited (5 s bound) for non-isolated keys in closeContext and dispose before context.close(), with a key→profileId map for dispose. server-browser.ts (955 lines; add at most 8): build the keeper once and pass onContextOpen/onContextClosing to createContexts. host-site-seams.ts: saveSessionCookies and setSessionCookiesEnabled seams. profiles.ts: clearCookies runs under the lock then saveSessionCookies; writeSettings calls setSessionCookiesEnabled when keepSessionCookies is in the input. Header: 'structure only' port note citing Orca src/main/browser/cookies/session-restore/*. Fake timers for the 30 s timer."
+        },
+        "items": [
+          {
+            "id": "session-cookies.ac1",
+            "title": "Given a snapshot file with one session cookie, attach calls addCookies with that cookie before returning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-cookies.ac2",
+            "title": "When fake timers advance 30 s, the keeper saves a mode-0600 snapshot that contains only cookies whose expires is -1, and when cookies are unchanged at the next tick it performs no write",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-cookies.ac3",
+            "title": "attach for profile incognito, or with an isolationKey, writes no file; with keepSessionCookies false attach deletes an existing snapshot and restores nothing; setEnabled(false) deletes the snapshot of every partition directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-cookies.ac4",
+            "title": "When closeContext runs, onContextClosing resolves before context.close() is called (the fake records the call order)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-cookies.ac5",
+            "title": "When clearCookies(profileId, 'all') runs, no snapshot file remains; when clearCookies(profileId, 'google') runs, the snapshot is rewritten and contains no google.com cookie",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "import-routes",
+        "title": "Expose the cookie-import routes with scopes and no-loss rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/browser-cookie-import.ts",
+            "src/dashboard/server/routes/__tests__/browser-cookie-import.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/browser-cookie-import.test.ts tests/unit/lib/overdeck/",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "route test and the no-loss/route-scope tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-16 (§5.12). Create routes/browser-cookie-import.ts in the style of routes/browser-profiles.ts with the five routes; 400 bad_request, 403 cookie_import_disabled, 404 check_not_found, 409 cookie_import_failed { reason, message } (message from browserCookieImportFailureCopy; file text over 5 MiB is 409 fileTooLarge), 202 for run, 204 for open-full-disk-access. Register the layer in server.ts next to browserProfilesRouteLayer (line 492). Add five admin rows to route-scopes.ts after line 355 and five rows to no-loss-matrix.ts after line 860 with door 'BrowserCookieImport (PAN-6045)'."
+        },
+        "items": [
+          {
+            "id": "import-routes.ac1",
+            "title": "POST /api/browser/cookie-import/check answers 409 with body { error: 'cookie_import_failed', reason: 'browserRunning', message } when the fake service fails with browserRunning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-routes.ac2",
+            "title": "POST /api/browser/cookie-import/:checkId/run returns 202 with a running status, and GET /api/browser/cookie-import/:checkId returns 404 check_not_found for an unknown id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-routes.ac3",
+            "title": "When the policy refuses import, POST /api/browser/cookie-import/check returns 403 cookie_import_disabled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-routes.ac4",
+            "title": "route-scopes.ts lists the five routes with scope admin and no-loss-matrix.ts lists them, and the tests under tests/unit/lib/overdeck/ pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "import-cli",
+        "title": "Add pan browser import-cookies",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/browser-import-cookies.ts",
+            "src/cli/commands/browser.ts",
+            "src/cli/commands/__tests__/browser-import-cookies.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/browser-import-cookies.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-import-cookies.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-17 (§5.16, D-15). registerBrowserImportCookiesCommand(browser) called from src/cli/commands/browser.ts next to registerBrowserProfileCommands: --list [--json]; <source> [--source-profile <dir>] (--into <id> | --new <name>); --file <path> (--into | --new). Flow: check → print the checked line → run → poll status every 250 ms (fake timers in tests) → print the done copy. A 4xx prints the response message and sets process.exitCode = 1. Never print a cookie value."
+        },
+        "items": [
+          {
+            "id": "import-cli.ac1",
+            "title": "--list prints one line per source profile and a blocked source line contains its reason copy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-cli.ac2",
+            "title": "An import of chrome --into default prints 'Imported 3 cookies into Default.' when the mocked status reaches done with imported 3 and skipped 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-cli.ac3",
+            "title": "A mocked 409 response prints its message and sets process.exitCode to 1, and passing both --into and --new prints a usage error and sets exit code 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "import-cli.ac4",
+            "title": "--file reads the given path and posts { kind: 'file', fileName, text } to the check route",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wizard-source",
+        "title": "Build the import wizard shell and its source, wait and blocked steps",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/cookieImportApi.ts",
+            "src/dashboard/frontend/src/lib/cookieImportWizardStore.ts",
+            "src/dashboard/frontend/src/components/browser-import/CookieImportWizardHost.tsx",
+            "src/dashboard/frontend/src/components/browser-import/CookieImportWizard.tsx",
+            "src/dashboard/frontend/src/components/browser-import/cookieImportWizardLogic.ts",
+            "src/dashboard/frontend/src/components/browser-import/SourceStep.tsx",
+            "src/dashboard/frontend/src/components/browser-import/WaitStep.tsx",
+            "src/dashboard/frontend/src/components/browser-import/BlockedStep.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/components/browser-import/__tests__/cookieImportWizardLogic.test.ts",
+            "src/dashboard/frontend/src/components/browser-import/__tests__/SourceStep.test.tsx",
+            "src/dashboard/frontend/src/components/browser-import/__tests__/WaitStep.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/browser-import/__tests__/cookieImportWizardLogic.test.ts src/components/browser-import/__tests__/SourceStep.test.tsx src/components/browser-import/__tests__/WaitStep.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three wizard test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "Owns App.tsx and every new browser-import file it creates; later frontend items depend on it by edges."
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-18 (§5.14 source/wait/blocked, §5.13 copy). cookieImportApi.ts: fetchers + react-query hooks for the five routes (sources key ['browser','cookie-import','sources'], staleTime 60 s). cookieImportWizardStore.ts: zustand { open, targetProfileId, opener, open(input?), close() } like lib/agentRequestDialogStore.ts. CookieImportWizardHost mounted in App.tsx next to <CommandPalette> (line 924) with onNavigate. CookieImportWizard: shared Modal titled 'Import cookies', step indicator Source · Configure · Import · Done; cookieImportWizardLogic.ts ports t3code browserImportWizard.logic.ts as a pure reducer. SourceStep renders rows, blocked rows with 'Why?', the JSON row (hidden file input; > 5 MiB shows fileTooLarge copy without a request), the Google notice, the no-browsers copy and the policy copy. WaitStep renders quit/keychain/fda (amber, platform copy, Open System Settings button for fda, D-18 muted line). BlockedStep renders the app-bound copy with Back, Import a JSON file, and Import from Firefox only when a Firefox or Zen profile is selectable. Follow /pan-style-guide."
+        },
+        "items": [
+          {
+            "id": "wizard-source.ac1",
+            "title": "cookieImportWizardLogic returns the quit step for browserRunning, the keychain step for needsKeychainApproval, keychainItemMissing and keychainUnavailable, the fda step for needsFullDiskAccess and the blocked step for appBoundEncryption",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wizard-source.ac2",
+            "title": "SourceStep renders 'Chrome · Default' with '1,204 cookies' for a fixture source, renders the sub-line 'can't be read: Chrome 127 and later lock cookies with an app-bound key' and a 'Why?' link for a blocked source, and renders 'No browsers with cookies were found on this machine (workstation).' for an empty list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wizard-source.ac3",
+            "title": "When the sources response has policy.allowed false, SourceStep renders the policy message and no source rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wizard-source.ac4",
+            "title": "WaitStep for browserRunning on Chrome renders 'Close Chrome to import its cookies', and its 'Check again' button posts the same check input again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wizard-source.ac5",
+            "title": "WaitStep for needsKeychainApproval renders 'Unlock your keyring to read Chrome's cookies' when platform is linux and 'Allow Keychain access to read Chrome's cookies' when platform is darwin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wizard-import",
+        "title": "Build the configure, progress and done steps",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/browser-import/ConfigureStep.tsx",
+            "src/dashboard/frontend/src/components/browser-import/ProgressStep.tsx",
+            "src/dashboard/frontend/src/components/browser-import/DoneStep.tsx",
+            "src/dashboard/frontend/src/lib/browserTabsApi.ts",
+            "src/dashboard/frontend/src/components/palette-browser-actions.ts",
+            "src/dashboard/frontend/src/components/browser-import/__tests__/ConfigureStep.test.tsx",
+            "src/dashboard/frontend/src/components/browser-import/__tests__/ProgressStep.test.tsx",
+            "src/dashboard/frontend/src/components/browser-import/__tests__/DoneStep.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/browser-import/__tests__/ConfigureStep.test.tsx src/components/browser-import/__tests__/ProgressStep.test.tsx src/components/browser-import/__tests__/DoneStep.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three step test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ],
+          "parallelSafeReason": "Edits palette-browser-actions.ts before entry-palette-newtab (edge); no other item touches browserTabsApi.ts."
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-19 (§5.14 configure/progress/done). ConfigureStep: lede 'From {label} · {n} cookies', New profile (name defaults to the check sourceLabel, max 48) / Existing profile (useBrowserProfiles minus incognito; default store targetProfileId ?? 'default'), machine line copy, 12 domain chips + '+N more', help 'Google sign-ins are skipped.', Import posts run. ProgressStep: 'Importing {total} cookies…', progressbar, '{written} of {total} · importing {domain}', polls status every 250 ms while running, Cancel and close disabled with title 'Available when the import finishes'. DoneStep: emerald done copy, ≤ 20 skipped chips, 'Open a tab with this profile' (openBrowserTab gains optional profileId in browserTabsApi.ts line 65; without an opener navigate to the command deck and open a floating browser pane through openInActiveDeck, exported from palette-browser-actions.ts; CP-P9-3) and 'Done'."
+        },
+        "items": [
+          {
+            "id": "wizard-import.ac1",
+            "title": "ConfigureStep renders every fixture profile except Incognito in the Existing select and selects the store's targetProfileId by default",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wizard-import.ac2",
+            "title": "ConfigureStep renders 12 domain chips and a '+40 more' chip for a check with 52 domains, and the New profile name defaults to 'Chrome · Default'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wizard-import.ac3",
+            "title": "ProgressStep renders 'Importing 1,204 cookies…' with the Cancel button disabled, and stops polling once the status state is done (fake timers)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wizard-import.ac4",
+            "title": "DoneStep renders 'Imported 1,187 cookies into ACME staging. Skipped 17: 12 Google, 5 invalid.' with at most 20 skipped-domain chips, and clicking 'Open a tab with this profile' calls openBrowserTab with the result's profileId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wizard-import.ac5",
+            "title": "Given UAT in an isolated browser session, when the operator path is verified it uses the 'Import from a JSON file…' row with a runtime fixture file into a new throwaway profile and never selects a detected browser row, and the done step renders the imported count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-cookies",
+        "title": "Add the Import rows and the session sign-in toggle to Settings → Session & cookies",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/browser/CookiesPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/__tests__/CookiesPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/browser/__tests__/CookiesPanel.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "CookiesPanel.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-12",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-20 (§5.15 first bullet). CookiesPanel: row 'Import cookies' with the last-import sentence (or 'No cookies imported yet.') and 'Import cookies…' opening the wizard store; refused policy disables the button and shows the policy copy; after the P8 clear row, the toggle 'Keep sign-ins that end when the browser closes' / 'Keeps session cookies across engine restarts.' bound to keepSessionCookies via useBrowserSettings/useWriteBrowserSettings; then the disclosure note. Update the file header comment."
+        },
+        "items": [
+          {
+            "id": "settings-cookies.ac1",
+            "title": "Given a lastImport fixture record, the panel renders 'Imported 388 cookies from Chrome · Work into ACME staging on 2026-12-02.', and renders 'No cookies imported yet.' without one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-cookies.ac2",
+            "title": "Clicking 'Import cookies…' opens the wizard store with no target profile",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-cookies.ac3",
+            "title": "With policy.allowed false the 'Import cookies…' button is disabled and the policy message renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-cookies.ac4",
+            "title": "Turning the toggle off sends a settings write with keepSessionCookies false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "entry-palette-newtab",
+        "title": "Add the palette action and the new-tab hint row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/palette-browser-actions.ts",
+            "src/dashboard/frontend/src/components/palette-browser-actions.test.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserNewTabPage.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserNewTabPage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/palette-browser-actions.test.ts src/components/Stage/panes/browser/BrowserNewTabPage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ],
+          "parallelSafeReason": "Edits palette-browser-actions.ts only after wizard-import (edge)."
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-21 (§5.15 bullets 2-3, D-14). Add the 'Import cookies…' palette action (id browser-import-cookies, Cookie icon, group Navigation) opening the wizard store; do not edit CommandPalette.tsx. In BrowserNewTabPage add the hint row 'Sign in faster: import cookies from {first selectable source name}' below Recent pages when policy allows, a source profile is selectable, the tab's profile is not incognito and importedProfileIds lacks it; click opens the store with targetProfileId = snapshot.profileId and opener { owner }. If P8b (#6071) has merged with a disabled 'Import cookies…' profile-menu item, wire it to open({ targetProfileId }) here too."
+        },
+        "items": [
+          {
+            "id": "entry-palette-newtab.ac1",
+            "title": "useBrowserPaletteActions returns an action labelled 'Import cookies…' whose onSelect opens the wizard store",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-palette-newtab.ac2",
+            "title": "The new-tab page renders 'Sign in faster: import cookies from Chrome' for a fixture with a selectable Chrome profile, and clicking it opens the store with the tab's profileId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-palette-newtab.ac3",
+            "title": "The hint row is absent when the tab's profile is incognito, when policy.allowed is false, and when importedProfileIds contains the tab's profile",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "entry-new-profile",
+        "title": "Add 'Start from: Import cookies from a browser' to the New profile dialog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/browser/NewProfileDialog.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/__tests__/NewProfileDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/browser/__tests__/NewProfileDialog.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "NewProfileDialog.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-22 (§5.15 last bullet). Radio group 'Start from': 'Empty' (default) / 'Import cookies from a browser'; with import the submit label is 'Create and import…' and on success the wizard store opens with targetProfileId = the created profile id. Keep the extraUseFor prop."
+        },
+        "items": [
+          {
+            "id": "entry-new-profile.ac1",
+            "title": "When 'Import cookies from a browser' is chosen, the dialog renders the submit button as 'Create and import…'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-new-profile.ac2",
+            "title": "A successful create with import chosen opens the wizard store with the new profile's id as targetProfileId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-new-profile.ac3",
+            "title": "When 'Empty' is chosen, the dialog renders the submit label 'Create' and the wizard store stays closed after a successful create",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document cookie import, the session toggle, config keys, CLI and the architecture",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/browser.mdx",
+            "configuration/browser.mdx",
+            "cli/core-commands.mdx",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "docs/design/browser/SPEC.md",
+            ".pan/drafts/pan-6035.md",
+            "changelog.d/pan-6045.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c '^| \\(ORCA\\|T3\\)-' .pan/drafts/pan-6035.md",
+            "grep -n '^## Import cookies' features/browser.mdx",
+            "grep -n '^## Cookie import' configuration/browser.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "the grep count prints 105",
+            "both section headings are found"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-23. features/browser.mdx: new '## Import cookies' section (entry points, wizard steps, what is skipped, OS support from PRD §2 and D-6, JSON formats D-16, the keep-sign-ins toggle). configuration/browser.mdx: replace 'the cookie import, coming in a later release' (Profiles table, line ~252) with a link; new '## Cookie import' section with browser.cookie_import and browser.keep_session_cookies rows in the Config table, the managed policy browser.cookieImport behavior, per-OS key sources and remedies. cli/core-commands.mdx: pan browser import-cookies lines in the '## pan browser' block. docs/BROWSER-ARCHITECTURE.md: module-map rows, '## Cookie import (P9)' (check/run lifecycle, memory-only cookies, routes, session keeper and onContextClosing, browser_cookie_imports SQL, the wizard-store seam for P8b, 'P9 checkpoint results' for CP-P9-1..4). SPEC.md 'Deviations from the PRD': D-18 FDA line and the progress word 'importing'. .pan/drafts/pan-6035.md: §7 ORCA-10 note and §8 CP-4 result per D-12/D-13 without adding rows. changelog.d/pan-6045.md: '#### New' bullets."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/browser.mdx contains a '## Import cookies' section that names the JSON row, the Google exclusion and the 'Keep sign-ins that end when the browser closes' toggle",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "configuration/browser.mdx contains a '## Cookie import' section whose config table lists browser.cookie_import and browser.keep_session_cookies with defaults true, and no longer contains 'coming in a later release' for the Imported kind",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "cli/core-commands.mdx shows pan browser import-cookies --list and an --into example, and docs/BROWSER-ARCHITECTURE.md contains a 'Cookie import (P9)' section naming the five routes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "The epic PRD's §8 CP-4 bullet records the fallback taken in PAN-6045, and grep -c of ORCA/T3 table rows in .pan/drafts/pan-6035.md prints 105",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac5",
+            "title": "changelog.d/pan-6045.md exists with a '#### New' heading and npm run lint:docs passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "upstream-ledger",
+        "title": "Record every ported file in the upstream ledger",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6045",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/upstream-ports.json",
+            "docs/research/browser/UPSTREAM.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:upstream-ports"
+          ],
+          "expected_outputs": [
+            "lint:upstream-ports prints 'records OK' with no failure lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-24. For each port header added by contracts, import-sources, source-state, cookie-database, chromium-keys, chromium-cookies, firefox-cookies, safari-cookies, json-cookies, import-plan, import-write and session-cookies (and their ported tests), add one scripts/upstream-ports.json record per (local, upstream path) with the exact commit in the header, and one row per file to the 'Ported files' table of docs/research/browser/UPSTREAM.md with its divergence (adapted, adapted (split) for sources.ts/source-state.ts, structure only for session-cookies.ts)."
+        },
+        "items": [
+          {
+            "id": "upstream-ledger.ac1",
+            "title": "npm run lint:upstream-ports passes and its record count grows by at least one record per new ported file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upstream-ledger.ac2",
+            "title": "docs/research/browser/UPSTREAM.md contains a row for src/lib/browser/cookie-import/chromium-cookies.ts naming t3code apps/desktop/src/preview/BrowserImport/ChromiumCookies.ts and its commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contracts",
+        "to": "config-policy",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "import-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "chromium-keys",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "json-cookies",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "import-history",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "import-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "wizard-source",
+        "type": "blocks"
+      },
+      {
+        "from": "import-sources",
+        "to": "source-state",
+        "type": "blocks"
+      },
+      {
+        "from": "cookie-database",
+        "to": "chromium-cookies",
+        "type": "blocks"
+      },
+      {
+        "from": "chromium-keys",
+        "to": "chromium-cookies",
+        "type": "blocks"
+      },
+      {
+        "from": "cookie-database",
+        "to": "firefox-cookies",
+        "type": "blocks"
+      },
+      {
+        "from": "cookie-database",
+        "to": "safari-cookies",
+        "type": "blocks"
+      },
+      {
+        "from": "cookie-database",
+        "to": "json-cookies",
+        "type": "blocks"
+      },
+      {
+        "from": "cookie-database",
+        "to": "import-plan",
+        "type": "blocks"
+      },
+      {
+        "from": "import-plan",
+        "to": "import-write",
+        "type": "blocks"
+      },
+      {
+        "from": "config-policy",
+        "to": "session-cookies",
+        "type": "blocks"
+      },
+      {
+        "from": "import-write",
+        "to": "session-cookies",
+        "type": "blocks"
+      },
+      {
+        "from": "config-policy",
+        "to": "import-service",
+        "type": "blocks"
+      },
+      {
+        "from": "source-state",
+        "to": "import-service",
+        "type": "blocks"
+      },
+      {
+        "from": "chromium-cookies",
+        "to": "import-service",
+        "type": "blocks"
+      },
+      {
+        "from": "firefox-cookies",
+        "to": "import-service",
+        "type": "blocks"
+      },
+      {
+        "from": "safari-cookies",
+        "to": "import-service",
+        "type": "blocks"
+      },
+      {
+        "from": "json-cookies",
+        "to": "import-service",
+        "type": "blocks"
+      },
+      {
+        "from": "import-write",
+        "to": "import-service",
+        "type": "blocks"
+      },
+      {
+        "from": "import-history",
+        "to": "import-service",
+        "type": "blocks"
+      },
+      {
+        "from": "session-cookies",
+        "to": "import-service",
+        "type": "blocks"
+      },
+      {
+        "from": "import-service",
+        "to": "import-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "wizard-source",
+        "to": "wizard-import",
+        "type": "blocks"
+      },
+      {
+        "from": "wizard-source",
+        "to": "settings-cookies",
+        "type": "blocks"
+      },
+      {
+        "from": "wizard-source",
+        "to": "entry-palette-newtab",
+        "type": "blocks"
+      },
+      {
+        "from": "wizard-import",
+        "to": "entry-palette-newtab",
+        "type": "blocks"
+      },
+      {
+        "from": "wizard-source",
+        "to": "entry-new-profile",
+        "type": "blocks"
+      },
+      {
+        "from": "import-service",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "session-cookies",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "import-routes",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "import-cli",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "wizard-import",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-cookies",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "entry-palette-newtab",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "entry-new-profile",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "import-sources",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "source-state",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "cookie-database",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "chromium-keys",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "chromium-cookies",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "firefox-cookies",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "safari-cookies",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "json-cookies",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "import-plan",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "import-write",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "session-cookies",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "cookie-database",
+        "to": "source-state",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

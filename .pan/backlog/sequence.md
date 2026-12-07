@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-07T03:24:51Z · model: claude-opus-5-5 · open: 788_
+_Last sequenced: 2026-12-07T03:54:54Z · model: claude-opus-5-5 · open: 787_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -352,7 +352,6 @@ _Last sequenced: 2026-12-07T03:24:51Z · model: claude-opus-5-5 · open: 788_
 | 296 | PAN-6035 | XL | medium | ok | ✓ |  | Epic: Overdeck Browser parity, 17 pillars P0-P16 with PRD; P0 mockup and P1 browser host merged, P2 is next. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
-| 300 | PAN-6041 | M | medium | ok |  |  | Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); P4 merged, so it can start. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
@@ -1123,10 +1122,10 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-07T03:24:51Z",
+  "generatedAt": "2026-12-07T03:54:54Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 788,
+  "openCount": 787,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -5608,19 +5607,6 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "dependsOn": [],
       "why": "SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint",
       "rationale": "Its blocker PAN-4852 has closed, so the dependency is cleared; rank holds because nothing else about the issue changed.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6041",
-      "rank": 300,
-      "size": "M",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); P4 merged, so it can start.",
-      "rationale": "Lifted 303 to 300 because its only blocker, Design Mode P4 (PAN-6040), merged in #6181.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12123,13 +12109,6 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6035",
-      "to": "PAN-6041",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6035",

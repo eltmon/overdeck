@@ -17730,7 +17730,7 @@ function isEffortLevel(value) {
 }
 //#endregion
 //#region ../../packages/contracts/src/browser-profile.ts
-const NonEmptyString$4 = String$1.check(isMinLength(1));
+const NonEmptyString$5 = String$1.check(isMinLength(1));
 const trim = (value) => {
 	const trimmed = value.trim();
 	return trimmed.length === value.length ? value : trimmed;
@@ -17762,15 +17762,15 @@ const BrowserIdentityMode = Literals(["standard", "chrome"]);
 const BrowserProfileBindingScope = Union([
 	Struct({
 		kind: Literal("project"),
-		projectKey: NonEmptyString$4
+		projectKey: NonEmptyString$5
 	}),
 	Struct({
 		kind: Literal("issue"),
-		issueId: NonEmptyString$4
+		issueId: NonEmptyString$5
 	}),
 	Struct({
 		kind: Literal("conversation"),
-		name: NonEmptyString$4
+		name: NonEmptyString$5
 	})
 ]);
 Struct({
@@ -17896,13 +17896,13 @@ const BrowserPermissionRequest = Struct({
 });
 //#endregion
 //#region ../../packages/contracts/src/browser.ts
-const NonEmptyString$3 = String$1.check(isMinLength(1));
+const NonEmptyString$4 = String$1.check(isMinLength(1));
 const NonNegativeInt$4 = Int.check(isGreaterThanOrEqualTo(0));
 const PositiveInt$3 = Int.check(isGreaterThanOrEqualTo(1));
 const BROWSER_URL_MAX_LENGTH = 2048;
-const Url$1 = NonEmptyString$3.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const Url$1 = NonEmptyString$4.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 const Title = String$1.check(isMaxLength(512));
-const BrowserTabId = NonEmptyString$3.check(isMaxLength(128));
+const BrowserTabId = NonEmptyString$4.check(isMaxLength(128));
 const BROWSER_VIEWPORT_MAX_DIMENSION = 3840;
 const BROWSER_VIEWPORT_MAX_AREA = 3840 * 2160;
 const BrowserViewportDimension = Int.check(isBetween({
@@ -17960,7 +17960,7 @@ const FaviconDataUrl = String$1.check(isMaxLength(8192), isStartsWith("data:imag
 /** The PDF a tab shows (CP-P): the document URL and the file name to save it under. */
 const BrowserTabPdf = Struct({
 	url: Url$1,
-	fileName: NonEmptyString$3.check(isMaxLength(255))
+	fileName: NonEmptyString$4.check(isMaxLength(255))
 });
 const BrowserNavStatus = Union([
 	TaggedStruct("Idle", {}),
@@ -18003,20 +18003,20 @@ const BrowserEngineFailureReason = Literals([
 const BrowserTabOwner = Union([
 	Struct({
 		kind: Literal("conversation"),
-		name: NonEmptyString$3
+		name: NonEmptyString$4
 	}),
 	Struct({
 		kind: Literal("issue"),
-		issueId: NonEmptyString$3
+		issueId: NonEmptyString$4
 	}),
 	Struct({
 		kind: Literal("floating"),
-		group: optional(NonEmptyString$3.check(isMaxLength(128)))
+		group: optional(NonEmptyString$4.check(isMaxLength(128)))
 	})
 ]);
 /** The agent assigned to drive a tab (PAN-6042 D-17); `label` is "<ISSUE-ID> · <role>" or a conversation title. */
 const BrowserTabAgent = Struct({
-	id: NonEmptyString$3,
+	id: NonEmptyString$4,
 	label: String$1
 });
 const BrowserTabLifecycle = Union([
@@ -18036,7 +18036,7 @@ const BrowserTabSnapshot = Struct({
 	tabId: BrowserTabId,
 	owner: BrowserTabOwner,
 	/** Fixed at open. */
-	profileId: NonEmptyString$3,
+	profileId: NonEmptyString$4,
 	navStatus: BrowserNavStatus,
 	lifecycle: BrowserTabLifecycle,
 	canGoBack: Boolean$1,
@@ -18075,13 +18075,13 @@ const BrowserTabSnapshot = Struct({
 Struct({
 	tabs: ArraySchema(BrowserTabSnapshot),
 	/** Identifies the current server process so revision resets are safe. */
-	serverEpoch: NonEmptyString$3,
+	serverEpoch: NonEmptyString$4,
 	revision: NonNegativeInt$4
 });
 const BrowserTabEventBaseSchema = Struct({
 	tabId: BrowserTabId,
 	createdAt: String$1,
-	serverEpoch: NonEmptyString$3,
+	serverEpoch: NonEmptyString$4,
 	/** Monotonic server state revision shared with BrowserTabListResult. */
 	revision: PositiveInt$3
 });
@@ -18143,7 +18143,7 @@ Union([
 	})
 ]);
 Struct({
-	serverEpoch: NonEmptyString$3,
+	serverEpoch: NonEmptyString$4,
 	engine: Union([Struct({
 		ok: Literal(true),
 		provider: Literals(["bundled", "external"]),
@@ -20765,10 +20765,10 @@ Struct({
 "•".repeat(8);
 //#endregion
 //#region ../../packages/contracts/src/browser-chrome.ts
-const NonEmptyString$2 = String$1.check(isMinLength(1));
+const NonEmptyString$3 = String$1.check(isMinLength(1));
 const NonNegativeInt$3 = Int.check(isGreaterThanOrEqualTo(0));
 const PositiveInt$2 = Int.check(isGreaterThanOrEqualTo(1));
-const Url = NonEmptyString$2.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const Url = NonEmptyString$3.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 const BROWSER_FIND_MAX_MATCHES = 1e3;
 /** Longest find query. */
 const BROWSER_FIND_MAX_TEXT = 1e3;
@@ -20952,12 +20952,12 @@ function isValidSearchUrlTemplate(template) {
 }
 Struct({
 	entries: ArraySchema(Struct({
-		entryId: NonEmptyString$2,
+		entryId: NonEmptyString$3,
 		url: Url,
 		title: String$1,
 		/** null: a floating tab's visit, or a visit no project claimed. */
 		projectKey: NullOr(String$1),
-		profileId: NonEmptyString$2,
+		profileId: NonEmptyString$3,
 		visitCount: PositiveInt$2,
 		/** ISO timestamp. */
 		lastVisitedAt: String$1,
@@ -20972,8 +20972,8 @@ const BrowserDownloadState = Literals([
 	"failed"
 ]);
 const BrowserDownloadItem = Struct({
-	id: NonEmptyString$2,
-	fileName: NonEmptyString$2,
+	id: NonEmptyString$3,
+	fileName: NonEmptyString$3,
 	url: Url,
 	state: BrowserDownloadState,
 	/** Known once the file is saved. */
@@ -21008,7 +21008,150 @@ Struct({
 	defaultAppearance: BrowserAppearance,
 	defaultViewport: BrowserViewportSetting,
 	/** Absolute path on the server. */
-	downloadsDir: NonEmptyString$2
+	downloadsDir: NonEmptyString$3,
+	/** Keep session cookies across engine restarts (PAN-6045 ORCA-12). */
+	keepSessionCookies: Boolean$1
+});
+//#endregion
+//#region ../../packages/contracts/src/browser-cookie-import.ts
+const NonEmptyString$2 = String$1.check(isMinLength(1));
+const BrowserCookieImportSourceId = Literals([
+	"chrome",
+	"chromium",
+	"edge",
+	"brave",
+	"vivaldi",
+	"opera",
+	"arc",
+	"helium",
+	"comet",
+	"firefox",
+	"zen",
+	"safari"
+]);
+const BrowserCookieImportEngine = Literals([
+	"chromium",
+	"firefox",
+	"safari"
+]);
+/** A source row that cannot be selected. */
+const BrowserCookieImportBlockReason = Literals(["appBoundEncryption", "unsupportedPlatform"]);
+const BrowserCookieImportFailureReason = Literals([
+	"browserRunning",
+	"needsKeychainApproval",
+	"keychainItemMissing",
+	"keychainUnavailable",
+	"needsFullDiskAccess",
+	"appBoundEncryption",
+	"unsupportedPlatform",
+	"notInstalled",
+	"unknownSource",
+	"unknownSourceProfile",
+	"readFailed",
+	"noCookies",
+	"fileTooLarge",
+	"fileInvalidJson",
+	"fileNotArray",
+	"fileEmpty",
+	"fileNoValidCookies",
+	"policyDenied",
+	"checkExpired",
+	"invalidTarget",
+	"profileLimitReached",
+	"invalidProfileName",
+	"sessionUnavailable",
+	"importBusy"
+]);
+const BrowserCookieImportSource = Struct({
+	id: BrowserCookieImportSourceId,
+	name: NonEmptyString$2,
+	engine: BrowserCookieImportEngine,
+	profiles: ArraySchema(Struct({
+		directory: NonEmptyString$2,
+		name: NonEmptyString$2,
+		cookieCount: NullOr(Int)
+	})),
+	blocked: NullOr(BrowserCookieImportBlockReason)
+});
+const BrowserCookieImportPolicy = Struct({
+	allowed: Boolean$1,
+	message: NullOr(String$1),
+	organization: NullOr(String$1),
+	supportUrl: NullOr(String$1)
+});
+const BrowserCookieImportRecord = Struct({
+	profileId: NonEmptyString$2,
+	profileName: String$1,
+	sourceLabel: String$1,
+	imported: Int,
+	skipped: Int,
+	/** ISO 8601. */
+	importedAt: String$1
+});
+Struct({
+	machine: String$1,
+	platform: String$1,
+	sources: ArraySchema(BrowserCookieImportSource),
+	policy: BrowserCookieImportPolicy,
+	lastImport: NullOr(BrowserCookieImportRecord),
+	/** Distinct profile ids that have at least one import in history (the new-tab hint hides for them). */
+	importedProfileIds: ArraySchema(NonEmptyString$2)
+});
+Union([Struct({
+	kind: Literal("browser"),
+	sourceId: BrowserCookieImportSourceId,
+	profileDirectory: NonEmptyString$2
+}), Struct({
+	kind: Literal("file"),
+	fileName: NonEmptyString$2,
+	text: String$1
+})]);
+Struct({
+	checkId: NonEmptyString$2,
+	/** "Chrome · Default" or the file name. */
+	sourceLabel: String$1,
+	/** "Chrome" or "JSON file": the new profile's recorded source. */
+	sourceName: String$1,
+	total: Int,
+	importable: Int,
+	skippedGoogle: Int,
+	skippedInvalid: Int,
+	/** At most `BROWSER_COOKIE_IMPORT_PREVIEW_DOMAINS`, most cookies first. */
+	domains: ArraySchema(String$1),
+	moreDomains: Int
+});
+Union([Struct({
+	kind: Literal("existing"),
+	profileId: NonEmptyString$2
+}), Struct({
+	kind: Literal("new"),
+	name: NonEmptyString$2
+})]);
+const BrowserCookieImportResult = Struct({
+	profileId: NonEmptyString$2,
+	profileName: String$1,
+	imported: Int,
+	skipped: Int,
+	skippedGoogle: Int,
+	skippedInvalid: Int,
+	/** At most `BROWSER_COOKIE_IMPORT_SKIPPED_DOMAINS`, Google domains first. */
+	skippedDomains: ArraySchema(String$1)
+});
+Struct({
+	checkId: NonEmptyString$2,
+	state: Literals([
+		"running",
+		"done",
+		"failed"
+	]),
+	total: Int,
+	written: Int,
+	currentDomain: NullOr(String$1),
+	result: NullOr(BrowserCookieImportResult),
+	failure: NullOr(Struct({
+		reason: BrowserCookieImportFailureReason,
+		message: String$1
+	}))
 });
 //#endregion
 //#region ../../packages/contracts/src/dashboard-handoff.ts
@@ -35572,7 +35715,10 @@ const DEFAULT_NORMALIZED_BROWSER = {
 		enabledSet: false,
 		projects: {},
 		privateNetwork: "loopback"
-	}
+	},
+	cookieImport: true,
+	cookieImportSet: false,
+	keepSessionCookies: true
 };
 function isMapping(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -35652,6 +35798,12 @@ function normalizeBrowserConfig(raw, current) {
 	}
 	const access = block.agent_access;
 	if (access !== void 0) normalizeAgentAccess(access, next.agentAccess);
+	const cookieImport = block.cookie_import;
+	if (cookieImport !== void 0) {
+		if (typeof cookieImport !== "boolean") throw new Error(`config.yaml: browser.cookie_import must be true or false (got: ${String(cookieImport)})`);
+		next.cookieImport = cookieImport;
+		next.cookieImportSet = true;
+	}
 	return normalizeGeneralSettings(block, next);
 }
 function normalizeAgentAccess(access, next) {
@@ -35704,6 +35856,11 @@ function normalizeGeneralSettings(block, next) {
 	if (downloads !== void 0) {
 		if (typeof downloads !== "string" || !isAbsolute(downloads)) throw new Error(`config.yaml: browser.downloads_dir must be an absolute path (got: ${String(downloads)})`);
 		next.downloadsDir = downloads;
+	}
+	const keepSession = block.keep_session_cookies;
+	if (keepSession !== void 0) {
+		if (typeof keepSession !== "boolean") throw new Error(`config.yaml: browser.keep_session_cookies must be true or false (got: ${String(keepSession)})`);
+		next.keepSessionCookies = keepSession;
 	}
 	return next;
 }

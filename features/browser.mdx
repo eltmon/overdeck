@@ -186,6 +186,56 @@ tab saves it as a PDF in the downloads shelf, at most once every 10 seconds. A p
 cannot print; the agent is told how many prints were refused. A page nobody controls cannot print
 either.
 
+## Import cookies
+
+Copy your sign-ins from a browser on the dashboard's machine into an Overdeck browser profile, so
+you and your agents start signed in. Open the wizard from **Settings → Browser → Session &
+cookies** ("Import cookies…"), the command palette ("Import cookies…"), the new-tab page ("Sign in
+faster: import cookies from Chrome") or the New profile dialog ("Start from: Import cookies from a
+browser"). From a terminal, use `pan browser import-cookies` (see
+[pan browser](/cli/core-commands#pan-browser)).
+
+The wizard has four steps:
+
+1. **Source.** Pick a browser profile on this machine, or **Import from a JSON file…** for an
+   export from a browser extension. Each row shows its cookie count.
+2. **Configure.** Import into a new profile (named after the source) or an existing one. Incognito
+   is never a target. The step lists the sites in the import.
+3. **Import.** The cookies are written while you watch; closing the wizard does not stop it.
+4. **Done.** The summary says how many cookies were imported and skipped, and **Open a tab with
+   this profile** opens one.
+
+When the source needs something from you, the wizard waits on an amber step and lets you check
+again: close the browser (its cookie file is locked while it runs), approve the Keychain (macOS),
+unlock your keyring (Linux) or grant Full Disk Access (Safari on macOS).
+
+**What is skipped.** Google sign-ins are never imported: sign in to Google in Overdeck's browser.
+Expired cookies, cookies Overdeck cannot decrypt or express, and Firefox container or private
+cookies are skipped and counted as invalid. An import replaces the target profile's cookies only for
+the sites it imports; every other sign-in stays.
+
+| Browser | macOS | Linux | Windows |
+| --- | --- | --- | --- |
+| Chrome, Chromium, Edge, Brave, Vivaldi, Opera, Helium | yes (Keychain approval) | yes (keyring) | yes, except Chrome 127 and later with app-bound encryption |
+| Arc, Comet | yes | no | Comet only |
+| Firefox, Zen | yes | yes | yes |
+| Safari | yes (Full Disk Access) | no | no |
+
+The browsers must be on the machine that runs the dashboard. On WSL2 or in a container, only
+browsers inside that Linux environment are found; use a JSON file for the others. Tabs on a linked
+machine keep their own cookies.
+
+**JSON files.** A JSON array of cookies (Cookie-Editor, EditThisCookie) or Playwright's storage
+state (`{ "cookies": [...] }`), up to 5 MB and 20,000 entries. Each cookie needs `name`, `value`
+and `domain`; `path`, `secure`, `httpOnly`, `sameSite`, `expirationDate` or `expires` (`-1` is a
+session cookie), `hostOnly` and `partitionKey` are optional. Entries Overdeck cannot import are
+skipped and counted.
+
+**Keep sign-ins that end when the browser closes.** Session cookies (sign-ins without an expiry)
+normally end when the browser engine restarts. With this setting on (the default, in **Settings →
+Browser → Session & cookies**), Overdeck keeps them for every profile except Incognito. See
+[Cookie import](/configuration/browser#cookie-import).
+
 ## Keyboard shortcuts
 
 The dashboard uses browser-safe shortcuts because Chromium reserves common browser keys. GNOME

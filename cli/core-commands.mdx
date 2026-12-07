@@ -181,6 +181,10 @@ pan browser profile scope workspace                      # new tabs use: shared 
 pan browser profile use issue:PAN-1 incognito            # new tabs of project:KEY, issue:ID or conversation:NAME; inherit removes it
 pan browser open http://localhost:5173 --issue PAN-1 --profile incognito
 pan browser reopen 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10 --profile p-0a1b2c3d
+pan browser import-cookies --list                        # browsers on this machine, their profiles and cookie counts
+pan browser import-cookies chrome --source-profile Default --into p-0a1b2c3d
+pan browser import-cookies firefox --new "ACME staging"   # the browser's first profile, into a new profile
+pan browser import-cookies --file cookies.json --into default   # a Cookie-Editor export or Playwright storage state
 pan browser identity chrome                              # standard | chrome; no argument prints the current mode
 pan browser sites --profile p-0a1b2c3d                   # permissions, zoom and appearance, trusted certificates
 pan browser site permission https://meet.example.com camera allow   # allow | block | ask (ask forgets it)

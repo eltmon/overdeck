@@ -9,6 +9,7 @@ import type { Command } from 'commander';
 import { agentHistory, registerBrowserAgentCommands } from './browser-agent.js';
 import { registerBrowserObserveCommands } from './browser-observe.js';
 import { registerBrowserProfileCommands } from './browser-profiles.js';
+import { registerBrowserImportCookiesCommand } from './browser-import-cookies.js';
 import { registerBrowserSiteCommands } from './browser-sites.js';
 import { browserRequest, printFailure, tabLine, tabPath, tabVerb, type TabSnapshot } from './browser-request.js';
 
@@ -212,5 +213,6 @@ export function registerBrowserCommands(program: Command): void {
   registerBrowserObserveCommands(browser);
   // PAN-6044: profiles, bindings, reopen; identity, site settings, certificates, permissions.
   registerBrowserProfileCommands(browser);
+  registerBrowserImportCookiesCommand(browser);
   registerBrowserSiteCommands(browser);
 }

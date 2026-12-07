@@ -45,6 +45,7 @@ import {
   memorySaverPolicyFrom,
 } from './memory-saver.js';
 import { makeSiteSeams, type ServerBrowserSiteSeams } from './host-site-seams.js';
+import { createSessionCookieKeeper } from './session-cookies.js';
 import { readHostStatus } from './host-status.js';
 import { createPartitionLifecycle } from './partition-lifecycle.js';
 import { createPopupAdopter } from './popups.js';
@@ -209,6 +210,7 @@ export const make = (deps: ServerBrowserDeps) =>
     const contextProfiles = new WeakMap<BrowserContext, string>();
     /** Contexts the host closed on purpose (D-4). */
     const deliberate = new WeakSet<BrowserContext>();
+    const sessionCookies = createSessionCookieKeeper({ profilesDir: deps.profilesDir, initialEnabled: () => deps.readConfig().keepSessionCookies, warn: deps.warn });
     const openContext = async (contexts: BrowserContextsPool, profileId: string) => {
       const context = await contexts.contextFor(profileId);
       // §5.9: a new partition context gets the profile's remembered permission grants.
@@ -287,6 +289,8 @@ export const make = (deps: ServerBrowserDeps) =>
           idleBrowserMs: IDLE_BROWSER_MS,
           policyArgs: agentPolicyArgs(deps),
           contextBlocks: makeContextBlocks(deps, tabs),
+          onContextOpen: (context, profileId, isolationKey) => sessionCookies.attach(context, profileId, isolationKey),
+          onContextClosing: (context, profileId) => sessionCookies.detach(context, profileId),
         });
         try {
           await openContext(contexts, DEFAULT_PROFILE_ID);
@@ -946,6 +950,7 @@ export const make = (deps: ServerBrowserDeps) =>
         listedTabs,
         closeTab: closeTabNow,
         loadTab: (tabId) => loadTab(tabId, false),
+        sessionCookies,
       }),
     });
   });
