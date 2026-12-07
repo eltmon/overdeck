@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6304",
   "created": "2026-12-07T21:43:24.351Z",
-  "updated": "2026-12-07T22:06:56.460Z",
+  "updated": "2026-12-07T22:14:55.067Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -68,9 +68,30 @@
       "doneAt": "2026-12-07T22:06:49.113Z"
     },
     "fence-drift-guard-test": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6304",
-      "claimedAt": "2026-12-07T22:06:56.460Z"
+      "claimedAt": "2026-12-07T22:06:56.460Z",
+      "doneAt": "2026-12-07T22:14:55.066Z"
+    },
+    "fence-drift-guard-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:14:55.066Z"
+    },
+    "fence-drift-guard-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:14:55.066Z"
+    },
+    "fence-drift-guard-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:14:55.066Z"
+    },
+    "fence-drift-guard-test.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:14:55.066Z"
+    },
+    "fence-drift-guard-test.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:14:55.066Z"
     }
   }
 }
