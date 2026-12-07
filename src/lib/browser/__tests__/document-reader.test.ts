@@ -41,8 +41,9 @@ describe('readDocumentFile', () => {
   it('refuses traversal, dot names, NUL, backslashes and symlinks out of the root', async () => {
     await symlink(join(base, 'secret.txt'), join(root, 'link.txt'));
     for (const path of ['../x', '../secret.txt', '.env', 'a/.git/config', 'index.html\0', 'sub\\a.css', 'link.txt', 'sub//a.css', './index.html', '']) {
-      expect(await get(path), path).toMatchObject({ ok: false, status: 404 });
+      expect(await get(path), path).toMatchObject({ ok: false, status: 404, reason: 'refused' });
     }
+    expect(await get('missing.html')).toMatchObject({ ok: false, status: 404, reason: 'missing' });
   });
 
   it('answers 413 for a non-media file over 50 MiB', async () => {

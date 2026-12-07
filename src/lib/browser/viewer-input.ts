@@ -37,6 +37,7 @@ import type { BrowserHostInternals, ServerTab, ViewerState } from './host-types.
 import { resolveDialog } from './page-dialogs.js';
 import { resizeToFill } from './tab-viewport.js';
 import { normalizePreviewUrl } from './preview-url.js';
+import { grantDocumentExit } from './documents/document-exit.js';
 import { chooseSelectOption, guardSelectPress, offerSelectMenu, releaseSelectHandle, stopSelectGuard } from './select-menu.js';
 import { releaseControl, takeControl, withdrawSelectMenu } from './tab-control.js';
 import { NAVIGATION_TIMEOUT_MS, report, reportLoaded } from './tab-page.js';
@@ -222,6 +223,7 @@ export const dispatchViewerInput = async (
         return;
       }
       tab.pendingInitialRequestUrl = null;
+      grantDocumentExit(tab);
       tab.control.trackUntilHandoff(settleOnAuth(tab, () => tab.page.goto(url, VIEWER_NAVIGATION_OPTIONS)).catch(noop));
       return;
     }

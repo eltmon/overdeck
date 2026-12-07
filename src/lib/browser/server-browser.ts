@@ -68,6 +68,9 @@ import { createSqliteSiteStore, type SiteDisplayValue } from './site-store.js';
 import { createCertificateProbe, type CertificateDeps } from './certificate-trust.js';
 import { applyPartitionPermissions, clearAllSessionDecisions, clearSessionDecisions } from './site-permissions.js';
 import { installTabGuards } from './tab-guards.js';
+import { grantDocumentExit } from './documents/document-exit.js';
+import { revokeTabGrants } from './documents/document-grants.js';
+import { installDocumentRoute } from './documents/document-route.js';
 import { installDocumentFetch, settleOnAuth } from './document-fetch.js';
 import { installExternalApp } from './external-app.js';
 import { answerFileChooser, installFileChooser, type BrowserUploadFile } from './file-chooser.js';
@@ -288,7 +291,11 @@ export const make = (deps: ServerBrowserDeps) =>
           onContextClose: (context) => onContextClosed(context),
           idleBrowserMs: IDLE_BROWSER_MS,
           policyArgs: agentPolicyArgs(deps),
-          contextBlocks: makeContextBlocks(deps, tabs),
+          // PAN-6052: the document route is registered after P6's blocks, so it runs first and falls back to them.
+          contextBlocks: async (context, profileId) => {
+            await makeContextBlocks(deps, tabs)(context, profileId);
+            await installDocumentRoute(context, tabs, internals);
+          },
           onContextOpen: (context, profileId, isolationKey) => sessionCookies.attach(context, profileId, isolationKey),
           onContextClosing: (context, profileId) => sessionCookies.detach(context, profileId),
         });
@@ -517,6 +524,7 @@ export const make = (deps: ServerBrowserDeps) =>
         recovery.onTabGone(tab, closedTab);
         memorySaver.onTabGone(tab, closedTab);
         partitions.onTabGone(tab, closedTab);
+        if (closedTab) revokeTabGrants(tab.tabId);
         disposeTabChrome(tab);
       },
       onNavigated: (tab) => {
@@ -721,6 +729,7 @@ export const make = (deps: ServerBrowserDeps) =>
     };
 
     const stepTabHistory = async (tab: ServerTab, delta: -1 | 1) => {
+      grantDocumentExit(tab);
       const tabId = tab.tabId;
       const history = await tab.cdp.send('Page.getNavigationHistory').catch(() => null);
       const live = { navIndex: history?.currentIndex ?? 0, navLength: history?.entries.length ?? 1 };

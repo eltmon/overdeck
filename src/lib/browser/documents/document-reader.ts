@@ -110,20 +110,28 @@ export type DocumentReadOutcome =
       readonly contentType: string;
       readonly headers: Readonly<Record<string, string>>;
     }
-  | { readonly ok: false; readonly status: 404 | 413 | 416; readonly message: string; readonly headers?: Readonly<Record<string, string>> };
+  | {
+      readonly ok: false;
+      readonly status: 404 | 413 | 416;
+      /** `refused`: an unsafe path or one outside the root; `missing`: no such file. */
+      readonly reason: 'missing' | 'refused' | 'too_large' | 'range';
+      readonly message: string;
+      readonly headers?: Readonly<Record<string, string>>;
+    };
 
-const notFound: DocumentReadOutcome = { ok: false, status: 404, message: 'Not found' };
+const notFound: DocumentReadOutcome = { ok: false, status: 404, reason: 'missing', message: 'Not found' };
+const refused: DocumentReadOutcome = { ok: false, status: 404, reason: 'refused', message: 'Not found' };
 
-/** The real path of `relativePath` under `root`, or null when it is unsafe, missing or escapes the root. */
-async function resolveInside(root: string, relativePath: string): Promise<string | null> {
+/** The real path of `relativePath` under `root`: `refused` when it is unsafe or escapes the root, `missing` when absent. */
+async function resolveInside(root: string, relativePath: string): Promise<string | 'refused' | 'missing'> {
   const segments = relativePath.split('/').filter((segment, index, all) => !(segment === '' && index === all.length - 1));
-  if (segments.length === 0 || segments.some(isUnsafeDocumentSegment)) return null;
+  if (segments.length === 0 || segments.some(isUnsafeDocumentSegment)) return 'refused';
   try {
     // Canonicalization failure must not fall back to lexical containment.
     const [realRoot, real] = await Promise.all([realpath(root), realpath(join(root, ...segments))]);
-    return isInsideDocumentRoot(realRoot, real) ? real : null;
+    return isInsideDocumentRoot(realRoot, real) ? real : 'refused';
   } catch {
-    return null;
+    return 'missing';
   }
 }
 
@@ -148,14 +156,15 @@ export async function readDocumentFile(
   request: { readonly method: string; readonly range: string | null },
 ): Promise<DocumentReadOutcome> {
   const path = await resolveInside(root, relativePath);
-  if (path === null) return notFound;
+  if (path === 'refused') return refused;
+  if (path === 'missing') return notFound;
   const info = await stat(path).catch(() => null);
   if (!info?.isFile()) return notFound;
   const contentType = documentContentType(path);
   if (isMediaPath(path)) {
     const { offset, length } = firstMediaRead(request.range, request.method);
     if (info.size === 0 || offset >= info.size) {
-      return { ok: false, status: 416, message: 'Range not satisfiable', headers: { 'Content-Range': `bytes */${info.size}` } };
+      return { ok: false, status: 416, reason: 'range', message: 'Range not satisfiable', headers: { 'Content-Range': `bytes */${info.size}` } };
     }
     const end = Math.min(info.size, offset + length) - 1;
     const body = request.method === 'HEAD' ? Buffer.alloc(0) : await readRange(path, offset, end - offset + 1);
@@ -168,7 +177,7 @@ export async function readDocumentFile(
     };
   }
   if (info.size > DOCUMENT_MAX_WHOLE_BYTES) {
-    return { ok: false, status: 413, message: 'This document is too large to show (more than 50 MiB).' };
+    return { ok: false, status: 413, reason: 'too_large', message: 'This file is too large to show (more than 50 MiB).' };
   }
   const body = request.method === 'HEAD' ? Buffer.alloc(0) : await readRange(path, 0, info.size);
   return { ok: true, status: 200, body, contentType, headers: {} };
