@@ -149,11 +149,22 @@ export function createPortForwards(deps: PortForwardsDeps): PortForwards {
   const forwards = new Map<string, { readonly forward: PortForward; readonly server: Server; readonly sockets: Set<Socket> }>();
   const listeners = new Set<(forwards: readonly PortForward[]) => void>();
   const list = () => [...forwards.values()].map((entry) => entry.forward);
+  /** Stops the forwards made for another machine (the desktop switched dashboards). */
+  const dropOtherMachines = () => {
+    const current = deps.remote()?.environmentId ?? null;
+    const stale = [...forwards.values()].filter((entry) => entry.forward.environmentId !== current);
+    for (const entry of stale) {
+      forwards.delete(entry.forward.id);
+      entry.server.close();
+      for (const socket of entry.sockets) socket.destroy();
+    }
+    if (stale.length > 0) announce();
+  };
   const announce = () => {
     for (const listener of listeners) listener(list());
   };
 
-  const serveConnection = (sockets: Set<Socket>, remotePort: number) => (socket: Socket) => {
+  const serveConnection = (sockets: Set<Socket>, environmentId: string, remotePort: number) => (socket: Socket) => {
     socket.on("error", () => socket.destroy());
     // Closed at once, so a page hammering the port can't queue tunnels.
     if (sockets.size >= MAX_FORWARD_CONNECTIONS) {
@@ -166,7 +177,8 @@ export function createPortForwards(deps: PortForwardsDeps): PortForwards {
     void (async () => {
       if (!(await deps.isOwnConnection(socket))) return socket.destroy();
       const remote = deps.remote();
-      if (remote === null) return socket.destroy();
+      // A forward belongs to the machine it was made for; after a switch it carries nothing.
+      if (remote === null || remote.environmentId !== environmentId) return socket.destroy();
       const destination = await dial(remote, "localhost", remotePort);
       pipeBoth(socket, destination);
       socket.resume();
@@ -197,6 +209,7 @@ export function createPortForwards(deps: PortForwardsDeps): PortForwards {
 
   return {
     forward: async (remotePort) => {
+      dropOtherMachines();
       const remote = deps.remote();
       if (remote === null) throw new PortForwardError("unavailable", FORWARD_UNAVAILABLE_MESSAGE);
       const id = `${remote.environmentId}:${remotePort}`;
@@ -204,7 +217,7 @@ export function createPortForwards(deps: PortForwardsDeps): PortForwards {
       if (existing) return existing.forward;
       if (await shares(remote)) throw new PortForwardError("same_machine", SAME_MACHINE_MESSAGE);
       const sockets = new Set<Socket>();
-      const server = await bindForward(remotePort, serveConnection(sockets, remotePort));
+      const server = await bindForward(remotePort, serveConnection(sockets, remote.environmentId, remotePort));
       const forward: PortForward = { id, environmentId: remote.environmentId, remotePort, localPort: (server.address() as { port: number }).port };
       forwards.set(id, { forward, server, sockets });
       announce();
@@ -219,7 +232,10 @@ export function createPortForwards(deps: PortForwardsDeps): PortForwards {
       for (const socket of entry.sockets) socket.destroy();
       announce();
     },
-    list,
+    list: () => {
+      dropOtherMachines();
+      return list();
+    },
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

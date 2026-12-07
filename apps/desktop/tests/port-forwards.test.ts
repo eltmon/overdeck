@@ -89,6 +89,21 @@ describe("port forwards", () => {
   });
 });
 
+describe("forwards and machine switches (review)", () => {
+  it("carries nothing to another machine and is dropped once the desktop shows another one", async () => {
+    let remote: typeof REMOTE | null = REMOTE;
+    const dial = vi.fn(async () => new PassThrough());
+    const created = forwards({ remote: () => remote, dial });
+    const forward = await created.forward(0);
+    remote = { ...REMOTE, environmentId: "env-other" };
+    const socket = connect(forward.localPort, "127.0.0.1");
+    socket.on("error", () => undefined);
+    await new Promise<void>((resolve) => socket.once("close", () => resolve()));
+    expect(dial).not.toHaveBeenCalled();
+    expect(created.list()).toEqual([]);
+  });
+});
+
 describe("sharesLoopback probe", () => {
   it("is true when the nonce comes back to this computer's probe", async () => {
     // The tunnel stand-in dials this machine's own loopback, as a same-machine remote would.
