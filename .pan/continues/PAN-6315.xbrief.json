@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6315",
   "created": "2026-12-07T23:09:04.131Z",
-  "updated": "2026-12-07T23:22:30.736Z",
+  "updated": "2026-12-07T23:22:37.256Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "review-context-acs.ac2": {
       "status": "completed",
       "doneAt": "2026-12-07T23:22:30.736Z"
+    },
+    "prompt-and-scope-acs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6315",
+      "claimedAt": "2026-12-07T23:22:37.256Z"
     }
   }
 }
