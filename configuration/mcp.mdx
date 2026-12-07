@@ -633,6 +633,8 @@ account that signed in, and its email address at sign-in. It does not keep
 request or response bodies in its logs. This machine's own address stays
 encrypted end to end, and overdeck.ai cannot read it.
 
+When you sign in through the shared address, GitHub asks you to let overdeck.ai read your email addresses. overdeck.ai uses your primary verified address, or your GitHub noreply address when you have none, and the account service keeps it for at most five minutes.
+
 | Address | TLS ends at | overdeck.ai can see |
 | --- | --- | --- |
 | `https://<label>.mcp.overdeck.ai/mcp` | this machine | the hostname, the client's IP address, timing and byte counts |

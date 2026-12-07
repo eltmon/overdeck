@@ -23,5 +23,5 @@ export interface AccountBinding {
    * still resolves to a callable that throws, so an older account Worker shows up as an RPC error
    * (retried, and after a day the socket reconnects and re-verifies).
    */
-  deviceStatus?(deviceId: string): Promise<{ active: boolean }>;
+  deviceStatus?(deviceId: string): Promise<{ active: boolean; tokenHash?: string }>;
 }

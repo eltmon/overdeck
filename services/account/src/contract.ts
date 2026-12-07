@@ -30,5 +30,10 @@ export type RedeemResult =
 /** AccountRpc.signOutDevice result (PAN-4481 FR-4). */
 export type SignOutResult = { ok: true } | { ok: false; error: VerifyError };
 
-/** AccountRpc.deviceStatus (PAN-5701): whether a device id may still hold open sockets. */
-export type DeviceStatusResult = { active: true } | { active: false; reason: 'unknown_device' | 'device_revoked' | 'account_deleted' };
+/**
+ * AccountRpc.deviceStatus (PAN-5701): whether a device id may still hold open sockets. PAN-6231: the
+ * active result also carries the device's current token hash (sha256 hex), so a caller holding a
+ * socket can detect an in-place token rotation (same device id, new token) and close the stale
+ * socket. Older callers ignore the field; it is additive.
+ */
+export type DeviceStatusResult = { active: true; tokenHash?: string } | { active: false; reason: 'unknown_device' | 'device_revoked' | 'account_deleted' };

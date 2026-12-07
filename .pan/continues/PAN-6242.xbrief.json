@@ -1,0 +1,163 @@
+{
+  "version": "1",
+  "issueId": "PAN-6242",
+  "created": "2026-12-07T17:24:03.623Z",
+  "updated": "2026-12-07T17:39:26.549Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wi-1-migration": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6242",
+      "claimedAt": "2026-12-07T17:24:03.623Z",
+      "doneAt": "2026-12-07T17:25:20.767Z"
+    },
+    "wi-1-migration.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:25:20.767Z"
+    },
+    "wi-1-migration.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:25:20.767Z"
+    },
+    "wi-1-migration.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:25:20.767Z"
+    },
+    "wi-2-github-email": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6242",
+      "claimedAt": "2026-12-07T17:25:28.462Z",
+      "doneAt": "2026-12-07T17:28:09.251Z"
+    },
+    "wi-2-github-email.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:28:09.251Z"
+    },
+    "wi-2-github-email.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:28:09.251Z"
+    },
+    "wi-2-github-email.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:28:09.251Z"
+    },
+    "wi-2-github-email.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:28:09.251Z"
+    },
+    "wi-2-github-email.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:28:09.251Z"
+    },
+    "wi-3-gateway-start-callback": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6242",
+      "claimedAt": "2026-12-07T17:28:15.085Z",
+      "doneAt": "2026-12-07T17:31:31.139Z"
+    },
+    "wi-3-gateway-start-callback.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:31:31.139Z"
+    },
+    "wi-3-gateway-start-callback.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:31:31.139Z"
+    },
+    "wi-3-gateway-start-callback.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:31:31.139Z"
+    },
+    "wi-3-gateway-start-callback.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:31:31.139Z"
+    },
+    "wi-3-gateway-start-callback.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:31:31.139Z"
+    },
+    "wi-4-identity-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6242",
+      "claimedAt": "2026-12-07T17:31:32.571Z",
+      "doneAt": "2026-12-07T17:33:17.964Z"
+    },
+    "wi-4-identity-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:33:17.964Z"
+    },
+    "wi-4-identity-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:33:17.964Z"
+    },
+    "wi-4-identity-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:33:17.964Z"
+    },
+    "wi-4-identity-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:33:17.964Z"
+    },
+    "wi-5-healthz": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6242",
+      "claimedAt": "2026-12-07T17:33:20.655Z",
+      "doneAt": "2026-12-07T17:35:59.363Z"
+    },
+    "wi-5-healthz.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:35:59.363Z"
+    },
+    "wi-5-healthz.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:35:59.363Z"
+    },
+    "wi-5-healthz.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:35:59.363Z"
+    },
+    "wi-6-retention": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6242",
+      "claimedAt": "2026-12-07T17:36:00.920Z",
+      "doneAt": "2026-12-07T17:37:33.407Z"
+    },
+    "wi-6-retention.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:37:33.407Z"
+    },
+    "wi-6-retention.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:37:33.407Z"
+    },
+    "wi-6-retention.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:37:33.407Z"
+    },
+    "wi-7-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6242",
+      "claimedAt": "2026-12-07T17:37:35.221Z",
+      "doneAt": "2026-12-07T17:39:26.549Z"
+    },
+    "wi-7-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:39:26.549Z"
+    },
+    "wi-7-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:39:26.549Z"
+    },
+    "wi-7-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:39:26.549Z"
+    },
+    "wi-7-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:39:26.549Z"
+    }
+  }
+}

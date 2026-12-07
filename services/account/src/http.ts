@@ -51,6 +51,25 @@ export function redirect(location: string, status: 302 | 303 = 302, extra?: Head
   return new Response(null, { status, headers: withHeaders({ ...COMMON_HEADERS, Location: location }, extra) });
 }
 
+/** Resolves with the response, or rejects on a network error or after `ms` without one (never AbortSignal.timeout). */
+export async function fetchWithTimeout(fetchFn: typeof fetch, url: string, init: RequestInit, ms: number): Promise<Response> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error('timeout'));
+    }, ms);
+  });
+  const work = fetchFn(url, { ...init, signal: controller.signal });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    work.catch(() => undefined);
+  }
+}
+
 export function noContent(extra?: HeadersInit): Response {
   return new Response(null, { status: 204, headers: withHeaders(COMMON_HEADERS, extra) });
 }

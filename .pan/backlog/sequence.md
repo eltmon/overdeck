@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-07T18:17:29Z · model: claude-opus-5-5 · open: 794_
+_Last sequenced: 2026-12-07T18:47:47Z · model: claude-opus-5-5 · open: 795_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -394,6 +394,7 @@ _Last sequenced: 2026-12-07T18:17:29Z · model: claude-opus-5-5 · open: 794_
 | 335 | PAN-6050 | XL | low | ok |  |  | Desktop app native webview with CDP relay, native PiP, tunnel, OS passkey bridges; needs P2 (P6 merged). |
 | 336 | PAN-2720 | M | high | ok |  |  | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
 | 336 | PAN-6280 | XS | low | ok |  |  | Verify a physical USB FIDO key completes passkey flows in server Chromium; needs real hardware, so operator-run. P10 merged. |
+| 336 | PAN-6310 | M | medium | ok |  | PAN-6050 | Native desktop tabs: Electron cancels confirm/alert/prompt; bridge them to the person or agent. Follow-up to P14 (PAN-6050). |
 | 338 | PAN-2358 | M | high | ok |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
 | 339 | PAN-5495 | S | medium | ok |  |  | MCP relay S-F: Google Trust Services fallback CA via EAB when Let's Encrypt rate-limits. S-D (PAN-5493) closed; unblocked. |
 | 340 | PAN-2193 | S | high | ok |  |  | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
@@ -1129,10 +1130,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-07T18:17:29Z",
+  "generatedAt": "2026-12-07T18:47:47Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 794,
+  "openCount": 795,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -6147,6 +6148,21 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "dependsOn": [],
       "why": "Verify a physical USB FIDO key completes passkey flows in server Chromium; needs real hardware, so operator-run. P10 merged.",
       "rationale": "Rank unchanged; dropped PAN-6046 (Browser P10) from dependsOn because it merged and closed, so this check can run now.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6310",
+      "rank": 336,
+      "size": "M",
+      "importance": "medium",
+      "score": 40,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6050"
+      ],
+      "why": "Native desktop tabs: Electron cancels confirm/alert/prompt; bridge them to the person or agent. Follow-up to P14 (PAN-6050).",
+      "rationale": "New follow-up filed from PAN-6050's documented limit; it needs P14 native tabs to land first, so it sits just after PAN-6050 in the browser band.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12232,6 +12248,13 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6050",
+      "to": "PAN-6310",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
     },
     {
       "from": "PAN-6089",

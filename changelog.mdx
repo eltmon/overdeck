@@ -11,6 +11,31 @@ This page starts at v0.60.0, the release that removed Overdeck's state layer. Ol
 
 {/* RELEASE STEP: do not edit this page for an unreleased change. Each PR adds its bullets to changelog.d/<issue>.md (format: changelog.d/README.md), and pan release stable folds them into a dated <Update> block here. See docs/RELEASING.md "Update the public changelog". If a new model needs a newer Claude Code, say so in its entry and confirm its minClaudeCodeVersion is set. */}
 
+<Update label="v0.94.3" description="2026-12-07">
+  #### New
+
+  - **Chrome extensions in Overdeck's browser:** install Manifest V3 extensions from the Chrome Web Store (the **Add to Overdeck** bar on a store page, or a store link or ID) or from a folder, and turn each on per profile. The pane gets an **Extensions** button with pinned icons and badges, action popups, side panels, options pages, extension items in the right-click menu, keyboard shortcuts and notification toasts. Extensions ask before they get more access, and an update that wants new access waits for **Review access**. Manage them in **Settings → Browser → Extensions** or with `pan browser extensions`; agents can only list and restart them. Extensions never run in Incognito or the Agents profile. ([#6048](https://github.com/eltmon/overdeck/issues/6048))
+  - **The browser on your phone:** the Overdeck app and the `/m` phone screens get a **Browser** tab that lists the machine's browser tabs and shows one full screen. Tap, double tap, press and hold for the page's menu, drag to scroll and type with the phone's keyboard; Desktop site, picture in picture, a floating mini player, page prompts and sharing downloads work too. Conversations and the issue sheet link to their tabs, and a `localhost` link in a conversation opens in the Overdeck browser. In the app, **Open on this device** loads a dev server on the machine's `localhost` in the phone's own browser (iOS 17+, or a current Android System WebView); turn it off under Settings → Browser → Network. ([#6051](https://github.com/eltmon/overdeck/issues/6051))
+  - **Overdeck plugin for Antigravity CLI:** install it with `agy plugin install https://github.com/eltmon/overdeck/tree/main/integrations/antigravity`, connect once, and `agy` gets Overdeck's tools and skill. ([#6238](https://github.com/eltmon/overdeck/issues/6238))
+  - **One shared MCP address:** assistants that need one fixed address, such as ChatGPT, can connect to any Overdeck machine through https://mcp.overdeck.ai/mcp after its owner turns on Reachable through mcp.overdeck.ai in Settings → Anywhere. overdeck.ai can read the traffic at that address; each machine's own address stays end-to-end encrypted. ([#6243](https://github.com/eltmon/overdeck/issues/6243))
+  - **Overdeck plugin for OpenAI's directory:** `integrations/chatgpt/` packages Overdeck for the ChatGPT and Codex plugin directory on the shared address `https://mcp.overdeck.ai/mcp`, with a ZIP builder and the submission kit. The listing appears once OpenAI approves it. ([#6244](https://github.com/eltmon/overdeck/issues/6244))
+
+  #### Improved
+
+  - **Open-world hints on MCP tools:** every Overdeck MCP tool now states `openWorldHint`: `true` for the browser tools, which reach arbitrary web pages, and `false` for the rest. ([#6244](https://github.com/eltmon/overdeck/issues/6244))
+  - **Public MCP 400 explained:** the one `POST /mcp 400` a Claude connect can draw is now logged at info as an expected version probe, and the activity entry of every refused MCP request names its reason. ([#6291](https://github.com/eltmon/overdeck/issues/6291))
+
+  #### Fixed
+
+  - **Agent isolation:** an isolated agent can no longer read another conversation's messages with its own token. It can still list conversations and read its own and its target conversations. ([#6231](https://github.com/eltmon/overdeck/issues/6231))
+  - **Development server and local reverse proxies:** `pan dev` now serves its UI on `127.0.0.1` unless Traefik is enabled (set `OVERDECK_DEV_UI_HOST` to bind another address), a request that a local proxy forwards for a client on another machine always needs a credential, whatever `require_token_mint` says, and only a dashboard started with `pan dev` trusts the dev UI on port 3010. ([#6231](https://github.com/eltmon/overdeck/issues/6231))
+  - **MCP sign-in approval:** approving an MCP sign-in now asks you to type the code shown on the sign-in page the client opened, so approving confirms you saw that page; the dashboard never shows the code itself. The card shows where the sign-in came from, and the granted access defaults to read. ([#6231](https://github.com/eltmon/overdeck/issues/6231))
+  - **`pan project rename-key` no longer refuses on dead record locks:** a record lock whose writer is no longer running is listed by the dry run and removed by the real run, so a crashed write months ago no longer blocks a key rename. A lock held by a running process still stops the rename, and the message now names the issue and process id. ([#6290](https://github.com/eltmon/overdeck/issues/6290))
+  - **Skills dialog rows stay put:** turning a skill on or off in a conversation's or agent's Skills dialog leaves its row in place, shows an off skill's name and description in muted text, and names the skill in the outcome line. ([#6300](https://github.com/eltmon/overdeck/issues/6300))
+
+  [Compare v0.94.2...v0.94.3](https://github.com/eltmon/overdeck/compare/v0.94.2...v0.94.3)
+</Update>
+
 <Update label="v0.94.2" description="2026-12-07">
   #### New
 

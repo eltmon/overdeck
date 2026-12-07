@@ -9,6 +9,12 @@
 import type { ConnectPlan } from '../../../packages/contracts/src/connect.ts';
 import type { AccountBinding, AccountVerifyResult } from './account-types.ts';
 import type { ConnectIdentity, Env } from './env.ts';
+import { bytesToHex } from './fingerprint.ts';
+
+/** The sha256-hex hash of a device token, the same encoding the account service stores as token_hash (PAN-6231). */
+async function tokenHashOf(token: string): Promise<string> {
+  return bytesToHex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))));
+}
 
 export type { AccountBinding, AccountVerifyResult } from './account-types.ts';
 
@@ -73,6 +79,8 @@ export async function verifyIdentity(env: Env, authorization: string | null): Pr
       environmentId: typeof result.environmentId === 'string' ? result.environmentId : null,
       plan,
       maxDevices: result.entitlement?.maxDevices ?? null,
+      // PAN-6231: the token this socket authenticated with, so the re-check can drop it after a rotation.
+      tokenHash: await tokenHashOf(match[1] as string),
     },
   };
 }

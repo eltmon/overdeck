@@ -6,6 +6,8 @@
  */
 export const DEVICE_RECHECK_MS = 10 * 60 * 1000;
 export const DEVICE_RECHECK_RETRY_MS = 60 * 1000;
+/** PAN-6231: a deviceStatus RPC past this is treated as a failed check (retried), so a hung account Worker never stalls the sweep. */
+export const DEVICE_STATUS_TIMEOUT_MS = 5 * 1000;
 export const DEVICE_UNVERIFIED_LIMIT_MS = 24 * 60 * 60 * 1000;
 
 /** Kept in the socket attachment. */
@@ -61,16 +63,40 @@ export async function recheckDevice(input: {
   deviceId: string | undefined;
   state: RecheckState;
   now: number;
-  deviceStatus: (deviceId: string) => Promise<{ active: boolean }>;
+  deviceStatus: (deviceId: string) => Promise<{ active: boolean; tokenHash?: string }>;
   intervalMs?: number;
+  /** PAN-6231: the hash of the token this socket authenticated with; a mismatch means a rotated-away token. */
+  expectedTokenHash?: string;
+  /** PAN-6231: how long to wait for the deviceStatus RPC before treating it as a failed check. */
+  timeoutMs?: number;
 }): Promise<RecheckResult> {
   const intervalMs = input.intervalMs ?? DEVICE_RECHECK_MS;
   if (!input.deviceId || input.now < nextCheckDue(input.state, input.now, intervalMs)) return { outcome: 'skip' };
+  const deviceId = input.deviceId;
   try {
-    const { active } = await input.deviceStatus(input.deviceId);
-    return active ? { outcome: 'active', next: { verifiedAt: input.now, nextCheckAt: input.now + intervalMs } } : { outcome: 'revoked' };
+    const status = await withTimeout(() => input.deviceStatus(deviceId), input.timeoutMs ?? DEVICE_STATUS_TIMEOUT_MS);
+    if (!status.active) return { outcome: 'revoked' };
+    // PAN-6231: the account Worker reports the device's current token hash; a socket on a different
+    // (rotated-away) hash is closed. Older account Workers omit tokenHash, so this skips the check.
+    if (input.expectedTokenHash !== undefined && status.tokenHash !== undefined && input.expectedTokenHash !== status.tokenHash) {
+      return { outcome: 'revoked' };
+    }
+    return { outcome: 'active', next: { verifiedAt: input.now, nextCheckAt: input.now + intervalMs } };
   } catch {
     if (input.state.verifiedAt !== undefined && input.now - input.state.verifiedAt >= DEVICE_UNVERIFIED_LIMIT_MS) return { outcome: 'revoked' };
     return { outcome: 'retry', next: { verifiedAt: input.state.verifiedAt, nextCheckAt: input.now + DEVICE_RECHECK_RETRY_MS } };
+  }
+}
+
+/** Runs `fn` but rejects if it takes longer than `ms`, so a hung RPC is treated as a failed check. */
+async function withTimeout<T>(fn: () => Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      fn(),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('deviceStatus timed out')), ms); }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
 }

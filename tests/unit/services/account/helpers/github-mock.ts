@@ -14,6 +14,11 @@ export interface GitHubMockOptions {
   userStatus?: number;
   /** Responses for GET /users/<login>, keyed by login. */
   users?: Record<string, { status: number; body?: unknown }>;
+  /**
+   * GET /user/emails (PAN-6242). Unset: the call throws, so a purpose that must never read emails proves it.
+   * 'hang': no answer until the request's signal aborts.
+   */
+  emails?: { status: number; body?: unknown } | 'hang';
 }
 
 export interface GitHubMock {
@@ -44,6 +49,18 @@ export function githubMock(opts: GitHubMockOptions = {}): GitHubMock {
       const identity = opts.identity === undefined ? { githubId: 1, login: 'owner' } : opts.identity;
       if (status !== 200 || !identity) return new Response(JSON.stringify({ message: 'Bad credentials' }), { status: status === 200 ? 401 : status });
       return new Response(JSON.stringify({ id: identity.githubId, login: identity.login, node_id: 'x' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (url === 'https://api.github.com/user/emails') {
+      const emails = opts.emails;
+      if (emails === undefined) throw new Error(`github mock: unexpected outbound fetch ${url}`);
+      if (emails === 'hang') {
+        return new Promise<Response>((_, reject) => {
+          const signal = init?.signal;
+          if (signal?.aborted) reject(new Error('aborted'));
+          signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+        });
+      }
+      return new Response(JSON.stringify(emails.body ?? null), { status: emails.status, headers: { 'Content-Type': 'application/json' } });
     }
     if (url.startsWith('https://api.github.com/users/')) {
       const login = decodeURIComponent(url.slice('https://api.github.com/users/'.length));

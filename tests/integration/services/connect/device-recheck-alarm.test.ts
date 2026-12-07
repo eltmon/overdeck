@@ -27,24 +27,34 @@ type Miniflare = InstanceType<MiniflareModule['Miniflare']>;
 const BASE = 'https://connect.test';
 const RECHECK_MS = 150;
 const TOKEN = 'odd_' + 'a'.repeat(63) + '1'; // → device d-idle, account u-idle
+const TOKEN_ROT = 'odd_' + 'a'.repeat(63) + '2'; // → device d-rot, same account
 
-// A stub whose deviceStatus starts active and flips to revoked when its /revoke endpoint is hit —
-// the "revoked without a push" case. verifyDevice keeps working so the socket opens normally.
+// A stub whose deviceStatus starts active and can be flipped per device at runtime: /revoke marks
+// d-idle revoked (the missed-push case), /rotate makes d-rot report a different current token hash
+// (an in-place token rotation). verifyDevice keeps working so each socket opens normally, and
+// deviceStatus returns the device's current token hash (the same sha256-hex connect computes).
 const ACCOUNT_STUB = `
 import { WorkerEntrypoint } from 'cloudflare:workers';
 let revoked = false;
+let rotated = false;
+const hashes = {};
+async function sha256Hex(s) {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  let h = ''; for (const b of d) h += b.toString(16).padStart(2, '0'); return h;
+}
 export class AccountRpc extends WorkerEntrypoint {
   async verifyDevice(token) {
-    if (token === ${JSON.stringify(TOKEN)}) {
-      return { ok: true, userId: 'u-idle', githubId: 1, deviceId: 'd-idle', entitlement: { plan: 'tester', maxDevices: null } };
-    }
+    if (token === ${JSON.stringify(TOKEN)}) { hashes['d-idle'] = await sha256Hex(token); return { ok: true, userId: 'u-idle', githubId: 1, deviceId: 'd-idle', entitlement: { plan: 'tester', maxDevices: null } }; }
+    if (token === ${JSON.stringify(TOKEN_ROT)}) { hashes['d-rot'] = await sha256Hex(token); return { ok: true, userId: 'u-idle', githubId: 1, deviceId: 'd-rot', entitlement: { plan: 'tester', maxDevices: null } }; }
     return { ok: false, error: 'invalid_token' };
   }
   async deviceStatus(deviceId) {
-    return { active: !(deviceId === 'd-idle' && revoked) };
+    if (deviceId === 'd-idle') return revoked ? { active: false, reason: 'device_revoked' } : { active: true, tokenHash: hashes['d-idle'] };
+    if (deviceId === 'd-rot') return { active: true, tokenHash: rotated ? 'rotated-' + hashes['d-rot'] : hashes['d-rot'] };
+    return { active: true };
   }
 }
-export default { fetch(req) { if (new URL(req.url).pathname === '/revoke') { revoked = true; return new Response('ok'); } return new Response('stub'); } };
+export default { fetch(req) { const p = new URL(req.url).pathname; if (p === '/revoke') { revoked = true; return new Response('ok'); } if (p === '/rotate') { rotated = true; return new Response('ok'); } return new Response('stub'); } };
 `;
 
 let mf: Miniflare;
@@ -112,21 +122,21 @@ class Peer {
   async waitClose(): Promise<{ code: number; reason: string }> { await this.until(() => this.closed !== null); return this.closed as { code: number; reason: string }; }
 }
 
-async function openSocket(): Promise<Peer> {
-  const res = (await mf.dispatchFetch(`${BASE}/v1/directory`, { headers: { Upgrade: 'websocket', Authorization: `Bearer ${TOKEN}` } } as never)) as unknown as Response & { webSocket: WebSocket | null };
+async function openSocket(token: string): Promise<Peer> {
+  const res = (await mf.dispatchFetch(`${BASE}/v1/directory`, { headers: { Upgrade: 'websocket', Authorization: `Bearer ${token}` } } as never)) as unknown as Response & { webSocket: WebSocket | null };
   expect(res.status).toBe(101);
   return new Peer(res.webSocket as WebSocket);
 }
 
-const hello: Frame = {
-  type: 'hello', protocol: 1, environmentId: '00000000-0000-4000-8000-000000000061',
-  label: 'idle-machine', publicKeyHex: '61'.repeat(32), serverVersion: '0.72.0', linkProtocol: 1, endpoints: [],
-};
+const hello = (n: number): Frame => ({
+  type: 'hello', protocol: 1, environmentId: `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`,
+  label: `machine-${n}`, publicKeyHex: n.toString(16).padStart(2, '0').repeat(32), serverVersion: '0.72.0', linkProtocol: 1, endpoints: [],
+});
 
 describe('device re-check runs on the alarm timer (PAN-6231)', () => {
   it('closes an idle revoked socket with no frame sent, through the scheduled re-check', async () => {
-    const peer = await openSocket();
-    peer.send(hello); // the one app frame: registers the machine (re-check sees it active here)
+    const peer = await openSocket(TOKEN);
+    peer.send(hello(0x61)); // the one app frame: registers the machine (re-check sees it active here)
     await peer.waitFor('welcome');
     expect(peer.closed).toBeNull();
 
@@ -137,6 +147,22 @@ describe('device re-check runs on the alarm timer (PAN-6231)', () => {
     // Send nothing more — no app frame, no ping. The only thing that can close the socket now is the
     // alarm-driven re-check. Before the fix this never fired for an idle socket and the assertion
     // below would time out.
+    expect(await peer.waitClose()).toEqual({ code: 4001, reason: 'device revoked' });
+  }, 60_000);
+
+  it('closes a socket whose token was rotated away, through the scheduled re-check (PAN-6231)', async () => {
+    const peer = await openSocket(TOKEN_ROT);
+    peer.send(hello(0x62));
+    await peer.waitFor('welcome');
+    expect(peer.closed).toBeNull();
+
+    // Rotate the device token at the account service (same device id, new token hash) — no push.
+    const stub = await mf.getWorker('account-stub');
+    expect((await stub.fetch('https://account-stub/rotate', { method: 'POST' })).status).toBe(200);
+
+    // The socket authenticated with the old token; the re-check sees the account's new token hash and
+    // closes it, with no frame sent. This exercises the full path: the token hash is forwarded in the
+    // identity header, stored on the attachment, and compared in the re-check.
     expect(await peer.waitClose()).toEqual({ code: 4001, reason: 'device revoked' });
   }, 60_000);
 });
