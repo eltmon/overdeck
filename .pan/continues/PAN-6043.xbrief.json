@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6043",
   "created": "2026-12-06T22:35:11.920Z",
-  "updated": "2026-12-07T01:39:46.190Z",
+  "updated": "2026-12-07T01:39:48.160Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -406,6 +406,11 @@
     "observe-routes.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T01:39:46.190Z"
+    },
+    "mcp-tools": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6043",
+      "claimedAt": "2026-12-07T01:39:48.159Z"
     }
   }
 }
