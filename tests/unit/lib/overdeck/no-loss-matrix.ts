@@ -921,6 +921,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'DELETE /api/browser/captures/:name', kind: 'http', disposition: 'WRITE', door: 'browser captures (PAN-6052)' },
   { surface: 'POST /api/browser/captures/:name/reveal', kind: 'http', disposition: 'WRITE', door: 'browser captures (PAN-6052)' },
   { surface: 'POST /api/browser/captures/prune', kind: 'http', disposition: 'WRITE', door: 'browser captures (PAN-6052)' },
+  { surface: 'POST /api/browser/tabs/:tabId/share-artifact', kind: 'http', disposition: 'WRITE', door: 'browser documents (PAN-6052)' },
   { surface: 'POST /api/browser/tabs/:tabId/drop/:dropId',        kind: 'http', disposition: 'WRITE',      door: 'tab drop (PAN-6039)' },
   { surface: 'POST /api/browser/tabs/:tabId/design/capture', kind: 'http', disposition: 'READ', door: 'ServerBrowser design (PAN-6040)' },
   { surface: 'GET /api/browser/tabs/:tabId/notes', kind: 'http', disposition: 'READ', door: 'ServerBrowser design (PAN-6040)' },

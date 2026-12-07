@@ -327,6 +327,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/browser/tabs/:tabId/reload",
   "/api/browser/tabs/:tabId/reopen",
   "/api/browser/tabs/:tabId/screenshot",
+  "/api/browser/tabs/:tabId/share-artifact",
   "/api/connectors/self",
   "/api/conversation-drafts/:draftId/delete-image",
   "/api/conversation-drafts/:draftId/upload-image",

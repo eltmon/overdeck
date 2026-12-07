@@ -426,6 +426,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'DELETE', path: '/api/browser/captures/:name', scope: 'admin' },
   { method: 'POST', path: '/api/browser/captures/:name/reveal', scope: 'admin' },
   { method: 'POST', path: '/api/browser/captures/prune', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/share-artifact', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/drop/:dropId', scope: 'admin' },
   // PAN-6040: Design Mode notes and captures (routes/browser-design.ts).
   { method: 'POST', path: '/api/browser/tabs/:tabId/design/capture', scope: 'admin' },
