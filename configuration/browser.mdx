@@ -144,6 +144,8 @@ browser:
     private_network: loopback     # loopback | all | none
   cookie_import: true             # copy sign-ins from installed browsers and JSON files
   keep_session_cookies: true      # keep sign-ins that end when the browser closes
+  offer_to_save_passwords: true   # offer to save logins you type
+  password_fill_reauth: false     # ask for your system password before every fill
 ```
 
 | Key | Default | Range | What it does |
@@ -170,6 +172,8 @@ browser:
 | `agent_access.private_network` | `loopback` | `loopback`, `all`, `none` | Which private addresses agents may load. |
 | `cookie_import` | `true` | `true`, `false` | Whether cookies can be imported from installed browsers and JSON files. See [Cookie import](#cookie-import). |
 | `keep_session_cookies` | `true` | `true`, `false` | Keep session cookies across engine restarts. Turning it off deletes every saved snapshot. |
+| `offer_to_save_passwords` | `true` | `true`, `false` | Offer to save a login a person typed. See [Passwords and passkeys](#passwords-and-passkeys). |
+| `password_fill_reauth` | `false` | `true`, `false` | Ask for the system password before every saved-password fill. |
 
 An invalid value stops the config from loading with a message such as
 `config.yaml: browser.engine must be one of auto, bundled, external`.
@@ -369,6 +373,52 @@ saved every 30 seconds while it is open and before a planned close, in
 `overdeck-session-cookies.json` inside the profile's directory (mode 0600), and restored when the
 profile opens again. A crash loses the last 30 seconds. Clearing a profile's cookies rewrites the
 file. Incognito is never saved.
+
+## Passwords and passkeys
+
+[Passwords and passkeys](/features/browser#passwords-and-passkeys) are on by default.
+
+| Key | Default | Range | What it does |
+| --- | --- | --- | --- |
+| `offer_to_save_passwords` | `true` | `true`, `false` | Offer to save a login a person typed. |
+| `password_fill_reauth` | `false` | `true`, `false` | Ask for the system password before every fill. |
+
+**Where the saved logins live.** One file per profile, `~/.overdeck/browser/passwords/<profile>.vault.json`
+(mode 0600, directory 0700). Sites and usernames sit in one sealed index; each password and note is
+sealed on its own (AES-256-GCM) with one 32-byte key per Overdeck home. The key never sits beside the
+files: the operating system keeps it, and Overdeck creates it the first time a password is saved.
+
+| System | Where the key is | When it is not available |
+| --- | --- | --- |
+| Linux | Secret Service (GNOME Keyring or KWallet), item "Overdeck browser passwords" | No keyring running: passwords are off and Settings says so. A locked keyring asks to be unlocked on the server's screen. |
+| macOS | Login Keychain, service `overdeck-browser-passwords` | Allow access when macOS asks. Checked by unit tests; a live check on a Mac is pending. |
+| Windows | A file only your Windows account can open (DPAPI), `master-key.dpapi` | Checked by unit tests; a live check on Windows is pending. |
+
+When the key cannot be read, or a file cannot be read or opened, Overdeck saves, fills and
+overwrites nothing; Settings shows the reason. A key is created only when no saved-password file
+exists, so a lost key never replaces your saved logins.
+
+**The system password check.** Reveal, Copy and (with `password_fill_reauth`) Fill ask for the
+password of the account that runs the server, and the server checks it: `unix_chkpwd` on Linux,
+OpenDirectory on macOS, the local account store on Windows. When the server cannot check it (no
+checker, or a Linux service started with `NoNewPrivileges`), Reveal and Copy are off and Settings
+says so; filling still works.
+
+**What the protection covers, and what it does not.**
+
+- It covers saved logins at rest: a copied disk, a backup or another user of the machine cannot
+  read them.
+- Agents and the CLI cannot use any password route, and get no password tool or verb. The routes
+  and the browser stream answer only a person's dashboard session (a browser, a paired device or a
+  phone); an agent's token, a linked machine and a sandboxed agent are refused, and the
+  saved-password folder is hidden from sandboxed agents.
+- Reveal and Copy need your system password, which an agent does not know.
+- It does not stop a program running as your user outside the agent sandbox. Such a program can
+  read the same keyring and can start a dashboard session of its own. With
+  `password_fill_reauth` off (the default), it could fill a saved login into a page it controls and
+  read the field. Turn on **Ask for your system password before filling** to close that path.
+- Once a person fills or types a password into a page, an agent working in that tab can read the
+  field with `browser_evaluate`.
 
 ## Notes storage
 

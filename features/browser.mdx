@@ -304,6 +304,55 @@ normally end when the browser engine restarts. With this setting on (the default
 Browser → Session & cookies**), Overdeck keeps them for every profile except Incognito. See
 [Cookie import](/configuration/browser#cookie-import).
 
+## Passwords and passkeys
+
+The browser can save the logins you type and fill them back in. Saved logins stay on the
+dashboard's machine, one set per browser profile, sealed with a key that the operating system keeps
+(macOS Keychain, the Linux keyring, or Windows' own data protection). Incognito never saves.
+
+**Saving.** Sign in on a page while you control the tab. When the login works (the form goes away,
+or the next page loads without it), a card asks **Save password for &lt;site&gt;?** (or **Update
+password** when the username is already saved with another password). You can edit the username.
+**Save** keeps it in the tab's profile, **Never** stops offers for that site, and **Not now** (or
+Escape) hides the card: a key icon in the address bar reopens it for 5 minutes. Only logins a person
+typed are offered; an agent's typing never is.
+
+**Filling.** Click a username or password field on a site with saved logins. A list under the field
+shows them, the exact site first, then other pages of the same site (shown with their host). Pick
+one with the mouse, or with ↑, ↓ and Enter; Escape closes the list. A new-password field gets no
+list. When the page changed since the list opened, or the field is gone, hidden or read-only, the
+fill is refused and one line under the field says why. Agents never see the list.
+
+**Settings → Browser → Passwords & passkeys** lists the saved logins of a profile, with search,
+Reveal, Copy, Edit and Delete, plus Add, Delete all and the sites marked Never. Reveal and Copy ask
+for your **system password** (the password of your user account on the dashboard's machine), then
+need nothing more for 5 minutes; a revealed password hides again after 30 seconds. Turn on **Ask
+for your system password before filling** to make every fill ask too. Five wrong passwords lock
+the check for a minute.
+
+**Importing.** **Import from a browser…** copies saved logins from Chrome, Edge, Brave, Vivaldi,
+Opera, Arc, Helium or Comet on the dashboard's machine; **Import a CSV file** reads an export from
+Chrome, Edge, Firefox, Safari, 1Password, Bitwarden, LastPass, Dashlane or Proton Pass (up to 1 MB
+and 3000 rows). A login that is already saved keeps its saved password. Windows Chrome 127 and later
+encrypt saved passwords so no other program can read them: export a CSV from Chrome instead.
+
+**Passkeys and security keys.** When a page waits for a passkey, an amber strip over the page says
+"&lt;host&gt; is waiting for a passkey." with a line for the server's system:
+
+| Server | Line |
+| --- | --- |
+| Linux | Passkeys on this machine work with USB security keys only. |
+| macOS | Touch ID passkeys open in your system browser. |
+| Windows | Use Windows Hello or a security key. |
+
+**Cancel** tells the page you cancelled, so it offers another way to sign in. **Open in system
+browser** opens the page in your own browser and leaves the request alone. While an agent leads the
+tab, new passkey requests wait unsent; when the agent's turn ends they are cancelled so the page
+can retry. Agents see the pending request in `browser_status` and can cancel it with
+`browser_dialog` `accept:false`; they get no password tool. See
+[Passwords and passkeys](/configuration/browser#passwords-and-passkeys) for the settings and what
+the protection covers.
+
 ## Keyboard shortcuts
 
 The dashboard uses browser-safe shortcuts because Chromium reserves common browser keys. GNOME
