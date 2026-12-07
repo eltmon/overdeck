@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6230",
   "created": "2026-12-06T22:16:49.831Z",
-  "updated": "2026-12-07T00:59:49.696Z",
+  "updated": "2026-12-07T01:09:18.053Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -17,6 +17,16 @@
       "reason": "feedback",
       "note": "[2026-12-07T00:59Z] verification-gate → FAILED — seq 2",
       "timestamp": "2026-12-07T00:59:49.695Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T01:02Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-07T01:02:18.087Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T01:09Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-07T01:09:18.053Z"
     }
   ],
   "items": {
@@ -489,6 +499,20 @@
       "outcome": "failed",
       "timestamp": "2026-12-07T00:59:49Z",
       "markdownBody": "VERIFICATION FAILED for PAN-6230 (attempt 1/3):\n\nFailed check: test\n\nVerification FAILED at test (0ms).\n\nFull gate output: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6230/.overdeck/verification/2026-12-07T00-53-03-869Z-88206ec8.json\n\n## REQUIRED: Fix the failing check, push, and request a new review\n\n1. Read the complete gate output at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-6230/.overdeck/verification/2026-12-07T00-53-03-869Z-88206ec8.json` carefully\n2. Fix the code causing the failure\n3. Run the failing check locally to verify it passes\n4. Commit every change\n5. Invoke the /rebase-and-submit skill for PAN-6230 — this is an atomic task. Because verification already ran once (a PR exists), the skill will push your branch and run `pan review request PAN-6230 -m \"Fixed test\"` for you. NEVER curl `/api/review/...` or any dashboard endpoint — `pan review request` is the only supported re-entry point.\n\n`pan review request` returns as soon as the request is accepted. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals — Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, reconcile the failure and try again."
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T01:02:18Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6230\n\nPull request: https://github.com/eltmon/overdeck/pull/6261 (head `ebdce588`)\n\nSource: check_run:bare-host-linux\n\n## Failing checks (2)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146325324222/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47726223357/job/146325324222  \n```\n2026-12-07T01:02:12.2128147Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {487a8c37-a9f2-4dd7-9ead-71d7f2dc6f5d}\nRegion: centralus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run echo \"test-shard:     cancelled\"\n\u001b[36;1mecho \"test-shard:     cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e:       cancelled\"\u001b[0m\n\u001b[36;1mecho \"mobile-android: cancelled\"\u001b[0m\n\u001b[36;1mecho \"integrations:   cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-shard:     cancelled\ntest-e2e:       cancelled\nmobile-android: cancelled\nintegrations:   cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146325324220/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47726223357/job/146325324220  \n```\n2026-12-07T01:02:11.7507854Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {851ab76b-7489-4e7f-899e-c4952d795e34}\nRegion: eastus2\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: lint\n##[group]Run echo \"lint-group: cancelled\"\n\u001b[36;1mecho \"lint-group: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nlint-group: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T01:09:17Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6230\n\nPull request: https://github.com/eltmon/overdeck/pull/6261 (head `634a9914`)\n\nSource: check_run:test-shard (4/4)\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146325354536/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47726298660/job/146325354536  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/scripts/lint-overdeck-boundaries.test.ts\u001b[2m > \u001b[22mlint-overdeck-boundaries.sh\u001b[2m > \u001b[22mpasses strict mode when route code imports only resolver and writer services\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/scripts/lint-overdeck-boundaries.test.ts\u001b[2m > \u001b[22mlint-overdeck-boundaries.sh\u001b[2m > \u001b[22mpasses strict mode when route code imports only resolver and writer services\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected false to be true // Object.is equality\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- true\u001b[39m\n\u001b[31m+ false\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/scripts/lint-overdeck-boundaries.test.ts:\u001b[2m90:16\u001b[22m\u001b[39m\n    \u001b[90m 88|\u001b[39m\n    \u001b[90m 89|\u001b[39m     \u001b[35mconst\u001b[39m { ok\u001b[33m,\u001b[39m output } \u001b[33m=\u001b[39m \u001b[34mrunLint\u001b[39m(root)\u001b[33m;\u001b[39m\n    \u001b[90m 90|\u001b[39m     \u001b[34mexpect\u001b[39m(ok)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[35mtrue\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                \u001b[31m^\u001b[39m\n    \u001b[90m 91|\u001b[39m     expect(output).toContain('overdeck boundary gate: zero consumers o…\n    \u001b[90m 92|\u001b[39m   })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m856 passed\u001b[39m\u001b[22m\u001b[90m (857)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
     }
   ]
 }
