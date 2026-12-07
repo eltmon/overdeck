@@ -1,11 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-07T14:53:59Z · model: claude-opus-5-5 · open: 789_
+_Last sequenced: 2026-12-07T16:53:31Z · model: claude-opus-5-5 · open: 791_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
+| 2 | PAN-6299 | M | critical | ok |  |  | Run repo-wide contract tests (telemetry docs, React Compiler baseline, slash-command manifest) locally when a diff touches their paths. |
+| 3 | PAN-6300 | S | medium | ok |  |  | Skills dialog re-sorts on toggle, so an off row jumps ~200 rows down and looks unchanged; keep order stable and mute off rows. |
 | 6 | PAN-6236 | L | high | ok |  |  | Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6235 | L | medium | ok |  |  | Overdeck plugins for local assistants (Claude Code, Codex, Grok Build, Gemini CLI) using the stdio connector; no relay needed. |
@@ -801,6 +803,14 @@ _Last sequenced: 2026-12-07T14:53:59Z · model: claude-opus-5-5 · open: 789_
 
 New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.
 
+### PAN-6299 (rank 2)
+
+New in-pipeline substrate issue, placed in free rank 2. Five recent PRs failed CI on contract tests that agents never run locally, and two agents paused at 3/3 verification, so a path-mapped local gate saves verification cycles across all work.
+
+### PAN-6300 (rank 3)
+
+New in-pipeline UI bug, placed in free rank 3. The root cause and fix are verified in the body (sort by id only, mute off rows, name the skill in the outcome line), so it is a self-contained S fix.
+
 ### PAN-6236 (rank 6)
 
 New in-pipeline issue that takes the unowned fixes from friction log PAN-6227; it is the next step of the bot-connection work the operator is driving, so it sits with the other new in-pipeline items near the top.
@@ -1109,14 +1119,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 
 New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
 
-### PAN-6115 (rank 19)
-
-New substrate issue: small change that removes an admission wait from about 17% of verifications.
-
-### PAN-6116 (rank 19)
-
-New substrate issue: typecheck lanes are the largest local CPU and memory consumer, and reruns are common, so a small change has broad effect.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1124,10 +1126,10 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-07T14:53:59Z",
+  "generatedAt": "2026-12-07T16:53:31Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 789,
+  "openCount": 791,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1139,6 +1141,32 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "dependsOn": [],
       "why": "Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design.",
       "rationale": "New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6299",
+      "rank": 2,
+      "size": "M",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Run repo-wide contract tests (telemetry docs, React Compiler baseline, slash-command manifest) locally when a diff touches their paths.",
+      "rationale": "New in-pipeline substrate issue, placed in free rank 2. Five recent PRs failed CI on contract tests that agents never run locally, and two agents paused at 3/3 verification, so a path-mapped local gate saves verification cycles across all work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6300",
+      "rank": 3,
+      "size": "S",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Skills dialog re-sorts on toggle, so an off row jumps ~200 rows down and looks unchanged; keep order stable and mute off rows.",
+      "rationale": "New in-pipeline UI bug, placed in free rank 3. The root cause and fix are verified in the body (sort by id only, mute off rows, name the skill in the outcome line), so it is a self-contained S fix.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3514,7 +3542,7 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
         "PAN-6291"
       ],
       "why": "After PAN-6291 deploys, read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec.",
-      "rationale": "New follow-up split from PAN-6291: a live-connect check with no expected code change, so medium XS placed after its parent and gated on PAN-6291 landing.",
+      "rationale": "PAN-6291 merged and is verifying on main, so this live-connect check can run once it deploys; rank held, since it is a medium XS check with no expected code change.",
       "gate": "auto",
       "planning": "auto"
     },
