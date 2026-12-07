@@ -319,6 +319,7 @@ src/components/Stage/panes/browser/BrowserOmnibox.test.tsx
 src/components/Stage/panes/browser/BrowserPagePrompt.test.tsx
 src/components/Stage/panes/browser/BrowserPaneMessage.test.tsx
 src/components/Stage/panes/browser/BrowserSelectMenu.test.tsx
+src/components/Stage/panes/browser/BrowserShareArtifactDialog.test.tsx
 src/components/Stage/panes/browser/BrowserStreamView.test.tsx
 src/components/Stage/panes/browser/BrowserTabStrip.test.tsx
 src/components/Stage/panes/browser/BrowserToolbar.test.tsx

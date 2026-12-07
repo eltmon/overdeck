@@ -78,3 +78,15 @@ export async function captureFile(capture: Pick<BrowserCapture, 'name' | 'mimeTy
   if (!response.ok) throw new BrowserTabsApiError(response.status, await readBody(response))
   return new File([await response.blob()], capture.name, { type: capture.mimeType })
 }
+
+/** PAN-6052 (D-14): the share-artifact answer; `created` is false when the artifact was published again. */
+export interface SharedDocumentArtifact {
+  readonly slug: string
+  readonly url: string
+  readonly created: boolean
+}
+
+/** Shares the tab's local HTML document as an artifact. A 422 error body carries `findings`. */
+export function shareDocumentArtifact(tabId: string): Promise<SharedDocumentArtifact> {
+  return call<SharedDocumentArtifact>(tabPath(tabId, 'share-artifact'), { method: 'POST', body: '{}' })
+}

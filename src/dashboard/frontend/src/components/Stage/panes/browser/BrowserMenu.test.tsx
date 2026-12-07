@@ -46,6 +46,19 @@ describe('BrowserMenu', () => {
     expect(screen.getByRole('menuitem', { name: 'Take screenshot' })).toBeInTheDocument()
   })
 
+  it('offers Share as artifact… only on a shareable document page (PAN-6052)', () => {
+    const { unmount } = renderWithBrowserChrome(
+      <BrowserMenu />,
+      fakeBrowserChrome({ documentPage: { address: 'file:///p/site/index.html', name: 'index.html', shareable: true } }),
+    )
+    openMenu()
+    expect(screen.getByRole('menuitem', { name: 'Share as artifact…' })).toBeInTheDocument()
+    unmount()
+    renderWithBrowserChrome(<BrowserMenu />, fakeBrowserChrome({ documentPage: { address: 'file:///p/a.pdf', name: 'a.pdf', shareable: false } }))
+    openMenu()
+    expect(screen.queryByRole('menuitem', { name: 'Share as artifact…' })).toBeNull()
+  })
+
   it('runs one action per item', () => {
     const chrome = fakeBrowserChrome({ snapshot: browserTestSnapshot({ zoomPercent: 125, appearance: 'dark' }) })
     renderWithBrowserChrome(<BrowserMenu />, chrome)
