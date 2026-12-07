@@ -14,6 +14,7 @@ export const VERBS: readonly SelfCliVerb[] = [
   {
     prefix: ['done'], roles: ['work', 'strike', 'knowledge'], positionals: 1, issuePositional: 0,
     flags: { comment: 'value', 'test-waived': 'value', strike: 'switch' }, aliases: { c: 'comment' },
+    longRunning: true, // PAN-6299: a contract-gate row may wait in the admission queue.
   },
   // A forwarded handoff runs with the dashboard's rights, so its successor must not be an operator
   // conversation: the server pins --role=work and the caller's own --issue, which makes the new

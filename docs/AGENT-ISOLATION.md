@@ -7,7 +7,7 @@ risks listed on the user page. User-facing page:
 
 **Scope: layer 1.** Except for the residual risks listed below, it stops an isolated Claude Code pipeline agent's
 own tool calls from reading operator credentials or reaching operator-only services. It does not yet stop Overdeck's own processes from running agent-edited files outside the
-sandbox (the verification gate, workspace installs, the `pan reload` build), and it does not sandbox agents on
+sandbox (the verification gate, workspace installs, the `pan reload` build, the `pan done` contract gates), and it does not sandbox agents on
 non-Claude harnesses. Both are [epic #6004](https://github.com/eltmon/overdeck/issues/6004).
 
 ## Who is isolated

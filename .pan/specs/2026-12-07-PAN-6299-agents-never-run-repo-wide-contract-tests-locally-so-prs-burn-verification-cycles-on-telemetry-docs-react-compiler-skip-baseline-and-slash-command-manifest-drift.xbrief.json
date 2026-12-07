@@ -1,0 +1,643 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-07T17:18:31Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6299: Agents never run repo-wide contract tests locally, so PRs burn verification cycles on telemetry-docs, React Compiler skip baseline and slash-command manifest drift",
+    "updated": "2026-12-07T17:40:43.265Z"
+  },
+  "plan": {
+    "id": "pan-6299",
+    "title": "Agents never run repo-wide contract tests locally, so PRs burn verification cycles on telemetry-docs, React Compiler skip baseline and slash-command manifest drift",
+    "status": "running",
+    "uid": "2bc6e8a6-1094-4d83-ae02-79a130d90982",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-07T17:18:31Z",
+    "updated": "2026-12-07T17:40:43.265Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6299",
+        "label": "PAN-6299",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6299.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "pan-done",
+      "preflight",
+      "contract-gates",
+      "verification",
+      "developer-experience"
+    ],
+    "metadata": {
+      "prd": ".pan/drafts/PAN-6299.md",
+      "sizeJustification": "One cohesive feature: one new module (src/lib/work/contract-gates.ts), a 6-line call site in done-preflight.ts, a two-line self-job timeout change, a --from-source flag on two existing scripts, one JSON table, and the docs the PRD rules require. The 12 'subsystems' come from two-segment path counting of single files (three separate files directly under scripts/, plus CLAUDE.md, docs/, features/, configuration/, changelog.d/ and .overdeck/ doc files). The rows cannot ship apart from the runner or the runner apart from its call site without leaving dead code, and the docs must land with the behavior they describe. Total surface is 20 files.",
+      "canonicalFilename": "2026-12-07-PAN-6299-agents-never-run-repo-wide-contract-tests-locally-so-prs-burn-verification-cycles-on-telemetry-docs-react-compiler-skip-baseline-and-slash-command-manifest-drift.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Work agents run only the tests for files they touched. Repo-wide contract checks (tests/unit/telemetry-docs.test.ts, the React Compiler skip baseline, the slash-command manifest drift lint) fail when a change touches a shared surface, but nothing runs them before CI. The PR fails CI, the failure returns as verification feedback, and the agent spends a verification attempt; twice an agent used all 3 attempts and paused (PRs #6265, #6275, #6281, #6296, #6292).",
+      "Proposal": "Add scripts/contract-gates.json, a table mapping each contract check to the path globs that can break it. pan done's preflight (src/lib/work/done-preflight.ts runPreflightChecks) diffs each repo root against origin/<targetBranch> and, once the three existing checks pass, runs only the rows whose globs match a changed file, through a new module src/lib/work/contract-gates.ts that hands the rows to the existing runQualityGates (admission queue, 20-minute execution timeout, process-group kill, PAN-3902 env stripping). Any row result other than a pass refuses pan done before it rebases, pushes, opens the PR or requests review, printing the row, the matched paths, the command, a fix hint and the output tail; only an unresolvable diff base warns and skips. done self jobs (MCP done tool and forwarded pan done) get the 24-hour long-running timeout so an admission wait is never cut off, and a SIGTERM/SIGINT during the rows kills the gate process groups. The slash-command row checks the branch's source through a new --from-source mode of scripts/generate-slash-commands.mjs and scripts/lint-slash-commands.sh, because dist/ in a workspace can be stale. Full detail, before/after code, decisions D-1..D-13 and the critique response: .pan/drafts/PAN-6299.md.",
+      "NonGoals": "- No new gate in the server-side verification runner and no change to quality_gates in projects.yaml.\n- No new pan verb, pan done flag or forwarded-verb row; packages/contracts/src/composer-commands.generated.ts must not change. The existing forwarded done row only gains longRunning: true; its roles and flags do not change.\n- No re-check after pan done's rebase and no split of rebaseAndPushRepos (the check runs on the pre-rebase tree; CI covers target drift).\n- No new command runner: rows run through runQualityGates.\n- No change to src/cli/commands/done.ts, including its existing footer text.\n- No change to CI workflows, or to npm run lint / npm run generate:slash-commands behavior when --from-source is not passed.\n- No contract rows beyond telemetry-docs, react-compiler-coverage and slash-command-manifest.\n- No sandboxing of contract-gate commands inside a dashboard self job (that is epic #6004); it is documented under residual risk R-1 instead.\n- No automatic fixing: pan done never runs --update or the generator for the agent.\n- No edit to roles/work.md.\n- No execSync anywhere in the change."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Run the contract gates only in the pan done preflight, not in the server-side verification runner.",
+        "rationale": "Verification feedback tells agents to resubmit with pan done, so the preflight covers first submits and resubmits, and a refusal there spends no verification attempt. The operator trimmed local verification gates on 2026-10-24 and asked not to re-add gates there without asking."
+      },
+      {
+        "summary": "Read the table from each repo root's scripts/contract-gates.json (the issue's suggested path); a missing file means no rows.",
+        "rationale": "Keeps the mapping in one reviewable file per repo, gives polyrepo workspaces per-repo tables, and makes the feature a no-op for every other project."
+      },
+      {
+        "summary": "Every row result other than a pass (non-zero exit, timeout, failed admission, spawn failure) refuses pan done; an invalid table refuses; a missing table is silent; only an unresolvable diff base warns and skips.",
+        "rationale": "A refusal spends no verification attempt, so retrying pan done is cheap, while a silent pass sends the PR to CI, which is the failure this issue removes (plan critique finding 1)."
+      },
+      {
+        "summary": "Run rows through the existing runQualityGates with required: false and projectEnv: {}, and give done self jobs the 24-hour long-running timeout.",
+        "rationale": "runQualityGates already provides admission (queued time excluded from the timeout), a 20-minute execution timeout, process-group kill and the PAN-3902 env rule. The longer self-job timeout keeps an admission wait from killing pan done (plan critique findings 1 and 3)."
+      },
+      {
+        "summary": "The React Compiler row runs npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check instead of the Vitest file.",
+        "rationale": "Same scanFrontend + compareToBaseline comparison; probed at 5 s against 38 s for the frontend Vitest run."
+      },
+      {
+        "summary": "The slash-command row checks the source CLI registry through a new --from-source flag (node --import tsx src/cli/index.ts admin commands --json).",
+        "rationale": "The existing lint reads dist/cli/index.js, which in a workspace reflects the last build, not the branch. Probe: the tsx registry is byte-identical to the built one on a clean tree in 3 s. CI keeps using dist because it builds first."
+      },
+      {
+        "summary": "Triggers are widened beyond the issue text: telemetry adds docs/TELEMETRY.md, docs.json, configuration/telemetry.mdx, reference/posthog-agents.mdx and the test; the compiler row covers all of src/dashboard/frontend/src/** (.ts too), reactCompiler.ts, the script and the baseline; the slash row covers src/cli/**, the curation JSON, the generator and the generated manifest.",
+        "rationale": "Each listed file is read by the corresponding check (verified in the code); isFrontendSourceFile counts .ts files, and src/cli/index.ts declares verbs."
+      },
+      {
+        "summary": "Accept that a self-job pan done runs contract-gate commands with dashboard rights, and document it under residual risk R-1.",
+        "rationale": "The verification gate already runs agent-editable workspace content with the same rights (R-1, epic #6004), so this adds no capability. Running rows in the agent's CLI before forwarding would miss the MCP done tool, which never runs the agent's CLI."
+      },
+      {
+        "summary": "Check the pre-rebase tree only; do not split rebaseAndPushRepos to re-check after the rebase.",
+        "rationale": "All five failures in the issue came from the branch's own diff; target drift that breaks a contract is rare and CI catches it, as for every other local check. Splitting the helper would grow src/cli/commands/done.ts, which cannot grow under the file-size ratchet (plan critique finding 2, declined)."
+      }
+    ],
+    "items": [
+      {
+        "id": "gate-table-parser",
+        "title": "Contract-gate table parser and path matcher in src/lib/work/contract-gates.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T17:18:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6299",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "gate-runner",
+            "overdeck-gate-table"
+          ],
+          "files_scope": [
+            "src/lib/work/contract-gates.ts",
+            "src/lib/work/__tests__/contract-gates.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/work/__tests__/contract-gates.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "contract-gates.test.ts reports all parser and matcher cases green",
+            "typecheck completes with no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/work/contract-gates.ts with CONTRACT_GATES_FILE = 'scripts/contract-gates.json', the ContractGateRow and ContractGateTable types, parseContractGateTable(json, source) and matchContractGates(rows, changedFiles), exactly as PRD WI-1 steps 1-2 and decision D-2/D-3 specify. Validation: a top-level object with a gates array; each row has non-empty string id (matching ^[a-z0-9][a-z0-9-]*$, unique), description, command, hint and a non-empty array of non-empty string paths; unknown keys are ignored; the first violation returns { ok: false, error } naming the source file and gates[i]. Matching compiles each path with compileGlob from ../xbrief/dag.js and treats a file as matched when compiled.regex.test(file) or compiled.exactDirectory === file; results keep table order and carry the matched files. Add the parser and matcher cases from WI-1 'Tests' to src/lib/work/__tests__/contract-gates.test.ts. Add a module header comment pointing at docs/PIPELINE-GATES.md 'Contract gates in pan done'."
+        },
+        "items": [
+          {
+            "id": "gate-table-parser.ac1",
+            "title": "Given the D-2 example table, parseContractGateTable returns ok: true with one row whose fields equal the input",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-table-parser.ac2",
+            "title": "parseContractGateTable returns ok: false with an error that contains 'scripts/contract-gates.json' for invalid JSON, a missing gates array, an empty paths array, an id with uppercase letters, and a duplicate id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-table-parser.ac3",
+            "title": "matchContractGates returns the row for 'src/dashboard/frontend/src/**' when given src/dashboard/frontend/src/App.tsx and src/dashboard/frontend/src/components/New.tsx, the row for 'src/cli/**' when given src/cli/index.ts, and an empty array for README.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gate-runner",
+        "title": "runContractGateCheck: diff each repo root, run matching rows through runQualityGates, return refusal lines",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T17:18:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6299",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/work/contract-gates.ts",
+            "src/lib/work/__tests__/contract-gates.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/work/__tests__/contract-gates.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "contract-gates.test.ts reports every runner case green",
+            "typecheck completes with no errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "FR-11",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Add to src/lib/work/contract-gates.ts CONTRACT_GATE_OUTPUT_LINES (40), the ContractGateRoot and ContractGateDeps interfaces, and runContractGateCheck(roots, issueId, deps) exactly per PRD WI-1 steps 3-5 and decisions D-4, D-5, D-12. Default changedFiles runs promisified execFile('git', ['diff', '--name-only', '--no-renames', `${base}...HEAD`], { cwd }) and returns null on any error. Per root: no table file -> skip silently; invalid table -> push '  Contract gate table invalid: <error>'; null diff -> warn 'could not diff' and skip; no matching row -> skip; otherwise log the row ids, build { [row.id]: { command, required: false } } in match order and call runGates(gates, root.dir, 'pre_push', { issueId, projectEnv: {} }) (default runGates = runQualityGates from ../cloister/validation.js). Every result with passed !== true, and every matched row with no result, pushes the FR-3 block (id and description, up to 5 matched paths with '(+N more)', command with the repo dir, Fix: hint, last 40 ANSI-stripped lines of result.output or result.error). Prefix matched paths with <repoKey>/ for polyrepo roots. While rows run, install SIGTERM/SIGINT listeners that call killGateGroups() (default killAllGateProcessGroups) then exit(143)/exit(130), and remove them in a finally. No execSync, no own spawn code. Tests inject runGates, killGateGroups and exit (the real runner would enter the machine's admission queue) and use real git fixtures built like the beforeEach of tests/unit/lib/cloister/test-skip-waiver-gate.test.ts (git init -q -b main, local user.email/user.name config, commit.gpgsign=false, git update-ref refs/remotes/origin/main HEAD)."
+        },
+        "items": [
+          {
+            "id": "gate-runner.ac1",
+            "title": "Given a fixture branch commit touching a/x.ts and rows r1 on 'a/**' and r2 on 'b/**', runContractGateCheck calls runGates once with the root dir, 'pre_push', { issueId, projectEnv: {} } and gates that contain only r1 as { command, required: false }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-runner.ac2",
+            "title": "When runGates returns r1 with passed false and output 'drift found', runContractGateCheck returns lines that contain 'r1', 'a/x.ts', the command, the hint and 'drift found'; when the failed result has empty output and error 'Command timed out', the returned block contains 'Command timed out'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-runner.ac3",
+            "title": "When the repo root has no scripts/contract-gates.json, runContractGateCheck returns an empty array without calling runGates, log or warn; when the file holds invalid JSON it returns one line that contains 'scripts/contract-gates.json'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-runner.ac4",
+            "title": "When the fixture has no refs/remotes/origin/main, runContractGateCheck returns an empty array, warns with text that contains 'could not diff', and never calls runGates",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-runner.ac5",
+            "title": "When a runGates stub emits SIGTERM before resolving, runContractGateCheck calls killGateGroups once and exit with 143, and after the call returns process.listenerCount('SIGTERM') equals its value before the call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slash-from-source",
+        "title": "--from-source mode for scripts/generate-slash-commands.mjs and scripts/lint-slash-commands.sh",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T17:18:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6299",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/generate-slash-commands.mjs",
+            "scripts/lint-slash-commands.sh"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "bash scripts/lint-slash-commands.sh",
+            "bash scripts/lint-slash-commands.sh --bogus; test $? -eq 2"
+          ],
+          "expected_outputs": [
+            "both lint runs print '✓ composer-command manifest matches the CLI registry'",
+            "the --bogus run exits 2 with a usage line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. In scripts/generate-slash-commands.mjs replace parseOutputPath with a parser that accepts --from-source and --manifest-out <path> in any order (anything else prints 'usage: node scripts/generate-slash-commands.mjs [--from-source] [--manifest-out <path>]' and exits 2). With --from-source, skip the dist/cli/index.js existence check and run spawnSync(process.execPath, ['--import', 'tsx', join(projectRoot, 'src', 'cli', 'index.ts'), 'admin', 'commands', '--json'], { cwd: projectRoot, encoding: 'utf8' }); without it keep the dist path. Leave renderManifestModule untouched. In scripts/lint-slash-commands.sh accept an optional first argument --from-source (any other argument: usage on stderr, exit 2); with it skip the dist check, pass --from-source to the generator and print the drift error as \"composer-command manifest has drifted from the CLI registry — run 'node scripts/generate-slash-commands.mjs --from-source' and commit the result\". Without the flag both scripts keep today's behavior and messages. Then run implementation checkpoint CP-1 from the PRD (uncommitted throwaway subcommand, then git restore src/cli/index.ts) and apply its fallback if it fails."
+        },
+        "items": [
+          {
+            "id": "slash-from-source.ac1",
+            "title": "On the unmodified branch, bash scripts/lint-slash-commands.sh --from-source exits 0 and prints '✓ composer-command manifest matches the CLI registry' without reading dist/cli/index.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slash-from-source.ac2",
+            "title": "When src/cli/index.ts has an uncommitted extra visible subcommand, bash scripts/lint-slash-commands.sh --from-source exits 1 and prints a diff naming that subcommand plus the 'node scripts/generate-slash-commands.mjs --from-source' hint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slash-from-source.ac3",
+            "title": "Without --from-source, bash scripts/lint-slash-commands.sh preserves today's dist requirement and messages, and an unknown argument to either script exits 2 with a usage line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "overdeck-gate-table",
+        "title": "Add scripts/contract-gates.json with the telemetry-docs, react-compiler-coverage and slash-command-manifest rows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T17:18:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6299",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/contract-gates.json",
+            "tests/unit/contract-gates-table.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/contract-gates-table.test.ts",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npx vitest run tests/unit/telemetry-docs.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source"
+          ],
+          "expected_outputs": [
+            "contract-gates-table.test.ts reports every mapping case green",
+            "reactCompilerCoverage --check prints 'React Compiler coverage OK'",
+            "telemetry-docs.test.ts reports 5 tests green",
+            "lint-slash-commands --from-source prints the matches line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Create scripts/contract-gates.json with exactly the content in PRD WI-2 (a $comment and three rows: telemetry-docs, react-compiler-coverage, slash-command-manifest, with their paths, commands and hints). If slash-from-source applied its CP-1 fallback, use the fallback command and hint recorded in continue.json for the slash-command-manifest row instead. Create tests/unit/contract-gates-table.test.ts that reads the real file with readFileSync(join(repoRoot, 'scripts', 'contract-gates.json'), 'utf8'), parses it with parseContractGateTable, asserts ok: true and the three ids, and asserts the matchContractGates mappings listed in WI-2. Each row's command must exit 0 when run from the repo root on this branch."
+        },
+        "items": [
+          {
+            "id": "overdeck-gate-table.ac1",
+            "title": "tests/unit/contract-gates-table.test.ts parses scripts/contract-gates.json, which returns ok: true and contains exactly the ids telemetry-docs, react-compiler-coverage and slash-command-manifest",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overdeck-gate-table.ac2",
+            "title": "matchContractGates on the real table returns telemetry-docs for packages/contracts/src/telemetry.ts, react-compiler-coverage for both src/dashboard/frontend/src/components/NewPanel.tsx and src/dashboard/frontend/src/lib/useThing.ts, slash-command-manifest for src/cli/commands/done.ts, and nothing for README.md plus src/lib/work/done-preflight.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overdeck-gate-table.ac3",
+            "title": "Each of the three row commands exits 0 when run from the repo root on the finished branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "preflight-wiring",
+        "title": "Call runContractGateCheck from runPreflightChecks after the existing checks pass",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T17:18:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6299",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/work/done-preflight.ts",
+            "src/lib/work/__tests__/done-preflight.test.ts",
+            "src/lib/work/__tests__/done-preflight-checklist.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/work/__tests__/done-preflight.test.ts src/lib/work/__tests__/done-preflight-checklist.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "both done-preflight test files report every case green",
+            "typecheck completes with no errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply the PRD WI-4 before/after to runPreflightChecks in src/lib/work/done-preflight.ts: collect the three existing checks' failure lines, return them when non-empty, otherwise return runContractGateCheck(resolveWorkspaceRepoRoots(issueId, workspacePath), issueId). Import runContractGateCheck from ./contract-gates.js and resolveWorkspaceRepoRoots from ../project-repos.js. In src/lib/work/__tests__/done-preflight.test.ts mock ../contract-gates.js (runContractGateCheck resolving []) and ../../project-repos.js (resolveWorkspaceRepoRoots returning one root), then add one case proving the call happens with the resolved roots and the issue id and its lines are returned when the other checks pass, and one case proving it is not called when the test-requirement check returns a failure line. Run done-preflight-checklist.test.ts too and add the same mocks there only if it now reaches the real module. Do not edit src/cli/commands/done.ts: it already prints every failure line and exits 1 before rebaseAndPushRepos, openOrUpdatePullRequests and startReviewPipeline."
+        },
+        "items": [
+          {
+            "id": "preflight-wiring.ac1",
+            "title": "When the open-items, uncommitted-changes and test-requirement checks return no lines, runPreflightChecks calls runContractGateCheck once with the roots from resolveWorkspaceRepoRoots and the issue id, and returns its failure lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preflight-wiring.ac2",
+            "title": "When the test-requirement check returns a failure line, runPreflightChecks returns that line and never calls runContractGateCheck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preflight-wiring.ac3",
+            "title": "The diff of src/cli/commands/done.ts against origin/main is empty, so a contract-gate failure line refuses pan done through the existing exit 1 path before it pushes or opens a PR",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "done-job-timeout",
+        "title": "done self jobs (MCP done tool and forwarded pan done) get the 24-hour long-running timeout",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T17:18:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6299",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/self-jobs.ts",
+            "src/dashboard/server/services/self-cli-verbs/core.ts",
+            "src/dashboard/server/__tests__/self-jobs.test.ts",
+            "src/dashboard/server/__tests__/self-cli-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/self-jobs.test.ts src/dashboard/server/__tests__/self-cli-route.test.ts src/dashboard/server/__tests__/self-cli-coverage.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three self-job test files report every case green",
+            "typecheck completes with no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6 and decision D-11. In src/dashboard/server/services/self-jobs.ts add, next to SELF_JOB_FULL_STDOUT_VERBS, export const SELF_JOB_LONG_VERBS: ReadonlySet<SelfJobVerb> = new Set(['done']) with a PAN-6299 doc comment, and in start() change the timeout to SELF_JOB_LONG_VERBS.has(verb) ? SELF_CLI_LONG_JOB_TIMEOUT_MS : SELF_JOB_TIMEOUT_MS. In src/dashboard/server/services/self-cli-verbs/core.ts add longRunning: true to the prefix ['done'] row and change nothing else in it. Add a self-jobs.test.ts case (injected runner) proving a 'done' job gets SELF_CLI_LONG_JOB_TIMEOUT_MS and a 'task-claim' job gets SELF_JOB_TIMEOUT_MS, and a self-cli-route.test.ts case proving a forwarded ['done', '<issue>'] from a work agent reaches startCli with longRunning true, modelled on the existing 'gives a longRunning row the 24 h job timeout' case."
+        },
+        "items": [
+          {
+            "id": "done-job-timeout.ac1",
+            "title": "When a self job starts with verb 'done', the injected runner receives timeoutMs equal to SELF_CLI_LONG_JOB_TIMEOUT_MS; when it starts with 'task-claim', the runner receives SELF_JOB_TIMEOUT_MS",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-job-timeout.ac2",
+            "title": "A forwarded ['done', 'PAN-1'] from a work agent reaches startCli with longRunning true, and the done row's roles and allowed flags are unchanged so self-cli-coverage.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-developer",
+        "title": "Developer docs: CLAUDE.md, docs/PIPELINE-GATES.md, docs/AGENT-ISOLATION.md and the codebase map describe the contract gates",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T17:18:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6299",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "CLAUDE.md",
+            "docs/PIPELINE-GATES.md",
+            "docs/AGENT-ISOLATION.md",
+            ".overdeck/context/codebase/conventions.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:last-verified"
+          ],
+          "expected_outputs": [
+            "lint:docs completes with no errors",
+            "lint:last-verified completes with no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-6",
+            "FR-7",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD WI-5 entries 1, 2, 4 and 6. CLAUDE.md: add the given sentence to the Quality gates bullet naming scripts/contract-gates.json. docs/PIPELINE-GATES.md: add the section '## Contract gates in `pan done` (PAN-6299)' immediately before '## Plan-freshness preflight (PAN-3917, PAN-4212)', covering table location and format, glob rules (list .ts and .tsx separately; braces do not expand), when the rows run (after the other preflight checks, before pushing or requesting review), the refusal rule (every non-pass refuses; only a missing diff base skips), that rows run through the admission queue so pan done may wait and prints [quality-gate] progress lines, the 20-minute execution timeout, the 24-hour timeout for done self jobs, that the check runs on the pre-rebase tree, a table of the three current rows (id, trigger paths, command, fix), and how to add a row (add it to the table and a case to tests/unit/contract-gates-table.test.ts). The rows must match scripts/contract-gates.json as committed. docs/AGENT-ISOLATION.md: add 'the `pan done` contract gates' to the scope paragraph's list. .overdeck/context/codebase/conventions.md line 8: append the PRD's clause; leave the last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-developer.ac1",
+            "title": "docs/PIPELINE-GATES.md contains a section titled 'Contract gates in `pan done` (PAN-6299)' placed before 'Plan-freshness preflight' whose row table lists the same three ids and commands as scripts/contract-gates.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-developer.ac2",
+            "title": "CLAUDE.md's Quality gates bullet contains 'scripts/contract-gates.json', and docs/AGENT-ISOLATION.md's scope paragraph contains 'contract gates'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-developer.ac3",
+            "title": ".overdeck/context/codebase/conventions.md line 8 contains 'scripts/contract-gates.json' and the file still ends with exactly one last-verified line, so npm run lint:last-verified passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-user",
+        "title": "User docs and changelog: features/issue-pipeline.mdx, configuration/agent-isolation.mdx R-1, changelog.d/pan-6299.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T17:18:31Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6299",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/issue-pipeline.mdx",
+            "configuration/agent-isolation.mdx",
+            "changelog.d/pan-6299.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes with no errors, including the changelog.d format check"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD WI-5 entries 3, 5 and 7. features/issue-pipeline.mdx line 50: change 'three preflight checks' to four, adding a repo-wide contract check from scripts/contract-gates.json that the branch's changes can break, and keep '--force' skipping all of them. configuration/agent-isolation.mdx R-1: add the contract checks pan done runs to the list of things that run workspace content with the operator's rights. Create changelog.d/pan-6299.md with the exact #### Improved entry from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-user.ac1",
+            "title": "features/issue-pipeline.mdx says pan done refuses on four preflight checks, one of which names scripts/contract-gates.json, and still says --force skips all of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac2",
+            "title": "The R-1 bullet in configuration/agent-isolation.mdx contains 'pan done' and 'contract', and changelog.d/pan-6299.md contains one '#### Improved' heading that passes npm run lint:docs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "gate-table-parser",
+        "to": "gate-runner",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-table-parser",
+        "to": "overdeck-gate-table",
+        "type": "blocks"
+      },
+      {
+        "from": "slash-from-source",
+        "to": "overdeck-gate-table",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-runner",
+        "to": "preflight-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "overdeck-gate-table",
+        "to": "docs-developer",
+        "type": "blocks"
+      },
+      {
+        "from": "overdeck-gate-table",
+        "to": "docs-user",
+        "type": "blocks"
+      },
+      {
+        "from": "done-job-timeout",
+        "to": "docs-developer",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

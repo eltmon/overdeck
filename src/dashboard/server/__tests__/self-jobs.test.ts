@@ -10,10 +10,12 @@ import { buildSelfJobArgv, SelfJobArgError } from '../services/self-job-argv.js'
 import {
   createSelfJobs,
   runPanJob,
+  SELF_CLI_LONG_JOB_TIMEOUT_MS,
   SELF_JOB_FULL_STDOUT_VERBS,
   SELF_JOB_LIMIT,
   SELF_JOB_MAX_BUFFER,
   SELF_JOB_OUTPUT_TAIL_BYTES,
+  SELF_JOB_TIMEOUT_MS,
   type SelfJobRunInput,
   type SelfJobRunResult,
   selfJobAnswer,
@@ -183,6 +185,16 @@ describe('self jobs', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]?.stdoutTailBytes).toBe(SELF_JOB_OUTPUT_TAIL_BYTES);
     expect(SELF_JOB_FULL_STDOUT_VERBS.has('task-claim')).toBe(false);
+  });
+
+  it('gives a done job the 24 h long-running timeout, and a task-claim job the ordinary one (PAN-6299 done-job-timeout.ac1)', () => {
+    const { runner, calls } = controlledRunner();
+    const jobs = createSelfJobs({ runner });
+    jobs.start(agent, 'done', [{ ref: 'PAN-1' }]);
+    jobs.start(agent, 'task-claim', [{ ref: 'PAN-1' }, { ref: 'item-a' }]);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.timeoutMs).toBe(SELF_CLI_LONG_JOB_TIMEOUT_MS);
+    expect(calls[1]?.timeoutMs).toBe(SELF_JOB_TIMEOUT_MS);
   });
 
   describe('selfJobEnv', () => {

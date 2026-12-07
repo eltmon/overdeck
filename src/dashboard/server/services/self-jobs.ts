@@ -37,6 +37,9 @@ export const FINISHED_JOB_TTL_MS = 60 * 60_000;
 /** PAN-5118: verbs whose stdout is a result the caller parses; kept whole, up to SELF_JOB_MAX_BUFFER. */
 export const SELF_JOB_FULL_STDOUT_VERBS: ReadonlySet<SelfJobVerb> = new Set(['task-done']);
 
+/** PAN-6299: verbs that may wait in the gate admission queue; they get the long-running timeout. */
+export const SELF_JOB_LONG_VERBS: ReadonlySet<SelfJobVerb> = new Set(['done']);
+
 export interface SelfJobRunInput {
   command: string;
   args: string[];
@@ -268,7 +271,7 @@ export function createSelfJobs(deps: { runner?: SelfJobRunner; now?: () => numbe
     start(caller, verb, args = [], options = {}) {
       return launch(caller, verb, buildSelfJobArgv(verb, args), {
         stdin: options.stdin,
-        timeoutMs: SELF_JOB_TIMEOUT_MS,
+        timeoutMs: SELF_JOB_LONG_VERBS.has(verb) ? SELF_CLI_LONG_JOB_TIMEOUT_MS : SELF_JOB_TIMEOUT_MS,
         stdoutTailBytes: SELF_JOB_FULL_STDOUT_VERBS.has(verb) ? SELF_JOB_MAX_BUFFER : SELF_JOB_OUTPUT_TAIL_BYTES,
         stderrTailBytes: SELF_JOB_OUTPUT_TAIL_BYTES,
       });
