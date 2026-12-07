@@ -14,12 +14,18 @@
  * family revocation run through one serialized queue, so two refreshes of the
  * same sign-in never interleave.
  *
+ * PAN-6240 D-16: with `mcp.public.relay.shared_auto_approve` set, a sign-in from a client
+ * registered through the shared address's gateway is approved at that level without a
+ * person (a review machine); any other client always waits for the operator.
+ *
  * `createMcpOAuthService(deps)` takes the clock and the random source so tests
  * can move time; `mcpOAuthService` is the default instance. A store or
  * registry failure becomes a 500 `server_error` and one `console.error` line
  * that names the file, never a token.
  */
 import { createHash, randomBytes as cryptoRandomBytes, timingSafeEqual } from 'node:crypto';
+
+import type { SharedAutoApproveLevel } from '../config-yaml/mcp-config.js';
 
 import {
   ACCESS_TOKEN_PREFIX,
@@ -29,6 +35,7 @@ import {
   revokeAccessToken,
   revokeAccessTokensMatching,
 } from '../access-tokens.js';
+import { emitActivityEntry } from '../activity-logger.js';
 import {
   ACCESS_TOKEN_TTL_MS,
   APPROVAL_TTL_MS,
@@ -48,10 +55,13 @@ import {
   type OAuthLevel,
 } from './oauth-flow.js';
 import { MAX_PRIOR_REFRESH_HASHES, mutateMcpOAuthData, readMcpOAuthData, type OAuthClientRecord, type OAuthFamilyRecord } from './oauth-store.js';
+import { publicMcpSharedAutoApprove } from './public-mcp.js';
 
 export interface McpOAuthServiceDeps {
   now(): number;
   randomBytes(size: number): Buffer;
+  /** PAN-6240 D-16: the standing-approval level for gateway sign-ins, or null; default `publicMcpSharedAutoApprove`. */
+  sharedAutoApprove(): SharedAutoApproveLevel | null;
 }
 
 type ErrorBody = { error: string; error_description?: string };
@@ -180,6 +190,7 @@ function logFailure(error: unknown): void {
 export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): McpOAuthService {
   const now = deps.now ?? Date.now;
   const randomBytes = deps.randomBytes ?? cryptoRandomBytes;
+  const sharedAutoApprove = deps.sharedAutoApprove ?? publicMcpSharedAutoApprove;
   const approvals = new Map<string, Approval>();
   const codes = new Map<string, AuthorizationCode>();
   let queue: Promise<unknown> = Promise.resolve();
@@ -358,6 +369,15 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
       status: 'pending',
     };
     approvals.set(approval.id, approval);
+    // PAN-6240 D-16: a review machine approves gateway sign-ins at its standing level.
+    const autoLevel = client.ingress === 'gateway' ? sharedAutoApprove() : null;
+    if (autoLevel !== null && decideApproval(approval.id, 'approve', autoLevel).ok) {
+      emitActivityEntry({
+        source: 'dashboard',
+        level: 'warn',
+        message: `MCP sign-in approved automatically through the shared address (level ${autoLevel})`,
+      });
+    }
     return {
       kind: 'page',
       requestId: approval.id,
