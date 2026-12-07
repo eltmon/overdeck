@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5602",
   "created": "2026-12-06T20:13:17.098Z",
-  "updated": "2026-12-07T22:22:03.405Z",
+  "updated": "2026-12-07T22:22:04.479Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,7 +56,9 @@
       "doneAt": "2026-12-07T17:03:27.022Z"
     },
     "cp4-relay-record": {
-      "status": "pending"
+      "status": "pending",
+      "claimedBy": "agent-pan-5602",
+      "claimedAt": "2026-12-07T22:22:04.479Z"
     },
     "cp2-muse-record": {
       "status": "completed",
