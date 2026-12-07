@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6270",
   "created": "2026-12-07T04:36:29.242Z",
-  "updated": "2026-12-07T04:36:29.243Z",
+  "updated": "2026-12-07T04:39:12.433Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "hook-timeout": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6270",
-      "claimedAt": "2026-12-07T04:36:29.242Z"
+      "claimedAt": "2026-12-07T04:36:29.242Z",
+      "doneAt": "2026-12-07T04:39:12.432Z"
+    },
+    "hook-timeout.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:39:12.432Z"
+    },
+    "hook-timeout.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:39:12.432Z"
+    },
+    "hook-timeout.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:39:12.432Z"
+    },
+    "hook-timeout.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:39:12.432Z"
     }
   }
 }
