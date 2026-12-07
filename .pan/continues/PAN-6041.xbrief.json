@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6041",
   "created": "2026-12-06T22:21:59.149Z",
-  "updated": "2026-12-07T00:53:00.524Z",
+  "updated": "2026-12-07T00:53:07.525Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -300,6 +300,11 @@
     "browser-send-wiring.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T00:53:00.524Z"
+    },
+    "review-notes-gutter": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6041",
+      "claimedAt": "2026-12-07T00:53:07.524Z"
     }
   }
 }
