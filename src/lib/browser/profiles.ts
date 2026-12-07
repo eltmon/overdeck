@@ -32,6 +32,7 @@ import {
   type BrowserProfileScope,
   type BrowserProfileSource,
   type BrowserProfileView,
+  type BrowserRecordingFrameRate,
   type BrowserAppearance,
   type BrowserGeneralSettings,
   type BrowserSitePermission,
@@ -56,6 +57,8 @@ import { createSqliteProfileStore, scopeColumns, type ProfileStore, type StoredP
 import { normalizeZoomPercent, siteKey } from './site-display.js';
 import { applyPartitionPermissions, clearSessionDecision } from './site-permissions.js';
 import { createSqliteSiteStore, type SiteStore } from './site-store.js';
+import { documentUrlForAddress } from './documents/document-address.js';
+import { documentAddressOf } from './documents/document-grants.js';
 import {
   BrowserOperationError,
   BrowserProfileNotFoundError,
@@ -149,6 +152,10 @@ export interface BrowserProfileSettingsView extends BrowserGeneralSettings {
   readonly identity: BrowserIdentityMode;
   /** Absolute path of an external Chromium, or null for the bundled engine. */
   readonly executable: string | null;
+  // PAN-6052: Settings → Browser → Agents & memory → Captures.
+  readonly captureRetentionDays: number;
+  readonly recordingFrameRate: BrowserRecordingFrameRate;
+  readonly recordingShowInput: boolean;
 }
 
 /** PAN-6039: the settings keys the routes pass to the door under their own names. */
@@ -163,6 +170,9 @@ export const BROWSER_GENERAL_SETTING_KEYS = [
   'downloadsDir',
   'executable',
   'keepSessionCookies',
+  'captureRetentionDays',
+  'recordingFrameRate',
+  'recordingShowInput',
 ] as const satisfies ReadonlyArray<keyof BrowserProfileSettingsView>;
 
 export interface BrowserProfilesDeps {
@@ -427,6 +437,9 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     downloadsDir: settings.downloadsDir,
     executable: settings.executable,
     keepSessionCookies: settings.keepSessionCookies,
+    captureRetentionDays: settings.captureRetentionDays,
+    recordingFrameRate: settings.recordingFrameRate,
+    recordingShowInput: settings.recordingShowInput,
   });
 
   /** Deletes a profile: tabs, partition, directories, rows, and the default setting naming it. */
@@ -643,12 +656,18 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
       return readSiteSettings(input.profileId);
     });
 
+  // PAN-6052: a document's grant serves only its tab, so the reopened tab gets a fresh one.
+  const reopenableUrl = async (url: string | undefined): Promise<string | undefined> => {
+    const address = url === undefined ? null : documentAddressOf(url);
+    return address === null ? url : documentUrlForAddress(address).catch(() => url);
+  };
+
   const reopen: BrowserProfiles['Service']['reopen'] = (tabId, profileId) =>
     attempt(async () => {
       const old = await run(browser.getTab(tabId));
       if (old.profileId === profileId) throw new BrowserSameProfileError({ profileId });
       await requireExisting(profileId);
-      const url = navigableUrl(old);
+      const url = await reopenableUrl(navigableUrl(old));
       const opened = await run(
         browser.openTab({ owner: old.owner, profileId, hidden: old.hidden, ...(url === undefined ? {} : { url }) }),
       );

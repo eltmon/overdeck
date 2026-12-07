@@ -25,6 +25,8 @@ describe('BrowserMenu', () => {
       'Appearance',
       'Viewport size…',
       'Downloads',
+      'Take screenshot',
+      'Record tab',
       'Mute tab',
       'Picture in picture',
       'Float over the Stage',
@@ -34,6 +36,28 @@ describe('BrowserMenu', () => {
       'Open DevTools',
       'Browser settings…',
     ])
+  })
+
+  it('offers Stop recording while the tab records (PAN-6052)', () => {
+    const startedAt = new Date().toISOString()
+    renderWithBrowserChrome(<BrowserMenu />, fakeBrowserChrome({ recording: { startedAt, endsAt: startedAt, by: 'user', frameRate: 30, showInput: true } }))
+    openMenu()
+    expect(screen.getByRole('menuitem', { name: 'Stop recording' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Record tab' })).toBeNull()
+    expect(screen.getByRole('menuitem', { name: 'Take screenshot' })).toBeInTheDocument()
+  })
+
+  it('offers Share as artifact… only on a shareable document page (PAN-6052)', () => {
+    const { unmount } = renderWithBrowserChrome(
+      <BrowserMenu />,
+      fakeBrowserChrome({ documentPage: { address: 'file:///p/site/index.html', name: 'index.html', shareable: true } }),
+    )
+    openMenu()
+    expect(screen.getByRole('menuitem', { name: 'Share as artifact…' })).toBeInTheDocument()
+    unmount()
+    renderWithBrowserChrome(<BrowserMenu />, fakeBrowserChrome({ documentPage: { address: 'file:///p/a.pdf', name: 'a.pdf', shareable: false } }))
+    openMenu()
+    expect(screen.queryByRole('menuitem', { name: 'Share as artifact…' })).toBeNull()
   })
 
   it('runs one action per item', () => {

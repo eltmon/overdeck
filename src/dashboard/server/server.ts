@@ -139,6 +139,8 @@ import { browserSitesRouteLayer } from './routes/browser-sites.js'
 import { browserHistoryRouteLayer } from './routes/browser-history.js'
 import { browserDownloadsRouteLayer } from './routes/browser-downloads.js'
 import { browserDropRouteLayer } from './routes/browser-drop.js'
+import { browserCapturesRouteLayer } from './routes/browser-captures.js'
+import { browserDocumentsRouteLayer } from './routes/browser-documents.js'
 import { browserStreamRouteLayer } from './routes/browser-stream.js'
 import { browserDevToolsRouteLayer } from './routes/browser-devtools.js'
 import { browserDesignRouteLayer } from './routes/browser-design.js'
@@ -506,6 +508,8 @@ export const makeRoutesLayer = Layer.mergeAll(
   browserHistoryRouteLayer, // PAN-6039
   browserDownloadsRouteLayer, // PAN-6039
   browserDropRouteLayer, // PAN-6039
+  browserCapturesRouteLayer, // PAN-6052
+  browserDocumentsRouteLayer, // PAN-6052
   browserStreamRouteLayer,
   browserDevToolsRouteLayer, // PAN-6049
   browserDesignRouteLayer,

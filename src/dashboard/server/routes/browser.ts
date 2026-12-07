@@ -37,6 +37,7 @@ import {
   type ServerBrowserError,
 } from '../../../lib/browser/server-browser.js';
 import { jsonResponse } from '../http-helpers.js';
+import { resolveDocumentInput } from './browser-documents.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
@@ -190,6 +191,9 @@ const openTabRoute = HttpRouter.add(
       return badRequest("owner must be { kind: 'conversation', name }, { kind: 'issue', issueId } or { kind: 'floating', group? }.");
     }
     if (body.url !== undefined && typeof body.url !== 'string') return badRequest('url must be a string.');
+    // PAN-6052: a `document` or a `file:` URL opens a local document through a fresh grant URL.
+    const resolved = yield* Effect.promise(() => resolveDocumentInput(body));
+    if ('response' in resolved) return resolved.response;
     const hidden = optionalBoolean(body, 'hidden');
     const force = optionalBoolean(body, 'force');
     if (hidden === null || force === null) return badRequest('hidden and force must be true or false.');
@@ -201,7 +205,7 @@ const openTabRoute = HttpRouter.add(
       browser.openTab({
         owner,
         ...(typeof body.profileId === 'string' ? { profileId: body.profileId } : {}),
-        ...(typeof body.url === 'string' ? { url: body.url } : {}),
+        ...(resolved.url === undefined ? {} : { url: resolved.url }),
         ...(hidden === undefined ? {} : { hidden }),
         ...(force === undefined ? {} : { force }),
       }),
@@ -241,12 +245,15 @@ const navigateRoute = HttpRouter.add(
   httpHandler(Effect.gen(function* () {
     const { rejection, body } = yield* guardedBody;
     if (rejection) return rejection;
-    if (typeof body.url !== 'string') return badRequest('url is required.');
+    if (typeof body.url !== 'string' && body.document === undefined) return badRequest('url or document is required.');
     const force = optionalBoolean(body, 'force');
     if (force === null) return badRequest('force must be true or false.');
+    const resolved = yield* Effect.promise(() => resolveDocumentInput(body));
+    if ('response' in resolved) return resolved.response;
+    if (resolved.url === undefined) return badRequest('url or document is required.');
     const tabId = yield* tabIdParam;
     const browser = yield* ServerBrowser;
-    return yield* answer(browser.navigate(tabId, body.url, { force: force === true }));
+    return yield* answer(browser.navigate(tabId, resolved.url, { force: force === true }));
   })),
 );
 

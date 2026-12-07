@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const rpc = vi.hoisted(() => ({ gitStage: vi.fn() }))
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
@@ -174,5 +174,33 @@ describe('ExplorerContextMenu', () => {
       fireEvent.click(item('Delete'))
       expect(props.onDelete).toHaveBeenCalledWith(['src/a.ts', 'src/b.ts'])
     })
+  })
+})
+
+describe('Open in browser (PAN-6052)', () => {
+  it('shows for a single .html, .pdf or .svg file and opens it', () => {
+    for (const path of ['site/a.html', 'docs/a.pdf', 'img/a.svg']) {
+      const props = renderMenu({ targets: [{ path, kind: 'file', absPath: `/ws/${path}` }], onOpenInBrowser: vi.fn() })
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Open in browser' }))
+      expect(props.onOpenInBrowser).toHaveBeenCalledWith(path)
+      cleanup()
+    }
+  })
+
+  it('is hidden for a .ts file, a folder and several files', () => {
+    renderMenu({ targets: [FILE_A], onOpenInBrowser: vi.fn() })
+    expect(screen.queryByRole('menuitem', { name: 'Open in browser' })).toBeNull()
+    cleanup()
+    renderMenu({ targets: [{ path: 'site', kind: 'dir', absPath: '/ws/site' }], onOpenInBrowser: vi.fn() })
+    expect(screen.queryByRole('menuitem', { name: 'Open in browser' })).toBeNull()
+    cleanup()
+    renderMenu({
+      targets: [
+        { path: 'a.html', kind: 'file', absPath: '/ws/a.html' },
+        { path: 'b.html', kind: 'file', absPath: '/ws/b.html' },
+      ],
+      onOpenInBrowser: vi.fn(),
+    })
+    expect(screen.queryByRole('menuitem', { name: 'Open in browser' })).toBeNull()
   })
 })

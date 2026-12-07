@@ -271,6 +271,9 @@ pan browser pdf --landscape --format A4                    # prints the PDF path
 pan browser full-screenshot --out page.png                 # --format jpeg
 pan browser download --element k3-e12 --path ./report.csv # --selector, --id <downloadId>, --timeout, --expect-url
 pan browser record start                                   # then: pan browser record stop (prints the video path)
+pan browser captures                                       # your screenshots and recordings, newest first
+pan browser captures --json                                # the same list as JSON
+pan browser captures --prune                               # delete captures older than browser.capture_retention_days
 ```
 
 Files land in `~/.overdeck/tmp/browser-captures/<agent>` and downloads in

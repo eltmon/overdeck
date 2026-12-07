@@ -12,6 +12,8 @@ import type { BrowserTabSnapshot } from '@overdeck/contracts';
 import { FILL_BROWSER_VIEWPORT } from '@overdeck/contracts';
 
 import { feature as chromeProbe } from './chrome-probe.js';
+import { feature as tabDocument } from './documents/document-address.js';
+import { feature as recordingState } from './captures/user-recording.js';
 import type { BrowserHostInternals, ServerTab, TabChromeFeature, TabChromeState, ViewerHandle } from './host-types.js';
 import { feature as tabAudio } from './tab-audio.js';
 import { feature as tabClipboard } from './tab-clipboard.js';
@@ -44,6 +46,9 @@ export const TAB_CHROME_FEATURES: readonly TabChromeFeature[] = [
   tabDrop,
   tabContextMenu,
   tabClipboard,
+  // PAN-6052 (P16): which local document the tab shows and what it was refused; the tab's recording.
+  tabDocument,
+  recordingState,
 ];
 
 /** A new page's chrome state: the snapshot's persisted values; history continues across a crash replacement. */

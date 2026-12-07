@@ -404,7 +404,30 @@ Both folders are readable only by you (`0700`). Limits:
 
 A download from a tab you drive, or from a tab in another profile, goes to your Downloads folder
 as before. An agent may copy a finished download only into its workspace or `~/.overdeck/tmp`.
-Nothing deletes these files yet; automatic clean-up comes later.
+Retention deletes them after `browser.capture_retention_days` days, as for your own
+[captures](#captures).
+
+## Captures
+
+Screenshots and recordings you take from the browser pane are files in
+`~/.overdeck/browser/captures/` (folder `0700`, files `0600`), named
+`browser-<screenshot|recording>-<site>-<UTC time>-<8 hex>.<png|webm|mp4>`. Set these in
+**Settings → Browser → Agents & memory → Captures** or in `config.yaml`:
+
+| Key | Values | Default | What it does |
+| --- | --- | --- | --- |
+| `browser.capture_retention_days` | 1–365 | 30 | Deletes your captures and agent captures (`~/.overdeck/tmp/browser-captures/`) older than this many days. |
+| `browser.recording_frame_rate` | 30 or 60 | 30 | Frames per second of your recordings. |
+| `browser.recording_show_input` | `true` or `false` | `true` | Draws click rings and key labels in your recordings. Your pointer is always drawn; keys in password fields never are. |
+
+Retention runs when the dashboard starts, before each new capture is saved, and on
+`pan browser captures --prune`. An unfinished recording file (`.recording-*.part`) is deleted when
+the dashboard starts, so a recording running when Overdeck stops is lost.
+
+### Local files
+
+The browser opens `.html`, `.htm`, `.pdf` and `.svg` files that lie inside a registered project or
+its workspaces folder, and nothing else. A local page reads only files in its own folder and below.
 
 ## Agent browser access
 

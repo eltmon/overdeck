@@ -101,6 +101,19 @@ pan browser set reset
 ```
 
 - Files land in `~/.overdeck/tmp/browser-captures/<agent>` and downloads in
-  `~/.overdeck/tmp/browser-downloads/<agent>`.
+  `~/.overdeck/tmp/browser-downloads/<agent>`. Retention (`browser.capture_retention_days`,
+  default 30) deletes captures older than that.
 - A password goes through stdin (`--pass-stdin`) or a `request_secret` file, never in argv.
 - `viewport --scale` and `--mobile` are refused: use a Phone or Tablet preset.
+
+## A person's screenshots and recordings
+
+People take screenshots and recordings from the browser pane (the camera button; Shift-click
+records). They are saved in `~/.overdeck/browser/captures/`. Agents have no route to these; use
+`pan browser screenshot` and `pan browser record` for your own captures.
+
+```bash
+pan browser captures            # newest first: name, kind, size, date
+pan browser captures --json     # the list as JSON
+pan browser captures --prune    # delete user and agent captures older than the retention days
+```
