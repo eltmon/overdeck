@@ -279,6 +279,15 @@ describe('config-yaml browser.network block (PAN-6047)', () => {
     });
   });
 
+  it('never prints proxy credentials in a warning', () => {
+    const warn = vi.fn();
+    const proxyUrl = ['ftp://', 'alice', ':', 's3cret', '@proxy:21'].join('');
+    network({ upstream_proxy: { url: proxyUrl } }, warn);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('ftp://***@proxy:21');
+    expect(warn.mock.calls[0]?.[0]).not.toContain('s3cret');
+  });
+
   it('falls back to linked and logs one warning for linked_routing: sideways', () => {
     const warn = vi.fn();
     expect(network({ linked_routing: 'sideways' }, warn).linkedRouting).toBe('linked');

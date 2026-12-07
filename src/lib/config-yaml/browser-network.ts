@@ -72,12 +72,15 @@ export function isUpstreamProxyUrl(value: string): boolean {
   return url !== null && (BROWSER_UPSTREAM_PROXY_SCHEMES as readonly string[]).includes(url.protocol) && url.hostname !== '';
 }
 
+/** A value for a warning; a URL's `user:password@` part (a proxy credential) is never printed. */
 const describe = (value: unknown): string => {
+  let text: string;
   try {
-    return typeof value === 'string' ? value : JSON.stringify(value);
+    text = typeof value === 'string' ? value : JSON.stringify(value);
   } catch {
-    return String(value);
+    text = String(value);
   }
+  return text.replace(/\/\/[^/@\s"]*@/g, '//***@');
 };
 
 /** Folds one layer's `browser.network` block onto `current`, warning once per invalid key. */

@@ -39,7 +39,7 @@ import { linkFetch } from '../../../lib/anywhere/link-client.js';
 import { linksSnapshot } from '../../../lib/anywhere/link-store.js';
 import { CLIPROXY_PORT } from '../../../lib/cliproxy-endpoint.js';
 import { listLinkedConversations } from '../../../lib/overdeck/linked-conversations.js';
-import { listActiveRemoteAgentStates } from '../../../lib/remote/remote-agents.js';
+import { linkedRemoteAgents } from '../../../lib/browser/linked-remote-agents.js';
 import { OPENAI_COMPATIBLE_PROXY_PORT } from '../../../lib/openai-compatible-proxy.js';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
@@ -77,9 +77,7 @@ function linkedMachinesFor(owner: BrowserTabOwner): Array<{ environmentId: strin
   if (owner.kind !== 'issue') return [];
   const issueId = owner.issueId.toUpperCase();
   const environments = new Set([
-    ...listActiveRemoteAgentStates().flatMap((state) =>
-      state.linked === true && state.environmentId && state.issueId.toUpperCase() === issueId ? [state.environmentId] : [],
-    ),
+    ...linkedRemoteAgents().flatMap((state) => (state.environmentId && state.issueId.toUpperCase() === issueId ? [state.environmentId] : [])),
     ...listLinkedConversations({ readOnly: true }).flatMap((record) =>
       record.row.issueId?.toUpperCase() === issueId && !record.row.releasedTo ? [record.environmentId] : [],
     ),

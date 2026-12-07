@@ -12,9 +12,9 @@ import { Effect } from 'effect';
 import type { BrowserContext, Page } from 'playwright-core';
 
 import { linksSnapshot } from '../anywhere/link-store.js';
-import { listActiveRemoteAgentStates } from '../remote/remote-agents.js';
 import { resolveExecutionHost, validateExecutionHost, type ExecutionHostDeps } from './execution-host.js';
 import type { LinkedFailure } from './network/linked-failures.js';
+import { linkedRemoteAgents } from './linked-remote-agents.js';
 import { sharedLinkedSocksServers, type LinkedPolicyClass } from './network/linked-socks.js';
 import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
 import { createCertificateProbe, type CertificateDeps } from './certificate-trust.js';
@@ -132,9 +132,7 @@ export const executionHostDeps: ExecutionHostDeps = {
   network: () => readBrowserConfig().network,
   links: () => linksSnapshot(),
   linkedRemoteAgents: () =>
-    listActiveRemoteAgentStates().flatMap((state) =>
-      state.linked === true && state.environmentId ? [{ issueId: state.issueId, environmentId: state.environmentId, startedAt: state.startedAt }] : [],
-    ),
+    linkedRemoteAgents().flatMap((state) => (state.environmentId ? [{ issueId: state.issueId, environmentId: state.environmentId, startedAt: state.startedAt }] : [])),
 };
 
 export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> = {}): ServerBrowserDeps {

@@ -35,7 +35,7 @@ import { activeServerBrowser } from '../../../lib/browser/server-browser.js';
 import { getLinkedConversation } from '../../../lib/overdeck/linked-conversations.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
-import { listActiveRemoteAgentStates } from '../../../lib/remote/remote-agents.js';
+import { linkedRemoteAgents } from '../../../lib/browser/linked-remote-agents.js';
 import type { NormalizedBrowserNetwork } from '../../../lib/config-yaml/browser-network.js';
 import { agentErrorAnswer, browserAgentRouteDeps, OPERATIONS, runtimeFor, type AgentAnswer, type AgentRuntime } from '../routes/browser-agent.js';
 
@@ -61,7 +61,7 @@ export const defaultBridgedRunDeps: BridgedRunDeps = {
   network: () => readBrowserConfig().network,
   callerDeps: {
     linkedConversation: (environmentId, name) => getLinkedConversation(environmentId, name)?.row ?? null,
-    remoteAgents: () => listActiveRemoteAgentStates(),
+    remoteAgents: (options) => linkedRemoteAgents(options),
     projectForIssue: (issueId) => resolveProjectFromIssueSync(issueId)?.projectKey ?? null,
   },
   access: {},

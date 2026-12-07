@@ -23,8 +23,8 @@ export interface BridgedCallerDeps {
     environmentId: string,
     name: string,
   ) => { readonly title: string | null; readonly issueId: string | null; readonly projectKey: string | null; readonly releasedTo: string | null } | null;
-  /** Home's remote agent states (work agents it started on linked machines). */
-  readonly remoteAgents: () => ReadonlyArray<{
+  /** Home's remote agent states (work agents it started on linked machines); `fresh` skips a cache. */
+  readonly remoteAgents: (options?: { readonly fresh?: boolean }) => ReadonlyArray<{
     readonly issueId: string;
     readonly linked?: true;
     readonly environmentId?: string;
@@ -65,8 +65,10 @@ export function bridgedCaller(
   const row = name === null ? null : deps.linkedConversation(environmentId, name);
   const scopes: BrowserTabOwner[] = [];
   if (name !== null && row !== null && !row.releasedTo) scopes.push({ kind: 'conversation', name: `@${environmentId}/${name}` });
-  const agent =
-    name === null ? undefined : deps.remoteAgents().find((state) => state.linked === true && state.environmentId === environmentId && state.conversationName === name);
+  const matches = (state: { readonly linked?: true; readonly environmentId?: string; readonly conversationName?: string }) =>
+    state.linked === true && state.environmentId === environmentId && state.conversationName === name;
+  // A miss reads again without the cache, so an agent that just started is never refused.
+  const agent = name === null ? undefined : (deps.remoteAgents().find(matches) ?? deps.remoteAgents({ fresh: true }).find(matches));
   const issueId = agent?.issueId ?? (row !== null && !row.releasedTo ? row.issueId : null);
   if (issueId) scopes.push({ kind: 'issue', issueId: issueId.toUpperCase() });
   if (scopes.length === 0) {

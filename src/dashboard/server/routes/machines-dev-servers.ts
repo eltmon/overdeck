@@ -9,7 +9,8 @@
  * (rows with `machine: null`); `?issue=` covers this machine's conversations with that issue and
  * its workspace directories, through attribution. The stop also needs an operator actor (the gate
  * fences agent actors from every non-read machine route) and an operator-level link (403
- * `machine-access-insufficient`).
+ * `machine-access-insufficient`). Like the work doors, it reads its body without the browser
+ * mutation (Origin/CSRF) guard: a machine request has no CSRF token.
  */
 import { BrowserStopDevServerInput, type BrowserStopDevServerError, type BrowserTabOwner } from '@overdeck/contracts';
 import { Effect, Layer, Option, Schema } from 'effect';
@@ -19,10 +20,9 @@ import type { DevServers } from '../../../lib/browser/dev-servers/dev-servers.js
 import { DevServerStopError, stopDevServer } from '../../../lib/browser/dev-servers/stop-server.js';
 import { jsonResponse } from '../http-helpers.js';
 import { sharedDevServerList } from './browser-dev-servers.js';
-import { guardedBody } from './browser.js';
 import { resolveRequestCredential, type DashboardCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
-import { machineOnly } from './machines-work.js';
+import { machineOnly, readWorkDoorBody } from './machines-work.js';
 
 export interface MachinesDevServersDeps {
   readonly credential: (request: HttpServerRequest.HttpServerRequest) => DashboardCredential | null;
@@ -84,8 +84,10 @@ export function makeMachinesDevServersRouteLayer(deps: MachinesDevServersDeps = 
         if (credential.access !== 'operator') {
           return json({ code: 'machine-access-insufficient', error: 'Stopping a dev server needs an operator-level link.' }, 403);
         }
-        const { rejection, body } = yield* guardedBody;
-        if (rejection) return rejection;
+        // A linked machine's request carries its bearer over the secure channel and no CSRF token,
+        // so the body is read like the work doors' (readWorkDoorBody), not through the browser
+        // mutation guard; the machine-only, operator-access and fence checks gate it.
+        const body = yield* readWorkDoorBody;
         const input = decodeStopInput(body);
         if (Option.isNone(input)) return json({ error: 'bad_request', message: 'The body must be { pid, port } with a positive pid.' }, 400);
         const { pid, port } = input.value;

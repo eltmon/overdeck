@@ -34,8 +34,15 @@ const service = new DevServers({
   linked: { machinesFor: () => [{ environmentId: 'env-other', label: 'other', query: 'issue=PAN-1' }], fetch: async () => { throw new Error('never asked'); } },
 });
 
-async function call(method: string, path: string, body?: unknown) {
-  const init: RequestInit = { method, headers: { 'Content-Type': 'application/json', [INTERNAL_TOKEN_HEADER]: 'test-token' } };
+/**
+ * `asLink` sends the headers `linkFetch` sends (a bearer and the link actor, no internal token and
+ * no CSRF token), so a browser mutation guard on the route would refuse it.
+ */
+async function call(method: string, path: string, body?: unknown, asLink = false) {
+  const headers: Record<string, string> = asLink
+    ? { 'Content-Type': 'application/json', authorization: 'Bearer odk_test', 'x-overdeck-link-actor': 'operator' }
+    : { 'Content-Type': 'application/json', [INTERNAL_TOKEN_HEADER]: 'test-token' };
+  const init: RequestInit = { method, headers };
   if (body !== undefined) init.body = JSON.stringify(body);
   const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, init));
   const layer = makeMachinesDevServersRouteLayer({ credential: () => credential, devServers: () => service, stop });
@@ -74,11 +81,12 @@ describe('/api/machines/dev-servers', () => {
     expect(listed.body).toMatchObject({ discovery: 'on', unreachable: [], servers: [{ port: 3000, machine: null, pid: 77 }] });
   });
 
-  it('stops for an operator-level link and refuses an agent-fenced one', async () => {
+  it('stops for an operator-level link, as linkFetch sends it (no CSRF token), and refuses an agent-fenced one', async () => {
     credential = machine();
-    expect((await call('POST', '/api/machines/dev-servers/stop', { pid: 77, port: 3000 })).status).toBe(204);
+    expect((await call('POST', '/api/machines/dev-servers/stop', { pid: 77, port: 3000 }, true)).status).toBe(204);
     expect(stop).toHaveBeenCalledWith({ pid: 77, port: 3000 });
+    expect((await call('POST', '/api/machines/dev-servers/stop', { pid: 0 }, true)).status).toBe(400);
     credential = machine('agent-fenced');
-    expect(await call('POST', '/api/machines/dev-servers/stop', { pid: 77, port: 3000 })).toMatchObject({ status: 403, body: { code: 'machine-access-insufficient' } });
+    expect(await call('POST', '/api/machines/dev-servers/stop', { pid: 77, port: 3000 }, true)).toMatchObject({ status: 403, body: { code: 'machine-access-insufficient' } });
   });
 });

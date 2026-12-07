@@ -213,7 +213,9 @@ export class DevServers {
         try {
           const decoded = decodeLinkedList(await Promise.race([linked.fetch(environmentId, query, controller.signal), budget]));
           if (Option.isNone(decoded)) return { machine, rows: null };
-          return { machine, rows: decoded.value.servers.map((server) => ({ ...server, owner, machine })) };
+          // A linked row opens localhost:<port> on its machine: the owner's label address names that
+          // machine's label proxy, and labels for linked tabs are out of scope (PRD NonGoal).
+          return { machine, rows: decoded.value.servers.map(({ labelUrl: _labelUrl, ...server }) => ({ ...server, owner, machine })) };
         } catch {
           return { machine, rows: null };
         } finally {

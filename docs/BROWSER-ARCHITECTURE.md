@@ -833,8 +833,11 @@ ports that nothing listens on are `stopped` rows. The frontend (`browserDevServe
 issue's Docker workspace services from `GET /api/workspaces/:issueId` (`stopped` when the stack is
 down) and drops a workspace row whose port a discovered row on the same machine has. Linked machines'
 rows come from `GET /api/machines/dev-servers`; a machine that does not answer within 2.5 s is
-listed in `unreachable`. `port_discovery: false` answers `discovery: 'off'` with the settings
-sentence.
+listed in `unreachable`; their rows drop the linked machine's `labelUrl`, so they open
+`localhost:<port>` on that machine (labels are local only). `port_discovery: false` answers
+`discovery: 'off'` with the settings sentence. The remote-agent list that issue defaults, linked
+dev-server machines and bridged callers read is cached for 2 s (`linked-remote-agents.ts`), because
+reading it scans every agent directory synchronously.
 
 ### Linked partitions
 
@@ -878,7 +881,9 @@ warm tunnels, opened after the first use and closed after 30 s idle (D-6).
 3. The owner runs its destination policy: it resolves the name itself, refuses link-local and cloud
    metadata addresses (also in mapped and `inet_aton` forms), Overdeck's own listeners on its own
    addresses, and private addresses for the agents class. It then connects (10 s timeout), directly
-   or through its upstream proxy for a non-loopback destination, and answers one text frame:
+   (trying the lookup's next allowed address when one fails, so `localhost` resolving to `::1`
+   first still reaches a server bound to `127.0.0.1`) or through its upstream proxy for a
+   non-loopback destination, and answers one text frame:
    `{"ok":true}`, or `{"ok":false,"code":…,"message":…}` with code `bad_request`,
    `destination_blocked`, `dns_failed`, `connect_refused`, `connect_failed`, `proxy_failed` or
    `proxy_unsupported`, then close 1000.

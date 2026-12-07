@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { BridgeCallerInfo } from '../bridge-protocol.js';
 import { bridgedCaller, bridgeRoutingRefusal, type BridgedCallerDeps } from '../bridged-caller.js';
@@ -47,6 +47,15 @@ describe('bridgedCaller', () => {
     const released = deps({ remoteAgents: () => [], linkedConversation: () => ({ title: null, issueId: 'PAN-2', projectKey: null, releasedTo: 'env-home' }) });
     expect(bridgedCaller(ENV, 'fly-abc', info('abc'), '/stage', released)).toMatchObject({ refused: 'browser_no_scope' });
     expect(bridgedCaller(ENV, 'fly-abc', info(null), '/stage', deps())).toMatchObject({ refused: 'browser_no_scope' });
+  });
+
+  it('reads the remote agents again without the cache when the conversation is missing from them', () => {
+    const remoteAgents = vi.fn((options?: { fresh?: boolean }) =>
+      options?.fresh ? [{ issueId: 'PAN-3', linked: true as const, environmentId: ENV, conversationName: 'abc' }] : [],
+    );
+    const caller = bridgedCaller(ENV, 'fly-abc', info('abc'), '/stage', deps({ remoteAgents }));
+    expect('scopes' in caller && caller.scopes).toContainEqual({ kind: 'issue', issueId: 'PAN-3' });
+    expect(remoteAgents).toHaveBeenCalledWith({ fresh: true });
   });
 
   it('cuts the remote label to 60 characters', () => {

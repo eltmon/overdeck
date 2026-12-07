@@ -175,6 +175,14 @@ describe('DevServers linked machines (PAN-6047)', () => {
     expect((await linkedService(fetch).list({ owner: PAN_1 }, { localOnly: true })).servers).toEqual([]);
   });
 
+  it("drops the owner machine's label address from its rows: a linked row opens localhost on that machine", async () => {
+    const labelled = { ...ownerRow, labelUrl: 'http://pan-1-3000.preview.localhost:41234/' };
+    const listed = await linkedService(async () => ({ servers: [labelled], discovery: 'on', unreachable: [] })).list({ owner: PAN_1 });
+    expect(listed.servers).toHaveLength(1);
+    expect(listed.servers[0]).not.toHaveProperty('labelUrl');
+    expect(listed.servers[0]).toMatchObject({ url: 'http://localhost:3000/', machine: { environmentId: 'env-fly' } });
+  });
+
   it('lists a machine that does not answer within 2.5 s as unreachable, without its rows', async () => {
     vi.useFakeTimers();
     try {
