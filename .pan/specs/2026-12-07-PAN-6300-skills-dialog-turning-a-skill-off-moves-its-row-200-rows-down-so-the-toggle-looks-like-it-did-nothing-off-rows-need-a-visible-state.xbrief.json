@@ -4,17 +4,17 @@
     "created": "2026-12-07T16:50:16.043Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6300: Skills dialog: turning a skill off moves its row ~200 rows down, so the toggle looks like it did nothing; off rows need a visible state",
-    "updated": "2026-12-07T16:54:44.341Z"
+    "updated": "2026-12-07T16:56:05.433Z"
   },
   "plan": {
     "id": "pan-6300",
     "title": "Skills dialog: turning a skill off moves its row ~200 rows down, so the toggle looks like it did nothing; off rows need a visible state",
-    "status": "proposed",
+    "status": "running",
     "uid": "1341a2a9-76db-444d-b5dd-1446750494b3",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-07T16:50:16.043Z",
-    "updated": "2026-12-07T16:54:44.341Z",
+    "updated": "2026-12-07T16:56:05.433Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6300",
@@ -498,5 +498,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
