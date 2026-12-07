@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6316",
   "created": "2026-12-07T22:44:22.862Z",
-  "updated": "2026-12-07T22:55:33.703Z",
+  "updated": "2026-12-07T22:55:38.705Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "status-route-evidence.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T22:55:33.703Z"
+    },
+    "resolver-no-phantom-dir": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6316",
+      "claimedAt": "2026-12-07T22:55:38.705Z"
     }
   }
 }
