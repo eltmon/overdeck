@@ -170,8 +170,9 @@ export function CookieImportWizard({ targetProfileId, opener, onClose, onNavigat
           browser={waitBrowser}
           platform={list?.platform ?? ''}
           input={step.input}
+          serverCopy={{ title: step.failure.title, message: step.failure.message }}
           pending={state.pending}
-          onRetry={(input) => void runCheck(input, input.kind === 'browser' ? input.sourceId : input.fileName)}
+          onRetry={(input) => void runCheck(input, input.kind === 'browser' ? waitBrowser : input.fileName)}
           onBack={() => dispatch({ type: 'back' })}
           onCancel={onClose}
           onOpenSystemSettings={() => void openFullDiskAccessSettings().catch((error: unknown) => toast.error(String(error)))}

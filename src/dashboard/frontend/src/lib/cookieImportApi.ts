@@ -50,13 +50,20 @@ async function read<T>(path: string): Promise<T> {
   return answer<T>(await fetchWithTimeout(path, { credentials: 'include' }));
 }
 
-async function post<T>(path: string, body: unknown): Promise<T> {
+/**
+ * A check can wait on the person: macOS gives the Keychain prompt 30 s and the Linux keyring
+ * prompt waits up to 60 s, so it gets longer than the default 20 s before the client gives up.
+ */
+export const COOKIE_IMPORT_CHECK_TIMEOUT_MS = 90_000;
+
+async function post<T>(path: string, body: unknown, timeoutMs?: number): Promise<T> {
   await ensureDashboardSession();
   const res = await fetchWithTimeout(path, {
     method: 'POST',
     credentials: 'include',
     headers: await dashboardMutationJsonHeaders(),
     body: JSON.stringify(body ?? {}),
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
   });
   return answer<T>(res);
 }
@@ -65,7 +72,7 @@ const checkPath = (checkId: string) => `/api/browser/cookie-import/${encodeURICo
 
 export const fetchCookieImportSources = () => read<BrowserCookieImportSourceList>('/api/browser/cookie-import/sources');
 export const checkCookieImport = (input: BrowserCookieImportCheckInput) =>
-  post<BrowserCookieImportCheck>('/api/browser/cookie-import/check', input);
+  post<BrowserCookieImportCheck>('/api/browser/cookie-import/check', input, COOKIE_IMPORT_CHECK_TIMEOUT_MS);
 export const runCookieImport = (checkId: string, target: BrowserCookieImportTarget) =>
   post<BrowserCookieImportRunStatus>(`${checkPath(checkId)}/run`, { target });
 export const fetchCookieImportStatus = (checkId: string) => read<BrowserCookieImportRunStatus>(checkPath(checkId));

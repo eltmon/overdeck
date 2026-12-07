@@ -40,4 +40,21 @@ describe('WaitStep', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open System Settings' }));
     expect(handlers.onOpenSystemSettings).toHaveBeenCalledOnce();
   });
+
+  it('shows the copy the server sent, which names the Keychain item', () => {
+    const handlers = { onRetry: vi.fn(), onBack: vi.fn(), onCancel: vi.fn(), onOpenSystemSettings: vi.fn() };
+    render(
+      <WaitStep
+        wait="keychain"
+        reason="needsKeychainApproval"
+        browser="Helium"
+        platform="darwin"
+        input={input}
+        serverCopy={{ title: "Allow Keychain access to read Helium's cookies", message: 'macOS asks whether Overdeck may use "Helium Storage Key". Choose Allow, then try again.' }}
+        pending={false}
+        {...handlers}
+      />,
+    );
+    expect(screen.getByText('macOS asks whether Overdeck may use "Helium Storage Key". Choose Allow, then try again.')).toBeInTheDocument();
+  });
 });

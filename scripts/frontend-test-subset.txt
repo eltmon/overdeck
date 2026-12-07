@@ -87,6 +87,7 @@ src/components/Stage/panes/browser/design/__tests__/NotesTray.test.tsx
 src/components/Stage/panes/browser/design/__tests__/StylePanel.test.tsx
 src/components/Stage/panes/browser/design/__tests__/useDesignMode.test.ts
 src/components/Settings/browser/__tests__/ClearCookiesDialog.test.tsx
+src/components/Settings/browser/__tests__/CookiesPanel.test.tsx
 src/components/Settings/browser/__tests__/EnginePanel.test.tsx
 src/components/Settings/browser/__tests__/GeneralPanel.test.tsx
 src/components/Settings/browser/__tests__/IdentityPanel.test.tsx
@@ -94,6 +95,12 @@ src/components/Settings/browser/__tests__/NewProfileDialog.test.tsx
 src/components/Settings/browser/__tests__/ProfilesPanel.test.tsx
 src/components/Settings/browser/__tests__/SiteSettingsPanel.test.tsx
 src/components/__tests__/ActivityFeedTab.test.tsx
+src/components/browser-import/__tests__/ConfigureStep.test.tsx
+src/components/browser-import/__tests__/DoneStep.test.tsx
+src/components/browser-import/__tests__/ProgressStep.test.tsx
+src/components/browser-import/__tests__/SourceStep.test.tsx
+src/components/browser-import/__tests__/WaitStep.test.tsx
+src/components/browser-import/__tests__/cookieImportWizardLogic.test.ts
 src/components/diff/__tests__/DiffFileBar.test.tsx
 src/components/diff/__tests__/DiffMarkdownPreview.test.tsx
 src/components/diff/__tests__/PatchFiles.test.tsx

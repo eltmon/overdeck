@@ -21,6 +21,8 @@ export interface WaitStepProps {
   readonly browser: string;
   readonly platform: string;
   readonly input: BrowserCookieImportCheckInput;
+  /** The copy the server sent (it knows the Keychain item); the platform copy is the fallback. */
+  readonly serverCopy?: { readonly title: string | null; readonly message: string };
   readonly pending: boolean;
   readonly onRetry: (input: BrowserCookieImportCheckInput) => void;
   readonly onBack: () => void;
@@ -30,8 +32,9 @@ export interface WaitStepProps {
 
 const ICONS = { quit: AlertTriangle, keychain: KeyRound, fda: Lock } as const;
 
-export function WaitStep({ wait, reason, browser, platform, input, pending, onRetry, onBack, onCancel, onOpenSystemSettings }: WaitStepProps) {
-  const copy = browserCookieImportFailureCopy(reason as BrowserCookieImportFailureReason, { browser, platform });
+export function WaitStep({ wait, reason, browser, platform, input, serverCopy, pending, onRetry, onBack, onCancel, onOpenSystemSettings }: WaitStepProps) {
+  const local = browserCookieImportFailureCopy(reason as BrowserCookieImportFailureReason, { browser, platform });
+  const copy = serverCopy?.title ? { title: serverCopy.title, body: serverCopy.message } : local;
   const Icon = ICONS[wait];
   return (
     <div className="flex flex-col gap-3 text-[13px]">
