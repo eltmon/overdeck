@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6049",
   "created": "2026-12-07T05:34:19.706Z",
-  "updated": "2026-12-07T06:19:26.933Z",
+  "updated": "2026-12-07T06:54:16.841Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -188,9 +188,10 @@
       "doneAt": "2026-12-07T06:11:50.094Z"
     },
     "wi-9-menus": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6049",
-      "claimedAt": "2026-12-07T06:11:56.139Z"
+      "claimedAt": "2026-12-07T06:11:56.139Z",
+      "doneAt": "2026-12-07T06:54:16.840Z"
     },
     "wi-9-menus.ac1": {
       "status": "completed",
@@ -247,6 +248,10 @@
     "wi-11-docs.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T06:19:26.933Z"
+    },
+    "wi-9-menus.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:54:16.840Z"
     }
   }
 }
