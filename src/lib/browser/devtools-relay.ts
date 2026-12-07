@@ -1,7 +1,7 @@
 /**
  * The docked DevTools relay (PAN-6049 WI-2, browser epic P13). Carries Chrome DevTools Protocol
  * JSON between one DevTools frontend WebSocket and one CDP session attached to the tab's page,
- * through Playwright's existing pipe to Chromium. No `--remote-debugging-port` is opened (D-2).
+ * through Playwright's existing pipe to Chromium. No Chromium debugging port is opened (D-2).
  *
  * The page session comes from `page.context().newCDPSession(page)`; its in-process server-side
  * session (`CRSession`) is reached through `context._connection.toImpl(...)._session`, because
