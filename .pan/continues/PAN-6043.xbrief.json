@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6043",
   "created": "2026-12-06T22:35:11.920Z",
-  "updated": "2026-12-07T01:15:49.242Z",
+  "updated": "2026-12-07T01:15:51.043Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -336,6 +336,11 @@
     "agent-downloads.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T01:15:49.242Z"
+    },
+    "recording": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6043",
+      "claimedAt": "2026-12-07T01:15:51.042Z"
     }
   }
 }
