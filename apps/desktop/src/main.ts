@@ -11,6 +11,7 @@ import {
   protocol,
   session,
   shell,
+  webContents,
 } from "electron";
 
 import { createTray, destroyTray, refreshTrayMode } from "./tray.js";
@@ -24,8 +25,9 @@ import { initializeAutoUpdater, checkForUpdates, downloadUpdate, quitAndInstall,
 import { planBoot } from "./boot.js";
 import { guardNavigation, installDashboardCsp, installPermissionHandlers, isTrustedSender } from "./window-security.js";
 import { createBrowserSessions, nativePartitionName, useChromeUserAgentForGuests } from "./browser/browser-sessions.js";
-import { createDesktopBrowserHost, type DesktopRendererPort } from "./browser/desktop-browser-host.js";
+import { createDesktopBrowserHost } from "./browser/desktop-browser-host.js";
 import { createGuestCookies } from "./browser/guest-cookies.js";
+import { installNativeBrowserIpc, nativeRendererPort, watchHostLayer } from "./browser/native-browser-ipc.js";
 import { installWebviewGuard } from "./browser/webview-guard.js";
 import { servedFileEtag } from "./csp-policy.js";
 import {
@@ -248,6 +250,14 @@ function createTerminalWindow(sessionName: string, title: string): BrowserWindow
 // ─── IPC: basic handlers ──────────────────────────────────────────────────────
 
 function registerIpcHandlers(): void {
+  // PAN-6050: the webview host layer's channels (native browser tabs).
+  installNativeBrowserIpc({
+    host: desktopBrowserHost,
+    mainWindow: () => mainWindow,
+    onTrusted,
+    guestById: (id) => webContents.fromId(id) ?? undefined,
+    isNativeGuest: (guest) => browserSessions.ownsSession(guest.session),
+  });
   onTrusted(IPC.GET_SERVER_URL, (event) => {
     event.returnValue = serverUrl;
   }, "");
@@ -420,28 +430,9 @@ export function setNativePermissionAsker(asker: typeof askServerPermission): voi
   askServerPermission = asker;
 }
 
-/** The dashboard renderer's webview host layer; WI-9 replaces this with its IPC port. */
-let rendererPort: DesktopRendererPort = {
-  createTab: () => {},
-  closeTab: () => {},
-  pointer: () => {},
-  viewerSize: () => {},
-  painting: () => {},
-};
-
-export function setNativeRendererPort(port: DesktopRendererPort): void {
-  rendererPort = port;
-}
-
 /** D-3: the desktop end of the browser channel; server.ts connects it to each server child. */
 export const desktopBrowserHost = createDesktopBrowserHost({
-  renderer: {
-    createTab: (command) => rendererPort.createTab(command),
-    closeTab: (tabId) => rendererPort.closeTab(tabId),
-    pointer: (tabId, phase, x, y) => rendererPort.pointer(tabId, phase, x, y),
-    viewerSize: (tabId, size) => rendererPort.viewerSize(tabId, size),
-    painting: (tabId, active) => rendererPort.painting(tabId, active),
-  },
+  renderer: nativeRendererPort(() => mainWindow),
   preparePartition: (partition, proxy) => browserSessions.prepare(partition, { proxy }),
   permissions: (name, action, params) => browserSessions.permissions(name, action, params),
   cookies: createGuestCookies({
@@ -684,6 +675,7 @@ export function createWindow(): BrowserWindow {
       isMinted: browserSessions.isMinted,
       guestPreloadPath: Path.join(__dirname, "guest-preload.js"),
     });
+    watchHostLayer(win, desktopBrowserHost);
   }
   win.once("ready-to-show", () => win.show());
 

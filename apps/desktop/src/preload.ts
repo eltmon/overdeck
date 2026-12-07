@@ -15,6 +15,8 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { UpdateSnapshot } from '@overdeck/contracts';
 
+import { NATIVE_BROWSER_IPC, type NativeBrowserRendererTab } from "./browser/native-ipc-channels.js";
+
 // ─── IPC channel names (must match main.ts IPC constants) ────────────────────
 
 const IPC = {
@@ -115,6 +117,28 @@ export interface OverdeckBridge {
 
   /** Shows and focuses this window, after it acted on a UI command (PAN-5349). */
   raiseWindow(): void;
+
+  /** PAN-6050: the webview host layer of native browser tabs (local mode main window only). */
+  browser: NativeBrowserBridge;
+}
+
+/** PAN-6050 WI-9: main ↔ the renderer's webview host layer (DesktopWebviewHost). */
+export interface NativeBrowserBridge {
+  onCreateTab(listener: (tab: NativeBrowserRendererTab) => void): () => void;
+  onCloseTab(listener: (tabId: string) => void): () => void;
+  onPointer(listener: (pointer: { tabId: string; phase: "move" | "click"; x: number; y: number }) => void): () => void;
+  onViewerSize(listener: (change: { tabId: string; size: { width: number; height: number } | null }) => void): () => void;
+  onPainting(listener: (change: { tabId: string; active: boolean }) => void): () => void;
+  reportHostReady(ready: boolean): void;
+  registerGuest(tabId: string, webContentsId: number): void;
+  reportShown(tabId: string, shown: boolean): void;
+}
+
+/** Subscribes to one main → renderer channel; returns the unsubscribe. */
+function listen<T>(channel: string, listener: (value: T) => void): () => void {
+  const wrapped = (_event: Electron.IpcRendererEvent, value: T) => listener(value);
+  ipcRenderer.on(channel, wrapped);
+  return () => ipcRenderer.removeListener(channel, wrapped);
 }
 
 // ─── Bridge implementation ────────────────────────────────────────────────────
@@ -176,6 +200,16 @@ const bridge: OverdeckBridge = {
     return () => ipcRenderer.removeListener('update-status', wrapped);
   },
   raiseWindow: () => { ipcRenderer.send(IPC.RAISE_WINDOW); },
+  browser: {
+    onCreateTab: (listener) => listen(NATIVE_BROWSER_IPC.CREATE_TAB, listener),
+    onCloseTab: (listener) => listen(NATIVE_BROWSER_IPC.CLOSE_TAB, listener),
+    onPointer: (listener) => listen(NATIVE_BROWSER_IPC.POINTER, listener),
+    onViewerSize: (listener) => listen(NATIVE_BROWSER_IPC.VIEWER_SIZE, listener),
+    onPainting: (listener) => listen(NATIVE_BROWSER_IPC.PAINTING, listener),
+    reportHostReady: (ready) => ipcRenderer.send(NATIVE_BROWSER_IPC.HOST_READY, ready),
+    registerGuest: (tabId, webContentsId) => ipcRenderer.send(NATIVE_BROWSER_IPC.REGISTER_GUEST, tabId, webContentsId),
+    reportShown: (tabId, shown) => ipcRenderer.send(NATIVE_BROWSER_IPC.SHOWN, tabId, shown),
+  },
 };
 
 contextBridge.exposeInMainWorld("overdeckBridge", bridge);

@@ -48,6 +48,30 @@ interface OverdeckBridge {
   onUpdateStatus(listener: (status: import('@overdeck/contracts').UpdateSnapshot) => void): () => void;
   /** Show and focus this window (PAN-5349); older desktop builds lack it. */
   raiseWindow?(): void;
+  /** PAN-6050: the webview host layer of native browser tabs; older desktop builds lack it. */
+  browser?: OverdeckDesktopBrowserBridge;
+}
+
+/** PAN-6050 WI-9: one native tab the desktop asks the host layer to mount. */
+interface OverdeckDesktopBrowserTab {
+  readonly tabId: string;
+  readonly url: string;
+  /** The partition name desktop main minted; it refuses any other. */
+  readonly partition: string;
+  readonly zoomFactor: number;
+  readonly colorScheme: 'system' | 'light' | 'dark';
+  readonly audioMuted: boolean;
+}
+
+interface OverdeckDesktopBrowserBridge {
+  onCreateTab(listener: (tab: OverdeckDesktopBrowserTab) => void): () => void;
+  onCloseTab(listener: (tabId: string) => void): () => void;
+  onPointer(listener: (pointer: { tabId: string; phase: 'move' | 'click'; x: number; y: number }) => void): () => void;
+  onViewerSize(listener: (change: { tabId: string; size: { width: number; height: number } | null }) => void): () => void;
+  onPainting(listener: (change: { tabId: string; active: boolean }) => void): () => void;
+  reportHostReady(ready: boolean): void;
+  registerGuest(tabId: string, webContentsId: number): void;
+  reportShown(tabId: string, shown: boolean): void;
 }
 
 interface Window {

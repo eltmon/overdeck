@@ -51,6 +51,8 @@ import { BrowserPaneMessage, type BrowserPaneMessageState } from './browser/Brow
 import { BrowserPdfView } from './browser/BrowserPdfView'
 import { BrowserSelectMenu, type BrowserSelectMenuOffer } from './browser/BrowserSelectMenu'
 import { BrowserStreamView, type BrowserStreamHandle, type StreamBox } from './browser/BrowserStreamView'
+import { NativeBrowserSlot } from './browser/native/NativeBrowserSlot'
+import { isNativeBrowserHost } from '../../../lib/desktopBrowserBridge'
 import { BrowserTabStrip } from './browser/BrowserTabStrip'
 import { BrowserToolbar } from './browser/BrowserToolbar'
 import { BrowserCredentialLayer } from './browser/passwords/BrowserCredentialLayer'
@@ -225,6 +227,8 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   }
 
   const cover = snapshot?.pdf ? 'pdf' : snapshot?.navStatus._tag === 'Idle' ? 'newtab' : null
+  // PAN-6050: a native tab shows its desktop guest over a slot; every other viewer streams it.
+  const native = snapshot?.render === 'desktop' && isNativeBrowserHost()
 
   return (
     <BrowserChromeContext.Provider value={chrome.value}>
@@ -277,6 +281,9 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                   {cover === 'pdf' ? <BrowserPdfView /> : <BrowserNewTabPage />}
                 </div>
               ) : null}
+              {native ? (
+                <NativeBrowserSlot tabId={shownTabId} />
+              ) : (
               <BrowserStreamView
                 key={`${shownTabId}:${streamGeneration}`}
                 ref={streamRef}
@@ -368,6 +375,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                 }
                 onGone={onShownTabGone}
               />
+              )}
             </>
           ) : (
             <div className={styles.placeholder} role="status">

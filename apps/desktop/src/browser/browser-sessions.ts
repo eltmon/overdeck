@@ -113,6 +113,8 @@ export interface BrowserSessions {
   readonly isMinted: (name: string) => boolean;
   /** The partition behind a minted name, for the cookie mirror and the relay's permission hook. */
   readonly partitionOf: (name: string) => NativePartition | undefined;
+  /** Whether a guest's session is one this module configured (a registered guest must be). */
+  readonly ownsSession: (session: object) => boolean;
   /** Records or clears grants made through the relay's `Browser.grantPermissions` (D-7). */
   readonly permissions: (name: string, action: "grant" | "reset", params: Record<string, unknown>) => void;
 }
@@ -126,6 +128,7 @@ export function permissionPolicy(permission: string): "allow" | "deny" | "ask" {
 
 export function createBrowserSessions(deps: BrowserSessionsDeps): BrowserSessions {
   const minted = new Map<string, NativePartition>();
+  const configured = new WeakSet<object>();
   /** Per partition name: origin → permissions the relay granted. */
   const grants = new Map<string, Map<string, Set<string>>>();
   const clientHints = lowEntropyClientHints(deps.chromeVersion, deps.platform);
@@ -192,12 +195,15 @@ export function createBrowserSessions(deps: BrowserSessionsDeps): BrowserSession
       const name = nativePartitionName(partition);
       if (!minted.has(name)) {
         minted.set(name, partition);
-        configure(name, deps.fromPartition(name), options);
+        const session = deps.fromPartition(name);
+        configured.add(session);
+        configure(name, session, options);
       }
       return name;
     },
     isMinted: (name) => minted.has(name),
     partitionOf: (name) => minted.get(name),
+    ownsSession: (session) => configured.has(session),
     permissions: (name, action, params) => {
       if (action === "reset") {
         grants.delete(name);

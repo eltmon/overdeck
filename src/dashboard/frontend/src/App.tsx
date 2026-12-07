@@ -13,6 +13,7 @@ import { SharedConversationRoute } from './components/chat/sharing/SharedConvers
 import { SearchModal } from './components/search/SearchModal';
 import { CommandPalette, type ConversationPaletteOpenRequest } from './components/CommandPalette';
 import { CookieImportWizardHost } from './components/browser-import/CookieImportWizardHost';
+import { DesktopWebviewHost } from './components/Stage/panes/browser/native/DesktopWebviewHost';
 import { NO_PROJECT_KEY } from './components/CommandDeck/projectsData';
 import { clearLastProjectKey, initialProjectKey, isKnownProjectKey, readAllProjectsDeck, readLastProjectKey, rememberDeckSelection } from './lib/lastProject';
 import { IssueDrawer } from './components/drawer/IssueDrawer';
@@ -923,6 +924,9 @@ export default function App() {
 
       {/* PAN-6045: the cookie-import wizard, opened from Settings, the palette, the new-tab page and New profile. */}
       <CookieImportWizardHost onNavigate={(tab) => setActiveTab(tab as Tab)} />
+
+      {/* PAN-6050: native browser tabs' guests, mounted once so deck and pane switches keep them alive. */}
+      <DesktopWebviewHost />
 
       {/* Command Palette — Cmd+K / Ctrl+K */}
       <CommandPalette
