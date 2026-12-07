@@ -24,7 +24,9 @@ import {
   type PartitionRuntimeDeps,
 } from './extensions/partition-runtime.js';
 import { linkNativeHosts } from './extensions/native-hosts.js';
+import { registerExtensionRuntime } from './extensions/runtime-registry.js';
 import { readExtensionsPolicy } from './extensions/policy.js';
+import type { AdoptionInternals } from './extensions/page-adoption.js';
 import { prepareExtension } from './extensions/prepare.js';
 import { browserProfilesDir } from './host-lock.js';
 import { LOCAL_EXECUTION_HOST, partitionDirectory } from './partitions.js';
@@ -75,6 +77,35 @@ export interface ExtensionSeamsContext {
   readonly runtimeDeps?: Partial<PartitionRuntimeDeps>;
 }
 
+/**
+ * §5.11: opens one of an extension's pages in a new tab through the host's internals. Shared by the
+ * `openExtensionPage` seam and the extensions chrome feature (`extensionOptions`).
+ */
+export async function openExtensionPageIn(
+  internals: Pick<AdoptionInternals, 'manager' | 'createTab' | 'persistNewTab'> | null,
+  store: Pick<PartitionRuntimeDeps['store'], 'getInstall' | 'getProfileState'>,
+  warn: (message: string, error?: unknown) => void,
+  input: OpenExtensionPageInput,
+): Promise<BrowserTabSnapshot> {
+  const url = extensionPageUrl(input.extensionId, input.page);
+  if (url === null) throw new BrowserExtensionError('invalid_input', `The page ${JSON.stringify(input.page)} is not inside the extension.`);
+  const on = (await store.getInstall(input.extensionId)) !== null && (await store.getProfileState(input.profileId, input.extensionId))?.enabled === true;
+  if (!on) throw new BrowserExtensionError('not_found', `It is not turned on in this profile.`);
+  if (internals === null) throw new BrowserExtensionError('load_failed', 'The browser is not running.');
+  const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
+  const snapshot = await run(internals.manager.open({ owner: input.owner, profileId: input.profileId }));
+  try {
+    const tab = await internals.createTab(snapshot);
+    internals.persistNewTab(snapshot, url);
+    // The omnibox's normalizePreviewUrl refuses chrome-extension: addresses, so the seam navigates itself.
+    await tab.page.goto(url, { waitUntil: 'commit' }).catch((error: unknown) => warn(`[browser] could not open ${url}:`, error));
+    return snapshot;
+  } catch (error) {
+    await run(Effect.ignore(internals.manager.close(snapshot.tabId)));
+    throw new BrowserExtensionError('load_failed', error instanceof Error ? error.message : String(error));
+  }
+}
+
 export function makeExtensionSeams(ctx: ExtensionSeamsContext): ExtensionSeams {
   const runtimes = new Map<string, Promise<PartitionExtensionRuntime>>();
   const engineListeners = new Set<() => void>();
@@ -114,28 +145,8 @@ export function makeExtensionSeams(ctx: ExtensionSeamsContext): ExtensionSeams {
     await runtime.close();
   };
 
-  const openExtensionPage = async (input: OpenExtensionPageInput): Promise<BrowserTabSnapshot> => {
-    const url = extensionPageUrl(input.extensionId, input.page);
-    if (url === null) throw new BrowserExtensionError('invalid_input', `The page ${JSON.stringify(input.page)} is not inside the extension.`);
-    const on =
-      (await deps.store.getInstall(input.extensionId)) !== null &&
-      (await deps.store.getProfileState(input.profileId, input.extensionId))?.enabled === true;
-    if (!on) throw new BrowserExtensionError('not_found', `It is not turned on in this profile.`);
-    const internals = deps.adoption?.internals() ?? null;
-    if (internals === null) throw new BrowserExtensionError('load_failed', 'The browser is not running.');
-    const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
-    const snapshot = await run(internals.manager.open({ owner: input.owner, profileId: input.profileId }));
-    try {
-      const tab = await internals.createTab(snapshot);
-      internals.persistNewTab(snapshot, url);
-      // The omnibox's normalizePreviewUrl refuses chrome-extension: addresses, so the seam navigates itself.
-      await tab.page.goto(url, { waitUntil: 'commit' }).catch((error: unknown) => ctx.warn(`[browser] could not open ${url}:`, error));
-      return snapshot;
-    } catch (error) {
-      await run(Effect.ignore(internals.manager.close(snapshot.tabId)));
-      throw new BrowserExtensionError('load_failed', error instanceof Error ? error.message : String(error));
-    }
-  };
+  const openExtensionPage = (input: OpenExtensionPageInput): Promise<BrowserTabSnapshot> =>
+    openExtensionPageIn(deps.adoption?.internals() ?? null, deps.store, ctx.warn, input);
 
   const settled = async () =>
     (await Promise.all([...runtimes.values()].map((pending) => pending.catch(() => null)))).filter(
@@ -150,6 +161,7 @@ export function makeExtensionSeams(ctx: ExtensionSeamsContext): ExtensionSeams {
         ? openPartitionRuntime(context, profileId, deps)
         : Promise.resolve(ineligiblePartitionRuntime(context, profileId));
       runtimes.set(profileId, opening);
+      registerExtensionRuntime(context, opening);
       context.on('close', () => void drop(profileId, context).catch(() => undefined));
       await opening;
     },

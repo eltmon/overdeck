@@ -302,7 +302,23 @@ export interface BrowserHostHooks {
 }
 
 /** PAN-6039: the `/ws/browser` inputs the chrome features handle; P2's dispatch handles every other type. */
-export type ChromeInputType = 'adjust' | 'dropStart' | 'find' | 'findStop' | 'editCommand' | 'contextAction' | 'paste';
+export type ChromeInputType =
+  | 'adjust'
+  | 'dropStart'
+  | 'find'
+  | 'findStop'
+  | 'editCommand'
+  | 'contextAction'
+  | 'paste'
+  // PAN-6048: extension inputs (tab-extensions.ts).
+  | 'extensionAction'
+  | 'extensionSidePanel'
+  | 'extensionOptions'
+  | 'extensionPin'
+  | 'extensionMenuAction'
+  | 'extensionCommand'
+  | 'extensionPromptAnswer'
+  | 'extensionNotificationClick';
 export type ChromeInput = Extract<BrowserStreamInput, { readonly type: ChromeInputType }>;
 
 /**
