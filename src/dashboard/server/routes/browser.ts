@@ -61,50 +61,56 @@ export const tabIdParam = Effect.map(HttpRouter.params, (params) => params['tabI
 
 export const badRequest = (message: string) => jsonResponse({ error: 'bad_request', message }, { status: 400 });
 
-/** Maps a host error to its HTTP answer. */
-export function browserErrorResponse(error: ServerBrowserError) {
-  if (error instanceof BrowserTabNotFoundError) return jsonResponse({ error: 'tab_not_found', tabId: error.tabId }, { status: 404 });
+/** A host error's HTTP status and JSON body (PAN-6047: the browser bridge sends them as data). */
+export function browserErrorAnswer(error: ServerBrowserError): { readonly status: number; readonly body: Record<string, unknown> } {
+  if (error instanceof BrowserTabNotFoundError) return { status: 404, body: { error: 'tab_not_found', tabId: error.tabId } };
   if (error instanceof BrowserInvalidUrlError) {
-    return jsonResponse({ error: 'invalid_url', reason: error.reason, message: error.message }, { status: 400 });
+    return { status: 400, body: { error: 'invalid_url', reason: error.reason, message: error.message } };
   }
   if (error instanceof BrowserOwnerNotFoundError) {
     return error.reason === 'invalid'
-      ? jsonResponse({ error: 'invalid_owner', message: error.message }, { status: 400 })
-      : jsonResponse({ error: 'owner_not_found', message: error.message }, { status: 404 });
+      ? { status: 400, body: { error: 'invalid_owner', message: error.message } }
+      : { status: 404, body: { error: 'owner_not_found', message: error.message } };
   }
   if (error instanceof BrowserTabLimitError) {
-    return jsonResponse({ error: 'tab_limit_reached', maxTabs: error.maxTabs, message: error.message }, { status: 409 });
+    return { status: 409, body: { error: 'tab_limit_reached', maxTabs: error.maxTabs, message: error.message } };
   }
-  if (error instanceof BrowserNoHistoryError) return jsonResponse({ error: 'no_history', message: error.message }, { status: 409 });
+  if (error instanceof BrowserNoHistoryError) return { status: 409, body: { error: 'no_history', message: error.message } };
   // PAN-6044
   if (error instanceof BrowserProfileNotFoundError) {
-    return jsonResponse({ error: 'profile_not_found', profileId: error.profileId, message: error.message }, { status: 404 });
+    return { status: 404, body: { error: 'profile_not_found', profileId: error.profileId, message: error.message } };
   }
   if (error instanceof BrowserRequestNotPendingError) {
-    return jsonResponse({ error: 'request_not_pending', message: error.message }, { status: 409 });
+    return { status: 409, body: { error: 'request_not_pending', message: error.message } };
   }
   if (error instanceof BrowserCertificateTrustUnavailableError) {
-    return jsonResponse({ error: 'certificate_trust_unavailable', message: error.message }, { status: 409 });
+    return { status: 409, body: { error: 'certificate_trust_unavailable', message: error.message } };
   }
   // PAN-6047
   if (error instanceof BrowserExecutionHostError) {
     const status =
       error.reason === 'machine_not_found' ? 404 : error.reason === 'machine_access_insufficient' || error.reason === 'execution_host_gone' ? 409 : 400;
-    return jsonResponse({ error: error.reason, message: error.message }, { status });
+    return { status, body: { error: error.reason, message: error.message } };
   }
   if (error instanceof BrowserUnavailableError) {
-    return jsonResponse(
-      {
+    return {
+      status: 503,
+      body: {
         error: 'browser_unavailable',
         reason: error.reason,
         message: error.message,
         fixCommand: error.fixCommand,
         ...(error.libraries === undefined ? {} : { libraries: error.libraries }),
       },
-      { status: 503 },
-    );
+    };
   }
-  return jsonResponse({ error: 'browser_operation_failed', message: error.message }, { status: 500 });
+  return { status: 500, body: { error: 'browser_operation_failed', message: error.message } };
+}
+
+/** Maps a host error to its HTTP answer. */
+export function browserErrorResponse(error: ServerBrowserError) {
+  const { status, body } = browserErrorAnswer(error);
+  return jsonResponse(body, { status });
 }
 
 /** Runs a host operation and answers with its JSON, or the error's HTTP answer. */

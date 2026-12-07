@@ -79,7 +79,11 @@ import { getOverdeckHome } from '../../../lib/paths.js';
 import { jsonResponse } from '../http-helpers.js';
 import { publishUiCommand } from '../services/ui-commands.js';
 import { BrowserUnavailableError } from '../../../lib/browser/host-errors.js';
-import { browserErrorResponse } from './browser.js';
+import { readUploadFiles } from '../../../lib/browser/agent-upload.js';
+import { BRIDGE_UNSUPPORTED_MESSAGE, NO_BRIDGE_SENTENCE, type BridgeRequest } from '../../../lib/browser/bridge/bridge-protocol.js';
+import { chooseBridge, sharedBridgeRegistry, type BridgeRegistry } from '../../../lib/browser/bridge/bridge-registry.js';
+import { conversationStartedBy } from '../../../lib/overdeck/conversation-provenance.js';
+import { browserErrorAnswer } from './browser.js';
 import { isTrustedLocalCaller, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
@@ -93,6 +97,12 @@ export interface BrowserAgentRouteDeps {
   readonly deckKeyFor: (owner: BrowserTabOwner) => Promise<string | null>;
   /** The profile agents of an owner use (D-9); default `agentProfileFor` over P8's resolution. */
   readonly agentProfile?: (owner: BrowserTabOwner) => Promise<string>;
+  /** PAN-6047 D-18: the home environment whose bridge a caller's call goes down, or null. */
+  readonly bridgeFor?: (caller: BrowserCaller) => string | null;
+  /** PAN-6047: sends a call down a bridge. */
+  readonly bridges?: Pick<BridgeRegistry, 'call'>;
+  /** PAN-6047: reads an upload's files on this machine before they travel as bytes. */
+  readonly readUploads?: (caller: BrowserCaller, paths: readonly string[]) => Promise<ReadonlyArray<{ readonly name: string; readonly buffer: Buffer }>>;
 }
 
 async function defaultDeckKeyFor(owner: BrowserTabOwner): Promise<string | null> {
@@ -107,7 +117,57 @@ const defaultDeps: BrowserAgentRouteDeps = {
   trustedLocal: (request) => isTrustedLocalCaller(request),
   publish: publishUiCommand,
   deckKeyFor: defaultDeckKeyFor,
+  bridgeFor: (caller) =>
+    chooseBridge(caller, {
+      environments: () => sharedBridgeRegistry().environments(),
+      startedBy: (name) => conversationStartedBy(name),
+      publicLinkOnly: () => process.env.OVERDECK_PUBLIC_LINK_ONLY === '1',
+    }),
+  bridges: sharedBridgeRegistry(),
+  readUploads: (caller, paths) => readUploadFiles(caller, paths),
 };
+
+const ENGINE_MISSING: ReadonlySet<string> = new Set(['engine_not_installed', 'driver_missing', 'executable_not_found']);
+
+/** PAN-6047 §5.9: the paths a bridge carries; any other answers 501 `browser_bridge_unsupported`. */
+const bridgePaths = (): ReadonlySet<string> => new Set(OPERATIONS.map(([, path]) => String(path)));
+
+/** PAN-6047 §5.9: sends one call down home's bridge; an upload's files go as bytes. */
+export async function forwardToBridge(
+  environmentId: string,
+  call: { readonly method: 'GET' | 'POST'; readonly path: string; readonly query: URLSearchParams; readonly body: unknown },
+  caller: Extract<BrowserCaller, { kind: 'agent' }>,
+  deps: BrowserAgentRouteDeps,
+): Promise<AgentAnswer> {
+  if (!bridgePaths().has(call.path) || !deps.bridges) {
+    return { status: 501, body: { error: 'browser_bridge_unsupported', message: BRIDGE_UNSUPPORTED_MESSAGE } };
+  }
+  let body = call.body;
+  let uploads: BridgeRequest['uploads'] = [];
+  const record = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : null;
+  if (call.path === '/api/browser/agent/act' && record?.action === 'upload' && Array.isArray(record.paths)) {
+    // The files are read here, with this machine's checks, and travel as bytes.
+    const files = await (deps.readUploads ?? readUploadFiles)(caller, record.paths as string[]);
+    uploads = files.map((file, index) => ({ index, name: file.name, base64: file.buffer.toString('base64') }));
+    body = { ...record, paths: [] };
+  }
+  const issue = caller.scopes.find((scope) => scope.kind === 'issue');
+  return deps.bridges.call(environmentId, {
+    v: 1,
+    id: randomUUID(),
+    method: call.method,
+    path: call.path,
+    query: call.query.toString(),
+    body,
+    caller: {
+      agentId: caller.agentId,
+      conversation: caller.agentKind === 'conversation' ? caller.agentId.replace(/^conv-/, '') : null,
+      issueId: issue?.kind === 'issue' ? issue.issueId : null,
+      label: caller.label,
+    },
+    uploads,
+  });
+}
 
 /** Runs a host effect as a promise that rejects with the typed error itself. */
 const runHost = async <A, E>(effect: Effect.Effect<A, E>): Promise<A> => {
@@ -116,7 +176,7 @@ const runHost = async <A, E>(effect: Effect.Effect<A, E>): Promise<A> => {
   throw Cause.squash(exit.cause);
 };
 
-interface AgentRuntime {
+export interface AgentRuntime {
   readonly browser: AgentBrowser;
   readonly pages: AgentPageOps;
 }
@@ -124,7 +184,7 @@ interface AgentRuntime {
 const runtimes = new WeakMap<object, AgentRuntime>();
 
 /** One agent runtime per browser host: sessions, the operation layer and the tab-event feed. */
-function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgentRouteDeps): AgentRuntime {
+export function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgentRouteDeps): AgentRuntime {
   const existing = runtimes.get(service);
   if (existing) return existing;
   const listeners = new Set<(event: BrowserTabEvent) => void>();
@@ -175,14 +235,20 @@ function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgentRouteDe
   return runtime;
 }
 
-/** The JSON answer for an operation failure. */
-export function agentErrorResponse(error: unknown) {
+/** An operation's answer: its HTTP status and JSON body (null for 204). The bridge sends it as data. */
+export interface AgentAnswer {
+  readonly status: number;
+  readonly body: unknown;
+}
+
+/** The status and JSON body of an operation failure. */
+export function agentErrorAnswer(error: unknown): AgentAnswer {
   if (error instanceof BrowserAgentError) {
-    return jsonResponse({ error: error.code, message: error.message, ...(error.detail ?? {}) }, { status: BROWSER_AGENT_ERROR_STATUS[error.code] });
+    return { status: BROWSER_AGENT_ERROR_STATUS[error.code], body: { error: error.code, message: error.message, ...(error.detail ?? {}) } };
   }
   if (error instanceof BrowserUnavailableError && error.reason === 'resource_pressure') {
     // The engine's text tells the operator to force the launch; agents cannot force it.
-    return browserErrorResponse(
+    return browserErrorAnswer(
       new BrowserUnavailableError({
         reason: error.reason,
         detail: `${error.detail.replace(/,? or force the launch \(--force, or force: true\)\.$/, '.')} Agents cannot force the launch; ask the operator to open the tab if it cannot wait.`,
@@ -193,21 +259,33 @@ export function agentErrorResponse(error: unknown) {
   if (error !== null && typeof error === 'object' && '_tag' in error) {
     const tagged = error as { _tag: string };
     if (['BrowserTabNotFoundError', 'BrowserInvalidUrlError', 'BrowserOwnerNotFoundError', 'BrowserTabLimitError', 'BrowserNoHistoryError', 'BrowserUnavailableError', 'BrowserOperationError'].includes(tagged._tag)) {
-      return browserErrorResponse(error as ServerBrowserError);
+      return browserErrorAnswer(error as ServerBrowserError);
     }
   }
-  return jsonResponse({ error: 'browser_operation_failed', message: error instanceof Error ? error.message : String(error) }, { status: 500 });
+  return { status: 500, body: { error: 'browser_operation_failed', message: error instanceof Error ? error.message : String(error) } };
 }
 
-type Operation = (input: {
+/** An answer as the HTTP response it stands for. */
+export const answerResponse = (answer: AgentAnswer) =>
+  answer.body === null ? HttpServerResponse.empty({ status: answer.status }) : jsonResponse(answer.body, { status: answer.status });
+
+/** The JSON answer for an operation failure. */
+export function agentErrorResponse(error: unknown) {
+  return answerResponse(agentErrorAnswer(error));
+}
+
+export type Operation = (input: {
   readonly caller: BrowserCaller;
   readonly runtime: AgentRuntime;
   readonly body: unknown;
   readonly query: URLSearchParams;
-}) => Promise<HttpServerResponse.HttpServerResponse>;
+}) => Promise<AgentAnswer>;
 
-const json = (value: unknown, status = 200) => jsonResponse(value, { status });
-const noContent = () => HttpServerResponse.empty({ status: 204 });
+/** An operation's JSON answer. */
+const json = (value: unknown, status = 200): AgentAnswer => ({ status, body: value });
+const noContent = (): AgentAnswer => ({ status: 204, body: null });
+/** An HTTP response outside the operations (refusals, settings). */
+const respond = (value: unknown, status = 200) => jsonResponse(value, { status });
 
 /** Decodes the body with `schema`, or throws `bad_request` with the decoder's message. */
 const decode = <S extends Schema.Top>(schema: S, body: unknown): S['Type'] => {
@@ -251,10 +329,25 @@ function agentRoute(method: 'GET' | 'POST', path: HttpRouter.PathInput, operatio
               { credential: deps.credential(request), agentHeader, trustedLocal: deps.trustedLocal(request) },
               deps.callerDeps,
             );
-            if ('refused' in caller) return json({ error: caller.refused, message: caller.message }, 403);
+            if ('refused' in caller) return respond({ error: caller.refused, message: caller.message }, 403);
             const access = await isAgentBrowserAccessAllowed(caller, deps.access);
-            if (!access.allowed) return json({ error: access.code, message: access.message }, 403);
-            return await operation({ caller, runtime: runtimeFor(service, deps), body, query });
+            if (!access.allowed) return respond({ error: access.code, message: access.message }, 403);
+            // PAN-6047 D-18: an agent of a home machine's conversation drives that home's browser.
+            const bridge = caller.kind === 'agent' ? (deps.bridgeFor?.(caller) ?? null) : null;
+            if (bridge !== null && caller.kind === 'agent') {
+              return answerResponse(await forwardToBridge(bridge, { method, path: String(path), query, body }, caller, deps));
+            }
+            try {
+              return answerResponse(await operation({ caller, runtime: runtimeFor(service, deps), body, query }));
+            } catch (error) {
+              const answer = agentErrorAnswer(error);
+              const failed = answer.body as { error?: unknown; reason?: unknown; message?: unknown } | null;
+              // §5.9: an agent on a machine without an engine learns that no home connected its browser.
+              if (caller.kind === 'agent' && failed?.error === 'browser_unavailable' && ENGINE_MISSING.has(String(failed.reason)) && typeof failed.message === 'string') {
+                return answerResponse({ status: answer.status, body: { ...failed, message: `${failed.message} ${NO_BRIDGE_SENTENCE}` } });
+              }
+              return answerResponse(answer);
+            }
           } catch (error) {
             return agentErrorResponse(error);
           }
@@ -266,7 +359,7 @@ function agentRoute(method: 'GET' | 'POST', path: HttpRouter.PathInput, operatio
 
 const tabIdQuery = (query: URLSearchParams) => query.get('tabId') ?? undefined;
 
-const OPERATIONS: ReadonlyArray<readonly ['GET' | 'POST', HttpRouter.PathInput, Operation]> = [
+export const OPERATIONS: ReadonlyArray<readonly ['GET' | 'POST', HttpRouter.PathInput, Operation]> = [
   ['GET', '/api/browser/agent/status', async ({ caller, runtime, query }) => json(await runtime.browser.status(caller, tabIdQuery(query)))],
   ['GET', '/api/browser/agent/tabs', async ({ caller, runtime }) => json(await runtime.browser.tabs(caller))],
   ['GET', '/api/browser/agent/notes', async ({ caller, runtime, query }) => json(await runtime.browser.notes(caller, tabIdQuery(query)))],
@@ -308,17 +401,17 @@ const OPERATIONS: ReadonlyArray<readonly ['GET' | 'POST', HttpRouter.PathInput, 
 
 function settingsRoutes(deps: BrowserAgentRouteDeps) {
   const settingsError = (error: unknown) => {
-    if (error instanceof AgentAccessSettingsValidationError) return json({ error: 'bad_request', message: error.message }, 400);
-    if (error instanceof AgentAccessConfigSyntaxError) return json({ error: 'config_syntax_error', message: error.message }, 422);
+    if (error instanceof AgentAccessSettingsValidationError) return respond({ error: 'bad_request', message: error.message }, 400);
+    if (error instanceof AgentAccessConfigSyntaxError) return respond({ error: 'config_syntax_error', message: error.message }, 422);
     if (error instanceof AgentAccessPolicyLockedError) {
-      return json({ error: 'browser_policy_locked', message: error.message, organization: error.organization }, 409);
+      return respond({ error: 'browser_policy_locked', message: error.message, organization: error.organization }, 409);
     }
-    return json({ error: 'browser_operation_failed', message: error instanceof Error ? error.message : String(error) }, 500);
+    return respond({ error: 'browser_operation_failed', message: error instanceof Error ? error.message : String(error) }, 500);
   };
   const get = HttpRouter.add(
     'GET',
     '/api/browser/agent-access',
-    httpHandler(Effect.promise(() => readAgentAccessSettings(deps.settings).then((value) => json(value), settingsError))),
+    httpHandler(Effect.promise(() => readAgentAccessSettings(deps.settings).then((value) => respond(value), settingsError))),
   );
   const put = HttpRouter.add(
     'PUT',
@@ -329,8 +422,8 @@ function settingsRoutes(deps: BrowserAgentRouteDeps) {
         const rejection = rejectUnsafeDashboardMutationRequest(request);
         if (rejection) return rejection;
         const body = yield* readBody;
-        if (typeof body === 'symbol') return json({ error: 'bad_request', message: 'The request body is not valid JSON.' }, 400);
-        return yield* Effect.promise(() => saveAgentAccessSettings(body, deps.settings).then((value) => json(value), settingsError));
+        if (typeof body === 'symbol') return respond({ error: 'bad_request', message: 'The request body is not valid JSON.' }, 400);
+        return yield* Effect.promise(() => saveAgentAccessSettings(body, deps.settings).then((value) => respond(value), settingsError));
       }),
     ),
   );
