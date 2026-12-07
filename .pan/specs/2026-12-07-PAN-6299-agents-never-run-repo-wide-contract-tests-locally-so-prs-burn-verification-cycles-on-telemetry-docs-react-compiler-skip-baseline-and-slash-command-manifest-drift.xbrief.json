@@ -4,17 +4,17 @@
     "created": "2026-12-07T17:18:31Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6299: Agents never run repo-wide contract tests locally, so PRs burn verification cycles on telemetry-docs, React Compiler skip baseline and slash-command manifest drift",
-    "updated": "2026-12-07T17:38:43.323Z"
+    "updated": "2026-12-07T17:40:43.265Z"
   },
   "plan": {
     "id": "pan-6299",
     "title": "Agents never run repo-wide contract tests locally, so PRs burn verification cycles on telemetry-docs, React Compiler skip baseline and slash-command manifest drift",
-    "status": "proposed",
+    "status": "running",
     "uid": "2bc6e8a6-1094-4d83-ae02-79a130d90982",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-07T17:18:31Z",
-    "updated": "2026-12-07T17:38:43.323Z",
+    "updated": "2026-12-07T17:40:43.265Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6299",
@@ -639,5 +639,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
