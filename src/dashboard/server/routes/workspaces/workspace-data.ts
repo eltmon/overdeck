@@ -49,7 +49,7 @@ import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../../lib/pan-dir/type
 import { getWorkspacePathForIssue } from '../../workspace-paths.js';
 import { criticalPath, actionableDoc } from '../../../../lib/xbrief/dag.js';
 import { findXBriefByIssue, readXBriefDocument } from '../../../../lib/xbrief/xbrief-index.js';
-import { XBRIEF_INSPECTION_POLICIES } from '../../../../lib/xbrief/types.js';
+import { subItemsOf, XBRIEF_INSPECTION_POLICIES } from '../../../../lib/xbrief/types.js';
 import type { XBriefDocument, XBriefInspectionPolicy } from '../../../../lib/xbrief/types.js';
 import { getChangedFiles, getDiffBase, getDiffStat } from '../../../../lib/cloister/review-context.js';
 import type { ChangedFile } from '../../../../lib/cloister/review-context.js';
@@ -261,7 +261,7 @@ export function assembleUatContextPlanFields(doc: XBriefDocument | null): UatCon
       ...(item.narrative?.Action ? { action: item.narrative.Action } : {}),
     });
 
-    const subItems = item.subItems ?? [];
+    const subItems = subItemsOf(item);
     if (subItems.length === 0) continue;
 
     const taggedAcceptanceCriteria = subItems.filter(
