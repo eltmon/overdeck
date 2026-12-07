@@ -1320,3 +1320,104 @@ Local `.html`, `.htm`, `.pdf` and `.svg` files open in a tab (PAN-6052).
 | --- | --- |
 | CP-16A in the real host | The document and its CSS load (no fallback b). A script `location.href` reached nothing, but the tab stayed `Loading`; fallback (c) re-reports the committed page. `window.open` returns null; a viewer click on a link leaves. Recorded: preconnect and STUN to a loopback fixture sent nothing. Kept in `document-route.slow.test.ts`. |
 
+
+## Desktop native render (P14)
+
+PAN-6050. In the desktop app in local mode, a tab can render as the desktop's own Electron
+`<webview>` guest (`render: 'desktop'`) instead of a streamed headless-Chromium screencast. The
+server still owns the tab: it drives the guest's debugger through a CDP relay with Playwright's
+`connectOverCDP`, so P2 to P16 keep working through the same `ServerTab`. Remote mode keeps streamed
+tabs and adds the preview tunnel and port forwards.
+
+### Module map (P14)
+
+| File | What it owns |
+| --- | --- |
+| `packages/contracts/src/desktop-browser.ts` | The desktop channel's events and commands (NDJSON lines), the native-unsupported sentences, the tunnel door path. Port of t3code `desktopBrowser.ts`. |
+| `src/lib/browser/desktop/desktop-channel.ts` | `DesktopBrowserChannel`: reads events from fd 3, writes commands to fd 4; attach waits, load failures, the per-tab relay endpoint for one Playwright connection. Port of t3code `DesktopBrowserChannel.ts`. |
+| `src/lib/browser/desktop/desktop-tabs.ts` | The render decision (D-2), opening and closing native pages, the 10 s detach grace (D-4), control lock and human input, crash and reopen. |
+| `src/lib/browser/desktop/cookie-mirror.ts` | One cookie jar per profile across the server context and the native partition (D-6). |
+| `src/lib/browser/desktop/native-chrome.ts`, `native-unsupported.ts`, `native-passkeys.ts` | Zoom, viewer size and mute for native tabs (D-12); helper pages from the engine's scratch context and `browser_native_unsupported` (D-8); whether Touch ID passkeys are configured (D-15). |
+| `src/lib/browser/desktop/tunnel-policy.ts` | `decidePreviewTunnel()`: config `browser.desktop.preview_tunnel` and managed policy `browser.previewTunnel`. |
+| `src/dashboard/server/ws-browser-desktop-tunnel.ts` | The preview tunnel door `/ws/browser-desktop-tunnel` (D-13). |
+| `apps/desktop/src/browser/desktop-browser-host.ts` | The desktop side of the channel: guests by tab, the relay per tab, cookies, permissions, downloads, zoom and audio. Port of t3code `DesktopBrowserHost.ts`. |
+| `apps/desktop/src/browser/cdp-relay.ts` | Makes one guest's `webContents.debugger` look like a Chrome browser endpoint. Port of t3code `CdpRelay.ts`. |
+| `apps/desktop/src/browser/browser-sessions.ts`, `webview-guard.ts` | Minted partitions `persist:overdeck-browser-<hex20>` (D-5) and `will-attach-webview` hardening. |
+| `apps/desktop/src/browser/guest-*.ts`, `pip-window.ts`, `primary-paste.ts` | Guest input, shortcuts, windows, downloads, context menu and spelling, picture in picture, primary paste. |
+| `apps/desktop/src/browser/loopback-tunnel.ts`, `socket-owner.ts`, `local-preview-window.ts`, `port-forwards.ts`, `preview-tunnel-main.ts` | Remote mode: the SOCKS listener, the owner check, the local preview window and forwarded ports (D-13). |
+| `apps/desktop/src/browser/passkeys.ts`, `web-links.ts` | Touch ID passkeys (D-15) and the macOS default browser (D-17). |
+| `src/dashboard/frontend/src/components/Stage/panes/browser/native/` | The webview host layer (`DesktopWebviewHost`, mounted in `App.tsx` so guests survive deck switches) and each pane's `NativeBrowserSlot`. |
+
+### Desktop channel wire
+
+The desktop spawns the server with two extra pipes (`OVERDECK_DESKTOP_BROWSER_EVENTS_FD=3`,
+`OVERDECK_DESKTOP_BROWSER_COMMANDS_FD=4`). Each line is one JSON object.
+
+| Direction | Messages |
+| --- | --- |
+| desktop → server (fd 3) | `hello` (version, `touchIdPasskeys`), `hostReady`, `attached`, `detached` (reason), `cdp` (relay message), `loadFailed`, `shown`, `humanInput`, `openTab` (a guest's new-tab request), `download`, `audible`, `permissionRequest`, `cookiesChanged`, `cookieList` |
+| server → desktop (fd 4) | `createTab` (url, partition, display), `closeTab`, `cdp`, `release`, `pointer`, `viewerSize`, `turn`, `zoom`, `audio`, `permissionDecision`, `replaceCookies`, `applyCookies`, `listCookies`, `controlLock` |
+
+Lines carry no cookie values except the cookie commands, and never a CDP message of another tab.
+
+### Render decision and lifecycle
+
+A tab renders natively when all of these hold (D-2): the desktop said `hello` on the channel, its
+host layer is ready, `browser.desktop.native_render` is on, the URL is not a local document (P16),
+the request did not ask for `server`, and the opener is a person or CP-14.6 passed
+(`AGENT_TABS_RENDER_NATIVELY`). A tab whose desktop does not attach within 10 s opens streamed with
+the notice "Opened as a streamed tab: the desktop app did not respond." A dashboard reload or a
+closed window detaches the guests; within 10 s the host layer re-attaches and each tab reloads
+natively at its last URL, after that it reopens streamed. Stream this tab and Render natively
+reopen the tab in the other mode at the same URL. A guest no pane shows is parked inside the
+window, transparent and under the dashboard: Chromium stops painting a guest outside the window,
+which would give agents and other viewers no frames.
+
+### Relay mappings and the cookie mirror
+
+The relay (D-7) also maps `Storage.getCookies`, `Storage.setCookies` and `Storage.clearCookies` to
+the guest's `Network.getAllCookies`, `Network.setCookies` and `Network.clearBrowserCookies`, and
+`Browser.grantPermissions`/`resetPermissions` to the partition's permission grants. Creating or
+closing other targets throws "Not supported for a desktop tab: <method>".
+
+The cookie mirror (D-6) keeps one jar per (profile, execution host). Whenever both the server
+context and the native partition are live, it reads both jars and merges per cookie key against
+the base of the last sync: changed on one side only, that side wins (deletions included); changed
+on both, the server side wins. It writes the result to both sides before the joining side serves a
+tab. The base is `<OVERDECK_HOME>/browser/cookie-mirror/<hex20>.json` (0600, hashes only, never
+values). Incognito is mirrored with no base file. Local storage, IndexedDB, cache and service
+workers stay per engine.
+
+### What works on a native tab
+
+| Feature | On a native tab |
+| --- | --- |
+| Agent actions, snapshot, waits, evaluate, upload, screenshots (P6) | unchanged, over the relay |
+| Screencast to other viewers (P2) | unchanged |
+| Dialogs, HTTP auth, select menus, file pickers (P2) | HTTP auth goes through the host; Electron answers JS dialogs itself, so the host holds none; select menus and file pickers are native UI |
+| DevTools (P13) | unchanged (CP-14.3 passed) |
+| PDF (P7) | `browser_native_unsupported` (CP-14.5 failed) |
+| Recording encoder, helper pages (P7, P16) | the engine's scratch context; without the engine, `browser_native_unsupported` and Stream this tab |
+| Agent clipboard (P7) | `browser_native_unsupported` |
+| Profiles, clear cookies, cookie import (P8, P9) | through the cookie mirror |
+| Spelling (P3 menu) | native tabs only |
+
+### Preview tunnel and forwards (remote mode)
+
+`/ws/browser-desktop-tunnel` takes plain sockets only, a person credential (`root-session`,
+`device`, `phone`) with the `forward` scope, and loopback destinations (`127.0.0.1`, `::1`,
+`localhost`) other than Overdeck's own ports, while `decidePreviewTunnel()` allows it (re-checked
+every 30 s, close 4403). The desktop's SOCKS listener and forwarded ports serve only clients of the
+same OS user (`/proc/net/tcp*` on Linux, `lsof` on macOS; Windows has no check).
+
+### P14 checkpoint results
+
+| Check | Result |
+| --- | --- |
+| CP-14.1 relay handshake | Passed on Electron 43.8.13 with playwright-core 1.63.0 (`relay-handshake.slow.test.ts`). |
+| CP-14.2 hidden guests paint | A guest outside the window stops painting; parked guests now sit inside the window at opacity 0 (`native-compat.slow.test.ts`). |
+| CP-14.3 DevTools over the relay | Passed: a `/ws/browser-devtools` session on a native tab evaluates. |
+| CP-14.4 Touch ID entitlement | Not checkable from a Linux host; fallback: no keychain group is injected. Unit-tested, live check pending. |
+| CP-14.5 PDF over the relay | Failed: a guest has no `Page.printToPDF`. Fallback: `browser_pdf` answers `browser_native_unsupported`. |
+| CP-14.6 agent address blocks without the PAC | Not shown (the test has no agent credential). Fallback: agent-opened tabs render streamed. |
+| Window reload | The tab returns natively at its last URL in about 3 s. |

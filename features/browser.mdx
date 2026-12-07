@@ -196,7 +196,9 @@ lists what to inline instead.
 
 ## Picture in picture and the floating player
 
-**⋯ → Picture in picture** puts the streamed tab in the browser's picture-in-picture window.
+**⋯ → Picture in picture** puts the streamed tab in the browser's picture-in-picture window. In
+the desktop app, a native tab opens in its own small always-on-top window instead, which keeps the
+page's aspect ratio (see [In the desktop app](#in-the-desktop-app)).
 **⋯ → Float over the Stage** creates one draggable, resizable player over the current Stage deck;
 from it you can reopen the tab in a pane, enter picture-in-picture or close the player.
 
@@ -416,6 +418,8 @@ encrypt saved passwords so no other program can read them: export a CSV from Chr
 | --- | --- |
 | Linux | Passkeys on this machine work with USB security keys only. |
 | macOS | Touch ID passkeys open in your system browser. |
+| macOS, native tab in a signed desktop build | Touch ID is available in this desktop tab. |
+| macOS, native tab in another desktop build | Touch ID passkeys need a signed desktop build; open the page in your system browser. |
 | Windows | Use Windows Hello or a security key. |
 
 **Cancel** tells the page you cancelled, so it offers another way to sign in. **Open in system
@@ -442,6 +446,11 @@ also reserves Ctrl+Alt+T for a terminal, so Linux and Windows use Ctrl+Alt+N for
 | Find | Ctrl+F | Command+F |
 | Zoom in / out / reset | Ctrl+= / Ctrl+− / Ctrl+0 | Command+= / Command+− / Command+0 |
 | Design Mode | Ctrl+Alt+D | Control+Option+D |
+
+In the desktop app the pane also takes the usual browser keys: Ctrl+T (Command+T on macOS) for a
+new tab, Ctrl+W to close it, Ctrl+Shift+T to reopen one, Ctrl+L for the address bar, and Ctrl+R or
+Ctrl+Shift+R to reload. A native tab that has focus hands these keys back to the pane, and the
+mouse's back and forward buttons go back and forward.
 
 In Design Mode, V, G, R, D and E select its tools, and Escape exits.
 
@@ -577,6 +586,43 @@ Agents can also read the notes you have not sent yet, on tabs they can reach, wi
 | DevTools is already open 4 times for this tab. | Close one of them first. |
 | DevTools shows that it is disconnected. | The page was replaced (crash recovery) or your session ended. Click **Reconnect** in the dock, or reload the dashboard. |
 
+## In the desktop app
+
+In the [desktop app](/features/desktop-app) on your own machine, a browser tab renders natively: the
+page runs in the app's own Chromium (an Electron webview) instead of arriving as a stream of
+images, so scrolling, typing and video feel like a normal browser. The server still runs the tab,
+so agents, Design Mode, captures, other viewers and the phone app keep working on it.
+
+- **Stream this tab and Render natively.** The ⋯ menu switches the shown tab between the two modes;
+  it reopens at the same address and keeps your sign-ins. Some tools work only on streamed tabs
+  (saving as PDF, the agent clipboard, recording without the browser engine installed). They say so
+  in one sentence and offer **Stream this tab**. When the app does not answer within 10 seconds, a
+  tab opens streamed and says "Opened as a streamed tab: the desktop app did not respond." Agents
+  open streamed tabs for now; they can ask for one with `browser_open` `render: "server"`, and
+  `pan browser open --render server` does the same from the terminal.
+- **What each engine keeps.** Cookies are shared: signing in on a native tab signs in the streamed
+  tabs of the same profile, and the other way round. Local storage, IndexedDB, the cache and service
+  workers are kept per engine, so a site may ask you to set a preference again after a switch.
+- **Picture in picture.** A native tab opens in its own small window that stays on top.
+- **Spelling.** Right-clicking a misspelled word in a native tab offers suggestions and Add to
+  dictionary.
+- **Open on this computer.** When the app shows a remote machine's dashboard, the ⋯ menu of a tab on
+  a `localhost` page opens that page in a small window on your computer, through the remote
+  machine's preview tunnel. The window has back, forward, reload and an address field, and **Open in
+  Overdeck browser** takes you back to the streamed tab. If the remote machine turned the tunnel off,
+  the window says "The remote machine has the preview tunnel turned off."
+- **Forwarded ports.** In the same remote mode, **Settings → Browser → Desktop app → Forwarded
+  ports** (or **Forward a port…** in the command palette) makes a port of the remote machine reachable
+  at `localhost` on your computer, for any program. Cmd- or Ctrl-click a dev server on the new tab
+  page to forward it and open it in your system browser.
+- **Default browser on macOS.** The macOS app can be chosen as the default web browser in System
+  Settings; links you open elsewhere then open as Overdeck browser tabs.
+- **Passkeys.** A signed macOS build offers Touch ID passkeys in native tabs; other builds show the
+  lines in [Passwords and passkeys](#passwords-and-passkeys).
+
+**Settings → Browser → Desktop app** turns native tabs and the preview tunnel on or off; see
+[Desktop app](/configuration/browser#desktop-app).
+
 ## Limits in this release
 
 - Decisions about external-app links are not remembered per site.
@@ -608,3 +654,10 @@ Agents can also read the notes you have not sent yet, on tabs they can reach, wi
 - Local files on a linked machine open on that machine once linked-machine browsing arrives.
 - Agents cannot open local files (`browser_navigate` refuses `file:` addresses).
 - A page that prints while it first loads, before the tab is fully set up, is not caught.
+- Native tabs work only in the desktop app on your own machine; in remote mode tabs stay streamed.
+- Agent-opened tabs render streamed in the desktop app.
+- Saving a native tab as PDF is not available; use **Stream this tab** first.
+- On a native tab, the desktop answers a page's JavaScript `confirm` at once as cancelled, and
+  select menus and file pickers stay in the desktop app: viewers on other devices do not get them.
+- Touch ID passkeys need a signed macOS build of the desktop app.
+- Setting Overdeck as the default browser is available on macOS only.

@@ -1996,5 +1996,119 @@
     "upstream": "orca",
     "path": "src/main/browser-passwords/browser-password-save-prompts.ts",
     "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "apps/desktop/src/browser/browser-sessions.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserSession.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/cdp-relay.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/CdpRelay.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/desktop-browser-host.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/DesktopBrowserHost.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/guest-input.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/GuestInput.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/guest-preload.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/PickPreload.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/guest-preload.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview-pick-preload.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/guest-shortcuts.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/Manager.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/guest-windows.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/Manager.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/loopback-tunnel.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/LoopbackTunnel.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/passkeys.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/Passkeys.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/pip-preload.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview-pip-preload.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/pip-window.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/Manager.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/port-forwards.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/LoopbackTunnel.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/primary-paste.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/app/DesktopPrimaryPaste.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/socket-owner.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/LoopbackTunnel.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/webview-guard.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/window/DesktopWindow.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/webview-guard.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/WebviewPreferences.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "src/lib/browser/desktop/desktop-channel.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/DesktopBrowserChannel.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "packages/contracts/src/desktop-browser.ts",
+    "upstream": "t3code",
+    "path": "packages/contracts/src/desktopBrowser.ts",
+    "commit": "1773b175cbc"
   }
 ]
