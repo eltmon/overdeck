@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6244",
   "created": "2026-12-07T17:29:41.975Z",
-  "updated": "2026-12-07T17:38:17.199Z",
+  "updated": "2026-12-07T17:38:25.681Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "build-zip.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T17:38:17.199Z"
+    },
+    "ci-zip-check": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6244",
+      "claimedAt": "2026-12-07T17:38:25.681Z"
     }
   }
 }
