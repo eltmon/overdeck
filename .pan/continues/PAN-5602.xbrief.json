@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5602",
   "created": "2026-12-06T20:13:17.098Z",
-  "updated": "2026-12-07T17:05:53.374Z",
+  "updated": "2026-12-07T17:06:35.146Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,12 +104,25 @@
       "doneAt": "2026-12-07T17:04:26.744Z"
     },
     "grok-dialog-copy": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5602",
-      "claimedAt": "2026-12-07T17:04:33.590Z"
+      "claimedAt": "2026-12-07T17:04:33.590Z",
+      "doneAt": "2026-12-07T17:06:35.146Z"
     },
     "grok-dialog-copy.ac2": {
       "status": "cancelled"
+    },
+    "grok-dialog-copy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:06:35.146Z"
+    },
+    "grok-dialog-copy.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:06:35.146Z"
+    },
+    "grok-dialog-copy.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:06:35.146Z"
     }
   }
 }
