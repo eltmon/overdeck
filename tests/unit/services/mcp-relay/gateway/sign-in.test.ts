@@ -219,6 +219,29 @@ describe('gateway sign-in routes (PAN-6243 WI-13)', () => {
     expect(stored.machineClientId).toBe('odc_machine1');
   });
 
+  it("accepts Connect with the Origin a browser sends under the picker page's own referrer policy", async () => {
+    const machine = fakeMachine(() => ({ status: 201, headers: { 'content-type': 'application/json' }, body: '{"client_id":"odc_machine1"}' }));
+    const deps = makeDeps({ machine });
+    const s = await start(deps);
+    const flow = await startFlow(s, deps);
+    const picker = await s.request('GET', `/oauth/account-callback?code=acct-code&state=${flow.flowId}`, { headers: { cookie: flow.cookie } });
+    expect(picker.status).toBe(200);
+    // Fetch standard: a non-GET, non-CORS request from a page whose policy is no-referrer serializes Origin as "null".
+    const policy = String(picker.headers['referrer-policy']);
+    expect(policy).not.toBe('no-referrer');
+    const browserOrigin = policy === 'no-referrer' ? 'null' : ORIGIN;
+    const answer = await s.request('POST', '/oauth/pick', {
+      headers: { ...FORM, cookie: flow.cookie, origin: browserOrigin },
+      body: `flow=${flow.flowId}&machine=${HOST_LABEL}`,
+    });
+    expect(answer.status).toBe(303);
+    const nullOrigin = await s.request('POST', '/oauth/pick', {
+      headers: { ...FORM, cookie: flow.cookie, origin: 'null' },
+      body: `flow=${flow.flowId}&machine=${HOST_LABEL}`,
+    });
+    expect(nullOrigin.status).toBe(403);
+  });
+
   it('shows the machine refusal and an offline machine on the picker', async () => {
     const refusing = fakeMachine(() => ({ status: 400, body: '{"error":"invalid_client_metadata","error_description":"too many clients"}' }));
     const deps = makeDeps({ machine: refusing });

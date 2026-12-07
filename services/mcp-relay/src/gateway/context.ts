@@ -227,7 +227,9 @@ export function sendHtml(
   send(r, status, html, {
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'no-store',
-    'referrer-policy': 'no-referrer',
+    // same-origin, never no-referrer: under no-referrer a browser sends `Origin: null` on the
+    // page's own form POST, and isSameOrigin refuses it. Other origins still get no referrer.
+    'referrer-policy': 'same-origin',
     'x-frame-options': 'DENY',
     'content-security-policy': htmlCsp(nonce),
     ...headers,

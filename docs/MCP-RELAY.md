@@ -289,7 +289,7 @@ The gateway is `services/mcp-relay/src/gateway/`. It runs only while `MCP_GATEWA
 | `POST`, `GET`, `DELETE /mcp` (GET and DELETE answer 405) | `mcp` | `mcp`, per machine hostname |
 | anything else (404 `not found`) | `not_found` | none |
 
-A refused limit answers 429 with `Retry-After`: JSON `{"error":"rate_limited"}` on API routes, the page "Too many attempts. Try again later." on HTML routes. A handler that throws answers 500 `{"error":"server_error"}`. The gateway sends no CORS header.
+The gateway's own pages send `Referrer-Policy: same-origin`, never `no-referrer`: under `no-referrer` a browser sends `Origin: null` on the page's own form POST, and `POST /oauth/pick` and `POST /oauth/review-login` accept only `Origin: <gateway origin>`. A refused limit answers 429 with `Retry-After`: JSON `{"error":"rate_limited"}` on API routes, the page "Too many attempts. Try again later." on HTML routes. A handler that throws answers 500 `{"error":"server_error"}`. The gateway sends no CORS header.
 
 **Sealed values.** The gateway stores no client and no token; it verifies these with `MCP_GATEWAY_KEY` (`src/gateway/seal.ts`). `mac = base64url(HMAC-SHA256(MCP_GATEWAY_KEY, typ + "|" + payload [+ "|" + machine token]))`, compared in constant time.
 

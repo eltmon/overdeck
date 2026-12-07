@@ -87,7 +87,8 @@ describe('gateway context helpers (PAN-6243 WI-4)', () => {
       "default-src 'none'; style-src 'nonce-abc123'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
     );
     expect(out.headers['x-frame-options']).toBe('DENY');
-    expect(out.headers['referrer-policy']).toBe('no-referrer');
+    // A browser keeps the real Origin on the page's own form POST only when the policy is not no-referrer.
+    expect(out.headers['referrer-policy']).toBe('same-origin');
     expect(out.headers['cache-control']).toBe('no-store');
     expect(out.notes).toEqual([{ bytesOut: 9 }]);
   });
