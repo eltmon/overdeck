@@ -3,7 +3,8 @@
  * extension on in this tab's profile (icon, name, `Pin`/`Unpin`, and `⋯` with `Options`,
  * `Open side panel`, `Keyboard shortcuts` and `Manage extensions`), then `Add from Chrome Web
  * Store…` and `Manage extensions`. A partition where extensions do not run shows its message
- * instead. After the first install a one-time hint points at the button. The open action popup
+ * instead. After the first install a one-time hint points at the button until `Got it` or the
+ * first time the menu opens; it hides while a popup or side panel is open. The open action popup
  * floats from this button's root, under its pinned icon or under the button.
  */
 import type { BrowserExtensionToolbarItem } from '@overdeck/contracts'
@@ -125,10 +126,21 @@ export function BrowserExtensionsButton() {
     extensionToolbar === null ? null : extensionToolbar.state === 'loaded' ? (hasItems ? null : EMPTY_EXTENSIONS_MESSAGE) : extensionToolbar.message
   return (
     <div ref={rootRef} className={styles.root}>
-      <button type="button" className={paneStyles.iconButton} aria-label="Extensions" title="Extensions" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button
+        type="button"
+        className={paneStyles.iconButton}
+        aria-label="Extensions"
+        title="Extensions"
+        aria-expanded={open}
+        onClick={() => {
+          // Opening the menu is finding it: the hint has done its job.
+          if (hint) dismissHint()
+          setOpen(!open)
+        }}
+      >
         <Puzzle size={15} aria-hidden="true" />
       </button>
-      {hint && !open && !extensionSurfaces.popup ? (
+      {hint && !open && !extensionSurfaces.popup && !extensionSurfaces.sidePanel ? (
         <div className={styles.hint} role="dialog" aria-label="Extensions hint">
           <p>Your extensions live here. Pin one to keep it on the toolbar.</p>
           <button type="button" className={styles.button} onClick={dismissHint}>

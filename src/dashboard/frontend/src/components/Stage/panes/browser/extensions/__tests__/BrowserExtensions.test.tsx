@@ -69,6 +69,14 @@ describe('BrowserExtensionsButton', () => {
     expect(chrome.send).toHaveBeenCalledWith({ type: 'extensionPin', extensionId: ID, pinned: true })
   })
 
+  it('dismisses the hint for good when the menu opens', () => {
+    localStorage.removeItem(EXTENSIONS_HINT_KEY)
+    renderWithBrowserChrome(<BrowserExtensionsButton />, fakeBrowserChrome({ extensionToolbar: { items: [item()], state: 'loaded', message: null } }))
+    fireEvent.click(screen.getByRole('button', { name: 'Extensions' }))
+    expect(screen.queryByText('Your extensions live here. Pin one to keep it on the toolbar.')).toBeNull()
+    expect(localStorage.getItem(EXTENSIONS_HINT_KEY)).toBe('1')
+  })
+
   it('shows the one-time hint once, until Got it', () => {
     localStorage.removeItem(EXTENSIONS_HINT_KEY)
     renderWithBrowserChrome(<BrowserExtensionsButton />, fakeBrowserChrome({ extensionToolbar: { items: [item()], state: 'loaded', message: null } }))
