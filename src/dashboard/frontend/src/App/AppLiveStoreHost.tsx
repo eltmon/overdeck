@@ -16,6 +16,7 @@ import { PlanApprovalDialog } from '../components/PlanApprovalDialog';
 import { isRunningAgentStatus } from '../components/AgentPillPopoverRow';
 import { useDashboardStore } from '../lib/store';
 import { useLoopPopupHold } from '../lib/loop/loopPopupHold';
+import { useNotificationPauseSync } from '../lib/notificationPause';
 import { usePendingInputDialogs } from './hooks/usePendingInputDialogs';
 import { useDesktopActivityNotifications } from './hooks/useDesktopActivityNotifications';
 import { useMcpSignInNotifications } from './hooks/useMcpSignInNotifications';
@@ -77,6 +78,7 @@ export function AppLiveStoreHost() {
   } = usePendingInputDialogs();
   useDesktopActivityNotifications();
   useMcpSignInNotifications(); // PAN-6236 FR-7 (b)
+  useNotificationPauseSync(); // PAN-6264 D-11
   useRebuildStackInvalidation();
   // PAN-6143 (FR-21): the Loop page answers these three in its Queue column.
   const loopActive = useLoopPopupHold((s) => s.active);

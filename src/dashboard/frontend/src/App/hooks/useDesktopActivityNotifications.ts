@@ -8,6 +8,7 @@
  * the hook mounts (snapshot backlog) are not announced — only live arrivals.
  */
 import { useEffect, useRef } from 'react';
+import { isNotificationsPausedNow } from '../../lib/notificationPause';
 import { useDashboardStore } from '../../lib/store';
 
 interface DesktopActivityEntry {
@@ -36,6 +37,7 @@ export function useDesktopActivityNotifications(): void {
     for (const entry of recentActivity) {
       if (!entry?.desktop || !entry.id || announcedRef.current.has(entry.id)) continue;
       announcedRef.current.add(entry.id);
+      if (isNotificationsPausedNow()) continue; // PAN-6264
       if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
         try {
           const n = new Notification('Overdeck', { body: entry.message ?? 'Overdeck notification', tag: entry.id });
