@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6051",
   "created": "2026-12-07T10:49:16.723Z",
-  "updated": "2026-12-07T11:50:25.479Z",
+  "updated": "2026-12-07T11:50:30.984Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -344,6 +344,11 @@
     "link-actions.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T11:50:25.479Z"
+    },
+    "pip-float": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6051",
+      "claimedAt": "2026-12-07T11:50:30.983Z"
     }
   }
 }
