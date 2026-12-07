@@ -243,6 +243,92 @@ export const BROWSER_PASSWORD_VIEWER_OUTPUTS = [
   BrowserPasskeyRequestOutput,
 ] as const
 
+// ── Page script protocol (Orca guest ↔ main types) ────────────────────────
+//
+// What the detector in the `overdeck-passwords` world reports to the host, and what the host asks
+// it to do (PRD D-6). Plain types: the host re-checks every report in
+// `src/lib/browser/passwords/payloads.ts`, because page code may have compromised the page process.
+
+/** The report kinds the detector sends through its binding (Orca's guest channel names). */
+export const BROWSER_PASSWORD_PAGE_REPORT_KINDS = [
+  "pageForms",
+  "typed",
+  "submitted",
+  "formGone",
+  "fieldFocused",
+  "fieldBlurred",
+  "fillResult",
+] as const
+export type BrowserPasswordPageReportKind = (typeof BROWSER_PASSWORD_PAGE_REPORT_KINDS)[number]
+
+export type BrowserPasswordFormKind = "login" | "signup" | "change" | "username-only"
+
+/** One credential form as the page script sees it. Never carries values. */
+export type BrowserPasswordFormSummary = {
+  /** Stable for the life of the document: same form element → same signature. */
+  formSignature: string
+  kind: BrowserPasswordFormKind
+  /** name || id of the classified fields, used to recognise the same form after a failed login. */
+  usernameFieldName: string | null
+  passwordFieldName: string | null
+  /** Resolved absolute action URL, or null for formless/script-submitted forms. */
+  action: string | null
+}
+
+export type BrowserPasswordGuestPageForms = { forms: BrowserPasswordFormSummary[] }
+
+export type BrowserPasswordGuestEnable = {
+  /** Only a document a login navigated to reports page forms; elsewhere the host ignores them. */
+  reportPageForms: boolean
+}
+
+/** Values the user typed (trusted input only), keyed to the form they came from. */
+export type BrowserPasswordGuestCapture = BrowserPasswordFormSummary & {
+  username: string | null
+  /** Current password for login forms; null for username-only steps. */
+  password: string | null
+  /** New password for sign-up and change forms. */
+  newPassword: string | null
+}
+
+export type BrowserPasswordSubmitSource = "submit" | "enter" | "button"
+
+export type BrowserPasswordGuestSubmitted = BrowserPasswordGuestCapture & {
+  source: BrowserPasswordSubmitSource
+}
+
+export type BrowserPasswordGuestFormGone = { formSignature: string }
+
+export type BrowserPasswordGuestFieldFocused = {
+  /** Opaque, per-document handle the page script resolves back to the element on fill. */
+  fieldToken: string
+  formSignature: string
+  role: BrowserPasswordFieldRole
+  /** Field box in page CSS pixels, relative to the top-level viewport. */
+  rect: BrowserPasswordRect
+  /** The page's `innerWidth`. */
+  viewportWidth: number
+}
+
+export type BrowserPasswordGuestFieldBlurred = { fieldToken: string; reason?: "focusout" }
+
+/** What the host hands the page script to fill. */
+export type BrowserPasswordFillRequest = {
+  requestId: string
+  fieldToken: string
+  /** Null when the form has no username field, or it already holds a non-placeholder value. */
+  username: string | null
+  password: string
+}
+
+/** The page script's answer to a fill. */
+export type BrowserPasswordFillResult = {
+  requestId: string
+  ok: boolean
+  /** Why the page script refused: field gone, hidden, disabled or read-only, or another account's username is fixed in place. */
+  reason?: "field-gone" | "not-visible" | "not-editable" | "username-mismatch"
+}
+
 // ── Copy (PRD §5.11, D-12) ────────────────────────────────────────────────
 
 /** Why passwords cannot be used on `machine` now. */
