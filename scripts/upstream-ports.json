@@ -1594,5 +1594,47 @@
     "upstream": "orca",
     "path": "src/main/browser/cookies/session-restore/browser-session-cookie-restore.ts",
     "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/captures/tab-recording.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowserPage.ts",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "src/lib/browser/captures/tab-recording.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "src/lib/browser/captures/tab-recording.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/RecordingInput.ts",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "src/lib/browser/captures/tab-recording.ts",
+    "upstream": "t3code",
+    "path": "apps/web/src/browser/recordingCompositor.ts",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "src/lib/browser/documents/document-grants.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/document-preview/doc-preview-grant-registry.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/documents/document-reader.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/document-preview/doc-preview-file-reader.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/documents/document-reader.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/document-preview/doc-preview-protocol.ts",
+    "commit": "e11a9dfb860"
   }
 ]
