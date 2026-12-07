@@ -52,7 +52,6 @@ src/components/CommandDeck/ProjectTree/ProjectNode.test.tsx
 src/components/CommandDeck/ProjectTree/featureStateBadge.test.ts
 src/components/CommandDeck/SessionView/SessionPanel.test.tsx
 src/components/CommandDeck/ZoneCOverviewTabs/__tests__/MarkdownTab.test.tsx
-src/components/CommandDeck/__tests__/AddSkillsModal.test.tsx
 src/components/CommandDeck/__tests__/CommandDeck.render-count.test.tsx
 src/components/CommandDeck/__tests__/ConversationActionMenu.addSkills.test.tsx
 src/components/CommandDeck/__tests__/ConversationList.render-count.test.tsx
@@ -694,6 +693,9 @@ src/components/skills/AddPacksDialog.test.tsx
 src/components/skills/SkillControls.test.tsx
 src/components/skills/SkillOverridesPanel.test.tsx
 src/components/skills/SkillPacksSection.test.tsx
+src/components/skills/SkillsButton.test.tsx
+src/components/skills/SkillsPanel.test.tsx
+src/components/skills/sessionSkills.test.ts
 src/components/system-health-ui-no-loss.test.tsx
 src/components/terminal/TerminalDrawer.pending.test.tsx
 src/components/terminal/terminalControlFrames.test.ts

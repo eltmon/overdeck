@@ -53,8 +53,10 @@ import {
 } from '../launch.js';
 import { DEFT_CLI_DENY } from '../../deft/launch.js';
 import {
+  claudeSkillOverrideLaunch,
   claudeSkillPluginDirArg,
   claudeSkillSettingsArg,
+  codexSkillOverrideLines,
   deftEnvReadLine,
   launcherSkillOverrideLines,
 } from '../launcher-lines.js';
@@ -324,6 +326,20 @@ describe('launcherSkillOverrideLines', () => {
     expect(codex.join('\n')).not.toContain('--plugin-link');
   });
 
+  // PAN-6239: both harnesses empty the launch record, then pass --launch-record to the step.
+  it('passes --launch-record and empties the record first for Claude and Codex launches with a launch key', () => {
+    const record = join(overdeckHome, 'launch', 'agent-pan-1', 'launched-skills.json');
+    const reset = `{ mkdir -p '${join(overdeckHome, 'launch', 'agent-pan-1')}' && : > '${record}'; } 2>/dev/null || true`;
+    const claude = claudeSkillOverrideLaunch({ workingDir: '/w', overdeckEnv: { agentId: 'agent-pan-1' } }).lines;
+    expect(claude[0]).toBe(reset);
+    expect(claude.find((line) => line.includes('pan skills launch-settings'))).toContain(`--launch-record '${record}'`);
+    const codex = codexSkillOverrideLines({ harness: 'codex', workingDir: '/w', codexHome: '/ch', overdeckEnv: { agentId: 'agent-pan-1' } });
+    expect(codex[0]).toBe(reset);
+    expect(codex.find((line) => line.includes('pan skills launch-settings'))).toContain(`--launch-record '${record}'`);
+    const keyless = launcherSkillOverrideLines({ harness: 'codex', workingDir: '/w' });
+    expect(keyless.join('\n')).not.toContain('--launch-record');
+  });
+
   it('expands to --plugin-dir only when the link is a directory', () => {
     const arg = claudeSkillPluginDirArg(true);
     const run = (value: string) => execFileSync('bash', ['-c', `PAN_SKILL_PLUGIN_DIR=${value}; set -- claude${arg}; printf '%s|' "$@"`], { encoding: 'utf8' });
@@ -385,7 +401,8 @@ describe('skill pack launch (PAN-4334)', () => {
 
   it('links a mount holding the enabled pack skills', async () => {
     loadSkillOverrideLayers.mockResolvedValue({ global: { 'mattpocock/tdd': false }, packs: { global: { mattpocock: true } } });
-    expect(await applyClaudePacks(ctx, link)).toEqual([]);
+    const applied = await applyClaudePacks(ctx, link);
+    expect(applied).toEqual({ warnings: [], packs: { mattpocock: ['grilling'] } });
     expect(readlinkSync(link)).toMatch(/packs\/mounts\/[0-9a-f]{64}\/plugins$/);
     expect(existsSync(join(link, 'mattpocock', 'skills', 'grilling', 'SKILL.md'))).toBe(true);
     expect(existsSync(join(link, 'mattpocock', 'skills', 'tdd'))).toBe(false);
@@ -394,7 +411,7 @@ describe('skill pack launch (PAN-4334)', () => {
   it('mounts a pack skill the conversation layer turns on (PAN-4486)', async () => {
     loadSkillOverrideLayers.mockResolvedValue({ global: {} });
     getSupervisedConversationByTmuxSession.mockReturnValue({ skillOverrides: { 'mattpocock/tdd': true } });
-    expect(await applyClaudePacks({ ...ctx, conversation: 'conv-x' }, link)).toEqual([]);
+    expect((await applyClaudePacks({ ...ctx, conversation: 'conv-x' }, link)).warnings).toEqual([]);
     expect(existsSync(join(link, 'mattpocock', 'skills', 'tdd', 'SKILL.md'))).toBe(true);
     expect(existsSync(join(link, 'mattpocock', 'skills', 'grilling'))).toBe(false);
   });
@@ -438,7 +455,7 @@ describe('skill pack launch (PAN-4334)', () => {
       },
     ]);
     loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { global: { deft: true } } });
-    expect(await applyClaudePacks(ctx, link)).toEqual([]);
+    expect((await applyClaudePacks(ctx, link)).warnings).toEqual([]);
     const text = await readFile(join(link, 'deft', 'skills', 'glossary', 'SKILL.md'), 'utf8');
     expect(text).toMatch(/^---\nname: glossary\n/);
     expect(text).toContain('<!-- overdeck:deft-host-notice v1 -->');
@@ -497,14 +514,14 @@ describe('skill pack launch (PAN-4334)', () => {
     loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { global: { mattpocock: true } } });
     await applyClaudePacks(ctx, link);
     loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { global: { mattpocock: true }, issue: { mattpocock: false } } });
-    expect(await applyClaudePacks(ctx, link)).toEqual([]);
+    expect((await applyClaudePacks(ctx, link)).warnings).toEqual([]);
     expect(readlinkSync(link)).toBe(emptyMountPluginsDir());
   });
 
   it('skips an uncached pack with a warning and runs no git', async () => {
     listPackCatalog.mockResolvedValue([catalogEntry(false)]);
     loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { global: { mattpocock: true } } });
-    expect(await applyClaudePacks(ctx, link)).toEqual([
+    expect((await applyClaudePacks(ctx, link)).warnings).toEqual([
       '[launcher] WARNING: skill pack mattpocock not cached; run pan skills pack sync mattpocock',
     ]);
     expect(readlinkSync(link)).toBe(emptyMountPluginsDir());
@@ -514,10 +531,10 @@ describe('skill pack launch (PAN-4334)', () => {
 
   it('leaves an excluded pack out of the mount without a not-cached warning (PAN-2444)', async () => {
     loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { global: { mattpocock: true } } });
-    expect(await applyClaudePacks(ctx, link, new Set(['mattpocock']))).toEqual([]);
+    expect((await applyClaudePacks(ctx, link, new Set(['mattpocock']))).warnings).toEqual([]);
     expect(readlinkSync(link)).toBe(emptyMountPluginsDir());
     listPackCatalog.mockResolvedValue([catalogEntry(false)]);
-    expect(await applyClaudePacks(ctx, link, new Set(['mattpocock']))).toEqual([]);
+    expect((await applyClaudePacks(ctx, link, new Set(['mattpocock']))).warnings).toEqual([]);
   });
 
   it('mounts pstack skills with the Claude Code adapter doc (PAN-4728)', async () => {
@@ -540,7 +557,7 @@ describe('skill pack launch (PAN-4334)', () => {
       },
     ]);
     loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { project: { pstack: true } } });
-    expect(await applyClaudePacks(ctx, link)).toEqual([]);
+    expect((await applyClaudePacks(ctx, link)).warnings).toEqual([]);
     expect(existsSync(join(link, 'pstack', 'skills', 'tdd', 'SKILL.md'))).toBe(true);
     expect(existsSync(join(link, 'pstack', 'docs', 'harness', 'claude-code.md'))).toBe(true);
   });
@@ -548,7 +565,7 @@ describe('skill pack launch (PAN-4334)', () => {
   it('stays quiet about an uncached pack that nothing turns on', async () => {
     listPackCatalog.mockResolvedValue([catalogEntry(false)]);
     loadSkillOverrideLayers.mockResolvedValue({ global: {} });
-    expect(await applyClaudePacks(ctx, link)).toEqual([]);
+    expect((await applyClaudePacks(ctx, link)).warnings).toEqual([]);
   });
 
   describe('unloaded packs (PAN-6211 WI-6)', () => {
@@ -622,14 +639,14 @@ describe('skill pack launch (PAN-4334)', () => {
       it('writes the block beside the plugin link, and an empty file once the pack is on', async () => {
         listPackCatalog.mockResolvedValue([impeccableEntry()]);
         loadSkillOverrideLayers.mockResolvedValue({ global: {} });
-        expect(await applyClaudePacks(ctx, link)).toEqual([]);
+        expect((await applyClaudePacks(ctx, link)).warnings).toEqual([]);
         const text = await readFile(availableFile, 'utf8');
         expect(text).toContain('## Skills you can load');
         expect(text).toContain('  - impeccable: Polish frontend design.');
         expect((await stat(availableFile)).mode & 0o777).toBe(0o600);
 
         loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { global: { impeccable: true } } });
-        expect(await applyClaudePacks(ctx, link)).toEqual([]);
+        expect((await applyClaudePacks(ctx, link)).warnings).toEqual([]);
         expect(await readFile(availableFile, 'utf8')).toBe('');
       });
 
@@ -650,7 +667,7 @@ describe('skill pack launch (PAN-4334)', () => {
         const codexHome = join(overdeckHome, 'codex-available');
         listPackCatalog.mockResolvedValue([impeccableEntry()]);
         loadSkillOverrideLayers.mockResolvedValue({ global: {} });
-        expect(await applyCodexPacks(ctx, codexHome)).toEqual([]);
+        expect((await applyCodexPacks(ctx, codexHome)).warnings).toEqual([]);
         const text = await readFile(join(codexHome, 'overdeck-available-skills.md'), 'utf8');
         expect(text.startsWith('\n\n## Skills you can load\n')).toBe(true);
         expect(text).toContain('  - impeccable: Polish frontend design.');
@@ -690,7 +707,7 @@ describe('skill pack launch (PAN-4334)', () => {
     it('mounts gstack skills from the render when the pack is on for the project', async () => {
       listPackCatalog.mockResolvedValue([gstackEntry(true)]);
       loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { project: { gstack: true } } });
-      expect(await applyClaudePacks(ctx, link)).toEqual([]);
+      expect((await applyClaudePacks(ctx, link)).warnings).toEqual([]);
       const text = await readFile(join(link, 'gstack', 'skills', 'review', 'SKILL.md'), 'utf8');
       expect(text).toContain(`render copy: ${renderRoot}/bin/gstack-skill-start`);
       expect(text).not.toContain('extraction copy');
@@ -699,7 +716,7 @@ describe('skill pack launch (PAN-4334)', () => {
     it('skips gstack with the sync warning when its render is not ready', async () => {
       listPackCatalog.mockResolvedValue([gstackEntry(false)]);
       loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { project: { gstack: true } } });
-      expect(await applyClaudePacks(ctx, link)).toEqual([
+      expect((await applyClaudePacks(ctx, link)).warnings).toEqual([
         '[launcher] WARNING: skill pack gstack not cached; run pan skills pack sync gstack',
       ]);
       expect(readlinkSync(link)).toBe(emptyMountPluginsDir());
@@ -753,21 +770,21 @@ describe('skill pack launch (PAN-4334)', () => {
       it('consent and a built runtime mount browser skills with the pack, browser-opt-in ones stay off', async () => {
         await browserFixture({ consent: true, built: true });
         loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { project: { gstack: true } } });
-        expect(await applyClaudePacks(ctx, link)).toEqual([]);
+        expect((await applyClaudePacks(ctx, link)).warnings).toEqual([]);
         expect([mounted('review'), mounted('qa'), mounted('ship')]).toEqual([true, true, false]);
       });
 
       it('a per-skill on mounts a browser-opt-in skill', async () => {
         await browserFixture({ consent: true, built: true });
         loadSkillOverrideLayers.mockResolvedValue({ global: { 'gstack/ship': true }, packs: { project: { gstack: true } } });
-        expect(await applyClaudePacks(ctx, link)).toEqual([]);
+        expect((await applyClaudePacks(ctx, link)).warnings).toEqual([]);
         expect([mounted('qa'), mounted('ship')]).toEqual([true, true]);
       });
 
       it('consent without a built runtime mounts no browser skill and warns', async () => {
         await browserFixture({ consent: true, built: false });
         loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { project: { gstack: true } } });
-        expect(await applyClaudePacks(ctx, link)).toEqual([
+        expect((await applyClaudePacks(ctx, link)).warnings).toEqual([
           '[launcher] WARNING: gstack browser runtime not built; run pan skills pack sync gstack',
         ]);
         expect([mounted('review'), mounted('qa')]).toEqual([true, false]);
@@ -776,7 +793,7 @@ describe('skill pack launch (PAN-4334)', () => {
       it('a built runtime without consent mounts no browser skill and does not warn', async () => {
         await browserFixture({ consent: false, built: true });
         loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { project: { gstack: true } } });
-        expect(await applyClaudePacks(ctx, link)).toEqual([]);
+        expect((await applyClaudePacks(ctx, link)).warnings).toEqual([]);
         expect([mounted('review'), mounted('qa')]).toEqual([true, false]);
       });
 

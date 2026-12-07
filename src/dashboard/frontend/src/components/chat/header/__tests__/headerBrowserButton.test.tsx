@@ -18,6 +18,7 @@ vi.mock('../headerChanges', () => ({
 }))
 vi.mock('../ConversationStatusLine', () => ({ ConversationStatusLine: () => null }))
 vi.mock('../ConversationHeaderMenu', () => ({ ConversationHeaderMenu: () => null }))
+vi.mock('../../../skills/SkillsButton', () => ({ SkillsButton: () => null }))
 
 const CONVERSATION = {
   id: 7,

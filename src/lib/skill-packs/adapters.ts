@@ -38,6 +38,8 @@ export interface PackSkill {
   paths?: readonly string[];
   description: string;
   optIn: boolean;
+  /** SKILL.md frontmatter `disable-model-invocation: true`: only a person can run it (PAN-6239). */
+  userInvoked?: boolean;
 }
 
 export interface PackCapabilities {
@@ -283,22 +285,34 @@ const LICENSE_NAMES: ReadonlyArray<readonly [RegExp, string]> = [
 const MANIFEST_FS_CONCURRENCY = 32;
 const limitFs = createPromiseConcurrencyLimiter(MANIFEST_FS_CONCURRENCY);
 
-/** Frontmatter `name` (null when absent) and the first line of `description` ('' when absent or unparseable). */
-export function readSkillFrontmatter(content: string): { name: string | null; description: string } {
+export interface SkillFrontmatter {
+  name: string | null;
+  description: string;
+  /** `disable-model-invocation: true`: the harness hides the skill from the model, so only a person runs it (PAN-6239). */
+  userInvoked: boolean;
+}
+
+/**
+ * Frontmatter `name` (null when absent), the first line of `description` ('' when absent or
+ * unparseable), and whether `disable-model-invocation` is true.
+ */
+export function readSkillFrontmatter(content: string): SkillFrontmatter {
   const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  if (!match) return { name: null, description: '' };
+  if (!match) return { name: null, description: '', userInvoked: false };
   try {
     const frontmatter: unknown = parseYaml(match[1]);
-    if (!frontmatter || typeof frontmatter !== 'object') return { name: null, description: '' };
+    if (!frontmatter || typeof frontmatter !== 'object') return { name: null, description: '', userInvoked: false };
     const record = frontmatter as Record<string, unknown>;
     const rawName = record['name'];
     const name = typeof rawName === 'string' && rawName.trim() ? rawName.trim() : null;
     const rawDescription = record['description'];
     const description =
       typeof rawDescription === 'string' ? (rawDescription.trim().split('\n')[0]?.trim() ?? '') : '';
-    return { name, description };
+    const rawFlag = record['disable-model-invocation'];
+    const userInvoked = rawFlag === true || rawFlag === 'true';
+    return { name, description, userInvoked };
   } catch {
-    return { name: null, description: '' };
+    return { name: null, description: '', userInvoked: false };
   }
 }
 
@@ -680,13 +694,15 @@ export async function readPackManifest(
     const content = await readTextOrNull(join(base, 'SKILL.md'));
     if (content !== null) {
       const paths = rootSkill.paths.map(toRepoRelative).filter((path): path is string => path !== null);
+      const frontmatter = readSkillFrontmatter(content);
       seen.add(rootSkill.name);
       skills.push({
         name: rootSkill.name,
         dir: prefix || '.',
         paths,
-        description: readSkillFrontmatter(content).description,
+        description: frontmatter.description,
         optIn: optIn.has(rootSkill.name),
+        ...(frontmatter.userInvoked ? { userInvoked: true } : {}),
       });
       rootPaths.push(...paths);
     }
@@ -708,7 +724,13 @@ export async function readPackManifest(
     if (!SKILL_NAME_PATTERN.test(name) || seen.has(name)) return;
     seen.add(name);
     const repoDir = prefix ? posix.join(prefix, dir) : dir;
-    skills.push({ name, dir: repoDir, description: frontmatter.description, optIn: optIn.has(name) });
+    skills.push({
+      name,
+      dir: repoDir,
+      description: frontmatter.description,
+      optIn: optIn.has(name),
+      ...(frontmatter.userInvoked ? { userInvoked: true } : {}),
+    });
     includedDirs.push(dir);
     if (!gstack) executableDirs.push(dir);
   });
