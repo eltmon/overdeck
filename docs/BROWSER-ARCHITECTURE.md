@@ -1138,11 +1138,13 @@ The implementation checkpoints, in the real host:
 | CP-12B native messaging on Windows | Not run; the fallback ships: no host linking on Windows, and Details say `Native messaging is not available on Windows in this release.` |
 | CP-12C native messaging on macOS | Not run; the fallback ships: manifests are also copied into `~/Library/Application Support/Chromium/NativeMessagingHosts`, never over a file Overdeck did not write. |
 | CP-12D install normalization | Pass: a second host start fired `onStartup`, not `onInstalled`. |
-| CP-12E store click intercept | Pass (2026-12-07, headless Chromium, default identity, English): the detail page's button reads **Add to Chrome**; the probe's exact match leaves the page's "Install Chrome" promo alone. |
+| CP-12E store click intercept | Pass (2026-12-07, browser UAT in the real host, Overdeck's default identity, English): clicking the detail page's **Add to Chrome** through the stream opened Overdeck's `Add "<name>"?` prompt and installed nothing by itself. The probe's exact match leaves the page's "Install Chrome" promo alone. The fallback bar text was not needed. |
 | CP-12F options page | Pass: an options page opened through the real host reaches `Success` with its `chrome-extension://` URL. |
 
 `src/lib/browser/__tests__/extensions.slow.test.ts` keeps these pins, plus manager off/on keeping
 `chrome.storage.local`, the side-panel helper, the Linux native-messaging echo and
-`newBrowserCDPSession` availability. The `server-browser-contexts`, `server-browser`,
+`newBrowserCDPSession` availability. The browser UAT (`.pan/uat/PAN-6048/`) also installed a real
+Web Store extension (uBlock Origin Lite): download, CRX3 verification, install, its icon on the
+toolbar and its popup streaming. The `server-browser-contexts`, `server-browser`,
 `site-guards`, `agent-browser`, `devtools` and `tab-pdf` slow suites pass with the extension launch
 flags.
