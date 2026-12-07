@@ -76,3 +76,36 @@ export function matchesExtensionMatchPattern(pattern: string, rawUrl: string): b
   const path = `${url.pathname}${url.search}`;
   return hostMatches && portMatches && (patternPath === `${path}/*` || globToRegExp(patternPath).test(path));
 }
+
+/**
+ * PAN-6048 addition (D-10): true when every URL the `requested` pattern can match is also matched
+ * by `declared`. A permission request may only name host access the manifest declared, and a
+ * requested origin counts as declared when a declared pattern covers it.
+ */
+export function extensionMatchPatternCovers(declared: string, requested: string): boolean {
+  if (declared === requested) {
+    return true;
+  }
+  const wanted = parseExtensionMatchPattern(requested);
+  if (!wanted) {
+    return false;
+  }
+  if (declared === '<all_urls>') {
+    return ['*', 'http', 'https', 'ws', 'wss', 'ftp'].includes(wanted.scheme);
+  }
+  const have = parseExtensionMatchPattern(declared);
+  if (!have) {
+    return false;
+  }
+  const schemeCovers = have.scheme === wanted.scheme || (have.scheme === '*' && ['http', 'https', 'ws', 'wss'].includes(wanted.scheme));
+  const haveHost = have.host.toLowerCase();
+  const wantedHost = wanted.host.toLowerCase();
+  const hostCovers =
+    haveHost === '*' ||
+    (haveHost.startsWith('*.')
+      ? wantedHost === haveHost.slice(2) || wantedHost === haveHost || wantedHost.endsWith(haveHost.slice(1))
+      : wantedHost === haveHost);
+  const portCovers = have.port === '*' || have.port === wanted.port;
+  // The requested path is read literally, so a wildcard in it is covered only by a wider declared glob.
+  return schemeCovers && hostCovers && portCovers && globToRegExp(have.path).test(wanted.path);
+}

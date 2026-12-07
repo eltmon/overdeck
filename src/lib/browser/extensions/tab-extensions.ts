@@ -48,7 +48,7 @@ import { PAGE_SHIM_PERMISSION_TIMEOUT_MS } from './page-shim-source.js';
 import { describeBrowserExtensionAccess, describeBrowserExtensionHostAccess, isHostPattern } from './permission-warnings.js';
 import { readExtensionsPolicy } from './policy.js';
 import { extensionRuntimeFor } from './runtime-registry.js';
-import { grantOptionalPermissions } from './grants.js';
+import { grantOptionalPermissions, undeclaredAccess } from './grants.js';
 import { closeSidePanel, openPopup, openSidePanel } from './surfaces.js';
 
 type ToolbarOutput = Extract<BrowserViewerOutput, { type: 'extensionToolbar' }>;
@@ -254,7 +254,14 @@ function routePermissionRequests(runtime: PartitionExtensionRuntime, nameOf: (ex
   runtime.workers()?.subscribe((change) => {
     if (change.kind !== 'event' || change.event.type !== 'permissionRequest') return;
     const { requestId, permissions, origins } = change.event;
-    void nameOf(change.extensionId).then((name) => {
+    const extensionId = change.extensionId;
+    const refuse = () => void callShim(runtime, extensionId, { name: 'answerPermission', args: [requestId, false] }).catch(() => undefined);
+    // D-10: a duplicate request id never replaces a pending prompt.
+    if (pendingPrompts.has(requestId)) return refuse();
+    void Promise.all([nameOf(extensionId), store.getInstall(extensionId)]).then(([name, install]) => {
+      // As in Chrome, a request naming access the manifest does not declare is refused at once, unprompted.
+      if (install === null || undeclaredAccess(install.manifest, { permissions, hostPermissions: origins }).length > 0) return refuse();
+      if (pendingPrompts.has(requestId)) return refuse();
       const hosts = origins.filter(isHostPattern);
       const output: PromptOutput = {
         type: 'extensionPrompt',
@@ -273,13 +280,22 @@ function routePermissionRequests(runtime: PartitionExtensionRuntime, nameOf: (ex
   });
 }
 
-async function answerPrompt(requestId: string, allow: boolean, warn: (message: string, error?: unknown) => void): Promise<void> {
+async function answerPrompt(
+  requestId: string,
+  allow: boolean,
+  from: PartitionExtensionRuntime,
+  warn: (message: string, error?: unknown) => void,
+): Promise<void> {
+  // Only a tab of the prompt's own partition answers it.
+  if (pendingPrompts.get(requestId)?.runtime !== from) return;
   const pending = closePrompt(requestId);
   if (!pending) return;
   const { runtime, extensionId } = pending;
   await callShim(runtime, extensionId, { name: 'answerPermission', args: [requestId, allow] }).catch((error: unknown) => warn('[browser] permission answer failed:', error));
   if (!allow) return;
-  await grantOptionalPermissions(store, runtime, runtime.profileId, extensionId, { permissions: [...pending.permissions], hostPermissions: [...pending.origins] });
+  await grantOptionalPermissions(store, runtime, runtime.profileId, extensionId, { permissions: [...pending.permissions], hostPermissions: [...pending.origins] }).catch(
+    (error: unknown) => warn('[browser] permission grant refused:', error),
+  );
 }
 
 async function pushToolbar(tab: ServerTab, runtime: PartitionExtensionRuntime, viewer?: ViewerHandle): Promise<void> {
@@ -382,7 +398,7 @@ export const feature: TabChromeFeature = {
           return true;
         }
         case 'extensionPromptAnswer':
-          await answerPrompt(message.requestId, message.allow, internals.warn);
+          await answerPrompt(message.requestId, message.allow, runtime, internals.warn);
           return true;
         case 'extensionCommand': {
           if (!running(runtime, message.extensionId)) return true;

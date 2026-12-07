@@ -13,6 +13,7 @@ import { closeOverdeckDatabase } from '../../../overdeck/infra.js';
 import { hostHarness, settle, stopServerBrowser, type HostHarness } from '../../__tests__/browser-host-fakes.js';
 import type { RecordedMenuItem } from '../extension-workers.js';
 import { matchingMenuItems } from '../context-menu-items.js';
+import { createSqliteExtensionInstallStore } from '../install-store.js';
 import { ineligiblePartitionRuntime, type PartitionExtensionRuntime } from '../partition-runtime.js';
 import { registerExtensionRuntime } from '../runtime-registry.js';
 import { EXTENSION_MENU_MESSAGES, toolbarFor } from '../tab-extensions.js';
@@ -200,13 +201,29 @@ describe('permission prompts (§5.13b)', () => {
         close: () => undefined,
       }),
     } as unknown as PartitionExtensionRuntime;
-    const emit = (requestId: string) => {
+    const emit = (requestId: string, request: { permissions?: string[]; origins?: string[] } = {}) => {
+      const permissions = request.permissions ?? [];
+      const origins = request.origins ?? ['https://example.com/*'];
       for (const listener of listeners) {
-        listener({ kind: 'event', extensionId: A, event: { type: 'permissionRequest', requestId, permissions: [], origins: ['https://example.com/*'] } });
+        listener({ kind: 'event', extensionId: A, event: { type: 'permissionRequest', requestId, permissions, origins } });
       }
     };
     return { runtime, emit, evaluate, reload };
   }
+
+  // D-10: extension A declares one optional permission and optional access to example.com.
+  const extensions = () => createSqliteExtensionInstallStore({ warn: () => undefined });
+  beforeEach(async () => {
+    await extensions().putInstall({
+      extensionId: A,
+      source: 'unpacked',
+      sourcePath: '/src/a',
+      version: '1.0',
+      manifest: { manifest_version: 3, name: 'A', version: '1.0', optional_permissions: ['bookmarks'], optional_host_permissions: ['https://*.example.com/*'] },
+      installedAt: 1,
+      updatedAt: 1,
+    });
+  });
 
   async function threeTabs(harness: HostHarness, runtime: PartitionExtensionRuntime) {
     registerExtensionRuntime(harness.context as unknown as BrowserContext, Promise.resolve(runtime));
@@ -259,6 +276,22 @@ describe('permission prompts (§5.13b)', () => {
     expect(closings(await third!.outputs())).toEqual([{ type: 'extensionPromptClosed', requestId: 'req-1' }]);
     await third!.input({ type: 'extensionPromptAnswer', requestId: 'req-1', allow: true });
     expect(reload).toHaveBeenCalledTimes(1);
+    await close();
+  });
+
+  it.each([
+    ['a permission it did not declare', { permissions: ['debugger'], origins: [] }],
+    ['an origin it did not declare', { permissions: [], origins: ['https://bank.test/*'] }],
+    ['all sites when it declared one', { permissions: [], origins: ['<all_urls>'] }],
+  ])('refuses %s at once, without a prompt or a grant', async (_label, request) => {
+    const { runtime, emit, evaluate, reload } = promptRuntime();
+    const { viewers, close } = await threeTabs(hostHarness(), runtime);
+    emit('req-3', request);
+    await settle();
+    expect(prompts(await viewers[0]!.outputs())).toEqual([]);
+    expect(evaluate.mock.calls.at(-1)?.[1]).toEqual({ name: 'answerPermission', args: ['req-3', false] });
+    expect(reload).not.toHaveBeenCalled();
+    expect((await extensions().getProfileState('default', A))?.granted ?? { permissions: [], hostPermissions: [] }).toEqual({ permissions: [], hostPermissions: [] });
     await close();
   });
 
