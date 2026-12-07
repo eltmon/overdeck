@@ -119,8 +119,10 @@ export async function pushDeviceRevocation(env: Env, userId: string, deviceId: s
         body: JSON.stringify({ deviceId }),
       });
       if (res.status === 200) return true;
+      // A 4xx is a permanent rejection (e.g. a malformed request); retrying it only wastes attempts.
+      if (res.status >= 400 && res.status < 500) return false;
     } catch {
-      // fall through to the next attempt
+      // A transient error (network/Durable Object): fall through to the next attempt.
     }
     if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 50));
   }

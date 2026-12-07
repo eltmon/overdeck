@@ -32,6 +32,31 @@ export function nextCheckDue(state: RecheckState, now: number, intervalMs = DEVI
   return state.nextCheckAt ?? (state.verifiedAt ?? now) + intervalMs;
 }
 
+/** A socket as the alarm scheduler sees it: whether it is OPEN, its device id, and its re-check state. */
+export interface RecheckSocket {
+  open: boolean;
+  deviceId: string | undefined;
+  state: RecheckState;
+}
+
+/**
+ * PAN-6231: when the device-re-check alarm should next fire, or null for no timer. A socket that is
+ * not OPEN (e.g. closing because it was just revoked) keeps its past-due check time, so it is
+ * skipped — otherwise a client that ignores the close would pin the alarm in the past and spin it.
+ * The result is at least a second ahead for the same reason: a socket may go closing between this
+ * call and the alarm firing. `intervalMs` of 0 is the frame-driven test seam and arms no timer.
+ */
+export function nextRecheckAlarmAt(sockets: Iterable<RecheckSocket>, now: number, intervalMs: number): number | null {
+  if (intervalMs <= 0) return null;
+  let earliest: number | null = null;
+  for (const socket of sockets) {
+    if (!socket.open || !socket.deviceId) continue;
+    const due = nextCheckDue(socket.state, now, intervalMs);
+    if (earliest === null || due < earliest) earliest = due;
+  }
+  return earliest === null ? null : Math.max(now + 1_000, earliest);
+}
+
 export async function recheckDevice(input: {
   deviceId: string | undefined;
   state: RecheckState;

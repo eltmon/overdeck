@@ -30,7 +30,7 @@ import {
   writeActivityEffect,
 } from './directory-store.ts';
 import type { ConnectIdentity, Deps, Env } from './env.ts';
-import { nextCheckDue, recheckDevice, recheckIntervalMs } from './device-recheck.ts';
+import { nextRecheckAlarmAt, recheckDevice, recheckIntervalMs } from './device-recheck.ts';
 import { releaseTurnMint, reserveTurnMint } from './turn-mints.ts';
 import { InboxFailureWindow, inboxClientKey } from './inbox-failures.ts';
 import {
@@ -232,6 +232,9 @@ export class DirectoryHost {
    * closed; its webSocketClose does the bookkeeping.
    */
   private async recheckSocket(ws: WebSocket): Promise<void> {
+    // A socket already closing keeps its past-due check time but must never be re-checked or
+    // re-armed for, or a revoked client that ignores the close would spin the alarm (PAN-6231).
+    if (ws.readyState !== WebSocket.OPEN) return;
     const before = attachmentOf(ws);
     if (!before) return;
     const result = await recheckDevice({
@@ -318,17 +321,11 @@ export class DirectoryHost {
 
   /** PAN-6231: the earliest time any open socket's device re-check is due; null when none applies. */
   private nextRecheckAlarm(): number | null {
-    const intervalMs = recheckIntervalMs(this.env.DEVICE_RECHECK_MS);
-    if (intervalMs <= 0) return null; // 0 is the test seam for frame-driven re-checks; no timer.
-    const now = this.deps.now();
-    let earliest: number | null = null;
-    for (const ws of this.ctx.getWebSockets(MACHINE_TAG)) {
+    const sockets = [...this.ctx.getWebSockets(MACHINE_TAG)].map((ws) => {
       const attachment = attachmentOf(ws);
-      if (!attachment?.identity.deviceId) continue;
-      const due = nextCheckDue(attachment, now, intervalMs);
-      if (earliest === null || due < earliest) earliest = due;
-    }
-    return earliest;
+      return { open: ws.readyState === WebSocket.OPEN, deviceId: attachment?.identity.deviceId, state: attachment ?? {} };
+    });
+    return nextRecheckAlarmAt(sockets, this.deps.now(), recheckIntervalMs(this.env.DEVICE_RECHECK_MS));
   }
 
   /** The account page's Remove (PAN-4959 WI-2): `{ environmentId }`, with no calling socket. */
