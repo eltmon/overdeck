@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6238",
   "created": "2026-12-07T14:31:49.231Z",
-  "updated": "2026-12-07T14:33:27.415Z",
+  "updated": "2026-12-07T14:35:09.745Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,22 @@
       "doneAt": "2026-12-07T14:33:17.011Z"
     },
     "sync-pins-antigravity": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6238",
-      "claimedAt": "2026-12-07T14:33:27.415Z"
+      "claimedAt": "2026-12-07T14:33:27.415Z",
+      "doneAt": "2026-12-07T14:35:09.745Z"
+    },
+    "sync-pins-antigravity.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:35:09.745Z"
+    },
+    "sync-pins-antigravity.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:35:09.745Z"
+    },
+    "sync-pins-antigravity.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:35:09.745Z"
     }
   }
 }
