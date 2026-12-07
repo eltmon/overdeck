@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6291",
   "created": "2026-12-07T14:41:41.650Z",
-  "updated": "2026-12-07T14:43:16.807Z",
+  "updated": "2026-12-07T14:44:13.766Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,22 @@
       "doneAt": "2026-12-07T14:43:08.187Z"
     },
     "wi2-refusal-note": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6291",
-      "claimedAt": "2026-12-07T14:43:16.807Z"
+      "claimedAt": "2026-12-07T14:43:16.807Z",
+      "doneAt": "2026-12-07T14:44:13.766Z"
+    },
+    "wi2-refusal-note.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:44:13.766Z"
+    },
+    "wi2-refusal-note.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:44:13.766Z"
+    },
+    "wi2-refusal-note.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:44:13.766Z"
     }
   }
 }
