@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6290",
   "created": "2026-12-07T14:27:04.343Z",
-  "updated": "2026-12-07T14:39:56.427Z",
+  "updated": "2026-12-07T14:40:02.633Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "record-lock-step.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T14:39:56.427Z"
+    },
+    "cli-print-notes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6290",
+      "claimedAt": "2026-12-07T14:40:02.633Z"
     }
   }
 }
