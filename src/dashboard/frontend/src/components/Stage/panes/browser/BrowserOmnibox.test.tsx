@@ -76,6 +76,7 @@ describe('BrowserOmnibox', () => {
         defaultAppearance: 'system',
         defaultViewport: { _tag: 'Fill' },
         downloadsDir: '/d',
+        keepSessionCookies: true,
       },
     })
     renderWithBrowserChrome(<BrowserOmnibox />, chrome, client())
@@ -96,6 +97,7 @@ describe('BrowserOmnibox', () => {
         defaultAppearance: 'system',
         defaultViewport: { _tag: 'Fill' },
         downloadsDir: '/d',
+        keepSessionCookies: true,
       },
     })
     renderWithBrowserChrome(<BrowserOmnibox />, chrome, client())

@@ -1,0 +1,664 @@
+{
+  "version": "1",
+  "issueId": "PAN-6045",
+  "created": "2026-12-06T22:29:17.929Z",
+  "updated": "2026-12-07T03:26:53.620Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T02:06Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-07T02:06:46.875Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T02:07Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-07T02:07:51.242Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T02:10Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-07T02:10:29.460Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-07T02:13:30.244Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T02:15Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-07T02:15:57.587Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T02:22Z] ci-monitor → FAILED — seq 5",
+      "timestamp": "2026-12-07T02:22:33.828Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T02:24Z] ci-monitor → FAILED — seq 6",
+      "timestamp": "2026-12-07T02:24:28.447Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-07T02:27:08.436Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T02:30Z] ci-monitor → FAILED — seq 7",
+      "timestamp": "2026-12-07T02:30:52.418Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T02:33Z] ci-monitor → FAILED — seq 8",
+      "timestamp": "2026-12-07T02:33:59.110Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-07T03:26:53.618Z"
+    }
+  ],
+  "items": {
+    "contracts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-06T22:29:17.929Z",
+      "doneAt": "2026-12-06T22:30:07.933Z"
+    },
+    "contracts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:30:07.933Z"
+    },
+    "contracts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:30:07.933Z"
+    },
+    "contracts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:30:07.933Z"
+    },
+    "contracts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:30:07.933Z"
+    },
+    "config-policy": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-06T22:30:24.027Z",
+      "doneAt": "2026-12-06T22:41:46.862Z"
+    },
+    "config-policy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:41:46.862Z"
+    },
+    "config-policy.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:41:46.862Z"
+    },
+    "config-policy.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:41:46.862Z"
+    },
+    "config-policy.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:41:46.862Z"
+    },
+    "config-policy.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:41:46.862Z"
+    },
+    "import-sources": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-06T22:41:53.196Z",
+      "doneAt": "2026-12-06T23:18:28.424Z"
+    },
+    "cookie-database": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-06T22:45:25.490Z",
+      "doneAt": "2026-12-06T22:49:01.080Z"
+    },
+    "cookie-database.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:49:01.080Z"
+    },
+    "cookie-database.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:49:01.080Z"
+    },
+    "cookie-database.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:49:01.080Z"
+    },
+    "cookie-database.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:49:01.080Z"
+    },
+    "import-sources.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:18:28.424Z"
+    },
+    "import-sources.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:18:28.424Z"
+    },
+    "import-sources.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:18:28.424Z"
+    },
+    "import-sources.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:18:28.424Z"
+    },
+    "source-state": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-06T23:18:58.440Z",
+      "doneAt": "2026-12-06T23:58:00.605Z"
+    },
+    "source-state.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:58:00.605Z"
+    },
+    "source-state.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:58:00.605Z"
+    },
+    "source-state.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:58:00.605Z"
+    },
+    "source-state.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:58:00.605Z"
+    },
+    "chromium-keys": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-06T23:58:11.252Z",
+      "doneAt": "2026-12-06T23:58:51.525Z"
+    },
+    "chromium-cookies": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T00:12:39.855Z",
+      "doneAt": "2026-12-07T00:13:17.401Z"
+    },
+    "chromium-keys.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:58:51.525Z"
+    },
+    "chromium-keys.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:58:51.525Z"
+    },
+    "chromium-keys.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:58:51.525Z"
+    },
+    "chromium-keys.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:58:51.525Z"
+    },
+    "chromium-keys.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:58:51.525Z"
+    },
+    "firefox-cookies": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T00:12:41.669Z",
+      "doneAt": "2026-12-07T00:13:17.401Z"
+    },
+    "safari-cookies": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T00:12:43.464Z",
+      "doneAt": "2026-12-07T00:13:17.401Z"
+    },
+    "chromium-cookies.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:13:17.401Z"
+    },
+    "chromium-cookies.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:13:17.401Z"
+    },
+    "chromium-cookies.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:13:17.401Z"
+    },
+    "chromium-cookies.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:13:17.401Z"
+    },
+    "chromium-cookies.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:13:17.401Z"
+    },
+    "firefox-cookies.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:13:17.401Z"
+    },
+    "firefox-cookies.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:13:17.401Z"
+    },
+    "firefox-cookies.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:13:17.401Z"
+    },
+    "firefox-cookies.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:13:17.401Z"
+    },
+    "safari-cookies.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:13:17.401Z"
+    },
+    "safari-cookies.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:13:17.401Z"
+    },
+    "safari-cookies.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:13:17.401Z"
+    },
+    "import-history": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T00:32:38.581Z",
+      "doneAt": "2026-12-07T00:33:12.807Z"
+    },
+    "import-service": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T00:19:15.484Z",
+      "doneAt": "2026-12-07T00:33:12.807Z"
+    },
+    "json-cookies": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T00:22:54.095Z",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "import-plan": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T00:22:55.548Z",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "import-write": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T00:22:57.182Z",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "json-cookies.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "json-cookies.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "json-cookies.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "json-cookies.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "import-plan.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "import-plan.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "import-plan.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "import-plan.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "import-write.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "import-write.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "import-write.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "import-write.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "import-history.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:33:12.807Z"
+    },
+    "import-history.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:33:12.807Z"
+    },
+    "import-history.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:33:12.807Z"
+    },
+    "import-service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:33:12.807Z"
+    },
+    "import-service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:33:12.807Z"
+    },
+    "import-service.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:33:12.807Z"
+    },
+    "import-service.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:33:12.807Z"
+    },
+    "import-service.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:33:12.807Z"
+    },
+    "session-cookies": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T00:33:14.266Z",
+      "doneAt": "2026-12-07T00:38:17.264Z"
+    },
+    "session-cookies.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:38:17.264Z"
+    },
+    "session-cookies.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:38:17.264Z"
+    },
+    "session-cookies.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:38:17.264Z"
+    },
+    "session-cookies.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:38:17.264Z"
+    },
+    "session-cookies.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:38:17.264Z"
+    },
+    "import-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T00:38:18.849Z",
+      "doneAt": "2026-12-07T00:42:25.204Z"
+    },
+    "import-cli": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T00:39:28.079Z",
+      "doneAt": "2026-12-07T00:49:10.742Z"
+    },
+    "import-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:42:25.204Z"
+    },
+    "import-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:42:25.204Z"
+    },
+    "import-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:42:25.204Z"
+    },
+    "import-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:42:25.204Z"
+    },
+    "import-cli.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:49:10.742Z"
+    },
+    "import-cli.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:49:10.742Z"
+    },
+    "import-cli.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:49:10.742Z"
+    },
+    "import-cli.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:49:10.742Z"
+    },
+    "wizard-source": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T00:49:53.501Z",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "settings-cookies": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T00:55:33.982Z",
+      "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "wizard-import": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T00:58:57.208Z",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "wizard-source.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "wizard-source.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "wizard-source.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "wizard-source.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "wizard-source.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "wizard-import.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "wizard-import.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "wizard-import.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "wizard-import.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:59:27.212Z"
+    },
+    "upstream-ledger": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T01:01:47.410Z",
+      "doneAt": "2026-12-07T01:02:21.527Z"
+    },
+    "upstream-ledger.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T01:02:21.527Z"
+    },
+    "upstream-ledger.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T01:02:21.527Z"
+    },
+    "entry-palette-newtab": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T01:05:56.159Z",
+      "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "entry-new-profile": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T01:05:58.242Z",
+      "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T01:06:08.576Z",
+      "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "settings-cookies.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "settings-cookies.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "settings-cookies.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "settings-cookies.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "entry-palette-newtab.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "entry-palette-newtab.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "entry-palette-newtab.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "entry-new-profile.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "entry-new-profile.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "entry-new-profile.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "docs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "wizard-import.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T01:54:21.107Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T02:06:46Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6045\n\nPull request: https://github.com/eltmon/overdeck/pull/6265 (head `a35fe560`)\n\nSource: check_run:test-shard (3/4)\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146344657279/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47732429422/job/146344657279  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/integrations/grok-bot.test.ts\u001b[2m > \u001b[22mintegrations/grok-bot manifest\u001b[2m > \u001b[22mmcp.json points at the public MCP URL through the OVERDECK_MCP_URL variable (PAN-6237)\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/integrations/grok-bot.test.ts\u001b[2m > \u001b[22mintegrations/grok-bot manifest\u001b[2m > \u001b[22mmcp.json points at the public MCP URL through the OVERDECK_MCP_URL variable (PAN-6237)\n\u001b[31m\u001b[1mReferenceError\u001b[22m: grokBotMcpJson is not defined\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/integrations/grok-bot.test.ts:\u001b[2m51:17\u001b[22m\u001b[39m\n    \u001b[90m 49|\u001b[39m   it('mcp.json points at the public MCP URL through the OVERDECK_MCP_U…\n    \u001b[90m 50|\u001b[39m     \u001b[35mconst\u001b[39m text \u001b[33m=\u001b[39m \u001b[34mreadFileSync\u001b[39m(mcpJsonPath\u001b[33m,\u001b[39m \u001b[32m'utf-8'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 51|\u001b[39m     expect(text).toBe(grokBotMcpJson({ url: '${OVERDECK_MCP_URL}' }) +…\n    \u001b[90m   |\u001b[39m                 \u001b[31m^\u001b[39m\n    \u001b[90m 52|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 53|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/integrations/grok-bot.test.ts\u001b[2m > \u001b[22mintegrations/grok-bot manifest\u001b[2m > \u001b[22mthe label variant mcp.json builds the relay URL from OVERDECK_LABEL (PAN-6237)\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/integrations/grok-bot.test.ts\u001b[2m > \u001b[22mintegrations/grok-bot manifest\u001b[2m > \u001b[22mthe label variant mcp.json builds the relay URL from OVERDECK_LABEL (PAN-6237)\n\u001b[31m\u001b[1mReferenceError\u001b[22m: grokBotMcpJson is not defined\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/integrations/grok-bot.test.ts:\u001b[2m85:17\u001b[22m\u001b[39m\n    \u001b[90m 83|\u001b[39m   it('the label variant mcp.json builds the relay URL from OVERDECK_LA…\n    \u001b[90m 84|\u001b[39m     \u001b[35mconst\u001b[39m text \u001b[33m=\u001b[39m \u001b[34mreadFileSync\u001b[39m(labelMcpJsonPa\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m857 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (860)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T02:07:51Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6045\n\nPull request: https://github.com/eltmon/overdeck/pull/6265 (head `a35fe560`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (2)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146344657381/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47732429422/job/146344657381  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/route-scopes.test.ts\u001b[2m > \u001b[22mroute-scope table (PAN-2351)\u001b[2m > \u001b[22mlists every scoped path as a telemetry client route (PAN-5100)\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/route-scopes.test.ts\u001b[2m > \u001b[22mroute-scope table (PAN-2351)\u001b[2m > \u001b[22mlists every scoped path as a telemetry client route (PAN-5100)\n\u001b[31m\u001b[1mAssertionError\u001b[22m: /api/browser/cookie-import/sources: expected [ '/api/activity', …(254) ] to include '/api/browser/cookie-import/sources'\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/__tests__/route-scopes.test.ts:\u001b[2m93:38\u001b[22m\u001b[39m\n    \u001b[90m 91|\u001b[39m     const clientRoutes: readonly string[] = TELEMETRY_PROPERTY_DOMAINS…\n    \u001b[90m 92|\u001b[39m     \u001b[35mfor\u001b[39m (\u001b[35mconst\u001b[39m row \u001b[35mof\u001b[39m \u001b[33mROUTE_SCOPES\u001b[39m) {\n    \u001b[90m 93|\u001b[39m       \u001b[34mexpect\u001b[39m(clientRoutes\u001b[33m,\u001b[39m row\u001b[33m.\u001b[39mpath)\u001b[33m.\u001b[39m\u001b[34mtoContain\u001b[39m(row\u001b[33m.\u001b[39mpath)\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                                      \u001b[31m^\u001b[39m\n    \u001b[90m 94|\u001b[39m     }\n    \u001b[90m 95|\u001b[39m   })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m859 passed\u001b[39m\u001b[22m\u001b[90m (860)\u001b[39m\n```\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146344657279/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47732429422/job/146344657279  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/integrations/grok-bot.test.ts\u001b[2m > \u001b[22mintegrations/grok-bot manifest\u001b[2m > \u001b[22mmcp.json points at the public MCP URL through the OVERDECK_MCP_URL variable (PAN-6237)\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/integrations/grok-bot.test.ts\u001b[2m > \u001b[22mintegrations/grok-bot manifest\u001b[2m > \u001b[22mmcp.json points at the public MCP URL through the OVERDECK_MCP_URL variable (PAN-6237)\n\u001b[31m\u001b[1mReferenceError\u001b[22m: grokBotMcpJson is not defined\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/integrations/grok-bot.test.ts:\u001b[2m51:17\u001b[22m\u001b[39m\n    \u001b[90m 49|\u001b[39m   it('mcp.json points at the public MCP URL through the OVERDECK_MCP_U…\n    \u001b[90m 50|\u001b[39m     \u001b[35mconst\u001b[39m text \u001b[33m=\u001b[39m \u001b[34mreadFileSync\u001b[39m(mcpJsonPath\u001b[33m,\u001b[39m \u001b[32m'utf-8'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 51|\u001b[39m     expect(text).toBe(grokBotMcpJson({ url: '${OVERDECK_MCP_URL}' }) +…\n    \u001b[90m   |\u001b[39m                 \u001b[31m^\u001b[39m\n    \u001b[90m 52|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 53|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/integrations/grok-bot.test.ts\u001b[2m > \u001b[22mintegrations/grok-bot manifest\u001b[2m > \u001b[22mthe label variant mcp.json builds the relay URL from OVERDECK_LABEL (PAN-6237)\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/integrations/grok-bot.test.ts\u001b[2m > \u001b[22mintegrations/grok-bot manifest\u001b[2m > \u001b[22mthe label variant mcp.json builds the relay URL from OVERDECK_LABEL (PAN-6237)\n\u001b[31m\u001b[1mReferenceError\u001b[22m: grokBotMcpJson is not defined\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/integrations/grok-bot.test.ts:\u001b[2m85:17\u001b[22m\u001b[39m\n    \u001b[90m 83|\u001b[39m   it('the label variant mcp.json builds the relay URL from OVERDECK_LA…\n    \u001b[90m 84|\u001b[39m     \u001b[35mconst\u001b[39m text \u001b[33m=\u001b[39m \u001b[34mreadFileSync\u001b[39m(labelMcpJsonPa\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m857 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (860)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T02:10:29Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6045\n\nPull request: https://github.com/eltmon/overdeck/pull/6265 (head `703b8a1d`)\n\nSource: check_run:bare-host-linux-spawner-canary\n\n## Failing checks (1)\n\n### lint-group (effect)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146348800695/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47733688313/job/146348800695  \n```\ndetails\nnode: v22.23.5\nnpm: 10.9.9\nyarn: 1.22.22\n##[endgroup]\n##[group]Run oven-sh/setup-bun@v2\nwith:\n  bun-version: latest\n  no-cache: false\n  token: ***\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\n##[error]Error: Failed to fetch url https://api.github.com/repos/oven-sh/bun/git/refs/tags. (status code: 502, status text: Bad Gateway)\n{\n  \"message\": \"Server Error\"\n}\n\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/fc533de5-ce15-4b5a-b430-7763fd779fde' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T02:15:57Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6045\n\nPull request: https://github.com/eltmon/overdeck/pull/6265 (head `d547f36d`)\n\nSource: check_run:bare-host-macos-known-bad\n\n## Failing checks (2)\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146350921842/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47733771564/job/146350921842  \n```\n2026-12-07T02:15:48.8772171Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {147dc8d9-cbb3-4a63-a242-5616e1ba6cb8}\nRegion: southcentralus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: lint\n##[group]Run echo \"lint-group: cancelled\"\n\u001b[36;1mecho \"lint-group: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nlint-group: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146350921803/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47733771564/job/146350921803  \n```\n2026-12-07T02:15:49.2496051Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {f8433c24-2b72-4768-abbc-e8478f180423}\nRegion: westus2\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run echo \"test-shard:     cancelled\"\n\u001b[36;1mecho \"test-shard:     cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e:       cancelled\"\u001b[0m\n\u001b[36;1mecho \"mobile-android: cancelled\"\u001b[0m\n\u001b[36;1mecho \"integrations:   cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-shard:     cancelled\ntest-e2e:       cancelled\nmobile-android: cancelled\nintegrations:   cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 5,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T02:22:33Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6045\n\nPull request: https://github.com/eltmon/overdeck/pull/6265 (head `9a0e8906`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146350962008/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47734125080/job/146350962008  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/telemetry-docs.test.ts\u001b[2m > \u001b[22mtelemetry documentation\u001b[2m > \u001b[22mkeeps every event, property, and allowed value domain in exact contract sync\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/telemetry-docs.test.ts\u001b[2m > \u001b[22mtelemetry documentation\u001b[2m > \u001b[22mkeeps every event, property, and allowed value domain in exact contract sync\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected { events: { …(31) }, …(1) } to deeply equal { events: { …(31) }, …(1) }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[33m@@ -163,15 +163,10 @@\u001b[39m\n\u001b[2m        \"/api/browser/agent/screenshot\",\u001b[22m\n\u001b[2m        \"/api/browser/agent/snapshot\",\u001b[22m\n\u001b[2m        \"/api/browser/agent/status\",\u001b[22m\n\u001b[2m        \"/api/browser/agent/tabs\",\u001b[22m\n\u001b[2m        \"/api/browser/agent/wait\",\u001b[22m\n\u001b[32m-       \"/api/browser/cookie-import/:checkId\",\u001b[39m\n\u001b[32m-       \"/api/browser/cookie-import/:checkId/run\",\u001b[39m\n\u001b[32m-       \"/api/browser/cookie-import/check\",\u001b[39m\n\u001b[32m-       \"/api/browser/cookie-import/open-full-disk-access\",\u001b[39m\n\u001b[32m-       \"/api/browser/cookie-import/sources\",\u001b[39m\n\u001b[2m        \"/api/browser/history\",\u001b[22m\n\u001b[2m        \"/api/browser/history/:entryId\",\u001b[22m\n\u001b[2m        \"/api/browser/profile-bindings\",\u001b[22m\n\u001b[2m        \"/api/browser/profiles\",\u001b[22m\n\u001b[2m        \"/api/browser/profiles/:profileId\",\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/telemetry-docs.test.ts:\u001b[2m74:36\u001b[22m\u001b[39m\n    \u001b[90m 72|\u001b[39m\n    \u001b[90m 73|\u001b[39m   it('keeps every event, property, and allowed value domain in exact c…\n    \u001b[90m 74|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[34mcatalogDrift\u001b[39m(markdown))\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m({\n    \u001b[90m   |\u001b[39m                                    \u001b[31m^\u001b[39m\n    \u001b[90m 75|\u001b[39m       events\u001b[33m:\u001b[39m \u001b[34mruntimeCatalog\u001b[39m()\u001b[33m,\u001b[39m\n    \u001b[90m 76|\u001b[39m       domains\u001b[33m:\u001b[39m \u001b[\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m858 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (860)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 6,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T02:24:28Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6045\n\nPull request: https://github.com/eltmon/overdeck/pull/6265 (head `2123ec0e`)\n\nSource: check_run:desktop (mac)\n\n## Failing checks (2)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146354018031/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47735285900/job/146354018031  \n```\n2026-12-07T02:24:16.7295673Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {58804fc2-b420-45be-8eee-cba0ce5a1001}\nRegion: westus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run echo \"test-shard:     cancelled\"\n\u001b[36;1mecho \"test-shard:     cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e:       cancelled\"\u001b[0m\n\u001b[36;1mecho \"mobile-android: cancelled\"\u001b[0m\n\u001b[36;1mecho \"integrations:   cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-shard:     cancelled\ntest-e2e:       cancelled\nmobile-android: cancelled\nintegrations:   cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146354016074/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47735285900/job/146354016074  \n```\n2026-12-07T02:24:16.5661996Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {b153546a-484a-4435-a027-7dcfceefbbbe}\nRegion: westus2\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: lint\n##[group]Run echo \"lint-group: cancelled\"\n\u001b[36;1mecho \"lint-group: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nlint-group: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 7,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T02:30:52Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6045\n\nPull request: https://github.com/eltmon/overdeck/pull/6265 (head `e37baae7`)\n\nSource: check_run:test-shard (3/4)\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146354058806/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47735352766/job/146354058806  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/integrations/grok-bot.test.ts\u001b[2m > \u001b[22mintegrations/grok-bot manifest\u001b[2m > \u001b[22mmcp.json points at the public MCP URL through the OVERDECK_MCP_URL variable (PAN-6237)\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/integrations/grok-bot.test.ts\u001b[2m > \u001b[22mintegrations/grok-bot manifest\u001b[2m > \u001b[22mmcp.json points at the public MCP URL through the OVERDECK_MCP_URL variable (PAN-6237)\n\u001b[31m\u001b[1mReferenceError\u001b[22m: grokBotMcpJson is not defined\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/integrations/grok-bot.test.ts:\u001b[2m51:17\u001b[22m\u001b[39m\n    \u001b[90m 49|\u001b[39m   it('mcp.json points at the public MCP URL through the OVERDECK_MCP_U…\n    \u001b[90m 50|\u001b[39m     \u001b[35mconst\u001b[39m text \u001b[33m=\u001b[39m \u001b[34mreadFileSync\u001b[39m(mcpJsonPath\u001b[33m,\u001b[39m \u001b[32m'utf-8'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 51|\u001b[39m     expect(text).toBe(grokBotMcpJson({ url: '${OVERDECK_MCP_URL}' }) +…\n    \u001b[90m   |\u001b[39m                 \u001b[31m^\u001b[39m\n    \u001b[90m 52|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 53|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/integrations/grok-bot.test.ts\u001b[2m > \u001b[22mintegrations/grok-bot manifest\u001b[2m > \u001b[22mthe label variant mcp.json builds the relay URL from OVERDECK_LABEL (PAN-6237)\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/integrations/grok-bot.test.ts\u001b[2m > \u001b[22mintegrations/grok-bot manifest\u001b[2m > \u001b[22mthe label variant mcp.json builds the relay URL from OVERDECK_LABEL (PAN-6237)\n\u001b[31m\u001b[1mReferenceError\u001b[22m: grokBotMcpJson is not defined\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/integrations/grok-bot.test.ts:\u001b[2m85:17\u001b[22m\u001b[39m\n    \u001b[90m 83|\u001b[39m   it('the label variant mcp.json builds the relay URL from OVERDECK_LA…\n    \u001b[90m 84|\u001b[39m     \u001b[35mconst\u001b[39m text \u001b[33m=\u001b[39m \u001b[34mreadFileSync\u001b[39m(labelMcpJsonPa\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m858 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (860)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 8,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T02:33:59Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6045\n\nPull request: https://github.com/eltmon/overdeck/pull/6265 (head `e37baae7`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (2)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146354058806/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47735352766/job/146354058806  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/integrations/grok-bot.test.ts\u001b[2m > \u001b[22mintegrations/grok-bot manifest\u001b[2m > \u001b[22mmcp.json points at the public MCP URL through the OVERDECK_MCP_URL variable (PAN-6237)\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/integrations/grok-bot.test.ts\u001b[2m > \u001b[22mintegrations/grok-bot manifest\u001b[2m > \u001b[22mmcp.json points at the public MCP URL through the OVERDECK_MCP_URL variable (PAN-6237)\n\u001b[31m\u001b[1mReferenceError\u001b[22m: grokBotMcpJson is not defined\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/integrations/grok-bot.test.ts:\u001b[2m51:17\u001b[22m\u001b[39m\n    \u001b[90m 49|\u001b[39m   it('mcp.json points at the public MCP URL through the OVERDECK_MCP_U…\n    \u001b[90m 50|\u001b[39m     \u001b[35mconst\u001b[39m text \u001b[33m=\u001b[39m \u001b[34mreadFileSync\u001b[39m(mcpJsonPath\u001b[33m,\u001b[39m \u001b[32m'utf-8'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 51|\u001b[39m     expect(text).toBe(grokBotMcpJson({ url: '${OVERDECK_MCP_URL}' }) +…\n    \u001b[90m   |\u001b[39m                 \u001b[31m^\u001b[39m\n    \u001b[90m 52|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 53|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/integrations/grok-bot.test.ts\u001b[2m > \u001b[22mintegrations/grok-bot manifest\u001b[2m > \u001b[22mthe label variant mcp.json builds the relay URL from OVERDECK_LABEL (PAN-6237)\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/integrations/grok-bot.test.ts\u001b[2m > \u001b[22mintegrations/grok-bot manifest\u001b[2m > \u001b[22mthe label variant mcp.json builds the relay URL from OVERDECK_LABEL (PAN-6237)\n\u001b[31m\u001b[1mReferenceError\u001b[22m: grokBotMcpJson is not defined\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/integrations/grok-bot.test.ts:\u001b[2m85:17\u001b[22m\u001b[39m\n    \u001b[90m 83|\u001b[39m   it('the label variant mcp.json builds the relay URL from OVERDECK_LA…\n    \u001b[90m 84|\u001b[39m     \u001b[35mconst\u001b[39m text \u001b[33m=\u001b[39m \u001b[34mreadFileSync\u001b[39m(labelMcpJsonPa\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m858 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (860)\u001b[39m\n```\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146354058711/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47735352766/job/146354058711  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/__tests__/reactCompilerCoverage.test.ts\u001b[2m > \u001b[22mReact Compiler skip coverage\u001b[2m > \u001b[22mthe frontend tree matches scripts/react-compiler-skip-baseline.txt\n\u001b[31m\u001b[1mAssertionError\u001b[22m: React Compiler skip baseline mismatch:\n  src/dashboard/frontend/src/components/browser-import/CookieImportWizard.tsx: 1 skip(s), baseline none ((BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause)\nA new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, React Compiler). A stale row: run npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update.: expected { …(3) } to deeply equal { added: [], raised: [], stale: [] }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[2m  {\u001b[22m\n\u001b[32m-   \"added\": [],\u001b[39m\n\u001b[31m+   \"added\": [\u001b[39m\n\u001b[31m+     \"src/dashboard/frontend/src/components/browser-import/CookieImportWizard.tsx\",\u001b[39m\n\u001b[31m+   ],\u001b[39m\n\u001b[2m    \"raised\": [],\u001b[22m\n\u001b[2m    \"stale\": [],\u001b[22m\n\u001b[2m  }\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/__tests__/reactCompilerCoverage.test.ts:\u001b[2m83:29\u001b[22m\u001b[39m\n    \u001b[90m 81|\u001b[39m       'A new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, …\n    \u001b[90m 82|\u001b[39m     ]\u001b[33m.\u001b[39m\u001b[34mjoin\u001b[39m(\u001b[32m'\\n'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 83|\u001b[39m     expect(result, message).toEqual({ added: [], raised: [], stale: []…\n    \u001b[90m   |\u001b[39m                             \u001b[31m^\u001b[39m\n    \u001b[90m 84|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 85|\u001b[39m })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m823 passed\u001b[39m\u001b[22m\u001b[90m (824)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}

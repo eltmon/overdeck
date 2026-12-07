@@ -11,7 +11,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getOverdeckHome } from "../../paths.js";
 import { browserProfilesDir } from "../host-lock.js";
-import { INCOGNITO_BROWSER_PROFILE_ID, presentIdentity, ServerBrowserContexts } from "../server-browser-contexts.js";
+import {
+  CONTEXT_CLOSING_HOOK_MS,
+  INCOGNITO_BROWSER_PROFILE_ID,
+  presentIdentity,
+  ServerBrowserContexts,
+} from "../server-browser-contexts.js";
 
 const launches = vi.hoisted(() => ({
   launch: vi.fn<BrowserType["launch"]>(),
@@ -473,6 +478,53 @@ describe("ServerBrowserContexts", () => {
     expect(opened).toHaveLength(3);
     expect(opened[2]).toEqual([reopened, "p-1"]);
     await pool.close();
+  });
+
+  // PAN-6045
+  it("runs onContextClosing before closing a partition, never for an isolated context, and passes the isolation key", async () => {
+    const order: string[] = [];
+    launches.persistent.mockImplementation(async () => {
+      const context = makeContext();
+      context.close.mockImplementation(async () => void order.push("close"));
+      return context as unknown as BrowserContext;
+    });
+    launches.launch.mockResolvedValue(makeBrowser() as unknown as Browser);
+    const keys: Array<string | undefined> = [];
+    const closing: string[] = [];
+    const pool = new ServerBrowserContexts({
+      ...options(),
+      onContextOpen: (_context, _profileId, isolationKey) => void keys.push(isolationKey),
+      onContextClosing: async (_context, profileId) => {
+        await Promise.resolve();
+        closing.push(profileId);
+        order.push(`closing ${profileId}`);
+      },
+    });
+    await pool.contextFor("p-1");
+    await pool.contextFor("p-2", "agent-session-1");
+    expect(keys).toEqual([undefined, "agent-session-1"]);
+    await pool.closeContext("p-1");
+    expect(order).toEqual(["closing p-1", "close"]);
+    await pool.contextFor("p-3");
+    await pool.close();
+    expect(closing).toEqual(["p-1", "p-3"]);
+  });
+
+  // PAN-6045
+  it("does not wait more than 5 s for a hung closing hook", async () => {
+    vi.useFakeTimers();
+    try {
+      const context = makeContext();
+      launches.persistent.mockResolvedValueOnce(context as unknown as BrowserContext);
+      const pool = new ServerBrowserContexts({ ...options(), onContextClosing: () => new Promise<void>(() => undefined) });
+      await pool.contextFor("p-1");
+      const closed = pool.closeContext("p-1");
+      await vi.advanceTimersByTimeAsync(CONTEXT_CLOSING_HOOK_MS);
+      expect(await closed).toBe(true);
+      expect(context.close).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // PAN-6044

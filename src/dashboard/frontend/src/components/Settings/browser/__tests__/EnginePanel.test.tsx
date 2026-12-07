@@ -11,7 +11,7 @@ vi.mock('../../../../lib/wsTransport', () => ({
 const settings = {
   defaultProfileId: 'default', scope: 'shared', identity: 'standard', executable: null,
   searchEngine: 'duckduckgo', customSearchUrl: '', openLinksIn: 'overdeck', homePage: null,
-  defaultZoom: 100, defaultAppearance: 'system', defaultViewport: { _tag: 'Fill' }, downloadsDir: '/home/user/Downloads',
+  defaultZoom: 100, defaultAppearance: 'system', defaultViewport: { _tag: 'Fill' }, downloadsDir: '/home/user/Downloads', keepSessionCookies: true,
 };
 
 function renderPanel(engine: Record<string, unknown>, writes: unknown[] = []) {

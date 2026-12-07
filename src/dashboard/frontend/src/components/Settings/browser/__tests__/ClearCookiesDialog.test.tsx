@@ -18,6 +18,8 @@ const posts: Array<{ url: string; body: unknown }> = [];
 
 function mockFetch(removed: number) {
   global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    // PAN-6045: the panel also reads the import sources and settings; only writes are recorded.
+    if ((init?.method ?? 'GET') === 'GET') return new Response(JSON.stringify({}), { status: 200 });
     posts.push({ url: input.toString(), body: init?.body ? JSON.parse(init.body as string) : undefined });
     return new Response(JSON.stringify({ removed, reloadedTabs: 0 }), { status: 200 });
   }) as unknown as typeof fetch;

@@ -3,14 +3,20 @@
  * has no page. "This workspace" (an issue owner) or "This conversation" lists the owner's dev
  * servers, "Recent pages" the six latest history entries, and a quiet line says whether the
  * engine is ready. A row opens its URL in this tab.
+ *
+ * PAN-6045 (P9): below Recent pages, "Sign in faster: import cookies from {browser}" opens the
+ * cookie-import wizard for this tab's profile, when import is allowed, a browser on the dashboard's
+ * machine has a readable profile, the profile is not Incognito and it has had no import yet.
  */
-import type { BrowserHistoryEntry } from '@overdeck/contracts'
+import { INCOGNITO_BROWSER_PROFILE_ID, type BrowserCookieImportSourceList, type BrowserHistoryEntry, type BrowserTabOwner } from '@overdeck/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { Globe, Server } from 'lucide-react'
+import { Cookie, Globe, Server } from 'lucide-react'
 
 import { useBrowserDevServers } from '../../../../lib/browserDevServers'
 import { listBrowserHistory } from '../../../../lib/browserHistoryApi'
 import { getBrowserHostStatus } from '../../../../lib/browserTabsApi'
+import { useCookieImportSources } from '../../../../lib/cookieImportApi'
+import { useCookieImportWizard } from '../../../../lib/cookieImportWizardStore'
 import { useBrowserChromeContext } from './browserChromeContext'
 import styles from './BrowserNewTabPage.module.css'
 
@@ -36,8 +42,31 @@ function RecentRow({ entry, onOpen }: { readonly entry: BrowserHistoryEntry; rea
   )
 }
 
+/** The browser the import hint names, or null when the hint must not show for `profileId`. */
+export function importHintBrowser(list: BrowserCookieImportSourceList | undefined, profileId: string | undefined): string | null {
+  if (!list?.policy?.allowed || profileId === undefined || profileId === INCOGNITO_BROWSER_PROFILE_ID) return null
+  if ((list.importedProfileIds ?? []).includes(profileId)) return null
+  return (list.sources ?? []).find((source) => source.blocked === null && source.profiles.length > 0)?.name ?? null
+}
+
+function ImportHintRow({ profileId, owner }: { readonly profileId: string | undefined; readonly owner: BrowserTabOwner }) {
+  const sources = useCookieImportSources(profileId !== undefined && profileId !== INCOGNITO_BROWSER_PROFILE_ID)
+  const browser = importHintBrowser(sources.data, profileId)
+  if (browser === null || profileId === undefined) return null
+  return (
+    <button
+      type="button"
+      className={styles.row}
+      onClick={() => useCookieImportWizard.getState().open({ targetProfileId: profileId, opener: { owner } })}
+    >
+      <Cookie size={14} className={styles.icon} aria-hidden="true" />
+      <span className={styles.rowTitle}>Sign in faster: import cookies from {browser}</span>
+    </button>
+  )
+}
+
 export function BrowserNewTabPage() {
-  const { owner, actions } = useBrowserChromeContext()
+  const { owner, actions, snapshot } = useBrowserChromeContext()
   const { servers } = useBrowserDevServers(owner)
   const recent = useQuery({
     queryKey: ['browser', 'history', 'recent', RECENT_PAGES_SHOWN],
@@ -73,6 +102,7 @@ export function BrowserNewTabPage() {
             entries.map((entry) => <RecentRow key={entry.entryId} entry={entry} onOpen={actions.navigate} />)
           )}
         </section>
+        <ImportHintRow profileId={snapshot?.profileId} owner={owner} />
         <p className={styles.engine} role="status">
           {engineLine(status.data)}
         </p>

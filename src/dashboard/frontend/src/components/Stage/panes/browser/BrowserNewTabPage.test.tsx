@@ -3,6 +3,7 @@ import { fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { browserTestSnapshot, fakeBrowserChrome, renderWithBrowserChrome } from '../../../../test-utils/browserChrome'
+import { useCookieImportWizard } from '../../../../lib/cookieImportWizardStore'
 import { BrowserNewTabPage, engineLine } from './BrowserNewTabPage'
 
 // PAN-6039 (WI-20, FR-4): the new-tab page.
@@ -31,7 +32,11 @@ const STATUS = {
   memorySaver: { enabled: true, idleHours: 4 },
 }
 
+// PAN-6045: what GET /api/browser/cookie-import/sources answers ({} hides the import hint).
+let sourcesBody: unknown = {}
+
 beforeEach(() => {
+  sourcesBody = {}
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string) => {
@@ -41,7 +46,9 @@ beforeEach(() => {
           ? { entries: Array.from({ length: 6 }, (_, index) => entry(index)), nextCursor: null }
           : input === '/api/browser/status'
             ? STATUS
-            : {}
+            : input.startsWith('/api/browser/cookie-import/sources')
+              ? sourcesBody
+              : {}
       return new Response(JSON.stringify(body), { status: 200 })
     }),
   )
@@ -74,5 +81,45 @@ describe('BrowserNewTabPage', () => {
     expect(engineLine({ ...STATUS, engine: { ok: false, reason: 'engine_not_installed', message: 'Chromium is not installed.', fixCommand: null } } as never)).toBe(
       'The browser engine is not ready: Chromium is not installed.',
     )
+  })
+
+  // PAN-6045 (WI-21): the cookie-import hint.
+  const sources = (overrides: Record<string, unknown> = {}) => ({
+    machine: 'workstation',
+    platform: 'linux',
+    policy: { allowed: true, message: null, organization: null, supportUrl: null },
+    lastImport: null,
+    importedProfileIds: [],
+    sources: [{ id: 'chrome', name: 'Chrome', engine: 'chromium', blocked: null, profiles: [{ directory: 'Default', name: 'Default', cookieCount: 4 }] }],
+    ...overrides,
+  })
+
+  it('offers to import cookies from Chrome into this tab\'s profile', async () => {
+    sourcesBody = sources()
+    useCookieImportWizard.getState().close()
+    const chrome = fakeBrowserChrome({ snapshot: browserTestSnapshot({ profileId: 'p-1' }) })
+    renderWithBrowserChrome(<BrowserNewTabPage />, chrome, client())
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in faster: import cookies from Chrome' }))
+    expect(useCookieImportWizard.getState()).toMatchObject({ isOpen: true, targetProfileId: 'p-1', opener: { owner: chrome.owner } })
+    useCookieImportWizard.getState().close()
+  })
+
+  it('hides the hint for Incognito, when import is off, and after the profile had an import', async () => {
+    for (const [body, profileId] of [
+      [sources(), 'incognito'],
+      [sources({ policy: { allowed: false, message: 'off', organization: null, supportUrl: null } }), 'default'],
+      [sources({ importedProfileIds: ['default'] }), 'default'],
+    ] as const) {
+      sourcesBody = body
+      vi.mocked(fetch).mockClear()
+      const queryClient = client()
+      const { unmount } = renderWithBrowserChrome(<BrowserNewTabPage />, fakeBrowserChrome({ snapshot: browserTestSnapshot({ profileId }) }), queryClient)
+      expect(await screen.findByText('Chromium 153 · ready')).toBeTruthy()
+      if (profileId !== 'incognito') {
+        await vi.waitFor(() => expect(queryClient.getQueryData(['browser', 'cookie-import', 'sources'])).toBeDefined())
+      }
+      expect(screen.queryByText(/Sign in faster/)).toBeNull()
+      unmount()
+    }
   })
 })

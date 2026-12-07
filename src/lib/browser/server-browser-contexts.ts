@@ -14,6 +14,9 @@
 // ORCA-16) and the persistent cache is keyed by `partitionKey` for the local host; isolated
 // shared contexts keep a separate key shape. `closeContext` closes one partition without
 // deleting files, and `onContextOpen` runs once for each context this pool creates.
+//
+// PAN-6045 adaptations: `onContextOpen` also receives the isolation key, and `onContextClosing`
+// runs (bounded) before a deliberate close of a local partition, for the session-cookie keeper.
 // `presentAsChrome`/`chromeIdentity` became `presentIdentity`/`identityFor` (site-identity.ts):
 // the identity mode chooses whether the Google Chrome brand is added; the launch
 // `--user-agent` flag is unchanged.
@@ -107,8 +110,21 @@ interface Options {
    * Runs once for each context this pool creates, before `contextFor` resolves (PAN-6044:
    * re-applies remembered site permissions). A failure is ignored: the context stays usable.
    */
-  readonly onContextOpen?: (context: BrowserContext, profileId: string) => void | Promise<void>;
+  readonly onContextOpen?: (
+    context: BrowserContext,
+    profileId: string,
+    /** PAN-6045: set for an isolated shared context, which the session-cookie keeper ignores. */
+    isolationKey: string | undefined,
+  ) => void | Promise<void>;
+  /**
+   * PAN-6045: runs before this pool closes a local partition on purpose (`closeContext`, `close`),
+   * bounded to 5 s; the session-cookie keeper saves there. Never runs for isolated contexts.
+   */
+  readonly onContextClosing?: (context: BrowserContext, profileId: string) => Promise<void>;
 }
+
+/** How long a closing hook may hold up a partition close. */
+export const CONTEXT_CLOSING_HOOK_MS = 5_000;
 
 /** Cache key of a context: the local partition, or an isolated shared context. */
 const contextKey = (profileId: string, isolationKey: string | undefined) =>
@@ -155,6 +171,8 @@ export class ServerBrowserContexts {
   private readonly options: Options;
   private readonly contexts = new Map<string, Promise<BrowserContext>>();
   private readonly clearing = new Map<string, Promise<void>>();
+  /** PAN-6045: the profile of each local-partition key, for the closing hook. */
+  private readonly partitionProfiles = new Map<string, string>();
   private browser: Promise<Browser> | undefined;
   private closing: Promise<void> | undefined;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -290,11 +308,12 @@ export class ServerBrowserContexts {
           throw cause;
         }
         await Promise.resolve()
-          .then(() => this.options.onContextOpen?.(context, profileId))
+          .then(() => this.options.onContextOpen?.(context, profileId, isolationKey))
           .catch(constVoid);
         return context;
       });
     this.contexts.set(key, pending);
+    if (isolationKey === undefined) this.partitionProfiles.set(key, profileId);
     void pending.catch(() => {
       if (this.contexts.get(key) === pending) this.contexts.delete(key);
     });
@@ -348,6 +367,7 @@ export class ServerBrowserContexts {
     const closing = (async () => {
       const context = await pending.catch(() => undefined);
       if (!context) return false;
+      await this.beforeClose(context, profileId);
       await context.close().catch(constVoid);
       return true;
     })();
@@ -391,10 +411,28 @@ export class ServerBrowserContexts {
     return this.closing;
   }
 
+  /** Runs the closing hook, never longer than CONTEXT_CLOSING_HOOK_MS, never throwing. */
+  private async beforeClose(context: BrowserContext, profileId: string) {
+    const hook = this.options.onContextClosing;
+    if (!hook) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const bound = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, CONTEXT_CLOSING_HOOK_MS);
+      timer.unref?.();
+    });
+    await Promise.race([hook(context, profileId).catch(constVoid), bound]);
+    clearTimeout(timer);
+  }
+
   private async dispose() {
     clearTimeout(this.idleTimer);
     await Promise.allSettled(
-      [...this.contexts.values()].map(async (pending) => (await pending).close()),
+      [...this.contexts.entries()].map(async ([key, pending]) => {
+        const context = await pending;
+        const profileId = this.partitionProfiles.get(key);
+        if (profileId !== undefined) await this.beforeClose(context, profileId);
+        return context.close();
+      }),
     );
     const browser = await this.browser?.catch(() => undefined);
     await browser?.close().catch(constVoid);

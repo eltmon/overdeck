@@ -54,6 +54,10 @@ export interface YamlBrowserConfig {
     projects?: Record<string, boolean>;
     private_network?: BrowserAgentPrivateNetworkSetting;
   };
+  /** Cookie import from installed browsers and JSON files (PAN-6045 D-10). */
+  cookie_import?: boolean;
+  /** Snapshot session cookies so they survive engine restarts (PAN-6045 D-7). */
+  keep_session_cookies?: boolean;
 }
 
 /** Which private addresses agents may load (PAN-6042 D-8). */
@@ -91,6 +95,10 @@ export interface NormalizedBrowserConfig {
   /** Absolute path downloads are saved to. */
   downloadsDir: string;
   agentAccess: NormalizedBrowserAgentAccess;
+  cookieImport: boolean;
+  /** Whether config.yaml sets `cookie_import`; an unlocked managed-policy value applies only when it does not (D-10). */
+  cookieImportSet: boolean;
+  keepSessionCookies: boolean;
 }
 
 export const BROWSER_ENGINE_SETTINGS: readonly BrowserEngineSetting[] = ['auto', 'bundled', 'external'];
@@ -172,6 +180,9 @@ export const DEFAULT_NORMALIZED_BROWSER: NormalizedBrowserConfig = {
   defaultViewport: { _tag: 'Fill' },
   downloadsDir: join(homedir(), 'Downloads'),
   agentAccess: { enabled: true, enabledSet: false, projects: {}, privateNetwork: 'loopback' },
+  cookieImport: true,
+  cookieImportSet: false,
+  keepSessionCookies: true,
 };
 
 function isMapping(value: unknown): value is Record<string, unknown> {
@@ -277,6 +288,14 @@ export function normalizeBrowserConfig(
   }
   const access = block.agent_access;
   if (access !== undefined) normalizeAgentAccess(access, next.agentAccess);
+  const cookieImport = block.cookie_import;
+  if (cookieImport !== undefined) {
+    if (typeof cookieImport !== 'boolean') {
+      throw new Error(`config.yaml: browser.cookie_import must be true or false (got: ${String(cookieImport)})`);
+    }
+    next.cookieImport = cookieImport;
+    next.cookieImportSet = true;
+  }
   return normalizeGeneralSettings(block, next);
 }
 
@@ -353,6 +372,13 @@ function normalizeGeneralSettings(block: Record<string, unknown>, next: Normaliz
       throw new Error(`config.yaml: browser.downloads_dir must be an absolute path (got: ${String(downloads)})`);
     }
     next.downloadsDir = downloads;
+  }
+  const keepSession = block.keep_session_cookies;
+  if (keepSession !== undefined) {
+    if (typeof keepSession !== 'boolean') {
+      throw new Error(`config.yaml: browser.keep_session_cookies must be true or false (got: ${String(keepSession)})`);
+    }
+    next.keepSessionCookies = keepSession;
   }
   return next;
 }
