@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6243",
   "created": "2026-12-07T14:38:10.877Z",
-  "updated": "2026-12-07T15:26:05.237Z",
+  "updated": "2026-12-07T15:26:34.223Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -336,9 +336,30 @@
       "doneAt": "2026-12-07T15:21:36.268Z"
     },
     "route-mcp-forward": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6243",
-      "claimedAt": "2026-12-07T15:26:05.237Z"
+      "claimedAt": "2026-12-07T15:26:05.237Z",
+      "doneAt": "2026-12-07T15:26:34.222Z"
+    },
+    "route-mcp-forward.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T15:26:34.222Z"
+    },
+    "route-mcp-forward.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T15:26:34.222Z"
+    },
+    "route-mcp-forward.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T15:26:34.222Z"
+    },
+    "route-mcp-forward.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T15:26:34.222Z"
+    },
+    "route-mcp-forward.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T15:26:34.222Z"
     }
   }
 }
