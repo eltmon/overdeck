@@ -252,6 +252,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
               onTabClosed={closeThisPane}
               owner={owner}
               {...(snapshot ? { executionHost: snapshot.executionHost } : {})}
+              onShowTab={chrome.value.actions.activateTab}
             />
           ) : shownTabId ? (
             <>
@@ -304,6 +305,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                         onTabClosed={closeThisPane}
                         owner={owner}
                         {...(snapshot ? { executionHost: snapshot.executionHost } : {})}
+                        onShowTab={chrome.value.actions.activateTab}
                       />
                     ) : null}
                     {selectMenu ? (

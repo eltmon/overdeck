@@ -213,3 +213,25 @@ describe('owner default execution host on the tab list (PAN-6047)', () => {
     expect((await callRoute(harness, 'GET', '/api/browser/tabs')).body).not.toHaveProperty('defaultExecutionHost');
   });
 });
+
+// PAN-6047 WI-15 (§5.8): a tab whose machine is no longer linked does not load.
+describe('loading a tab of an unlinked machine (PAN-6047)', () => {
+  it('answers 409 execution_host_gone with its message', async () => {
+    let linked = true;
+    const harness = hostHarness({ deps: { validateExecutionHost: (host) => host, linkLabel: () => (linked ? 'laptop' : null) } });
+    const opened = await callRoute(harness, 'POST', '/api/browser/tabs', {
+      owner: { kind: 'floating' },
+      executionHost: { kind: 'linked', environmentId: 'env-lap' },
+    });
+    // The machine goes away: its partition closes (the tab unloads) and the link is gone.
+    const partition = harness.contexts.get('default@env-lap')!;
+    await partition.close();
+    harness.contextsOptions()!.onContextClose!(partition as never);
+    linked = false;
+    const answer = await callRoute(harness, 'POST', `/api/browser/tabs/${String(opened.body.tabId)}/load`, {});
+    expect(answer).toMatchObject({
+      status: 409,
+      body: { error: 'execution_host_gone', message: 'This tab browsed through a machine that is no longer linked. Open it on this machine instead.' },
+    });
+  });
+});

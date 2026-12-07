@@ -49,6 +49,7 @@ import { needsYouHashForHeartbeat } from './needs-you-feed.js';
 import { currentMachineLoad, startMachineLoadSampler, stopMachineLoadSampler } from './machine-load.js';
 import { defaultRemoteLaneFollowerDeps, RemoteLaneFollower, setRemoteLaneFollower } from './remote-lane-follower.js';
 import { defaultRemoteWorkerFollowerDeps, RemoteWorkerFollower, setRemoteWorkerFollower } from './remote-worker-follower.js';
+import { LinkedBrowserSync } from './linked-browser-sync.js';
 import { stopForwardsWithoutLink } from './port-forwards.js';
 import { defaultSshForwardSupervisorDeps, SshForwardSupervisor } from './ssh-forward-supervisor.js';
 import { setSshForwardSupervisor } from './ssh-machine-service.js';
@@ -162,6 +163,8 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
   // PAN-4651 WI-20: linked machines' Needs-You feeds, same trigger rule.
   const linkedNeedsYou = createLinkedNeedsYouSync();
   setLinkedNeedsYouSync(linkedNeedsYou);
+  // PAN-6047 §5.8: linked browser tabs reload on reconnect and close on unlink.
+  const linkedBrowser = new LinkedBrowserSync();
   supervisor = new LinkSupervisor({
     ...defaultLinkSupervisorDeps(serverVersion),
     // WI-12: direct, relay and directory-reported routes, offered while the directory lists the peer.
@@ -172,8 +175,13 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
         relayEntitled: () => relay?.relayEntitled() ?? false,
       }),
     relayEntitled: () => relay?.relayEntitled() ?? false,
-    onDescriptor: (link) => Promise.all([linkedConversations, linkedProjects, linkedNeedsYou].map((sync) => sync.onConnect(link))).then(() => undefined),
-    onHeartbeat: (link, payload) => Promise.all([linkedConversations, linkedProjects, linkedNeedsYou].map((sync) => sync.onHeartbeat(link, payload))).then(() => undefined),
+    onDescriptor: (link) =>
+      Promise.all([...[linkedConversations, linkedProjects, linkedNeedsYou].map((sync) => sync.onConnect(link)), linkedBrowser.onConnect(link)]).then(() => undefined),
+    onHeartbeat: (link, payload) =>
+      Promise.all([
+        ...[linkedConversations, linkedProjects, linkedNeedsYou].map((sync) => sync.onHeartbeat(link, payload)),
+        linkedBrowser.onHeartbeat(link),
+      ]).then(() => undefined),
   });
   startLinkSupervisorWired(supervisor, [setLinkStatusSource, setLinkPresenceSource, setLinkRouteSource]);
   // PAN-4651 WI-12: follow workers delegated to linked machines; resumes running stand-ins from disk.
@@ -202,6 +210,7 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
     linkedConversations.prune(active);
     linkedProjects.prune(active);
     linkedNeedsYou.prune(active);
+    void linkedBrowser.prune(active).catch((error: Error) => console.warn(`[anywhere] linked browser cleanup failed: ${error.message}`));
     // PAN-4650 WI-18: a forward closes when its link goes away.
     stopForwardsWithoutLink(active);
   }, MACHINE_LINKS_REFRESH_MS);

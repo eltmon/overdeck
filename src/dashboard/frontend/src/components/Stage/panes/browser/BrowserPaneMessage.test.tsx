@@ -197,3 +197,32 @@ describe('BrowserPaneMessage load-failed workspace stack (PAN-6047)', () => {
     expect(screen.getByText("Can't reach localhost:3000")).toBeTruthy()
   })
 })
+
+// PAN-6047 WI-15 (§5.8): a linked tab's failure, or a tab of an unlinked machine, opens on this machine.
+describe('BrowserPaneMessage Open on this machine (PAN-6047)', () => {
+  it('reopens a linked tab with executionHost local and shows the new tab', async () => {
+    const reopened: Array<{ url: string; body: string }> = []
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/reopen')) {
+        reopened.push({ url: String(url), body: String(init?.body) })
+        return new Response(JSON.stringify({ tabId: 'tab-local' }), { status: 201 })
+      }
+      return new Response('{}', { status: 200 })
+    })
+    const onShowTab = vi.fn()
+    const gone: BrowserPaneMessageState = {
+      kind: 'load-failed',
+      url: 'http://localhost:3000/',
+      description: 'This tab browsed through a machine that is no longer linked. Open it on this machine instead.',
+    }
+    renderMessage(gone, { executionHost: { kind: 'linked', environmentId: 'env-lap', label: 'unlinked machine' }, onShowTab })
+    fireEvent.click(screen.getByRole('button', { name: 'Open on this machine' }))
+    await waitFor(() => expect(onShowTab).toHaveBeenCalledWith('tab-local'))
+    expect(reopened).toEqual([{ url: '/api/browser/tabs/tab-1/reopen', body: JSON.stringify({ executionHost: { kind: 'local' } }) }])
+  })
+
+  it('offers nothing to move for a local tab', () => {
+    renderMessage({ kind: 'load-failed', url: 'http://localhost:3000/', description: 'x' }, { executionHost: { kind: 'local' } })
+    expect(screen.queryByRole('button', { name: 'Open on this machine' })).toBeNull()
+  })
+})

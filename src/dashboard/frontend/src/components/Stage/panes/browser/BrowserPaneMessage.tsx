@@ -12,7 +12,7 @@ import type { BrowserExecutionHost, BrowserTabOwner } from '@overdeck/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
-import { closeBrowserTab, getBrowserHostStatus, loadBrowserTab } from '../../../../lib/browserTabsApi'
+import { closeBrowserTab, getBrowserHostStatus, loadBrowserTab, reopenBrowserTabOn } from '../../../../lib/browserTabsApi'
 import { dashboardMutationJsonHeaders } from '../../../../lib/wsTransport'
 import styles from './BrowserPane.module.css'
 
@@ -49,6 +49,8 @@ export interface BrowserPaneMessageProps {
   readonly owner?: BrowserTabOwner
   /** PAN-6047: where the tab browses from; a linked tab's failure names the machine. */
   readonly executionHost?: BrowserExecutionHost
+  /** PAN-6047 §5.8: shows another tab in this pane (Open on this machine reopened the tab). */
+  readonly onShowTab?: (tabId: string) => void
 }
 
 const hostOf = (url: string) => URL.parse(url)?.host || url
@@ -127,7 +129,27 @@ function FixCommand({ command }: { readonly command: string }) {
   )
 }
 
-export function BrowserPaneMessage({ state, tabId, onRetry, onReloadPage, onTabClosed, owner, executionHost }: BrowserPaneMessageProps) {
+/** PAN-6047 §5.8: reopens a linked tab on this machine (also how a tab of an unlinked machine recovers). */
+function OpenOnThisMachine({ tabId, onShowTab }: { readonly tabId: string; readonly onShowTab: ((tabId: string) => void) | undefined }) {
+  const [failure, setFailure] = useState<string | null>(null)
+  const open = () => {
+    setFailure(null)
+    reopenBrowserTabOn(tabId, { kind: 'local' }).then(
+      (reopened) => onShowTab?.(reopened.tabId),
+      (error: unknown) => setFailure(error instanceof Error ? error.message : String(error)),
+    )
+  }
+  return (
+    <>
+      <button type="button" className={styles.textButton} onClick={open}>
+        Open on this machine
+      </button>
+      {failure ? <p className={styles.messageText}>{failure}</p> : null}
+    </>
+  )
+}
+
+export function BrowserPaneMessage({ state, tabId, onRetry, onReloadPage, onTabClosed, owner, executionHost, onShowTab }: BrowserPaneMessageProps) {
   const [checking, setChecking] = useState(false)
   const [stillMissing, setStillMissing] = useState<string | null>(null)
 
@@ -182,6 +204,7 @@ export function BrowserPaneMessage({ state, tabId, onRetry, onReloadPage, onTabC
               Retry
             </button>
             {owner?.kind === 'issue' ? <StartStackButton issueId={owner.issueId} url={state.url} onStarted={onReloadPage} /> : null}
+            {executionHost?.kind === 'linked' && tabId ? <OpenOnThisMachine tabId={tabId} onShowTab={onShowTab} /> : null}
           </div>
         </div>
       )

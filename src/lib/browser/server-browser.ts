@@ -90,6 +90,7 @@ export { BrowserControlBusyError, BrowserInvalidUrlError, BrowserTabNotFoundErro
 
 import {
   BrowserExecutionHostError,
+  EXECUTION_HOST_GONE_MESSAGE,
   BrowserNoHistoryError,
   BrowserOperationError,
   BrowserOwnerNotFoundError,
@@ -194,6 +195,16 @@ const PREPARE_BUDGET_MS = 1_000;
 
 /** A dispose closure for the one live host; `stopServerBrowser` runs it (§5.11). */
 let disposeActiveHost: (() => Promise<void>) | null = null;
+
+/** PAN-6047 §5.8: what the linked-browser sync needs from the running host. */
+export interface BrowserHostLinkSeam {
+  readonly listTabs: () => Promise<readonly BrowserTabSnapshot[]>;
+  readonly reloadTab: (tabId: string) => Promise<void>;
+  readonly closeEnvironment: (environmentId: string) => Promise<void>;
+}
+let activeLinkSeam: BrowserHostLinkSeam | null = null;
+/** The running host's link seam, or null before the host is built. */
+export const browserHostLinkSeam = (): BrowserHostLinkSeam | null => activeLinkSeam;
 
 /** Saves live tabs, closes Chromium and releases the profile lock. A no-op without a host. */
 export async function stopServerBrowser(): Promise<void> {
@@ -538,7 +549,7 @@ export const make = (deps: ServerBrowserDeps) =>
     };
 
     // PAN-6047 WI-8: partition bookkeeping (partition-contexts.ts).
-    const { partitions, openContext, openPartition, openedContext, liveTabs, listedTabs, closePartition, onContextClosed } = createPartitionContexts({
+    const { partitions, openContext, openPartition, openedContext, liveTabs, listedTabs, closePartition, closeEnvironment, onContextClosed } = createPartitionContexts({
       host: deps,
       tabs,
       listTabs: async () => (await run(manager.list({ includeHidden: true }))).tabs,
@@ -643,6 +654,13 @@ export const make = (deps: ServerBrowserDeps) =>
 
     const loadTabNow = async (tabId: string, force: boolean): Promise<ServerTab> => {
       const snapshot = await run(manager.get(tabId));
+      // PAN-6047 §5.8: a tab whose machine is no longer linked keeps its host and does not load.
+      const host = snapshot.executionHost;
+      if (host.kind === 'linked' && deps.linkLabel && deps.linkLabel(host.environmentId) === null) {
+        const url = navStatusUrl(snapshot) ?? 'about:blank';
+        await run(manager.reportStatus({ tabId, navStatus: { _tag: 'LoadFailed', url, title: '', code: -130, description: EXECUTION_HOST_GONE_MESSAGE }, canGoBack: snapshot.canGoBack, canGoForward: snapshot.canGoForward }));
+        throw new BrowserExecutionHostError({ reason: 'execution_host_gone', detail: EXECUTION_HOST_GONE_MESSAGE });
+      }
       await ensureEngine(force);
       const again = tabs.get(tabId);
       if (again) return again;
@@ -736,7 +754,16 @@ export const make = (deps: ServerBrowserDeps) =>
       );
     }
 
+    activeLinkSeam = {
+      listTabs: async () => (await run(manager.list({ includeHidden: true }))).tabs,
+      reloadTab: async (tabId) => {
+        const tab = tabs.get(tabId);
+        if (tab) await runOnSystemLane(tab, (live) => reloadPage(live, { ignoreCache: false }));
+      },
+      closeEnvironment,
+    };
     disposeActiveHost = async () => {
+      activeLinkSeam = null;
       stopping = true;
       recovery.dispose();
       memorySaver.dispose();

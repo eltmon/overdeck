@@ -64,6 +64,8 @@ export interface PartitionContexts {
   readonly listedTabs: (profileId: string) => Promise<BrowserTabSnapshot[]>;
   /** Closes every partition of the profile on purpose (D-4): their tabs unload, the engine keeps running. */
   readonly closePartition: (profileId: string) => Promise<void>;
+  /** PAN-6047 §5.8: closes every partition that browses through a linked environment (unlink). */
+  readonly closeEnvironment: (environmentId: string) => Promise<void>;
   readonly onContextClosed: (context: BrowserContext) => void;
 }
 
@@ -102,6 +104,13 @@ export function createPartitionContexts(deps: PartitionContextsDeps): PartitionC
 
   const closePartition = async (profileId: string) => {
     const ids = [...partitionsById].filter(([, partition]) => partition.profileId === profileId).map(([id]) => id);
+    for (const id of ids) await closeOne(id);
+  };
+
+  const closeEnvironment = async (environmentId: string) => {
+    const ids = [...partitionsById]
+      .filter(([, partition]) => partition.host.kind === 'linked' && partition.host.environmentId === environmentId)
+      .map(([id]) => id);
     for (const id of ids) await closeOne(id);
   };
 
@@ -180,6 +189,7 @@ export function createPartitionContexts(deps: PartitionContextsDeps): PartitionC
     liveTabs,
     listedTabs,
     closePartition,
+    closeEnvironment,
     onContextClosed,
   };
 }

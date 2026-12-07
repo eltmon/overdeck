@@ -88,7 +88,8 @@ export function browserErrorResponse(error: ServerBrowserError) {
   }
   // PAN-6047
   if (error instanceof BrowserExecutionHostError) {
-    const status = error.reason === 'machine_not_found' ? 404 : error.reason === 'machine_access_insufficient' ? 409 : 400;
+    const status =
+      error.reason === 'machine_not_found' ? 404 : error.reason === 'machine_access_insufficient' || error.reason === 'execution_host_gone' ? 409 : 400;
     return jsonResponse({ error: error.reason, message: error.message }, { status });
   }
   if (error instanceof BrowserUnavailableError) {
