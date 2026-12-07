@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6046",
   "created": "2026-12-07T08:44:33.866Z",
-  "updated": "2026-12-07T08:55:50.507Z",
+  "updated": "2026-12-07T08:55:54.319Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -66,6 +66,11 @@
     "sandbox-deny.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T08:55:50.507Z"
+    },
+    "viewer-person": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6046",
+      "claimedAt": "2026-12-07T08:55:54.319Z"
     }
   }
 }
