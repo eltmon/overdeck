@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T06:36:32.146Z",
+  "updated": "2026-12-07T06:41:49.967Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -390,6 +390,11 @@
     "linked-load-failures.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T06:36:32.145Z"
+    },
+    "egress-chip": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6047",
+      "claimedAt": "2026-12-07T06:41:49.967Z"
     }
   }
 }
