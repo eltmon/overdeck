@@ -3,7 +3,9 @@
  * `memory/<new>/` during `pan project rename-key`. CLI-only; the dashboard is
  * stopped, so no process holds the memory search database open.
  *
- * - `memory/<old>` absent: no-op (also the resume case).
+ * - `memory/<old>` absent: when `memory/<new>` exists, re-run the in-place
+ *   rewrites below (resume: an earlier run may have moved the directory and
+ *   failed a rewrite); every rewrite matches only the old key.
  * - `memory/<new>` absent: rename the directory, then in its memory-search.db
  *   move `memory_fts.project_id`, project-scope `reset_markers` and the
  *   absolute `observation_index` paths to the new key; rewrite `projectId` in
@@ -110,9 +112,14 @@ function closeCheckpointed(db: SqliteDatabase): void {
   }
 }
 
-async function plainRename(ctx: RenameKeyContext): Promise<void> {
-  const { oldHome, newHome } = homes(ctx);
-  await rename(oldHome, newHome);
+/**
+ * The in-place rewrites of `memory/<new>`: its search database, workspace
+ * metadata.json and reset-markers.json. Every rewrite matches only the old
+ * key, so it is safe to run again; a resumed run uses it to finish a home
+ * whose directory moved before a rewrite failed.
+ */
+async function rewriteHomeInPlace(ctx: RenameKeyContext): Promise<void> {
+  const { newHome } = homes(ctx);
   const dbPath = join(newHome, DB_FILE);
   if (existsSync(dbPath)) {
     const db = openMemoryFtsDatabaseAt(dbPath);
@@ -126,7 +133,10 @@ async function plainRename(ctx: RenameKeyContext): Promise<void> {
   const markersPath = join(newHome, MARKERS_FILE);
   if (existsSync(markersPath)) {
     const markers = await readJson<ResetMarkerEntry[]>(markersPath, []);
-    await writeAtomically(markersPath, `${JSON.stringify(markers.map((marker) => remapMarker(marker, ctx)), null, 2)}\n`);
+    const remapped = markers.map((marker) => remapMarker(marker, ctx));
+    if (remapped.some((marker, index) => marker !== markers[index])) {
+      await writeAtomically(markersPath, `${JSON.stringify(remapped, null, 2)}\n`);
+    }
   }
 }
 
@@ -194,6 +204,12 @@ async function mergeHomes(ctx: RenameKeyContext, now: Date): Promise<void> {
   await rename(oldHome, join(base, `.renamed-${ctx.oldKey}-${stamp(now)}`));
 }
 
+async function plainRename(ctx: RenameKeyContext): Promise<void> {
+  const { oldHome, newHome } = homes(ctx);
+  await rename(oldHome, newHome);
+  await rewriteHomeInPlace(ctx);
+}
+
 export function memoryRenameStep(now: () => Date = () => new Date()): RenameKeyStep {
   return {
     name: STEP,
@@ -210,9 +226,13 @@ export function memoryRenameStep(now: () => Date = () => new Date()): RenameKeyS
     },
     async apply(ctx) {
       const { oldHome, newHome } = homes(ctx);
-      if (!isDirectory(oldHome)) return;
-      if (!isDirectory(newHome)) await plainRename(ctx);
-      else await mergeHomes(ctx, now());
+      if (isDirectory(oldHome)) {
+        if (!isDirectory(newHome)) await plainRename(ctx);
+        else await mergeHomes(ctx, now());
+      } else if (isDirectory(newHome)) {
+        // Resume: an earlier run may have moved the directory and then failed a rewrite.
+        await rewriteHomeInPlace(ctx);
+      }
     },
   };
 }

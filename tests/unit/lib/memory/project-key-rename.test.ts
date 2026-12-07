@@ -2,7 +2,7 @@
  * PAN-6230 FR-2 (W19, NFR-1): moving a memory home during a key rename. A temp
  * Overdeck home only; databases are opened by explicit path.
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -120,6 +120,17 @@ describe('memoryRenameStep (PAN-6230 W19)', () => {
     expect(readFileSync(join(leftover, 'notes.txt'), 'utf-8')).toBe('keep me');
     expect(existsSync(join(leftover, 'memory-search.db.merged'))).toBe(true);
     expect(existsSync(join(leftover, 'reset-markers.json'))).toBe(true);
+  });
+
+  it('resumes a home whose directory moved before its rewrites ran', async () => {
+    seedHome(OLD, 'ws-1', 'alpha', { markers: true });
+    // An earlier run renamed the directory, then failed before rewriting anything.
+    renameSync(join(memory, OLD), join(memory, NEW));
+    await memoryRenameStep().apply(ctx());
+    expect(rows(NEW)).toEqual([{ content: 'alpha', project_id: NEW }]);
+    expect(indexPaths(NEW)).toEqual([join(memory, NEW, 'ws-1', 'observations', '2026-12-06.jsonl')]);
+    expect(JSON.parse(readFileSync(join(memory, NEW, 'ws-1', 'metadata.json'), 'utf-8')).projectId).toBe(NEW);
+    expect(JSON.parse(readFileSync(join(memory, NEW, 'reset-markers.json'), 'utf-8'))[0].scopeId).toBe(NEW);
   });
 
   it('refuses a merge when both homes hold the same workspace directory, naming it', async () => {
