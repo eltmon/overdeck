@@ -35,6 +35,12 @@ import type {
 } from './browserChromeContext'
 import { startPictureInPicture } from './browserPictureInPicture'
 import type { BrowserStreamHandle } from './BrowserStreamView'
+import {
+  normalizeBrowserDevToolsDockLayout,
+  readDevToolsDockLayout,
+  writeDevToolsDockLayout,
+  type BrowserDevToolsDockLayout,
+} from './devtools/browserDevToolsDock'
 
 /** Most closed tabs a pane can reopen. */
 export const BROWSER_CLOSED_TABS_KEPT = 10
@@ -67,13 +73,26 @@ type UiAction =
   | { readonly type: 'contextMenu'; readonly menu: BrowserContextMenuOffer | null }
   | { readonly type: 'focusOmnibox' }
   | { readonly type: 'toggleDictation' }
+  | { readonly type: 'devtoolsToggle'; readonly tabId: string }
+  | { readonly type: 'devtoolsInspect'; readonly tabId: string }
+  | { readonly type: 'devtoolsClose'; readonly tabId: string }
+  | { readonly type: 'devtoolsDock'; readonly layout: BrowserDevToolsDockLayout }
 
-const INITIAL_UI: BrowserChromeUi = {
+const initialUi = (): BrowserChromeUi => ({
   panel: null,
   downloadsOpen: false,
   contextMenu: null,
   omniboxFocusToken: 0,
   dictating: false,
+  devtools: { tabIds: new Set(), inspectTabId: null, nonce: 0, layout: readDevToolsDockLayout() },
+})
+
+const withTab = (tabIds: ReadonlySet<string>, tabId: string, open: boolean): ReadonlySet<string> => {
+  if (tabIds.has(tabId) === open) return tabIds
+  const next = new Set(tabIds)
+  if (open) next.add(tabId)
+  else next.delete(tabId)
+  return next
 }
 
 function uiReducer(ui: BrowserChromeUi, action: UiAction): BrowserChromeUi {
@@ -90,6 +109,27 @@ function uiReducer(ui: BrowserChromeUi, action: UiAction): BrowserChromeUi {
       return { ...ui, omniboxFocusToken: ui.omniboxFocusToken + 1 }
     case 'toggleDictation':
       return { ...ui, dictating: !ui.dictating }
+    case 'devtoolsToggle': {
+      const open = !ui.devtools.tabIds.has(action.tabId)
+      const inspectTabId = open || ui.devtools.inspectTabId !== action.tabId ? ui.devtools.inspectTabId : null
+      return { ...ui, devtools: { ...ui.devtools, tabIds: withTab(ui.devtools.tabIds, action.tabId, open), inspectTabId } }
+    }
+    case 'devtoolsInspect':
+      return {
+        ...ui,
+        devtools: {
+          ...ui.devtools,
+          tabIds: withTab(ui.devtools.tabIds, action.tabId, true),
+          inspectTabId: action.tabId,
+          nonce: ui.devtools.nonce + 1,
+        },
+      }
+    case 'devtoolsClose': {
+      const inspectTabId = ui.devtools.inspectTabId === action.tabId ? null : ui.devtools.inspectTabId
+      return { ...ui, devtools: { ...ui.devtools, tabIds: withTab(ui.devtools.tabIds, action.tabId, false), inspectTabId } }
+    }
+    case 'devtoolsDock':
+      return { ...ui, devtools: { ...ui.devtools, layout: action.layout } }
   }
 }
 
@@ -108,7 +148,7 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
   const [downloads, setDownloads] = useState<readonly BrowserDownloadItem[]>([])
   const [findResult, setFindResult] = useState<BrowserFindResult | null>(null)
   const [closedTabs, setClosedTabs] = useState<readonly { readonly url: string | null; readonly owner: BrowserTabOwner }[]>([])
-  const [ui, dispatch] = useReducer(uiReducer, INITIAL_UI)
+  const [ui, dispatch] = useReducer(uiReducer, undefined, initialUi)
   // A mute asked for a tab that is not shown: it applies once that tab's stream can take input.
   const [pendingMute, setPendingMute] = useState<{ readonly tabId: string; readonly muted: boolean } | null>(null)
   const settingsQuery = useBrowserSettings()
@@ -224,6 +264,19 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
     toggleDictation: () => dispatch({ type: 'toggleDictation' }),
     openBrowserSettings: () => openSettingsSection('browser'),
     closeContextMenu: () => dispatch({ type: 'contextMenu', menu: null }),
+    toggleDevTools: () => {
+      if (tabId) dispatch({ type: 'devtoolsToggle', tabId })
+    },
+    inspect: (menuId) => {
+      if (!tabId) return
+      dispatch({ type: 'devtoolsInspect', tabId })
+      send({ type: 'contextAction', menuId, action: 'inspect' })
+    },
+    closeDevTools: () => {
+      if (tabId) dispatch({ type: 'devtoolsClose', tabId })
+    },
+    setDevToolsDock: (layout, options) =>
+      dispatch({ type: 'devtoolsDock', layout: options?.persist === false ? normalizeBrowserDevToolsDockLayout(layout) : writeDevToolsDockLayout(layout) }),
   }
 
   const handleOutput = (output: BrowserViewerOutput) => {
