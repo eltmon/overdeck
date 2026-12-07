@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5602",
   "created": "2026-12-06T20:13:17.098Z",
-  "updated": "2026-12-07T22:20:57.076Z",
+  "updated": "2026-12-07T22:20:58.305Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -59,7 +59,9 @@
       "status": "blocked"
     },
     "cp2-muse-record": {
-      "status": "pending"
+      "status": "pending",
+      "claimedBy": "agent-pan-5602",
+      "claimedAt": "2026-12-07T22:20:58.304Z"
     },
     "hosted-apps-live-record": {
       "status": "completed",
