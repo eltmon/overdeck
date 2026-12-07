@@ -57,6 +57,8 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
     },
     readConfig: config,
     readSettings: async () => settings,
+    // PAN-6050: a fixed preview-tunnel decision keeps the machine's managed policy out of the test.
+    previewTunnel: async () => ({ allowed: true, locked: false, reason: null }),
     saveSettings: vi.fn(async (input: unknown) => {
       settings = { ...settings, ...(input as Partial<BrowserProfileSettings>) };
       return settings;
@@ -83,7 +85,7 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
     process.env.OVERDECK_HOME = home;
     closeOverdeckDatabase();
     profiles = createSqliteProfileStore();
-    settings = { defaultProfile: 'default', profileScope: 'shared', identity: 'standard' };
+    settings = { defaultProfile: 'default', profileScope: 'shared', identity: 'standard', desktop: { nativeRender: true, previewTunnel: true, previewTunnelSet: false } } as BrowserProfileSettings;
     removed = [];
     entries = [];
     workspaces = new Set();
@@ -311,11 +313,12 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
 
   it('reads and writes settings with the route names', async () => {
     const profilesService = await service();
-    expect(await runP(profilesService.readSettings)).toEqual({ defaultProfileId: 'default', scope: 'shared', identity: 'standard' });
+    expect(await runP(profilesService.readSettings)).toEqual({ defaultProfileId: 'default', scope: 'shared', identity: 'standard', desktop: { nativeRender: true, previewTunnel: true, previewTunnelLocked: false, previewTunnelReason: null, platform: process.platform } });
     expect(await runP(profilesService.writeSettings({ scope: 'project', identity: 'chrome' }))).toEqual({
       defaultProfileId: 'default',
       scope: 'project',
       identity: 'chrome',
+      desktop: { nativeRender: true, previewTunnel: true, previewTunnelLocked: false, previewTunnelReason: null, platform: process.platform },
     });
     expect(await failure(profilesService.writeSettings({ defaultProfileId: 'p-nope' }))).toBeInstanceOf(BrowserProfileNotFoundError);
   });
