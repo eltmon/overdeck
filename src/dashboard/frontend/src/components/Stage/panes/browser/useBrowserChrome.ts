@@ -32,7 +32,9 @@ import type {
   BrowserChromePanel,
   BrowserChromeUi,
   BrowserContextMenuOffer,
+  BrowserTabRecording,
 } from './browserChromeContext'
+import { showCaptureToast } from './BrowserCaptureToast'
 import { startPictureInPicture } from './browserPictureInPicture'
 import type { BrowserStreamHandle } from './BrowserStreamView'
 
@@ -56,7 +58,7 @@ export interface UseBrowserChromeInput {
 
 export interface BrowserChrome {
   readonly value: BrowserChromeContextValue
-  /** Takes the chrome outputs of the stream (`tabs`, `linkHover`, `downloads`, `findResult`, `contextMenu`, `shortcut`). */
+  /** Takes the chrome outputs of the stream (`tabs`, `linkHover`, `downloads`, `findResult`, `contextMenu`, `shortcut`, `recordingState`). */
   readonly handleOutput: (output: BrowserViewerOutput) => void
 }
 
@@ -107,6 +109,7 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
   const [linkHover, setLinkHover] = useState<string | null>(null)
   const [downloads, setDownloads] = useState<readonly BrowserDownloadItem[]>([])
   const [findResult, setFindResult] = useState<BrowserFindResult | null>(null)
+  const [recording, setRecording] = useState<BrowserTabRecording | null>(null)
   const [closedTabs, setClosedTabs] = useState<readonly { readonly url: string | null; readonly owner: BrowserTabOwner }[]>([])
   const [ui, dispatch] = useReducer(uiReducer, INITIAL_UI)
   // A mute asked for a tab that is not shown: it applies once that tab's stream can take input.
@@ -121,6 +124,7 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
     setLinkHover(null)
     setDownloads([])
     setFindResult(null)
+    setRecording(null)
     dispatch({ type: 'contextMenu', menu: null })
   }
 
@@ -253,6 +257,19 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
           setPendingMute(null)
         }
         return
+      // PAN-6052: the tab's recording; a size, time, close or crash end shows the saved capture.
+      case 'recordingState':
+        setRecording(output.recording)
+        if (output.ended?.capture) {
+          showCaptureToast({
+            capture: output.ended.capture,
+            truncated: output.ended.capture.truncated === true,
+            note: output.ended.message,
+            owner,
+            deckKey,
+          })
+        } else if (output.ended) onError(output.ended.message)
+        return
       case 'shortcut':
         if (output.action === 'find') dispatch({ type: 'panel', panel: 'find' })
         else actions.zoom(output.action === 'zoomIn' ? 'in' : output.action === 'zoomOut' ? 'out' : 'reset')
@@ -276,6 +293,7 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
       downloads,
       findResult,
       settings,
+      recording,
       send,
       stream: () => streamRef.current,
       ui,

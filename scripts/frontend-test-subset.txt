@@ -301,6 +301,8 @@ src/components/Stage/BrowserFloatingPlayer.test.tsx
 src/components/Stage/HomePane/BrowserHomeCard.test.tsx
 src/components/Stage/panes/EditorPane.test.tsx
 src/components/Stage/panes/BrowserPane.test.tsx
+src/components/Stage/panes/browser/BrowserCaptureButton.test.tsx
+src/components/Stage/panes/browser/BrowserCaptureToast.test.tsx
 src/components/Stage/panes/browser/BrowserContextMenu.test.tsx
 src/components/Stage/panes/browser/BrowserControlStrip.test.tsx
 src/components/Stage/panes/browser/BrowserDeviceToolbar.test.tsx

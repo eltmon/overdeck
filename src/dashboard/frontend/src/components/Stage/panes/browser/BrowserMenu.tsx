@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../../../shared/ContextMenu'
 import { useBrowserChromeContext } from './browserChromeContext'
+import { captureScreenshot, startTabRecording, stopTabRecording } from './BrowserCaptureToast'
 import styles from './BrowserMenu.module.css'
 import paneStyles from './BrowserPane.module.css'
 import { MUTE_NOTE } from './BrowserTabStrip'
@@ -35,7 +36,8 @@ function useOutsideClose(open: boolean, root: React.RefObject<HTMLElement | null
 }
 
 export function BrowserMenu() {
-  const { snapshot, tabId, actions } = useBrowserChromeContext()
+  const { snapshot, tabId, owner, deckKey, recording, actions } = useBrowserChromeContext()
+  const captureTarget = { tabId, owner, deckKey }
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
@@ -96,6 +98,13 @@ export function BrowserMenu() {
           </div>
           <MenuItemButton onClick={run(() => actions.openPanel('device'))}>Viewport size…</MenuItemButton>
           <MenuItemButton onClick={run(actions.toggleDownloads)}>Downloads</MenuItemButton>
+          {/* PAN-6052 (D-15): a person's screenshot and recording of the tab. */}
+          <MenuItemButton onClick={run(() => captureScreenshot(captureTarget))}>Take screenshot</MenuItemButton>
+          {recording ? (
+            <MenuItemButton onClick={run(() => stopTabRecording(captureTarget))}>Stop recording</MenuItemButton>
+          ) : (
+            <MenuItemButton onClick={run(() => startTabRecording(captureTarget))}>Record tab</MenuItemButton>
+          )}
           <MenuSeparator />
           <MenuItemButton title={MUTE_NOTE} onClick={run(() => tabId && actions.setMuted(tabId, !muted))}>
             {muted ? 'Unmute tab' : 'Mute tab'}

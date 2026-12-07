@@ -12,12 +12,16 @@ import type {
   BrowserStreamInput,
   BrowserTabOwner,
   BrowserTabSnapshot,
+  BrowserViewerOutput,
   BrowserViewportSetting,
 } from '@overdeck/contracts'
 import { createContext, useContext } from 'react'
 
 import type { BrowserStreamControl } from '../../../../lib/browserStream'
 import type { BrowserStreamHandle, StreamBox } from './BrowserStreamView'
+
+/** PAN-6052: the shown tab's running recording, from the latest `recordingState` output. */
+export type BrowserTabRecording = NonNullable<Extract<BrowserViewerOutput, { type: 'recordingState' }>['recording']>
 
 export type BrowserChromePanel = 'find' | 'device' | 'history' | null
 
@@ -89,6 +93,8 @@ export interface BrowserChromeContextValue {
   readonly findResult: BrowserFindResult | null
   /** Settings → Browser → General, or null until loaded. */
   readonly settings: BrowserGeneralSettings | null
+  /** PAN-6052: the shown tab's recording, or null. */
+  readonly recording: BrowserTabRecording | null
   /** Sends an input on the stream; false when it is not connected. */
   readonly send: (input: BrowserStreamInput) => boolean
   readonly stream: () => BrowserStreamHandle | null

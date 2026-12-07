@@ -24,6 +24,8 @@ describe('BrowserMenu', () => {
       'Appearance',
       'Viewport size…',
       'Downloads',
+      'Take screenshot',
+      'Record tab',
       'Mute tab',
       'Picture in picture',
       'Float over the Stage',
@@ -33,6 +35,15 @@ describe('BrowserMenu', () => {
       'Open DevTools',
       'Browser settings…',
     ])
+  })
+
+  it('offers Stop recording while the tab records (PAN-6052)', () => {
+    const startedAt = new Date().toISOString()
+    renderWithBrowserChrome(<BrowserMenu />, fakeBrowserChrome({ recording: { startedAt, endsAt: startedAt, by: 'user', frameRate: 30, showInput: true } }))
+    openMenu()
+    expect(screen.getByRole('menuitem', { name: 'Stop recording' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Record tab' })).toBeNull()
+    expect(screen.getByRole('menuitem', { name: 'Take screenshot' })).toBeInTheDocument()
   })
 
   it('runs one action per item', () => {
