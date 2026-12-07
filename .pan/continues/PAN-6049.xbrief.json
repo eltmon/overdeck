@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6049",
   "created": "2026-12-07T05:34:19.706Z",
-  "updated": "2026-12-07T05:40:28.972Z",
+  "updated": "2026-12-07T05:40:33.947Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "wi-1-contracts.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T05:40:28.972Z"
+    },
+    "wi-2-relay": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6049",
+      "claimedAt": "2026-12-07T05:40:33.946Z"
     }
   }
 }
