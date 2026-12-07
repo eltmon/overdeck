@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6291",
+  "created": "2026-12-07T14:41:41.650Z",
+  "updated": "2026-12-07T14:41:41.650Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wi1-refusal-helpers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6291",
+      "claimedAt": "2026-12-07T14:41:41.650Z"
+    }
+  }
+}
