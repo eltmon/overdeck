@@ -94,13 +94,13 @@ describe('AppLiveStoreHost', () => {
       const url = String(input);
       if (url.includes('/api/anywhere/status')) return Response.json({ viewer: { kind: 'root-session' } });
       if (url.includes('/api/mcp-oauth/approvals')) {
-        return Response.json({ approvals: [{ id: 'approval-1', clientId: 'c', clientName: 'Cursor', redirectHost: 'grok.com', requestedLevel: 'read', approvalCode: 'XKWS-YKCA', createdAt: TIMESTAMP, expiresAt: TIMESTAMP }] });
+        return Response.json({ approvals: [{ id: 'approval-1', clientId: 'c', clientName: 'Cursor', redirectHost: 'grok.com', requestedLevel: 'read', ingress: null, clientIp: '127.0.0.1', createdAt: TIMESTAMP, expiresAt: TIMESTAMP }] });
       }
       return Response.json([]);
     }));
     renderWithClient(<AppLiveStoreHost />);
     await vi.waitFor(() => expect(showPendingInputNotification).toHaveBeenCalledWith(
-      'mcp-sign-in::approval-1', 'Cursor (Grok Bot registers as Cursor) wants to sign in', expect.stringContaining('XKWS-YKCA'), expect.any(Function),
+      'mcp-sign-in::approval-1', 'Cursor (Grok Bot registers as Cursor) wants to sign in', expect.stringContaining('type the code shown on the sign-in page'), expect.any(Function),
     ));
   });
 

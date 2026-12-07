@@ -71,7 +71,8 @@ export function useMcpSignInNotifications(): void {
         showPendingInputNotification(
           tag,
           `${mcpClientLabel(row.clientName)} wants to sign in`,
-          `Approval code ${row.approvalCode}. Approve it only if the sign-in page shows the same code.`,
+          // PAN-6231: the notification never carries the code; the operator reads it off the client's own page.
+          'Open Overdeck and type the code shown on the sign-in page you opened.',
           openBots,
         );
       }

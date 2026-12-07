@@ -65,9 +65,10 @@ export function makeMcpOAuthAdminRouteLayer(deps: McpOAuthAdminRouteDeps) {
     const rejected = rejectRequest(request, true);
     if (rejected) return rejected;
     const body = parseJsonObject(yield* request.text);
-    if (!body) return json({ error: "body must be { decision: 'approve' | 'deny', level? }" }, 400);
+    if (!body) return json({ error: "body must be { decision: 'approve' | 'deny', level?, code? }" }, 400);
     const id = (yield* HttpRouter.params)['id'] ?? '';
-    const result = deps.service.decideApproval(id, body.decision, body.level);
+    // PAN-6231: `code` is the code the operator read off the client's page; approve needs it to match.
+    const result = deps.service.decideApproval(id, body.decision, body.level, { code: body.code });
     return result.ok ? json({ status: result.status }) : json({ error: result.error }, result.status);
   })));
 

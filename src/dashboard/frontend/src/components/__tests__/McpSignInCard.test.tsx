@@ -1,7 +1,8 @@
 /**
- * PAN-4946 (PRD WI-3): the MCP OAuth sign-in card — the operator sees the
- * approval code, picks an access level, and approves or denies. There is no
- * optimistic hide: the row leaves only once the approvals query refetches.
+ * PAN-4946 / PAN-6231: the MCP OAuth sign-in card. The operator types the code the client's own
+ * page shows (the card never shows it), sees where the sign-in came from, picks an access level
+ * that defaults to read, and approves or denies. There is no optimistic hide: the row leaves only
+ * once the approvals query refetches.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -30,10 +31,11 @@ const decision: Decision = {
     clientName: 'Claude Desktop',
     redirectHost: 'claude.ai',
     requestedLevel: 'operate',
-    approvalCode: 'KQZT-MWRB',
     createdAt: '2026-11-04T00:00:00.000Z',
     expiresAt: '2026-11-04T00:10:00.000Z',
     sharedAddress: false,
+    ingress: null,
+    clientIp: 'unknown',
   },
 };
 
@@ -57,17 +59,25 @@ describe('McpSignInCard', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders the subject, code, warning and level options, defaulting to the requested level', () => {
+  it('shows a code input, not the code, with the level defaulting to read (PAN-6231)', () => {
     renderCard();
     expect(screen.getByTestId('mcp-sign-in-card')).toHaveAttribute('data-decision-id', 'appr-1');
     expect(screen.getByText('Claude Desktop wants access to Overdeck')).toBeInTheDocument();
-    expect(screen.getByTestId('mcp-sign-in-code')).toHaveTextContent('KQZT-MWRB');
-    expect(screen.getByText('claude.ai')).toBeInTheDocument();
-    expect(screen.getByText('Approve only if the page you opened shows this code.')).toBeInTheDocument();
-    const select = screen.getByRole('combobox', { name: 'Access level' });
-    expect(select).toHaveValue('operate');
+    // The code is never shown on the card; the operator types the one the client's page shows.
+    expect(screen.queryByTestId('mcp-sign-in-code')).toBeNull();
+    expect(screen.getByTestId('mcp-sign-in-code-input')).toHaveValue('');
+    expect(screen.getByText(/Type the code shown on the sign-in page you opened/)).toBeInTheDocument();
+    // The granted level defaults to read, whatever the client asked for.
+    expect(screen.getByRole('combobox', { name: 'Access level' })).toHaveValue('read');
     expect(screen.getAllByRole('option')).toHaveLength(4);
-    expect(screen.getByRole('option', { name: 'Can operate' })).toBeInTheDocument();
+  });
+
+  it('shows where the sign-in came from (PAN-6231)', () => {
+    const { unmount } = renderCard();
+    expect(screen.getByTestId('mcp-sign-in-origin')).toHaveTextContent('from this machine');
+    unmount();
+    renderCard(<McpSignInCard decision={{ ...decision, mcpSignIn: { ...decision.mcpSignIn!, ingress: 'relay', clientIp: '203.0.113.9' } }} />);
+    expect(screen.getByTestId('mcp-sign-in-origin')).toHaveTextContent('over the overdeck.ai relay (203.0.113.9)');
   });
 
   it('names the shared address only for a sign-in through it (PAN-6240)', () => {
@@ -89,25 +99,22 @@ describe('McpSignInCard', () => {
     expect(screen.queryByText(/registers as/)).not.toBeInTheDocument();
   });
 
-  it('defaults the select to Read only when the requested level is not one of the four', () => {
-    renderCard(<McpSignInCard decision={{ ...decision, mcpSignIn: { ...decision.mcpSignIn!, requestedLevel: 'admin' } }} />);
-    expect(screen.getByRole('combobox', { name: 'Access level' })).toHaveValue('read');
-  });
-
-  it('approves at the selected level', async () => {
+  it('cannot approve until a code is entered, then sends the typed code and level (PAN-6231)', async () => {
     const fetchMock = mockFetch(200, { status: 'approved' });
     renderCard();
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    await userEvent.type(screen.getByTestId('mcp-sign-in-code-input'), 'kqzt-mwrb');
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Access level' }), 'Can approve');
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(fetchMock).toHaveBeenCalledWith('/api/mcp-oauth/approvals/appr-1', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'csrf' },
-      body: JSON.stringify({ decision: 'approve', level: 'approve' }),
+      body: JSON.stringify({ decision: 'approve', level: 'approve', code: 'kqzt-mwrb' }),
     });
   });
 
-  it('denies with no level key', async () => {
+  it('denies with no level or code key', async () => {
     const fetchMock = mockFetch(200, { status: 'denied' });
     renderCard();
     await userEvent.click(screen.getByRole('button', { name: 'Deny' }));
@@ -117,11 +124,12 @@ describe('McpSignInCard', () => {
     }));
   });
 
-  it('shows "HTTP 409: ..." when the route reports the sign-in was already decided', async () => {
-    mockFetch(409, { error: 'this sign-in request was already approved' });
+  it('shows "HTTP 403: ..." when the code does not match', async () => {
+    mockFetch(403, { error: 'the code does not match the one shown on the sign-in page' });
     renderCard();
+    await userEvent.type(screen.getByTestId('mcp-sign-in-code-input'), 'wrong');
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('HTTP 409: this sign-in request was already approved');
+    expect(await screen.findByRole('alert')).toHaveTextContent('HTTP 403: the code does not match the one shown on the sign-in page');
   });
 
   it('shows "Could not reach the dashboard" when the request throws', async () => {

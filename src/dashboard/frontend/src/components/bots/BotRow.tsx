@@ -231,15 +231,19 @@ function ApprovalPanel({ platform, pending, forbidden }: { platform: BotPlatform
   const markDecided = useBotsFlowStore((state) => state.markDecided);
   const now = useNow();
   const [level, setLevel] = useState<OfferedAccessLevel>('read');
+  const [mcpCode, setMcpCode] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const label = labelOf(platform);
   const app = appName(platform);
   const isConnector = pending.kind === 'connector-request';
-  const name = isConnector ? pending.row.name : pending.row.clientName;
+  const name = pending.kind === 'connector-request' ? pending.row.name : pending.row.clientName;
   // Display only: `name` stays the raw client name, which markDecided matches against the server's connection.
   const title = isConnector ? name : mcpClientLabel(name);
-  const code = isConnector ? pending.row.code : pending.row.approvalCode;
+  // PAN-6231: a connector-request shows its pairing code; an MCP sign-in no longer does — the
+  // operator types the code the client's own page shows (see the MCP branch below).
+  const connectorCode = pending.kind === 'connector-request' ? pending.row.code : null;
+  const mcpApproval = pending.kind === 'mcp-approval' ? pending.row : null;
 
   async function decide(decision: 'approve' | 'deny') {
     setSending(true);
@@ -251,7 +255,7 @@ function ApprovalPanel({ platform, pending, forbidden }: { platform: BotPlatform
     try {
       const result: ApiResult<object> = isConnector
         ? await decideConnectorAccessRequest(pending.row.id, decision, decision === 'approve' ? scopesForLevel(level) : undefined)
-        : await decideMcpSignIn(pending.row.id, decision, decision === 'approve' ? level : undefined);
+        : await decideMcpSignIn(pending.row.id, decision, decision === 'approve' ? level : undefined, decision === 'approve' ? mcpCode : undefined);
       if (!isOk(result)) failure = `HTTP ${result.status}: ${apiError(result)}`;
     } catch {
       failure = 'Could not reach the dashboard';
@@ -270,10 +274,42 @@ function ApprovalPanel({ platform, pending, forbidden }: { platform: BotPlatform
   return (
     <div data-testid="bot-row-approval">
       <h3 className="text-sm font-medium text-foreground">{title} wants to connect</h3>
-      <p className="mt-1 text-sm text-foreground">Approve only if {app} shows this code:</p>
-      <p data-testid="bot-row-approval-code" className="my-1 font-mono text-2xl font-medium tracking-wider text-foreground">
-        {code}
-      </p>
+      {connectorCode !== null ? (
+        <>
+          <p className="mt-1 text-sm text-foreground">Approve only if {app} shows this code:</p>
+          <p data-testid="bot-row-approval-code" className="my-1 font-mono text-2xl font-medium tracking-wider text-foreground">
+            {connectorCode}
+          </p>
+        </>
+      ) : (
+        <>
+          {/* PAN-6231: the operator types the code the client's own page shows. */}
+          <p className="mt-1 text-sm text-foreground">
+            Type the code {app} shows on its sign-in page. Approve only if you opened it yourself.
+          </p>
+          <input
+            type="text"
+            inputMode="text"
+            autoComplete="off"
+            aria-label="Code from the sign-in page"
+            data-testid="bot-row-code-input"
+            className="my-1 w-40 rounded border border-border bg-background px-2 py-1 font-mono text-lg tracking-wider text-foreground"
+            placeholder="code"
+            value={mcpCode}
+            disabled={forbidden || sending}
+            onChange={(event) => setMcpCode(event.target.value)}
+          />
+          {mcpApproval && (
+            <p data-testid="bot-row-origin" className="text-xs text-muted-foreground">
+              {mcpApproval.ingress === 'funnel' ? 'Over Tailscale Funnel'
+                : mcpApproval.ingress === 'relay' ? 'Over the overdeck.ai relay'
+                : mcpApproval.ingress === 'gateway' ? 'Over the shared address'
+                : 'From this machine'}
+              {mcpApproval.clientIp && mcpApproval.clientIp !== 'unknown' ? ` (${mcpApproval.clientIp})` : ''}
+            </p>
+          )}
+        </>
+      )}
       <p className="text-xs text-muted-foreground">
         Asked {formatRelativeTime(pending.row.createdAt, now)} · expires {expiresInText(pending.row.expiresAt, now)}
       </p>
@@ -294,7 +330,7 @@ function ApprovalPanel({ platform, pending, forbidden }: { platform: BotPlatform
           <button type="button" className={formStyles.button} disabled={sending} onClick={() => void decide('deny')}>
             Deny
           </button>
-          <button type="button" className={formStyles.primaryButton} disabled={sending} onClick={() => void decide('approve')}>
+          <button type="button" className={formStyles.primaryButton} disabled={sending || (mcpApproval !== null && mcpCode.trim() === '')} onClick={() => void decide('approve')}>
             Approve
           </button>
         </div>
