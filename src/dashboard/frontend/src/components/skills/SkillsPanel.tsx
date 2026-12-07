@@ -192,17 +192,19 @@ export function SkillsPanel({ target, onClose }: { target: SkillsTarget; onClose
   const locked = changeTarget === null || busy;
   const reloadable = effective && target.kind === 'conversation' ? effective.skills.filter((skill) => RELOAD_STATES.has(skill.live)) : [];
 
+  // No try/finally: the React Compiler skips a component that uses a finally clause.
   const run = async (request: () => Promise<Outcome>) => {
     setBusy(true);
+    let next: Outcome;
     try {
-      setOutcome(await request());
+      next = await request();
     } catch (err) {
-      setOutcome({ text: err instanceof Error ? err.message : String(err), hints: [] });
+      next = { text: err instanceof Error ? err.message : String(err), hints: [] };
       setRestartOffered(false);
-    } finally {
-      setBusy(false);
-      void queryClient.invalidateQueries({ queryKey: sessionSkillsQueryKey(target) });
     }
+    setOutcome(next);
+    setBusy(false);
+    void queryClient.invalidateQueries({ queryKey: sessionSkillsQueryKey(target) });
   };
 
   const postConversation = (request: LastRequest) =>
