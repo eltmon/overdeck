@@ -4,17 +4,17 @@
     "created": "2026-12-07T17:21:44Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6242: Shared MCP address S-A: overdeck.ai sign-in for mcp.overdeck.ai (identity without a device, verified email)",
-    "updated": "2026-12-07T17:22:10.903Z"
+    "updated": "2026-12-07T17:23:47.105Z"
   },
   "plan": {
     "id": "pan-6242",
     "title": "Shared MCP address S-A: overdeck.ai sign-in for mcp.overdeck.ai (identity without a device, verified email)",
-    "status": "proposed",
+    "status": "running",
     "uid": "9f0d7b4f-a7ea-4358-af9f-cd03c0c380c1",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-07T17:21:44Z",
-    "updated": "2026-12-07T17:22:10.903Z",
+    "updated": "2026-12-07T17:23:47.105Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6242",
@@ -645,5 +645,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
