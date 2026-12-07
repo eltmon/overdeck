@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T10:19:48.637Z",
+  "updated": "2026-12-07T10:33:02.826Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -148,9 +148,30 @@
       "doneAt": "2026-12-07T10:19:42.391Z"
     },
     "wi-8-partition-runtime": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6048",
-      "claimedAt": "2026-12-07T10:19:48.636Z"
+      "claimedAt": "2026-12-07T10:19:48.636Z",
+      "doneAt": "2026-12-07T10:33:02.825Z"
+    },
+    "wi-8-partition-runtime.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:33:02.825Z"
+    },
+    "wi-8-partition-runtime.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:33:02.825Z"
+    },
+    "wi-8-partition-runtime.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:33:02.825Z"
+    },
+    "wi-8-partition-runtime.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:33:02.825Z"
+    },
+    "wi-8-partition-runtime.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:33:02.825Z"
     }
   }
 }
