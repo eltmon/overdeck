@@ -34,6 +34,7 @@ import { capTimeout, controlError, type AgentBrowser, type TargetTab } from './a
 import type { BrowserCaller } from './agent-caller.js';
 import { insideUploadRoots } from './agent-caller.js';
 import { runWithActionEffects } from './agent-effects.js';
+import { captureFullPage } from './agent-full-page.js';
 import { BrowserAgentError, type PointerReporter } from './agent-refs.js';
 import type { AgentSessions } from './agent-sessions.js';
 import { MAX_SCREENSHOT_WIDTH, captureViewport, jpegSize, pngSize, saveCapture, shrinkPng, snapshot } from './agent-snapshot.js';
@@ -105,6 +106,11 @@ export class AgentPageOps {
   }
 
   async screenshot(caller: BrowserCaller, input: BrowserAutomationScreenshotInput): Promise<BrowserAutomationScreenshotResult> {
+    const fullPage = input.fullPage === true;
+    // PAN-6043 D-15: labels and the unchanged check are viewport features.
+    if (fullPage && (input.annotate === true || input.ifChanged === true)) {
+      throw new BrowserAgentError('bad_request', 'fullPage cannot be combined with annotate or ifChanged.');
+    }
     const target = await this.deps.browser.resolveTarget(caller, input.tabId);
     try {
       return await this.deps.browser.runRead(target, async (tab) => {
@@ -116,8 +122,9 @@ export class AgentPageOps {
         }
         let data: string;
         try {
-          data =
-            format === 'jpeg'
+          data = fullPage
+            ? await captureFullPage(tab.cdp, { format, quality: JPEG_QUALITY })
+            : format === 'jpeg'
               ? await captureViewport(tab.cdp, { format: 'jpeg', quality: JPEG_QUALITY, maxWidth: MAX_SCREENSHOT_WIDTH })
               : await captureViewport(tab.cdp, { format: 'png' }).then(async (png) => {
                   const scale = Math.min(1, MAX_SCREENSHOT_WIDTH / pngSize(png).width);
@@ -144,7 +151,7 @@ export class AgentPageOps {
                 extension: format,
               })
             : undefined;
-        return { mimeType, data, ...size, ...(screenshotPath ? { screenshotPath } : {}) };
+        return { mimeType, data, ...size, ...(screenshotPath ? { screenshotPath } : {}), ...(fullPage ? { fullPage: true } : {}) };
       });
     } catch (cause) {
       throw asOperationError(cause);

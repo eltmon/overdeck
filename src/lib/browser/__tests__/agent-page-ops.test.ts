@@ -213,6 +213,26 @@ describe('screenshot', () => {
     expect((drawn![1] as { items: Array<{ ref: string }> }).items[0]!.ref).toMatch(/-e1$/);
     expect(calls.some(([, arg]) => arg === 'data-overdeck-annotation')).toBe(true);
   });
+  it('captures the full page beyond the viewport and says so (PAN-6043 D-15)', async () => {
+    const fake = setup();
+    const tabId = fake.add();
+    const { send } = fake.live.get(tabId)!.cdp;
+    const base = send.getMockImplementation()!;
+    send.mockImplementation(async (method: string) =>
+      method === 'Page.getLayoutMetrics' ? { cssContentSize: { width: 1280, height: 4000 } } : base(method),
+    );
+    const answer = await fake.ops.screenshot(agent, { fullPage: true });
+    expect(answer).toMatchObject({ mimeType: 'image/png', data: PNG_1x1, fullPage: true });
+    const capture = fake.live.get(tabId)!.cdp.send.mock.calls.find(([method]) => method === 'Page.captureScreenshot');
+    expect(capture![1]).toMatchObject({ format: 'png', captureBeyondViewport: true });
+  });
+
+  it('refuses fullPage with annotate or ifChanged', async () => {
+    const fake = setup();
+    fake.add();
+    await expect(fake.ops.screenshot(agent, { fullPage: true, annotate: true })).rejects.toMatchObject({ code: 'bad_request' });
+    await expect(fake.ops.screenshot(agent, { fullPage: true, ifChanged: true })).rejects.toMatchObject({ code: 'bad_request' });
+  });
 });
 
 describe('evaluate and wait', () => {
