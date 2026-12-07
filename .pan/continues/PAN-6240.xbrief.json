@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6240",
   "created": "2026-12-06T23:56:35.892Z",
-  "updated": "2026-12-07T00:50:56.877Z",
+  "updated": "2026-12-07T00:51:03.686Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -224,6 +224,11 @@
     "wi10-signin-labels.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T00:50:56.876Z"
+    },
+    "wi11-ct-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6240",
+      "claimedAt": "2026-12-07T00:51:03.686Z"
     }
   }
 }
