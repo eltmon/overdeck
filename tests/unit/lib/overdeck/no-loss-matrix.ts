@@ -323,6 +323,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/conversations/:name/skills',                      kind: 'http', disposition: 'READ',        door: 'conversation-skill-apply.readConversationSkills (PAN-5465)' },
   { surface: 'POST /api/conversations/:name/skills',                     kind: 'http', disposition: 'WRITE',       door: 'conversation-skill-apply.applyConversationSkills (PAN-5465)' },
   { surface: 'GET /api/skills/running-conversations',                    kind: 'http', disposition: 'READ',        door: 'running-skill-conversations.listRunningSkillConversations (PAN-6152)' },
+  { surface: 'GET /api/agents/:id/skills',                               kind: 'http', disposition: 'READ',        door: 'agent-skills.readAgentSkills (PAN-6239)' },
   { surface: 'GET /api/conversations/:name/changes',                     kind: 'http', disposition: 'RELOCATE',    door: 'Diffs' },
   { surface: 'GET /api/conversations/:name/changes/lines',               kind: 'http', disposition: 'RELOCATE',    door: 'Diffs' },
   { surface: 'GET /api/projects/:projectKey/changes',                    kind: 'http', disposition: 'READ',        door: 'getProjectChanges (PAN-5288)' },

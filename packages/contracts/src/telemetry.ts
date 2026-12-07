@@ -236,6 +236,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/agents/:id/plan-checklist",
   "/api/agents/:id/runtime",
   "/api/agents/:id/send-now",
+  "/api/agents/:id/skills",
   "/api/agents/:id/stuck",
   "/api/agents/:id/tell",
   "/api/agents/:id/work-complete",

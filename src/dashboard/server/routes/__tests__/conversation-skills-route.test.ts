@@ -12,7 +12,10 @@ const mocks = vi.hoisted(() => ({
   listRunningSkillConversations: vi.fn(),
   isAlive: vi.fn(),
   loadEffectiveSkills: vi.fn(),
+  readAgentSkills: vi.fn(),
 }));
+
+vi.mock('../../../../lib/skill-overrides/agent-skills.js', () => ({ readAgentSkills: mocks.readAgentSkills }));
 
 vi.mock('../../../../lib/agents/liveness.js', () => ({ isAlive: mocks.isAlive }));
 vi.mock('../../../../lib/skill-overrides/effective-skills.js', () => ({ loadEffectiveSkills: mocks.loadEffectiveSkills }));
@@ -69,6 +72,13 @@ describe('conversation skill routes', () => {
     expect(requiredScopeFor('POST', '/api/conversations/conv-a/skills')).toBe('operate');
     expect(requiredScopeFor('POST', '/api/self/skills')).toBe('operate');
     expect(requiredScopeFor('GET', '/api/skills/running-conversations')).toBe('read:conversations');
+    expect(requiredScopeFor('GET', '/api/agents/x/skills')).toBe('read:state');
+  });
+
+  it('GET agent skills answers what readAgentSkills answers (PAN-6239)', async () => {
+    mocks.readAgentSkills.mockResolvedValue({ status: 404, body: { error: 'Agent not found' } });
+    expect(await request('GET', '/api/agents/agent-zz/skills')).toEqual({ status: 404, body: { error: 'Agent not found' } });
+    expect(mocks.readAgentSkills).toHaveBeenCalledWith('agent-zz');
   });
 
   it('GET running-conversations passes the scope and answers the list (PAN-6152)', async () => {

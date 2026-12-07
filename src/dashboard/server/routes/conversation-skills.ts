@@ -15,6 +15,10 @@
  *   conversation, taken from its agent token. An agent-kind caller gets 409
  *   `not-a-conversation`; `restart: true` is refused with 400, because a
  *   conversation cannot restart itself mid-turn.
+ * - `GET /api/agents/:id/skills` (`read:state`, PAN-6239) →
+ *   `{ agent, issueId, role, harness, running, effective }`: an issue agent's
+ *   effective skill set (`agent-skills.ts`). 400 for an unsafe id, 404 for an
+ *   unknown agent. The read writes nothing.
  * - `GET /api/skills/running-conversations?project=<key>&issue=<id>`
  *   (`read:conversations`, PAN-6152 FR-15) → `{ conversations }`: running
  *   conversations in scope whose harness takes pack changes, each with
@@ -30,6 +34,7 @@ import {
   type SkillApplyRequest,
 } from '../../../lib/overdeck/conversation-skill-apply.js';
 import { listRunningSkillConversations } from '../../../lib/overdeck/running-skill-conversations.js';
+import { readAgentSkills } from '../../../lib/skill-overrides/agent-skills.js';
 import { ConversationSkillFlagError } from '../../../lib/skill-overrides/conversation-flags.js';
 import { jsonResponse } from '../http-helpers.js';
 import { type SelfCallerDeps, selfCallerFromCredential } from '../self-caller.js';
@@ -104,6 +109,20 @@ const getConversationSkillsRoute = HttpRouter.add(
   })),
 );
 
+const getAgentSkillsRoute = HttpRouter.add(
+  'GET',
+  '/api/agents/:id/skills',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const originCheck = validateOrigin(request);
+    if (!originCheck.ok) return jsonResponse({ error: originCheck.error }, { status: 403 });
+    const params = yield* HttpRouter.params;
+    const id = params['id'] ?? '';
+    const result = yield* Effect.promise(() => readAgentSkills(id));
+    return jsonResponse(result.body, { status: result.status });
+  })),
+);
+
 const addConversationSkillsRoute = HttpRouter.add(
   'POST',
   '/api/conversations/:name/skills',
@@ -150,6 +169,7 @@ const getRunningSkillConversationsRoute = HttpRouter.add(
 
 export const conversationSkillRoutes = Layer.mergeAll(
   getConversationSkillsRoute,
+  getAgentSkillsRoute,
   getRunningSkillConversationsRoute,
   addConversationSkillsRoute,
   addSelfSkillsRoute,
