@@ -1690,5 +1690,23 @@
     "upstream": "orca",
     "path": "src/shared/browser/extensions/browser-extension-match-pattern.ts",
     "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/crx.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-crx.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/archive.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-archive.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/__tests__/crx-fixture.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-crx-fixture.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
   }
 ]
