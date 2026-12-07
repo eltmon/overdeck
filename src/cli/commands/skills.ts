@@ -242,7 +242,7 @@ export async function skillsLaunchSettingsCommand(options: LaunchSettingsOptions
       });
     }
     // PAN-6239: the record goes to its file before stdout, and never to stdout.
-    await writeLaunchRecordFailOpen(options.launchRecord, 'claude-code', hidden, deft.hideSkills, semgrep.hideSkill, packs);
+    await writeLaunchRecordFailOpen(options.launchRecord, 'claude-code', disabled, hidden, deft.hideSkills, semgrep.hideSkill, packs);
     // Stdout carries only the settings JSON; the launcher parses it.
     if (json) process.stdout.write(`${json}\n`);
     return;
@@ -257,7 +257,7 @@ export async function skillsLaunchSettingsCommand(options: LaunchSettingsOptions
     const { writeCodexPackBlock } = await import('../../lib/skill-packs/mount.js');
     await writeCodexPackBlock(codexHome, null);
   });
-  await writeLaunchRecordFailOpen(options.launchRecord, 'codex', hidden, deft.hideSkills, semgrep.hideSkill, packs);
+  await writeLaunchRecordFailOpen(options.launchRecord, 'codex', disabled, hidden, deft.hideSkills, semgrep.hideSkill, packs);
   // PAN-4852 AD-23/AD-24: pre-trusted SageOx hooks, written last so the trust block ends config.toml. Fail open.
   try {
     const hooks = await import('../../lib/sageox/codex-hooks.js');
@@ -306,10 +306,14 @@ async function applyPacksFailOpen(
   }
 }
 
-/** PAN-6239 NFR-3: a failed record write prints one warning; it never fails the launch or touches stdout. */
+/**
+ * PAN-6239 NFR-3: a failed record write prints one warning; it never fails the launch or touches stdout.
+ * `hiddenBy` names only what Deft or Semgrep hid on its own: a name an override also turned off stays an override.
+ */
 async function writeLaunchRecordFailOpen(
   path: string | undefined,
   harness: 'claude-code' | 'codex',
+  overrideHidden: readonly string[],
   hidden: readonly string[],
   deftHidden: readonly string[],
   semgrepHidden: boolean,
@@ -319,8 +323,9 @@ async function writeLaunchRecordFailOpen(
   try {
     const { writeLaunchRecord } = await import('../../lib/skill-overrides/launch-record.js');
     const hiddenBy: Record<string, 'deft' | 'semgrep'> = {};
-    for (const name of deftHidden) hiddenBy[name] = 'deft';
-    if (semgrepHidden) hiddenBy['semgrep'] = 'semgrep';
+    const byOverride = new Set(overrideHidden);
+    for (const name of deftHidden) if (!byOverride.has(name)) hiddenBy[name] = 'deft';
+    if (semgrepHidden && !byOverride.has('semgrep')) hiddenBy['semgrep'] = 'semgrep';
     await writeLaunchRecord(path, {
       version: 1,
       harness,

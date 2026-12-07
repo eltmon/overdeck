@@ -529,6 +529,14 @@ describe('pan skills launch-settings', () => {
       expect(stdout.join('')).toBe('{"skillOverrides":{"grilling":"off","deft-pointer":"off"}}\n');
     });
 
+    it('leaves a name an override also hid out of hiddenBy', async () => {
+      const record = path.join(dir, 'launch', 'k', 'launched-skills.json');
+      mocks.resolveLaunchDisabledSkills.mockResolvedValue(['semgrep']);
+      mocks.resolveSemgrepLaunchSettings.mockResolvedValue({ hideSkill: true, claudeHooks: null });
+      await run('launch-settings', '--harness', 'codex', '--cwd', '/w', '--codex-home', '/ch', '--launch-record', record);
+      expect(readRecord(record)).toMatchObject({ hidden: ['semgrep'], hiddenBy: {} });
+    });
+
     it('records packs {} when the packs step fails open', async () => {
       const link = path.join(dir, 'launch', 'k', 'skill-packs');
       const record = path.join(dir, 'launch', 'k', 'launched-skills.json');
