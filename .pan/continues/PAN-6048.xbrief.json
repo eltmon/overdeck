@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T09:48:24.341Z",
+  "updated": "2026-12-07T09:48:31.349Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,6 +62,11 @@
     "wi-3-install-store.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T09:48:24.341Z"
+    },
+    "wi-4-manifest-warnings": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T09:48:31.349Z"
     }
   }
 }
