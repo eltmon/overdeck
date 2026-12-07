@@ -332,7 +332,14 @@ its browser.
 Design Mode notes are kept per tab in `overdeck.db` (table `browser_notes`, one JSON row per note),
 and their screenshots and pasted images under `~/.overdeck/browser/notes/<tab>/`. They survive
 dashboard reloads and restarts. Closing the tab deletes its notes and that folder; **Clear** in the
-notes tray deletes them too. Nothing else reads or sends them in this release.
+notes tray deletes them too.
+
+Sending notes copies their screenshots and images first, so a sent message never points at a file
+that deleting the note removes. A conversation gets the copies in its attachment folder,
+`~/.overdeck/conversation-attachments/<conversation>/`, which the conversation's attachment cleanup
+manages. An issue agent gets them in `~/.overdeck/browser/sent/<id>/`; those folders are deleted 30
+days after they were written. Agents can read the unsent notes of tabs in their own scope (their
+issue or conversation) with `browser_annotations` or `pan browser annotations`.
 
 ## Agent browser access
 
