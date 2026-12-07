@@ -79,6 +79,7 @@ import { AgentSessions } from '../../../lib/browser/agent-sessions.js';
 import { defaultNavigationPolicyInput } from '../../../lib/browser/navigation-policy.js';
 import { ServerBrowser, type ServerBrowserError } from '../../../lib/browser/server-browser.js';
 import { onControlTaken } from '../../../lib/browser/tab-control.js';
+import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { jsonResponse } from '../http-helpers.js';
 import { agentRequestOwnerDir } from '../services/agent-requests.js';
@@ -129,11 +130,22 @@ export interface AgentRuntime {
   readonly observe: ObserveRuntime;
 }
 
-/** PAN-6043 D-8: where request_secret delivers an agent caller's secret files. */
-const secretDirFor = (caller: BrowserCaller): string | null =>
-  caller.kind === 'agent'
-    ? join(agentRequestOwnerDir({ agentId: caller.agentId, agentKind: caller.agentKind, role: null, cwd: '', issueId: null, tmuxSession: null }), 'secrets')
-    : null;
+/**
+ * PAN-6043 D-8: where request_secret delivers an agent caller's secret files: the same owner
+ * folder `resolveSelfCaller` + `agentRequestOwnerDir` give that agent or conversation. A
+ * conversation caller's id may carry the `conv-` prefix (`x-overdeck-browser-agent`) or not (its
+ * token); the folder comes from the conversation's recorded tmux session.
+ */
+export function browserSecretDir(
+  caller: BrowserCaller,
+  lookup: (name: string) => { readonly tmuxSession: string } | null = getConversationByName,
+): string | null {
+  if (caller.kind !== 'agent') return null;
+  const conversation = caller.agentKind === 'conversation';
+  const agentId = conversation && caller.agentId.startsWith('conv-') ? caller.agentId.slice('conv-'.length) : caller.agentId;
+  const tmuxSession = conversation ? (lookup(agentId)?.tmuxSession ?? null) : null;
+  return join(agentRequestOwnerDir({ agentId, agentKind: caller.agentKind, role: null, cwd: '', issueId: null, tmuxSession }), 'secrets');
+}
 
 const runtimes = new WeakMap<object, AgentRuntime>();
 
@@ -184,7 +196,7 @@ function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgentRouteDe
     environmentOf,
   });
   const pages = new AgentPageOps({ browser, sessions, overdeckHome: getOverdeckHome });
-  const observe: ObserveRuntime = { browser, sessions, overdeckHome: getOverdeckHome, secretDir: secretDirFor };
+  const observe: ObserveRuntime = { browser, sessions, overdeckHome: getOverdeckHome, secretDir: (caller) => browserSecretDir(caller) };
   // PAN-6043 D-17: a person taking control never drives an offline or intercepted page.
   onControlTaken((tab) => void endAgentEnvironment(tab));
   Effect.runFork(

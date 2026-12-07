@@ -12,7 +12,7 @@ import type { BrowserCallerCredential } from '../../../../lib/browser/agent-call
 import { ServerBrowser } from '../../../../lib/browser/server-browser.js';
 import { hostHarness, settle, stopServerBrowser, type HostHarness } from '../../../../lib/browser/__tests__/browser-host-fakes.js';
 import { requiredScopeFor } from '../../route-scopes.js';
-import { makeBrowserAgentRouteLayer, type BrowserAgentRouteDeps } from '../browser-agent.js';
+import { browserSecretDir, makeBrowserAgentRouteLayer, type BrowserAgentRouteDeps } from '../browser-agent.js';
 import { makeBrowserAgentObserveRouteLayer } from '../browser-agent-observe.js';
 import { _resetDashboardSessionTokenForTests } from '../dashboard-auth.js';
 import { _resetTrustedOriginsForTests } from '../origin-validation.js';
@@ -83,6 +83,24 @@ afterEach(async () => {
   await stopServerBrowser();
   delete process.env.OVERDECK_INTERNAL_TOKEN;
   _resetInternalTokenCacheForTests();
+});
+
+describe('browserSecretDir (D-8)', () => {
+  const conversationCaller = (agentId: string) =>
+    ({ kind: 'agent', agentId, agentKind: 'conversation', label: 'c', scopes: [], projectKey: null, uploadRoots: [] }) as const;
+  const lookup = (name: string) => (name === 'uat-6043' ? { tmuxSession: 'conv-uat-6043' } : null);
+
+  it("is the request_secret owner folder of a conversation, with or without the conv- prefix", () => {
+    const expected = join(getOverdeckHome(), 'conversations', 'conv-uat-6043', 'secrets');
+    expect(browserSecretDir(conversationCaller('uat-6043'), lookup)).toBe(expected);
+    expect(browserSecretDir(conversationCaller('conv-uat-6043'), lookup)).toBe(expected);
+  });
+
+  it("is the agent's own folder for an issue agent, and null for the operator", () => {
+    const agent = { kind: 'agent', agentId: 'agent-pan-1', agentKind: 'agent', label: 'a', scopes: [], projectKey: null, uploadRoots: [] } as const;
+    expect(browserSecretDir(agent, lookup)).toBe(join(getOverdeckHome(), 'agents', 'agent-pan-1', 'secrets'));
+    expect(browserSecretDir({ kind: 'operator', label: 'Operator' }, lookup)).toBeNull();
+  });
 });
 
 describe('observe route scopes', () => {
