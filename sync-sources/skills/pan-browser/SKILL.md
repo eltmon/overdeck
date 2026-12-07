@@ -117,3 +117,29 @@ pan browser captures            # newest first: name, kind, size, date
 pan browser captures --json     # the list as JSON
 pan browser captures --prune    # delete user and agent captures older than the retention days
 ```
+
+## Extensions (Manifest V3)
+
+Extensions run in every local profile except Incognito and Agents. People install, turn on and
+approve them; agents only list and restart them (`pan browser extension …`, or the
+`browser_extensions` tool). An agent never drives an extension page (`chrome-extension://`).
+
+```bash
+# People (agents get "Extension installs and approvals are for people.")
+pan browser extensions list [--profile <id>] [--json]
+pan browser extensions install <web-store-link-or-id> [--profile <id>] [--yes]   # shows the warnings, asks Add "<name>"? [y/N]
+pan browser extensions load <folder> [--profile <id>] [--yes]                     # unpacked: Overdeck loads a copy
+pan browser extensions remove <id> [--yes]        # deletes its data in every profile
+pan browser extensions reload <id> [--from-folder]
+pan browser extensions enable <id> --profile <id>
+pan browser extensions disable <id> --profile <id>   # data is kept
+pan browser extensions pin <id> --profile <id>
+pan browser extensions unpin <id> --profile <id>
+pan browser extensions update [--check] [--yes]   # held updates that need new access, or check now
+pan browser extensions on                         # browser.extensions; a managed policy can lock it
+pan browser extensions off
+
+# Agents
+pan browser extension list [--tab <tabId>] [--json]   # extensions on in your tab's profile
+pan browser extension reload <id> [--tab <tabId>]     # restart from its installed folder
+```

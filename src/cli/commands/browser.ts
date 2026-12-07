@@ -12,6 +12,7 @@ import { registerBrowserProfileCommands } from './browser-profiles.js';
 import { registerBrowserImportCookiesCommand } from './browser-import-cookies.js';
 import { registerBrowserSiteCommands } from './browser-sites.js';
 import { registerBrowserCaptureCommands } from './browser-captures.js';
+import { registerBrowserExtensionCommands } from './browser-extensions.js';
 import { browserRequest, printFailure, tabLine, tabPath, tabVerb, type TabSnapshot } from './browser-request.js';
 
 export { browserRequest, printFailure, tabLine, tabPath, tabVerb, type TabSnapshot };
@@ -217,4 +218,6 @@ export function registerBrowserCommands(program: Command): void {
   registerBrowserImportCookiesCommand(browser);
   registerBrowserSiteCommands(browser);
   registerBrowserCaptureCommands(browser);
+  // PAN-6048: extensions (operator verbs) and the agent verbs extension list|reload.
+  registerBrowserExtensionCommands(browser);
 }
