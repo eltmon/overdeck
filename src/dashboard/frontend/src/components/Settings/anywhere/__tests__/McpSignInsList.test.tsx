@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { DialogProvider } from '../../../DialogProvider';
 import { McpSignInsList } from '../McpSignInsList';
+import { toast } from 'sonner';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../../../../lib/wsTransport', () => ({
@@ -104,6 +105,20 @@ describe('McpSignInsList (PAN-4946)', () => {
     const user = userEvent.setup();
     renderList();
 
+    let revoked = false;
+    fetchMock.mockImplementation((input: string | URL | Request, init?: RequestInit) => {
+      const url = input.toString();
+      if (url === '/api/mcp-oauth/sign-ins' && !init?.method) {
+        const signIns = revoked ? SIGN_INS.filter((signIn) => signIn.familyId !== 'fam-3') : SIGN_INS;
+        return Promise.resolve(jsonResponse(200, { signIns }));
+      }
+      if (url === '/api/mcp-oauth/sign-ins/fam-3' && init?.method === 'DELETE') {
+        revoked = true;
+        return Promise.resolve(jsonResponse(200, { revoked: true }));
+      }
+      return Promise.resolve(jsonResponse(404, { error: 'not found' }));
+    });
+
     const row = (await screen.findByText('ChatGPT')).closest('li') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: 'Revoke' }));
     const dialog = await screen.findByRole('alertdialog');
@@ -111,6 +126,10 @@ describe('McpSignInsList (PAN-4946)', () => {
 
     await waitFor(() => expect(deleteCalls()).toHaveLength(1));
     expect(deleteCalls()[0]?.[0]).toBe('/api/mcp-oauth/sign-ins/fam-3');
+    // The revoke succeeded: no error toast, and the refetched list no longer shows the sign-in.
+    await waitFor(() => expect(screen.queryByText('ChatGPT')).toBeNull());
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(screen.getByText('Claude Desktop')).toBeInTheDocument();
   });
 
   it('ac1: renders both client names, the level label and a headless chip only on the headless row', async () => {

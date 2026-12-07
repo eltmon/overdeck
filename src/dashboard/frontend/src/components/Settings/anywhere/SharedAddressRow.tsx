@@ -72,8 +72,8 @@ export function SharedAddressRow({ data, onChanged }: { data: McpRelayStatus; on
           <p className="text-[13px] leading-relaxed text-muted-foreground">
             Lets assistants that need one fixed address, such as ChatGPT, connect to this machine through
             https://mcp.overdeck.ai/mcp. overdeck.ai can read the MCP traffic that comes through that shared address.
-            This machine&apos;s own address stays encrypted end to end, and overdeck.ai cannot read it. You still approve
-            every sign-in here.
+            This machine&apos;s own address stays encrypted end to end, and overdeck.ai cannot read it. You approve
+            every sign-in here, unless a standing approval level is set for a review machine.
           </p>
         </div>
         <Toggle
