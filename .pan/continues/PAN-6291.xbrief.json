@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6291",
   "created": "2026-12-07T14:41:41.650Z",
-  "updated": "2026-12-07T14:45:30.342Z",
+  "updated": "2026-12-07T14:45:31.622Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "wi3-route-refusal-entry.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T14:45:30.342Z"
+    },
+    "wi4-funnel-reason": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6291",
+      "claimedAt": "2026-12-07T14:45:31.621Z"
     }
   }
 }
