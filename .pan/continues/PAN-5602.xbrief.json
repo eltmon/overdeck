@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5602",
   "created": "2026-12-06T20:13:17.098Z",
-  "updated": "2026-12-07T17:03:48.709Z",
+  "updated": "2026-12-07T17:03:50.168Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -91,6 +91,9 @@
       "status": "cancelled"
     },
     "redirect-private-scheme.ac2": {
+      "status": "cancelled"
+    },
+    "redirect-private-scheme.ac3": {
       "status": "cancelled"
     }
   }
