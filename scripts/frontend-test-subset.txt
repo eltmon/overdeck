@@ -39,6 +39,8 @@ src/browser-page/overlay/__tests__/overlay-core.test.ts
 src/browser-page/overlay/__tests__/overlay-style.test.ts
 src/browser-page/overlay/__tests__/overlay-tools.test.ts
 src/browser-page/page-world/__tests__/page-world.test.ts
+src/browser-page/passwords/__tests__/detector.test.ts
+src/browser-page/passwords/__tests__/form-parser.test.ts
 src/components/ActivityPanel.test.tsx
 src/components/Agents/directory/directory-tree.test.ts
 src/components/Agents/live/live-model.test.ts
