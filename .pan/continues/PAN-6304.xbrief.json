@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6304",
   "created": "2026-12-07T21:43:24.351Z",
-  "updated": "2026-12-07T21:49:12.404Z",
+  "updated": "2026-12-07T21:49:35.208Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "shared-isolated-predicate.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T21:49:12.404Z"
+    },
+    "mcp-visibility-filter": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6304",
+      "claimedAt": "2026-12-07T21:49:35.208Z"
     }
   }
 }
