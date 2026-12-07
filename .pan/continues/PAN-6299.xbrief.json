@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6299",
   "created": "2026-12-07T17:41:27.252Z",
-  "updated": "2026-12-07T18:09:02.434Z",
+  "updated": "2026-12-07T18:09:13.125Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "slash-from-source.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T18:09:02.433Z"
+    },
+    "overdeck-gate-table": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6299",
+      "claimedAt": "2026-12-07T18:09:13.125Z"
     }
   }
 }
