@@ -412,6 +412,14 @@ describe('readConversationSkills', () => {
     });
   });
 
+  it('answers 500 with the message when the effective set cannot be built', async () => {
+    const { deps } = harness([conv()], { loadEffective: vi.fn(async () => { throw new Error('unknown project: gone'); }) });
+    expect(await readConversationSkills('conv-a', deps)).toEqual({
+      status: 500,
+      body: { error: 'Could not read the skills: unknown project: gone' },
+    });
+  });
+
   it('never builds the effective set for an unknown conversation', async () => {
     const { deps } = harness([conv()]);
     expect((await readConversationSkills('conv-zz', deps)).status).toBe(404);

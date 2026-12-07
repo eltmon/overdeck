@@ -386,6 +386,18 @@ describe('AgentStepRow', () => {
     }
   });
 
+  it('offers no Skills… for a lint session, which has no agent state', () => {
+    render(
+      <AgentStepRow
+        session={makeSession({ type: 'lint', presence: 'active', status: 'running' })}
+        issueId="PAN-821"
+        density="rail"
+        onAction={() => {}}
+      />,
+    );
+    expect(screen.queryByText('Skills…')).toBeNull();
+  });
+
   it('hides the context menu when showMenu is false', () => {
     render(
       <AgentStepRow

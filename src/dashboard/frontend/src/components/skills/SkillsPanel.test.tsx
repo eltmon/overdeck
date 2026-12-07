@@ -224,6 +224,32 @@ describe('SkillsPanel changes', () => {
     expect(screen.queryByRole('button', { name: 'Apply now' })).toBeNull();
   });
 
+  it('turns off an agent pack and every skill a per-skill value keeps on', async () => {
+    effective = effectiveSet({
+      changeTarget: { kind: 'issue', issueId: 'PAN-1' },
+      skills: [
+        skill('pstack/unslop', { source: 'issue', inheritedOn: false }),
+        skill('pstack/reflect', { source: 'project', inheritedOn: true }),
+        skill('pstack/grill-me', { source: 'global-pack', inheritedOn: true }),
+      ],
+      packs: [{ id: 'pstack', name: 'pstack', cached: true, on: false, source: 'default', skillCount: 3, onCount: 3, inheritedOn: false }],
+    });
+    renderPanel({ kind: 'agent', id: 'agent-pan-1', label: 'work agent' });
+    fireEvent.click(await screen.findByRole('switch', { name: 'pstack pack' }));
+    await waitFor(() => expect(writes.map((w) => w.body)).toEqual([
+      { level: 'issue', issueId: 'PAN-1', pack: 'pstack', enabled: null },
+      { level: 'issue', issueId: 'PAN-1', skill: 'pstack/unslop', enabled: null },
+      { level: 'issue', issueId: 'PAN-1', skill: 'pstack/reflect', enabled: false },
+    ]));
+    expect(await screen.findByText('Saved for every agent on PAN-1. The work agent loads it at its next launch.')).toBeTruthy();
+  });
+
+  it('says why an on skill of an uncached pack cannot load', async () => {
+    effective = effectiveSet({ skills: [skill('pstack/unslop', { notCached: true })] });
+    renderPanel();
+    expect(await screen.findByText('Pack not cached, so nothing can load it: run pan skills pack sync pstack')).toBeTruthy();
+  });
+
   it('shows an error answer in the outcome line and stays open', async () => {
     const onClose = renderPanel();
     answers = [{ status: 409, body: { error: 'Another skill change is being applied to this conversation' } }];

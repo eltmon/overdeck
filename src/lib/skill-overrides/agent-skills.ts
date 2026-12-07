@@ -23,7 +23,7 @@ export interface AgentSkillsBody {
 
 export type AgentSkillsResponse =
   | { status: 200; body: AgentSkillsBody }
-  | { status: 400 | 404; body: { error: string } };
+  | { status: 400 | 404 | 500; body: { error: string } };
 
 export interface AgentSkillsDeps {
   getAgentState: (agentId: string) => AgentState | null;
@@ -50,14 +50,20 @@ export async function readAgentSkills(agentId: string, depsOverride: Partial<Age
   const id = state.id || agentId;
   const running = (await deps.isAlive(id)).alive;
   const harness = state.harness ?? 'claude-code';
-  const effective = await deps.loadEffective({
-    cwd: state.workspace,
-    issueId: state.issueId,
-    harness,
-    launchKey: id,
-    running,
-    target: 'agent',
-    name: id,
-  });
+  let effective: EffectiveSkillSet;
+  try {
+    effective = await deps.loadEffective({
+      cwd: state.workspace,
+      issueId: state.issueId,
+      harness,
+      launchKey: id,
+      running,
+      target: 'agent',
+      name: id,
+    });
+  } catch (error) {
+    // A failed resolution answers a plain 500, never an unhandled route defect.
+    return { status: 500, body: { error: `Could not read the skills: ${error instanceof Error ? error.message : String(error)}` } };
+  }
   return { status: 200, body: { agent: id, issueId: state.issueId, role: state.role, harness, running, effective } };
 }

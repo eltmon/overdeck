@@ -60,6 +60,11 @@ describe('readAgentSkills', () => {
     expect(injected.loadEffective).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/repo', issueId: 'PAN-1', harness: 'claude-code' }));
   });
 
+  it('answers 500 with the message when the effective set cannot be built', async () => {
+    const injected = { ...deps(state()), loadEffective: vi.fn(async () => { throw new Error('boom'); }) };
+    expect(await readAgentSkills('agent-pan-1', injected)).toEqual({ status: 500, body: { error: 'Could not read the skills: boom' } });
+  });
+
   it('uses the normalized state id as the session and launch key', async () => {
     const injected = deps(state());
     await readAgentSkills('PAN-1', injected);

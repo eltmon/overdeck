@@ -714,12 +714,14 @@ export function AgentStepRow({
 
       {(hasLifecycleActions || canDeepWipe) && hasUtilityActions && <ContextMenuSeparator />}
 
-      {/* PAN-6239 FR-1: the agent's Skills panel; it fetches only once opened. */}
-      <ContextMenuItem
-        onSelect={() => useSkillsPanelStore.getState().open({ kind: 'agent', id: session.sessionId, label: `${session.type} agent` })}
-      >
-        Skills…
-      </ContextMenuItem>
+      {/* PAN-6239 FR-1: the agent's Skills panel; it fetches only once opened. Lint sessions have no agent state. */}
+      {session.type !== 'lint' && (
+        <ContextMenuItem
+          onSelect={() => useSkillsPanelStore.getState().open({ kind: 'agent', id: session.sessionId, label: `${session.type} agent` })}
+        >
+          Skills…
+        </ContextMenuItem>
+      )}
       <ContextMenuItem onSelect={() => onAction('open-state-dir')}>Open State Dir</ContextMenuItem>
       {session.hasJsonl && (
         <ContextMenuItem onSelect={() => onAction('view-jsonl')}>View JSONL</ContextMenuItem>

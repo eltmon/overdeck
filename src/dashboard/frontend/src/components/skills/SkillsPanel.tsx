@@ -85,6 +85,9 @@ function SkillRow({ skill, disabled, onToggle }: { skill: EffectiveSkill; disabl
         <span className={styles.rowMeta}>
           {originLabel(skill)} · {sourceLabel(skill)} · <span className={styles.live}>{liveLabel(skill)}</span>
         </span>
+        {skill.notCached && skill.packId && (
+          <span className={styles.rowWho}>Pack not cached, so nothing can load it: run pan skills pack sync {skill.packId}</span>
+        )}
         {skill.userInvoked && skill.invocation ? (
           <span className={styles.rowWho}>
             You run this: type <code>{skill.invocation}</code> in the conversation
@@ -170,6 +173,8 @@ interface LastRequest {
 }
 
 const RELOAD_STATES = new Set(['loads-on-reload', 'unloads-on-reload']);
+/** Sources where a pack skill is on through its pack toggle (or its default), not a per-skill value. */
+const PACK_SOURCES = new Set(['issue-pack', 'project-pack', 'global-pack', 'default']);
 
 async function sendJson(path: string, method: 'POST' | 'PUT', body: unknown): Promise<Record<string, unknown>> {
   const res = await fetch(path, { method, headers: await dashboardMutationJsonHeaders(path), body: JSON.stringify(body) });
@@ -219,16 +224,19 @@ export function SkillsPanel({ target, onClose }: { target: SkillsTarget; onClose
       return { text: outcomeSentence(answer, count, target.label, request.change), hints: warnings };
     });
 
-  const putIssue = (issueId: string, change: { skill: string } | { pack: string }, enabled: boolean | null) =>
+  /** Issue-level writes, one PUT each, in order (each commits the issue file). */
+  const putIssue = (issueId: string, changes: Array<{ change: { skill: string } | { pack: string }; enabled: boolean | null }>) =>
     run(async () => {
-      await sendJson('/api/skills/overrides', 'PUT', { level: 'issue', issueId, ...change, enabled });
+      for (const { change, enabled } of changes) {
+        await sendJson('/api/skills/overrides', 'PUT', { level: 'issue', issueId, ...change, enabled });
+      }
       return { text: agentSavedSentence(issueId, target.label), hints: [] };
     });
 
   const toggleSkill = (skill: EffectiveSkill) => {
     const next = !skill.on;
     if (changeTarget?.kind === 'issue') {
-      void putIssue(changeTarget.issueId, { skill: skill.id }, next === skill.inheritedOn ? null : next);
+      void putIssue(changeTarget.issueId, [{ change: { skill: skill.id }, enabled: next === skill.inheritedOn ? null : next }]);
     } else if (changeTarget?.kind === 'conversation') {
       void postConversation(next ? { body: { skills: [skill.id] }, change: 'add', count: 1 } : { body: { off: [skill.id] }, change: 'off', count: 1 });
     }
@@ -236,8 +244,18 @@ export function SkillsPanel({ target, onClose }: { target: SkillsTarget; onClose
 
   const togglePack = (pack: EffectivePack) => {
     const next = pack.onCount === 0;
-    if (changeTarget?.kind === 'issue') {
-      void putIssue(changeTarget.issueId, { pack: pack.id }, next === pack.inheritedOn ? null : next);
+    if (changeTarget?.kind === 'issue' && effective) {
+      const changes: Array<{ change: { skill: string } | { pack: string }; enabled: boolean | null }> = [
+        { change: { pack: pack.id }, enabled: next === pack.inheritedOn ? null : next },
+      ];
+      if (!next) {
+        // A per-skill value at any level beats the pack toggle, so those skills are turned off one by one.
+        for (const skill of effective.skills) {
+          if (skill.packId !== pack.id || !skill.on || PACK_SOURCES.has(skill.source)) continue;
+          changes.push({ change: { skill: skill.id }, enabled: skill.inheritedOn === false ? null : false });
+        }
+      }
+      void putIssue(changeTarget.issueId, changes);
     } else if (changeTarget?.kind === 'conversation' && effective) {
       if (next) {
         void postConversation({ body: { packs: [pack.id] }, change: 'add', count: 0 });

@@ -292,17 +292,23 @@ export async function readConversationSkills(
   if (!head) return errorResponse(404, 'Conversation not found');
   const verdict = await deps.isAlive(head.tmuxSession);
   const harness = head.harness ?? 'claude-code';
-  const effective = await deps.loadEffective({
-    cwd: head.cwd,
-    issueId: head.issueId ?? undefined,
-    harness,
-    conversation: head.tmuxSession,
-    conversationOverrides: head.skillOverrides ?? undefined,
-    launchKey: head.tmuxSession,
-    running: verdict.alive,
-    target: 'conversation',
-    name: head.name,
-  });
+  let effective: EffectiveSkillSet;
+  try {
+    effective = await deps.loadEffective({
+      cwd: head.cwd,
+      issueId: head.issueId ?? undefined,
+      harness,
+      conversation: head.tmuxSession,
+      conversationOverrides: head.skillOverrides ?? undefined,
+      launchKey: head.tmuxSession,
+      running: verdict.alive,
+      target: 'conversation',
+      name: head.name,
+    });
+  } catch (error) {
+    // PAN-6239: a failed resolution answers a plain 500, never an unhandled route defect.
+    return errorResponse(500, `Could not read the skills: ${error instanceof Error ? error.message : String(error)}`);
+  }
   return {
     status: 200,
     body: {
