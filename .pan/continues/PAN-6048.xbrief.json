@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T13:34:23.007Z",
+  "updated": "2026-12-07T13:34:28.337Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -534,6 +534,11 @@
     "wi-25-docs.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T13:34:23.006Z"
+    },
+    "wi-26-uat": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T13:34:28.336Z"
     }
   }
 }
