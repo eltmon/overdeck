@@ -137,8 +137,8 @@ export interface OverdeckBridge {
   /** Shows and focuses this window, after it acted on a UI command (PAN-5349). */
   raiseWindow(): void;
 
-  /** PAN-6050: the webview host layer of native browser tabs (local mode main window only). */
-  browser: NativeBrowserBridge;
+  /** PAN-6050: the webview host layer of native browser tabs (local mode main window only; absent in remote mode). */
+  browser?: NativeBrowserBridge;
 }
 
 /** PAN-6050 WI-9: main ↔ the renderer's webview host layer (DesktopWebviewHost). */
@@ -272,6 +272,10 @@ const bridge: OverdeckBridge = {
     closePictureInPicture: (tabId) => ipcRenderer.send(NATIVE_BROWSER_IPC.CLOSE_PICTURE_IN_PICTURE, tabId),
   },
 };
+
+// PAN-6050: a remote machine's dashboard has no native tabs (no webviewTag), so it gets no `browser`;
+// the dashboard then keeps every tab streamed and offers no Render natively.
+if (process.argv.includes(REMOTE_DASHBOARD_ARGUMENT)) delete bridge.browser;
 
 contextBridge.exposeInMainWorld("overdeckBridge", bridge);
 
