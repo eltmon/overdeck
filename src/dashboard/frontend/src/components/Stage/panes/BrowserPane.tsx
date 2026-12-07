@@ -54,6 +54,7 @@ import { BrowserStreamView, type BrowserStreamHandle, type StreamBox } from './b
 import { BrowserTabStrip } from './browser/BrowserTabStrip'
 import { BrowserToolbar } from './browser/BrowserToolbar'
 import { BrowserCredentialLayer } from './browser/passwords/BrowserCredentialLayer'
+import { BrowserPasskeyBanner } from './browser/passwords/BrowserPasskeyBanner'
 import { BrowserCredentialsContext, useBrowserCredentials } from './browser/passwords/useBrowserCredentials'
 import { DesignLayer } from './browser/design/DesignLayer'
 import { useDesignMode } from './browser/design/useDesignMode'
@@ -254,6 +255,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
         {pinned ? null : <BrowserTabStrip />}
         <BrowserToolbar designMode={{ on: design.on, canOperate: chrome.value.canOperate, onStart: design.start, onStop: design.stop }} />
         <BrowserAgentStrip control={control} onTake={() => send({ type: 'takeControl' })} />
+        <BrowserPasskeyBanner credentials={credentials} pageUrl={!snapshot || snapshot.navStatus._tag === 'Idle' ? '' : snapshot.navStatus.url} />
         {ui.panel === 'find' ? <BrowserFindBar /> : ui.panel === 'device' ? <BrowserDeviceToolbar /> : null}
         <div className={styles.bodySplit} data-devtools-side={ui.devtools.layout.side}>
         <div className={styles.body} style={devtoolsOpen ? { flex: `${1 - browserDevToolsDockFraction(ui.devtools.layout)} 1 0%` } : undefined}>

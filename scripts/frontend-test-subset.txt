@@ -100,6 +100,7 @@ src/components/Settings/browser/__tests__/IdentityPanel.test.tsx
 src/components/Settings/browser/__tests__/NewProfileDialog.test.tsx
 src/components/Settings/browser/__tests__/ProfilesPanel.test.tsx
 src/components/Settings/browser/__tests__/SiteSettingsPanel.test.tsx
+src/components/Stage/panes/browser/passwords/__tests__/BrowserPasskeyBanner.test.tsx
 src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordFillDropdown.test.tsx
 src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordSavePrompt.test.tsx
 src/components/Stage/panes/browser/passwords/__tests__/SystemPasswordDialog.test.tsx
