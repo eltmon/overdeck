@@ -42,6 +42,8 @@ export interface ExtensionSeams {
 
 export interface ExtensionSeamsContext {
   readonly warn: (message: string, error?: unknown) => void;
+  /** D-16: the host's internals (null until it started) and its in-flight tab pages per partition. */
+  readonly adoption?: PartitionRuntimeDeps['adoption'];
   /** Test seam: the runtime's stores and file operations. */
   readonly runtimeDeps?: Partial<PartitionRuntimeDeps>;
 }
@@ -55,6 +57,7 @@ export function makeExtensionSeams(ctx: ExtensionSeamsContext): ExtensionSeams {
     prepare: prepareExtension,
     writeManager: writeManagerExtension,
     warn: ctx.warn,
+    ...(ctx.adoption ? { adoption: ctx.adoption } : {}),
     linkNativeHosts: (profileId, enabledIds) =>
       linkNativeHosts(partitionDirectory(browserProfilesDir(), profileId, LOCAL_EXECUTION_HOST), enabledIds, {
         platform: process.platform,

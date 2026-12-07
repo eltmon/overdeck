@@ -17,7 +17,7 @@
  * Playwright's root session.
  */
 import type { BrowserExtensionFailure, BrowserExtensionPartitionState } from '@overdeck/contracts';
-import type { BrowserContext, Worker } from 'playwright-core';
+import type { BrowserContext, Page, Worker } from 'playwright-core';
 
 import { limitBrowserSession, type BrowserExtensionSession } from './browser-session.js';
 import { BrowserExtensionError } from './errors.js';
@@ -26,6 +26,7 @@ import { MANAGER_EXTENSION_ID } from './manager-extension.js';
 import type { ExtensionsDecision } from './policy.js';
 import type { PrepareExtensionInput, PreparedExtension } from './prepare.js';
 import { EMPTY_EXTENSION_GRANTS, pristineExtensionDirectory, type ExtensionInstallStore } from './install-store.js';
+import { installPageAdopter, type AdoptionInternals } from './page-adoption.js';
 import { createTabIdentity, type TabIdentityResolver } from './tab-identity.js';
 
 /** How long the runtime waits for an extension's service worker to appear. */
@@ -61,6 +62,8 @@ export interface PartitionExtensionRuntime {
   readonly workers: () => ExtensionWorkers | null;
   /** Maps an Overdeck tab to its `chrome.tabs` id and tab target (D-12). */
   readonly tabIdentity: TabIdentityResolver;
+  /** Opens a page the page adopter never adopts (the side-panel helper of D-15). */
+  readonly createInternalPage: () => Promise<Page>;
   /** Runs `work` alone among this partition's extension operations (D-12). */
   readonly withLock: <A>(work: () => Promise<A>) => Promise<A>;
   /** Loads it (first time in this partition) or turns it back on. */
@@ -88,6 +91,11 @@ export interface PartitionRuntimeDeps {
   readonly workerWaitMs?: number;
   /** D-18: links the host manifests of the extensions on in this profile into the partition. */
   readonly linkNativeHosts?: (profileId: string, enabledIds: readonly string[]) => Promise<unknown>;
+  /** D-16: what the page adopter needs from the host; no adopter without it. */
+  readonly adoption?: {
+    readonly internals: () => AdoptionInternals | null;
+    readonly hostCreationsSettled: (profileId: string) => Promise<void>;
+  };
 }
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -104,6 +112,7 @@ export function ineligiblePartitionRuntime(context: BrowserContext, profileId: s
     managerWorker: refuse,
     workers: () => null,
     tabIdentity: { resolve: refuse, lastActivatedTabId: () => null, forget: () => undefined },
+    createInternalPage: refuse,
     withLock: (work) => work(),
     enable: refuse,
     disable: refuse,
@@ -225,6 +234,18 @@ export async function openPartitionRuntime(
 
   const tabIdentity = createTabIdentity({ withLock, session: () => session, managerWorker });
   let workers: ExtensionWorkers | null = null;
+  let uninstallAdopter: (() => void) | null = null;
+  const internalPages = new Set<Page>();
+  let internalCreation: Promise<unknown> = Promise.resolve();
+  const createInternalPage = async (): Promise<Page> => {
+    // Set before the page event fires, so the adopter waits for this page and then skips it.
+    const creating = context.newPage();
+    internalCreation = creating.catch(() => undefined);
+    const page = await creating;
+    internalPages.add(page);
+    page.once('close', () => internalPages.delete(page));
+    return page;
+  };
 
   // ── Open sequence (§5.4) ────────────────────────────────────────────────
   try {
@@ -252,6 +273,18 @@ export async function openPartitionRuntime(
       state = 'off';
       stateMessage = decision.message;
     }
+    if (deps.adoption) {
+      const adoption = deps.adoption;
+      uninstallAdopter = installPageAdopter(context, {
+        profileId,
+        internals: adoption.internals,
+        hostCreationsSettled: () => adoption.hostCreationsSettled(profileId),
+        internalCreation: () => internalCreation,
+        isInternal: (page) => internalPages.has(page),
+        lastActivatedTabId: tabIdentity.lastActivatedTabId,
+        isRunningExtension: (extensionId) => loaded.get(extensionId)?.running === true,
+      });
+    }
   }
 
   return {
@@ -263,6 +296,7 @@ export async function openPartitionRuntime(
     managerWorker,
     workers: () => workers,
     tabIdentity,
+    createInternalPage,
     withLock,
     enable: (extensionId) =>
       withLock(async () => {
@@ -307,6 +341,8 @@ export async function openPartitionRuntime(
       session = null;
       workers?.close();
       workers = null;
+      uninstallAdopter?.();
+      uninstallAdopter = null;
       await closing?.detach().catch(() => undefined);
     },
   };

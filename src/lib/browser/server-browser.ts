@@ -217,7 +217,7 @@ export const make = (deps: ServerBrowserDeps) =>
     const deliberate = new WeakSet<BrowserContext>();
     const sessionCookies = createSessionCookieKeeper({ profilesDir: deps.profilesDir, initialEnabled: () => deps.readConfig().keepSessionCookies, warn: deps.warn });
     // PAN-6048: each partition's extension runtime opens after the cookie keeper attaches (host-extension-seams.ts).
-    const extensionSeams = makeExtensionSeams({ warn: deps.warn });
+    const extensionSeams = makeExtensionSeams({ warn: deps.warn, adoption: { internals: () => internals, hostCreationsSettled: (profileId) => partitions.settled(profileId) } });
     const openContext = async (contexts: BrowserContextsPool, profileId: string) => {
       const context = await contexts.contextFor(profileId);
       // §5.9: a new partition context gets the profile's remembered permission grants.
