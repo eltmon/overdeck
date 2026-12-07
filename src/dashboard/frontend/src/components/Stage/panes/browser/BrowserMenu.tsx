@@ -23,7 +23,7 @@ const APPEARANCES: ReadonlyArray<{ readonly value: BrowserAppearance; readonly l
 export const DEVTOOLS_NOTE = 'Coming with P13'
 
 /** Closes the menu on an outside press. */
-function useOutsideClose(open: boolean, root: React.RefObject<HTMLElement | null>, close: () => void) {
+export function useOutsideClose(open: boolean, root: React.RefObject<HTMLElement | null>, close: () => void) {
   useEffect(() => {
     if (!open) return
     const onDown = (event: PointerEvent) => {

@@ -125,7 +125,7 @@ const linkedProxyOf = (servers: ReturnType<typeof sharedLinkedSocksServers>): No
 });
 
 /** PAN-6047 D-10 inputs: the network settings, the link store and linked remote agents. */
-const executionHostDeps: ExecutionHostDeps = {
+export const executionHostDeps: ExecutionHostDeps = {
   network: () => readBrowserConfig().network,
   links: () => linksSnapshot(),
   linkedRemoteAgents: () =>

@@ -5,12 +5,14 @@
  * menu and ⋯ menu are their own components. The profile chip shows the tab's profile; P8b
  * attaches its menu to `[data-browser-profile-chip]`. Navigation controls are disabled unless
  * this viewer controls the tab. PAN-6040 adds the Design Mode button after the omnibox.
+ * PAN-6047 adds the egress chip (where the tab browses from) before the profile chip.
  */
 import { ArrowLeft, ArrowRight, RotateCw, X } from 'lucide-react'
 
 import { useBrowserProfiles } from '../../../Settings/browser/browserSettingsApi'
 import { useBrowserChromeContext } from './browserChromeContext'
 import { BrowserAgentBadge } from './BrowserAgentBadge'
+import { BrowserEgressChip } from './BrowserEgressChip'
 import { BrowserMenu } from './BrowserMenu'
 import { BrowserOmnibox } from './BrowserOmnibox'
 import styles from './BrowserPane.module.css'
@@ -71,6 +73,7 @@ export function BrowserToolbar({ designMode }: BrowserToolbarProps) {
       {/* PAN-6042 (D-17): the agent driving this tab. */}
       <BrowserAgentBadge agent={snapshot?.agent} />
       {designMode ? <DesignModeButton {...designMode} /> : null}
+      <BrowserEgressChip />
       {profileName ? (
         <button
           type="button"

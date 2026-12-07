@@ -19,7 +19,7 @@
  * An engine that cannot start answers 503 { error: 'browser_unavailable', reason, message,
  * fixCommand, libraries? }.
  */
-import type { BrowserTabOwner } from '@overdeck/contracts';
+import { LOCAL_BROWSER_EXECUTION_HOST, type BrowserExecutionHost, type BrowserTabOwner } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
@@ -37,7 +37,9 @@ import {
   ServerBrowser,
   type ServerBrowserError,
 } from '../../../lib/browser/server-browser.js';
-import { parseExecutionHostInput } from '../../../lib/browser/execution-host.js';
+import { parseExecutionHostInput, resolveExecutionHost } from '../../../lib/browser/execution-host.js';
+import { resolveProfileForOwner } from '../../../lib/browser/profile-resolution.js';
+import { executionHostDeps } from '../../../lib/browser/server-browser-deps.js';
 import { jsonResponse } from '../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -154,6 +156,18 @@ const getStatusRoute = HttpRouter.add(
   })),
 );
 
+type DefaultHostResolver = (owner: BrowserTabOwner) => Promise<BrowserExecutionHost>;
+
+const resolveDefaultHost: DefaultHostResolver = async (owner) =>
+  resolveExecutionHost(owner, await resolveProfileForOwner(owner), executionHostDeps);
+
+let defaultHostResolver: DefaultHostResolver = resolveDefaultHost;
+
+/** Test seam: the owner default the tab list reports (PAN-6047). */
+export function _setDefaultExecutionHostResolverForTests(resolver: DefaultHostResolver | null): void {
+  defaultHostResolver = resolver ?? resolveDefaultHost;
+}
+
 const listTabsRoute = HttpRouter.add(
   'GET',
   '/api/browser/tabs',
@@ -182,7 +196,11 @@ const listTabsRoute = HttpRouter.add(
       ...(anyFloating ? { anyFloating: true } : {}),
       includeHidden: hidden === '1',
     });
-    return jsonResponse(listed);
+    // PAN-6047 (§5.10 egress chip): the owner's default execution host, for an issue or conversation filter.
+    const owner = owners[0];
+    if (owner === undefined || owner.kind === 'floating') return jsonResponse(listed);
+    const defaultExecutionHost = yield* Effect.promise(() => defaultHostResolver(owner).catch(() => LOCAL_BROWSER_EXECUTION_HOST));
+    return jsonResponse({ ...listed, defaultExecutionHost });
   })),
 );
 

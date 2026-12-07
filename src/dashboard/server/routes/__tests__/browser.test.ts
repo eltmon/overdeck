@@ -11,7 +11,7 @@ import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../.
 import { getOverdeckHome } from '../../../../lib/paths.js';
 import { hostHarness, stopServerBrowser, type HostHarness } from '../../../../lib/browser/__tests__/browser-host-fakes.js';
 import { requiredScopeFor } from '../../route-scopes.js';
-import { browserRouteLayer } from '../browser.js';
+import { _setDefaultExecutionHostResolverForTests, browserRouteLayer } from '../browser.js';
 import { _resetDashboardSessionTokenForTests } from '../dashboard-auth.js';
 import { _resetTrustedOriginsForTests } from '../origin-validation.js';
 
@@ -195,5 +195,21 @@ describe('browser tab execution hosts (PAN-6047)', () => {
     expect(local).toMatchObject({ status: 201, body: { executionHost: { kind: 'local' } } });
     const bad = await callRoute(harness, 'POST', '/api/browser/tabs', { owner: { kind: 'floating' }, executionHost: { kind: 'mars' } });
     expect(bad.status).toBe(400);
+  });
+});
+
+// PAN-6047 WI-16: the owner-filtered list carries the owner's default execution host.
+describe('owner default execution host on the tab list (PAN-6047)', () => {
+  afterEach(() => _setDefaultExecutionHostResolverForTests(null));
+
+  it('reports defaultExecutionHost for an issue worked on a linked machine, and none without an owner filter', async () => {
+    _setDefaultExecutionHostResolverForTests(async (owner) =>
+      owner.kind === 'issue' && owner.issueId === 'PAN-1' ? { kind: 'linked', environmentId: 'env-lap', label: 'laptop' } : { kind: 'local' },
+    );
+    const harness = hostHarness();
+    const listed = await callRoute(harness, 'GET', '/api/browser/tabs?issue=PAN-1');
+    expect(listed).toMatchObject({ status: 200, body: { defaultExecutionHost: { kind: 'linked', environmentId: 'env-lap', label: 'laptop' } } });
+    expect((await callRoute(harness, 'GET', '/api/browser/tabs?issue=PAN-2')).body.defaultExecutionHost).toEqual({ kind: 'local' });
+    expect((await callRoute(harness, 'GET', '/api/browser/tabs')).body).not.toHaveProperty('defaultExecutionHost');
   });
 });

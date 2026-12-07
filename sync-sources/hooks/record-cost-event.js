@@ -18032,17 +18032,23 @@ const BrowserTabLifecycle = Union([
 		fixCommand: optional(String$1)
 	})
 ]);
+/**
+* PAN-6047: where a tab's traffic leaves from. `local`: this machine. `linked`: a linked machine,
+* reached through its network; `label` is the link's label (display only; the environment id is
+* the identity).
+*/
+const BrowserExecutionHost = Union([Struct({ kind: Literal("local") }), Struct({
+	kind: Literal("linked"),
+	environmentId: NonEmptyString$5,
+	label: String$1
+})]);
 const BrowserTabSnapshot = Struct({
 	tabId: BrowserTabId,
 	owner: BrowserTabOwner,
 	/** Fixed at open. */
 	profileId: NonEmptyString$5,
 	/** PAN-6047: where the tab's traffic leaves from. Rows written before PAN-6047 decode to local. */
-	executionHost: Union([Struct({ kind: Literal("local") }), Struct({
-		kind: Literal("linked"),
-		environmentId: NonEmptyString$5,
-		label: String$1
-	})]).pipe(withDecodingDefaultKey(succeed({ kind: "local" }))),
+	executionHost: BrowserExecutionHost.pipe(withDecodingDefaultKey(succeed({ kind: "local" }))),
 	navStatus: BrowserNavStatus,
 	lifecycle: BrowserTabLifecycle,
 	canGoBack: Boolean$1,
@@ -18082,7 +18088,9 @@ Struct({
 	tabs: ArraySchema(BrowserTabSnapshot),
 	/** Identifies the current server process so revision resets are safe. */
 	serverEpoch: NonEmptyString$5,
-	revision: NonNegativeInt$3
+	revision: NonNegativeInt$3,
+	/** PAN-6047: with an issue or conversation filter, where that owner's new tabs browse from by default. */
+	defaultExecutionHost: optional(BrowserExecutionHost)
 });
 const BrowserTabEventBaseSchema = Struct({
 	tabId: BrowserTabId,

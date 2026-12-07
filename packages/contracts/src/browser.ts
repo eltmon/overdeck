@@ -268,6 +268,8 @@ export const BrowserTabListResult = Schema.Struct({
   /** Identifies the current server process so revision resets are safe. */
   serverEpoch: NonEmptyString,
   revision: NonNegativeInt,
+  /** PAN-6047: with an issue or conversation filter, where that owner's new tabs browse from by default. */
+  defaultExecutionHost: Schema.optional(BrowserExecutionHost),
 })
 export type BrowserTabListResult = typeof BrowserTabListResult.Type
 

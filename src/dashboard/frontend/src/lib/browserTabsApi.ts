@@ -83,6 +83,18 @@ export function openBrowserTab(input: {
   })
 }
 
+/** PAN-6047: where an issue's or conversation's new tabs browse from by default. */
+export async function getOwnerDefaultExecutionHost(owner: BrowserTabOwner): Promise<BrowserExecutionHost> {
+  if (owner.kind === 'floating') return { kind: 'local' }
+  const query = owner.kind === 'conversation' ? `conversation=${encodeURIComponent(owner.name)}` : `issue=${encodeURIComponent(owner.issueId)}`
+  return (await call<BrowserTabListResult>(`/api/browser/tabs?${query}`)).defaultExecutionHost ?? { kind: 'local' }
+}
+
+/** PAN-6047: opens the tab again on another machine (`POST /api/browser/tabs/:tabId/reopen`), closing the old one. */
+export function reopenBrowserTabOn(tabId: string, executionHost: BrowserExecutionHost): Promise<BrowserTabSnapshot> {
+  return call<BrowserTabSnapshot>(`${tabPath(tabId)}/reopen`, { method: 'POST', body: JSON.stringify({ executionHost }) })
+}
+
 export function closeBrowserTab(tabId: string): Promise<void> {
   return call<void>(tabPath(tabId), { method: 'DELETE' })
 }
