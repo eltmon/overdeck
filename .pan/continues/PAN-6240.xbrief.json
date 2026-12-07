@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6240",
   "created": "2026-12-06T23:56:35.892Z",
-  "updated": "2026-12-07T00:13:30.392Z",
+  "updated": "2026-12-07T00:20:38.487Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,9 +80,26 @@
       "doneAt": "2026-12-07T00:13:23.764Z"
     },
     "wi4-gateway-ingress": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6240",
-      "claimedAt": "2026-12-07T00:13:30.391Z"
+      "claimedAt": "2026-12-07T00:13:30.391Z",
+      "doneAt": "2026-12-07T00:20:38.486Z"
+    },
+    "wi4-gateway-ingress.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:20:38.486Z"
+    },
+    "wi4-gateway-ingress.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:20:38.486Z"
+    },
+    "wi4-gateway-ingress.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:20:38.486Z"
+    },
+    "wi4-gateway-ingress.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:20:38.486Z"
     }
   }
 }
