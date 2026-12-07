@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6243",
+  "created": "2026-12-07T14:38:10.877Z",
+  "updated": "2026-12-07T14:38:10.877Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "registry-account-shared": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6243",
+      "claimedAt": "2026-12-07T14:38:10.877Z"
+    }
+  }
+}
