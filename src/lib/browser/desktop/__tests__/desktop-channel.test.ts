@@ -169,6 +169,14 @@ describe('desktop channel waits (fake timers)', () => {
     const unanswered = Effect.runPromise(Effect.exit(channel.request({ type: 'listCookies', partition })));
     await vi.advanceTimersByTimeAsync(5_000);
     expect(Exit.isFailure(await unanswered)).toBe(true);
+
+    // A read the desktop could not make fails the request instead of answering "no cookies".
+    const refused = Effect.runPromise(Effect.exit(channel.request({ type: 'listCookies', partition })));
+    await vi.advanceTimersByTimeAsync(0);
+    const third = commands.filter((command) => command.type === 'listCookies').at(-1) as { requestId: string };
+    emit({ type: 'cookieList', requestId: third.requestId, cookies: [], error: 'store gone' });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(Exit.isFailure(await refused)).toBe(true);
   });
 });
 

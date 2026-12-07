@@ -203,7 +203,13 @@ export const makeDesktopBrowserChannel = (
         case 'cookieList': {
           const pending = cookieRequests.get(event.requestId);
           cookieRequests.delete(event.requestId);
-          return pending ? Deferred.succeed(pending, event.cookies).pipe(Effect.asVoid) : Effect.void;
+          if (!pending) return Effect.void;
+          // A read the desktop could not make fails the request, so the mirror skips this join.
+          return (
+            event.error === undefined
+              ? Deferred.succeed(pending, event.cookies)
+              : Deferred.fail(pending, new DesktopChannelError({ message: `The desktop could not read the partition's cookies: ${event.error}` }))
+          ).pipe(Effect.asVoid);
         }
         default:
           return PubSub.publish(events, event).pipe(Effect.asVoid);

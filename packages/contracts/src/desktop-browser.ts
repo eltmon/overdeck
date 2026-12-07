@@ -149,6 +149,8 @@ export const DesktopBrowserEvent = Schema.Union([
     type: Schema.Literal("cookieList"),
     requestId: NonEmptyString,
     cookies: Schema.Array(DesktopBrowserCookie),
+    /** The jar could not be read; `cookies` is then empty and must not be read as "no cookies". */
+    error: Schema.optional(Schema.String),
   }),
 ])
 export type DesktopBrowserEvent = typeof DesktopBrowserEvent.Type

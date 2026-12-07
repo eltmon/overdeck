@@ -779,7 +779,8 @@ export function createDesktopBrowserHost(deps: DesktopBrowserHostDeps): DesktopB
       case "listCookies":
         void deps.cookies.list(command.partition).then(
           (cookies) => emit({ type: "cookieList", requestId: command.requestId, cookies }),
-          () => emit({ type: "cookieList", requestId: command.requestId, cookies: [] }),
+          // A failed read is not an empty jar: the cookie mirror would sign the person out of both engines.
+          (error: unknown) => emit({ type: "cookieList", requestId: command.requestId, cookies: [], error: error instanceof Error ? error.message : String(error) }),
         );
         return;
       case "replaceCookies":

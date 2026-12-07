@@ -169,7 +169,9 @@ export function createGuestCookies(deps: GuestCookiesDeps): GuestCookies {
     },
     list: async (partition) => {
       const store = deps.storeFor(partition);
-      return store ? (await store.get({})).map(toWireCookie) : [];
+      // No store is not an empty jar; the server must not merge against it (cookie mirror).
+      if (!store) throw new Error("The partition is not open.");
+      return (await store.get({})).map(toWireCookie);
     },
     replace: async (partition, cookies) => {
       const store = deps.storeFor(partition);

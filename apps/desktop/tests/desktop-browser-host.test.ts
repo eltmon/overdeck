@@ -3,6 +3,7 @@
  * guests and fake timers.
  */
 import { EventEmitter } from "node:events";
+import { join } from "node:path";
 
 import { encodeDesktopBrowserLine, type DesktopBrowserCommand, type DesktopBrowserEvent } from "@overdeck/contracts";
 import type { Cookie } from "electron";
@@ -312,6 +313,14 @@ describe("cookies (WI-4 ac5, D-6)", () => {
       cookies: [{ name: "x", value: "1", domain: ".example.com", path: "/", expires: 2000000000, httpOnly: false, secure: true, sameSite: "None" }],
     });
   });
+
+  it("answers a failed read with an error, not an empty jar (review: the mirror would delete every cookie)", async () => {
+    const { send, store, events } = setup();
+    vi.mocked(store.get).mockRejectedValue(new Error("store gone"));
+    send({ type: "listCookies", requestId: "r2", partition: PARTITION });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(events.at(-1)).toEqual({ type: "cookieList", requestId: "r2", cookies: [], error: "store gone" });
+  });
 });
 
 describe("zoom, sound and the audible indicator (WI-12, D-12)", () => {
@@ -370,7 +379,7 @@ describe("downloads and new tabs (WI-13, D-11)", () => {
     guest.debugger.emit("message", {}, "Page.downloadWillBegin", { guid: "g-1" }, "");
     const item = { setSavePath: vi.fn() };
     expect(host.placeForPlaywright(guest.webContents as never, item as never)).toBe(true);
-    expect(item.setSavePath).toHaveBeenCalledWith("/srv/pw/g-1");
+    expect(item.setSavePath).toHaveBeenCalledWith(join("/srv/pw", "g-1"));
     expect(host.placeForPlaywright(guest.webContents as never, item as never)).toBe(false);
   });
 
