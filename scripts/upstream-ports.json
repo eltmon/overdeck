@@ -1708,5 +1708,17 @@
     "upstream": "orca",
     "path": "src/main/browser/extensions/installation/browser-extension-crx-fixture.ts",
     "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/web-store.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/web-store/browser-extension-webstore-download.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/web-store.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/web-store/browser-extension-webstore-updater.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
   }
 ]
