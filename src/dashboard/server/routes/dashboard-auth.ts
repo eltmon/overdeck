@@ -16,6 +16,7 @@ import { dashboardRunsInContainer, ensureManagedTraefikIdentity, managedTraefikI
 import { publicIngressOf, publicIngressOfIncoming, socketOfRequest } from '../public-ingress.js';
 import { isIsolatedPeerSelfAuthRoute, isPeerRuleFreeSurface, isSocketMarkedIsolated, markIsolatedPeer, type PeerSocket } from '../isolated-peer.js';
 import { agentIsolationEnabled } from '../../../lib/agent-isolation/config.js';
+import { phoneMayUseBrowserRoute } from '../phone-browser-access.js';
 import { gatePathname, requiredScopeFor } from '../route-scopes.js';
 import { getHeaderFromMap, getTrustedOrigins, normalizeOrigin, type HeaderMap } from './origin-validation.js';
 
@@ -632,6 +633,8 @@ export function rejectUnauthorizedDashboardRequest(
   if (scopeSatisfies(scopes, 'admin')) return null;
   const pathname = gatePathname(request.url);
   const required = pathname === null ? 'admin' : requiredScopeFor(request.method, pathname);
+  // PAN-6051 D-1: the same kind-checked phone exception as the remote request gate.
+  if (pathname !== null && phoneMayUseBrowserRoute(credential, request.method, pathname)) return null;
   if (!scopeSatisfies(scopes, required)) {
     return jsonResponse({ error: 'insufficient_scope', missingScope: required }, { status: 403 });
   }

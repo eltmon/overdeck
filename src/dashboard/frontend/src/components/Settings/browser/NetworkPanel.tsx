@@ -149,6 +149,17 @@ function NetworkPanelForm({ initial }: { initial: BrowserNetworkSettings }) {
           />
         </div>
       </Row>
+      <Row
+        label="Let paired phones open dev servers natively"
+        help="Open on this device loads a dev server on this machine's localhost in the phone app's own browser. It reaches this machine's loopback only."
+      >
+        <Toggle
+          ariaLabel="Let paired phones open dev servers natively"
+          checked={draft.phoneTunnel}
+          disabled={write.isPending}
+          onChange={(phoneTunnel) => save({ phoneTunnel })}
+        />
+      </Row>
       {write.error && <p className="text-xs text-destructive">{write.error.message}</p>}
     </div>
   );

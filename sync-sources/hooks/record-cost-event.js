@@ -21065,7 +21065,9 @@ Struct({
 	/** Environment ids that never get a bridge. */
 	remoteAgentsExceptions: ArraySchema(String$1),
 	/** Proxy the machine that dials uses (ORCA-30). */
-	upstreamProxy: BrowserUpstreamProxy
+	upstreamProxy: BrowserUpstreamProxy,
+	/** Let paired phones open this machine's loopback dev servers natively (PAN-6051 T3-41). */
+	phoneTunnel: Boolean$1
 });
 //#endregion
 //#region ../../packages/contracts/src/browser-dev-servers.ts
@@ -21988,6 +21990,11 @@ Union([
 		text: String$1.check(isMaxLength(BROWSER_CLIPBOARD_MAX_TEXT)),
 		html: optional(String$1.check(isMaxLength(BROWSER_CLIPBOARD_MAX_TEXT)))
 	}),
+	Struct({
+		type: Literal("probe"),
+		x: Finite,
+		y: Finite
+	}),
 	...BROWSER_DESIGN_STREAM_INPUTS,
 	...BROWSER_PASSWORD_STREAM_INPUTS
 ]);
@@ -22191,6 +22198,12 @@ Union([
 	Struct({
 		type: Literal("documentNotice"),
 		message: String$1
+	}),
+	Struct({
+		type: Literal("probe"),
+		x: Finite,
+		y: Finite,
+		editable: Boolean$1
 	}),
 	...BROWSER_DESIGN_VIEWER_OUTPUTS,
 	...BROWSER_PASSWORD_VIEWER_OUTPUTS
@@ -36056,6 +36069,7 @@ const GLOBAL_CONFIG_PATH = join(OVERDECK_HOME, "config.yaml");
 *     upstream_proxy:               # ORCA-30, read on the machine that dials
 *       url: ""                     # http(s):// or socks5://; empty = environment
 *       bypass: ""                  # Chromium bypass-list syntax
+*     phone_tunnel: true            # PAN-6051 T3-41: paired phones open loopback dev servers natively
 * ```
 *
 * Unlike the rest of `browser:`, an invalid value here does not fail the load: it falls back to
@@ -36072,7 +36086,8 @@ const DEFAULT_BROWSER_NETWORK = {
 	upstreamProxy: {
 		url: "",
 		bypass: ""
-	}
+	},
+	phoneTunnel: true
 };
 /** The YAML key under `browser.network` of each settings field. */
 const BROWSER_NETWORK_YAML_KEYS = {
@@ -36082,7 +36097,8 @@ const BROWSER_NETWORK_YAML_KEYS = {
 	linkedRoutingExceptions: "linked_routing_exceptions",
 	remoteAgents: "remote_agents",
 	remoteAgentsExceptions: "remote_agents_exceptions",
-	upstreamProxy: "upstream_proxy"
+	upstreamProxy: "upstream_proxy",
+	phoneTunnel: "phone_tunnel"
 };
 const isMapping$1 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const isEnvironmentIdList = (value) => Array.isArray(value) && value.every((entry) => typeof entry === "string" && entry.trim() !== "");
@@ -36131,6 +36147,7 @@ function normalizeBrowserNetwork(raw, current, warn = (message) => console.warn(
 	bool("portDiscovery");
 	bool("localhostLabels");
 	bool("remoteAgents");
+	bool("phoneTunnel");
 	list("linkedRoutingExceptions");
 	list("remoteAgentsExceptions");
 	const routing = raw.linked_routing;

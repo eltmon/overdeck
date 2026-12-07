@@ -4,6 +4,13 @@
  */
 import { Schema } from "effect"
 
+/**
+ * PAN-6051 (T3-41): the WebSocket a paired phone opens, through its secure channel, to reach a dev
+ * server on the machine's own loopback ("Open on this device"). The frames are the browser
+ * tunnel's (`/ws/browser-tunnel`, PAN-6047).
+ */
+export const BROWSER_DEVICE_TUNNEL_PATH = "/ws/browser-device-tunnel"
+
 export const BROWSER_LINKED_ROUTINGS = ["linked", "local"] as const
 export const BrowserLinkedRouting = Schema.Literals(BROWSER_LINKED_ROUTINGS)
 export type BrowserLinkedRouting = typeof BrowserLinkedRouting.Type
@@ -34,5 +41,7 @@ export const BrowserNetworkSettings = Schema.Struct({
   remoteAgentsExceptions: Schema.Array(Schema.String),
   /** Proxy the machine that dials uses (ORCA-30). */
   upstreamProxy: BrowserUpstreamProxy,
+  /** Let paired phones open this machine's loopback dev servers natively (PAN-6051 T3-41). */
+  phoneTunnel: Schema.Boolean,
 })
 export type BrowserNetworkSettings = typeof BrowserNetworkSettings.Type

@@ -8,8 +8,8 @@
  *
  * The caller comes from the credential (`resolveBrowserCaller`): the operator may ask for any
  * owner or for `all=1`; an agent only for an owner in its scopes (none given: its first scope),
- * and `all=1` is refused 403 `browser_no_scope`. Any other credential is 403
- * `browser_agent_only`. At most one of `issue`, `conversation` and `all` (400 otherwise).
+ * and `all=1` is refused 403 `browser_no_scope`. A paired phone reads like the operator
+ * (PAN-6051 D-1). Any other credential is 403 `browser_agent_only`. At most one of `issue`, `conversation` and `all` (400 otherwise).
  */
 import {
   BrowserStopDevServerInput,
@@ -24,6 +24,7 @@ import {
   BROWSER_AGENT_HEADER,
   callerReaches,
   resolveBrowserCaller,
+  type BrowserCaller,
   type BrowserCallerCredential,
   type BrowserCallerDeps,
 } from '../../../lib/browser/agent-caller.js';
@@ -59,6 +60,8 @@ export interface BrowserDevServersRouteDeps {
   /** WI-17: forwards a stop to a linked machine's door; rejects when it cannot be reached. */
   readonly stopLinked: (environmentId: string, input: { readonly pid: number; readonly port: number }) => Promise<{ status: number; json: unknown }>;
 }
+
+const PHONE_READS_AS_OPERATOR: BrowserCaller = { kind: 'operator', label: 'Operator' };
 
 /** Overdeck's own ports, CLIProxy's and the OpenAI-compatible proxy's: never listed. */
 export async function devServerRefusedPorts(): Promise<ReadonlySet<number>> {
@@ -168,10 +171,11 @@ export function makeBrowserDevServersRouteLayer(deps: BrowserDevServersRouteDeps
         return yield* Effect.promise(async () => {
           const parsed = parseQuery(query);
           if ('error' in parsed) return json({ error: 'bad_request', message: parsed.error }, 400);
-          const caller = await resolveBrowserCaller(
-            { credential: deps.credential(request), agentHeader, trustedLocal: deps.trustedLocal(request) },
-            deps.callerDeps,
-          );
+          const credential = deps.credential(request);
+          // PAN-6051 D-1: a paired phone reads the list like the operator (read only; stop stays admin).
+          const caller = credential?.kind === 'phone'
+            ? PHONE_READS_AS_OPERATOR
+            : await resolveBrowserCaller({ credential, agentHeader, trustedLocal: deps.trustedLocal(request) }, deps.callerDeps);
           if ('refused' in caller) return json({ error: caller.refused, message: caller.message }, 403);
           let devQuery: DevServerQuery;
           if (caller.kind === 'operator') {

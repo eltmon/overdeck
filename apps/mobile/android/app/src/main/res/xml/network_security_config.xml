@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PAN-6051 D-12 (Open on this device): the preview WebView loads a machine's loopback dev server as
+  http://ovdk.test:<port>, through the app's SOCKS listener and the secure channel. Cleartext is
+  allowed for that stand-in host only; every other host keeps Android's default (no cleartext).
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">ovdk.test</domain>
+    </domain-config>
+</network-security-config>

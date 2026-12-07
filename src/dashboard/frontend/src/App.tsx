@@ -147,7 +147,11 @@ export default function App() {
     return <StandaloneDiffPopoutRoute />;
   }
 
-  if (terminalPath === '/m' || terminalPath === '/m/' || terminalPath === '/m/pipeline' || terminalPath === '/m/pipeline/') {
+  // PAN-6051: /m/browser is the phone browser (D-3).
+  if (
+    terminalPath === '/m' || terminalPath === '/m/' || terminalPath === '/m/pipeline' || terminalPath === '/m/pipeline/'
+    || terminalPath === '/m/browser' || terminalPath === '/m/browser/'
+  ) {
     return <Suspense fallback={null}><MobileApp /></Suspense>;
   }
 
