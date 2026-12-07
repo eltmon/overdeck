@@ -8,6 +8,7 @@
 import { useState } from 'react';
 import type { BrowserExtensionView } from '@overdeck/contracts';
 import { useConfirm } from '../../DialogProvider';
+import { ExtensionImage } from '../../Stage/panes/browser/extensions/BrowserExtensionIcons';
 import { Toggle } from '../Shared/Toggle';
 import { ExtensionAddDialog, HeldUpdateDialog, useExtensionProfiles } from './ExtensionDialogs';
 import {
@@ -73,7 +74,7 @@ function ExtensionRow({
     <li className="py-3" data-testid="extension-row">
       <div className="flex items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
-          <img src={extensionIconUrl(extension.id)} alt="" width={24} height={24} className="shrink-0" />
+          <ExtensionImage src={extension.iconPath === null ? null : extensionIconUrl(extension.id)} name={extension.name} className="shrink-0 h-6 w-6" />
           <div className="min-w-0">
             <span className="text-sm font-medium text-foreground">{extension.name}</span>
             <span className="ml-2 text-xs text-muted-foreground">{extension.version}</span>

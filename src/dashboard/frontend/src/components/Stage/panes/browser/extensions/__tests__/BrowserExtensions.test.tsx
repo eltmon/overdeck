@@ -89,6 +89,17 @@ describe('BrowserExtensionIcons', () => {
     expect(chrome.send).toHaveBeenCalledWith({ type: 'extensionAction', extensionId: ID })
   })
 
+  it('draws the initial when there is no icon or the icon does not load', () => {
+    const chrome = fakeBrowserChrome({
+      extensionToolbar: { items: [item({ pinned: true }), item({ extensionId: 'nngceckbapebfimnlniiiahkandclblb', name: 'zeta', title: 'Zeta', pinned: true, iconUrl: '/broken.png' })], state: 'loaded', message: null },
+    })
+    const { container } = renderWithBrowserChrome(<BrowserExtensionIcons />, chrome)
+    expect(screen.getByRole('button', { name: 'Blocker on this page' }).textContent).toContain('B')
+    fireEvent.error(container.querySelector('img')!)
+    expect(screen.getByRole('button', { name: 'Zeta' }).textContent).toContain('Z')
+    expect(container.querySelector('img')).toBeNull()
+  })
+
   it('renders no icon for an unpinned extension', () => {
     renderWithBrowserChrome(<BrowserExtensionIcons />, fakeBrowserChrome({ extensionToolbar: { items: [item()], state: 'loaded', message: null } }))
     expect(screen.queryByRole('button', { name: 'Blocker on this page' })).toBeNull()

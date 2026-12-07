@@ -128,7 +128,7 @@ export function BrowserExtensionsButton() {
       <button type="button" className={paneStyles.iconButton} aria-label="Extensions" title="Extensions" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Puzzle size={15} aria-hidden="true" />
       </button>
-      {hint && !open ? (
+      {hint && !open && !extensionSurfaces.popup ? (
         <div className={styles.hint} role="dialog" aria-label="Extensions hint">
           <p>Your extensions live here. Pin one to keep it on the toolbar.</p>
           <button type="button" className={styles.button} onClick={dismissHint}>

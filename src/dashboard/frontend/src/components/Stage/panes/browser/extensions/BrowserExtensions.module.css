@@ -176,3 +176,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* An extension without a loadable icon: its initial in a box the size of an icon. */
+.initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--muted-foreground);
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--foreground);
+}

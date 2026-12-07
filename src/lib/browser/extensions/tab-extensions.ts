@@ -81,10 +81,11 @@ function refreshPartition(runtime: PartitionExtensionRuntime): void {
   for (const refresh of refreshers.get(runtime) ?? []) refresh();
 }
 
-function iconUrlOf(extensionId: string, icon: unknown): string {
-  if (typeof icon === 'string' && icon.startsWith('data:image/')) return icon;
-  const base = `/api/browser/extensions/${extensionId}/icon`;
-  return typeof icon === 'string' && icon !== '' ? `${base}?path=${encodeURIComponent(icon)}` : base;
+/** The toolbar icon's URL; null when the extension declares no icon (the pane draws its initial). */
+function iconUrlOf(extensionId: string, icon: unknown): string | null {
+  if (typeof icon !== 'string' || icon === '') return null;
+  if (icon.startsWith('data:image/')) return icon;
+  return `/api/browser/extensions/${extensionId}/icon?path=${encodeURIComponent(icon)}`;
 }
 
 const asString = (value: unknown): string | null => (typeof value === 'string' ? value : null);
