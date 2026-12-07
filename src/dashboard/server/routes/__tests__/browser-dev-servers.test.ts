@@ -1,10 +1,11 @@
-import { BrowserDevServerList, type BrowserTabOwner } from '@overdeck/contracts';
+import { BrowserDevServerList, type BrowserStopDevServerError, type BrowserTabOwner } from '@overdeck/contracts';
 import { Effect, Schema } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { BrowserCallerCredential } from '../../../../lib/browser/agent-caller.js';
 import { DevServers, PORT_DISCOVERY_OFF_MESSAGE } from '../../../../lib/browser/dev-servers/dev-servers.js';
+import { DevServerStopError } from '../../../../lib/browser/dev-servers/stop-server.js';
 import type { ListeningSocket } from '../../../../lib/browser/dev-servers/listeners.js';
 import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
 import { readPlatformConfig } from '../../../../lib/platform-lifecycle.js';
@@ -24,6 +25,8 @@ const PAN_2: BrowserTabOwner = { kind: 'issue', issueId: 'PAN-2' };
 let discovery = true;
 let sockets: ListeningSocket[] = [];
 let owners: Record<number, ReadonlyArray<BrowserTabOwner>> = {};
+let stopCalls: Array<{ pid: number; port: number }> = [];
+let stopFailure: BrowserStopDevServerError | null = null;
 
 function deps(): BrowserDevServersRouteDeps {
   const service = new DevServers({
@@ -48,13 +51,18 @@ function deps(): BrowserDevServersRouteDeps {
       overdeckTmpDir: () => '/tmp/overdeck',
     },
     devServers: () => service,
+    stop: async (input) => {
+      stopCalls.push(input);
+      if (stopFailure !== null) throw new DevServerStopError(stopFailure);
+    },
   };
 }
 
-async function callRoute(path: string, credential: string | null) {
-  const headers: Record<string, string> = { [INTERNAL_TOKEN_HEADER]: 'test-token' };
+async function callRoute(path: string, credential: string | null, body?: unknown) {
+  const headers: Record<string, string> = { [INTERNAL_TOKEN_HEADER]: 'test-token', 'Content-Type': 'application/json' };
   if (credential !== null) headers[CREDENTIAL_HEADER] = credential;
-  const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, { method: 'GET', headers }));
+  const init: RequestInit = body === undefined ? { method: 'GET', headers } : { method: 'POST', headers, body: JSON.stringify(body) };
+  const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, init));
   const response = await Effect.runPromise(
     Effect.scoped(
       Effect.flatMap(HttpRouter.toHttpEffect(makeBrowserDevServersRouteLayer(deps())), (app) =>
@@ -78,6 +86,8 @@ beforeEach(() => {
     { host: '127.0.0.1', port: 5174, pid: 300, processName: 'vite' },
   ];
   owners = { 200: [PAN_1], 300: [PAN_2] };
+  stopCalls = [];
+  stopFailure = null;
 });
 
 describe('GET /api/browser/dev-servers', () => {
@@ -141,5 +151,37 @@ describe('GET /api/browser/dev-servers', () => {
     const list = decodeList((await callRoute('/api/browser/dev-servers?all=1', ROOT)).body);
     expect(list.servers.map((server) => server.port)).not.toContain(apiPort);
     expect(list.servers.map((server) => server.port)).toEqual([5173, 5174]);
+  });
+});
+
+describe('POST /api/browser/dev-servers/stop', () => {
+  it('is an admin route', () => {
+    expect(requiredScopeFor('POST', '/api/browser/dev-servers/stop')).toBe('admin');
+  });
+
+  it('answers 204 after the stop', async () => {
+    expect((await callRoute('/api/browser/dev-servers/stop', ROOT, { pid: 200, port: 5173 })).status).toBe(204);
+    expect(stopCalls).toEqual([{ pid: 200, port: 5173 }]);
+  });
+
+  it.each([
+    ['not-found', 404],
+    ['shared-group', 409],
+    ['unsupported', 501],
+    ['signal-failed', 502],
+  ] as const)('maps %s to %i', async (failure, status) => {
+    stopFailure = failure;
+    expect(await callRoute('/api/browser/dev-servers/stop', ROOT, { pid: 200, port: 5173 })).toMatchObject({
+      status,
+      body: { error: failure },
+    });
+  });
+
+  it('refuses a bad body with 400', async () => {
+    expect(await callRoute('/api/browser/dev-servers/stop', ROOT, { pid: 0, port: 5173 })).toMatchObject({
+      status: 400,
+      body: { error: 'bad_request' },
+    });
+    expect(stopCalls).toEqual([]);
   });
 });

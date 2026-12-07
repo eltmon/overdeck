@@ -267,6 +267,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/browser/cookie-import/open-full-disk-access",
   "/api/browser/cookie-import/sources",
   "/api/browser/dev-servers",
+  "/api/browser/dev-servers/stop",
   "/api/browser/history",
   "/api/browser/history/:entryId",
   "/api/browser/profile-bindings",

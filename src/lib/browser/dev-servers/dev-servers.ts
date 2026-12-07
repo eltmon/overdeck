@@ -84,6 +84,11 @@ export class DevServers {
 
   constructor(private readonly deps: DevServersDeps) {}
 
+  /** Drops the cached scan, so the next list sees a server that just stopped. */
+  invalidate(): void {
+    this.cached = null;
+  }
+
   private now(): number {
     return (this.deps.now ?? Date.now)();
   }
