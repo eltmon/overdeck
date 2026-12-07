@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6045",
   "created": "2026-12-06T22:29:17.929Z",
-  "updated": "2026-12-07T00:23:29.858Z",
+  "updated": "2026-12-07T00:32:38.582Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -218,7 +218,7 @@
     "import-history": {
       "status": "in_progress",
       "claimedBy": "agent-pan-6045",
-      "claimedAt": "2026-12-07T00:13:59.521Z"
+      "claimedAt": "2026-12-07T00:32:38.581Z"
     },
     "import-service": {
       "status": "in_progress",
