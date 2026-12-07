@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6051",
   "created": "2026-12-07T10:49:16.723Z",
-  "updated": "2026-12-07T11:53:41.670Z",
+  "updated": "2026-12-07T11:59:01.051Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -364,9 +364,30 @@
       "doneAt": "2026-12-07T11:53:34.674Z"
     },
     "byte-pump": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6051",
-      "claimedAt": "2026-12-07T11:53:41.670Z"
+      "claimedAt": "2026-12-07T11:53:41.670Z",
+      "doneAt": "2026-12-07T11:59:01.051Z"
+    },
+    "byte-pump.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:59:01.051Z"
+    },
+    "byte-pump.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:59:01.051Z"
+    },
+    "byte-pump.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:59:01.051Z"
+    },
+    "byte-pump.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:59:01.051Z"
+    },
+    "byte-pump.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:59:01.051Z"
     }
   }
 }
