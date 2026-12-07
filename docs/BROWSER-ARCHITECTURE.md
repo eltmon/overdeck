@@ -602,3 +602,17 @@ The table is kept in `src/lib/browser/__tests__/agent-browser.slow.test.ts`.
 - **P11 (network):** remote agents and dev-server discovery (`environment-port` targets) can narrow
   the loopback rule to known dev-server ports.
 
+
+## CP-A result
+
+Inline path chosen (PAN-6041, 2026-12-06): diff review notes use `@pierre/diffs` 1.1.22's gutter
+utility and line annotations inside `PatchFiles`' `Virtualizer`, not the fallback panel. Checked
+against the library source: with `enableGutterUtility` set, `InteractionManager` draws its own "+"
+button on the hovered line's number and reports the clicked or dragged range through
+`onGutterUtilityClick`. The React `FileDiff` renders each `renderAnnotation` result into the line's
+named annotation slot (`renderDiffChildren`) whether or not a `Virtualizer` wraps it. The unit tests
+in `components/diff/__tests__/DiffReviewNoteAnnotation.test.tsx` cover the option wiring and the
+draft and saved-note annotations with a stubbed renderer. The in-browser check (hover "+", add a
+note, see it under the line) is part of the PAN-6041 UAT (AC-16). If that check fails, use the
+fallback from the PRD: `enableLineSelection` with `onLineSelectionEnd(range)` opening the draft
+editor in a panel above the file list.

@@ -101,6 +101,7 @@ src/components/chat/citations/__tests__/ContextChips.test.tsx
 src/components/chat/messagesTimeline/__tests__/ContextEnvelopeBlock.test.tsx
 src/components/diff/__tests__/DiffFileBar.test.tsx
 src/components/diff/__tests__/DiffMarkdownPreview.test.tsx
+src/components/diff/__tests__/DiffReviewNoteAnnotation.test.tsx
 src/components/diff/__tests__/PatchFiles.test.tsx
 src/components/diff/__tests__/markdownPreviewSource.test.ts
 src/components/flywheel/__tests__/FlywheelOrderBookCard.test.tsx
