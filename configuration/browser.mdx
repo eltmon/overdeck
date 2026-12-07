@@ -212,6 +212,7 @@ machines and the upstream proxy. Settings writes preserve comments in `config.ya
 | Let agents on linked machines use this browser | `remote_agents` |
 | Never for | `remote_agents_exceptions` |
 | Upstream proxy for other machines' tabs (URL and bypass list) | `upstream_proxy` |
+| Let paired phones open dev servers natively | `phone_tunnel` |
 
 **Linked-machine browsing.** A tab of a workspace or conversation on a linked machine browses
 through that machine when `linked_routing` is `linked`, the machine is not an exception, and this
@@ -225,6 +226,12 @@ browse from this machine. See
 directly. Supported schemes are `http:` and `https:` (HTTP CONNECT, with Basic credentials from the
 URL) and `socks:` and `socks5:` (SOCKS5, with a username and password from the URL). Any other
 scheme fails the load as an unsupported proxy. Credentials never appear in messages or logs.
+
+**Phones.** `phone_tunnel` (default `true`) lets the Overdeck phone app open this machine's
+`localhost` dev servers in the phone's own browser (**Open on this device**). The phone reaches only
+this machine's loopback, through its secure link. With `phone_tunnel: false` the phone says "Open on
+this device is turned off in Settings → Browser → Network on <machine>." Streamed tabs on the phone
+do not depend on it. See [On your phone](/features/browser#on-your-phone).
 
 **Agents on linked machines.** With `remote_agents` on, this machine opens a bridge to every
 online linked machine it has operator access to, unless the machine is listed under

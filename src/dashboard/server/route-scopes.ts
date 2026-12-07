@@ -5,7 +5,9 @@
  *
  * Read by the remote request gate (all HTTP under `/api/` and `/events/`), by
  * the per-route helpers in `routes/dashboard-auth.ts`, and by the WebSocket
- * upgrade gate (`WS_TERMINAL_SCOPE`; every other `/ws/*` path needs `admin`).
+ * upgrade gate (`WS_TERMINAL_SCOPE`; every other `/ws/*` path needs `admin`, except the
+ * phone's: `/ws/browser` also admits a paired phone and `/ws/browser-device-tunnel` admits phones
+ * only, PAN-6051).
  * Root credentials (internal token, root session) are `admin` and always pass.
  *
  * A `:param` segment matches exactly one non-empty path segment. Matching is
@@ -453,7 +455,11 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // agent token holds. Never add a row that gives it an agent scope.
 ];
 
-/** `/ws/terminal` needs `operate`; every other WebSocket path keeps the `admin` default. */
+/**
+ * `/ws/terminal` needs `operate`; every other WebSocket path keeps the `admin` default, except
+ * `/ws/browser` (admin, or a paired phone with `operate`) and `/ws/browser-device-tunnel` (phones
+ * only), which check their own credentials (PAN-6051).
+ */
 export const WS_TERMINAL_SCOPE: AccessTokenScope = 'operate';
 
 /**

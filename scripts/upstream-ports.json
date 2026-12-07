@@ -1732,5 +1732,53 @@
     "upstream": "orca",
     "path": "src/shared/network/network-proxy.ts",
     "commit": "e11a9dfb860"
+  },
+  {
+    "local": "apps/mobile/android/app/src/main/java/ai/overdeck/app/LocalPreviewSocksListener.java",
+    "upstream": "t3code",
+    "path": "apps/mobile/modules/t3-preview-tunnel/android/src/main/java/expo/modules/t3previewtunnel/SocksListener.kt",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "apps/mobile/android/app/src/main/java/ai/overdeck/app/LocalPreviewView.java",
+    "upstream": "t3code",
+    "path": "apps/mobile/modules/t3-preview-tunnel/android/src/main/java/expo/modules/t3previewtunnel/T3TunnelWebView.kt",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "apps/mobile/android/app/src/main/java/ai/overdeck/app/OverdeckLocalPreviewPlugin.java",
+    "upstream": "t3code",
+    "path": "apps/mobile/modules/t3-preview-tunnel/android/src/main/java/expo/modules/t3previewtunnel/T3PreviewTunnelModule.kt",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "apps/mobile/ios/App/App/LocalPreviewSocksListener.swift",
+    "upstream": "t3code",
+    "path": "apps/mobile/modules/t3-preview-tunnel/ios/T3SocksListener.swift",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "apps/mobile/ios/App/App/LocalPreviewViewController.swift",
+    "upstream": "t3code",
+    "path": "apps/mobile/modules/t3-preview-tunnel/ios/T3TunnelWebView.swift",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "apps/mobile/ios/App/App/OverdeckLocalPreviewPlugin.swift",
+    "upstream": "t3code",
+    "path": "apps/mobile/modules/t3-preview-tunnel/ios/T3PreviewTunnelModule.swift",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/browserTouchInput.ts",
+    "upstream": "t3code",
+    "path": "apps/mobile/src/features/browser/preview-stream.browser.ts",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "src/lib/browser/editable-probe.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "a86e3007ef"
   }
 ]
