@@ -67,7 +67,7 @@ export function BrowserPasswordFillDropdown({
   )
 }
 
-/** The one line under the field after a fill did not happen. */
+/** The one line under the field after a fill did not happen; the hook hides it after a few seconds. */
 export function BrowserPasswordFillError({ message, anchor }: { readonly message: string; readonly anchor: StreamBox | null }) {
   return (
     <div role="alert" className={styles.fillError} style={{ left: anchor?.left ?? 16, top: (anchor?.top ?? 16) + (anchor?.height ?? 0) + 2 }}>

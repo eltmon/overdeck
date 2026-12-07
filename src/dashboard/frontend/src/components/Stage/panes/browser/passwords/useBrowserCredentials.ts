@@ -17,6 +17,7 @@
 import type {
   BrowserPasskeyRequest,
   BrowserPasswordFieldState,
+  BrowserPasswordRect,
   BrowserPasswordSavePrompt,
   BrowserPasswordSavePromptAction,
   BrowserStreamInput,
@@ -32,13 +33,21 @@ export interface BrowserCredentialsSnapshot {
   /** False after "Not now": the card is hidden and the key icon reopens it. */
   readonly promptOpen: boolean
   readonly field: BrowserPasswordFieldState | null
-  /** The one-line reason the last fill did not happen, for the field it was meant for. */
-  readonly fillError: { readonly fieldToken: string; readonly reason: string } | null
+  /**
+   * The one-line reason the last fill did not happen, with the box of the field it was meant for.
+   * It outlives the field: the page script closes the field right after refusing a fill (FR-4).
+   */
+  readonly fillError: {
+    readonly requestId: string
+    readonly fieldToken: string
+    readonly reason: string
+    readonly rect: BrowserPasswordRect
+  } | null
   readonly passkey: BrowserPasskeyRequest | null
   /** The highlighted fill-dropdown row. */
   readonly highlight: number
   /** A fill that needs the system password first (D-9); the dialog asks, then resends it with the ticket. */
-  readonly reauthFill: { readonly fieldToken: string; readonly entryId: string } | null
+  readonly reauthFill: PendingFill | null
 }
 
 export interface BrowserCredentials extends BrowserCredentialsSnapshot {
@@ -59,6 +68,12 @@ export interface BrowserCredentials extends BrowserCredentialsSnapshot {
   readonly onKeyIntercept: (event: { readonly key: string }) => boolean
 }
 
+interface PendingFill {
+  readonly fieldToken: string
+  readonly entryId: string
+  readonly rect: BrowserPasswordRect
+}
+
 /** §5.10: the one line under the field when a fill did not happen. */
 export function fillFailureMessage(reason: string): string {
   switch (reason) {
@@ -75,6 +90,9 @@ export function fillFailureMessage(reason: string): string {
       return 'Saved passwords are not available on this machine.'
   }
 }
+
+/** How long the fill failure line stays. */
+export const FILL_ERROR_MS = 6_000
 
 let fillSequence = 0
 const nextRequestId = () => `fill-${Date.now().toString(36)}-${(fillSequence += 1)}`
@@ -105,7 +123,7 @@ export function useBrowserCredentials({
 }): BrowserCredentials {
   const [stored, setStored] = useState<BrowserCredentialsSnapshot>(() => EMPTY(tabId))
   // The fills sent and not yet answered, so a `reauth-required` answer knows what to resend.
-  const [pendingFill] = useState(() => new Map<string, { readonly fieldToken: string; readonly entryId: string }>())
+  const [pendingFill] = useState(() => new Map<string, PendingFill>())
   // A tab change starts empty; the server re-sends a pending prompt to the new stream on attach.
   const snapshot = stored.tabId === tabId ? stored : EMPTY(tabId)
   const isController = control?.controller === 'you'
@@ -121,15 +139,29 @@ export function useBrowserCredentials({
         promptOpen: output.prompt !== null && (current.savePrompt?.promptId !== output.prompt.promptId || current.promptOpen),
       }))
     } else if (output.type === 'passwordField') {
-      update((current) => ({ ...current, field: output.field, fillError: null, highlight: 0 }))
+      // A closed field keeps the failure line of the fill just refused; a newly focused one clears it.
+      update((current) => ({ ...current, field: output.field, fillError: output.field ? null : current.fillError, highlight: 0 }))
     } else if (output.type === 'passwordFillResult') {
       const pending = pendingFill.get(output.requestId)
       pendingFill.delete(output.requestId)
+      if (!output.ok && output.reason !== 'reauth-required') {
+        // The failure line fades: clear it unless a newer failure replaced it.
+        const { requestId } = output
+        setTimeout(
+          () => update((current) => (current.fillError?.requestId === requestId ? { ...current, fillError: null } : current)),
+          FILL_ERROR_MS,
+        )
+      }
       update((current) => {
         if (output.ok) return { ...current, field: null, fillError: null }
         if (output.reason === 'reauth-required' && pending) return { ...current, reauthFill: pending }
-        const fieldToken = current.field?.fieldToken ?? pending?.fieldToken
-        return { ...current, fillError: fieldToken ? { fieldToken, reason: output.reason ?? 'field-gone' } : null }
+        const failed = pending ?? (current.field ? { fieldToken: current.field.fieldToken, rect: current.field.rect } : null)
+        return {
+          ...current,
+          fillError: failed
+            ? { requestId: output.requestId, fieldToken: failed.fieldToken, reason: output.reason ?? 'field-gone', rect: failed.rect }
+            : null,
+        }
       })
     } else if (output.type === 'passkeyRequest') {
       update((current) => ({ ...current, passkey: output.request }))
@@ -140,10 +172,11 @@ export function useBrowserCredentials({
   }
 
   const fill = (entryId: string, fillTicket?: string) => {
-    const field = snapshot.field ?? (snapshot.reauthFill ? { fieldToken: snapshot.reauthFill.fieldToken } : null)
+    const field = snapshot.field ?? snapshot.reauthFill
     if (!field || !isController) return
     const requestId = nextRequestId()
-    pendingFill.set(requestId, { fieldToken: field.fieldToken, entryId })
+    pendingFill.set(requestId, { fieldToken: field.fieldToken, entryId, rect: field.rect })
+    update((current) => ({ ...current, fillError: null }))
     send({ type: 'passwordFill', requestId, fieldToken: field.fieldToken, entryId, ...(fillTicket ? { fillTicket } : {}) })
   }
 

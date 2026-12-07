@@ -18,7 +18,7 @@ vi.mock('../SystemPasswordDialog', () => ({
 
 import type { BrowserStreamControl } from '../../../../../../lib/browserStream'
 import { BrowserCredentialLayer } from '../BrowserCredentialLayer'
-import { useBrowserCredentials, type BrowserCredentials } from '../useBrowserCredentials'
+import { FILL_ERROR_MS, useBrowserCredentials, type BrowserCredentials } from '../useBrowserCredentials'
 
 // PAN-6046 (PRD WI-17, §5.10): the fill dropdown, its failure line and the fill re-auth step.
 
@@ -108,5 +108,40 @@ describe('fill dropdown', () => {
     fireEvent.click(screen.getAllByRole('option')[0]!)
     act(() => push({ type: 'passwordFillResult', requestId: fills()[0]!.requestId, ok: false, reason: 'origin-changed' }))
     expect(screen.getByRole('alert').textContent).toBe('The page changed. Try again.')
+  })
+
+  it('keeps the line under the field after the page script closes the field (FR-4 output order)', () => {
+    render(<Harness />)
+    act(() => push({ type: 'passwordField', field: FIELD }))
+    fireEvent.click(screen.getAllByRole('option')[0]!)
+    act(() => push({ type: 'passwordFillResult', requestId: fills()[0]!.requestId, ok: false, reason: 'username-mismatch' }))
+    act(() => push({ type: 'passwordField', field: null }))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    const line = screen.getByRole('alert')
+    expect(line.textContent).toBe('This form is for another account.')
+    expect(line.style.left).toBe('10px')
+    expect(line.style.top).toBe('52px')
+  })
+
+  it('the line fades after a few seconds and a newly focused field clears it at once', () => {
+    vi.useFakeTimers()
+    try {
+      render(<Harness />)
+      act(() => push({ type: 'passwordField', field: FIELD }))
+      fireEvent.click(screen.getAllByRole('option')[0]!)
+      act(() => push({ type: 'passwordFillResult', requestId: fills()[0]!.requestId, ok: false, reason: 'field-gone' }))
+      act(() => push({ type: 'passwordField', field: null }))
+      act(() => void vi.advanceTimersByTime(FILL_ERROR_MS))
+      expect(screen.queryByRole('alert')).toBeNull()
+
+      act(() => push({ type: 'passwordField', field: FIELD }))
+      fireEvent.click(screen.getAllByRole('option')[0]!)
+      act(() => push({ type: 'passwordFillResult', requestId: fills()[1]!.requestId, ok: false, reason: 'not-editable' }))
+      expect(screen.getByRole('alert')).not.toBeNull()
+      act(() => push({ type: 'passwordField', field: { ...FIELD, fieldToken: 'tok-2' } }))
+      expect(screen.queryByRole('alert')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

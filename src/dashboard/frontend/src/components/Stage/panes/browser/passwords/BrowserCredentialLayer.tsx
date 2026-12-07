@@ -26,8 +26,12 @@ export function BrowserCredentialLayer({ credentials, toLocal }: BrowserCredenti
         <BrowserPasswordSavePrompt key={prompt.promptId} credentials={credentials} />
       ) : null}
       {field && !credentials.reauthFill ? <BrowserPasswordFillDropdown key={field.fieldToken} credentials={credentials} anchor={anchor} /> : null}
-      {error && field?.fieldToken === error.fieldToken ? (
-        <BrowserPasswordFillError message={fillFailureMessage(error.reason)} anchor={anchor} />
+      {error ? (
+        <BrowserPasswordFillError
+          key={error.requestId}
+          message={fillFailureMessage(error.reason)}
+          anchor={toLocal?.(error.rect) ?? null}
+        />
       ) : null}
       {credentials.reauthFill && credentials.tabId ? (
         <SystemPasswordDialog
