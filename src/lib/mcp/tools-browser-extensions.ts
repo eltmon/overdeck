@@ -15,6 +15,7 @@ const browserExtensions: OverdeckTool = {
     "List the extensions on in your tab's profile (action=list), or restart one from its installed folder (action=reload, extensionId). You cannot install, turn on or grant access to extensions; ask a person to do that in Settings → Browser → Extensions. Extension pages (chrome-extension://) are refused for agents.",
   scope: 'tell',
   audience: 'agent',
+  openWorld: true,
   inputSchema: {
     type: 'object',
     properties: {

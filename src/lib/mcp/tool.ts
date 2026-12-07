@@ -28,6 +28,8 @@ export interface OverdeckTool {
   scope: AccessTokenScope;
   /** `'agent'`: listed only to agent tokens. */
   audience: 'any' | 'agent';
+  /** PAN-6244 D-C1: true when the tool reaches arbitrary web pages (the `browser_*` tools); tools/list emits it as annotations.openWorldHint. */
+  openWorld?: true;
   run(args: Record<string, unknown>, ctx: McpToolContext): Promise<CallToolResult>;
 }
 

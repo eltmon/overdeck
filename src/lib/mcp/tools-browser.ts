@@ -64,6 +64,7 @@ export const post = (name: string, title: string, path: string, description: str
   description,
   scope,
   audience: 'agent',
+  openWorld: true,
   inputSchema: { type: 'object', properties: { tabId: TAB_ID, ...properties }, ...(required.length ? { required } : {}) },
   async run(args, ctx) {
     return shape(await ctx.api.request('POST', path, args));
@@ -77,6 +78,7 @@ const browserStatus: OverdeckTool = {
     'Report the tab you would act on: URL, title, loading, who controls it, a pending dialog or file picker, viewport, and your tabs. No tab: call browser_open.',
   scope: 'read:state',
   audience: 'agent',
+  openWorld: true,
   inputSchema: { type: 'object', properties: { tabId: TAB_ID } },
   async run(args, ctx) {
     const tabId = typeof args['tabId'] === 'string' ? `?tabId=${encodeURIComponent(args['tabId'])}` : '';
@@ -90,6 +92,7 @@ const browserTabs: OverdeckTool = {
   description: 'List the browser tabs you can reach (your issue or conversation): URL, title, whether a person has it open, and who drives it.',
   scope: 'read:state',
   audience: 'agent',
+  openWorld: true,
   inputSchema: { type: 'object', properties: {} },
   async run(_args, ctx) {
     return answer(await ctx.api.request('GET', '/api/browser/agent/tabs'));
@@ -103,6 +106,7 @@ const browserAnnotations: OverdeckTool = {
     'Read the notes the operator wrote in Design Mode on a tab and has not sent yet: comment, intent, priority, targets, selector, source and screenshot path, plus the same notes as markdown.',
   scope: 'read:state',
   audience: 'agent',
+  openWorld: true,
   inputSchema: { type: 'object', properties: { tabId: { type: 'string', description: 'The tab to read. Omit to read every tab you can reach that has notes.' } } },
   async run(args, ctx) {
     const tabId = typeof args['tabId'] === 'string' ? `?tabId=${encodeURIComponent(args['tabId'])}` : '';
@@ -119,6 +123,7 @@ const browserDevServers: OverdeckTool = {
     'List the dev servers of your issue or conversation on this machine and on linked machines: port, machine, running or stopped, process and URL. Open one with browser_open.',
   scope: 'read:state',
   audience: 'agent',
+  openWorld: true,
   inputSchema: {
     type: 'object',
     properties: {
