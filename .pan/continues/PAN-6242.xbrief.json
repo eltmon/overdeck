@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6242",
   "created": "2026-12-07T17:24:03.623Z",
-  "updated": "2026-12-07T17:31:31.139Z",
+  "updated": "2026-12-07T17:31:32.571Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "wi-3-gateway-start-callback.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T17:31:31.139Z"
+    },
+    "wi-4-identity-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6242",
+      "claimedAt": "2026-12-07T17:31:32.571Z"
     }
   }
 }
