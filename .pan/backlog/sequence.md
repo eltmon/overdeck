@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-07T02:02:43Z · model: claude-opus-5-5 · open: 787_
+_Last sequenced: 2026-12-07T03:24:51Z · model: claude-opus-5-5 · open: 788_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -265,6 +265,7 @@ _Last sequenced: 2026-12-07T02:02:43Z · model: claude-opus-5-5 · open: 787_
 | 205 | PAN-6175 | S | medium | ok |  |  | 9 CodeRabbit findings on merged PAN-6151 PR #6167; 1 Major: a failed checkpoint batch diff makes every retained turn look unchanged. |
 | 205 | PAN-6184 | M | medium | ok |  |  | 10 minor CodeRabbit findings on merged PAN-6174 PR #6183; failed bulk pane read reports live agents exited, git errors fail agent list. |
 | 205 | PAN-6234 | S | medium | ok |  |  | CodeRabbit follow-up for merged PAN-6219 (PR #6229): 5 Minor findings in the browser dashboard hand-off; fix or close each. |
+| 205 | PAN-6268 | M | medium | ok |  |  | 10 Major CodeRabbit findings on merged PAN-6041 P5 annotations: notes lost on Stop/Resume or scheduled sends, Send hijacks Enter. |
 | 206 | PAN-4365 | S | medium | ok |  |  | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
 | 207 | PAN-5922 | M | medium | ok |  |  | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
 | 208 | PAN-5897 | M | medium | ok |  |  | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
@@ -1122,10 +1123,10 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-07T02:02:43Z",
+  "generatedAt": "2026-12-07T03:24:51Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 787,
+  "openCount": 788,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -4494,6 +4495,19 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "dependsOn": [],
       "why": "CodeRabbit follow-up for merged PAN-6219 (PR #6229): 5 Minor findings in the browser dashboard hand-off; fix or close each.",
       "rationale": "New advisory CodeRabbit follow-up with five Minor findings; placed in the medium band with the other recent CodeRabbit follow-ups.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6268",
+      "rank": 205,
+      "size": "M",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "10 Major CodeRabbit findings on merged PAN-6041 P5 annotations: notes lost on Stop/Resume or scheduled sends, Send hijacks Enter.",
+      "rationale": "New auto-filed CodeRabbit follow-up on the just-merged browser P5 delivery; all ten are Major frontend data-loss and key-handling findings, so it sits at the top of the medium follow-up band.",
       "gate": "auto",
       "planning": "auto"
     },
