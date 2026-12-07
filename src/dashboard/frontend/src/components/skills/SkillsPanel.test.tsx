@@ -143,6 +143,13 @@ describe('SkillsPanel read view', () => {
     expect(await screen.findByText(NO_RECORD_BANNER)).toBeTruthy();
   });
 
+  it('says no project owns the issue when an agent has no change target', async () => {
+    effective = effectiveSet({ changeTarget: null });
+    renderPanel({ kind: 'agent', id: 'agent-x-1', label: 'work agent' });
+    expect(await screen.findByText("No registered project owns this agent's issue, so changes here do nothing.")).toBeTruthy();
+    for (const toggle of screen.getAllByRole('switch')) expect(toggle).toHaveProperty('disabled', true);
+  });
+
   it('says a harness without skill settings takes no changes', async () => {
     effective = effectiveSet({ harness: 'opencode', appliesSkills: false, liveKnown: false, changeTarget: null });
     renderPanel();

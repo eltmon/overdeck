@@ -51,7 +51,12 @@ export function SkillsPanelHost() {
 /** The first line of the panel: where a change goes. */
 export function targetLine(effective: EffectiveSkillSet): string {
   const change = effective.changeTarget;
-  if (change === null) return `${effective.harness} does not take Overdeck skill settings, so changes here do nothing.`;
+  if (change === null) {
+    // A harness that takes skill settings gets no target only for an agent whose issue no project owns.
+    return effective.appliesSkills
+      ? "No registered project owns this agent's issue, so changes here do nothing."
+      : `${effective.harness} does not take Overdeck skill settings, so changes here do nothing.`;
+  }
   if (change.kind === 'conversation') return 'Changes apply to this conversation.';
   return `Changes apply to issue ${change.issueId}: every agent on it, at its next launch.`;
 }
