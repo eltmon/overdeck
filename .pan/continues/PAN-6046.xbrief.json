@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6046",
   "created": "2026-12-07T08:44:33.866Z",
-  "updated": "2026-12-07T09:10:40.618Z",
+  "updated": "2026-12-07T09:11:39.774Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,9 +126,22 @@
       "doneAt": "2026-12-07T09:10:36.100Z"
     },
     "csv-import": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6046",
-      "claimedAt": "2026-12-07T09:10:40.618Z"
+      "claimedAt": "2026-12-07T09:10:40.618Z",
+      "doneAt": "2026-12-07T09:11:39.774Z"
+    },
+    "csv-import.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:11:39.774Z"
+    },
+    "csv-import.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:11:39.774Z"
+    },
+    "csv-import.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:11:39.774Z"
     }
   }
 }
