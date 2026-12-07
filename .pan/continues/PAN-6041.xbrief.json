@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6041",
   "created": "2026-12-06T22:21:59.149Z",
-  "updated": "2026-12-07T00:06:41.215Z",
+  "updated": "2026-12-07T00:06:50.490Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -214,6 +214,11 @@
     "composer-chips.ac6": {
       "status": "completed",
       "doneAt": "2026-12-07T00:06:41.215Z"
+    },
+    "note-delivery-client": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6041",
+      "claimedAt": "2026-12-07T00:06:50.489Z"
     }
   }
 }
