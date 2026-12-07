@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6242",
   "created": "2026-12-07T17:24:03.623Z",
-  "updated": "2026-12-07T17:33:17.965Z",
+  "updated": "2026-12-07T17:33:20.656Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "wi-4-identity-route.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T17:33:17.964Z"
+    },
+    "wi-5-healthz": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6242",
+      "claimedAt": "2026-12-07T17:33:20.655Z"
     }
   }
 }
