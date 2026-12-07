@@ -42,7 +42,7 @@ const runtime = {
   extensions: () => [],
   session: () => null,
   withLock: <T>(work: () => Promise<T>) => work(),
-  tabIdentity: { resolve: async () => ({ tabTargetId: 't', extensionTabId: 1 }), lastActivatedTabId: () => null, forget: () => undefined },
+  tabIdentity: { resolve: async () => ({ tabTargetId: 't', extensionTabId: 1 }), lastActivatedTabId: () => null, markActivated: () => undefined, forget: () => undefined },
   workers: () => null,
 } as unknown as PartitionExtensionRuntime;
 

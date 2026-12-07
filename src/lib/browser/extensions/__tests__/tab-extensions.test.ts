@@ -62,7 +62,7 @@ function fakeRuntime() {
     extensions: () => [{ extensionId: A, directory: '/prep', running: true, failure: null }],
     session: () => ({ send, detach: async () => undefined }),
     withLock: <T>(work: () => Promise<T>) => work(),
-    tabIdentity: { resolve: vi.fn(async () => ({ tabTargetId: 'tab-target-1', extensionTabId: 7 })), lastActivatedTabId: () => null, forget: () => undefined },
+    tabIdentity: { resolve: vi.fn(async () => ({ tabTargetId: 'tab-target-1', extensionTabId: 7 })), lastActivatedTabId: () => null, markActivated: vi.fn(), forget: () => undefined },
     workers: () => ({
       worker: () => ({ evaluate }),
       state: () => ({ menus: [LINK_ITEM], action: { global: {}, tabs: {} }, notice: null }),
@@ -166,6 +166,8 @@ describe('extension commands', () => {
     expect(send).toHaveBeenCalledWith('Extensions.triggerAction', { id: A, targetId: 'tab-target-1' });
     await view.send({ type: 'extensionCommand', extensionId: A, command: 'toggle-feature' });
     expect(evaluate.mock.calls.at(-1)?.[1]).toEqual({ name: 'dispatchCommand', args: ['toggle-feature', 7] });
+    // D-16: a person's extension action makes this tab the owner of pages the extension opens next.
+    expect(runtime.tabIdentity.markActivated).toHaveBeenCalled();
     await view.send({ type: 'extensionNotificationClick', extensionId: A, notificationId: 'n1' });
     expect(evaluate.mock.calls.at(-1)?.[1]).toEqual({ name: 'dispatchNotificationClick', args: ['n1'] });
     await view.close();

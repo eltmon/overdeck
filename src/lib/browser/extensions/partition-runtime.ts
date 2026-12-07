@@ -113,7 +113,7 @@ export function ineligiblePartitionRuntime(context: BrowserContext, profileId: s
     session: () => null,
     managerWorker: refuse,
     workers: () => null,
-    tabIdentity: { resolve: refuse, lastActivatedTabId: () => null, forget: () => undefined },
+    tabIdentity: { resolve: refuse, lastActivatedTabId: () => null, markActivated: () => undefined, forget: () => undefined },
     createInternalPage: refuse,
     withLock: (work) => work(),
     enable: refuse,
@@ -229,6 +229,12 @@ export async function openPartitionRuntime(
       .filter((row) => row.enabled && row.extensionId !== MANAGER_EXTENSION_ID)
       .map((row) => row.extensionId);
 
+  /** D-18: links the host manifests of the extensions on in this profile; Chromium reads them at connect time. */
+  const relinkNativeHosts = async (enabled: boolean) =>
+    deps
+      .linkNativeHosts?.(profileId, enabled ? await enabledInProfile().catch(() => []) : [])
+      .catch((error: unknown) => deps.warn(`[browser] could not link native messaging hosts for ${profileId}:`, error));
+
   const loadProfileSet = async () => {
     for (const extensionId of await enabledInProfile()) {
       await enableNow(extensionId).catch((error: unknown) => deps.warn(`[browser] extension ${extensionId} did not load in ${profileId}:`, error));
@@ -267,9 +273,7 @@ export async function openPartitionRuntime(
   }
   if (state !== 'unsupported') {
     const decision = await deps.decide().catch((error: unknown) => ({ enabled: false, locked: false, message: message(error) }));
-    await deps
-      .linkNativeHosts?.(profileId, decision.enabled ? await enabledInProfile().catch(() => []) : [])
-      .catch((error: unknown) => deps.warn(`[browser] could not link native messaging hosts for ${profileId}:`, error));
+    await relinkNativeHosts(decision.enabled);
     if (decision.enabled) {
       await withLock(loadProfileSet);
     } else {
@@ -305,6 +309,8 @@ export async function openPartitionRuntime(
       withLock(async () => {
         requireSession();
         if (state === 'off') throw new BrowserExtensionError('extensions_off');
+        // An extension turned on in an open partition reaches its native host without a relaunch.
+        await relinkNativeHosts(true);
         await enableNow(extensionId);
       }),
     disable: (extensionId) =>
@@ -344,6 +350,7 @@ export async function openPartitionRuntime(
         }
         state = 'loaded';
         stateMessage = null;
+        await relinkNativeHosts(true);
         await loadProfileSet();
       }),
     close: async () => {

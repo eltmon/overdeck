@@ -34,8 +34,10 @@ export interface TabIdentityDeps {
 
 export interface TabIdentityResolver {
   readonly resolve: (tab: IdentityTab) => Promise<ExtensionTabIdentity>;
-  /** The Overdeck tab mapped last in this partition, or null. */
+  /** The Overdeck tab a person last used an extension in (toolbar, menu item, command), or null. */
   readonly lastActivatedTabId: () => string | null;
+  /** D-16: records a person's extension action in `tabId`, mapped or not. */
+  readonly markActivated: (tabId: string) => void;
   readonly forget: (tabId: string) => void;
 }
 
@@ -84,6 +86,9 @@ export function createTabIdentity(deps: TabIdentityDeps): TabIdentityResolver {
       });
     },
     lastActivatedTabId: () => lastActivated,
+    markActivated: (tabId) => {
+      lastActivated = tabId;
+    },
     forget: (tabId) => {
       cache.delete(tabId);
       if (lastActivated === tabId) lastActivated = null;

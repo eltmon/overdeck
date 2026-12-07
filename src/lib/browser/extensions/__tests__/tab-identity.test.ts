@@ -71,6 +71,17 @@ describe('createTabIdentity (D-12)', () => {
     expect(identity.lastActivatedTabId()).toBeNull();
   });
 
+  it('records a person\'s action in an already-mapped tab as the last activated (D-16)', async () => {
+    const { identity, tab } = fakePartition();
+    await identity.resolve(tab('t1'));
+    await identity.resolve(tab('t2'));
+    // A later click in t1 answers from the cache; markActivated still moves the owner to t1.
+    await identity.resolve(tab('t1'));
+    expect(identity.lastActivatedTabId()).toBe('t2');
+    identity.markActivated('t1');
+    expect(identity.lastActivatedTabId()).toBe('t1');
+  });
+
   it('refuses when no single tab target is active', async () => {
     const { identity, session } = fakePartition();
     session.send.mockResolvedValueOnce({ targetInfos: [] });

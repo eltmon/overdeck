@@ -384,7 +384,10 @@ export const feature: TabChromeFeature = {
           refreshPartition(runtime);
           return true;
         case 'extensionAction':
-          if (running(runtime, message.extensionId)) await clickAction(tab, runtime, message.extensionId, viewer.id);
+          if (!running(runtime, message.extensionId)) return true;
+          // D-16: pages the extension opens from here belong to this tab's owner.
+          runtime.tabIdentity.markActivated(tab.tabId);
+          await clickAction(tab, runtime, message.extensionId, viewer.id);
           return true;
         case 'extensionSidePanel': {
           if (!message.open) {
@@ -402,6 +405,7 @@ export const feature: TabChromeFeature = {
           return true;
         case 'extensionCommand': {
           if (!running(runtime, message.extensionId)) return true;
+          runtime.tabIdentity.markActivated(tab.tabId);
           if (message.command === '_execute_action') {
             await clickAction(tab, runtime, message.extensionId, viewer.id);
             return true;
@@ -414,6 +418,7 @@ export const feature: TabChromeFeature = {
           const latest = latestContextMenu(tab);
           // Only the menu still open answers; an older menu's action is dropped.
           if (!latest || latest.id !== message.menuId || !running(runtime, message.extensionId)) return true;
+          runtime.tabIdentity.markActivated(tab.tabId);
           const identity = await runtime.tabIdentity.resolve(tab);
           const item = runtime.workers()?.state(message.extensionId).menus.find((entry) => entry.id === message.itemId);
           const info = {
