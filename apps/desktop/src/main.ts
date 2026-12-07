@@ -35,7 +35,9 @@ import { readPrimaryPasteEnabled } from "./browser/primary-paste.js";
 import { spellCheckerLanguages } from "./browser/guest-context-menu.js";
 import { createPipWindows } from "./browser/pip-window.js";
 import { installNativeBrowserIpc, nativeRendererPort, watchHostLayer } from "./browser/native-browser-ipc.js";
+import { REMOTE_DASHBOARD_ARGUMENT } from "./browser/native-ipc-channels.js";
 import { configureTouchIdPasskeys, installAccountPicker, touchIdKeychainGroup } from "./browser/passkeys.js";
+import { installPreviewTunnel } from "./browser/preview-tunnel-main.js";
 import { createWebLinkInbox, installWebLinks, WEB_LINK_IPC } from "./browser/web-links.js";
 import { installWebviewGuard } from "./browser/webview-guard.js";
 import { servedFileEtag } from "./csp-policy.js";
@@ -272,6 +274,18 @@ function createTerminalWindow(sessionName: string, title: string): BrowserWindow
 // ─── IPC: basic handlers ──────────────────────────────────────────────────────
 
 function registerIpcHandlers(): void {
+  // PAN-6050 D-13: Open on this computer (remote mode); Open in Overdeck browser sends the page back.
+  installPreviewTunnel({
+    onTrusted,
+    remote: () => {
+      const active = getActiveDashboard();
+      return active.kind === "remote" ? active : null;
+    },
+    openInOverdeck: (tabId, url) => {
+      callServerApi(`/api/browser/tabs/${encodeURIComponent(tabId)}/navigate`, "POST", { url });
+      showOrCreateWindow();
+    },
+  });
   // Only the main window takes links; a terminal or popout window never becomes the target.
   onTrusted(WEB_LINK_IPC.READY, (event) => {
     if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) webLinks.ready(event.sender);
@@ -444,9 +458,10 @@ async function openExternalSafe(url: string): Promise<void> {
   await shell.openExternal(parsed.toString());
 }
 
-function remotePartitionPreference(): { partition?: string } {
+function remotePartitionPreference(): { partition?: string; additionalArguments?: string[] } {
   const active = getActiveDashboard();
-  return active.kind === "remote" ? { partition: active.partition } : {};
+  // WI-18: the preload offers Open on this computer only to a remote machine's dashboard.
+  return active.kind === "remote" ? { partition: active.partition, additionalArguments: [REMOTE_DASHBOARD_ARGUMENT] } : {};
 }
 
 // ─── Native browser tabs (PAN-6050 P14) ───────────────────────────────────────
@@ -797,9 +812,10 @@ export function dispatchMenuAction(action: string): void {
 
 // ─── Server API helper ────────────────────────────────────────────────────────
 
-export function callServerApi(path: string, method: string): void {
+export function callServerApi(path: string, method: string, body?: unknown): void {
   if (!getActiveDashboard().baseUrl) return;
-  dashboardFetch(path, { method }).catch((err: unknown) => {
+  const init: RequestInit = body === undefined ? { method } : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
+  dashboardFetch(path, init).catch((err: unknown) => {
     console.error("[desktop] server API call failed:", err);
   });
 }

@@ -15,7 +15,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { UpdateSnapshot } from '@overdeck/contracts';
 
-import { NATIVE_BROWSER_IPC, WEB_LINK_IPC, type NativeBrowserRendererTab } from "./browser/native-ipc-channels.js";
+import { NATIVE_BROWSER_IPC, PREVIEW_TUNNEL_IPC, REMOTE_DASHBOARD_ARGUMENT, WEB_LINK_IPC, type NativeBrowserRendererTab } from "./browser/native-ipc-channels.js";
 import type { ForwardedShortcut } from "./browser/guest-shortcuts.js";
 
 // ─── IPC channel names (must match main.ts IPC constants) ────────────────────
@@ -94,6 +94,7 @@ export interface OverdeckBridge {
    */
   onMenuAction(listener: (action: string) => void): () => void;
   onWebLinkOpen(listener: (url: string) => void): () => void;
+  readonly previewTunnel: { readonly available: boolean; open(tabId: string, url: string): void };
 
   /** Gets all desktop-specific settings */
   getDesktopSettings(): Promise<DesktopSettings>;
@@ -179,6 +180,12 @@ const bridge: OverdeckBridge = {
 
   setAlwaysOnTop: (value: boolean) => {
     ipcRenderer.send(IPC.SET_ALWAYS_ON_TOP, value);
+  },
+
+  /** PAN-6050 D-13: Open on this computer, offered only on a remote machine's dashboard. */
+  previewTunnel: {
+    available: process.argv.includes(REMOTE_DASHBOARD_ARGUMENT),
+    open: (tabId: string, url: string) => ipcRenderer.send(PREVIEW_TUNNEL_IPC.OPEN, tabId, url),
   },
 
   /** PAN-6050 D-17: a link the OS opened with Overdeck; subscribing tells main the dashboard listens. */

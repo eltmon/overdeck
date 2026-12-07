@@ -174,3 +174,41 @@ describe('render mode items (PAN-6050 WI-27)', () => {
     expect(screen.queryByRole('menuitem', { name: /Render natively/ })).toBeNull()
   })
 })
+
+describe('Open on this computer (PAN-6050 WI-18)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const localhost = (url: string) => ({ ...browserTestSnapshot(), navStatus: { _tag: 'Success' as const, url, title: 'Dev' } })
+  const remoteDesktop = (open = vi.fn()) => {
+    vi.stubGlobal('overdeckBridge', { isDesktopApp: () => true, previewTunnel: { available: true, open }, onMenuAction: () => () => undefined })
+    return open
+  }
+
+  it('is absent in local mode and on a non-loopback page, present in remote mode on localhost (ac4)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ desktop: { previewTunnelReason: null } }), { status: 200 })))
+    vi.stubGlobal('overdeckBridge', { isDesktopApp: () => true, previewTunnel: { available: false, open: vi.fn() }, onMenuAction: () => () => undefined })
+    const first = renderWithBrowserChrome(<BrowserMenu />, fakeBrowserChrome({ snapshot: localhost('http://localhost:5173/') }))
+    openMenu()
+    expect(screen.queryByRole('menuitem', { name: /Open on this computer/ })).toBeNull()
+    first.unmount()
+
+    const open = remoteDesktop()
+    const second = renderWithBrowserChrome(<BrowserMenu />, fakeBrowserChrome({ snapshot: localhost('https://example.com/') }))
+    openMenu()
+    expect(screen.queryByRole('menuitem', { name: /Open on this computer/ })).toBeNull()
+    second.unmount()
+
+    renderWithBrowserChrome(<BrowserMenu />, fakeBrowserChrome({ snapshot: localhost('http://localhost:5173/') }))
+    openMenu()
+    await act(async () => fireEvent.click(screen.getByRole('menuitem', { name: 'Open on this computer' })))
+    expect(open).toHaveBeenCalledWith(browserTestSnapshot().tabId, 'http://localhost:5173/')
+  })
+
+  it("is disabled with the server's sentence while the tunnel is off", async () => {
+    remoteDesktop()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ desktop: { previewTunnelReason: 'ACME turned off the preview tunnel on this machine.' } }), { status: 200 })))
+    renderWithBrowserChrome(<BrowserMenu />, fakeBrowserChrome({ snapshot: localhost('http://127.0.0.1:3000/') }))
+    openMenu()
+    const item = await screen.findByRole('menuitem', { name: /ACME turned off the preview tunnel/ })
+    expect(item.hasAttribute('disabled') || item.getAttribute('aria-disabled') === 'true').toBe(true)
+  })
+})

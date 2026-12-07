@@ -25,6 +25,15 @@ export const NATIVE_BROWSER_IPC = {
   CLOSE_PICTURE_IN_PICTURE: "pan:browser-close-pip",
 } as const;
 
+/** PAN-6050 D-13 (WI-18): the preview tunnel, in remote mode only. */
+export const PREVIEW_TUNNEL_IPC = {
+  /** renderer → main: open a streamed tab's loopback page on this computer (`tabId`, `url`). */
+  OPEN: "pan:browser-preview-tunnel-open",
+} as const;
+
+/** The preload's argument when the window shows a remote machine's dashboard (WI-18). */
+export const REMOTE_DASHBOARD_ARGUMENT = "--overdeck-remote-dashboard";
+
 /** PAN-6050 D-17 (WI-21): links the OS opened with Overdeck as the default browser. */
 export const WEB_LINK_IPC = {
   /** main → renderer: `{ url }`. */

@@ -23,3 +23,23 @@ export function desktopBrowserBridge(): OverdeckDesktopBrowserBridge | null {
 export function isNativeBrowserHost(): boolean {
   return desktopBrowserBridge() !== null
 }
+
+/** PAN-6050 D-13: the desktop's preview tunnel, only when this dashboard is a remote machine's. */
+export function previewTunnelBridge(): { open(tabId: string, url: string): void } | null {
+  if (typeof window === 'undefined') return null
+  const bridge = window.overdeckBridge
+  return bridge?.isDesktopApp() === true && bridge.previewTunnel?.available === true ? bridge.previewTunnel : null
+}
+
+const LOOPBACK_HOST = /^(?:localhost|.+\.localhost|127(?:\.\d{1,3}){3}|\[::1\]|0\.0\.0\.0|\[::\])$/i
+
+/** Whether Open on this computer applies to the page: http(s) on a loopback host. */
+export function isLoopbackPageUrl(url: string | null | undefined): boolean {
+  if (!url) return false
+  try {
+    const parsed = new URL(url)
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && LOOPBACK_HOST.test(parsed.hostname.replace(/\.$/, ''))
+  } catch {
+    return false
+  }
+}

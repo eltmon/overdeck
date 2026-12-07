@@ -35,6 +35,8 @@ interface OverdeckBridge {
   onMenuAction(listener: (action: string) => void): () => void;
   /** PAN-6050 D-17: links macOS opens with Overdeck as the default browser (older builds lack it). */
   onWebLinkOpen?(listener: (url: string) => void): () => void;
+  /** PAN-6050 D-13: Open on this computer; `available` only on a remote machine's dashboard. */
+  readonly previewTunnel?: { readonly available: boolean; open(tabId: string, url: string): void };
   getDesktopSettings(): Promise<OverdeckBridgeDesktopSettings>;
   updateDesktopSetting(key: string, value: unknown): Promise<void>;
   notify(
