@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T23:15:54Z · model: claude-opus-5-5 · open: 783_
+_Last sequenced: 2026-12-07T00:16:15Z · model: claude-opus-5-5 · open: 787_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -66,6 +66,9 @@ _Last sequenced: 2026-12-06T23:15:54Z · model: claude-opus-5-5 · open: 783_
 | 16 | PAN-6123 | XS | high | ok |  |  | Isolation read-deny names old browser-profiles path; real profiles dir (cookies) is readable by isolated agents. One-line fix + test. |
 | 16 | PAN-6125 | M | high | ok |  |  | Follow-ups to closed PAN-6110: hook install follows symlinks, transient git-dir names leave placeholders (MERGE_HEAD). Overlaps PAN-6002. |
 | 16 | PAN-6176 | M | high | ok |  |  | Cap concurrent background child processes so spawn bursts queue instead of starving the event loop; critical spawns exempt. |
+| 16 | PAN-6255 | S | high | ok |  |  | CLIProxy client key is a source constant and CORS is *, so a web page could reach the model OAuth sidecar; mint a per-install key. |
+| 16 | PAN-6256 | S | high | ok |  |  | OpenCode ACP control server on loopback has no password or Host check; any local page or agent can list and create sessions. |
+| 16 | PAN-6257 | S | high | ok |  |  | File-chooser staging and drop routes still check a path then read it (symlink race); apply the #6245 open-handle fix to both. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -90,6 +93,7 @@ _Last sequenced: 2026-12-06T23:15:54Z · model: claude-opus-5-5 · open: 783_
 | 20 | PAN-6088 | M | high | ok |  |  | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
 | 20 | PAN-6210 | S | high | ok |  |  | 8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores. |
 | 20 | PAN-6231 | L | high | ok |  |  | Second security audit: re-check PAN-5687 fixes for bypasses and audit changes since 2026-11-29, incl. agent isolation (#5754). |
+| 20 | PAN-6258 | XS | high | ok |  |  | Lane stop checks provenance on one name but acts on the conv-stripped name, so lane conv-foo could stop lane foo; low severity. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 23 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
 | 24 | PAN-6093 | S | high | needs-refinement |  |  | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
@@ -1035,6 +1039,18 @@ New issue from the PAN-6110 hotfix review: a symlink-following hook install and 
 
 New split from PAN-6174 (item 4). Substrate hardening that bounds spawn bursts the PAN-6151/6174 count reductions leave unbounded; not pipeline-blocking, so it sits with the other high-importance dashboard performance work at 16.
 
+### PAN-6255 (rank 16)
+
+New from the PAN-6231 audit: the sidecar holds the operator's model credentials and answers any origin, so a per-install key ranks with the high substrate security fixes.
+
+### PAN-6256 (rank 16)
+
+New from the PAN-6231 audit: a confirmed unauthenticated control surface, so it ranks with the other high substrate security fixes; a per-agent password is a small, well-scoped change.
+
+### PAN-6257 (rank 16)
+
+New from the PAN-6231 audit: same TOCTOU shape #6245 fixed for upload, with a known fix pattern, so it is small and ranks with the substrate security work.
+
 ### PAN-5833 (rank 17)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
@@ -1099,18 +1115,6 @@ New substrate issue: small change that removes an admission wait from about 17% 
 
 New substrate issue: typecheck lanes are the largest local CPU and memory consumer, and reruns are common, so a small change has broad effect.
 
-### PAN-6128 (rank 19)
-
-New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-5970): large conversations show "Couldn't load history" under load, and the fix is self-contained with clear acceptance.
-
-### PAN-6185 (rank 19)
-
-New spawn-storm follow-up to PAN-6174, split out of in-pipeline PAN-6022. Dashboard child-process storms starve the event loop, so it ranks with PAN-5972 and PAN-6176; the target and acceptance test are measurable.
-
-### PAN-4551 (rank 20)
-
-Moves 705 importing files off a four-month-old beta onto the supported line, which is substrate hardening. PAN-4527, PAN-4531 and PAN-4540 closed on 2026-10-24, so it now waits only on PAN-4534 (in pipeline); rank holds at 14.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1118,10 +1122,10 @@ Moves 705 importing files off a four-month-old beta onto the supported line, whi
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T23:15:54Z",
+  "generatedAt": "2026-12-07T00:16:15Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 783,
+  "openCount": 787,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1917,6 +1921,45 @@ Moves 705 importing files off a four-month-old beta onto the supported line, whi
       "planning": "auto"
     },
     {
+      "issue": "PAN-6255",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "CLIProxy client key is a source constant and CORS is *, so a web page could reach the model OAuth sidecar; mint a per-install key.",
+      "rationale": "New from the PAN-6231 audit: the sidecar holds the operator's model credentials and answers any origin, so a per-install key ranks with the high substrate security fixes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6256",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "OpenCode ACP control server on loopback has no password or Host check; any local page or agent can list and create sessions.",
+      "rationale": "New from the PAN-6231 audit: a confirmed unauthenticated control surface, so it ranks with the other high substrate security fixes; a per-agent password is a small, well-scoped change.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6257",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "File-chooser staging and drop routes still check a path then read it (symlink race); apply the #6245 open-handle fix to both.",
+      "rationale": "New from the PAN-6231 audit: same TOCTOU shape #6245 fixed for upload, with a known fix pattern, so it is small and ranks with the substrate security work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5833",
       "rank": 17,
       "size": "M",
@@ -2232,6 +2275,19 @@ Moves 705 importing files off a four-month-old beta onto the supported line, whi
       "dependsOn": [],
       "why": "Second security audit: re-check PAN-5687 fixes for bypasses and audit changes since 2026-11-29, incl. agent isolation (#5754).",
       "rationale": "New substrate-labelled security audit; the label sets a high floor and the isolation and desktop changes since the first audit are fresh attack surface, so it ranks in the high band beside other follow-ups.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6258",
+      "rank": 20,
+      "size": "XS",
+      "importance": "high",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Lane stop checks provenance on one name but acts on the conv-stripped name, so lane conv-foo could stop lane foo; low severity.",
+      "rationale": "New from the PAN-6231 audit, rated low by the audit itself; the substrate label sets a high floor but it ranks after the medium findings, beside PAN-6231.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12396,6 +12452,34 @@ Moves 705 importing files off a four-month-old beta onto the supported line, whi
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6231",
+      "to": "PAN-6255",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6231",
+      "to": "PAN-6256",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6231",
+      "to": "PAN-6257",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6231",
+      "to": "PAN-6258",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
     },
     {
       "from": "PAN-6235",
