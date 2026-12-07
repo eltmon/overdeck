@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6239",
   "created": "2026-12-06T23:26:02.316Z",
-  "updated": "2026-12-07T04:50:36.937Z",
+  "updated": "2026-12-07T04:53:31.276Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -283,9 +283,22 @@
       "doneAt": "2026-12-07T04:50:35.651Z"
     },
     "retire-add-skills-dialog": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6239",
-      "claimedAt": "2026-12-07T04:50:36.937Z"
+      "claimedAt": "2026-12-07T04:50:36.937Z",
+      "doneAt": "2026-12-07T04:53:31.276Z"
+    },
+    "retire-add-skills-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:53:31.276Z"
+    },
+    "retire-add-skills-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:53:31.276Z"
+    },
+    "retire-add-skills-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:53:31.276Z"
     }
   }
 }
