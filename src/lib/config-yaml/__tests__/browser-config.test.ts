@@ -11,7 +11,13 @@ import { mergeConfigs, stripProjectSecurity, type YamlConfig } from '../../confi
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import { DEFAULT_NORMALIZED_BROWSER, normalizeBrowserConfig, parseBrowserViewportSetting, type YamlBrowserConfig } from '../browser.js';
+import {
+  DEFAULT_NORMALIZED_BROWSER,
+  normalizeBrowserConfig,
+  normalizeBrowserDesktop,
+  parseBrowserViewportSetting,
+  type YamlBrowserConfig,
+} from '../browser.js';
 import { readBrowserConfig } from '../../browser/config.js';
 import { DEFAULT_BROWSER_NETWORK, isUpstreamProxyUrl, normalizeBrowserNetwork } from '../browser-network.js';
 
@@ -44,6 +50,7 @@ describe('config-yaml browser block (PAN-6037)', () => {
       captureRetentionDays: 30,
       recordingFrameRate: 30,
       recordingShowInput: true,
+      desktop: { nativeRender: true, previewTunnel: true, previewTunnelSet: false },
       network: {
         portDiscovery: true,
         localhostLabels: false,
@@ -318,5 +325,47 @@ describe('config-yaml browser.network block (PAN-6047)', () => {
     expect(isUpstreamProxyUrl('socks5://127.0.0.1:1080')).toBe(true);
     expect(isUpstreamProxyUrl('ftp://x')).toBe(false);
     expect(isUpstreamProxyUrl('proxy:3128')).toBe(false);
+  });
+});
+
+describe('config-yaml browser.desktop block (PAN-6050 D-20)', () => {
+  const DESKTOP_DEFAULTS = DEFAULT_NORMALIZED_BROWSER.desktop;
+
+  it('defaults native_render and preview_tunnel to true when no browser.desktop block is set', () => {
+    loadConfigSyncMock.mockReturnValue(mergeConfigs({ browser: { max_tabs: 8 } }));
+    expect(readBrowserConfig().desktop).toEqual({ nativeRender: true, previewTunnel: true, previewTunnelSet: false });
+  });
+
+  it('reads the set keys and records that config sets preview_tunnel', () => {
+    loadConfigSyncMock.mockReturnValue(mergeConfigs({ browser: { desktop: { native_render: false, preview_tunnel: false } } }));
+    expect(readBrowserConfig().desktop).toEqual({ nativeRender: false, previewTunnel: false, previewTunnelSet: true });
+  });
+
+  it('warns once and keeps the default for native_render: "yes"', () => {
+    const warn = vi.fn();
+    expect(normalizeBrowserDesktop({ native_render: 'yes' }, DESKTOP_DEFAULTS, warn)).toEqual(DESKTOP_DEFAULTS);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('browser.desktop.native_render must be true or false (got: yes)');
+  });
+
+  it('does not count an invalid preview_tunnel as set', () => {
+    const warn = vi.fn();
+    expect(normalizeBrowserDesktop({ preview_tunnel: 1 }, DESKTOP_DEFAULTS, warn)).toEqual(DESKTOP_DEFAULTS);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps loading the rest of browser: when a desktop value is invalid', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const config = normalizeBrowserConfig(
+        { max_tabs: 8, desktop: { native_render: 'yes' } } as unknown as YamlBrowserConfig,
+        DEFAULT_NORMALIZED_BROWSER,
+      );
+      expect(config.maxTabs).toBe(8);
+      expect(config.desktop).toEqual(DESKTOP_DEFAULTS);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
