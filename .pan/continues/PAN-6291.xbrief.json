@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6291",
   "created": "2026-12-07T14:41:41.650Z",
-  "updated": "2026-12-07T14:44:13.766Z",
+  "updated": "2026-12-07T14:44:15.298Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "wi2-refusal-note.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T14:44:13.766Z"
+    },
+    "wi3-route-refusal-entry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6291",
+      "claimedAt": "2026-12-07T14:44:15.298Z"
     }
   }
 }
