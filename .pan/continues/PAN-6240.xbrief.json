@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6240",
   "created": "2026-12-06T23:56:35.892Z",
-  "updated": "2026-12-07T00:43:42.707Z",
+  "updated": "2026-12-07T00:50:56.877Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -208,9 +208,22 @@
       "doneAt": "2026-12-07T00:43:35.475Z"
     },
     "wi10-signin-labels": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6240",
-      "claimedAt": "2026-12-07T00:43:42.707Z"
+      "claimedAt": "2026-12-07T00:43:42.707Z",
+      "doneAt": "2026-12-07T00:50:56.876Z"
+    },
+    "wi10-signin-labels.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:50:56.876Z"
+    },
+    "wi10-signin-labels.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:50:56.876Z"
+    },
+    "wi10-signin-labels.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:50:56.876Z"
     }
   }
 }
