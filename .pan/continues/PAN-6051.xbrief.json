@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6051",
   "created": "2026-12-07T10:49:16.723Z",
-  "updated": "2026-12-07T11:10:49.570Z",
+  "updated": "2026-12-07T11:15:06.027Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,9 +112,30 @@
       "doneAt": "2026-12-07T11:10:43.063Z"
     },
     "touch-input": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6051",
-      "claimedAt": "2026-12-07T11:10:49.570Z"
+      "claimedAt": "2026-12-07T11:10:49.570Z",
+      "doneAt": "2026-12-07T11:15:06.027Z"
+    },
+    "touch-input.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:15:06.027Z"
+    },
+    "touch-input.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:15:06.027Z"
+    },
+    "touch-input.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:15:06.027Z"
+    },
+    "touch-input.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:15:06.027Z"
+    },
+    "touch-input.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:15:06.027Z"
     }
   }
 }
