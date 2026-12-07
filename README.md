@@ -5,197 +5,285 @@
   <img src="logo/overdeck-light.svg" alt="Overdeck" width="300">
 </picture>
 
-**The IDE for the agent era**
+**The open source control plane for AI coding agents**
 
 [![npm version](https://img.shields.io/npm/v/%40overdeck%2Fcore.svg)](https://www.npmjs.com/package/@overdeck/core)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Node.js Version](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)](https://nodejs.org/)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2.svg)](https://discord.gg/ZpHE2ZTv5P)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/eltmon/overdeck/pulls)
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-D4A27F.svg)](https://github.com/sponsors/overdeck-ai)
 
+[Website](https://overdeck.ai) · [Docs](https://docs.overdeck.ai) · [Quickstart](https://docs.overdeck.ai/quickstart) · [Changelog](https://docs.overdeck.ai/changelog) · [Discord](https://discord.gg/ZpHE2ZTv5P)
+
 </div>
 
-IDEs were built for humans who type code. Overdeck is built for humans who **direct** it: not with prompts, with **loops**. One agent or twenty, hands-on or hands-off: spawn agents on real issues, watch every diff land live, steer mid-task, and let a built-in specialist pipeline review, test, and merge the work, while you decide exactly how much of the loop runs without you.
+Overdeck is built for humans who direct code. Run many coding agents across harnesses, models and machines, carry work from a conversation or an issue to a merged pull request, and see what every agent is doing and what it changed. It is free, MIT licensed, and runs on your own machine with the coding agents you already use.
+
+**Works with** Claude Code, Codex, Pi, Kimi Code, OpenCode, Grok Build, Muse Code, Prime Agent and Antigravity.
 
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-board-dark.png">
-  <img src="docs/screenshot-board-light.png" alt="Overdeck Command Deck" width="800">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/command-deck-dark.webp">
+  <img src="docs/readme/command-deck-light.webp" alt="The Overdeck dashboard: the top bar counts the agents working and what needs you, the left column lists the project's conversations, and an open conversation ends its turn with a card of the files it changed." width="900">
 </picture>
 
 </div>
 
 ## Quick Start
 
+Try it once:
+
 ```bash
 npx @overdeck/core
 ```
 
-No install step required. `npx @overdeck/core` starts Command Deck and opens the dashboard in your browser. Use `overdeck` or `pan` after `npm install -g @overdeck/core`. The packaged desktop app is published separately as `@overdeck/desktop`.
+This starts Overdeck and opens the dashboard in your browser. No global install step is needed.
 
-**Requires Node.js 22.16+** (or 24+): the floor for the bundled `node:sqlite` driver. If your shell's default Node is older, Overdeck automatically relaunches under an installed compatible Node (Homebrew `node@22`, nvm, fnm, volta, or asdf), no manual switching needed. If none is found, it prints the exact install command for your setup.
+Or install the commands:
 
-Dashboard runs at https://overdeck.localhost (or http://localhost:3011 if you skip HTTPS setup).
-
-See the [full documentation](https://docs.overdeck.ai) for detailed setup, configuration, and usage guides.
-
----
-
-## Loops, Not Prompts
-
-The industry has caught on to what agent-native developers already knew: the unit of AI-assisted work isn't the prompt, it's the **loop**: act, verify, correct, go again. Models write better prompts than we do now; the scarce skill is designing the loop that keeps agents pointed at the goal, and the verifier that decides whether the work is actually done.
-
-Overdeck is loop machinery, three loops deep:
-
-| Loop | Timescale | What runs |
-|:-----|:----------|:----------|
-| **Inner, the agent** | seconds to minutes | The harness loop: write code, run it, read the result, try again |
-| **Middle, the pipeline** | minutes to hours | The verifier wrapped around every agent: quality gates, review (one reviewer, or a four-lens convoy), tests, browser UAT, and merge batches that keep main green |
-| **Outer, the Flywheel** | continuous | The loop that prompts the loops: pulls the next issue from the backlog, drives it end-to-end, files what it finds along the way, and goes again |
-
-The Flywheel is the part most tools don't have. It doesn't run tasks, it runs **revolutions**: every pass around the loop either ships the work or surfaces a defect that gets filed and fixed. It's the loop that improves the loop, and it's how most of Overdeck itself gets built.
-
-### The Autonomy Dial
-
-How much of the loop runs without you is **your choice, per issue, per day**, not a property of the tool:
-
-| Mode | You do | Overdeck does |
-|:-----|:-------|:--------------|
-| **Pair** | Watch diffs land live, steer the agent in the composer, hand off to another model | Runs the inner loop with per-turn diffs and live cost tracking |
-| **Pipeline** | Write the issue, click Merge at the end | Runs the inner and middle loops: plan, implement, review, tests, UAT, merge |
-| **Flywheel** | Review the morning recap | Runs all three loops across the backlog, in parallel |
-
-Most sessions live somewhere between: you pair on the gnarly issue while the pipeline ships three routine ones behind you.
-
----
-
-## Command Deck
-
-Command Deck is the live development surface where you and your agents work together. It's built around three zones that update in real time: no refresh buttons, no polling. Every event animates in as it happens.
-
-| Zone | What You See |
-|:-----|:-------------|
-| **Issue Header** | Issue identity, pipeline stage, live cost tracking, activity sparkline, quality gate rollup |
-| **Agent Context** | Selected agent's role, status, current tool, thinking/waiting state, round history, per-session costs |
-| **Conversation + Composer** | Full conversation timeline with composer, or a tabbed dashboard when viewing the issue itself |
-
-### What You Can Do
-
-- **Live diffs as agents code**: every file change appears inline as the agent works. Open the diff panel to review changes turn by turn, or hit "vs main" to see the full picture without waiting for a PR.
-- **Talk to your agents**: type in the composer to steer an agent mid-task. Correct its approach, point it at the right file, tell it to rethink: pair-programming, not babysitting.
-- **Fork or hand off**: start a new conversation from a summary of this one, or hand off to a different model. On most harnesses a conversation's model is fixed once it starts; Pi conversations can switch model in place.
-- **Ship without switching tabs**: when the code looks right, review and test agents check it on the pull request, and you click Merge. No CI dashboard to babysit.
-
-### Dashboard views
-
-The sidebar has Project home, Flywheel, Order books and More. More holds Backlog, Board, Pipeline, Awaiting Merge, Activity, Deacon, Knowledge, Skills, Context and Settings. Agents, AutoPreso, Resources, Sessions, Metrics, Costs, Health and God View are experimental: turn on Settings → Experimental → **Experimental features** to see them.
-
----
-
-## Why Overdeck?
-
-- **You stay in the loop without being in the way.** Watch agents code, review their diffs live, send a message when they drift. You're pair-programming, not babysitting a terminal.
-- **The right model for every phase.** A frontier model plans the architecture, faster models write the code and handle mechanical steps. You set the model for each role, and Overdeck uses it every time.
-- **Context that outlasts the conversation.** PRDs, xBRIEF plans, project memory and skills carry forward across sessions. Agents pick up where the last one left off, not from a blank slate.
-- **One skill format, many harnesses.** Write a SKILL.md once and `pan sync` installs it for Claude Code, Codex and Pi. More than 120 ship out of the box.
-- **A pipeline that ships while you move on.** When the implementation looks right, review and test agents check it, with browser UAT where the change has a UI, and merge batches keep main green. You click Merge when you're satisfied, or keep working on the next issue.
-- **Built by itself.** Overdeck is developed with Overdeck: its own agents plan, implement, review, test, and merge most of its changes. Every rough edge in the pipeline gets hit by us before it gets hit by you.
-
----
-
-## How It Works
-
-```
- Issue         PRD           Agent         Review        Test          Merge
-┌──────┐    ┌──────┐    ┌──────────┐    ┌──────┐    ┌──────┐    ┌──────────┐
-│ Task │ ─► │ Plan │ ─► │ Write    │ ─► │ Code │ ─► │ Run  │ ─► │ Merge    │
-│ from │    │ with │    │ code in  │    │ rev- │    │ test │    │ when     │
-│ any  │    │xBRIEF│    │ isolated │    │ iew  │    │ +    │    │ green    │
-│track-│    │      │    │ worktree │    │      │    │ UAT  │    │          │
-│ er   │    │      │    │          │    │      │    │      │    │          │
-└──────┘    └──────┘    └──────────┘    └──────┘    └──────┘    └──────────┘
- GitHub
- Linear      Every role runs on the model you choose, and you can
- GitLab      override it per agent.
- Rally
- Jira
+```bash
+curl -fsSL https://overdeck.ai/install | sh
+overdeck up
 ```
 
-You can drive any stage from the dashboard, the CLI, or a webhook. Engage as much or as little as you want: from hands-on pair programming with a single agent to launching a fully autonomous pipeline across dozens of issues.
+The script keeps the `overdeck` and `pan` commands in `~/.local`, without sudo. `npm install -g @overdeck/core` does the same through npm, and the desktop app for Linux, macOS and Windows is published separately as `@overdeck/desktop`. Run `overdeck install` once to install Herdr and the other tools agents need.
+
+**Requires Node.js 22.16+** (or 24+), git, and a coding agent that is signed in (Claude Code is the default). If your shell's default Node is older, Overdeck relaunches under a compatible Node it finds (Homebrew `node@22`, nvm, fnm, volta or asdf). If none is found, it prints the install command for your setup.
+
+The dashboard runs at https://overdeck.localhost, or http://localhost:3011 if you skip HTTPS setup. The [quickstart](https://docs.overdeck.ai/quickstart) covers every install path, adding a project and starting your first agent.
 
 ---
 
-## Key Features
+## What is in Overdeck
 
-| Feature | Description |
-|:--------|:------------|
-| **Command Deck** | A live workspace where you watch agents code, review diffs inline, send messages, and manage everything from one surface |
-| **Fix-All Flywheel** | The outermost loop: an autonomous orchestrator that runs revolutions across the backlog: plan, implement, verify, merge, file what it finds, go again |
-| **Inline Diff Review** | See what changed file-by-file as the agent works, compare any turn against main: no waiting for a PR to review code |
-| **Multi-Harness** | Agents run on Claude Code, Codex, Pi, OpenCode, Kimi Code, Grok Build and other harnesses. Pick one per role or per spawn |
-| **Conversation Forking** | Fork a conversation into a new one from a summary of the work, or hand off to another model |
-| **Visual Plans** | Work plans render as interactive DAGs so you can see dependencies, track acceptance criteria, and know what's done |
-| **Specialist Pipeline** | Quality gates, review (one reviewer or a four-lens convoy), tests and browser UAT on the pull request. You click Merge, or turn on auto-merge |
-| **Merge Trains** | Approved work queues onto main in order, each rebase re-verified, so a busy day of merges never breaks the build |
-| **Failsafe Controls** | Pause gates, troubled-agent backoff, boot-scoped no-resume, and a global freeze: autonomy you can always stop |
-| **Cloister** | The agent watchdog: checks agent health, nudges stuck agents, restarts crashed ones and recovers stalled reviews |
-| **PRD-Driven Workflow** | `pan start` plans each issue before work starts: a PRD and an xBRIEF plan committed to your repo. Skip planning with `--plan skip` |
-| **Skills** | More than 120 skills in the SKILL.md format, installed by `pan sync` for Claude Code, Codex and Pi |
-| **Context Layers** | One set of rules rendered for every harness: universal, per-project, and per-machine context that agents actually receive |
-| **Multi-Tracker Support** | GitHub Issues, Linear, GitLab, Rally and Jira, in one board |
-| **Workspaces** | Isolated git worktrees per issue with optional Docker environments, local or remote via Fly.io |
-| **Convoys** | Full review mode: four reviewers check one pull request in parallel and a review parent writes the verdict |
-| **Cost Tracking** | Per-issue, per-stage token costs with model attribution and daily rollups |
+Overdeck has several big parts. Use one, or all of them together.
 
----
+| | |
+|:--|:--|
+| [**Conversations that show their work**](#conversations-that-show-their-work) | Talk to an agent, see exactly what it changed, and send your own edits out as a pull request |
+| [**An issue pipeline**](#an-issue-pipeline) | Hand over an issue. Agents plan it, build it, review it and test it, and you click Merge |
+| [**Any harness, any model**](#any-harness-any-model) | Nine coding agents, with a model and an effort level for each role |
+| [**Every machine you own**](#every-machine-you-own) | Link your machines, start work on any of them, and answer agents from your phone |
+| [**A browser, files and a terminal**](#a-browser-files-and-a-terminal) | A real browser tab, a file explorer and an editor beside every conversation |
+| [**Skills, memory and rules**](#skills-memory-and-rules) | Teach Overdeck something once and every agent knows it, on every harness |
+| [**MCP, bots and webhooks**](#mcp-bots-and-webhooks) | 70 MCP tools, scoped access for chat bots, and webhooks that start work |
+| [**See what needs you**](#see-what-needs-you) | One list of every question, plan and permission prompt, plus usage and cost |
+| [**Queues and loops**](#queues-and-loops) | Order books, the Flywheel, gauntlet lanes, workers and schedules |
+| [**Safety and operations**](#safety-and-operations) | Git guardrails, safe shutdown, crash recovery and an emergency stop |
 
-## Architecture at a Glance
+The [full feature list](https://overdeck.ai/features/) covers every area, each with a link to its docs.
 
-Overdeck started as a CLI and grew into **Command Deck**, a desktop-class development environment. The CLI, the GUI, and any script that can make an HTTP request all drive the same REST surface: spawn an agent from a kanban card, a terminal, or a webhook without switching tools. Under the hood: an Effect.js + TypeScript server, a React frontend over typed WebSocket RPC, SQLite for state, and Electron as the shell. Launch with `npx @overdeck/core`; keep `pan` for headless and CI, or use `@overdeck/desktop` for the packaged desktop app.
+### Conversations that show their work
 
----
+Start a conversation with any coding agent, watch it work, and see what it changed without leaving the chat.
 
-## Screenshots
+- **Turn cards.** Every turn that edits files ends with a card: the files, the lines added and removed, and whether the commit is pushed.
+- **Code beside the chat.** Open any file next to the conversation, with a bar on each line that conversation changed. A diff window reviews all turns, compares against main, or compares any two refs.
+- **Steer, queue, rewind.** Interrupt a running turn with your next message, queue one for when the turn ends, or rewind to an earlier message and restore the files too.
+- **Fork and hand off.** Start a new conversation from any finished reply, or carry a summary into a fresh one when the context window fills up.
+- **Four at once.** Open up to four conversations side by side, on different harnesses and models, each with its own composer.
+- **The terminal behind it.** Switch any live conversation between its rendered view and the raw terminal of the same session.
+
+Docs: [Conversations](https://docs.overdeck.ai/features/conversations) · [Command Deck](https://docs.overdeck.ai/features/mission-control)
 
 <div align="center">
-<table>
-<tr>
-<td>
+
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/dashboard-overview-dark.png">
-  <img src="docs/dashboard-overview-light.png" alt="Command Deck" width="400">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/side-by-side-dark.webp">
+  <img src="docs/readme/side-by-side-light.webp" alt="Two conversations open side by side in the Overdeck dashboard, each with its own turn card and composer." width="900">
 </picture>
-</td>
-<td><img src="docs/screenshot-agents.png" alt="Agent Management" width="400" /></td>
-</tr>
-<tr>
-<td align="center"><em>Command Deck: project tree, activity timeline, specialist pipeline</em></td>
-<td align="center"><em>Cloister Deacon, specialist agents, and issue agent management</em></td>
-</tr>
-<tr>
-<td colspan="2"><img src="docs/screenshot-settings.png" alt="Model Routing Settings" width="800" /></td>
-</tr>
-<tr>
-<td colspan="2" align="center"><em>Tracker integration and capability-based model routing</em></td>
-</tr>
-</table>
+
 </div>
+
+### An issue pipeline
+
+When the work is bigger than one conversation, hand over the issue. `pan start` plans it, makes a workspace and starts a work agent, and specialist agents take it the rest of the way.
+
+```
+ Issue        Plan         Work          Review       Test         Merge
+┌──────┐    ┌──────┐    ┌──────────┐    ┌──────┐    ┌──────┐    ┌──────────┐
+│ From │ ─► │ PRD  │ ─► │ An agent │ ─► │ Code │ ─► │ Test │ ─► │ You      │
+│ your │    │ and  │    │ builds   │    │ rev- │    │ suite│    │ click    │
+│ trac-│    │ a    │    │ in its   │    │ iew  │    │ and  │    │ Merge    │
+│ ker  │    │ plan │    │ own git  │    │      │    │ UAT  │    │          │
+│      │    │      │    │ worktree │    │      │    │      │    │          │
+└──────┘    └──────┘    └──────────┘    └──────┘    └──────┘    └──────────┘
+ GitHub Issues, Linear, Rally or Jira.   Every role runs on the model you choose.
+```
+
+- **Planning first.** A planning agent writes a PRD and a checklist plan, committed to your repo, before any code. Skip it with `--plan skip`.
+- **Its own workspace.** Each issue gets its own git worktree and feature branch, with an optional Docker Compose stack, so several agents work at once without conflicts.
+- **A verification gate.** Typecheck, lint and tests run on the pull request before review starts, and failing CI checks go back to the work agent with log excerpts.
+- **Review at the exact commit.** A review agent approves the pull request or requests changes. In full mode, four reviewers check correctness, security, performance and requirements in parallel and one writes the verdict.
+- **Tests and browser UAT.** A test agent runs your suite and can drive the app in a browser against the acceptance criteria.
+- **One merge gate.** The Merge button, opt-in auto-merge and the opt-in merge train all ask the same gate: approved at head, green, mergeable. A merge train assembles ready pull requests into one batch you can test, then lands them together.
+- **Your tracker and your host.** Issues from GitHub Issues, Linear, Rally or Jira. Pull requests on GitHub and merge requests on GitLab. One issue can span several repositories.
+
+Docs: [Issue pipeline](https://docs.overdeck.ai/features/issue-pipeline) · [Planning](https://docs.overdeck.ai/features/planning) · [Workspaces](https://docs.overdeck.ai/features/workspaces) · [Review convoy](https://docs.overdeck.ai/features/convoys) · [Merge trains](https://docs.overdeck.ai/features/merge-batches) · [Issue trackers](https://docs.overdeck.ai/configuration/issue-trackers)
+
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/pipeline-dark.webp">
+  <img src="docs/readme/pipeline-light.webp" alt="The Pipeline page for the overdeck project: tiles for active issues, work running and ready to merge, then issues grouped under Ship, Review and Work, each with its agent, model and running time." width="900">
+</picture>
+
+</div>
+
+### Any harness, any model
+
+Overdeck drives the coding agents you already use. Pick the project, machine, model, harness and effort for each conversation, and a model for each role in the pipeline.
+
+| Harness | Used for |
+|:--------|:---------|
+| **Claude Code** | The default for every workflow |
+| **Codex** | OpenAI models |
+| **Pi** | Google, xAI, MiniMax, Z.AI, OpenRouter, Groq, Mistral and other providers |
+| **Kimi Code** | Kimi models, natively or over the Agent Client Protocol |
+| **OpenCode** | OpenCode Go and Zen |
+| **Grok Build** | A Grok Build sign-in |
+| **Muse Code** | Meta Muse models |
+| **Prime Agent** | Opt-in multi-provider work |
+| **Antigravity** | Gemini, with an API key or Agent Platform |
+
+- **A model for each role.** Choose the model for planning, work, review, test and every other role, or apply a whole lineup as a preset with a preview and undo.
+- **Reasoning effort.** Set effort per role, project or conversation, and change it while a conversation runs.
+- **Plan usage.** A widget shows how much of each subscription limit is used and when it resets, for twelve providers, pooled across your accounts.
+- **Cost you can read.** What every agent and conversation spent, priced at API rates, with a badge on spend your plan already covers.
+- **Local models.** Point Claude Code agents at a model served by Ollama. Experimental.
+
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/new-conversation-dark.webp">
+  <img src="docs/readme/new-conversation-light.webp" alt="The New conversation dialog: project, machine and working directory, then model, harness and effort, an optional linked issue and first message, and context switches." width="900">
+</picture>
+
+</div>
+
+Docs: [Harnesses](https://docs.overdeck.ai/configuration/harnesses) · [Model routing](https://docs.overdeck.ai/configuration/model-routing) · [Presets](https://docs.overdeck.ai/configuration/model-presets) · [Effort](https://docs.overdeck.ai/configuration/effort) · [Usage](https://docs.overdeck.ai/features/usage)
+
+### Every machine you own
+
+Each machine runs its own Overdeck, and you link them over an end-to-end encrypted channel.
+
+- **One conversation list.** Every linked machine's conversations appear next to your own, and you can send, answer and stop them from here.
+- **Pull here.** Move a running conversation to the machine you are on, with its uncommitted changes.
+- **Start work anywhere.** Start an issue, a worker or a conversation on a linked machine, an SSH host or a Fly.io machine.
+- **Phone and push.** Install the dashboard on your phone, get an encrypted push from your own machine when an agent needs you, and answer in three taps. Native iPhone and Android apps are in testing.
+- **Desktop app.** Linux, macOS and Windows, with a tray and native notifications.
+- **Session Vault.** An encrypted backup of your conversations to a git remote you own, so another machine can continue them.
+- **Shared sessions.** Share a live conversation by link, and hand a viewer control when you choose. Early; sharing needs an overdeck.ai account, which is invite-only for now.
+
+Docs: [Overdeck Anywhere](https://docs.overdeck.ai/anywhere) · [Linked machines](https://docs.overdeck.ai/configuration/linked-machines) · [Phone](https://docs.overdeck.ai/configuration/phone) · [Desktop app](https://docs.overdeck.ai/features/desktop-app) · [Session Vault](https://docs.overdeck.ai/configuration/session-vault)
+
+### A browser, files and a terminal
+
+Everything an agent touches sits beside the conversation, so you and the agent look at the same thing.
+
+- **Browser pane.** A real Chromium tab streams next to the chat, with profiles, device sizes and tabs that survive restarts.
+- **Design Mode.** Point at elements on a page, write notes and hand them to an agent, with the React component and source on development builds.
+- **Agents drive the browser.** Agents click, type and read pages while you watch, and one click takes control back. Early.
+- **File explorer and editor.** A git-colored tree, go to file, project search, and a Monaco editor with autosave.
+- **Edit to pull request.** Your own edits go to their own branch and out as a pull request.
+- **Viewers.** Images, PDFs, CSV, SQLite, notebooks, Office files, Mermaid diagrams and rendered Markdown.
+
+Docs: [Browser](https://docs.overdeck.ai/features/browser) · [File explorer and editor](https://docs.overdeck.ai/features/file-explorer)
+
+### Skills, memory and rules
+
+Teach Overdeck something once. It reaches every agent Overdeck launches, on every harness and every machine.
+
+- **127 bundled skills** in the SKILL.md format, synced to Claude Code, Codex and Pi, with a switch for each one per project, issue or conversation.
+- **Skill packs.** Add third-party skill repositories pinned to a commit you approve, for one project, one issue or one running conversation.
+- **Project memory.** Short facts committed with your repo, so every agent sees the same list after a `git pull`.
+- **Context layers.** Rules for every machine, one project or one machine, delivered only to sessions Overdeck launches. Overdeck never writes your `CLAUDE.md` or `AGENTS.md`.
+
+Docs: [Skills](https://docs.overdeck.ai/features/skills) · [Skill packs](https://docs.overdeck.ai/features/skill-packs) · [Memory](https://docs.overdeck.ai/configuration/memory) · [Context layers](https://docs.overdeck.ai/configuration/context-layers)
+
+### MCP, bots and webhooks
+
+- **Tools for your agents.** Claude Code, Codex, OpenCode, Kimi Code and Grok Build agents start with Overdeck's MCP server: 70 tools to read, message, start and answer work. Other harnesses get the matching `pan` commands.
+- **An MCP server for outside tools.** Connect any MCP client over HTTP or stdio with a scoped, revocable token, or OAuth sign-ins you approve in the dashboard.
+- **Connect a bot.** Give a chat bot scoped access with one pasted message.
+- **Webhook triggers.** GitHub, CI or Stripe can message or start a conversation through a secret URL.
+- **Secret requests.** An agent asks for a secret in a masked dialog, and the value never enters the transcript.
+
+Docs: [MCP server](https://docs.overdeck.ai/configuration/mcp) · [Connect a bot](https://docs.overdeck.ai/configuration/bots) · [Webhook triggers](https://docs.overdeck.ai/configuration/triggers)
+
+### See what needs you
+
+- **Needs you.** Every question, plan to approve and permission prompt waits in one counted list, and you answer in place.
+- **Loop.** Issues, everything waiting on you and every pull request in three columns, driven from the keyboard.
+- **Home and project home.** What needs you, what is working and what finished, then one project's conversations, pipeline and recent commits.
+- **Pipeline and Board.** Every issue by phase across projects, or as a kanban board.
+- **Command palette.** `Ctrl+K` finds actions, files, issues, conversations and memory.
+- **Voice.** Dictate into the composer, and hear agent activity spoken aloud if you turn it on.
+
+Docs: [Dashboard views](https://docs.overdeck.ai/features/dashboard-views) · [Keyboard shortcuts](https://docs.overdeck.ai/features/keyboard-shortcuts) · [Voice](https://docs.overdeck.ai/configuration/voice)
+
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/loop-dark.webp">
+  <img src="docs/readme/loop-light.webp" alt="The Loop page: issues with an agent on each, the queue of questions waiting on you, and the pull requests merged this week, with the keyboard shortcuts along the bottom." width="900">
+</picture>
+
+</div>
+
+### Queues and loops
+
+For work that should keep moving while you do something else.
+
+- **Workers and swarm.** Delegate a brief to another agent and get its report back, or let a foreman run a plan's independent items in parallel worktrees.
+- **Gauntlet lanes.** Launch builder and critic conversations on any harness. The Gauntlet Loop skill runs builders against blind critics until every area meets a named quality bar.
+- **Schedules.** Send a stored prompt to a conversation hourly, daily, weekly or by cron, and queue a message for when a usage limit resets.
+- **Order books.** Queue a campaign of issues with a parallel lane and a one-at-a-time lane. Early.
+- **The Flywheel.** A loop that picks the next issue, starts it and watches its pull request land. Early: today it is the loop Overdeck uses to build itself.
+
+Docs: [Workers](https://docs.overdeck.ai/reference/workers) · [Swarm](https://docs.overdeck.ai/features/swarm) · [Gauntlet lanes](https://docs.overdeck.ai/reference/lanes) · [Order books](https://docs.overdeck.ai/configuration/order-books) · [The Flywheel](https://docs.overdeck.ai/features/flywheel)
+
+### Safety and operations
+
+- **Git guardrails.** Agent pushes that force, delete a branch or update the default branch are refused.
+- **Safe shutdown.** `pan shutdown` lets every agent finish its tool call, then tells you it is safe to reboot.
+- **Resume after a crash.** After a reboot or crash, pick which conversations and agents to resume.
+- **Emergency stop.** Stop every agent at once from the menu, the palette or a shortcut.
+- **A watchdog.** It pokes stuck agents and resumes crashed work agents.
+- **Health checks.** `pan doctor` checks the system and its dependencies, and `pan diagnose` collects a redacted bundle and starts an agent on the problem.
+- **Opt-in extras.** Semgrep scans on each branch, computer use for desktop apps, and agent isolation with a sandbox and a per-agent token (early).
+
+Docs: [Permissions](https://docs.overdeck.ai/configuration/permissions) · [Operating Overdeck](https://docs.overdeck.ai/guides/operating) · [Safe shutdown](https://docs.overdeck.ai/features/safe-shutdown)
 
 ---
 
-## Supported harnesses
+## The same work from a terminal
 
-| Harness | Support |
-|:-----|:--------|
-| **Claude Code** | Full support: agent runtime, hooks, skills |
-| **Codex** | Agent runtime and skills |
-| **Pi** | Agent runtime and skills |
-| **OpenCode** | Agent runtime |
-| **Kimi Code** | Agent runtime |
-| **Grok Build** | Agent runtime |
+Nearly 100 `pan` commands cover the same work as the dashboard. The CLI, the dashboard and any script that can make an HTTP request drive the same REST surface.
 
-See [Harnesses](https://docs.overdeck.ai/configuration/harnesses) for the full list.
+```bash
+# Start the dashboard
+overdeck up
+
+# Start a work agent on an issue
+pan start PAN-123
+
+# See the running agents
+pan status
+
+# Send a running agent a message
+pan tell PAN-123 "use the retry helper"
+
+# Open a file at a line in the dashboard
+pan open src/server.ts --line 120
+
+# Pull a conversation to this machine
+pan conv pull @desk/<conversation>
+```
+
+See the [CLI reference](https://docs.overdeck.ai/cli/overview).
 
 ---
 
@@ -206,7 +294,7 @@ See [Harnesses](https://docs.overdeck.ai/configuration/harnesses) for the full l
 - Git
 - GitHub CLI (`gh`) or GitLab CLI (`glab`)
 
-### Installed by `pan install`
+### Installed by `overdeck install`
 - Herdr (the default terminal backend), ttyd, jq
 - On Linux, for agent isolation: socat (a checksum-verified static build in `~/.overdeck/bin/isolation`, also kept current by `pan sync`) and, when agent isolation is on, bubblewrap (through your package manager; sudo asks for your password once)
 
@@ -218,31 +306,37 @@ See [Harnesses](https://docs.overdeck.ai/configuration/harnesses) for the full l
 
 ---
 
-## Maturity
+## Project status
 
-Overdeck is actively used in production to develop itself and multiple other projects. Most of the code in this repository was planned, written, reviewed, tested, and merged by Overdeck's own pipeline.
+Overdeck is used every day to develop itself and several other projects. Most of the code in this repository was planned, written, reviewed, tested and merged by Overdeck's own pipeline.
 
-- **2,200+ issues** filed against this repo; hundreds shipped end-to-end through the pipeline
-- **More than 120 skills** shipped and synced
-- **5 tracker integrations** (GitHub, Linear, GitLab, Rally, Jira)
-- **Many agent harnesses** (Claude Code, Codex, Pi, OpenCode, Kimi Code, Grok Build and others) and models from many providers, chosen per role
-- **Review and test agents** that check every pull request
+- **1,900+ merged pull requests** and **3,300+ closed issues** in this repository
+- **213 stable releases** since January 2026
+- **127 bundled skills**, **70 MCP tools** and **105 docs pages**
+- **9 coding agents** and **4 issue trackers** (GitHub Issues, Linear, Rally, Jira)
+
+Under the hood: an Effect.js and TypeScript server, a React frontend over typed WebSocket RPC, SQLite for local data, and Electron for the desktop app.
 
 ---
 
 ## Documentation
 
-Full documentation at **[docs.overdeck.ai](https://docs.overdeck.ai)**
+Full documentation is at **[docs.overdeck.ai](https://docs.overdeck.ai)**.
 
 | Document | Description |
 |----------|-------------|
-| [Quick Start](https://docs.overdeck.ai/quickstart) | Installation and setup |
-| [Core Concepts](https://docs.overdeck.ai/concepts) | Architecture and key concepts |
-| [CLI Reference](https://docs.overdeck.ai/cli/overview) | All available commands |
-| [Features](https://docs.overdeck.ai/features/mission-control) | Command Deck and other features |
-| [Guides](https://docs.overdeck.ai/guides/legacy-codebases) | Step-by-step guides |
+| [Quickstart](https://docs.overdeck.ai/quickstart) | Install Overdeck, add a project and start your first agent |
+| [Core concepts](https://docs.overdeck.ai/concepts) | Agents, workspaces, the pipeline and model routing |
+| [Features](https://docs.overdeck.ai/features/mission-control) | Command Deck and every other feature |
+| [CLI reference](https://docs.overdeck.ai/cli/overview) | Every command |
+| [Guides](https://docs.overdeck.ai/guides/operating) | Operating Overdeck day to day |
+| [Changelog](https://docs.overdeck.ai/changelog) | What shipped in each release |
 
 ---
+
+## Community and support
+
+Questions, ideas or stuck? Ask the team and other Overdeck users in the [**Overdeck Discord**](https://discord.gg/ZpHE2ZTv5P). Report bugs and request features in [GitHub Issues](https://github.com/eltmon/overdeck/issues), with your version from `pan --version`, your OS and harness, and the output of `pan doctor`.
 
 ## Support Overdeck
 
@@ -267,5 +361,5 @@ The hosted-service code in [`services/`](services/) (the overdeck.ai account ser
 ---
 
 <div align="center">
-<p><a href="https://github.com/eltmon/overdeck">GitHub</a> · <a href="https://www.npmjs.com/package/@overdeck/core">npm</a> · <a href="https://docs.overdeck.ai">Documentation</a> · <a href="https://github.com/sponsors/overdeck-ai">Sponsor</a></p>
+<p><a href="https://overdeck.ai">Website</a> · <a href="https://docs.overdeck.ai">Documentation</a> · <a href="https://discord.gg/ZpHE2ZTv5P">Discord</a> · <a href="https://github.com/eltmon/overdeck">GitHub</a> · <a href="https://www.npmjs.com/package/@overdeck/core">npm</a> · <a href="https://github.com/sponsors/overdeck-ai">Sponsor</a></p>
 </div>
