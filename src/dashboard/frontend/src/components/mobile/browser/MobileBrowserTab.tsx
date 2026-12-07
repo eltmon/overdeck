@@ -127,7 +127,8 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
       {control && control.controller !== 'you' && control.controller !== 'agent' ? (
         <BrowserControlStrip control={control} latencyMs={latencyMs} onTake={() => send({ type: 'takeControl' })} onRelease={() => send({ type: 'releaseControl' })} />
       ) : null}
-      <div className="relative min-h-0 flex-1">
+      {/* A flex column: the stream view fills it (its .stream class is flex: 1). */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
         {!gone && (
           <BrowserStreamView
             key={streamKey}

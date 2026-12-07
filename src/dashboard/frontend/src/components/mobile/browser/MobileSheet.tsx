@@ -17,6 +17,7 @@ export interface MobileSheetProps {
 
 export function MobileSheet({ title, onClose, children, closable = true }: MobileSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
+  const pressedScrim = useRef(false);
   const escape = useEffectEvent(() => {
     if (closable) onClose();
   });
@@ -35,7 +36,19 @@ export function MobileSheet({ title, onClose, children, closable = true }: Mobil
   }, []);
   return (
     <>
-      <div className="fixed inset-0 z-50 bg-black/50" onClick={closable ? onClose : undefined} aria-hidden />
+      {/* Closes only on a press that started on the scrim: the click that ends the long press
+          which opened a sheet (the page context menu) lands here and must not close it. */}
+      <div
+        className="fixed inset-0 z-50 bg-black/50"
+        aria-hidden
+        onPointerDown={(event) => {
+          pressedScrim.current = event.target === event.currentTarget;
+        }}
+        onClick={() => {
+          if (closable && pressedScrim.current) onClose();
+          pressedScrim.current = false;
+        }}
+      />
       <div
         ref={sheetRef}
         tabIndex={-1}

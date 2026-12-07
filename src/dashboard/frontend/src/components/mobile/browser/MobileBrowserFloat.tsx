@@ -36,7 +36,7 @@ export function MobileBrowserFloat({ openTabId, onOpen }: MobileBrowserFloatProp
       className="fixed z-40 overflow-hidden rounded-md border border-border bg-card shadow-lg"
       style={{ width: FLOAT_WIDTH, height: height + 44, right: position.right, bottom: `calc(${position.bottom}px + env(safe-area-inset-bottom))` }}
     >
-      <div className="relative" style={{ height }}>
+      <div className="relative flex flex-col" style={{ height }}>
         <BrowserStreamView
           tabId={tabId}
           quality={PHONE_STREAM_QUALITY}

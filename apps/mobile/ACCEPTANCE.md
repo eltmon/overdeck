@@ -735,3 +735,30 @@ resolves names on the phone, and the stand-in does not resolve.
   whole app session. They are now unique for the app process (`LocalPreviewSocksListener.NEXT_ID`).
 - **Cleartext:** the app's network security config allows cleartext for `ovdk.test` only; without
   it the preview fails `ERR_CLEARTEXT_NOT_PERMITTED` (seen in the CP-15A run for `ws://localhost`).
+
+## PAN-6051 phone browser at 390×844 (UAT, PRD AC-5)
+
+**Result: PASS after two fixes.** Run on 2026-12-07 against a test dashboard built from
+`feature/pan-6051` (`node dist/dashboard/server.js`, port 3071, its own `OVERDECK_HOME`, Deacon off,
+the host's bundled Chromium 153), with Playwright Chromium at 390×844, touch and mobile emulation,
+in an isolated browser profile. The test page was a local page with a text field, a `<select>`, a link
+and a long scrolling block.
+
+![The phone browser at 390×844](acceptance/pan-6051-phone-browser-390x844.png)
+
+Left to right, top row: the Browser tab (fifth tab, empty list with New tab), the new-tab sheet
+(address, profile picker), the tab viewer ("Showing on <machine>", the bottom bar), the More menu.
+Bottom row: the keys row after a tap on the text field raised the keyboard and "hello" was typed,
+the page context sheet after a long press on the text field, the page after a one-finger drag
+scrolled it, and the mini player over the tab list after Float.
+
+Found and fixed during the run (follow-up commit):
+
+- The viewer's stream was 240 px tall: `BrowserStreamView`'s `.stream` is `flex: 1` and its phone
+  container was not a flex column. The viewer and the mini player now give it one.
+- The long-press context sheet opened and closed at once: the click that ends the long press landed on
+  the sheet's scrim. The scrim now closes only on a press that started on it.
+
+The Android preview screen from the WI-19 run:
+
+![Open on this device on the Android emulator](acceptance/pan-6051-android-open-on-device.png)
