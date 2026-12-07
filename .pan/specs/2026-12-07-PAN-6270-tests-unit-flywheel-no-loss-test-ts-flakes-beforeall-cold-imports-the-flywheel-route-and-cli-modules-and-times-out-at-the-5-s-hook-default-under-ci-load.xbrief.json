@@ -1,0 +1,140 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-07T04:31:30Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6270: tests/unit/flywheel/no-loss.test.ts flakes: beforeAll cold-imports the flywheel route and CLI modules and times out at the 5 s hook default under CI load",
+    "updated": "2026-12-07T04:36:15.673Z"
+  },
+  "plan": {
+    "id": "pan-6270",
+    "title": "tests/unit/flywheel/no-loss.test.ts flakes: beforeAll cold-imports the flywheel route and CLI modules and times out at the 5 s hook default under CI load",
+    "status": "running",
+    "uid": "344188ff-bb06-4236-9bb1-82ae76eb4c05",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-07T04:31:30Z",
+    "updated": "2026-12-07T04:36:15.673Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6270",
+        "label": "PAN-6270",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "test",
+      "flake",
+      "ci",
+      "flywheel",
+      "vitest"
+    ],
+    "metadata": {
+      "docsJustification": "Test-only timing fix: it adds a per-hook timeout to one test file and alters no user-facing page, docs/ file, rule, or changelog-worthy behavior (PRD D4).",
+      "canonicalFilename": "2026-12-07-PAN-6270-tests-unit-flywheel-no-loss-test-ts-flakes-beforeall-cold-imports-the-flywheel-route-and-cli-modules-and-times-out-at-the-5-s-hook-default-under-ci-load.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "tests/unit/flywheel/no-loss.test.ts fails intermittently in CI shard 1/4 with 'Hook timed out in 5000ms' because its beforeAll (line 109) cold-imports src/dashboard/server/routes/flywheel.js and src/cli/commands/flywheel.js under the global 5 s hookTimeout. The flake blocks unrelated PRs and burns verification attempts.",
+      "Proposal": "Pass an explicit 60_000 ms per-hook timeout as the second argument to that beforeAll, with a one-line comment above it explaining the cold imports. Change nothing else.",
+      "NonGoals": "- Raising the global hookTimeout or testTimeout in vitest.config.ts\n- Converting the hook's dynamic imports to static top-level imports\n- Adding timeouts to the it.each body or any other test in the file\n- Changing any other test file, assertion, mock, or test case\n- Adding docs or changelog.d entries"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use an explicit per-hook timeout rather than static imports.",
+        "rationale": "The issue lists it first as the example fix; it is a one-argument change matching repo precedent (check-browser-page-scripts.test.ts '}, 120_000);', agents-lifecycle.test.ts '}, 20_000);') and avoids restructuring declarations around hoisted vi.mock calls."
+      },
+      {
+        "summary": "Timeout value 60_000 ms.",
+        "rationale": "The issue names 60 s as its example; it bounds a real hang while sitting far above realistic cold-import time."
+      },
+      {
+        "summary": "Leave the it.each body's dynamic frontend imports under the default testTimeout.",
+        "rationale": "Both observed failures were hook timeouts, and the issue's acceptance says 'No other test changes'."
+      },
+      {
+        "summary": "No documentation item; docsJustification set instead.",
+        "rationale": "The change is test-only and alters no documented surface."
+      }
+    ],
+    "items": [
+      {
+        "id": "hook-timeout",
+        "title": "Give the no-loss test's beforeAll an explicit 60_000 ms timeout with an explaining comment",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T04:31:30Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6270",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/flywheel/no-loss.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/flywheel/no-loss.test.ts",
+            "grep -n '}, 60_000);' tests/unit/flywheel/no-loss.test.ts",
+            "grep -n 'hookTimeout: 5000' vitest.config.ts",
+            "git diff --name-only origin/main...HEAD -- src tests vitest.config.ts"
+          ],
+          "expected_outputs": [
+            "vitest reports tests/unit/flywheel/no-loss.test.ts with all tests passed and exits 0",
+            "grep prints exactly one line: the beforeAll hook's closing '}, 60_000);'",
+            "vitest.config.ts still contains 'hookTimeout: 5000,'",
+            "the diff limited to src/, tests/ and vitest.config.ts lists only tests/unit/flywheel/no-loss.test.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "In tests/unit/flywheel/no-loss.test.ts at the hook starting 'beforeAll(async () => {' (line 109): (1) insert directly above it the comment '// Cold-imports the Flywheel route layer and the CLI command tree; under CI load that can exceed the 5 s hookTimeout (PAN-6270).'; (2) change the hook's closing '});' (line 115) to '}, 60_000);'. Change nothing else in this file or any other file. Do not touch vitest.config.ts. See PRD .pan/drafts/PAN-6270.md WI-1 for the exact before/after."
+        },
+        "items": [
+          {
+            "id": "hook-timeout.ac1",
+            "title": "Given the edited file, when running grep -n '}, 60_000);' tests/unit/flywheel/no-loss.test.ts, then it prints exactly one line and that line closes the beforeAll hook that imports routes/flywheel.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-timeout.ac2",
+            "title": "When running grep -n -B1 'beforeAll(async' tests/unit/flywheel/no-loss.test.ts, then it prints a // comment line containing 'hookTimeout' directly above the hook",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-timeout.ac3",
+            "title": "When running npx vitest run tests/unit/flywheel/no-loss.test.ts, then the run exits 0 and reports 0 failed tests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-timeout.ac4",
+            "title": "Given the branch diff, vitest.config.ts preserves 'hookTimeout: 5000,' unchanged and git diff --name-only origin/main...HEAD -- src tests vitest.config.ts prints only tests/unit/flywheel/no-loss.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}
