@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T11:20:34.476Z",
+  "updated": "2026-12-07T11:20:42.529Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -274,6 +274,11 @@
     "wi-12-service-routes.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T11:20:34.475Z"
+    },
+    "wi-13-updater": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T11:20:42.528Z"
     }
   }
 }
