@@ -25,6 +25,9 @@ vi.mock('../../../../../src/lib/environment-identity.js', () => ({
   readEnvironmentIdentity: async () => ({ v: 1, environmentId: 'env-laptop', label: 'laptop', createdAt: '2026-11-01T00:00:00.000Z' }),
 }));
 
+// PAN-6230 FR-3: display names come from here, never the real registry.
+vi.mock('../../../../../src/lib/projects/display-name.js', () => ({ projectNameMap: async () => new Map() }));
+
 const { listRemoteLanes, laneFieldsByRun } = vi.hoisted(() => ({ listRemoteLanes: vi.fn(async () => []), laneFieldsByRun: vi.fn(async () => new Map()) }));
 vi.mock('../../../../../src/lib/lanes/remote-lanes.js', () => ({ listRemoteLanes }));
 vi.mock('../../../../../src/lib/lanes/lane-list-fields.js', () => ({ laneFieldsByRun }));
@@ -62,7 +65,7 @@ describe('getMergedConversationList (PAN-4650 WI-4)', () => {
 
   it('adds linked rows to page 1 only', async () => {
     const rows = (await getMergedConversationList(500, 500, new URLSearchParams())) as Array<Record<string, unknown>>;
-    expect(rows).toEqual(localRows);
+    expect(rows).toEqual(localRows.map((entry) => ({ ...entry, projectName: null })));
   });
 
   it('PAN-5005: stamps lane list fields on a remote lane row', async () => {
