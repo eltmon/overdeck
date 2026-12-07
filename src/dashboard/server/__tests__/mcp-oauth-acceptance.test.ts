@@ -115,10 +115,13 @@ async function signIn(level: string, checkRequestedLevel = false): Promise<Signe
   const approvalCode = /class="code">([A-Z]{4}-[A-Z]{4})</.exec(await page.text())?.[1];
   expect(approvalCode).toBeDefined();
 
-  const { approvals } = await (await operator('/api/mcp-oauth/approvals')).json() as { approvals: Array<{ id: string; approvalCode: string; requestedLevel: string }> };
-  const approval = approvals.find((row) => row.approvalCode === approvalCode)!;
+  // PAN-6231: the approvals list never carries the code; the operator approves with the code the
+  // client's page showed. The flow has one pending sign-in.
+  const { approvals } = await (await operator('/api/mcp-oauth/approvals')).json() as { approvals: Array<{ id: string; requestedLevel: string; approvalCode?: string }> };
+  const approval = approvals[0]!;
+  expect(approval).not.toHaveProperty('approvalCode');
   if (checkRequestedLevel) expect(approval.requestedLevel).toBe('read');
-  const decided = await operator(`/api/mcp-oauth/approvals/${approval.id}`, { method: 'POST', body: JSON.stringify({ decision: 'approve', level }) });
+  const decided = await operator(`/api/mcp-oauth/approvals/${approval.id}`, { method: 'POST', body: JSON.stringify({ decision: 'approve', level, code: approvalCode }) });
   expect(decided.status).toBe(200);
 
   const status = await (await fetchFn(`${ORIGIN}/oauth/mcp/authorize/status?request=${approval.id}`)).json() as { status: string; redirect: string };

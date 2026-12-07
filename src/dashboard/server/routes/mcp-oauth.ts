@@ -37,7 +37,7 @@ import { mcpOAuthService, type McpOAuthService } from '../../../lib/mcp/oauth-se
 import { publicMcpRelayHostname } from '../../../lib/mcp/public-mcp.js';
 import { triggerFunnelBaseUrl } from '../../../lib/triggers/setup.js';
 import { jsonResponse } from '../http-helpers.js';
-import { publicIngressOf } from '../public-ingress.js';
+import { publicClientIp, publicIngressOf } from '../public-ingress.js';
 import { httpHandler } from './http-handler.js';
 import { getHeaderFromMap, getTrustedOrigins, type HeaderMap } from './origin-validation.js';
 
@@ -153,7 +153,7 @@ export function makeMcpOAuthRouteLayer(deps: McpOAuthRouteDeps) {
   const authorizeRoute = HttpRouter.add('GET', '/oauth/mcp/authorize', httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     // PAN-6240 D-16: the standing approval needs the request itself to arrive over gateway ingress.
-    const outcome = yield* Effect.promise(() => deps.service.authorize(queryOf(request), { ingress: publicIngressOf(request) }));
+    const outcome = yield* Effect.promise(() => deps.service.authorize(queryOf(request), { ingress: publicIngressOf(request), clientIp: publicClientIp(request) }));
     if (outcome.kind === 'redirect') {
       return HttpServerResponse.empty({ status: 302, headers: { Location: outcome.location, 'Cache-Control': 'no-store' } });
     }

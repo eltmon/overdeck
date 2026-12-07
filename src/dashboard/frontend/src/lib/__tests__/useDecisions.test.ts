@@ -273,7 +273,8 @@ describe('useDecisions MCP sign-ins (PAN-4946)', () => {
     clientName: 'Claude Desktop',
     redirectHost: 'localhost',
     requestedLevel: 'operate',
-    approvalCode: 'ABCDE',
+    ingress: null,
+    clientIp: '127.0.0.1',
     createdAt: '2026-11-04T00:00:00.000Z',
     expiresAt: '2026-11-04T00:10:00.000Z',
   };
@@ -295,7 +296,7 @@ describe('useDecisions MCP sign-ins (PAN-4946)', () => {
       blocking: true,
       mcpSignIn: approvalRow,
     });
-    expect(result.current[0]?.mcpSignIn?.approvalCode).toBe('ABCDE');
+    expect(result.current[0]?.mcpSignIn?.clientIp).toBe('127.0.0.1');
   });
 
   it('emits no mcpSignIn decision and makes no request to the approvals route for a device viewer', () => {

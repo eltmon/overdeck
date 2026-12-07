@@ -48,14 +48,14 @@ async function send(method: string, path: string, headers: Record<string, string
 
 const asInternal = { [INTERNAL_TOKEN_HEADER]: INTERNAL_TOKEN };
 
-async function pendingApprovalId(): Promise<string> {
+async function pendingApproval(): Promise<{ id: string; code: string }> {
   const registered = await service.registerClient({ client_name: 'Claude', redirect_uris: [REDIRECT] });
   if (!registered.ok) throw new Error('register failed');
   const outcome = await service.authorize(new URLSearchParams({
     client_id: registered.body.client_id as string, redirect_uri: REDIRECT, response_type: 'code', code_challenge: CHALLENGE, code_challenge_method: 'S256',
   }));
   if (outcome.kind !== 'page') throw new Error(`authorize gave ${outcome.kind}`);
-  return outcome.requestId;
+  return { id: outcome.requestId, code: outcome.approvalCode };
 }
 
 afterAll(() => {
@@ -93,19 +93,21 @@ describe('MCP OAuth operator routes (PAN-4945)', () => {
     expect(response).toMatchObject({ status: 403, json: { error: 'only the internal token or the root session can manage MCP sign-ins' } });
   });
 
-  it('lists a pending approval, approves it at message, and answers 409 to a second decision', async () => {
-    const id = await pendingApprovalId();
+  it('lists a pending approval, approves it at message with the code, and answers 409 to a second decision', async () => {
+    const { id, code } = await pendingApproval();
     const listed = await send('GET', '/api/mcp-oauth/approvals', asInternal);
     expect(listed.status).toBe(200);
     expect(listed.headers['cache-control']).toBe('no-store');
     expect(listed.json).toMatchObject({ approvals: [{ id, clientName: 'Claude', redirectHost: '127.0.0.1:8123', requestedLevel: 'read' }] });
-    await expect(send('POST', `/api/mcp-oauth/approvals/${id}`, asInternal, { decision: 'approve', level: 'message' })).resolves.toMatchObject({ status: 200, json: { status: 'approved' } });
+    // PAN-6231: approve without the code is refused; with it, the sign-in is approved.
+    await expect(send('POST', `/api/mcp-oauth/approvals/${id}`, asInternal, { decision: 'approve', level: 'message' })).resolves.toMatchObject({ status: 403 });
+    await expect(send('POST', `/api/mcp-oauth/approvals/${id}`, asInternal, { decision: 'approve', level: 'message', code })).resolves.toMatchObject({ status: 200, json: { status: 'approved' } });
     await expect(send('POST', `/api/mcp-oauth/approvals/${id}`, asInternal, { decision: 'deny' })).resolves.toMatchObject({ status: 409 });
     await expect(send('POST', `/api/mcp-oauth/approvals/${'0'.repeat(32)}`, asInternal, { decision: 'deny' })).resolves.toMatchObject({ status: 404 });
   });
 
   it('answers 400 for approve without a level', async () => {
-    const id = await pendingApprovalId();
+    const { id } = await pendingApproval();
     await expect(send('POST', `/api/mcp-oauth/approvals/${id}`, asInternal, { decision: 'approve' })).resolves.toMatchObject({ status: 400 });
   });
 

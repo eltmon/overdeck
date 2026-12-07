@@ -34,7 +34,7 @@ const deps = {
   stderr: (line: string) => { stderr.push(line); },
 };
 
-const APPROVAL = { id: 'a'.repeat(32), clientName: 'Claude', redirectHost: '127.0.0.1:53682', requestedLevel: 'read', approvalCode: 'KQZT-MWRB', expiresAt: '2026-11-04T12:10:00.000Z' };
+const APPROVAL = { id: 'a'.repeat(32), clientName: 'Claude', redirectHost: '127.0.0.1:53682', requestedLevel: 'read', expiresAt: '2026-11-04T12:10:00.000Z', ingress: null, clientIp: 'unknown' };
 
 beforeEach(() => {
   calls = [];
@@ -60,18 +60,24 @@ describe('pan mcp oauth (PAN-4945)', () => {
     expect(stderr.join('\n')).toContain('read, message, operate, approve');
   });
 
-  it('approve finds the approval by code, case- and dash-insensitively, and posts the decision', async () => {
+  it('approve finds the sign-in by id (or a unique prefix) and posts the decision with the code (PAN-6231)', async () => {
     answer = (call) => (call.init.method === 'GET' ? json({ approvals: [APPROVAL] }) : json({ status: 'approved' }));
-    await expect(runMcpOAuthDecide(deps, 'kqzt-mwrb', 'approve', 'operate')).resolves.toBe(0);
-    expect(calls[1]).toEqual({ path: `/api/mcp-oauth/approvals/${APPROVAL.id}`, init: { method: 'POST', body: { decision: 'approve', level: 'operate' } } });
-    await expect(runMcpOAuthDecide(deps, 'kqztmwrb', 'deny')).resolves.toBe(0);
+    await expect(runMcpOAuthDecide(deps, APPROVAL.id, 'approve', 'operate', 'kqzt-mwrb')).resolves.toBe(0);
+    expect(calls[1]).toEqual({ path: `/api/mcp-oauth/approvals/${APPROVAL.id}`, init: { method: 'POST', body: { decision: 'approve', level: 'operate', code: 'kqzt-mwrb' } } });
+    await expect(runMcpOAuthDecide(deps, 'aaaa', 'deny')).resolves.toBe(0); // a unique prefix
     expect(calls[3]).toEqual({ path: `/api/mcp-oauth/approvals/${APPROVAL.id}`, init: { method: 'POST', body: { decision: 'deny' } } });
   });
 
-  it('approve with an unknown code exits 1', async () => {
+  it('approve without a code exits 1 before calling the dashboard (PAN-6231)', async () => {
+    await expect(runMcpOAuthDecide(deps, APPROVAL.id, 'approve', 'read')).resolves.toBe(1);
+    expect(stderr.join('\n')).toContain("needs the code shown on the client's sign-in page");
+    expect(calls).toEqual([]);
+  });
+
+  it('approve with an unknown id exits 1', async () => {
     answer = () => json({ approvals: [APPROVAL] });
-    await expect(runMcpOAuthDecide(deps, 'NOPE-NOPE', 'approve', 'read')).resolves.toBe(1);
-    expect(stderr).toEqual(['No waiting sign-in has code NOPE-NOPE.']);
+    await expect(runMcpOAuthDecide(deps, 'f'.repeat(32), 'approve', 'read', 'KQZT-MWRB')).resolves.toBe(1);
+    expect(stderr.join('\n')).toContain(`No waiting sign-in has id ${'f'.repeat(32)}`);
     expect(calls).toHaveLength(1);
   });
 
@@ -109,7 +115,9 @@ describe('pan mcp oauth (PAN-4945)', () => {
     answer = () => json({ approvals: [APPROVAL] });
     await runMcpOAuthPending(deps);
     expect(stdout[0]).toBe(`${'2'.repeat(32)}  message  xAI  last used never  refresh expires 2027-02-02`);
-    expect(stdout[1]).toMatch(/^KQZT-MWRB {2}Claude {2}→ 127\.0\.0\.1:53682 {2}wants read {2}expires /);
+    // PAN-6231: the pending line leads with the id (not the code) and names the origin.
+    expect(stdout[1]).toMatch(new RegExp(`^${'a'.repeat(32)} {2}Claude {2}→ 127\\.0\\.0\\.1:53682 {2}from this machine {2}wants read {2}expires `));
+    expect(stdout[1]).not.toContain('KQZT-MWRB');
   });
 
   it('pending names the product a known client stands for (PAN-6236 FR-6)', async () => {
