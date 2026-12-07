@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6046",
   "created": "2026-12-07T08:44:33.866Z",
-  "updated": "2026-12-07T09:21:23.738Z",
+  "updated": "2026-12-07T09:21:29.569Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -166,6 +166,11 @@
     "os-seal.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T09:21:23.738Z"
+    },
+    "vault-store": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6046",
+      "claimedAt": "2026-12-07T09:21:29.569Z"
     }
   }
 }
