@@ -91,6 +91,36 @@ export interface AgentBrowserDeps {
 /** A resolved target tab. */
 export interface TargetTab extends SessionTab {
   readonly foreignProfile: boolean;
+  /** PAN-6048 D-11: resolved for an agent caller, so extension pages are refused. */
+  readonly forAgent?: boolean;
+}
+
+const EXTENSION_PAGE = /^chrome-extension:/i;
+
+const extensionPageError = () => new BrowserAgentError('extension_page', 'Agents cannot drive extension pages.');
+
+/**
+ * D-11: an agent never drives an extension page (its tab's URL now, or as the snapshot names it).
+ * Runs `work` on the live tab unless refused; the refusal is thrown after `withLiveTab` returns,
+ * since errors thrown inside it come back as host errors.
+ */
+async function unlessExtensionPage<A>(
+  target: TargetTab,
+  withLiveTab: (work: (tab: ServerTab) => Promise<A>) => Promise<A>,
+  work: (tab: ServerTab) => Promise<A>,
+): Promise<A> {
+  const snapshotUrl = target.snapshot.navStatus._tag === 'Idle' ? '' : target.snapshot.navStatus.url;
+  if (target.forAgent === true && EXTENSION_PAGE.test(snapshotUrl)) throw extensionPageError();
+  let refused = false;
+  const result = await withLiveTab((tab) => {
+    if (target.forAgent === true && EXTENSION_PAGE.test(tab.page.url())) {
+      refused = true;
+      return Promise.resolve(undefined as A);
+    }
+    return work(tab);
+  });
+  if (refused) throw extensionPageError();
+  return result;
 }
 
 export const capTimeout = (timeoutMs: number | undefined, fallback = BROWSER_AUTOMATION_DEFAULT_TIMEOUT_MS) =>
@@ -161,12 +191,16 @@ export class AgentBrowser {
       target = tabs.find((tab) => tab.snapshot.tabId === current)!;
     }
     this.deps.sessions.touch(caller, target.snapshot.tabId);
-    return target;
+    return { ...target, forAgent: caller.kind === 'agent' };
   }
 
   /** A read on the observe lane: works while a person controls the tab. */
   runRead<A>(target: TargetTab, work: (tab: ServerTab) => Promise<A>): Promise<A> {
-    return this.deps.host.withLiveTab(target.snapshot.tabId, (tab) => tab.control.observe(() => work(tab)));
+    return unlessExtensionPage(
+      target,
+      (live) => this.deps.host.withLiveTab(target.snapshot.tabId, live),
+      (tab) => tab.control.observe(() => work(tab)),
+    );
   }
 
   /** A mutation: an agent claims the tab and runs on the agent lane; the operator on the system lane. */
@@ -176,7 +210,11 @@ export class AgentBrowser {
     // The agent lane takes an absolute `performance.now()` deadline for work still queued.
     const deadline = budgetMs === undefined ? undefined : performance.now() + budgetMs;
     try {
-      return await this.deps.host.withLiveTab(target.snapshot.tabId, (tab) => tab.control.agent(caller.agentId, () => work(tab), deadline));
+      return await unlessExtensionPage(
+        { ...target, forAgent: true },
+        (live) => this.deps.host.withLiveTab(target.snapshot.tabId, live),
+        (tab) => tab.control.agent(caller.agentId, () => work(tab), deadline),
+      );
     } catch (cause) {
       throw controlError(cause);
     }

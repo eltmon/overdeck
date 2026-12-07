@@ -74,6 +74,8 @@ export interface PartitionExtensionRuntime {
   readonly remove: (extensionId: string) => Promise<void>;
   /** Prepares it again (current grants) and reloads it from its prepared folder. */
   readonly reload: (extensionId: string) => Promise<void>;
+  /** D-11, agents: restarts it from the folder it is loaded from; never prepares or copies. */
+  readonly restart: (extensionId: string) => Promise<void>;
   /** The live switch (D-6): off turns every user extension off; on loads or re-enables the profile's set. */
   readonly setAllEnabled: (enabled: boolean, offMessage?: string | null) => Promise<void>;
   readonly close: () => Promise<void>;
@@ -118,6 +120,7 @@ export function ineligiblePartitionRuntime(context: BrowserContext, profileId: s
     disable: refuse,
     remove: refuse,
     reload: refuse,
+    restart: refuse,
     setAllEnabled: async () => undefined,
     close: async () => undefined,
   };
@@ -320,6 +323,13 @@ export async function openPartitionRuntime(
         requireSession();
         if (state === 'off') throw new BrowserExtensionError('extensions_off');
         await prepareAndLoad(extensionId);
+      }),
+    restart: (extensionId) =>
+      withLock(async () => {
+        requireSession();
+        const current = loaded.get(extensionId);
+        if (!current?.running || current.directory === null) throw new BrowserExtensionError('not_found', 'It is not running in this profile.');
+        await loadUnpacked(current.directory, extensionId);
       }),
     setAllEnabled: (enabled, offMessage = null) =>
       withLock(async () => {

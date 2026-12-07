@@ -243,6 +243,8 @@ export type Operation = (input: {
   readonly runtime: AgentRuntime;
   readonly body: unknown;
   readonly query: URLSearchParams;
+  /** PAN-6048: the route's path parameters (`:extensionId`). */
+  readonly params: Readonly<Record<string, string | undefined>>;
 }) => Promise<HttpServerResponse.HttpServerResponse>;
 
 export const json = (value: unknown, status = 200) => jsonResponse(value, { status });
@@ -280,6 +282,7 @@ export function agentRoute(method: 'GET' | 'POST', path: HttpRouter.PathInput, o
         }
         const body = method === 'POST' ? yield* readBody : {};
         const service = yield* ServerBrowser;
+        const params = yield* HttpRouter.params;
         const query = new URL(request.url, 'http://localhost').searchParams;
         const headerValue = request.headers[BROWSER_AGENT_HEADER];
         const agentHeader = typeof headerValue === 'string' ? headerValue : undefined;
@@ -293,7 +296,7 @@ export function agentRoute(method: 'GET' | 'POST', path: HttpRouter.PathInput, o
             if ('refused' in caller) return json({ error: caller.refused, message: caller.message }, 403);
             const access = await isAgentBrowserAccessAllowed(caller, deps.access);
             if (!access.allowed) return json({ error: access.code, message: access.message }, 403);
-            return await operation({ caller, runtime: runtimeFor(service, deps), body, query });
+            return await operation({ caller, runtime: runtimeFor(service, deps), body, query, params });
           } catch (error) {
             return agentErrorResponse(error);
           }

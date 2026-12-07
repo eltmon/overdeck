@@ -901,6 +901,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/browser/agent/query', kind: 'http', disposition: 'READ', door: 'ServerBrowser agent control (PAN-6042)' },
   { surface: 'POST /api/browser/agent/evaluate', kind: 'http', disposition: 'WRITE', door: 'ServerBrowser agent control (PAN-6042)' },
   { surface: 'POST /api/browser/agent/wait', kind: 'http', disposition: 'READ', door: 'ServerBrowser agent control (PAN-6042)' },
+  { surface: 'GET /api/browser/agent/extensions', kind: 'http', disposition: 'READ', door: 'browser extensions (PAN-6048)' },
+  { surface: 'POST /api/browser/agent/extensions/:extensionId/reload', kind: 'http', disposition: 'WRITE', door: 'browser extensions (PAN-6048)' },
   { surface: 'POST /api/browser/agent/dialog', kind: 'http', disposition: 'WRITE', door: 'ServerBrowser agent control (PAN-6042)' },
   { surface: 'POST /api/browser/agent/resize', kind: 'http', disposition: 'WRITE', door: 'ServerBrowser agent control (PAN-6042)' },
   { surface: 'POST /api/browser/agent/appearance', kind: 'http', disposition: 'WRITE', door: 'ServerBrowser agent control (PAN-6042)' },

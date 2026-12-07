@@ -408,6 +408,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/agent/query', scope: 'read:state' },
   { method: 'POST', path: '/api/browser/agent/evaluate', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/wait', scope: 'read:state' },
+  // PAN-6048 (D-11): agents list and restart extensions; they never install, turn on or grant.
+  { method: 'GET', path: '/api/browser/agent/extensions', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/agent/extensions/:extensionId/reload', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/dialog', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/resize', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/appearance', scope: 'tell' },
