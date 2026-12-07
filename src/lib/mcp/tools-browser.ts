@@ -4,7 +4,7 @@
  * proxies one `/api/browser/agent/*` route, which resolves the caller from the agent token,
  * applies the access gate, scope and control rules, and answers the PRD D-24 error codes.
  * Agent-only; the route decides reach. Snapshot, query and evaluate text starts with the
- * untrusted-page sentence (D-13); snapshot and screenshot images return as MCP image content.
+ * untrusted-page sentence (D-13), as does `browser_annotations` (PAN-6041: unsent Design Mode notes); snapshot and screenshot images return as MCP image content.
  */
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
@@ -93,6 +93,21 @@ const browserTabs: OverdeckTool = {
   inputSchema: { type: 'object', properties: {} },
   async run(_args, ctx) {
     return answer(await ctx.api.request('GET', '/api/browser/agent/tabs'));
+  },
+};
+
+const browserAnnotations: OverdeckTool = {
+  name: 'browser_annotations',
+  title: 'Read unsent browser notes',
+  description:
+    'Read the notes the operator wrote in Design Mode on a tab and has not sent yet: comment, intent, priority, targets, selector, source and screenshot path, plus the same notes as markdown.',
+  scope: 'read:state',
+  audience: 'agent',
+  inputSchema: { type: 'object', properties: { tabId: { type: 'string', description: 'The tab to read. Omit to read every tab you can reach that has notes.' } } },
+  async run(args, ctx) {
+    const tabId = typeof args['tabId'] === 'string' ? `?tabId=${encodeURIComponent(args['tabId'])}` : '';
+    // Notes hold page text (selectors, snippets, HTML), so the answer is untrusted data.
+    return untrusted(await ctx.api.request('GET', `/api/browser/agent/notes${tabId}`));
   },
 };
 
@@ -291,6 +306,7 @@ const browserSetAppearance = post(
 export const BROWSER_TOOLS: readonly OverdeckTool[] = [
   browserStatus,
   browserTabs,
+  browserAnnotations,
   browserOpen,
   browserClose,
   browserRelease,

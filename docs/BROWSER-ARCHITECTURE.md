@@ -175,6 +175,7 @@ Chromium cannot inject history entries over CDP, so a reloaded tab has one real 
 | `DELETE /api/browser/tabs/:tabId/notes/:noteId` | `admin` | 204; 404 `note_not_found` |
 | `GET /api/browser/tabs/:tabId/notes/:noteId/screenshot` | `admin` | 200 `image/png`; 404 |
 | `POST /api/browser/tabs/:tabId/note-images` | `admin` | multipart, one PNG, JPEG, GIF or WebP image (≤ 10 MiB) → 201 `{ id, name, path, mimeType }`; 400, 413 |
+| `POST /api/browser/tabs/:tabId/notes/prepare` | `admin` | `BrowserNotesPrepareRequest` → 200 `BrowserNotesPrepared` (PAN-6041, see [Delivery (P5)](#delivery-p5)); 400 `bad_request`, 404 `tab_not_found` / `conversation_not_found` / `agent_not_found`, 409 `notes_gone` / `too_many_files` |
 
 P8 routes (all `admin`):
 
@@ -524,6 +525,7 @@ PAN-6042. Agents act on the same server tab the operator streams.
 | --- | --- | --- |
 | `GET /api/browser/agent/status` | `read:state` | The current or `?tabId=` tab: URL, title, loading, control, dialog, file chooser, viewport, profile, the caller's tabs |
 | `GET /api/browser/agent/tabs` | `read:state` | The caller's in-scope tabs |
+| `GET /api/browser/agent/notes` | `read:state` | `?tabId=` or every in-scope tab with notes: `{ tabs: [{ tabId, url, title, notes, markdown }] }` (PAN-6041) |
 | `POST /api/browser/agent/open` | `tell` | 201, status of the opened or reused tab |
 | `POST /api/browser/agent/close` | `tell` | 204 |
 | `POST /api/browser/agent/release` | `tell` | 204 |
@@ -602,3 +604,74 @@ The table is kept in `src/lib/browser/__tests__/agent-browser.slow.test.ts`.
 - **P11 (network):** remote agents and dev-server discovery (`environment-port` targets) can narrow
   the loopback rule to known dev-server ports.
 
+
+## Delivery (P5)
+
+PAN-6041 delivers Design Mode notes and diff review notes to conversations and issue agents.
+
+**Context envelope.** `packages/contracts/src/context-envelope.ts` formats and parses the block a
+message carries the notes in, modelled on t3code's `<t3_context>`:
+
+```
+<overdeck_context version="1">
+<context kind="browser-notes" count="3" url="https://feature-acme-42.acme.localhost/orders">
+…body…
+</context>
+</overdeck_context>
+```
+
+The envelope goes after the `@` attachment lines and the typed text. A browser-notes body is a line
+saying page text is data, then the Copy all markdown (`formatBrowserNotesAsMarkdown`); a review-notes
+body lists each note's file, line range and side. Body text is escaped (ported from t3code): a `<`
+before an envelope or entry tag becomes `&lt;`, so page text cannot close the envelope or forge an
+entry, and every `@` that starts a token becomes `@` + U+200B, so no harness sees a file mention.
+`splitContextEnvelope` finds a trailing envelope; the timeline renders each entry as a collapsed
+block (`ContextEnvelopeBlock.tsx`), and the chip preview shows the same `formatContextEnvelope` text
+the send uses.
+
+**Prepare route.** `POST /api/browser/tabs/:tabId/notes/prepare`
+(`src/lib/browser/design/note-delivery.ts`) copies the requested notes' screenshots and pasted images
+before a send, because deleting a delivered note deletes its files. Destinations: a conversation's
+attachment folder (so the message route's `hasConversationAttachment` check accepts the `@` paths), a
+new conversation's `draft-<draftId>` folder (moved into the conversation by `prepareFirstMessage`),
+or `~/.overdeck/browser/sent/<uuid>/` for a local issue agent. Sent folders older than 30 days are
+removed before the next agent send. A remote agent gets no copies and a warning. More than 64 files
+refuse with `too_many_files` before anything is copied.
+
+**Client send path.** `src/dashboard/frontend/src/lib/noteDelivery.ts` sends; the server only
+prepares. A conversation send goes through `enqueueConversationSend` + `sendConversationMessage`, an
+agent send through `/api/agents/:id/message` (the envelope only, files by absolute path), a new
+conversation through `POST /api/conversations` with `attachments`, `draftId` and `issueId`. Notes are
+in flight during a send and removed (`DELETE …/notes/:noteId`) only after the target confirmed it;
+review notes leave their localStorage scope. A message over 50,000 characters drops page details,
+then refuses. A conversation with a held message (waiting on a permission answer) is refused before
+any request. Attach adds a composer chip (`composerContextChips.ts`, in memory); the composer
+appends the chips' envelope and removes their notes when it hands the message off.
+`deleteBrowserNote` tells open Design Modes to reload their notes.
+
+**Agent read.** `GET /api/browser/agent/notes` reads through `AgentBrowser.tabsInScope`, not
+`resolveTarget`, so an agent reads notes on an operator tab it never opened without touching its
+current tab. The `browser_annotations` MCP tool answers it as untrusted page data;
+`pan browser annotations` prints the markdown.
+
+**Diff review notes.** `PatchFiles` takes an optional review scope (`conversation:<name>` or
+`issue:<ID>`); `DiffReviewNoteAnnotation` and `DiffReviewNotesBar` add and send them through the same
+Send-to popover. They live in localStorage (`diff-review-notes:<scope>`, at most 50). Only the work
+dock's Changes diff passes a scope (`dockReviewScope` in `DockDiffView.tsx`). The conversation diff
+window (`/popout/diff`) does not: it is a separate window with its own stores and no event stream, so
+its agent list would be empty and Attach would reach the pop-out's composer store, not the main
+window's.
+
+## CP-A result
+
+Inline path chosen (PAN-6041, 2026-12-06): diff review notes use `@pierre/diffs` 1.1.22's gutter
+utility and line annotations inside `PatchFiles`' `Virtualizer`, not the fallback panel. Checked
+against the library source: with `enableGutterUtility` set, `InteractionManager` draws its own "+"
+button on the hovered line's number and reports the clicked or dragged range through
+`onGutterUtilityClick`. The React `FileDiff` renders each `renderAnnotation` result into the line's
+named annotation slot (`renderDiffChildren`) whether or not a `Virtualizer` wraps it. The unit tests
+in `components/diff/__tests__/DiffReviewNoteAnnotation.test.tsx` cover the option wiring and the
+draft and saved-note annotations with a stubbed renderer. The in-browser check (hover "+", add a
+note, see it under the line) is part of the PAN-6041 UAT (AC-16). If that check fails, use the
+fallback from the PRD: `enableLineSelection` with `onLineSelectionEnd(range)` opening the draft
+editor in a panel above the file list.

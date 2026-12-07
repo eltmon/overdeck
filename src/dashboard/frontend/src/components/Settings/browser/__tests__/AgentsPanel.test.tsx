@@ -88,3 +88,12 @@ describe('AgentsPanel (PAN-6042)', () => {
     await waitFor(() => expect(screen.getByText('/etc/overdeck/policy.json: schemaVersion must be 1')).toBeInTheDocument());
   });
 });
+
+describe('AgentsPanel unsent notes line (PAN-6041)', () => {
+  it('says agents can read unsent notes and names the tool and the verb as code', () => {
+    mount(SETTINGS);
+    const line = screen.getByText((_, element) => element?.tagName === 'P' && element.textContent?.startsWith('Agents can read notes you have not sent yet') === true);
+    const codes = Array.from(line.querySelectorAll('code')).map((code) => code.textContent);
+    expect(codes).toEqual(['browser_annotations', 'pan browser annotations']);
+  });
+});

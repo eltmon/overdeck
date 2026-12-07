@@ -3,17 +3,25 @@
  * unsent notes, grouped by page (a page heading only when more than one page has notes): pin
  * number, intent, priority, first target, first line and a screenshot thumbnail; a row expands to
  * the whole comment and every target. "Copy all" copies the notes as Orca's markdown, with or
- * without page details; "Clear" deletes them all; "Send all" waits for browser P5 (D-8).
+ * without page details; "Clear" deletes them all. "Send all" (PAN-6041, FR-1) opens the Send-to
+ * popover for the sendable notes: notes held by a send in flight or attached to a composer are
+ * left out and say so. The editor's Send now asks the tray to open the popover for one note.
  */
 import { formatBrowserNotesAsMarkdown, type BrowserNote } from '@overdeck/contracts'
 import { ChevronDown, ChevronRight, StickyNote, Trash2, X } from 'lucide-react'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { toast } from 'sonner'
 
 import { browserNoteScreenshotUrl, clearBrowserNotes, deleteBrowserNote } from '../../../../../lib/browserNotes'
-import { SEND_LATER_TITLE } from './NoteEditor'
+import { useAttachedNoteIds } from '../../../../../lib/composerContextChips'
+import { useNotesInFlight } from '../../../../../lib/noteDelivery'
+import { useBrowserSendContext } from '../browserSendContext'
 import styles from './NotesTray.module.css'
 import type { DesignMode } from './useDesignMode'
+
+// Loaded on the first send: the popover's chain (useCreateConversation → newConversationDefaults)
+// fetches /api/settings when imported, and every Stage imports this tray through BrowserPane.
+const SendToPopover = lazy(() => import('./SendToPopover').then((module) => ({ default: module.SendToPopover })))
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -31,8 +39,17 @@ export const visibleNotes = (design: DesignMode): readonly BrowserNote[] =>
 export function NotesTray({ design }: { readonly design: DesignMode }) {
   const [includePageDetails, setIncludePageDetails] = useState(true)
   const [expanded, setExpanded] = useState<readonly string[]>([])
+  const [sending, setSending] = useState<{ readonly noteIds: readonly string[]; readonly anchor: DOMRect | null } | null>(null)
+  const sendContext = useBrowserSendContext()
+  const inFlight = useNotesInFlight()
+  const attached = useAttachedNoteIds(design.tabId ?? '')
   const notes = visibleNotes(design)
   const tabId = design.tabId
+  const sendable = notes.filter((note) => !inFlight.has(note.id) && !attached.has(note.id))
+  // Send now in the editor asks for one note; the popover shows while that note is sendable and
+  // closing it clears the request, so a reopened tray does not open it again.
+  const requested = design.sendRequest?.filter((id) => sendable.some((note) => note.id === id)) ?? []
+  const open = sending ?? (requested.length > 0 ? { noteIds: requested, anchor: null } : null)
   if (!tabId) return null
 
   const pages = new Map<string, Array<{ readonly note: BrowserNote; readonly pin: number }>>()
@@ -83,6 +100,7 @@ export function NotesTray({ design }: { readonly design: DesignMode }) {
                   <span className={styles.pin}>{pin}</span>
                   <div className={styles.main}>
                     <div className={styles.meta}>
+                      {inFlight.has(note.id) ? <span className={styles.muted}>Sending…</span> : attached.has(note.id) ? <span className={styles.muted}>Attached</span> : null}
                       <span className={styles.badge}>{note.intent}</span>
                       <span className={styles.badge}>{note.priority}</span>
                       <span className={styles.chip}>{firstTarget(note)}</span>
@@ -127,10 +145,37 @@ export function NotesTray({ design }: { readonly design: DesignMode }) {
         <button type="button" className={styles.ghost} disabled={notes.length === 0} onClick={clearAll}>
           Clear
         </button>
-        <button type="button" className={styles.primary} disabled title={SEND_LATER_TITLE}>
-          Send all ({notes.length})
+        <button
+          type="button"
+          className={styles.primary}
+          disabled={sendable.length === 0}
+          title={sendable.length === 0 ? 'No notes to send.' : undefined}
+          onClick={(event) => setSending({ noteIds: sendable.map((note) => note.id), anchor: event.currentTarget.getBoundingClientRect() })}
+        >
+          Send all ({sendable.length})
         </button>
       </div>
+      {open ? (
+        <Suspense fallback={null}>
+        <SendToPopover
+          source={{
+            kind: 'browser',
+            tabId,
+            noteIds: open.noteIds,
+            includePageDetails,
+            pageUrl: notes.find((note) => open.noteIds.includes(note.id))?.page.sanitizedUrl ?? '',
+          }}
+          owner={sendContext?.owner ?? { kind: 'floating' }}
+          deckKey={sendContext?.deckKey ?? null}
+          attachTarget={sendContext?.attachTarget ?? null}
+          anchor={open.anchor}
+          onClose={() => {
+            setSending(null)
+            design.clearSendRequest()
+          }}
+        />
+        </Suspense>
+      ) : null}
     </aside>
   )
 }

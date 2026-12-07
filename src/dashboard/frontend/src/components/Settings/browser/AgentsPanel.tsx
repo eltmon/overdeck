@@ -45,6 +45,9 @@ export function AgentsPanel() {
           <p className="text-xs text-muted-foreground mt-0.5">
             Agents read and drive the same tabs you see. Takes effect on their next browser call.
           </p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Agents can read notes you have not sent yet (<code>browser_annotations</code>, <code>pan browser annotations</code>).
+          </p>
           {locked ? (
             <p className="text-xs text-muted-foreground mt-0.5" data-agent-access-lock>
               Set by {policy!.organization}
