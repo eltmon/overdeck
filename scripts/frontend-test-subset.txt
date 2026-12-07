@@ -101,6 +101,7 @@ src/components/Settings/browser/__tests__/ProfilesPanel.test.tsx
 src/components/Settings/browser/__tests__/SiteSettingsPanel.test.tsx
 src/components/Stage/panes/browser/extensions/__tests__/BrowserExtensionSurfaces.test.tsx
 src/components/Stage/panes/browser/extensions/__tests__/BrowserExtensions.test.tsx
+src/components/Stage/panes/browser/extensions/__tests__/extensionShortcuts.test.ts
 src/components/__tests__/ActivityFeedTab.test.tsx
 src/components/browser-import/__tests__/ConfigureStep.test.tsx
 src/components/browser-import/__tests__/DoneStep.test.tsx

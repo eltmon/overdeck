@@ -18,11 +18,10 @@ import styles from './BrowserExtensions.module.css'
 import { ExtensionIcon } from './BrowserExtensionIcons'
 import { BrowserExtensionPopup } from './BrowserExtensionPopup'
 import { useExtensionDialogs } from './extensionDialogStore'
+import { RESERVED_EXTENSION_SHORTCUT } from './extensionShortcuts'
 
 export const EXTENSIONS_HINT_KEY = 'overdeck.browser.extensionsHintSeen'
 export const EMPTY_EXTENSIONS_MESSAGE = 'No extensions in this profile.'
-/** Chrome keeps these for itself; a page never receives them (project memory chrome-reserved-shortcuts). */
-const RESERVED_SHORTCUT = /^(Ctrl|Command|MacCtrl)\+(Shift\+)?(N|T|W|[1-9])$/i
 
 function hintSeen(): boolean {
   try {
@@ -82,7 +81,7 @@ function ExtensionRow({ item, onClose }: { readonly item: BrowserExtensionToolba
                 : item.commands.map((command) => (
                     <div key={command.name}>
                       {command.description || command.name}:{' '}
-                      {command.shortcut === null ? 'not set' : RESERVED_SHORTCUT.test(command.shortcut) ? 'Not available in a browser tab' : command.shortcut}
+                      {command.shortcut === null ? 'not set' : RESERVED_EXTENSION_SHORTCUT.test(command.shortcut) ? 'Not available in a browser tab' : command.shortcut}
                     </div>
                   ))}
             </div>
