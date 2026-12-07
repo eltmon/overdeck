@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6290",
   "created": "2026-12-07T14:27:04.343Z",
-  "updated": "2026-12-07T14:28:26.254Z",
+  "updated": "2026-12-07T14:28:32.734Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "inspect-record-lock.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T14:28:26.254Z"
+    },
+    "record-lock-step": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6290",
+      "claimedAt": "2026-12-07T14:28:32.734Z"
     }
   }
 }
