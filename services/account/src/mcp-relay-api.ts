@@ -6,6 +6,10 @@
  * 'mcp-relay', keyed on the device, never the IP) → relay add-on (403 relay_addon_required) → route work.
  * The rate limit is counted here, after authentication, because a ROUTES bucket counts by IP before
  * the handler runs. The ticket route then needs MCP_RELAY_TICKET_KEY (503) and an active hostname (404).
+ *
+ * PAN-5495: the EAB route mints one Google Trust Services EAB key for the machine's fallback CA. After the
+ * guard it needs GTS_SERVICE_ACCOUNT_JSON (503 gts_not_configured) and an active hostname (404), then counts
+ * the per-device 'mcp-relay-eab' bucket last, so a refused request never uses a key slot. No key is stored or logged.
  */
 import {
   decodeRelayTicketKey,
@@ -18,6 +22,7 @@ import {
 import { sha256Hex } from './crypto.ts';
 import { authenticateRequest, type DeviceAuth } from './devices.ts';
 import type { Handler, RequestContext } from './env.ts';
+import { mintExternalAccountKey, parseGtsConfig } from './gts-eab.ts';
 import { json, noContent } from './http.ts';
 import { claimHostname, findActiveHostname, releaseHostnamesForDevice } from './mcp-hostnames.ts';
 import { hit } from './rate-limit.ts';
@@ -75,4 +80,18 @@ export const issueTicketHandler: Handler = async (req, rc) => {
     exp: iat + TICKET_TTL_MS,
   };
   return json({ ticket: await signRelayTicket(key, payload), hostname: active.hostname, expiresAt: payload.exp });
+};
+
+/** POST /v1/mcp-relay/eab: a one-time Google Trust Services EAB key for the device's relay certificate (PAN-5495). */
+export const issueEabHandler: Handler = async (req, rc) => {
+  const guard = await relayGuard(req, rc);
+  if (!guard.ok) return guard.response;
+  const config = parseGtsConfig(rc.env);
+  if (config === null) return json({ error: 'gts_not_configured' }, 503);
+  if ((await findActiveHostname(rc, guard.auth.deviceId)) === null) return json({ error: 'no_hostname' }, 404);
+  const verdict = await hit(rc, 'mcp-relay-eab', await sha256Hex(`device:${guard.auth.deviceId}`));
+  if (!verdict.ok) return json({ error: 'rate_limited' }, 429, { 'Retry-After': String(Math.max(1, Math.ceil(verdict.retryAfterS))) });
+  const minted = await mintExternalAccountKey(config, rc.deps.fetch, rc.deps.now());
+  if (!minted.ok) return json({ error: 'gts_unavailable', detail: minted.detail }, 502);
+  return json({ keyId: minted.keyId, hmacKey: minted.hmacKey });
 };

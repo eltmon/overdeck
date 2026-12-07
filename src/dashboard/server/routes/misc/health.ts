@@ -10,7 +10,7 @@ import {
   type SystemHealthSnapshot as SystemHealthSnapshotType,
 } from '@overdeck/contracts';
 import { Data, Effect, Layer, Schema } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/unstable/http';
 
 import {
   classifyAgentHealth,
@@ -341,11 +341,8 @@ const postHealthAgentPingRoute = HttpRouter.add(
   'POST',
   '/api/health/agents/:id/ping',
   Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const url = new URL(request.url, 'http://localhost');
-    const parts = url.pathname.split('/');
-    // /api/health/agents/:id/ping → parts[4] = id
-    const id = parts[4] || '';
+    // PAN-6231: the id is the router's matched param, never re-parsed from the raw path.
+    const id = (yield* HttpRouter.params)['id'] ?? '';
 
     return yield* Effect.promise(async () => {
     try {

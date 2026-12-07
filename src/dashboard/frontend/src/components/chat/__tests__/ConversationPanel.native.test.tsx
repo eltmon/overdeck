@@ -9,6 +9,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock';
 import { ConversationPanel } from '../ConversationPanel';
 
+// PAN-6239: the header Skills button fetches the session's skills; these tests cover other header parts.
+vi.mock('../../skills/SkillsButton', () => ({ SkillsButton: () => null }));
 vi.mock('../../../lib/wsTransport', () => ({
   getTransport: () => ({
     request: () => new Promise(() => {}),

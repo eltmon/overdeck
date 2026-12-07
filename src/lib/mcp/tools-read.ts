@@ -24,6 +24,7 @@ const CONVERSATION_KEYS = [
   'name',
   'title',
   'projectKey',
+  'projectName',
   'harness',
   'model',
   'status',
@@ -49,6 +50,7 @@ function projectConversation(row: unknown): Record<string, unknown> {
 
 const listMachines: OverdeckTool = {
   name: 'list_machines',
+  title: 'List machines',
   description: 'List this machine and its linked machines with their state, load and capability tags.',
   scope: 'read:state',
   audience: 'any',
@@ -60,6 +62,7 @@ const listMachines: OverdeckTool = {
 
 const listConversations: OverdeckTool = {
   name: 'list_conversations',
+  title: 'List conversations',
   description: 'List recent Overdeck conversations on this machine and its linked machines (named @<machine>/<name>) with their status, harness, model and pending input.',
   scope: 'read:conversations',
   audience: 'any',
@@ -77,6 +80,7 @@ const listConversations: OverdeckTool = {
 
 const searchConversations: OverdeckTool = {
   name: 'search_conversations',
+  title: 'Search conversations',
   description: 'Search conversations on this machine and every online linked machine by title and content.',
   scope: 'read:conversations',
   audience: 'any',
@@ -108,12 +112,29 @@ const searchConversations: OverdeckTool = {
         hits.push({ ...(hit as Record<string, unknown>), machineLabel: machine.label });
       }
     }
-    return jsonResult(hits);
+    return jsonResult(hits.map(projectSearchHit));
   },
 };
 
+/**
+ * PAN-6230 FR-3: the palette's `projectKey` is the dashboard deck key
+ * (`name ?? key`); a tool result names it `projectName` and gives the
+ * registration key as `projectKey`. A hit without `projectRegistrationKey`
+ * (a linked machine older than PAN-6230) has `projectKey: null`.
+ */
+function projectSearchHit(hit: unknown): unknown {
+  if (!hit || typeof hit !== 'object') return hit;
+  const { projectRegistrationKey, ...rest } = hit as Record<string, unknown>;
+  return {
+    ...rest,
+    projectName: rest['projectKey'] ?? null,
+    projectKey: typeof projectRegistrationKey === 'string' ? projectRegistrationKey : null,
+  };
+}
+
 const readConversation: OverdeckTool = {
   name: 'read_conversation',
+  title: 'Read conversation',
   description: 'Read the messages of one conversation. Pass the cursor from a previous page as `before` to read older messages.',
   scope: 'read:conversations',
   audience: 'any',
@@ -145,6 +166,7 @@ const readConversation: OverdeckTool = {
 /** PAN-6054 (D-6): plan usage is quota state, so read:state; the route redacts account emails (D-16). */
 const getPlanUsage: OverdeckTool = {
   name: 'get_plan_usage',
+  title: 'Get plan usage',
   description: 'Read plan usage: 5-hour, weekly and model-scoped limits, resets and credits for Claude and Codex accounts. Read-only; makes no model call.',
   scope: 'read:state',
   audience: 'any',

@@ -20,6 +20,7 @@
 // agent-access settings and the error codes of PRD D-24.
 import { Schema } from "effect"
 
+import { BrowserNote } from "./browser-design"
 import {
   BROWSER_URL_MAX_LENGTH,
   BROWSER_VIEWPORT_MAX_AREA,
@@ -31,6 +32,7 @@ import {
   BrowserViewportPresetId,
   BrowserViewportSetting,
 } from "./browser"
+import { BrowserDownloadItem } from "./browser-chrome"
 
 // ── Constants ─────────────────────────────────────────────────────────────
 
@@ -68,7 +70,7 @@ export type BrowserRenderedViewportSize = typeof BrowserRenderedViewportSize.Typ
 
 // ── Tab target ────────────────────────────────────────────────────────────
 
-const BrowserAutomationTabTargetFields = {
+export const BrowserAutomationTabTargetFields = {
   tabId: Schema.optional(BrowserTabId),
 }
 
@@ -111,6 +113,22 @@ export const BrowserAutomationTabSummary = Schema.Struct({
 })
 export type BrowserAutomationTabSummary = typeof BrowserAutomationTabSummary.Type
 
+/** One in-scope tab's unsent Design Mode notes (PAN-6041), as `browser_annotations` reads them. */
+export const BrowserAutomationTabNotes = Schema.Struct({
+  tabId: BrowserTabId,
+  url: Schema.String,
+  title: Schema.String,
+  notes: Schema.Array(BrowserNote),
+  /** The notes as Design Feedback markdown, page details included. */
+  markdown: Schema.String,
+})
+export type BrowserAutomationTabNotes = typeof BrowserAutomationTabNotes.Type
+
+export const BrowserAutomationNotes = Schema.Struct({
+  tabs: Schema.Array(BrowserAutomationTabNotes),
+})
+export type BrowserAutomationNotes = typeof BrowserAutomationNotes.Type
+
 export const BrowserAutomationDialogState = Schema.Struct({
   type: Schema.String,
   message: Schema.String,
@@ -124,6 +142,53 @@ export const BrowserAutomationFileChooserState = Schema.Struct({
   accept: Schema.String,
 })
 export type BrowserAutomationFileChooserState = typeof BrowserAutomationFileChooserState.Type
+
+/**
+ * A passkey request the page is waiting on (PAN-6046 PRD §5.9). `message` says what to do:
+ * ask the user, or cancel it with `browser_dialog accept:false`.
+ */
+export const BrowserAutomationPasskeyRequest = Schema.Struct({
+  origin: Schema.String,
+  message: Schema.String,
+})
+export type BrowserAutomationPasskeyRequest = typeof BrowserAutomationPasskeyRequest.Type
+
+// ── Agent environment (PAN-6043 P7, PRD D-7, D-18) ────────────────────────
+// Defined here, not in browser-observe.ts, so the status below can carry it
+// without an import cycle (browser-observe.ts imports this module).
+
+/** Agent media features of one tab; null clears a feature. `prefers-color-scheme` stays with browser_set_appearance. */
+export const BrowserAgentMedia = Schema.Struct({
+  reducedMotion: Schema.optional(Schema.NullOr(Schema.Literals(["reduce", "no-preference"]))),
+  forcedColors: Schema.optional(Schema.NullOr(Schema.Literals(["active", "none"]))),
+  contrast: Schema.optional(Schema.NullOr(Schema.Literals(["more", "less", "no-preference"]))),
+  type: Schema.optional(Schema.NullOr(Schema.Literals(["screen", "print"]))),
+})
+export type BrowserAgentMedia = typeof BrowserAgentMedia.Type
+
+export const BrowserAgentGeolocation = Schema.Struct({
+  latitude: Schema.Finite.check(Schema.isBetween({ minimum: -90, maximum: 90 })),
+  longitude: Schema.Finite.check(Schema.isBetween({ minimum: -180, maximum: 180 })),
+  accuracy: Schema.optional(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
+})
+export type BrowserAgentGeolocation = typeof BrowserAgentGeolocation.Type
+
+/** What an agent changed or started on a tab, as `browser_status` reports it (PRD D-18). */
+export const BrowserAgentEnvironment = Schema.Struct({
+  offline: Schema.Boolean,
+  /** Header names only; values are never echoed. */
+  headers: Schema.Array(Schema.String),
+  geolocation: Schema.NullOr(
+    Schema.Struct({ latitude: Schema.Finite, longitude: Schema.Finite, accuracy: Schema.Finite }),
+  ),
+  /** Only the origin the credentials answer; the username and password are never echoed. */
+  credentials: Schema.NullOr(Schema.Struct({ origin: Schema.String })),
+  media: Schema.NullOr(BrowserAgentMedia),
+  interceptRules: Schema.Int,
+  capture: Schema.NullOr(Schema.Struct({ startedAt: Schema.String, entries: Schema.Int })),
+  recording: Schema.NullOr(Schema.Struct({ startedAt: Schema.String })),
+})
+export type BrowserAgentEnvironment = typeof BrowserAgentEnvironment.Type
 
 export const BrowserAutomationStatus = Schema.Struct({
   tabId: Schema.NullOr(BrowserTabId),
@@ -142,9 +207,15 @@ export const BrowserAutomationStatus = Schema.Struct({
   ),
   dialog: Schema.optional(Schema.NullOr(BrowserAutomationDialogState)),
   fileChooser: Schema.optional(Schema.NullOr(BrowserAutomationFileChooserState)),
+  passkeyRequest: Schema.optional(Schema.NullOr(BrowserAutomationPasskeyRequest)),
   viewportSetting: Schema.optional(BrowserViewportSetting),
   viewport: Schema.optional(BrowserRenderedViewportSize),
   profileId: Schema.optional(Schema.String),
+  /** PAN-6050: `desktop` when the tab renders in the desktop app (some tools need `server`). */
+  render: Schema.optional(Schema.Literals(["server", "desktop"])),
+  /** The tab's downloads. Omitted for an agent on a tab of another profile (PRD D-13). */
+  downloads: Schema.optional(Schema.Array(BrowserDownloadItem)),
+  environment: Schema.optional(BrowserAgentEnvironment),
   tabs: Schema.Array(BrowserAutomationTabSummary),
 })
 export type BrowserAutomationStatus = typeof BrowserAutomationStatus.Type
@@ -159,10 +230,30 @@ export const BrowserAutomationDialogInput = Schema.Struct({
 })
 export type BrowserAutomationDialogInput = typeof BrowserAutomationDialogInput.Type
 
+/**
+ * PAN-6047 WI-22 (T3-30): a port of the owner's environment. It resolves to
+ * `<protocol>://localhost:<port><path>` on the owner's default execution host, so on a linked owner
+ * it reaches that machine's port.
+ */
+export const BrowserAutomationEnvironmentPortTarget = Schema.Struct({
+  kind: Schema.Literal("environment-port"),
+  port: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 })).annotate({
+    description: "The dev server's port, as browser_dev_servers lists it.",
+  }),
+  protocol: Schema.optional(Schema.Literals(["http", "https"])).annotate({ description: "Default http." }),
+  path: Schema.optional(
+    TrimmedNonEmptyString.check(Schema.isMaxLength(BROWSER_URL_MAX_LENGTH), Schema.isStartsWith("/")),
+  ).annotate({ description: "Starts with /. Default /." }),
+})
+export type BrowserAutomationEnvironmentPortTarget = typeof BrowserAutomationEnvironmentPortTarget.Type
+
 export const BrowserAutomationOpenInput = Schema.Struct({
   ...BrowserAutomationTabTargetFields,
   url: Schema.optional(BoundedUrl).annotate({
     description: `First page URL. ${URL_GUIDANCE} Omit to open a blank tab.`,
+  }),
+  target: Schema.optional(BrowserAutomationEnvironmentPortTarget).annotate({
+    description: "Open a port of your environment instead of a url (not with url).",
   }),
   show: Schema.optional(
     Schema.Boolean.annotate({
@@ -178,6 +269,11 @@ export const BrowserAutomationOpenInput = Schema.Struct({
   owner: Schema.optional(BrowserTabOwner).annotate({
     description: "Operator only. Agents' tabs belong to their issue or conversation.",
   }),
+  // PAN-6050 (P14 D-2 rule 5): only "server" can be asked for; the host decides native render.
+  render: Schema.optional(Schema.Literal("server")).annotate({
+    description:
+      "Open as a streamed tab even in the desktop app; use it for tools that answer browser_native_unsupported.",
+  }),
 }).check(
   Schema.makeFilter(
     (input) =>
@@ -185,6 +281,11 @@ export const BrowserAutomationOpenInput = Schema.Struct({
       "tabId cannot be combined with reuse=false.",
   ),
 )
+  .check(
+    Schema.makeFilter(
+      (input) => !(input.url !== undefined && input.target !== undefined) || "Give url or target, not both.",
+    ),
+  )
 export type BrowserAutomationOpenInput = typeof BrowserAutomationOpenInput.Type
 
 export const BrowserAutomationCloseInput = Schema.Struct(BrowserAutomationTabTargetFields)
@@ -517,6 +618,10 @@ export const BrowserAutomationEffects = Schema.Struct({
   ),
   loading: Schema.Boolean,
   settled: Schema.Boolean,
+  /** `window.print()` calls refused during the action on an agent-led tab (PRD D-12). */
+  blockedPrints: Schema.optional(Schema.Int),
+  /** A passkey request the page is waiting on after the action (PAN-6046). */
+  passkeyRequest: Schema.optional(Schema.NullOr(BrowserAutomationPasskeyRequest)),
 })
 export type BrowserAutomationEffects = typeof BrowserAutomationEffects.Type
 
@@ -617,6 +722,8 @@ export const BrowserAutomationNetworkEntry = Schema.Struct({
   failed: Schema.Boolean,
   errorText: Schema.optional(Schema.String),
   timestamp: Schema.String,
+  /** Playwright's resource type (`document`, `xhr`, `fetch`, `script`, …) when known. */
+  resourceType: Schema.optional(Schema.String),
 })
 export type BrowserAutomationNetworkEntry = typeof BrowserAutomationNetworkEntry.Type
 
@@ -701,6 +808,11 @@ export const BrowserAutomationScreenshotInput = Schema.Struct({
     Schema.Boolean.annotate({ description: "Answer { unchanged: true } when the page looks the same as last time." }),
   ),
   save: Schema.optional(Schema.Boolean.annotate({ description: "Save the image and return its path." })),
+  fullPage: Schema.optional(
+    Schema.Boolean.annotate({
+      description: "Capture the whole page, not only the viewport. Not with annotate or ifChanged.",
+    }),
+  ),
 })
 export type BrowserAutomationScreenshotInput = typeof BrowserAutomationScreenshotInput.Type
 
@@ -711,6 +823,7 @@ export const BrowserAutomationScreenshotResult = Schema.Struct({
   height: Schema.Int,
   unchanged: Schema.optional(Schema.Boolean),
   screenshotPath: Schema.optional(Schema.String),
+  fullPage: Schema.optional(Schema.Boolean),
 })
 export type BrowserAutomationScreenshotResult = typeof BrowserAutomationScreenshotResult.Type
 
@@ -775,6 +888,20 @@ export const BROWSER_AGENT_ERROR_STATUS = {
   browser_result_too_large: 413,
   browser_unavailable: 503,
   bad_request: 400,
+  // PAN-6043 (P7, PRD D-21)
+  browser_profile_data_denied: 403,
+  browser_write_path_denied: 403,
+  browser_secret_path_denied: 403,
+  browser_capture_active: 409,
+  browser_capture_not_active: 409,
+  browser_recording_active: 409,
+  browser_recording_not_active: 409,
+  browser_intercept_limit: 409,
+  // PAN-6048 (P12, D-11)
+  extension_page: 403,
+  extension_not_found: 404,
+  // PAN-6050 (P14 D-8): the feature needs a streamed tab.
+  browser_native_unsupported: 409,
 } as const
 
 export type BrowserAgentErrorCode = keyof typeof BROWSER_AGENT_ERROR_STATUS

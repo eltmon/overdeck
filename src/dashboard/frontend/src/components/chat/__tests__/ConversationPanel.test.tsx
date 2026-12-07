@@ -18,6 +18,8 @@ const streamTransportMock = vi.hoisted(() => ({
   initialEvents: new Map<string, unknown>(),
 }));
 
+// PAN-6239: the header Skills button fetches the session's skills; these tests cover other header parts.
+vi.mock('../../skills/SkillsButton', () => ({ SkillsButton: () => null }));
 vi.mock('../../../lib/wsTransport', () => ({
   getTransport: () => ({
     request: () => new Promise(() => {}),

@@ -60,6 +60,17 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/dashboard/server/routes/browser-profiles.ts`, `browser-sites.ts` | The fifteen P8 routes. |
 | `src/cli/commands/browser-profiles.ts`, `browser-sites.ts` | The P8 `pan browser` verbs. |
 | `src/dashboard/frontend/src/components/Settings/browser/*`, `sections/BrowserSection.tsx` | Settings → Browser: Profiles, Session & cookies, Site settings, Browser identity. |
+| `packages/contracts/src/browser-cookie-import.ts` | Cookie-import wire schemas, failure reasons and the approved copy (`browserCookieImportFailureCopy`). Port of t3code `browserImport.ts`. |
+| `src/lib/browser/cookie-import/policy.ts` | `decideCookieImport`: config `browser.cookie_import` and the managed policy `browser.cookieImport`. |
+| `src/lib/browser/cookie-import/sources.ts`, `source-state.ts` | Source definitions and profile discovery; installed, running, cookie counts and app-bound detection (t3code `Sources.ts`, split). |
+| `src/lib/browser/cookie-import/cookie-database.ts` | `ImportedCookie` and the private copy of a cookie database (never opened in place). |
+| `src/lib/browser/cookie-import/chromium-keys.ts`, `linux-secret-service.ts` | Chromium cookie keys: macOS `security`, Linux Secret Service over D-Bus (`dbus-next`), Windows DPAPI. |
+| `src/lib/browser/cookie-import/chromium-cookies.ts`, `firefox-cookies.ts`, `safari-cookies.ts`, `json-cookies.ts` | The four readers (t3code and Orca ports). |
+| `src/lib/browser/cookie-import/import-plan.ts`, `import-write.ts`, `mutation-lock.ts`, `import-history.ts` | Write planning, the domain-scoped write with read-back, the per-profile cookie lock, the `browser_cookie_imports` table. |
+| `src/lib/browser/cookie-import/service.ts` | The `BrowserCookieImport` Effect service: list, check, run, status. |
+| `src/lib/browser/session-cookies.ts` | The session-cookie keeper (snapshot and restore per partition). |
+| `src/dashboard/server/routes/browser-cookie-import.ts`, `src/cli/commands/browser-import-cookies.ts` | The five cookie-import routes and `pan browser import-cookies`. |
+| `src/dashboard/frontend/src/components/browser-import/*`, `src/dashboard/frontend/src/lib/cookieImportApi.ts`, `cookieImportWizardStore.ts` | The cookie-import wizard, its API hooks and the store every entry point opens. |
 | `packages/contracts/src/browser-stream.ts` | `/ws/browser` wire schemas (`BrowserStreamInput`, `BrowserViewerOutput`, `BrowserStreamDialog`) and constants (close codes, text, select and upload limits). Port of t3code `serverBrowserStream.ts` and `ServerBrowser.ts` types. |
 | `src/lib/browser/session-control.ts` | The per-tab controller and ordered work queue (`human`, `agent`, `system`, `observe` lanes, `generation`). Port of t3code `SessionControl.ts`. |
 | `src/lib/browser/frame-window.ts` | Frame flow control for one viewer. Port of t3code `PreviewFrameWindow.ts`. |
@@ -67,7 +78,11 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/lib/browser/tab-control.ts` | `control` messages, take/release/disconnect, auto-take, `claimForAgent`, re-offering prompts on a handoff, `runOnSystemLane`. |
 | `src/lib/browser/viewer-input.ts` | Viewer input dispatch through the tab's `human` lane; Fill resize. |
 | `src/lib/browser/select-menu.ts`, `page-dialogs.ts`, `document-fetch.ts`, `file-chooser.ts`, `external-app.ts` | Page prompts: `<select>` menus, JS dialogs, HTTP auth, file choosers, external-app links. |
+| `src/lib/browser/dashboard-handoff.ts`, `dashboard-handoff-match.ts`, `dashboard-handoff-script.ts` | Dashboard hand-off (PAN-6219): a viewer's click on an allow-listed dashboard link becomes a prompt; Open loads the route in the viewer's dashboard. |
 | `src/dashboard/server/routes/browser-stream.ts` | `GET /ws/browser` and the file-chooser upload route. Port of t3code `ServerBrowserStream.ts`. |
+| `src/dashboard/server/phone-browser-access.ts` | P15: which browser routes a paired phone may use (`phoneMayUseBrowserRoute`) and who may view a tab (`isBrowserViewerCredential`). |
+| `src/dashboard/server/ws-browser-device-tunnel.ts`, `src/lib/browser/network/device-tunnel-policy.ts` | P15: `GET /ws/browser-device-tunnel` and its loopback-only destination policy. |
+| `src/lib/browser/editable-probe.ts` | P15: the `probe` input's answer (`EDITABLE_AT_POINT_SCRIPT`, ported from t3code). |
 | `src/dashboard/server/routes/browser-history.ts`, `browser-downloads.ts`, `browser-drop.ts` | P3 history CRUD, indexed download access/actions and ticketed file-drop uploads. CP-P passed, so the planned `browser-document.ts` fallback was not created. |
 | `src/dashboard/frontend/src/lib/browserStream.ts` | The dashboard stream client and frame painter. |
 | `src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx`, `panes/browser/*` | The pane: tab binding (`useBrowserTab`), stream view and input mapping, toolbar, control strip, prompts, select menu, messages. |
@@ -102,8 +117,53 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/lib/browser/agent-host-seams.ts` | The P6 seams in the host: tab hooks, PAC args, context request routing, claim sync, `withLiveTab`, `viewerCounts`, `adjustTab`. |
 | `src/lib/browser/agent-refs.ts`, `agent-snapshot.ts`, `agent-actions.ts`, `agent-actions-extra.ts`, `agent-effects.ts`, `tab-diagnostics.ts` | Refs and targets, masked snapshots, page actions and queries, action effects, console/network buffers (t3code and Orca ports). |
 | `src/lib/browser/agent-browser.ts`, `agent-page-ops.ts` | The agent operations over the host. |
+| `src/lib/browser/agent-upload.ts` | The files of `browser_act upload`: each is opened once, the open file's location is checked against the caller's upload roots, and its bytes (under 50 MiB per upload) are read from that handle and given to the page. No path reaches the browser. |
 | `src/dashboard/server/routes/browser-agent.ts`, `src/lib/mcp/tools-browser.ts`, `src/cli/commands/browser-agent.ts` | The `/api/browser/agent/*` routes, the `browser_*` MCP tools, the `pan browser` agent verbs. |
+| `packages/contracts/src/browser-observe.ts` | Agent observe and environment wire schemas (PAN-6043): console, network, capture, intercept, emulate, cookies, storage, clipboard, PDF, download and record inputs and answers. `BrowserAgentEnvironment` and `BrowserAgentMedia` live in `browser-automation.ts`. |
+| `src/lib/browser/agent-observe-runtime.ts`, `agent-observe-end.ts` | P7 seams: `ObserveRuntime`, the profile data rule (`denyForeignData`), capture and write paths, the header deny-list, helper pages; the claim-end ender lists. |
+| `src/lib/browser/agent-logs.ts`, `agent-har.ts`, `agent-intercept.ts` | Console and network reads, HAR capture, per-tab request rules. |
+| `src/lib/browser/agent-environment.ts`, `agent-media.ts`, `agent-credentials.ts` | Offline, headers, geolocation, media (through `applyAppearance`), HTTP sign-in; `environmentOf` for status. `agent-media.ts` and `agent-credentials.ts` are leaves. |
+| `src/lib/browser/agent-cookies.ts`, `agent-web-storage.ts`, `agent-clipboard.ts`, `tab-clipboard.ts` | Cookies, local and session storage, clipboard read and write, the tab's clipboard record. |
+| `src/lib/browser/agent-pdf.ts`, `tab-print.ts`, `agent-full-page.ts` | `browser_pdf`, the `window.print` shim (chrome feature), the full-page screenshot (Orca structure port). |
+| `src/lib/browser/agent-download.ts`, `tab-downloads.ts` | `browser_download`; agent downloads in the agent folder, `awaitTabDownload`, `saveBufferAsDownload`. |
+| `src/lib/browser/agent-recording.ts`, `agent-recording-state.ts` | `browser_record` (t3code port) on the shared recording core (P16), and the leaf `pointerFor` and `browser_status` read through. |
+| `packages/contracts/src/browser-capture.ts` | P16 capture and document schemas: capture name pattern, limits, frame rates, retention range, `BrowserCapture`, recording bodies, `BrowserDocumentRef`, document types and host suffix, route failure copy. |
+| `src/lib/browser/captures/capture-store.ts` | The captures folder: names, write, list, path guard, delete, `.part` files and retention over user and agent captures. |
+| `src/lib/browser/captures/tab-recording.ts` | The one recording core of a tab (t3code port): encoder page, screencast, drain, person and agent cursors, press ring, key badge, sensitivity check; `recordViewerInput`. |
+| `src/lib/browser/captures/user-screenshot.ts`, `user-recording.ts` | A person's screenshot; a person's recording with its limits, lifecycle and the `recordingState` chrome feature. |
+| `src/lib/browser/documents/document-grants.ts`, `document-reader.ts` | Document grants (Orca port) and local file reads with the CSP (Orca port). |
+| `src/lib/browser/documents/document-route.ts`, `document-exit.ts` | The context route that serves document origins and blocks document exits, and the exit passes. |
+| `src/lib/browser/documents/document-address.ts` | `file:///` addresses: resolution, the restore-list and history wrappers, the `tabDocument` chrome feature. |
+| `src/dashboard/server/routes/browser-captures.ts`, `browser-documents.ts`, `src/cli/commands/browser-captures.ts` | The capture routes, document resolution for the tab routes and Share as artifact, `pan browser captures`. |
+| `src/dashboard/frontend/src/lib/browserCapturesApi.ts`, `browserDocuments.ts`, `components/Stage/panes/browser/BrowserCaptureButton.tsx`, `BrowserCaptureToast.tsx`, `BrowserShareArtifactDialog.tsx`, `components/Settings/browser/CapturesSection.tsx` | The pane's capture button, toast and share dialog, Open in browser from the explorer, and Settings → Browser → Agents & memory → Captures. |
+| `src/dashboard/server/routes/browser-agent-observe.ts`, `src/lib/mcp/tools-browser-observe.ts`, `src/cli/commands/browser-observe.ts` | The eleven observe routes, the `browser_*` observe tools, the `pan browser` observe verbs. |
 | `src/dashboard/frontend/src/components/Stage/panes/browser/AgentBrowserCursor.tsx`, `BrowserAgentBadge.tsx`, `src/dashboard/frontend/src/lib/uiCommands/revealBrowserTab.ts`, `Settings/browser/AgentsPanel.tsx` | The agent cursor (t3code port), the badge, reveal, and Settings → Browser → Agents & memory. |
+| `packages/contracts/src/browser-dev-servers.ts`, `browser-network.ts` | P11 wire schemas: `BrowserDevServer`, `BrowserDevServerList`, the stop input and errors; `BrowserNetworkSettings` and the upstream proxy schemes. `BrowserExecutionHost` lives in `browser.ts`. |
+| `src/lib/browser/dev-servers/listeners.ts` | Listening TCP sockets: `/proc/net/tcp{,6}` (Linux), `lsof` (macOS), `netstat` + `tasklist` (Windows). Port of t3code `PortScanner.ts` / `windowsTcpListeners.ts`. |
+| `src/lib/browser/dev-servers/attribution.ts`, `configured-ports.ts`, `web-probe.ts` | Which issue or conversation owns a listener (environment, then cwd), configured preview ports and stopped rows, the HTTP probe that keeps only web servers. |
+| `src/lib/browser/dev-servers/dev-servers.ts` | `DevServers.list`: one scan cached 3 s, refused and own ports dropped, labels registered, linked machines' rows merged within 2.5 s. |
+| `src/lib/browser/dev-servers/stop-server.ts` | Stopping a dev server's process group, with the shared-group refusals (t3code port). |
+| `src/lib/browser/dev-servers/label-proxy.ts` | The `*.preview.localhost` label proxy (Orca port). |
+| `src/lib/config-yaml/browser-network.ts` | `browser.network`: lenient load (one warning per invalid key), strict settings-door validation. |
+| `src/lib/browser/execution-host.ts`, `host-errors.ts`, `stored-tabs.ts` | The owner's default execution host (D-10), explicit-host validation (D-12) and its errors, the stored `execution_environment_id`. |
+| `src/lib/browser/partition-contexts.ts`, `network/webrtc-preference.ts` | Partitions keyed by (profile, execution host); the WebRTC preference written before each linked launch. |
+| `src/lib/browser/network/tunnel-protocol.ts`, `tunnel-destination-policy.ts`, `upstream-proxy.ts`, `proxy-bypass-rules.ts` | The tunnel's frames and limits; the owner's destination policy and upstream proxy (Orca ports). |
+| `src/lib/browser/network/linked-socks.ts`, `socks-request.ts`, `linked-failures.ts` | Home's loopback SOCKS5 servers, warm tunnels and recent failures (Orca ports), and the failure texts a linked tab shows. |
+| `src/dashboard/server/ws-browser-tunnel.ts` | The owner's `/ws/browser-tunnel` door. |
+| `src/lib/browser/bridge/bridge-protocol.ts`, `bridge-registry.ts`, `src/dashboard/server/ws-browser-bridge.ts` | The bridge's frames, the owner's registry of home bridges and the bridge rule (D-18), the owner's `/ws/browser-bridge` door. |
+| `src/lib/browser/bridge/bridged-caller.ts`, `src/dashboard/server/services/browser-bridge-client.ts` | Home's bridged caller from its own records (D-19, D-25); opening bridges (D-20) and running bridged frames. |
+| `src/dashboard/server/services/linked-browser-sync.ts` | Linked tabs follow their links: reload tunnel failures on reconnect, close partitions on unlink, keep the bridge. |
+| `src/dashboard/server/routes/browser-dev-servers.ts`, `machines-dev-servers.ts`, `src/cli/commands/browser-dev-servers.ts` | The dev-server routes (local and machine doors), `pan browser ports` and `open-url`. |
+| `src/dashboard/frontend/src/lib/browserDevServers.ts`, `Stage/panes/browser/BrowserEgressChip.tsx`, `Settings/browser/NetworkPanel.tsx` | Dev-server rows and `openDevServer` (D-24), the egress chip, Settings → Browser → Network. |
+| `packages/contracts/src/browser-extension.ts` | P12 extension schemas (PAN-6048): ids, installs, per-profile state, views, status, previews, toolbar and menu items, failure codes and copy, limits, surface close codes, the Web Store link parser (Orca port). |
+| `src/lib/browser/extensions/install-store.ts`, `policy.ts`, `errors.ts` | The `browser_extensions` and `browser_profile_extensions` tables and folders; the `browser.extensions` switch (config and managed policy); `BrowserExtensionError`. |
+| `src/lib/browser/extensions/manifest.ts`, `permission-warnings.ts`, `match-pattern.ts`, `crx.ts`, `archive.ts`, `web-store.ts` | MV3 manifest reading, Chrome's permission wording, URL match patterns, CRX3 verification, archive extraction, Web Store download and update checks (Orca ports). |
+| `src/lib/browser/extensions/prepare.ts`, `worker-shim-source.ts`, `page-shim-source.ts`, `manager-extension.ts` | Prepared folders (hard links plus the two shims), promoted grants, and the manager extension (`chrome.management.setEnabled`). |
+| `src/lib/browser/extensions/partition-runtime.ts`, `browser-session.ts`, `extension-workers.ts`, `tab-identity.ts`, `page-adoption.ts`, `native-hosts.ts`, `runtime-registry.ts` | One partition's runtime: load, enable, disable, remove, reload under the partition lock; the limited browser session; worker change notices; `chrome.tabs` ids; extension-opened tabs; native host manifests. |
+| `src/lib/browser/extensions/tab-extensions.ts`, `surfaces.ts`, `surface-input.ts`, `context-menu-items.ts`, `grants.ts`, `extension-pages.ts` | The extensions chrome feature: toolbar, actions, popups and side panels through the page session, context-menu items, permission prompts, the store bridge, extension pages in restore and history. |
+| `src/lib/browser/extensions/service.ts`, `updater.ts`, `src/lib/browser/host-extension-seams.ts` | The `BrowserExtensions` service, the 5-hour updater with held updates, and the host seams (`extensionRuntime`, `openExtensionPage`). |
+| `src/dashboard/server/routes/browser-extensions.ts`, `browser-agent-extensions.ts`, `browser-extension-surface.ts`, `src/lib/mcp/tools-browser-extensions.ts`, `src/cli/commands/browser-extensions.ts` | The admin routes, the agent routes, `/ws/browser-extension`, `browser_extensions`, `pan browser extensions` and `pan browser extension`. |
+| `src/dashboard/frontend/src/components/Settings/browser/ExtensionsPanel.tsx`, `ExtensionDialogs.tsx`, `extensionsApi.ts`, `components/Stage/panes/browser/extensions/*` | Settings → Browser → Extensions, the install and update dialogs, and the pane's Extensions button, pinned icons, prompts, store bar, popup panel, side-panel dock and command shortcuts. |
 
 ## Engine order and start
 
@@ -156,7 +216,7 @@ Chromium cannot inject history entries over CDP, so a reloaded tab has one real 
 | `POST /api/browser/tabs/:tabId/reload` | `admin` | snapshot; 404, 503 |
 | `POST /api/browser/tabs/:tabId/history` | `admin` | snapshot; 400, 404, 409 `no_history` |
 | `POST /api/browser/tabs/:tabId/load` | `admin` | snapshot; 404, 503 |
-| `GET /ws/browser?tabId=` | `admin` | WebSocket stream (see [Stream protocol](#stream-protocol)); 400 without `tabId`, 404 to a plain GET |
+| `GET /ws/browser?tabId=` | `admin`, or a paired phone with `operate` | WebSocket stream (see [Stream protocol](#stream-protocol)); 400 without `tabId`, 404 to a plain GET; `authorizeBrowserViewerUpgrade` ([Phone (P15)](#phone-p15)) |
 | `POST /api/browser/tabs/:tabId/file-chooser/:chooserId` | `admin` | multipart upload answering the page's file chooser: 204 (an empty form cancels), 404 `tab_not_found`, 409 `chooser_gone`, 413 `upload_too_large` (over 20 files or 100 MiB) |
 | `GET /api/browser/history` | `admin` | `?project=&q=&order=recent\|frequent&limit=&cursor=` → `BrowserHistoryPage` |
 | `POST /api/browser/history` | `admin` | restore one removed `BrowserHistoryEntry` for Undo → 201 `{ entry }` |
@@ -173,6 +233,15 @@ Chromium cannot inject history entries over CDP, so a reloaded tab has one real 
 | `DELETE /api/browser/tabs/:tabId/notes/:noteId` | `admin` | 204; 404 `note_not_found` |
 | `GET /api/browser/tabs/:tabId/notes/:noteId/screenshot` | `admin` | 200 `image/png`; 404 |
 | `POST /api/browser/tabs/:tabId/note-images` | `admin` | multipart, one PNG, JPEG, GIF or WebP image (≤ 10 MiB) → 201 `{ id, name, path, mimeType }`; 400, 413 |
+| `POST /api/browser/tabs/:tabId/notes/prepare` | `admin` | `BrowserNotesPrepareRequest` → 200 `BrowserNotesPrepared` (PAN-6041, see [Delivery (P5)](#delivery-p5)); 400 `bad_request`, 404 `tab_not_found` / `conversation_not_found` / `agent_not_found`, 409 `notes_gone` / `too_many_files` |
+| `POST /api/browser/tabs/:tabId/screenshot` | `admin` | 201 `BrowserCapture`; 404 `tab_not_found`, 409 `tab_not_live`, 503 `capture_timeout` / `capture_failed` (P16) |
+| `POST /api/browser/tabs/:tabId/recording` | `admin` | `{ action: 'start', keyStyle }` → 201 `{ startedAt, endsAt, frameRate, showInput }`; `{ action: 'stop' }` → 200 `{ capture, truncated }`; 409 `recording_active`, `recording_busy`, `recording_not_active`, `tab_not_live` (P16) |
+| `GET /api/browser/captures` | `admin` | `BrowserCaptureList`, newest first, at most 200 (P16) |
+| `GET /api/browser/captures/:name` | `admin` | the file streamed inline, single `Range`, `nosniff`, CSP `default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'`; 404 `capture_not_found` (P16) |
+| `DELETE /api/browser/captures/:name` | `admin` | 204; 404 (P16) |
+| `POST /api/browser/captures/:name/reveal` | `admin` | 204 after revealing the file on the host; 404 (P16) |
+| `POST /api/browser/captures/prune` | `admin` | `{ removed }` (P16) |
+| `POST /api/browser/tabs/:tabId/share-artifact` | `admin` | 200 `{ slug, url, created }`; 409 `not_a_document`, 422 `artifact_invalid` with `findings` (P16) |
 
 P8 routes (all `admin`):
 
@@ -195,12 +264,33 @@ P8 routes (all `admin`):
 
 `POST /api/browser/tabs` also takes `profileId` (404 `profile_not_found` when unknown).
 
+P16: `POST /api/browser/tabs` and `POST /api/browser/tabs/:tabId/navigate` also take
+`{ document: { root, path } }` (an explorer root) or a `file://` `url`, which open a local document:
+400 `invalid_document`, 403 `document_outside_projects`, 404 `document_not_found`; `url` and
+`document` together is 400. `GET`/`PUT /api/browser/settings` also carry `captureRetentionDays`,
+`recordingFrameRate` and `recordingShowInput`.
+
+P11 (PAN-6047) routes:
+
+| Method and path | Scope | Answer |
+| --- | --- | --- |
+| `GET /api/browser/dev-servers?issue=&conversation=&all=1` | `read:state` | `BrowserDevServerList`. The operator may ask for any owner (no filter = all); an agent only for owners in its scopes (`all` is 403 `browser_no_scope`). At most one filter (400). |
+| `POST /api/browser/dev-servers/stop` | `admin` | 204; 400 `bad_request`, 404 `not-found`, 409 `shared-group`, 501 `unsupported`, 502 `signal-failed`; with `environmentId` it forwards to that machine (503 `machine-offline`) |
+| `GET /api/machines/dev-servers` | `read:state` | Machine credential only (403 `machine-only`): this machine's rows with `machine: null` |
+| `POST /api/machines/dev-servers/stop` | `operate` | Machine credential with operator access only (403 `machine-access-insufficient`); same answers as the local stop |
+| `GET /ws/browser-tunnel`, `GET /ws/browser-bridge` | (upgrade) | See [Tunnel protocol](#tunnel-protocol) and [Bridge protocol](#bridge-protocol) |
+| `GET /ws/browser-device-tunnel` | (upgrade) | A paired phone's tunnel to this machine's loopback; see [Phone (P15)](#phone-p15) |
+
+`POST /api/browser/tabs` and `POST /api/browser/tabs/:tabId/reopen` take `executionHost` (operator only, D-12): 404 `machine_not_found`, 409 `machine_access_insufficient`, 400 `execution_host_unsupported` (incognito), 400 `same_partition` (reopen to the tab's own partition). `GET /api/browser/tabs` with an owner filter adds `defaultExecutionHost`. Loading a tab whose machine was unlinked answers 409 `execution_host_gone`.
+
 Every mutation calls the dashboard mutation guard. The tab routes above stay `admin`: they are the operator's and the pane's. Agents use the agent routes below.
 
 ## Seams for later pillars
 
 - **P2 (stream viewer, done in PAN-6038):** `ServerBrowser.attachViewer({ tabId, canOperate, maxWidth, maxHeight, quality })` returns a scoped `BrowserViewer { output, input }`; while any viewer is attached the tab is never freed. Tab events reach viewers as `tab`, `popup` and `gone` outputs.
 - **P6 (agent browser tools, done in PAN-6042):** see [Agent browser control](#agent-browser-control-p6).
+- **P7 (agent observe and environment, done in PAN-6043):** see [Agent observe and environment](#agent-observe-and-environment-p7).
+- **P16 (captures and documents, done in PAN-6052):** see [Captures (P16)](#captures-p16) and [Documents (P16)](#documents-p16).
 - **P8 (profiles):** every tab has a `profileId`, fixed at open. P8 added profiles, partitions and site settings; see below.
 
 ## Profiles and site settings (P8)
@@ -233,7 +323,7 @@ A partition is one Chromium user-data directory: the pair (profile, execution ho
 `installTabGuards` (`tab-guards.ts`) runs for every new page, after the identity is applied. A guard that fails to install is logged and never fails the tab; the others still install. Its handle is `tab.guards`.
 
 - **Navigation gate** (`navigation-gate.ts`, D-6). `Fetch.enable` for `Document` requests at the request stage on the tab's own CDP session. A paused main-frame request gets the site rule's identity (`Emulation.setUserAgentOverride`), the site's stored appearance (`Emulation.setEmulatedMedia`, `prefers-color-scheme`) and zoom, then continues with matching identity headers. A paused subframe request continues with rewritten headers only when the site rule differs from the mode (Chase iframes in `standard`). Every paused request is continued exactly once. Chromium holds renderer-bound Emulation commands during a navigation and delivers them at commit, so the gate sends them, continues, then awaits them (awaiting first deadlocks the navigation); `framenavigated` applies the display again. Before every navigation the host starts itself (`openTab`, `navigate`, `loadTab`) it calls `tab.guards.prepare(url)`, which applies the destination's settings while no navigation is in flight, so that document's first script sees them (CP-A, below).
-- **Permission shim** (`permission-shim.ts`, D-7). `Runtime.addBinding` with a per-process random name, and `Page.addScriptToEvaluateOnNewDocument` (`runImmediately`) of a page-world script that wraps `getUserMedia`, `getCurrentPosition`/`watchPosition`, `Notification.requestPermission` and `clipboard.read`/`readText`, and rejects `getDisplayMedia` with `NotAllowedError`. Each wrapper calls the binding with `{ id, permission }` and waits; the host answers by calling the per-process resolver in the caller's execution context, then the wrapper calls the original API. The host takes the origin from the main frame's URL, never from the payload. A stored or session decision answers at once; otherwise the request joins the tab's FIFO queue (duplicates join), the head is published as the snapshot's `permissionRequest` and a `siteState` event, and it is dismissed after 60 s or when the main frame loads a new document. Decisions are applied with Playwright grants (`site-permissions.ts`): `clearPermissions`, the `clipboard-write` baseline, one `grantPermissions` per allow, when a partition context first opens and after every change. Session decisions live until the partition closes.
+- **Permission shim** (`permission-shim.ts`, D-7). `Runtime.addBinding` with a per-process random name, and `Page.addScriptToEvaluateOnNewDocument` (`runImmediately`) of a page-world script that wraps `getUserMedia`, `getCurrentPosition`/`watchPosition`, `Notification.requestPermission` and `clipboard.read`/`readText`, and rejects `getDisplayMedia` with `NotAllowedError` (P16 keeps this: people capture on the host, pages never capture). Each wrapper calls the binding with `{ id, permission }` and waits; the host answers by calling the per-process resolver in the caller's execution context, then the wrapper calls the original API. The host takes the origin from the main frame's URL, never from the payload. A stored or session decision answers at once; otherwise the request joins the tab's FIFO queue (duplicates join), the head is published as the snapshot's `permissionRequest` and a `siteState` event, and it is dismissed after 60 s or when the main frame loads a new document. Decisions are applied with Playwright grants (`site-permissions.ts`): `clearPermissions`, the `clipboard-write` baseline, one `grantPermissions` per allow, when a partition context first opens and after every change. Session decisions live until the partition closes.
 - **Certificate failures** (`certificate-trust.ts`, D-8). Every certificate error is cancelled on the tab's own session (`Security.setOverrideCertificateErrors`). A cancelled URL is remembered for 10 s, and `tab-page.ts` turns a main-frame `ERR_ABORTED` that matches one into `LoadFailed { description: 'net::<error>' }` and the snapshot's `certificateError`, whose details (issuer, subject, validity, SHA-256 fingerprint, base64 SHA-256 SPKI hash) come from the fingerprint probe (`tls.connect`, verification off, 5 s timeout, a cache of at most 64 origins for 60 s). The next main-frame navigation clears it. **Trusting a certificate is not available in P8** (operator decision 2026-12-05, after the security re-check of PR #6105; follow-up #6138): every failure reports `trustable: false` with a reason, and the trust route answers 409 `certificate_trust_unavailable`. Trust must be bound to the exact certificate Chromium received, for one (profile, origin, error), and P8 has no way to do that: CDP shows no certificate while a certificate error is pending (`Network.getCertificate` returns nothing then, and hangs while a document response is held at the Fetch response stage; Chromium reports the certificate only after the page commits), and `--ignore-certificate-errors-spki-list` is unsafe as a trust store — `services/network/ignore_errors_cert_verifier.cc` hashes every certificate the server presents (intermediates included), checks before normal verification, clears every error on a match and ignores the hostname. The trust store, forget route and Settings table stay as seams for #6138.
 
 **Hazard for P2 and P3.** `page.setViewportSize` drops the zoom override that `applyZoom` sets with `Emulation.setDeviceMetricsOverride`. Any code that calls `page.setViewportSize` must call `applyZoom(tab, tab.zoomFactor * 100)` afterwards, as t3code's `applySetting` does.
@@ -242,7 +332,7 @@ A partition is one Chromium user-data directory: the pair (profile, execution ho
 
 - **P8b (in-pane UI, #6071):** snapshot fields `certificateError` and `permissionRequest`, the `siteState` tab event, `POST …/permission`, `POST …/certificate/trust` (409 until #6138), `POST …/reopen`, and `NewProfileDialog`'s `extraUseFor` prop.
 - **P9 (cookie import):** the `imported` kind and `source_json` (`ProfileStore.updateProfile` sets kind and source), `GOOGLE_COOKIE_DOMAINS` / `isGoogleCookieDomain`, `ServerBrowser.partitionContext(profileId)`, and the Session & cookies panel for its rows.
-- **P11 (network):** `ExecutionHost`, `partitionKey` and `partitionDirectory` for linked-machine partitions.
+- **P11 (network, done in PAN-6047):** partitions are keyed by (profile, execution host); see [Linked partitions](#linked-partitions).
 - **P6 (agent control):** `BrowserProfiles.resolveProfile(owner)` for agents' tabs, and the `admin` rows to lower.
 
 ## CP-1 result
@@ -336,13 +426,14 @@ fallback route or main-world script was added.
 | `text` | `text` (1..10 000 chars: IME commit or paste) |
 | `resize` | `width`, `height` (Fill; clamped to 240..3840 and the contract's area) |
 | `navigate`, `history`, `reload` | `url`; `delta` −1/1; `ignoreCache?` |
-| `selectMenu`, `externalApp` | `id`, `index`; `id`, `open` |
+| `selectMenu`, `externalApp`, `dashboardHandoff` | `id`, `index`; `id`, `open`; `id`, `open` |
 | `adjust` | optional `viewport`, zoom `in`/`out`/`reset`, `appearance` or `muted`; any viewer with `canOperate` |
 | `dropStart` | page CSS `x`, `y` and file `count`; controller only |
 | `find`, `findStop` | text, direction and find-next state; or stop; controller only |
 | `editCommand` | `undo`, `redo`, `cut`, `copy`, `paste` or `selectAll`; controller only |
 | `contextAction` | `menuId` and `copyImage` or `saveImage`; controller only |
 | `paste` | text and optional HTML; controller only |
+| `probe` | `x`, `y` (page CSS px): is the point editable? Controller only; answered at once, outside the `human` lane (P15) |
 | `designStart`, `designTool`, `designTheme` | `tool` and `theme`; `tool`; `theme` (Design Mode, PAN-6040) |
 | `designStop`, `designClear`, `designStyleReset` | — |
 | `designNav`, `designDeselect` | `direction` parent/child/previous/next; `id` |
@@ -354,12 +445,14 @@ fallback route or main-world script was added.
 | `viewport{width,height}` | on attach and after a controller resize |
 | `control{canOperate, controller, agent, generation, dialog}` | on attach and on every control or dialog change; `controller` is `you`, `another-viewer`, `agent` or `unclaimed` from this viewer's side |
 | `fileChooser`/`fileChooserClosed`, `selectMenu`/`selectMenuClosed`, `externalApp`/`externalAppClosed` | controller only |
+| `dashboardHandoff{id, route, connect, origin}`/`dashboardHandoffClosed{id}` | only the viewer whose click raised it; never re-offered on a handoff |
 | `popup{tabId}` | the tab adopted a popup |
 | `stats{latencyMs}` | after a probe round trip, at most once a second and only on a change of 5 ms or more |
 | `unavailable{reason, message, fixCommand, libraries?}` | once, before close 4503 |
 | `tabs{tabs}` | owner tabs on attach and after owner-tab changes; latest-only under backpressure |
 | `linkHover{url}` | link under the pointer, or null; every viewer; latest-only |
 | `shortcut{action}` | an unhandled page-first find or zoom shortcut; controller only |
+| `probe{x, y, editable}` | the answer to this viewer's `probe` only; `editable: false` when the evaluation fails (P15) |
 | `contextMenu{id,x,y,linkUrl,imageUrl,selectionText,editable}` | an unhandled page context-menu request; controller only |
 | `clipboard{text?,image?}` | copied page data; controller only |
 | `findResult{text,activeIndex,total,capped}` | current find result; controller only |
@@ -399,6 +492,20 @@ Prompts are held on the server and offered to the controller; a handoff re-offer
 - **File chooser (`file-chooser.ts`):** a chooser that opens while a viewer controls the tab is offered to it (`accept` cut to 1024 chars); the upload route streams parts under `~/.overdeck/tmp/browser-uploads/<random>/`, hands them to the page as buffers and removes the directory. A chooser that opens with no controller is dropped, which leaves the input doing nothing, as in headless Chromium.
 - **`<select>` (`select-menu.ts`):** a controller's left press on a dropdown select is guarded (page handlers run, the native popup does not open); on release the visible options and the select's box go to that viewer as `selectMenu`. Multiple, list-box, disabled, customizable and over-10 000-option selects keep the real press. A main-frame navigation, release or handoff withdraws the menu.
 - **External apps (`external-app.ts`):** `Page.frameRequestedNavigation` on the main frame to a scheme other than `http`, `https`, `about`, `data` becomes an `externalApp` prompt; `DENIED_POPUP_SCHEMES` and `blob:` never prompt. Open makes the client call `window.open` on the viewer's device (D-14). **CP-C:** `external-app.slow.test.ts` proved the event fires in headless Chromium 153 for a `mailto:` link click and for `location.href = 'slack://open'`; the isolated-world fallback was not needed. Chromium emits a main-frame `request` for such a URL, so `tab-page.ts` ignores requests to schemes a tab cannot load, and the tab stays on its page.
+- **Dashboard hand-off (`dashboard-handoff.ts`, PAN-6219):** the navigation policy blocks every dashboard URL in a tab, so a link such as Bots Together's "Set up in Overdeck" (`https://overdeck.localhost/bots?connect=hermes`) would end on an error page. Instead, a document-start script (`dashboard-handoff-script.ts`) runs in its own isolated world `overdeck-handoff`, which page script cannot see, and reports through the world-scoped binding `__overdeckHandoff`. Only the top frame listens, with one `window` `click` listener in the bubble phase, so the page's own listeners run first. It cancels the click with `preventDefault()` and reports the URL only when the event is trusted and not already cancelled, uses the primary button with no modifier key, targets an `<a href>` without `download`, has an effective target (the anchor's, else `<base target>`) of `''`, `_self`, `_top` or `_parent`, and names a hand-off route. The allow-list has one route: path exactly `/bots`, no fragment, and a query that is empty or exactly one `connect` naming a Bots page platform (`BOT_PLATFORM_IDS` in contracts). Any other dashboard URL is not cancelled and stays blocked. A URL is a dashboard URL when its origin is a trusted origin or its host is one of the policy's blocked hosts on any port; the config is baked into the script when the tab is created, and the page matcher is a plain-JavaScript copy of `matchDashboardHandoff` (`dashboard-handoff-match.ts`), kept equal by a shared table test. The host re-validates each report, then offers a `dashboardHandoff` prompt only when the tab is not in the Agents profile (which never gets the script) and the controlling viewer released the left button or pressed Enter on the tab within the last 2 s (`activatedAt`, which `viewer-input.ts` stamps before it sends that input, because Chromium raises the click while it processes it). A report the host declines, such as an agent's click, is a no-op: nothing loads and nothing is replayed. The prompt is never re-offered to another controller; it closes when answered, when a newer hand-off replaces it, when the main frame navigates, and when the page closes. The wire carries the route and platform ids, never the page's URL, and Open makes the client build the path (`dashboardHandoffPath`) and load it with a full same-origin navigation (`window.location.assign('/bots?connect=hermes')`), so the route reads its own link as in an ordinary browser.
+
+  **CP-A (planning probe, Chromium 153 outside the host):** `Page.frameRequestedNavigation` fires for a link click, but reports `reason=anchorClick` for a script `a.click()` too, and a navigation allowed to start ends on the policy's error page. An isolated-world listener sees `event.isTrusted` and its `preventDefault()` keeps the tab on its page with no request issued, so the design uses it.
+
+  | Case | `frameRequestedNavigation` | Tab URL after 1.2 s | Dashboard reached |
+  | --- | --- | --- | --- |
+  | Trusted mouse click on the link | `anchorClick`, `currentTab` | `chrome-error://chromewebdata/` | no |
+  | Script `a.click()` | `anchorClick`, `currentTab` | `chrome-error://chromewebdata/` | no |
+  | Script `location.href = …` | `scriptInitiated` | `chrome-error://chromewebdata/` | no |
+  | Trusted click on a `target=_blank` link | none on the opener; a popup opened | opener unchanged | no |
+  | Isolated-world listener `preventDefault()` on a trusted click | none | unchanged | no |
+  | Same listener, script `a.click()` (untrusted, not cancelled) | `anchorClick` | `chrome-error://chromewebdata/` | no |
+
+  **WI-7 (real host, Chrome for Testing 153.0.8010.12):** `dashboard-handoff.slow.test.ts` drives the real host and viewer input against a stand-in dashboard that every policy layer blocks. A viewer click or Enter on the allow-listed link prompts once and the tab stays on its page; a page-script `a.click()` and a `/settings` link do not prompt and end on the blocked load error; a `target=_blank` link does not prompt on the opener; the stand-in dashboard receives no request. The planned path shipped: the world-scoped binding is added before the tab's first navigation, so no fallback was needed.
 
 ## CP-2 result
 
@@ -507,6 +614,7 @@ PAN-6042. Agents act on the same server tab the operator streams.
 | --- | --- | --- |
 | `GET /api/browser/agent/status` | `read:state` | The current or `?tabId=` tab: URL, title, loading, control, dialog, file chooser, viewport, profile, the caller's tabs |
 | `GET /api/browser/agent/tabs` | `read:state` | The caller's in-scope tabs |
+| `GET /api/browser/agent/notes` | `read:state` | `?tabId=` or every in-scope tab with notes: `{ tabs: [{ tabId, url, title, notes, markdown }] }` (PAN-6041) |
 | `POST /api/browser/agent/open` | `tell` | 201, status of the opened or reused tab |
 | `POST /api/browser/agent/close` | `tell` | 204 |
 | `POST /api/browser/agent/release` | `tell` | 204 |
@@ -562,6 +670,10 @@ agent drives a tab. Enforcement layers:
    redirect hops included (`isBlockedDocument`).
 4. **Named URLs** (`browser_open`, `browser_navigate`) are checked with DNS before navigating.
 
+The dashboard hand-off (PAN-6219, see Page prompts) changes none of these layers. It reads the
+clicked URL in the page and cancels the click before any request exists, so it adds no exception
+to any block: a dashboard page still never loads inside a tab.
+
 ### P6 checkpoint results
 
 | Check | Result |
@@ -575,9 +687,930 @@ The table is kept in `src/lib/browser/__tests__/agent-browser.slow.test.ts`.
 ### Seams for later pillars
 
 - **P3 (tab strip):** `BrowserAgentBadge` and the snapshot `agent` field (tab event `agent`).
-- **P7 (observe):** the per-tab `consoleEntries`/`networkEntries` buffers (`tab-diagnostics.ts`)
-  and action effects (`downloads` counts only; saving is P7's).
+- **P7 (observe, done in PAN-6043):** see [Agent observe and environment](#agent-observe-and-environment-p7).
 - **P10 (vault):** withheld page text and the `passkeyRequest` effect are not reported yet.
-- **P11 (network):** remote agents and dev-server discovery (`environment-port` targets) can narrow
-  the loopback rule to known dev-server ports.
+- **P11 (network, done in PAN-6047):** agents on linked machines reach this browser through the
+  [bridge](#bridge-protocol), and `browser_open` takes an `environment-port` target. The loopback
+  rule was not narrowed to discovered dev-server ports; it stays as P6 shipped it.
 
+## Cookie import (P9)
+
+PAN-6045 imports cookies from browsers on the dashboard's machine (Chrome family, Firefox and Zen,
+Safari) and from JSON files into a P8 profile, and keeps session cookies across engine restarts.
+
+**Check, then run.** `check` validates the source and profile (a requested profile directory must be
+one the listing returns), refuses a running browser, missing Full Disk Access, an app-bound Windows
+profile or a denied policy, copies the cookie database into a private 0700 directory under
+`~/.overdeck/browser/import-tmp/` (the browser's own file is never opened; the copy is deleted in a
+`finally`), reads and decrypts it, and plans the import (`import-plan.ts`: Google exclusion, expiry,
+cookie-prefix rules, partition keys). The cookies stay in server memory under a random `checkId`
+for 10 minutes, at most 4 checks at once. The response holds counts and up to 12 domain names, never
+a value. `run` validates the target (never Incognito; a new profile is created with kind `imported`
+and its source), answers `202` at once and writes in the background, not tied to the request: under
+the profile's cookie mutation lock, it clears the imported domains only, writes in batches of 100
+(one at a time when a batch is refused) and counts imported cookies by one read-back. A partition
+that was cold is closed again so Chromium flushes the cookies to disk. The finished run drops its
+cookies, keeps its status for 10 minutes, and adds a row to `browser_cookie_imports`:
+
+```sql
+CREATE TABLE IF NOT EXISTS `browser_cookie_imports` (`id` integer PRIMARY KEY AUTOINCREMENT, `profile_id` text NOT NULL, `profile_name` text NOT NULL, `source_label` text NOT NULL, `imported` integer NOT NULL, `skipped` integer NOT NULL, `created_at` integer NOT NULL)
+```
+
+The newest 50 rows are kept; deleting a profile keeps its rows.
+
+| Route | Body → answer |
+| --- | --- |
+| `GET /api/browser/cookie-import/sources` | → `BrowserCookieImportSourceList` |
+| `POST /api/browser/cookie-import/check` | `BrowserCookieImportCheckInput` → `BrowserCookieImportCheck` |
+| `POST /api/browser/cookie-import/:checkId/run` | `{ target }` → 202 `BrowserCookieImportRunStatus` |
+| `GET /api/browser/cookie-import/:checkId` | → `BrowserCookieImportRunStatus` |
+| `POST /api/browser/cookie-import/open-full-disk-access` | → 204 (macOS) |
+
+A policy refusal is 403 `cookie_import_disabled`, an expired check 404 `check_not_found`, every other
+failure 409 `cookie_import_failed` with `reason`, `title` and the approved `message`. All five routes
+are `admin`; agents get no import route or tool.
+
+**Session cookies.** `session-cookies.ts` keeps each non-isolated, non-incognito partition's session
+cookies in `<partition dir>/overdeck-session-cookies.json`: restored in `onContextOpen`, saved every
+30 s when they changed and in the new `onContextClosing` hook, which `ServerBrowserContexts` awaits
+(at most 5 s) before it closes a partition on purpose (`closeContext`, shutdown). `onContextOpen`
+receives the isolation key so isolated shared contexts are skipped. Saves and restores take the
+cookie mutation lock; `BrowserProfiles.clearCookies` clears under it and then rewrites the snapshot,
+so a stale snapshot cannot bring cleared cookies back. The host seams `saveSessionCookies` and
+`setSessionCookiesEnabled` carry the import service's save and the Settings toggle.
+
+**Seam for P8b.** Every entry point opens the wizard with
+`useCookieImportWizard.getState().open({ targetProfileId?, opener? })`
+(`src/dashboard/frontend/src/lib/cookieImportWizardStore.ts`); P8b's profile chip menu calls it with
+the chip's profile.
+
+### P9 checkpoint results
+
+- **CP-P9-1 macOS Keychain prompt:** not run (no Mac available during PAN-6045). Unit tests cover the
+  `security` exit codes and the 30 s timeout; the fallback copy applies.
+- **CP-P9-2 Windows DPAPI and app-bound detection:** not run (no Windows machine). Unit tests cover
+  the DPAPI unwrap and app-bound detection.
+- **CP-P9-3 "Open a tab with this profile" without an opener:** the fallback shipped: the done step
+  creates the tab in the profile, navigates to the command deck, opens the floating owner's pane in
+  the active deck and toasts "Opened a tab with {profile}.".
+- **CP-P9-4 Linux listing:** not run during PAN-6045: the running dashboard serves `main`, which
+  has no cookie-import route until this change ships. Run the read-only
+  `pan browser import-cookies --list` after the release.
+- **CP-P9-5 Linux locked keyring:** unit tests cover `Unlock` + `Prompt` with a fake bus; not run
+  against a locked keyring.
+
+
+## Passwords and passkeys (P10)
+
+PAN-6046 adds a password manager and passkey handling to the server-owned browser, ported from Orca
+(`scripts/upstream-ports.json`). Saved passwords never reach the dashboard except one explicit,
+re-authenticated reveal.
+
+| Module | Owns |
+| --- | --- |
+| `packages/contracts/src/browser-passwords.ts` | Wire schemas, the four stream inputs and outputs, copy, the Orca passkey helpers, the page-script protocol types |
+| `src/lib/browser/passwords/os-seal*.ts`, `key-store.ts` | The per-home master key in the OS key store; AES-256-GCM `seal`/`unseal` |
+| `src/lib/browser/passwords/vault-file.ts`, `vault-store.ts`, `vaults.ts`, `import-merge.ts` | Vault format, the per-profile store (one promise chain per vault), the registry, merge rules |
+| `src/lib/browser/passwords/reauth.ts`, `run-process.ts` | System-password verifiers, grace, attempt limit, fill tickets |
+| `src/lib/browser/passwords/login-tracker.ts`, `save-decision.ts`, `payloads.ts` | Orca's login tracker, save-or-update table and report readers |
+| `src/lib/browser/passwords/chromium-import.ts`, `csv-import.ts` | The two import readers (Chromium reads through P9's sources, copies and keys) |
+| `src/lib/browser/passwords/service.ts` | The `BrowserPasswords` Effect service the routes use |
+| `src/dashboard/frontend/src/browser-page/passwords/*` → `design/password-detector.generated.ts` | The detector page script |
+| `src/lib/browser/tab-passwords.ts` | `TabChromeFeature`: detector install, context check, tracker, save prompt, suggestions, fill |
+| `src/lib/browser/passkey-watch-script.ts`, `tab-passkeys.ts` | The passkey watch and its `TabChromeFeature`; `passkeyRequestOf`, `cancelPasskeyRequest` |
+| `src/dashboard/server/person-credential.ts` | `isPersonCredential`, `credentialKey` |
+| `src/dashboard/server/routes/browser-passwords.ts`, `browser-password-import.ts` | Vault, re-auth and import routes |
+| `frontend/.../panes/browser/passwords/*`, `frontend/.../Settings/browser/Password*.tsx`, `lib/browserPasswordsApi.ts` | Pane save card, key icon, fill dropdown, system-password dialog, passkey banner; Settings section |
+
+**Vault and seal.** `<OVERDECK_HOME>/browser/passwords/<encodeURIComponent(profileId)>.vault.json`
+holds `{ version: 1, format: 'overdeck-browser-passwords-v1', index, passwords, notes }`: the index
+(entries and never-save origins) and each password and note are sealed separately, each with the
+binding `[kind, id, origin]` in the plaintext, so a value copied under another entry does not open.
+Sealed values are `'v1.' + base64(iv ‖ tag ‖ ciphertext)` (12-byte IV, AAD
+`overdeck-browser-passwords-v1`). Writes go to a temp file renamed into place (0600; directory 0700).
+A missing file is an empty vault; an unreadable or unopenable one answers `unreadable` or `keyLost`
+and is never overwritten. Incognito has no vault; deleting a profile deletes its vault.
+
+The master key (32 random bytes per Overdeck home, `homeTag = sha256(browserHome)[0..16]`) lives in
+the Linux Secret Service (attributes `{ application: 'overdeck', purpose: 'browser-passwords', home }`),
+the macOS login Keychain (`security`, the key on stdin only) or a Windows DPAPI blob. It is created
+only when the store has none and no vault exists, read back before use, loaded once and cached; a
+failure is held 30 s so a locked keyring does not prompt at every field focus.
+
+**Threat model.** Sealing protects vaults at rest (a copied disk, a backup, another OS user). The
+person gate (D-8) keeps agent and CLI tokens, the internal token, linked machines and connectors out
+of every password route and stream output, and the agent sandbox hides the passwords directory; it
+is not a boundary against an unsandboxed process running as the server's OS user, which can open the
+same key store and mint a root dashboard session. Reveal and Copy need the OS password, which an
+agent does not know; with "Ask for your system password before filling" on, every fill needs it too,
+which closes the fill path. With that setting off (the default), such a process could fill a saved
+login into a page it controls and read the field.
+
+**Detector.** The bundle runs in the isolated world `overdeck-passwords` of every document's top
+frame (`Page.addScriptToEvaluateOnNewDocument`), observes nothing until the host calls `enable` on
+DOMContentLoaded, and reports through the world-scoped binding `__overdeckPasswordsReport` as JSON
+`{ kind, payload }`. The host accepts a report only from the main frame's `overdeck-passwords`
+context (`Page.createIsolatedWorld` returns it; dropped at each main-frame navigation) and takes the
+origin from the main frame's URL. `typed`, `submitted` and `fieldFocused` count only while a person
+viewer controls the tab, so agents' typing is never offered and agents never get a dropdown.
+
+**Person viewers.** `/ws/browser` marks a viewer `person` when its credential is `root-session`,
+`device` or `phone`. Password outputs go to person viewers; password inputs from any other viewer,
+or from a person who does not control the tab, are dropped.
+
+| Stream message | Direction | To / from |
+| --- | --- | --- |
+| `passwordSavePrompt { prompt }` | output | person viewers, on change and attach |
+| `passwordField { field }` | output | the controlling person |
+| `passwordFillResult { requestId, ok, reason? }` | output | the filler |
+| `passkeyRequest { request }` | output | every viewer, on change and attach |
+| `passwordSaveAnswer`, `passwordFill`, `passwordFieldDismiss` | input | the controlling person |
+| `passkeyCancel` | input | the controller |
+
+| Route | Body → answer |
+| --- | --- |
+| `GET /api/browser/passwords/status` | → `BrowserPasswordsStatus` |
+| `GET /api/browser/passwords/:profileId/entries` | → `{ entries, neverOrigins }` |
+| `POST /api/browser/passwords/:profileId/entries` | `{ site, username, password, note }` → 201 summary |
+| `PUT /api/browser/passwords/:profileId/entries/:entryId` | partial → summary |
+| `DELETE /api/browser/passwords/:profileId/entries/:entryId` | → 204 |
+| `DELETE /api/browser/passwords/:profileId/entries` | → `{ deleted }` |
+| `DELETE /api/browser/passwords/:profileId/never?origin=` | → 204 |
+| `POST /api/browser/passwords/reauth` | `{ password, purpose, tabId? }` → `{ ok, fillTicket? }` |
+| `POST /api/browser/passwords/:profileId/entries/:entryId/reveal` | → `{ password, note }`, `Cache-Control: no-store` |
+| `GET /api/browser/passwords/import/sources` | → `{ machine, sources }` |
+| `POST /api/browser/passwords/:profileId/import/browser` | `{ sourceId, profileDirectory }` → `{ ok, summary }` |
+| `POST /api/browser/passwords/:profileId/import/csv` | `{ fileName, text }` → `{ ok, summary }` |
+
+Every route is `admin` and person-only (403 `person_only`); unavailable passwords answer 409
+`passwords_unavailable { reason, message }` (except `status`). Re-auth: 401 `reauth_wrong`, 429
+`reauth_locked { retryAfterSeconds }` (5 wrong in 5 minutes lock 60 s), 409 `reauth_unavailable`,
+503 `reauth_failed`; any success gives 5 minutes of grace to that credential, and a `fill` success
+returns a single-use 60 s ticket for its tab. Reveal outside the grace is 403 `reauth_required`.
+
+**Passkey watch and hold.** A page-world script (per-process binding, canceller and policy names)
+wraps `CredentialsContainer.prototype.get/create` and reports `{ pending, held }`; the host keys
+pending state by execution context (origin from `Runtime.executionContextCreated`) and publishes the
+oldest. A main-frame cross-document navigation clears it. While an agent leads the tab
+(`agentId !== null && controller === null`, observed by `onAgentLeadChanged` in `tab-control.ts`,
+fired from `broadcastControl`), new requests are held: the script is re-registered with the hold
+baked in and the policy global set in each tracked context; when the lead ends, held requests are
+cancelled. Except on Windows, Orca's capability patch reports conditional mediation, hybrid transport
+and platform passkeys as unavailable. Agents read `passkeyRequest { origin, message }` in
+`browser_status` and action effects, and `browser_dialog accept:false` cancels it.
+
+### P10 checkpoint results
+
+- **CP-5 / CP-10.1 USB security keys:** USB security keys: unverified on 2026-12-07 (no FIDO key on
+  the implementation host; follow-up [#6280](https://github.com/eltmon/overdeck/issues/6280)). Verified in real Chromium 153 headless: a `get` with no authenticator
+  stays pending and is published; Cancel rejects it with `NotAllowedError`; a CDP virtual
+  authenticator answers a `create` and nothing stays published; `isConditionalMediationAvailable()`
+  is false on Linux (`passkeys.slow.test.ts`). The account picker is retired: CDP has no
+  account-selection event and Chromium answered a two-credential `get` with no selection step.
+- **CP-10.2 macOS and Windows master keys:** unit-tested, live check pending. Linux was checked live
+  with a throwaway Secret Service item (written, read back, replaced in place, deleted).
+- **CP-10.3 password verifiers:** Linux `unix_chkpwd` answered a random wrong password with exit 7
+  through the real helper; a correct password was never typed (the operator's check after merge).
+  macOS and Windows: unit-tested, live check pending.
+- **Real-Chromium save and fill:** `passwords.slow.test.ts` proves save, fill and `origin-changed`
+  end to end.
+
+## Delivery (P5)
+
+PAN-6041 delivers Design Mode notes and diff review notes to conversations and issue agents.
+
+**Context envelope.** `packages/contracts/src/context-envelope.ts` formats and parses the block a
+message carries the notes in, modelled on t3code's `<t3_context>`:
+
+```
+<overdeck_context version="1">
+<context kind="browser-notes" count="3" url="https://feature-acme-42.acme.localhost/orders">
+…body…
+</context>
+</overdeck_context>
+```
+
+The envelope goes after the `@` attachment lines and the typed text. A browser-notes body is a line
+saying page text is data, then the Copy all markdown (`formatBrowserNotesAsMarkdown`); a review-notes
+body lists each note's file, line range and side. Body text is escaped (ported from t3code): a `<`
+before an envelope or entry tag becomes `&lt;`, so page text cannot close the envelope or forge an
+entry, and every `@` that starts a token becomes `@` + U+200B, so no harness sees a file mention.
+`splitContextEnvelope` finds a trailing envelope; the timeline renders each entry as a collapsed
+block (`ContextEnvelopeBlock.tsx`), and the chip preview shows the same `formatContextEnvelope` text
+the send uses.
+
+**Prepare route.** `POST /api/browser/tabs/:tabId/notes/prepare`
+(`src/lib/browser/design/note-delivery.ts`) copies the requested notes' screenshots and pasted images
+before a send, because deleting a delivered note deletes its files. Destinations: a conversation's
+attachment folder (so the message route's `hasConversationAttachment` check accepts the `@` paths), a
+new conversation's `draft-<draftId>` folder (moved into the conversation by `prepareFirstMessage`),
+or `~/.overdeck/browser/sent/<uuid>/` for a local issue agent. Sent folders older than 30 days are
+removed before the next agent send. A remote agent gets no copies and a warning. More than 64 files
+refuse with `too_many_files` before anything is copied.
+
+**Client send path.** `src/dashboard/frontend/src/lib/noteDelivery.ts` sends; the server only
+prepares. A conversation send goes through `enqueueConversationSend` + `sendConversationMessage`, an
+agent send through `/api/agents/:id/message` (the envelope only, files by absolute path), a new
+conversation through `POST /api/conversations` with `attachments`, `draftId` and `issueId`. Notes are
+in flight during a send and removed (`DELETE …/notes/:noteId`) only after the target confirmed it;
+review notes leave their localStorage scope. A message over 50,000 characters drops page details,
+then refuses. A conversation with a held message (waiting on a permission answer) is refused before
+any request. Attach adds a composer chip (`composerContextChips.ts`, in memory); the composer
+appends the chips' envelope and removes their notes when it hands the message off.
+`deleteBrowserNote` tells open Design Modes to reload their notes.
+
+**Agent read.** `GET /api/browser/agent/notes` reads through `AgentBrowser.tabsInScope`, not
+`resolveTarget`, so an agent reads notes on an operator tab it never opened without touching its
+current tab. The `browser_annotations` MCP tool answers it as untrusted page data;
+`pan browser annotations` prints the markdown.
+
+**Diff review notes.** `PatchFiles` takes an optional review scope (`conversation:<name>` or
+`issue:<ID>`); `DiffReviewNoteAnnotation` and `DiffReviewNotesBar` add and send them through the same
+Send-to popover. They live in localStorage (`diff-review-notes:<scope>`, at most 50). Only the work
+dock's Changes diff passes a scope (`dockReviewScope` in `DockDiffView.tsx`). The conversation diff
+window (`/popout/diff`) does not: it is a separate window with its own stores and no event stream, so
+its agent list would be empty and Attach would reach the pop-out's composer store, not the main
+window's.
+
+## CP-A result
+
+Inline path chosen (PAN-6041, 2026-12-06): diff review notes use `@pierre/diffs` 1.1.22's gutter
+utility and line annotations inside `PatchFiles`' `Virtualizer`, not the fallback panel. Checked
+against the library source: with `enableGutterUtility` set, `InteractionManager` draws its own "+"
+button on the hovered line's number and reports the clicked or dragged range through
+`onGutterUtilityClick`. The React `FileDiff` renders each `renderAnnotation` result into the line's
+named annotation slot (`renderDiffChildren`) whether or not a `Virtualizer` wraps it. The unit tests
+in `components/diff/__tests__/DiffReviewNoteAnnotation.test.tsx` cover the option wiring and the
+draft and saved-note annotations with a stubbed renderer. The in-browser check (hover "+", add a
+note, see it under the line) is part of the PAN-6041 UAT (AC-16). If that check fails, use the
+fallback from the PRD: `enableLineSelection` with `onLineSelectionEnd(range)` opening the draft
+editor in a panel above the file list.
+
+## Dev servers and linked machines (P11)
+
+PAN-6047. User-facing behaviour: [features/browser.mdx](../features/browser.mdx) "Dev servers",
+"Browsing through a linked machine" and "Agents on linked machines"; config:
+[configuration/browser.mdx](../configuration/browser.mdx) "Network".
+
+### Dev-server discovery
+
+`DevServers.list` scans on request and caches one scan for 3 s; the frontend polls every 10 s
+while the new-tab page or the address bar is open (D-13). A listener is kept when the web probe
+answers any HTTP status within 1 s (D-15), and dropped when its port is refused (Overdeck's own ports, D-9) or its pid is the
+dashboard's own. Attribution reads `OVERDECK_AGENT_ID`/`OVERDECK_CONVERSATION` from the process
+environment, then its cwd against workspace and conversation folders (D-14). Configured preview
+ports that nothing listens on are `stopped` rows. The frontend (`browserDevServers.ts`) adds an
+issue's Docker workspace services from `GET /api/workspaces/:issueId` (`stopped` when the stack is
+down) and drops a workspace row whose port a discovered row on the same machine has. Linked machines'
+rows come from `GET /api/machines/dev-servers`; a machine that does not answer within 2.5 s is
+listed in `unreachable`; their rows drop the linked machine's `labelUrl`, so they open
+`localhost:<port>` on that machine (labels are local only). `port_discovery: false` answers
+`discovery: 'off'` with the settings sentence. The remote-agent list that issue defaults, linked
+dev-server machines and bridged callers read is cached for 2 s (`linked-remote-agents.ts`), because
+reading it scans every agent directory synchronously.
+
+### Linked partitions
+
+A tab's `executionHost` is `{ kind: 'local' }` or `{ kind: 'linked', environmentId, label }`,
+stored as `execution_environment_id` and fixed when the tab opens; a popup inherits its opener's.
+The default (D-10) is local, except a linked conversation `@<env>/<name>` and an issue whose newest
+active remote agent runs on a linked machine, both only while `linked_routing` is `linked`, the
+machine is not an exception and its link has operator access (D-26). Incognito is always local
+(D-4).
+
+A linked partition is its own persistent context (directory `profiles/<enc(profileId)>@<hash>`),
+launched with `--proxy-server=socks5://127.0.0.1:<port>` and `--proxy-bypass-list=<-loopback>`
+and without the navigation-policy PAC (D-2), with `webrtc.ip_handling_policy:
+disable_non_proxied_udp` written into its `Default/Preferences` before every launch (D-3). Its SOCKS
+server is one per (environment, policy class: operator or agents) (D-5). Planning probes (Chromium
+153, Linux, headless):
+
+| Launch arguments | `localhost:P`, `127.0.0.1:P`, `x.preview.localhost:P` | `only-on-remote.invalid:P` | WebRTC host candidates |
+| --- | --- | --- | --- |
+| `--proxy-pac-url` (PAC answers `SOCKS5 …`) + `--proxy-bypass-list=<-loopback>` | direct (never reach the proxy) | through SOCKS, as a name | 2 mDNS `.local` UDP |
+| `--proxy-server=socks5://127.0.0.1:S` + `--proxy-bypass-list=<-loopback>` | through SOCKS, as names | through SOCKS, as a name | 2 mDNS `.local` UDP |
+| same + `--force-webrtc-ip-handling-policy=disable_non_proxied_udp` | through SOCKS | through SOCKS | 2 (the flag has no effect) |
+| same, flag removed, `Default/Preferences` `webrtc.ip_handling_policy` set before launch | through SOCKS | through SOCKS | 0 |
+| PAC (answers a dead proxy) and `--proxy-server` together | direct | `ERR_PROXY_CONNECTION_FAILED` (the PAC wins) | — |
+
+Dropping the PAC is safe because P6's layers 2 and 3 block every request path without it, and the
+owner's destination policy adds the checks only the owner can make. Session-cookie snapshots and
+live site-permission changes apply to local partitions only.
+
+### Tunnel protocol
+
+Each SOCKS `CONNECT` on home rides one WebSocket `ws://link.invalid/ws/browser-tunnel` over a fresh
+secure channel to the owner (the linked machine), as the operator (`authorization: Bearer
+<link token>`, `x-overdeck-link-actor: operator`, no compression). Each SOCKS server keeps up to 2
+warm tunnels, opened after the first use and closed after 30 s idle (D-6).
+
+1. The owner's upgrade needs a secure channel, a machine credential with the `forward` scope and an
+   operator actor; an agent actor is refused `agent-fenced`. Refusals are JSON.
+2. Home sends one text frame within 60 s (else close 4408):
+   `{"v":1,"host":"<1..253>","port":<1..65535>,"privateNetwork":"all"|"loopback"|"none"}`.
+3. The owner runs its destination policy: it resolves the name itself, refuses link-local and cloud
+   metadata addresses (also in mapped and `inet_aton` forms), Overdeck's own listeners on its own
+   addresses, and private addresses for the agents class. It then connects (10 s timeout), directly
+   (trying the lookup's next allowed address when one fails, so `localhost` resolving to `::1`
+   first still reaches a server bound to `127.0.0.1`) or through its upstream proxy for a
+   non-loopback destination, and answers one text frame:
+   `{"ok":true}`, or `{"ok":false,"code":…,"message":…}` with code `bad_request`,
+   `destination_blocked`, `dns_failed`, `connect_refused`, `connect_failed`, `proxy_failed` or
+   `proxy_unsupported`, then close 1000.
+4. After `ok`, binary frames carry the bytes both ways; either end closing closes both.
+
+Home maps the answer to a SOCKS reply (`ok` 0x00, `destination_blocked` 0x02, `dns_failed` 0x04,
+`connect_refused` 0x05, link offline 0x03, else 0x01) and records each failure for 30 s, so a
+failed page (`-130`, `-120`, `-121`, `-111`) shows the owner's sentence and names the machine. A
+404 upgrade is an older Overdeck (`peer-unsupported`).
+
+### Bridge protocol
+
+The bridge lets agents on a linked machine drive home's browser (ORCA-24). Home opens
+`ws://link.invalid/ws/browser-bridge` to every online link with operator access while
+`remote_agents` is on and the machine is not excepted (D-20); the owner registers it under home's
+environment id, and a second bridge from the same home replaces the first (close 4409). A 404 is
+not retried until the peer's next descriptor; a dropped bridge reopens on the next heartbeat.
+
+On the linked machine, `agentRoute` resolves the caller and runs the local access gate, then asks
+`bridgeFor` (D-18): a conversation started by a connected home goes to that home; on a Fly machine
+(`OVERDECK_PUBLIC_LINK_ONLY=1`) a caller without provenance goes down the one bridge, and runs
+locally when two or more are connected; the operator never goes. The request frame:
+
+```json
+{"v":1,"id":"<uuid>","method":"POST","path":"/api/browser/agent/act","query":"","body":{},
+ "caller":{"agentId":"conv-abc","conversation":"abc","issueId":"PAN-1","label":"Fix login"},
+ "uploads":[{"index":0,"name":"a.png","base64":"…"}]}
+```
+
+An upload's files are read on the linked machine with the P6 checks and sent as bytes with `paths`
+blanked. Only the `OPERATIONS` paths of `routes/browser-agent.ts` go down the bridge; any other,
+including P7's observe routes (`routes/browser-agent-observe.ts`), answers 501
+`browser_bridge_unsupported`. A call home does not answer within 70 s is 504
+`browser_bridge_timeout`; a closed bridge fails pending calls with 503 `browser_bridge_lost`. With
+no bridge and no local engine, the 503 message adds "No home machine has connected its browser to
+this machine."
+
+Home answers `{"v":1,"id","status","body"}`. It refuses every call with 403
+`browser_bridge_routing_local` when it browses that machine locally (D-25), builds the caller from
+its own records (D-19: conversation scope `@<env>/<name>` from an unreleased cached linked
+conversation, issue scope from a linked remote agent state or that row, else 403
+`browser_no_scope`; `agentId` `remote:<env 8>:<agentId>`; label "<title ≤60> on <machine>"), stages
+upload bytes as 0600 files under `~/.overdeck/tmp/browser-bridge/<uuid>/` (removed after the call),
+runs the access gate and the operation, and emits one activity entry per POST ("Browser: agent on
+<machine> <path> → <status>", no URL or page text). The bridged caller carries `requiredHost`: it
+reaches only tabs that browse through its own machine, and its tabs open there. Frames over 32 MiB
+answer 413 `browser_bridge_too_large`.
+
+### P11 checkpoint results
+
+- **CP-1 (WebRTC preference survives relaunch): passed.** `linked-partition.slow.test.ts` launches a
+  linked partition through a stand-in SOCKS server, sends `localhost:<p>` through it as a name and
+  gathers zero WebRTC candidates, on first launch and after a close and relaunch.
+- **CP-2 (loopback through SOCKS in the real host): passed.** `linked-tunnel.slow.test.ts` loads a
+  page with 30 subresources through a linked partition whose tunnels reach the real
+  `/ws/browser-tunnel` handler. Deviation: the handler runs on an in-process HTTP server instead of
+  a duplex pair.
+- **CP-3 (tunnel latency): passed, no follow-up needed.** The same 30-subresource load with an
+  injected channel-open delay (Linux, loopback):
+
+  | Channel-open delay | Cold (no warm tunnels) | Warm |
+  | --- | --- | --- |
+  | none | 120 ms | — |
+  | 300 ms | 342 ms | 337 ms |
+  | 1 s | 1031 ms | 1039 ms |
+
+  The warm load at 1 s stays under the 3 s bound. Cold and warm are close because Chromium opens
+  about six connections per host at once, so the first round pays one channel-open delay either way
+  (this explanation is not measured). A live Fly measurement belongs to the operator's UAT.
+- **CP-4 (macOS and Windows parsers):** fixture-tested only, from t3code's fixtures; only Linux runs
+  live in CI.
+- **CP-5 (label proxy with a dev server's WebSocket): passed.** `label-proxy.slow.test.ts` loads an
+  HTTP + WebSocket echo server through its label URL in the real host.
+
+## DevTools (P13)
+
+PAN-6049 (ORCA-38). Chromium's DevTools frontend docks inside the browser pane, below or to the
+right of the page. Opened from **⋯ → Open DevTools** or the page context menu's **Inspect**.
+
+### Modules
+
+| Module | Role |
+| --- | --- |
+| `src/lib/browser/devtools-relay.ts` | `openDevToolsRelay`: CDP JSON between one frontend socket and a `newCDPSession` page session; child sessions; the blocked and inert method lists; the readiness signal and Inspect delivery; `resolveRawSession` |
+| `src/lib/browser/devtools-tabs.ts` | Per-tab registry: 4 sockets per tab, the Memory Saver hold, the 10 s pending Inspect, closing a closed tab's sockets; `inspectSink` for the context menu |
+| `src/lib/browser/devtools-frontend.ts` | The reader page, the frontend cache per revision, path and content-type checks, `frontendHeaders`, the storage shim |
+| `src/lib/browser/host-devtools-seams.ts` | `ServerBrowser.devToolsReaderPage`: a JavaScript-disabled scratch page of the shared browser, after the launch headroom check |
+| `src/dashboard/server/routes/browser-devtools.ts` | The open, asset and socket routes |
+| `src/dashboard/frontend/src/components/Stage/panes/browser/devtools/` | The dock (Orca port): layout, divider, header actions, the frame |
+
+`tab-context-menu.ts` resolves Inspect: `DOM.getNodeForLocation` at the controller's last
+right-button press (`ViewerHandle.contextPoint`, top-frame CSS px, so same-process iframes
+resolve), else the menu's probe point, then `inspectSink(tabId, backendNodeId)`.
+
+### Routes
+
+| Method and path | Scope | Answer |
+| --- | --- | --- |
+| `POST /api/browser/tabs/:tabId/devtools` | `admin` | `BrowserDevToolsOpenResult` (`revision`, `frontendPath`, `socketPath`); 404 `tab_not_found`; 409 `tab_not_live` (a crashed tab is never relaunched) or `devtools_limit`; 503 `devtools_unsupported` or `devtools_frontend_unavailable`; engine failures as the tab routes answer them |
+| `GET /api/browser/devtools/:revision/*` | `admin` (the route-scope table's default; a `:param` matches one segment, so the wildcard path has no row) | A frontend file. The path comes from the raw URL, case kept; `devtools_app.html` is served `no-cache` with the storage shim, every other file `immutable` |
+| `GET /ws/browser-devtools?tabId=<id>` | `admin` (upgrade gate, as `/ws/browser`) | The relay |
+
+Close codes (`BROWSER_DEVTOOLS_CLOSE`): 4401 the credential was revoked, 4404 the tab closed, 4409
+the tab already has 4 DevTools sockets, 4410 the page closed or was replaced (Reconnect attaches to
+the new page), 4501 the relay cannot attach. 1009 closes a socket whose inbound message is over
+16 MiB or whose unsent output passes 64 MiB.
+
+### Same-origin frame and storage
+
+The frontend runs in `<iframe sandbox="allow-scripts allow-same-origin allow-popups allow-modals
+allow-downloads">` served by the dashboard. An opaque origin (`sandbox="allow-scripts"` alone) was
+rejected: there DevTools' module workers (the formatter for pretty-print, the heap-snapshot worker
+for Memory) and its `sessionStorage` and `indexedDB` throw `SecurityError` (probe P-12).
+
+Hosted DevTools reads every `localStorage` key as its preference and runs `localStorage.clear()`
+for "Restore defaults". The storage shim, injected at the top of `devtools_app.html`, replaces
+`localStorage` and `sessionStorage` with views over keys prefixed `overdeck-devtools:`, so DevTools
+never reads or clears the dashboard's keys.
+
+Accepted risk: the frontend runs with the dashboard's origin, so a bug in it that executes
+page-supplied script could call dashboard APIs. It is Chromium's own code; only `admin` dashboard
+credentials can open it; the sandbox attribute only guards against accidental navigation, because
+`allow-scripts` with `allow-same-origin` is not a security boundary. A later issue may move DevTools
+to its own origin.
+
+### Relay rules
+
+The relay reaches Playwright's in-process session (`CRSession`) through
+`context._connection.toImpl(cdpSession)._session` and registers the flattened child sessions
+(out-of-process iframes, workers) the frontend attaches to with `createChildSession`. It never
+sends on Playwright's root session: `Target.attachToTarget` there crashed the Node process with
+`Duplicate target` (probe P-3a). When the shape check fails, the open route answers
+`devtools_unsupported`. `devtools.slow.test.ts` pins the shape to the installed playwright-core.
+
+Frontend calls to these methods are refused with `-32000` (`BLOCKED_METHODS`): `Browser.close`,
+`Browser.crash`, `Browser.crashGpuProcess`, `Browser.setDownloadBehavior`,
+`Browser.grantPermissions`, `Browser.resetPermissions`, `Browser.setPermission`,
+`Target.attachToBrowserTarget`, `Target.closeTarget`, `Target.createTarget`,
+`Target.createBrowserContext`, `Target.disposeBrowserContext`, `Target.exposeDevToolsProtocol`.
+These answer `{}` without reaching Chromium (`INERT_METHODS`): `Page.startScreencast`,
+`Page.stopScreencast`, `Page.screencastFrameAck`.
+
+The readiness signal is the first successful page-level `DOM.getDocument` result the relay
+forwards. An Inspect requested before it is delivered right after it as a synthetic
+`Overlay.inspectNodeRequested { backendNodeId }`; a socket past it gets the event at once. An
+Inspect waits at most 10 s for a socket of its tab. When DevTools closes, the relay detaches its
+session (Playwright sends `Runtime.runIfWaitingForDebugger`, then `Target.detachFromTarget`), so a
+page paused at a breakpoint resumes.
+
+### CP-7 result
+
+DevTools runs in the dashboard through a CDP relay over Playwright's pipe, with the frontend read
+from the engine's `devtools://devtools/bundled/` files. No Chromium debugging port is opened.
+`src/lib/browser/__tests__/devtools.slow.test.ts` checks it against real Chromium: the frontend
+renders the target's Elements tree in the dock's sandboxed frame, a dashboard key survives
+DevTools' `localStorage.clear()`, a module worker constructs, a late cross-site iframe runs, a page
+paused at `debugger;` resumes when the frontend closes, and an Inspect requested before readiness at
+150 % zoom selects the right element. The readiness signal above held; the planned fallback (after
+the frontend's first `Overlay.setShowViewportSizeOnResize`) was not needed.
+
+## Agent observe and environment (P7)
+
+PAN-6043. Agents read what a tab does and change how it behaves, on top of P6's caller, scope,
+control and access rules. Each feature is one `src/lib/browser/agent-<feature>.ts` module; the
+routes hand it `runtime.observe` (`ObserveRuntime`: the agent browser, sessions, the Overdeck
+home and the request_secret folder).
+
+### Observe routes
+
+| Method and path | Scope | Tool | Answer |
+| --- | --- | --- | --- |
+| `POST /api/browser/agent/console` | `read:state` | `browser_console` | `{ entries, total, truncated, now, untrusted }` |
+| `POST /api/browser/agent/network` | `read:state` | `browser_network` | `{ entries, total, truncated, now, untrusted }` |
+| `POST /api/browser/agent/capture` | `tell` | `browser_capture` | start, or stop with the HAR `path` |
+| `POST /api/browser/agent/intercept` | `tell` | `browser_intercept` | `{ rules, hits, untrusted }` |
+| `POST /api/browser/agent/emulate` | `tell` | `browser_emulate` | `{ environment, geolocationPermission?, message? }` |
+| `POST /api/browser/agent/cookies` | `tell` | `browser_cookies` | `{ cookies? , deleted?, untrusted }` |
+| `POST /api/browser/agent/storage` | `tell` | `browser_storage` | `{ value? , entries?, untrusted }` |
+| `POST /api/browser/agent/clipboard` | `tell` | `browser_clipboard` | `{ text?, source?, note?, untrusted? }` |
+| `POST /api/browser/agent/pdf` | `read:state` | `browser_pdf` | `{ path, sizeBytes }` |
+| `POST /api/browser/agent/download` | `tell` | `browser_download` | `{ downloadId, state, path, … }` |
+| `POST /api/browser/agent/recording` | `tell` | `browser_record` | start, or stop with the video `path` |
+
+`browser_screenshot` gains `fullPage`; `browser_status` gains `downloads` and `environment`.
+New error codes: `browser_profile_data_denied`, `browser_write_path_denied`,
+`browser_secret_path_denied` (403); `browser_capture_active`, `browser_capture_not_active`,
+`browser_recording_active`, `browser_recording_not_active`, `browser_intercept_limit` (409).
+
+### Rules
+
+- **Profile data (D-3).** On a tab of another profile an agent may use console, network, PDF,
+  screenshots and recording (a person watching sees all of that). Cookies, storage, clipboard,
+  HAR capture, intercept, emulate and download answer `browser_profile_data_denied`. The operator
+  is never refused.
+- **Per tab (D-4).** Every override goes to the tab's own page or CDP session; context-wide
+  setters (`context.setOffline`, `setGeolocation`, `setExtraHTTPHeaders`, `setHTTPCredentials`,
+  `grantPermissions`, `route`) are never used. Cookies are the one profile-wide write.
+- **Intercept (D-6).** Rules are `page.route` handlers. `continue` calls `route.fallback`, never
+  `route.continue()`, and never changes the URL, method or body, so P6's context route still sees
+  and blocks every request. Header overrides pass the deny-list (`Host`, `Cookie`, `Proxy-*`,
+  `Sec-*`, hop-by-hop names, pseudo-headers). At most 20 rules per tab.
+- **Media (D-7).** `site-display.ts` `applyAppearance` owns `Emulation.setEmulatedMedia`: it adds
+  the agent's media features and type (the leaf `agent-media.ts`) to the same call as the
+  operator's color scheme, since each call replaces every feature.
+- **Lifecycle (D-17).** The environment, credentials and intercept rules (`ENVIRONMENT_ENDERS`)
+  and a HAR capture or recording (`OBSERVATION_ENDERS`) belong to the claim that made them.
+  `AgentSessionsHost.claimEnded` runs every ender on release, close and the idle sweep;
+  `tab-control.ts` `onControlTaken` runs the environment enders when a person takes control (a
+  capture or recording keeps running). Teardown (`emulate reset`, `intercept disable`,
+  `capture stop`, `record stop`) runs through `AgentBrowser.runTeardown` on the system lane with
+  no claim; an agent ends only what it started. All P7 state lives in WeakMaps keyed by the tab,
+  so a crash replacement starts clean.
+- **Write paths (D-16).** P7 writes only to `~/.overdeck/tmp/browser-captures/<agent>`,
+  `~/.overdeck/tmp/browser-downloads/<agent>` and a `browser_download path` inside the caller's
+  roots (`resolveAgentWritePath`, exclusive create).
+- **Print (D-12).** `tab-print.ts` replaces `window.print` with a hidden random binding: an
+  agent-led tab counts `effects.blockedPrints`; a tab a person controls saves a PDF to the
+  downloads shelf (one per 10 s); a tab nobody controls ignores it.
+
+### P7 checkpoint results
+
+| Check | Result |
+| --- | --- |
+| CP-7A intercept keeps P6's blocks | Holds: with a `continue` rule on `**/*` (navigation, redirect, link, fetch and `<img>`, cross-site iframe, WebSocket, popup) and with a `fulfill` rule serving a page that fetches the blocked port, the blocked listener got no request. No fallback needed. |
+| CP-7B `Host` header refused | Holds in `browser_emulate` and in an intercept rule. |
+| CP-7C clipboard read | Holds on Linux. Headless Chromium keeps its own clipboard, isolated in both directions from the X clipboard (planning check under `xvfb-run`: a headless copy left the X clipboard empty, and a headless paste ignored an `xclip` write). A helper page's paste reads the browser's own clipboard (the agent's write and the page's copy). macOS and Windows answer only the tab's clipboard record until checked there. |
+| CP-7D recording | Holds: `MediaRecorder` runs in the helper page; a 2 s recording writes a non-empty video. |
+
+The table is kept in `src/lib/browser/__tests__/agent-observe.slow.test.ts`. Also observed: the
+print shim is in place only once the tab's chrome features finish installing after the page
+opens, so a page that prints during its first load is not caught.
+
+## Captures (P16)
+
+A person's screenshots and recordings are taken on the host (PAN-6052). Pages never capture:
+`getDisplayMedia` stays refused (P8).
+
+- **Folder (D-2, D-3).** `capture-store.ts` keeps them in `~/.overdeck/browser/captures/` (0700,
+  files 0600), named `browser-<kind>-<site>-<UTC yyyymmddThhmmssZ>-<8 hex>.<ext>`. There is no
+  table: list, kind, size and date come from the folder. Every route refuses a name outside
+  `BROWSER_CAPTURE_NAME_PATTERN` and a real path outside the folder (404). Retention
+  (`browser.capture_retention_days`) deletes user and agent captures older than the setting and
+  `.part` files older than an hour; it runs at dashboard start (every `.part` file then), before
+  each new capture, and on `POST /api/browser/captures/prune`. It unlinks regular files only and
+  never follows a symlink.
+- **Screenshot (D-4).** Two animation frames in the chrome world (1 s, failures ignored), then P6's
+  `captureViewport` (PNG, 5 s), or P4's clean capture while Design Mode is on.
+- **Recording core (D-5 to D-7).** `tab-recording.ts` is the one recording of a tab, for people and
+  agents. The encoder page is a helper page of the tab's context (CP-7D); the screencast
+  (`jpeg`, quality 90) runs on the recording's own CDP session. The host calls `drain()` every 2 s
+  and appends finished chunks to a `.part` file, counting bytes itself, so the encoder page holds
+  only a few seconds of video. The encoder draws a person's arrow always, and the press ring and
+  key badge when `showInput` is on; a key label is drawn only after the chrome-world sensitivity
+  check answers "not sensitive" within 250 ms (password field, iframe or custom element, an error
+  or a timeout: no label). `recordViewerInput` returns at once and is never awaited, so input never
+  waits in the `human` lane.
+- **User recordings (D-8, D-8a).** At most one per server (`recording_busy`), one recording per tab
+  across people and agents (`recording_active`; an agent gets `browser_recording_active`). A start
+  takes a Memory Saver protection (`recording`).
+
+  | Event | Result |
+  | --- | --- |
+  | Viewer leaves, someone else takes control | The recording continues. |
+  | Stop | Saved; the route answers `{ capture, truncated }` (stop deadline 30 s: the drained prefix is saved, `truncated`). |
+  | 500 MiB or 30 minutes | Saved; viewers get `recordingState.ended` with `size_limit` / `duration_limit`. |
+  | Tab closes, page crashes | Saved; `tab_closed` / `page_replaced`. |
+  | Dashboard shutdown | Lost; the `.part` file is deleted at the next start. |
+
+- **Agent recordings.** `agent-recording.ts` keeps P7's rules on the core: 50 MiB, a 50 s stop that
+  discards with `browser_timeout`, files in the agent capture folder; ending a claim discards only
+  an agent recording.
+- **Viewers.** `recordingState` (on attach and every change) and the pane's toast, which offers
+  Attach to chat for a conversation tab's screenshot up to 5 MiB.
+
+### P16 capture checkpoint results
+
+| Check | Result |
+| --- | --- |
+| CP-16B 60 fps | Holds (2026-12-07, chromium-1243, ffprobe 6.1.1): 3 s of a page repainting every frame recorded 129 frames at 30 fps and 245 at 60; the encoder chose `video/mp4`. No fallback. Kept in `user-recording.slow.test.ts`. |
+| CP-16C MediaRecorder in a helper page | Holds: the same helper page as CP-7D; the CP-16B runs wrote non-empty videos. |
+| Capture file in a tab | `default-src 'none'` alone blocked Chromium's media document from playing a recording (CSP console error); the capture route adds `img-src 'self'; media-src 'self'; style-src 'unsafe-inline'`. |
+
+## Documents (P16)
+
+Local `.html`, `.htm`, `.pdf` and `.svg` files open in a tab (PAN-6052).
+
+- **Grants (D-11, D-12).** `document-grants.ts` mints a grant per open: a 32-hex id, the document's
+  own folder (real path) as root, the entry, and the tab bound by the first request. At most 1,000;
+  the oldest unbound grant is evicted. Grants live in memory only.
+- **Route.** `document-route.ts` adds a `context.route('**/*')` after P6's blocks (so it runs
+  first). It answers `https://<grant>.doc.overdeck.invalid/<path>` from disk through
+  `document-reader.ts`: unsafe segments and real paths outside the root are refused; whole files
+  up to 50 MiB; media by single range (206, at most 8 MiB). Other tabs, frameless requests and
+  subresources from frames on another origin get 404; an unknown grant gets the expired page.
+  Every response carries `Content-Security-Policy: default-src 'self'; script-src 'self'
+  'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'
+  data:; media-src 'self' blob:; connect-src 'self'; frame-src 'self'; object-src 'none';
+  form-action 'self'; base-uri 'self'; sandbox allow-scripts allow-same-origin allow-modals`,
+  `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`.
+- **Exits.** "A document page" is decided by the frame's origin, which unwraps `blob:` (a
+  document's same-origin blob page is still a document page; P3's external-app guard also refuses
+  a page's own top-level `blob:` navigation). A main-frame navigation from a document page to another origin is answered 204 unless
+  `document-exit.ts` gives a pass: a host navigation (`prepare`, `stepTabHistory`, the viewer's
+  `navigate`) within 5 s, or the controller's click or Enter within `HANDOFF_CLICK_WINDOW_MS`; each
+  pass is used once, and any main-frame navigation uses up a host pass. After a blocked exit the
+  route re-reports the committed page (`reportLoaded`, CP-16A fallback c).
+- **Addresses (D-13).** `document-address.ts` resolves a `file:///` address (document type, the file
+  exists, inside a registered project or its workspaces folder) to a fresh grant URL. The restore
+  list and history store addresses; `listRows` never returns a `file:` URL (a file that is gone
+  restores as `EXPIRED_DOCUMENT_URL`). The `tabDocument` chrome feature sends `documentPage` and up
+  to 3 `documentNotice` per load. The pane turns typed paths into `file:///` addresses
+  (`resolveAddressInput` kind `document`) and opens them through the tab routes only.
+- **Residual risks (accepted).** CSP does not cover DNS prefetch or WebRTC; for 2 s after a person's
+  click or Enter the page's own handler can navigate the tab. Agents cannot open `file:` addresses.
+
+### P16 document checkpoint results
+
+| Check | Result |
+| --- | --- |
+| CP-16A in the real host | The document and its CSS load (no fallback b). A script `location.href` reached nothing, but the tab stayed `Loading`; fallback (c) re-reports the committed page. `window.open` returns null; a viewer click on a link leaves. Recorded: preconnect and STUN to a loopback fixture sent nothing. Kept in `document-route.slow.test.ts`. |
+
+## Phone (P15)
+
+PAN-6051 puts the browser on the phone: the Overdeck app (`apps/mobile`) and the `/m` screens in a
+phone's own browser share `src/dashboard/frontend/src/components/mobile/browser/`. The phone uses the
+same tab routes and `/ws/browser` stream as the desktop; in the app every request rides the secure
+channel (`packages/anywhere-channel` shims).
+
+### Phone admission (D-1)
+
+Phone tokens never carry `admin` or `forward` (PAN-4823 NFR-4), and every browser route stays `admin`
+in `ROUTE_SCOPES`. `route-scopes.ts` names the routes a phone may also use in `PHONE_BROWSER_ROUTES`:
+list, open, read and close tabs, answer a permission request or a file chooser, fetch a download, and
+read profiles and settings. `phone-browser-access.ts` admits a credential to them only when its kind is
+`phone` and its scopes satisfy `operate`; both scope gates (`remote-request-gate.ts`,
+`rejectUnauthorizedDashboardRequest`) call `phoneMayUseBrowserRoute` after their scope check fails.
+The `/ws/browser` upgrade goes through `authorizeBrowserViewerUpgrade` (`ws-auth.ts`): an admin
+credential, or a phone with `operate`. Connectors, machine links and agent tokens hold `operate`
+too and stay refused. A phone that names an `executionHost` when it opens a tab gets 403
+`phone_execution_host` (the desktop operator chooses that); `GET /api/browser/dev-servers` answers a
+phone like the operator. Phones still cannot reach history, captures, Design Mode, notes, profile
+writes, site settings, cookie import or agent routes.
+
+### Stream seams and touch
+
+`createBrowserStreamClient` takes `isLinkLive`: a close with 1006 before open counts as a refusal
+only while the dashboard connection is live, so an unreachable machine keeps reconnecting instead of
+ending as a sign-in failure. `BrowserStreamView` takes `quality` (the phone sends 50), `maxFrameSize`
+(1280×1280), `isLinkLive`, `resizeFor` (Desktop site sizes the page 1280 CSS px wide with the
+screen's aspect, never through `adjust`) and `sendsResize` (false for the mini player, which must
+not shrink the page). Touch pointers go to `browserTouchInput.ts` (ported from t3code's mobile
+preview stream): tap and double tap as left clicks, a 500 ms hold as a right click (the tab's
+`contextMenu` output, shown as a sheet), a drag as wheel events scaled to page px, and a `probe` on
+every touch start. When the answer, or one cached within 24 px and 1 s, says the point is editable,
+the touch end focuses the keyboard sentinel inside the gesture, which iOS needs to raise the
+keyboard.
+
+### Open on this device (D-11, D-12)
+
+`GET /ws/browser-device-tunnel` speaks the [Tunnel protocol](#tunnel-protocol) (`serveTunnel`) with
+its own admission and destination: a secure channel and a `phone` credential with `operate` (any
+other kind is 403 `phone_only`), `browser.network.phone_tunnel` on (else 403 `phone_tunnel_off`), and
+`resolveDeviceTunnelDestination`, which runs the tunnel policy with `privateNetwork: 'all'` whatever
+the frame says (so link-local, metadata and Overdeck's own listeners stay refused) and then keeps only
+loopback addresses (`127.0.0.0/8`, `::1`, `::ffff:127.0.0.0/104`). The dial is always direct. The
+phone reaches only this machine's loopback, never a third machine.
+
+On the phone, the `OverdeckLocalPreview` plugin (Android Java, iOS Swift; ported from t3code's
+`t3-preview-tunnel`) shows a full-screen native screen with a native WebView whose proxy is a SOCKS
+listener on the phone's `127.0.0.1`. The page loads the stand-in host `ovdk.test` (as long as
+`localhost`), which is the only host the proxy carries: Android sets a reverse-bypass proxy override
+for it, iOS 17+ a `WKWebsiteDataStore.proxyConfigurations` entry with `matchDomains`. The listener
+swaps `ovdk.test` and `localhost` in plain-HTTP streams both ways, within each chunk, so the machine's
+server sees `localhost` and links come back under the stand-in. Overdeck's secure channel lives only
+in the WebView's JavaScript, so the native side cannot open the tunnel itself: each SOCKS CONNECT
+reaches JavaScript, and the byte pump (`apps/mobile/src/shell/localPreviewTunnel.ts`) opens the
+device tunnel through the channel shim, answers `connectResult`, and relays base64 chunks (at most
+64 KiB, one outstanding native `write` per connection, resolved once the bytes reach the page's
+socket).
+
+Checkpoints (`apps/mobile/ACCEPTANCE.md`):
+
+- **CP-15A** (Android emulator): the bridge carried 5.97 MiB/s in the pump's shape (10.36 MiB/s with
+  four chunks in flight), and a WebView covered by a native view kept its timers, WebSocket and
+  WebRTC channel running for 60 s. Decision: proceed.
+- **CP-15B** (Android): t3code's override (`*` bypass plus `removeImplicitRules`) would send the
+  stand-in direct too, so the plugin uses `setReverseBypassEnabled(true)` with the single rule
+  `ovdk.test`; the Capacitor WebView's own traffic stayed direct while the preview was open.
+- **CP-15C** (iOS Simulator, iOS 26.5): presented `.overFullScreen`, the native screen covered the
+  Capacitor WebView for 60 s while its timer (59 of 59 ticks) and a WebRTC data channel (59 of 59
+  messages) kept running, and the byte pump in it carried the page. No fallback was needed.
+
+## Extensions (P12)
+
+PAN-6048 (ORCA-31). Manifest V3 extensions run in the bundled Chromium, in every partition except
+Incognito and the Agents profile. Chromium implements the `chrome.*` APIs itself; Overdeck adds
+installing, per-profile loading, the toolbar, popups, side panels, prompts and Settings.
+
+### Routes
+
+| Method and path | Scope | Answer |
+| --- | --- | --- |
+| `GET /api/browser/extensions` | `admin` | `BrowserExtensionList` (status and every install with its profiles) |
+| `PUT /api/browser/extensions/settings` | `admin` | The switch; 409 `policy_denied` when a policy locks it |
+| `POST /api/browser/extensions/preview` | `admin` | `{ webstore }` or `{ folder }` → `BrowserExtensionInstallPreview` with a 10-minute `previewId` |
+| `POST /api/browser/extensions` | `admin` | `{ previewId, profileId }` → 201 view; 409 `already_installed`, `limit_reached`, `profile_ineligible` |
+| `DELETE /api/browser/extensions/:extensionId` | `admin` | 204; uninstalls it in every open partition and deletes its folders |
+| `POST /api/browser/extensions/:extensionId/reload` | `admin` | `{ fromFolder }`; from the folder only for unpacked installs |
+| `PUT /api/browser/extensions/:extensionId/profiles/:profileId` | `admin` | `{ enabled?, pinned? }` |
+| `POST /api/browser/extensions/:extensionId/update` | `admin` | Applies a held update |
+| `POST /api/browser/extensions/check-updates` | `admin` | Checks the Web Store now |
+| `POST /api/browser/extensions/:extensionId/options` | `admin` | Opens the options page in a new tab of the same owner and profile |
+| `GET /api/browser/extensions/:extensionId/icon` | `admin` | A raster icon inside the install; refuses SVG and paths outside it |
+| `GET /api/browser/agent/extensions` | `read:state` | The extensions on in the agent's tab's profile |
+| `POST /api/browser/agent/extensions/:extensionId/reload` | `tell` | Restarts it from its prepared folder; never copies the source again |
+| `GET /ws/browser-extension?tabId=&surfaceId=` | `admin` (upgrade gate) | One popup or side panel: JPEG frames (acked), `size`, `closed`; input, `resize`, `close` |
+
+The install, enable, switch, update and reload-from-folder routes answer 403 `agent_refused` to a
+request that carries `x-overdeck-browser-agent` or an agent token. Agent page actions refuse a tab
+whose main frame is `chrome-extension://` with `extension_page`.
+
+### Open sequence
+
+1. An eligible partition launches with `--enable-unsafe-extension-debugging` and without
+   `--disable-extensions` (`server-browser-contexts.ts`).
+2. After the cookie keeper attaches, `openPartitionRuntime` opens a browser CDP session
+   (`context.browser().newBrowserCDPSession()`), limited to `Extensions.*`, `Target.getTargets` and
+   `Target.closeTarget`.
+3. It links native host manifests into `<user-data-dir>/NativeMessagingHosts`, loads the manager
+   extension with `Extensions.loadUnpacked`, then prepares and loads every extension on in the
+   profile. A manager that does not load makes the partition `unsupported` (D-25); one extension
+   that fails never fails the others.
+4. Chromium forgets runtime-loaded extensions on relaunch, so every open loads the set again.
+   Off and on go through the manager's `chrome.management.setEnabled`, which keeps data; Remove is
+   `Extensions.uninstall`, which deletes it. Live operations run one at a time under the partition
+   lock.
+
+### Shim protocol
+
+`prepare.ts` hard-links the pristine install into `prepared/<profile>/<id>/` and adds two files. The
+worker shim wraps the service worker: it records context-menu items and action state, normalizes
+`onInstalled` (D-9: the last loaded version in the origin's IndexedDB `overdeck-extension-state`
+decides install, update or startup), turns `notifications` into toasts, captures `commands.onCommand`,
+and relays permission requests from the page shim (over the `overdeck-extension-bridge`
+BroadcastChannel), posting the person's answer back. Each change is a `console.debug("__overdeck_extension_event__" +
+JSON)` notice; the host then reads `self.__overdeckExtension.snapshot()` with `worker.evaluate`.
+Nothing uses `eval`, which extension pages forbid. The page shim intercepts
+`chrome.permissions.request`, which never settles in headless Chromium; a request nobody answers
+resolves `false` after 120 s.
+
+### Root-session rule
+
+Nothing sends on Playwright's root session: `Target.attachToTarget` there crashed Node in probe P3.
+A popup or side panel is attached through the tab's page session (`newCDPSession(page)`, then
+`resolveRawSession`, `Target.attachToTarget { flatten: true }` and `createChildSession`). Its
+screencast acks are spaced at least 33 ms apart. DevTools cannot reach `Extensions.*`:
+`devtools-relay.ts` blocks the seven methods that install, uninstall, trigger or touch storage.
+
+### CP-6 result
+
+The probes run during planning (Linux x64, Chromium 153.0.8010.12, `chromium-1243`,
+`playwright-core` 1.63.0, new headless, persistent contexts):
+
+| Probe | Question | Result |
+| --- | --- | --- |
+| P1 | `--load-extension` loads an unpacked MV3 extension; content scripts run | Pass. |
+| P1/P5 | `Extensions.loadUnpacked` at runtime | Pass with `--enable-unsafe-extension-debugging`; returns `{ id }`. |
+| P2 | `chrome.action.openPopup()` from the worker | Resolves, but the popup is not a Playwright page. |
+| P3 | `Extensions.triggerAction` | Needs a `type: "tab"` target. `Target.attachToTarget` on the root session crashed Node. |
+| P4 | Attach a popup through a page session | Pass: content, frames, input, `Target.closeTarget`; native messaging through `<user-data-dir>/NativeMessagingHosts` echoed. |
+| P5 | CRX3 + key; active tab; side panel | The key hash matched the store id; `bringToFront` then `triggerAction` gave the right active tab; `sidePanel.open` from an extension page with a gesture opened the panel. Runtime-loaded extensions are gone after relaunch. |
+| P6 | Worker evaluate; tab visibility | `self.chrome` is undefined before resume; after `bringToFront` background tabs still stream. |
+| P7 | File-injected worker shim | Menus recorded, console events received, `onClicked` dispatched with the right tab. |
+| P8 | Storage across relaunch | Kept; `onInstalled` fires `install` on every launch (hence D-9). |
+| P9 | Web Store page in headless | Clicking **Add to Chrome** installs nothing (hence the store bridge). |
+| P10 | `chrome.permissions.request` | Never settles (hence the page shim). |
+| P11 | Advisor set | Browser CDP sessions send `Extensions.*`; reload keeps data; promoted optional permissions work; two tabs on one URL map to two ids; popup click and typing work. |
+| P12 | Manager extension | `management.setEnabled` stops and restarts the worker; storage kept. |
+| P13 | PDFs with extension flags | Unchanged: inline viewer, nothing downloads. |
+
+The implementation checkpoints, in the real host:
+
+| Check | Result |
+| --- | --- |
+| CP-12A popup surface | Pass: `extensions.slow.test.ts` opens the popup with `extensionAction`, receives frames, and a click and typing change its DOM. Every client `Target.attachToTarget` went through a page session. The tab fallback was not needed. |
+| CP-12B native messaging on Windows | Not run; the fallback ships: no host linking on Windows, and Details say `Native messaging is not available on Windows in this release.` |
+| CP-12C native messaging on macOS | Not run; the fallback ships: manifests are also copied into `~/Library/Application Support/Chromium/NativeMessagingHosts`, never over a file Overdeck did not write. |
+| CP-12D install normalization | Pass: a second host start fired `onStartup`, not `onInstalled`. |
+| CP-12E store click intercept | Pass (2026-12-07, browser UAT in the real host, Overdeck's default identity, English): clicking the detail page's **Add to Chrome** through the stream opened Overdeck's `Add "<name>"?` prompt and installed nothing by itself. The probe's exact match leaves the page's "Install Chrome" promo alone. The fallback bar text was not needed. |
+| CP-12F options page | Pass: an options page opened through the real host reaches `Success` with its `chrome-extension://` URL. |
+
+`src/lib/browser/__tests__/extensions.slow.test.ts` keeps these pins, plus manager off/on keeping
+`chrome.storage.local`, the side-panel helper, the Linux native-messaging echo and
+`newBrowserCDPSession` availability. The browser UAT (`.pan/uat/PAN-6048/`) also installed a real
+Web Store extension (uBlock Origin Lite): download, CRX3 verification, install, its icon on the
+toolbar and its popup streaming. The `server-browser-contexts`, `server-browser`,
+`site-guards`, `agent-browser`, `devtools` and `tab-pdf` slow suites pass with the extension launch
+flags.
+
+## Desktop native render (P14)
+
+PAN-6050. In the desktop app in local mode, a tab can render as the desktop's own Electron
+`<webview>` guest (`render: 'desktop'`) instead of a streamed headless-Chromium screencast. The
+server still owns the tab: it drives the guest's debugger through a CDP relay with Playwright's
+`connectOverCDP`, so P2 to P16 keep working through the same `ServerTab`. Remote mode keeps streamed
+tabs and adds the preview tunnel and port forwards.
+
+### Module map (P14)
+
+| File | What it owns |
+| --- | --- |
+| `packages/contracts/src/desktop-browser.ts` | The desktop channel's events and commands (NDJSON lines), the native-unsupported sentences, the tunnel door path. Port of t3code `desktopBrowser.ts`. |
+| `src/lib/browser/desktop/desktop-channel.ts` | `DesktopBrowserChannel`: reads events from fd 3, writes commands to fd 4; attach waits, load failures, the per-tab relay endpoint for one Playwright connection. Port of t3code `DesktopBrowserChannel.ts`. |
+| `src/lib/browser/desktop/desktop-tabs.ts` | The render decision (D-2), opening and closing native pages, the 10 s detach grace (D-4), control lock and human input, crash and reopen. |
+| `src/lib/browser/desktop/cookie-mirror.ts` | One cookie jar per profile across the server context and the native partition (D-6). |
+| `src/lib/browser/desktop/native-chrome.ts`, `native-unsupported.ts`, `native-passkeys.ts` | Zoom, viewer size and mute for native tabs (D-12); helper pages from the engine's scratch context and `browser_native_unsupported` (D-8); whether Touch ID passkeys are configured (D-15). |
+| `src/lib/browser/desktop/tunnel-policy.ts` | `decidePreviewTunnel()`: config `browser.desktop.preview_tunnel` and managed policy `browser.previewTunnel`. |
+| `src/dashboard/server/ws-browser-desktop-tunnel.ts` | The preview tunnel door `/ws/browser-desktop-tunnel` (D-13). |
+| `apps/desktop/src/browser/desktop-browser-host.ts` | The desktop side of the channel: guests by tab, the relay per tab, cookies, permissions, downloads, zoom and audio. Port of t3code `DesktopBrowserHost.ts`. |
+| `apps/desktop/src/browser/cdp-relay.ts` | Makes one guest's `webContents.debugger` look like a Chrome browser endpoint. Port of t3code `CdpRelay.ts`. |
+| `apps/desktop/src/browser/browser-sessions.ts`, `webview-guard.ts` | Minted partitions `persist:overdeck-browser-<hex20>` (D-5) and `will-attach-webview` hardening. |
+| `apps/desktop/src/browser/guest-*.ts`, `pip-window.ts`, `primary-paste.ts` | Guest input, shortcuts, windows, downloads, context menu and spelling, picture in picture, primary paste. |
+| `apps/desktop/src/browser/loopback-tunnel.ts`, `socket-owner.ts`, `local-preview-window.ts`, `port-forwards.ts`, `preview-tunnel-main.ts` | Remote mode: the SOCKS listener, the owner check, the local preview window and forwarded ports (D-13). |
+| `apps/desktop/src/browser/passkeys.ts`, `web-links.ts` | Touch ID passkeys (D-15) and the macOS default browser (D-17). |
+| `src/dashboard/frontend/src/components/Stage/panes/browser/native/` | The webview host layer (`DesktopWebviewHost`, mounted in `App.tsx` so guests survive deck switches) and each pane's `NativeBrowserSlot`. |
+
+### Desktop channel wire
+
+The desktop spawns the server with two extra pipes (`OVERDECK_DESKTOP_BROWSER_EVENTS_FD=3`,
+`OVERDECK_DESKTOP_BROWSER_COMMANDS_FD=4`). Each line is one JSON object.
+
+| Direction | Messages |
+| --- | --- |
+| desktop → server (fd 3) | `hello` (version, `touchIdPasskeys`), `hostReady`, `attached`, `detached` (reason), `cdp` (relay message), `loadFailed`, `shown`, `humanInput`, `openTab` (a guest's new-tab request), `download`, `audible`, `permissionRequest`, `cookiesChanged`, `cookieList` |
+| server → desktop (fd 4) | `createTab` (url, partition, display), `closeTab`, `cdp`, `release`, `pointer`, `viewerSize`, `turn`, `zoom`, `audio`, `permissionDecision`, `replaceCookies`, `applyCookies`, `listCookies`, `controlLock` |
+
+Lines carry no cookie values except the cookie commands, and never a CDP message of another tab.
+
+### Render decision and lifecycle
+
+A tab renders natively when all of these hold (D-2): the desktop said `hello` on the channel, its
+host layer is ready, `browser.desktop.native_render` is on, the URL is not a local document (P16),
+the request did not ask for `server`, and the opener is a person or CP-14.6 passed
+(`AGENT_TABS_RENDER_NATIVELY`). A tab whose desktop does not attach within 10 s opens streamed with
+the notice "Opened as a streamed tab: the desktop app did not respond." A dashboard reload or a
+closed window detaches the guests; within 10 s the host layer re-attaches and each tab reloads
+natively at its last URL, after that it reopens streamed. Stream this tab and Render natively
+reopen the tab in the other mode at the same URL. A guest no pane shows is parked inside the
+window, transparent and under the dashboard: Chromium stops painting a guest outside the window,
+which would give agents and other viewers no frames.
+
+### Relay mappings and the cookie mirror
+
+The relay (D-7) also maps `Storage.getCookies`, `Storage.setCookies` and `Storage.clearCookies` to
+the guest's `Network.getAllCookies`, `Network.setCookies` and `Network.clearBrowserCookies`, and
+`Browser.grantPermissions`/`resetPermissions` to the partition's permission grants. Creating or
+closing other targets throws "Not supported for a desktop tab: <method>".
+
+The cookie mirror (D-6) keeps one jar per (profile, execution host). Whenever both the server
+context and the native partition are live, it reads both jars and merges per cookie key against
+the base of the last sync: changed on one side only, that side wins (deletions included); changed
+on both, the server side wins. It writes the result to both sides before the joining side serves a
+tab. The base is `<OVERDECK_HOME>/browser/cookie-mirror/<hex20>.json` (0600, hashes only, never
+values). Incognito is mirrored with no base file. Local storage, IndexedDB, cache and service
+workers stay per engine.
+
+### What works on a native tab
+
+| Feature | On a native tab |
+| --- | --- |
+| Agent actions, snapshot, waits, evaluate, upload, screenshots (P6) | unchanged, over the relay |
+| Screencast to other viewers (P2) | unchanged |
+| Dialogs, HTTP auth, select menus, file pickers (P2) | HTTP auth goes through the host. JavaScript dialogs are a known regression: Electron cancels them in the guest at once (`confirm` returns `false` in about 5 ms, `alert` returns, `prompt` throws because Electron has no `prompt`), whether a person or an agent triggers them, before CDP can hold them; the host therefore holds none. Select menus and file pickers produced no host output; that they show as native UI was not observed (the test runs under Xvfb). |
+| DevTools (P13) | unchanged (CP-14.3 passed) |
+| PDF (P7) | `browser_native_unsupported` (CP-14.5 failed) |
+| Recording encoder, helper pages (P7, P16) | the engine's scratch context; without the engine, `browser_native_unsupported` and Stream this tab |
+| Agent clipboard (P7) | `browser_native_unsupported` |
+| Profiles, clear cookies, cookie import (P8, P9) | through the cookie mirror |
+| Spelling (P3 menu) | native tabs only |
+
+### Preview tunnel and forwards (remote mode)
+
+`/ws/browser-desktop-tunnel` takes plain sockets only, a person credential (`root-session`,
+`device`, `phone`) with the `forward` scope, and loopback destinations (`127.0.0.1`, `::1`,
+`localhost`) other than Overdeck's own ports, while `decidePreviewTunnel()` allows it (re-checked
+every 30 s, close 4403). The desktop's SOCKS listener and forwarded ports serve only clients of the
+same OS user (`/proc/net/tcp*` on Linux, `lsof` on macOS; Windows has no check).
+
+### P14 checkpoint results
+
+| Check | Result |
+| --- | --- |
+| CP-14.1 relay handshake | Passed on Electron 43.8.13 with playwright-core 1.63.0 (`relay-handshake.slow.test.ts`). |
+| CP-14.2 hidden guests paint | A guest outside the window stops painting; parked guests now sit inside the window at opacity 0 (`native-compat.slow.test.ts`). |
+| CP-14.3 DevTools over the relay | Passed: a `/ws/browser-devtools` session on a native tab evaluates. |
+| CP-14.4 Touch ID entitlement | Not checkable from a Linux host; fallback: no keychain group is injected. Unit-tested, live check pending. |
+| CP-14.5 PDF over the relay | Failed: a guest has no `Page.printToPDF`. Fallback: `browser_pdf` answers `browser_native_unsupported`. |
+| CP-14.6 agent address blocks without the PAC | Not shown (the test has no agent credential). Fallback: agent-opened tabs render streamed. |
+| Window reload | The tab returns natively at its last URL in about 3 s. |
+| JavaScript dialogs (§4 rule) | Not native UI: Electron cancels them in the guest (see the table above). Open: how to restore them. |

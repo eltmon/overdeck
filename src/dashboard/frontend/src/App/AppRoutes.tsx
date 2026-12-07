@@ -7,6 +7,7 @@ import { MetricsSummaryRow } from '../components/MetricsSummaryRow';
 import { MetricsPage } from '../components/MetricsPage';
 import { UsagePage } from '../components/usage/UsagePage';
 import { SettingsPage } from '../components/Settings/SettingsPage';
+import { BotsPage } from '../components/bots/BotsPage';
 import { CommandDeck } from '../components/CommandDeck';
 import { PipelineView } from '../components/Pipeline/PipelineView';
 import { LoopPage } from '../components/loop/LoopPage';
@@ -275,6 +276,11 @@ export function AppRoutes({
       {activeTab === 'settings' && (
         <div className="p-6 w-full overflow-auto">
           <SettingsPage />
+        </div>
+      )}
+      {activeTab === 'bots' && (
+        <div className="w-full overflow-auto">
+          <BotsPage />
         </div>
       )}
       {activeTab === 'sessions' && (

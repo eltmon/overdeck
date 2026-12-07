@@ -10,6 +10,7 @@ import { useDesignLanguage } from './hooks/useDesignLanguage';
 import { useColorTheme } from './hooks/useColorTheme';
 import { installQueryRecovery } from './lib/queryRecovery';
 import { LinkPullRequestDialogHost } from './components/chat/LinkPullRequestDialog';
+import { SkillsPanelHost } from './components/skills/SkillsPanel';
 import { ConversationScheduleDialogHost } from './components/chat/ConversationScheduleDialog';
 import { PullHereDialogHost } from './components/chat/PullHereDialog';
 import { ContinueOnDeviceDialogHost } from './components/chat/continueOnDevice/ContinueOnDeviceDialog';
@@ -18,6 +19,7 @@ import { ShareDialogHost } from './components/chat/sharing/ShareDialog';
 import { AnywhereDialogHost } from './components/Settings/anywhere/AnywhereDialogHost';
 import { AgentRequestDialogHost } from './components/AgentRequestDialogHost';
 import { RestartRecoveryDialogHost } from './components/RestartRecoveryDialog';
+import { ExtensionDialogHost } from './components/Stage/panes/browser/extensions/ExtensionDialogHost';
 import { ImageLightboxHost } from './components/chat/ImageLightbox';
 import { DisplayCurrencyBootstrap } from './components/DisplayCurrencyBootstrap';
 import { startBootRequests } from './lib/bootRequests';
@@ -95,6 +97,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <App />
           <DisplayCurrencyBootstrap />
           <LinkPullRequestDialogHost />
+          <SkillsPanelHost />
           <ConversationScheduleDialogHost />
           <PullHereDialogHost />
           <ContinueOnDeviceDialogHost />
@@ -103,6 +106,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <AnywhereDialogHost />
           <AgentRequestDialogHost />
           <RestartRecoveryDialogHost />
+          <ExtensionDialogHost />
           <ImageLightboxHost />
         </DialogProvider>
       </QueryClientProvider>

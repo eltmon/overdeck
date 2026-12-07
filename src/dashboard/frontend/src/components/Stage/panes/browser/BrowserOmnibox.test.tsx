@@ -6,6 +6,11 @@ import { browserTestSnapshot, fakeBrowserChrome, renderWithBrowserChrome } from 
 import { BrowserOmnibox } from './BrowserOmnibox'
 
 // PAN-6039 (WI-21, FR-2): the omnibox.
+const explorer = vi.hoisted(() => ({
+  listDir: vi.fn(async () => ({ entries: [], truncated: false, absPath: '/w/feature-pan-1' })),
+  searchFiles: vi.fn(async () => ({ paths: [] as string[] })),
+}))
+vi.mock('../../../explorer/explorer-rpc', () => explorer)
 
 vi.mock('../../../../lib/wsTransport', () => ({
   ensureDashboardSession: vi.fn(async () => {}),
@@ -23,14 +28,18 @@ const entry = (url: string, title: string, id: string) => ({
   favicon: null,
 })
 
-let calls: Array<{ readonly url: string; readonly method: string }>
+let calls: Array<{ readonly url: string; readonly method: string; readonly body?: string }>
+let devServersBody: unknown = {}
 
 beforeEach(() => {
   calls = []
+  devServersBody = {}
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init: RequestInit = {}) => {
-      calls.push({ url, method: init.method ?? 'GET' })
+      calls.push({ url, method: init.method ?? 'GET', ...(typeof init.body === 'string' ? { body: init.body } : {}) })
+      if (url.startsWith('/api/browser/dev-servers?')) return new Response(JSON.stringify(devServersBody))
+      if (url === '/api/browser/tabs' && init.method === 'POST') return new Response(JSON.stringify(browserTestSnapshot({ tabId: 'tab-linked' })))
       if (url.startsWith('/api/browser/history?')) {
         return new Response(JSON.stringify({ entries: [entry('http://127.0.0.1:4000/', 'Local app', 'h-1')], nextCursor: null }))
       }
@@ -76,6 +85,9 @@ describe('BrowserOmnibox', () => {
         defaultAppearance: 'system',
         defaultViewport: { _tag: 'Fill' },
         downloadsDir: '/d',
+        keepSessionCookies: true,
+        offerToSavePasswords: true,
+        passwordFillReauth: false,
       },
     })
     renderWithBrowserChrome(<BrowserOmnibox />, chrome, client())
@@ -96,6 +108,9 @@ describe('BrowserOmnibox', () => {
         defaultAppearance: 'system',
         defaultViewport: { _tag: 'Fill' },
         downloadsDir: '/d',
+        keepSessionCookies: true,
+        offerToSavePasswords: true,
+        passwordFillReauth: false,
       },
     })
     renderWithBrowserChrome(<BrowserOmnibox />, chrome, client())
@@ -116,5 +131,54 @@ describe('BrowserOmnibox', () => {
   it('is disabled unless this viewer controls the tab', () => {
     renderWithBrowserChrome(<BrowserOmnibox />, fakeBrowserChrome({ canOperate: false }), client())
     expect((screen.getByRole('combobox', { name: 'Address' }) as HTMLInputElement).disabled).toBe(true)
+  })
+})
+
+// PAN-6047 (WI-6, D-24): a linked server suggestion opens on its machine.
+describe('BrowserOmnibox dev servers (PAN-6047)', () => {
+  it('opens a linked server from a local tab in a new tab on that machine', async () => {
+    devServersBody = {
+      servers: [
+        {
+          label: 'docs',
+          url: 'http://localhost:3000/',
+          port: 3000,
+          status: 'running',
+          source: 'discovered',
+          owner: { kind: 'issue', issueId: 'PAN-1' },
+          machine: { environmentId: 'env-lap', label: 'laptop' },
+          pid: 7,
+          stoppable: true,
+        },
+      ],
+      discovery: 'on',
+      unreachable: [],
+    }
+    const chrome = fakeBrowserChrome()
+    renderWithBrowserChrome(<BrowserOmnibox />, chrome, client())
+    type('docs')
+    fireEvent.click(await screen.findByText('Dev server · laptop · :3000'))
+    await waitFor(() => expect(chrome.actions.activateTab).toHaveBeenCalledWith('tab-linked'))
+    const opened = calls.find((call) => call.url === '/api/browser/tabs' && call.method === 'POST')
+    expect(JSON.parse(opened?.body ?? '{}')).toMatchObject({
+      url: 'http://localhost:3000/',
+      executionHost: { kind: 'linked', environmentId: 'env-lap', label: 'laptop' },
+    })
+    expect(chrome.actions.navigate).not.toHaveBeenCalled()
+  })
+})
+
+describe('BrowserOmnibox documents (PAN-6052)', () => {
+  it("shows a document page's file address and navigates a document row with its address", async () => {
+    explorer.searchFiles.mockResolvedValueOnce({ paths: ['site/index.html', 'src/a.ts'] })
+    const document = { address: 'file:///w/feature-pan-1/site/index.html', name: 'index.html', shareable: true }
+    const chrome = fakeBrowserChrome({ documentPage: document })
+    renderWithBrowserChrome(<BrowserOmnibox />, chrome, client())
+    expect(screen.getByRole('combobox', { name: 'Address' })).toHaveValue('file:///w/feature-pan-1/site/index.html')
+    type('index')
+    const row = await screen.findByText('site/index.html')
+    expect(explorer.searchFiles).toHaveBeenCalledWith('issue:PAN-1', 'index', 50)
+    fireEvent.click(row)
+    expect(chrome.actions.navigate).toHaveBeenCalledWith('file:///w/feature-pan-1/site/index.html')
   })
 })

@@ -24,6 +24,13 @@ vi.mock('../../../dashboard/server/services/conversation-attachments.js', () => 
   cleanupConversationAttachments: vi.fn().mockResolvedValue(undefined),
   cleanupUnreferencedConversationAttachments: vi.fn().mockResolvedValue(undefined),
 }));
+// PAN-6224: the resume surface wait polls a blank screen for 20s of real time
+// otherwise, since this file's capturePane mock returns ''.
+vi.mock('../claude-readiness.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../claude-readiness.js')>()),
+  waitForClaudeResumeSurface: vi.fn(async () => ({ kind: 'composer' as const })),
+  confirmClaudeSurvivedResume: vi.fn(async () => undefined),
+}));
 
 const { closeOverdeckDatabase } = await import('../infra.js');
 const { createConversation, getConversationByName, markConversationEnded, setClearedToConvId, archiveConversation } = await import('../conversations.js');

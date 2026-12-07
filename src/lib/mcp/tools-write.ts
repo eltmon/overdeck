@@ -45,6 +45,7 @@ function copyOptionalStrings(args: Record<string, unknown>, fields: readonly str
 
 const sendMessage: OverdeckTool = {
   name: 'send_message',
+  title: 'Send message to conversation',
   description: 'Send a message to a running conversation, as if typed in the dashboard composer.',
   scope: 'tell',
   audience: 'any',
@@ -68,6 +69,7 @@ const sendMessage: OverdeckTool = {
 
 const startConversation: OverdeckTool = {
   name: 'start_conversation',
+  title: 'Start conversation',
   description: 'Start a new conversation with a first message, on this machine or a linked one.',
   scope: 'operate',
   audience: 'any',
@@ -99,6 +101,7 @@ const startConversation: OverdeckTool = {
 
 const startWorker: OverdeckTool = {
   name: 'start_worker',
+  title: 'Start worker agent',
   description: 'Start a registered worker agent on an issue whose workspace exists on the chosen machine (this one by default).',
   scope: 'operate',
   audience: 'any',
@@ -139,6 +142,7 @@ const startWorker: OverdeckTool = {
 
 const startIssue: OverdeckTool = {
   name: 'start_issue',
+  title: 'Start issue work',
   description: 'Start an issue\'s work agent, on this machine or a linked one, through the same gates as the dashboard\'s Start button. The issue must be planned.',
   scope: 'operate',
   audience: 'any',
@@ -177,9 +181,15 @@ const CONVERSATION_PROPERTY = {
 } as const;
 
 /** A tool that posts `{}` to `/api/conversations/<conversation>/<action>`. */
-function conversationControlTool(name: string, action: 'stop' | 'abort' | 'resume' | 'archive' | 'unarchive', description: string): OverdeckTool {
+function conversationControlTool(
+  name: string,
+  title: string,
+  action: 'stop' | 'abort' | 'resume' | 'archive' | 'unarchive',
+  description: string,
+): OverdeckTool {
   return {
     name,
+    title,
     description,
     scope: 'operate',
     audience: 'any',
@@ -196,28 +206,32 @@ function conversationControlTool(name: string, action: 'stop' | 'abort' | 'resum
   };
 }
 
-const stopConversation = conversationControlTool('stop_conversation', 'stop', 'Stop a conversation: end its agent session.');
+const stopConversation = conversationControlTool('stop_conversation', 'Stop conversation', 'stop', 'Stop a conversation: end its agent session.');
 
 const resumeConversation = conversationControlTool(
   'resume_conversation',
+  'Resume conversation',
   'resume',
   'Resume a stopped conversation: start its agent session again on its transcript. A conversation that still runs is reattached, not started twice.',
 );
 
 const interruptConversation = conversationControlTool(
   'interrupt_conversation',
+  'Interrupt conversation turn',
   'abort',
   'Interrupts the current turn of a Pi conversation. Other harnesses answer an error; use stop_conversation to end them.',
 );
 
 const archiveConversation = conversationControlTool(
   'archive_conversation',
+  'Archive conversation',
   'archive',
   'Archive a conversation: stop its agent session and hide it from the conversation list. Undo with unarchive_conversation.',
 );
 
 const unarchiveConversation = conversationControlTool(
   'unarchive_conversation',
+  'Unarchive conversation',
   'unarchive',
   'Restore an archived conversation to the conversation list. It is not restarted; use resume_conversation for that.',
 );
@@ -230,6 +244,7 @@ const unarchiveConversation = conversationControlTool(
  */
 const addSkills: OverdeckTool = {
   name: 'add_skills',
+  title: 'Add skills to conversation',
   description: 'Load skill packs or pack skills into a conversation, by default your own. Claude Code loads them in place; from your own conversation they arrive when your current turn ends. Codex and native skills need a restart.',
   scope: 'operate',
   audience: 'any',

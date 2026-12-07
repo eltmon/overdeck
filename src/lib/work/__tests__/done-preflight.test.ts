@@ -3,12 +3,29 @@ import { Effect } from 'effect';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import type { XBriefDocument } from '../../xbrief/types.js';
 import { runPreflightChecks } from '../done-preflight.js';
+import { runContractGateCheck } from '../contract-gates.js';
+import { resolveWorkspaceRepoRoots } from '../../project-repos.js';
 import { runTestRequirementCheck } from '../test-requirement-gate.js';
+import { readWorkspacePlan } from '../../xbrief/io.js';
 
 vi.mock('../test-requirement-gate.js', () => ({
   runTestRequirementCheck: vi.fn(),
 }));
+
+vi.mock('../contract-gates.js', () => ({
+  runContractGateCheck: vi.fn(async () => []),
+}));
+
+vi.mock('../../project-repos.js', () => ({
+  resolveWorkspaceRepoRoots: vi.fn(() => [{ repoKey: 'r', dir: '/workspace', targetBranch: 'main' }]),
+}));
+
+vi.mock('../../xbrief/io.js', async () => {
+  const actual = await vi.importActual<typeof import('../../xbrief/io.js')>('../../xbrief/io.js');
+  return { ...actual, readWorkspacePlan: vi.fn(actual.readWorkspacePlan) };
+});
 
 vi.mock('child_process', () => ({
   exec: vi.fn(),
@@ -18,6 +35,27 @@ vi.mock('child_process', () => ({
     return undefined as unknown as ReturnType<typeof execFile>;
   }),
 }));
+
+const CLEAN_PLAN: XBriefDocument = {
+  xBRIEFInfo: {
+    version: '0.8',
+    created: '2026-08-01T00:00:00.000Z',
+    author: 'overdeck/test',
+    description: 'Preflight-wiring fixture',
+  },
+  plan: {
+    id: 'pan-1501',
+    title: 'Preflight-wiring fixture',
+    status: 'running',
+    uid: 'f679e06f-89e2-46df-b60e-c670668135bf',
+    author: 'agent:test',
+    sequence: 1,
+    created: '2026-08-01T00:00:00.000Z',
+    updated: '2026-08-01T00:00:00.000Z',
+    items: [],
+    edges: [],
+  },
+};
 
 describe('runPreflightChecks', () => {
   it('forwards testWaived to runTestRequirementCheck (AC1)', async () => {
@@ -36,6 +74,32 @@ describe('runPreflightChecks', () => {
 
     const failures = await runPreflightChecks('/workspace', 'PAN-1501');
     expect(failures).toContain('  Test gate failure');
+  });
+
+  it('calls runContractGateCheck once with the resolved roots and issue id, and returns its lines, when the other checks pass (preflight-wiring.ac1)', async () => {
+    vi.mocked(readWorkspacePlan).mockReturnValueOnce(Effect.succeed(CLEAN_PLAN));
+    vi.mocked(runTestRequirementCheck).mockReturnValue(Effect.succeed([]));
+    const roots = [{ repoKey: 'r', dir: '/workspace', targetBranch: 'main' }];
+    vi.mocked(resolveWorkspaceRepoRoots).mockReturnValue(roots);
+    vi.mocked(runContractGateCheck).mockResolvedValue(['  Contract gate failed: x']);
+
+    const failures = await runPreflightChecks('/workspace', 'PAN-1501');
+
+    expect(resolveWorkspaceRepoRoots).toHaveBeenCalledWith('PAN-1501', '/workspace');
+    expect(runContractGateCheck).toHaveBeenCalledTimes(1);
+    expect(runContractGateCheck).toHaveBeenCalledWith(roots, 'PAN-1501');
+    expect(failures).toEqual(['  Contract gate failed: x']);
+  });
+
+  it('never calls runContractGateCheck when the test-requirement check fails (preflight-wiring.ac2)', async () => {
+    vi.mocked(readWorkspacePlan).mockReturnValueOnce(Effect.succeed(CLEAN_PLAN));
+    vi.mocked(runTestRequirementCheck).mockReturnValue(Effect.succeed(['  Test gate failure']));
+    vi.mocked(runContractGateCheck).mockClear();
+
+    const failures = await runPreflightChecks('/workspace', 'PAN-1501');
+
+    expect(failures).toEqual(['  Test gate failure']);
+    expect(runContractGateCheck).not.toHaveBeenCalled();
   });
 });
 

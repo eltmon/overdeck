@@ -716,7 +716,7 @@ export function RolesPanel() {
                         <span className="block text-[11px] leading-snug text-muted-foreground" data-testid="flywheel-scope-help">
                           {flywheelConfig.scope === 'all-tracked-projects'
                             ? 'Inventory and adopt ready work across every registered project (same author/assignee safety rules).'
-                            : "Orchestrate only the Panopticon repo's issues."}
+                            : "Orchestrate only the Overdeck repo's issues."}
                         </span>
                         <span className="block text-[11px] leading-snug text-muted-foreground" data-testid="flywheel-scope-not-merge-train">
                           This is which projects the orchestrator watches. It is separate from whether the merge train is

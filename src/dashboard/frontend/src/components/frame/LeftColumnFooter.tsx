@@ -1,13 +1,15 @@
 /**
  * LeftColumnFooter — the left column's footer (PAN-5293 F-D19): Settings,
- * Machines, the version button (opens the updater; its tooltip says whether
+ * Machines, Bots (PAN-6218: the Bots page, with a one-time "New" hint until it
+ * is first opened), the version button (opens the updater; its tooltip says whether
  * this is a source checkout, replacing the DEV/PROD badge), Rebuild in a
  * source checkout only, the freshness indicator, and `?` for the shortcuts
  * sheet. The theme toggle and search live in the top bar.
  */
 
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowUpCircle, Hammer, Loader2, Settings } from 'lucide-react';
+import { ArrowUpCircle, Bot, Hammer, Loader2, Settings } from 'lucide-react';
+import { markBotsHintSeen, useBotsHintSeen } from '../bots/botsHint';
 import type { Tab } from '../Header';
 import { FreshnessIndicator } from '../FreshnessIndicator';
 import { MachinesNavItem } from '../sidebar/MachinesNavItem';
@@ -32,6 +34,7 @@ const ICON_BUTTON = 'list-row flex shrink-0 items-center justify-center rounded-
 export function LeftColumnFooter({ activeTab, onTabChange, onOpenUpdater, onOpenShortcuts, collapsed }: LeftColumnFooterProps) {
   const { data: versionData } = useQuery({ queryKey: ['version'], queryFn: fetchVersion, staleTime: Infinity });
   const isDev = versionData?.isDev ?? false;
+  const showBotsHint = !useBotsHintSeen() && activeTab !== 'bots';
   const rebuildMutation = useMutation({
     mutationFn: async () => {
       const res = await fetch('/api/dev/rebuild', { method: 'POST' });
@@ -65,6 +68,39 @@ export function LeftColumnFooter({ activeTab, onTabChange, onOpenUpdater, onOpen
         <Settings aria-hidden className="h-4 w-4" />
       </button>
       <MachinesNavItem variant="footer" collapsed={collapsed} onOpenSettings={() => onTabChange('settings')} />
+      <span className="relative flex shrink-0">
+        <button
+          type="button"
+          data-testid="sidebar-bots"
+          onClick={() => {
+            markBotsHintSeen();
+            onTabChange('bots');
+          }}
+          title="Bots"
+          aria-label="Bots"
+          aria-current={activeTab === 'bots' ? 'page' : undefined}
+          className={`${ICON_BUTTON} ${activeTab === 'bots' ? 'bg-accent text-foreground' : ''}`}
+        >
+          <Bot aria-hidden className="h-4 w-4" />
+        </button>
+        {showBotsHint && (
+          <>
+            <span
+              aria-hidden
+              data-testid="sidebar-bots-ring"
+              className="pointer-events-none absolute inset-0 rounded-md ring-2 ring-primary/60 motion-safe:animate-ping motion-safe:[animation-iteration-count:3]"
+            />
+            {!collapsed && (
+              <span
+                role="note"
+                className="pointer-events-none absolute bottom-full left-0 z-10 mb-2 w-56 rounded-md border border-border bg-popover px-2.5 py-2 text-xs text-popover-foreground shadow-md"
+              >
+                New: Bots. Connect Grok Bot, Hermes and other bots to this machine.
+              </span>
+            )}
+          </>
+        )}
+      </span>
       {versionData?.version && (
         <button
           type="button"

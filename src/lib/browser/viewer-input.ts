@@ -10,13 +10,16 @@
  * hover moves and same-direction wheel ticks waiting in the queue merge into one. Mouse, wheel
  * and keys go through the viewer's own CDP session; navigation through the page.
  *
- * Adaptations: no desktop view, copy-read, probe or viewport presets; `resize` is Fill only
+ * Adaptations: no desktop view, copy-read or viewport presets; `resize` is Fill only
  * (D-8): clamped to the contract's viewport bounds and recorded in the tab snapshot and the
  * restore list. History and reload use the host's own steps, so restored history (P1) applies.
  *
  * PAN-6039 (P3): the chrome inputs go to chrome-input.ts. `adjust` from any operating viewer
  * runs at once, outside the queue; the other chrome inputs are the controller's and join the
  * `human` lane like page input.
+ *
+ * PAN-6051 (P15): the controller's `probe` (is the point under a tap editable?) is answered at
+ * once, outside the queue, by editable-probe.ts, to that viewer only.
  */
 import {
   BROWSER_STREAM_TEXT_LIMIT,
@@ -31,11 +34,15 @@ import { Effect } from 'effect';
 import { dispatchChromeInput, isChromeInput } from './chrome-input.js';
 import { handleDesignInput, isDesignInput, refuseDesignStart } from './design/design-session.js';
 import { settleOnAuth } from './document-fetch.js';
+import { answerDashboardHandoff } from './dashboard-handoff.js';
+import { answerProbe } from './editable-probe.js';
 import { answerExternalApp } from './external-app.js';
 import type { BrowserHostInternals, ServerTab, ViewerState } from './host-types.js';
 import { resolveDialog } from './page-dialogs.js';
 import { resizeToFill } from './tab-viewport.js';
 import { normalizePreviewUrl } from './preview-url.js';
+import { grantDocumentExit } from './documents/document-exit.js';
+import { recordViewerInput } from './captures/tab-recording.js';
 import { chooseSelectOption, guardSelectPress, offerSelectMenu, releaseSelectHandle, stopSelectGuard } from './select-menu.js';
 import { releaseControl, takeControl, withdrawSelectMenu } from './tab-control.js';
 import { NAVIGATION_TIMEOUT_MS, report, reportLoaded } from './tab-page.js';
@@ -145,6 +152,9 @@ export const dispatchViewerInput = async (
       }
       const guarded = left && message.action === 'down' ? viewer.selectPress : null;
       const type = message.action === 'down' ? 'mousePressed' : message.action === 'up' ? 'mouseReleased' : 'mouseMoved';
+      // PAN-6219 (D-6): stamped before the release, because Chromium raises the click (and the
+      // dashboard hand-off script reports it) while it processes this input.
+      if (left && message.action === 'up') viewer.activatedAt = Date.now();
       try {
         await session.send('Input.dispatchMouseEvent', {
           type,
@@ -158,8 +168,11 @@ export const dispatchViewerInput = async (
       } finally {
         if (guarded) await stopSelectGuard(session, guarded);
       }
+      // PAN-6052 (D-7): the person's cursor and press ring in the tab's recording; never awaited.
+      recordViewerInput(tab, message);
       if (message.button !== 'none') {
         if (message.action === 'down') viewer.pressedButtons.set(message.button, { x: message.x, y: message.y });
+        if (message.action === 'down' && message.button === 'right') viewer.contextPoint = { x: message.x, y: message.y };
         else if (message.action === 'up') viewer.pressedButtons.delete(message.button);
       }
       const press = left && message.action === 'up' ? viewer.selectPress : null;
@@ -189,6 +202,8 @@ export const dispatchViewerInput = async (
         return;
       }
       const text = message.text;
+      // PAN-6219 (D-6): Enter on a focused link raises its click while Chromium handles this key-down.
+      if (key === 'Enter') viewer.activatedAt = Date.now();
       await session.send('Input.dispatchKeyEvent', {
         type: text ? 'keyDown' : 'rawKeyDown',
         key,
@@ -198,6 +213,7 @@ export const dispatchViewerInput = async (
         ...editingCommand(key, modifiers),
         windowsVirtualKeyCode: message.keyCode ?? (key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0),
       });
+      recordViewerInput(tab, message);
       viewer.pressedKeys.set(code || key, { key, code });
       return;
     }
@@ -216,6 +232,7 @@ export const dispatchViewerInput = async (
         return;
       }
       tab.pendingInitialRequestUrl = null;
+      grantDocumentExit(tab);
       tab.control.trackUntilHandoff(settleOnAuth(tab, () => tab.page.goto(url, VIEWER_NAVIGATION_OPTIONS)).catch(noop));
       return;
     }
@@ -262,7 +279,10 @@ export const handleViewerInput = async (
   if (tab.control.controller !== viewer.id) return;
   if (message.type === 'releaseControl') return releaseControl(tab, viewer, () => releaseViewerInput(viewer));
   if (message.type === 'ack') return;
+  // PAN-6051 D-6: a read that must answer before the finger lifts, so it never waits in the queue.
+  if (message.type === 'probe') return answerProbe(viewer, message);
   if (message.type === 'externalApp') return answerExternalApp(tab, message.id);
+  if (message.type === 'dashboardHandoff') return answerDashboardHandoff(tab, viewer, message.id);
   // Answered at once, not queued: queued input may itself be waiting on this dialog.
   if (message.type === 'dialog') {
     return resolveDialog(tab, {

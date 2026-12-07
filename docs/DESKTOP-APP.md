@@ -205,6 +205,29 @@ Available methods:
 | `downloadUpdate()` | Downloads and verifies the native update |
 | `quitAndInstall()` | Restarts into an update that has finished downloading |
 | `onUpdateStatus(listener)` | Subscribes to update lifecycle and progress changes |
+| `browser` | Native browser tabs (PAN-6050): the webview host layer's channels (create, close, register guest, shown, viewer size, spelling, picture in picture) |
+| `onWebLinkOpen(listener)` | Links macOS opens with Overdeck as the default browser; subscribing tells main the dashboard listens (PAN-6050 D-17) |
+| `previewTunnel` | Remote mode only (`available`): Open on this computer and forwarded ports (PAN-6050 D-13) |
+
+### Native browser tabs (PAN-6050)
+
+In local mode the dashboard window has `webviewTag: true`, so it can host native browser tabs.
+`webview-guard.ts` hardens every `will-attach-webview`: only a partition minted by
+`browser-sessions.ts` (`persist:overdeck-browser-<hex20>`) may attach, the guest gets
+`contextIsolation`, `sandbox` and no `nodeIntegration` whatever the page asked for, and its preload is
+`guest-preload.js`. Remote mode has no `webviewTag`.
+
+The embedded server inherits two extra pipes besides stdio: the desktop writes browser events on
+fd 3 and reads the server's commands on fd 4 (`OVERDECK_DESKTOP_BROWSER_EVENTS_FD`,
+`OVERDECK_DESKTOP_BROWSER_COMMANDS_FD`), one JSON object per line. The server drives each guest's
+debugger through `cdp-relay.ts`. See "Desktop native render (P14)" in
+[BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md).
+
+tsdown builds two more preloads: `guest-preload.js` (every native guest: forwarded shortcuts, thumb
+buttons, primary paste) and `pip-preload.js` (a native tab's picture-in-picture window). The
+packaged server ships `playwright-core` (the driver, no browser binary). The mac build registers
+`http`/`https` and HTML documents, so Overdeck can be the default browser; a signed build that
+carries `overdeckWebAuthn.touchIdKeychainAccessGroup` in its package.json gets Touch ID passkeys.
 
 ---
 
@@ -355,6 +378,7 @@ apps/desktop/
 │   ├── notifications.ts # Native OS notifications
 │   ├── autostart.ts     # Login item + nag flow
 │   ├── protocol.ts      # overdeck:// file protocol
+│   ├── browser/         # Native browser tabs, the preview tunnel, forwards, passkeys, web links (PAN-6050)
 │   └── settings.ts      # Desktop settings persistence
 ├── tests/
 │   ├── settings.test.ts # Settings load/save/update unit tests

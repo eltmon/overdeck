@@ -142,6 +142,24 @@ browser:
     projects:                     # per-project overrides, by project key
       acme: false
     private_network: loopback     # loopback | all | none
+  cookie_import: true             # copy sign-ins from installed browsers and JSON files
+  keep_session_cookies: true      # keep sign-ins that end when the browser closes
+  extensions: true                # Manifest V3 extensions in eligible profiles
+  offer_to_save_passwords: true   # offer to save logins you type
+  password_fill_reauth: false     # ask for your system password before every fill
+  network:
+    port_discovery: true          # list dev servers found on this machine and linked machines
+    localhost_labels: false       # give each dev server a <label>.preview.localhost address
+    linked_routing: linked        # linked | local: where linked-machine workspaces browse through
+    linked_routing_exceptions: [] # environment ids that always browse from this machine
+    remote_agents: true           # let agents on linked machines use this browser
+    remote_agents_exceptions: []  # environment ids whose agents never get a bridge
+    upstream_proxy:
+      url: ""                     # http(s):// or socks5:// for traffic this machine carries; empty = environment
+      bypass: ""                  # Chromium bypass-list syntax
+  desktop:
+    native_render: true           # the desktop app renders tabs natively
+    preview_tunnel: true          # remote desktops may open this machine's localhost pages
 ```
 
 | Key | Default | Range | What it does |
@@ -166,13 +184,83 @@ browser:
 | `agent_access.enabled` | `true` | `true`, `false` | Whether agents may read and drive the browser. See [Agent browser access](#agent-browser-access). |
 | `agent_access.projects` | empty | project key → `true` or `false` | Per-project overrides of `enabled`. |
 | `agent_access.private_network` | `loopback` | `loopback`, `all`, `none` | Which private addresses agents may load. |
+| `cookie_import` | `true` | `true`, `false` | Whether cookies can be imported from installed browsers and JSON files. See [Cookie import](#cookie-import). |
+| `keep_session_cookies` | `true` | `true`, `false` | Keep session cookies across engine restarts. Turning it off deletes every saved snapshot. |
+| `extensions` | `true` | `true`, `false` | Run installed Manifest V3 extensions in eligible profiles. Off keeps their data. See [Extensions](#extensions). |
+| `offer_to_save_passwords` | `true` | `true`, `false` | Offer to save a login a person typed. See [Passwords and passkeys](#passwords-and-passkeys). |
+| `password_fill_reauth` | `false` | `true`, `false` | Ask for the system password before every saved-password fill. |
+| `network.port_discovery` | `true` | `true`, `false` | Find dev servers that listen on this machine and on linked machines. See [Network](#network). |
+| `network.localhost_labels` | `false` | `true`, `false` | Give each discovered dev server an address `http://<label>.preview.localhost:<port>/`, so workspaces keep their cookies apart. |
+| `network.linked_routing` | `linked` | `linked`, `local` | Where tabs of a workspace or conversation on a linked machine browse through: that machine, or this one. |
+| `network.linked_routing_exceptions` | empty | environment ids | Linked machines whose workspaces always browse from this machine. |
+| `network.remote_agents` | `true` | `true`, `false` | Whether agents on linked machines may use this browser through a bridge. |
+| `network.remote_agents_exceptions` | empty | environment ids | Linked machines whose agents never get a bridge. |
+| `network.upstream_proxy.url` | empty | empty, or an `http:`, `https:`, `socks:` or `socks5:` URL | The proxy this machine dials through when another machine browses through it. Empty uses the environment. |
+| `network.upstream_proxy.bypass` | empty | Chromium bypass-list syntax | Destinations that skip `upstream_proxy.url`. |
+| `desktop.native_render` | `true` | `true`, `false` | Whether the desktop app on this machine renders new tabs natively. See [Desktop app](#desktop-app). |
+| `desktop.preview_tunnel` | `true` | `true`, `false` | Whether a desktop app in remote mode may open this machine's `localhost` pages and forward its ports. |
 
 An invalid value stops the config from loading with a message such as
-`config.yaml: browser.engine must be one of auto, bundled, external`.
+`config.yaml: browser.engine must be one of auto, bundled, external`. `browser.network` is the
+exception: an invalid value there keeps the current value and logs one warning per key, while
+**Settings → Browser → Network** refuses an invalid value outright.
 
 The same settings are available in **Settings → Browser**. **Engine** controls the browser binary,
 sandbox and Memory Saver. **General** controls search, link routing, the home page, default zoom,
-appearance, viewport and downloads folder. Settings writes preserve comments in `config.yaml`.
+appearance, viewport and downloads folder. **Network** controls dev servers, linked-machine browsing, agents on linked
+machines and the upstream proxy. Settings writes preserve comments in `config.yaml`.
+
+## Network
+
+**Settings → Browser → Network** has one row per `browser.network` key:
+
+| Row | Key |
+| --- | --- |
+| Find dev servers | `port_discovery` |
+| Open dev servers at \*.preview.localhost names | `localhost_labels` |
+| Linked-machine workspaces browse through (**That machine** or **This machine**) | `linked_routing` |
+| Always browse from this machine for | `linked_routing_exceptions` |
+| Let agents on linked machines use this browser | `remote_agents` |
+| Never for | `remote_agents_exceptions` |
+| Upstream proxy for other machines' tabs (URL and bypass list) | `upstream_proxy` |
+| Let paired phones open dev servers natively | `phone_tunnel` |
+
+**Linked-machine browsing.** A tab of a workspace or conversation on a linked machine browses
+through that machine when `linked_routing` is `linked`, the machine is not an exception, and this
+machine has operator access to it. Otherwise it browses from this machine. Incognito tabs always
+browse from this machine. See
+[Browsing through a linked machine](/features/browser#browsing-through-a-linked-machine).
+
+**Upstream proxy.** The machine that dials the destination picks its proxy. In order:
+`browser.network.upstream_proxy.url` with its `bypass` list, then the environment (`HTTPS_PROXY`,
+`ALL_PROXY`, `HTTP_PROXY`, in either case, with `NO_PROXY`). Loopback destinations always connect
+directly. Supported schemes are `http:` and `https:` (HTTP CONNECT, with Basic credentials from the
+URL) and `socks:` and `socks5:` (SOCKS5, with a username and password from the URL). Any other
+scheme fails the load as an unsupported proxy. Credentials never appear in messages or logs.
+
+**Phones.** `phone_tunnel` (default `true`) lets the Overdeck phone app open this machine's
+`localhost` dev servers in the phone's own browser (**Open on this device**). The phone reaches only
+this machine's loopback, through its secure link. With `phone_tunnel: false` the phone says "Open on
+this device is turned off in Settings → Browser → Network on <machine>." Streamed tabs on the phone
+do not depend on it. See [On your phone](/features/browser#on-your-phone).
+
+**Agents on linked machines.** With `remote_agents` on, this machine opens a bridge to every
+online linked machine it has operator access to, unless the machine is listed under
+`remote_agents_exceptions`. See
+[Agents on linked machines](/features/browser#agents-on-linked-machines).
+
+From a shell:
+
+```bash
+pan browser ports                       # your issue's or conversation's dev servers (operator: all)
+pan browser ports --issue PAN-123 --json
+pan browser open-url http://localhost:5173/   # agents: open a visible new tab and print its id
+pan browser open --port 5173 --path /login    # agents: open a port of your environment
+```
+
+`pan browser ports` prints `PORT  MACHINE  STATUS  OWNER  PROCESS  URL`. `pan browser open --port`
+opens `localhost:<port>` on the machine your issue or conversation browses through; add `--https`
+for an HTTPS server.
 
 ## When the engine cannot start
 
@@ -223,6 +311,13 @@ the same as the tab routes, so a dashboard session can view tabs and an agent to
 agent browser access arrives. One person or agent controls a tab at a time; see
 [Browser](/features/browser#control).
 
+Opening [DevTools](/features/browser#devtools) for a tab also needs the `admin` scope, so agent
+tokens cannot open it. Overdeck never opens a Chromium debugging port for DevTools: the dashboard
+relays DevTools' protocol messages to the tab over its own connection to the engine. The DevTools
+frontend is read from the engine itself into `~/.overdeck/browser/devtools-frontend/<revision>/`.
+That folder is a cache of files the engine already contains, and only the current engine
+revision's folder is kept.
+
 A tab opened from a conversation's **Browser** button or from an issue belongs to that
 conversation or issue and stays open when you close its pane. A tab opened from the Stage **+**
 menu or the project home belongs to nobody, and closing its pane closes the tab, so floating tabs
@@ -249,7 +344,7 @@ A profile is a separate cookie jar with its own storage, cache and site settings
 | --- | --- |
 | Persistent | A profile you create. `Default` is the built-in persistent profile. |
 | Ephemeral | The built-in `Incognito` profile. Nothing is written to disk, its tabs never come back after a restart, and its cookies are cleared when its last tab closes. |
-| Imported | A profile filled from a desktop browser (the cookie import, coming in a later release). |
+| Imported | A profile created by a [cookie import](#cookie-import). It records the browser and profile (or file) it came from. |
 | Managed | A profile Overdeck makes for a project or an issue workspace when "New tabs use" asks for one. Overdeck deletes it when its project or workspace goes away and it has no tabs left. |
 
 You can keep up to 24 persistent and imported profiles (built-in and managed profiles do not
@@ -327,12 +422,202 @@ undone. Use **Settings → Browser** (the Profiles table's "Clear data", or "Ses
 cookies, which ends Google and YouTube sign-ins on Google's own pages. Clearing `Incognito` closes
 its browser.
 
+## Cookie import
+
+[Import cookies](/features/browser#import-cookies) copies sign-ins from a browser on the
+dashboard's machine, or from a JSON file, into a profile. Cookies stay in the server's memory for
+at most 10 minutes between the check and the import, and no cookie value appears in any response,
+log line or CLI output. Every finished import is recorded (profile, source, counts and time) in
+`overdeck.db`; Settings shows the newest.
+
+**Turning it off.** Set `browser.cookie_import: false` in `~/.overdeck/config.yaml`. An
+administrator can also set `browser.cookieImport` in the machine's managed policy file (see
+[Agent browser access](#agent-browser-access) for its location and format). A locked policy value
+wins over config; an unlocked one is a default that config overrides; a policy file that cannot be
+read turns cookie import off. Settings then shows the refusal in place of the button.
+
+**Where each browser keeps its cookie key, and what to do when it fails.**
+
+| System | Browsers | Key | When it fails |
+| --- | --- | --- | --- |
+| macOS | Chromium family | Keychain item `<Browser> Safe Storage`, read with `security` | Choose **Allow** when macOS asks, then **Try again**. |
+| macOS | Safari | none (a file in a protected folder) | Turn on Full Disk Access for Overdeck (or the terminal that started `pan up`) in System Settings → Privacy & Security. |
+| Linux | Chromium family | Secret Service (GNOME Keyring or KWallet) for newer cookies; a fixed key for older ones | Unlock your keyring when your desktop asks. If no keyring runs, older cookies still import; use a JSON file for the rest. |
+| Windows | Chromium family | `Local State`, unwrapped with DPAPI | Chrome 127 and later lock cookies with an app-bound key that no other program can read; import from Firefox or a JSON file. |
+| All | Firefox, Zen | none | Close the browser first. |
+
+A running browser locks its cookie file, so close it before importing (Safari can stay open).
+
+**Session cookies.** With `browser.keep_session_cookies` on, each profile's session cookies are
+saved every 30 seconds while it is open and before a planned close, in
+`overdeck-session-cookies.json` inside the profile's directory (mode 0600), and restored when the
+profile opens again. A crash loses the last 30 seconds. Clearing a profile's cookies rewrites the
+file. Incognito is never saved.
+
+## Passwords and passkeys
+
+[Passwords and passkeys](/features/browser#passwords-and-passkeys) are on by default.
+
+| Key | Default | Range | What it does |
+| --- | --- | --- | --- |
+| `offer_to_save_passwords` | `true` | `true`, `false` | Offer to save a login a person typed. |
+| `password_fill_reauth` | `false` | `true`, `false` | Ask for the system password before every fill. |
+
+**Where the saved logins live.** One file per profile, `~/.overdeck/browser/passwords/<profile>.vault.json`
+(mode 0600, directory 0700). Sites and usernames sit in one sealed index; each password and note is
+sealed on its own (AES-256-GCM) with one 32-byte key per Overdeck home. The key never sits beside the
+files: the operating system keeps it, and Overdeck creates it the first time a password is saved.
+
+| System | Where the key is | When it is not available |
+| --- | --- | --- |
+| Linux | Secret Service (GNOME Keyring or KWallet), item "Overdeck browser passwords" | No keyring running: passwords are off and Settings says so. A locked keyring asks to be unlocked on the server's screen. |
+| macOS | Login Keychain, service `overdeck-browser-passwords` | Allow access when macOS asks. Checked by unit tests; a live check on a Mac is pending. |
+| Windows | A file only your Windows account can open (DPAPI), `master-key.dpapi` | Checked by unit tests; a live check on Windows is pending. |
+
+When the key cannot be read, or a file cannot be read or opened, Overdeck saves, fills and
+overwrites nothing; Settings shows the reason. A key is created only when no saved-password file
+exists, so a lost key never replaces your saved logins.
+
+**The system password check.** Reveal, Copy and (with `password_fill_reauth`) Fill ask for the
+password of the account that runs the server, and the server checks it: `unix_chkpwd` on Linux,
+OpenDirectory on macOS, the local account store on Windows. When the server cannot check it (no
+checker, or a Linux service started with `NoNewPrivileges`), Reveal and Copy are off and Settings
+says so; filling still works.
+
+**What the protection covers, and what it does not.**
+
+- It covers saved logins at rest: a copied disk, a backup or another user of the machine cannot
+  read them.
+- Agents and the CLI cannot use any password route, and get no password tool or verb. The routes
+  and the browser stream answer only a person's dashboard session (a browser, a paired device or a
+  phone); an agent's token, a linked machine and a sandboxed agent are refused, and the
+  saved-password folder is hidden from sandboxed agents.
+- Reveal and Copy need your system password, which an agent does not know.
+- It does not stop a program running as your user outside the agent sandbox. Such a program can
+  read the same keyring and can start a dashboard session of its own. With
+  `password_fill_reauth` off (the default), it could fill a saved login into a page it controls and
+  read the field. Turn on **Ask for your system password before filling** to close that path.
+- Once a person fills or types a password into a page, an agent working in that tab can read the
+  field with `browser_evaluate`.
+
 ## Notes storage
 
 Design Mode notes are kept per tab in `overdeck.db` (table `browser_notes`, one JSON row per note),
 and their screenshots and pasted images under `~/.overdeck/browser/notes/<tab>/`. They survive
 dashboard reloads and restarts. Closing the tab deletes its notes and that folder; **Clear** in the
-notes tray deletes them too. Nothing else reads or sends them in this release.
+notes tray deletes them too.
+
+Sending notes copies their screenshots and images first, so a sent message never points at a file
+that deleting the note removes. A conversation gets the copies in its attachment folder,
+`~/.overdeck/conversation-attachments/<conversation>/`, which the conversation's attachment cleanup
+manages. An issue agent gets them in `~/.overdeck/browser/sent/<id>/`; those folders are deleted 30
+days after they were written. Agents can read the unsent notes of tabs in their own scope (their
+issue or conversation) with `browser_annotations` or `pan browser annotations`.
+
+## Agent captures and downloads
+
+What agents save from the browser stays in your Overdeck folder, one folder per agent
+([#6043](https://github.com/eltmon/overdeck/issues/6043)):
+
+| Folder | Holds |
+| --- | --- |
+| `~/.overdeck/tmp/browser-captures/<agent>` | HAR files, PDFs, saved screenshots and recordings, named `<tabId>-<epoch ms>.<ext>` |
+| `~/.overdeck/tmp/browser-downloads/<agent>` | Files an agent downloads in its own tab |
+
+Both folders are readable only by you (`0700`). Limits:
+
+- A network capture keeps at most 10 000 requests, and response bodies only when asked: text
+  types only, each at most 1 MiB and 50 MiB in all.
+- A recording stops at 50 MiB and keeps what it has.
+- An agent download is at most 1 GiB; a larger file is removed and marked failed.
+- A PDF is at most 50 MiB.
+
+A download from a tab you drive, or from a tab in another profile, goes to your Downloads folder
+as before. An agent may copy a finished download only into its workspace or `~/.overdeck/tmp`.
+Retention deletes them after `browser.capture_retention_days` days, as for your own
+[captures](#captures).
+
+## Captures
+
+Screenshots and recordings you take from the browser pane are files in
+`~/.overdeck/browser/captures/` (folder `0700`, files `0600`), named
+`browser-<screenshot|recording>-<site>-<UTC time>-<8 hex>.<png|webm|mp4>`. Set these in
+**Settings → Browser → Agents & memory → Captures** or in `config.yaml`:
+
+| Key | Values | Default | What it does |
+| --- | --- | --- | --- |
+| `browser.capture_retention_days` | 1–365 | 30 | Deletes your captures and agent captures (`~/.overdeck/tmp/browser-captures/`) older than this many days. |
+| `browser.recording_frame_rate` | 30 or 60 | 30 | Frames per second of your recordings. |
+| `browser.recording_show_input` | `true` or `false` | `true` | Draws click rings and key labels in your recordings. Your pointer is always drawn; keys in password fields never are. |
+
+Retention runs when the dashboard starts, before each new capture is saved, and on
+`pan browser captures --prune`. An unfinished recording file (`.recording-*.part`) is deleted when
+the dashboard starts, so a recording running when Overdeck stops is lost.
+
+### Local files
+
+The browser opens `.html`, `.htm`, `.pdf` and `.svg` files that lie inside a registered project or
+its workspaces folder, and nothing else. A local page reads only files in its own folder and below.
+
+## Extensions
+
+Manifest V3 extensions run in every profile except Incognito and the Agents profile. Installs are
+for the whole machine; each profile has its own on/off state, pins, granted access and data. Manage
+them in **Settings → Browser → Extensions**, from the pane's **Extensions** menu, or with
+`pan browser extensions` (see [pan browser](/cli/core-commands#pan-browser)). How they work in the
+pane: [Extensions](/features/browser#extensions).
+
+**The switch.** `browser.extensions` in `~/.overdeck/config.yaml` (default `true`), or **Browser
+extensions** in Settings, turns every extension on or off at once, without a restart. Off keeps
+their data. The managed policy key `browser.extensions` can set or lock it (see
+[Managed policy](#managed-policy)):
+
+```json
+{
+  "schemaVersion": 1,
+  "organization": "Acme IT",
+  "settings": {
+    "browser.extensions": { "value": false, "locked": true }
+  }
+}
+```
+
+Overdeck decides in this order: a policy file it cannot read turns extensions off; a locked policy
+value wins; then `config.yaml`; then an unlocked policy value; then on. A locked value shows the
+organization's message in Settings and refuses changes there.
+
+**Who can change them.** Only a person installs, turns on, grants access to or updates an extension.
+The `pan browser extensions` verbs that do so refuse to run from an agent's shell, and the routes
+refuse agent requests. Agents can list and restart extensions on in their tab's profile.
+
+**Storage.** Everything lives under `~/.overdeck/browser/extensions/`:
+
+| Path | What it holds |
+| --- | --- |
+| `store/<id>/<version>/` | A Chrome Web Store install, unpacked from its verified package. |
+| `unpacked/<hash>/` | Overdeck's copy of an unpacked folder. **Reload from folder** copies it again. |
+| `prepared/<profile>/<id>/` | What each profile loads: the install with Overdeck's small helper scripts and the access you granted. |
+| `NativeMessagingHosts/` | Native host manifests you add for Overdeck only. |
+
+Each extension's own data (`chrome.storage`, IndexedDB) stays in its profile's folder. **Remove**
+deletes the extension and its data in every profile.
+
+**Native messaging.** An extension that talks to an app on your computer uses that app's host
+manifest. At each profile start Overdeck copies the manifests that name an extension on in that
+profile into the profile, from these folders:
+
+| OS | Folders searched |
+| --- | --- |
+| Linux | `~/.overdeck/browser/extensions/NativeMessagingHosts`, then `NativeMessagingHosts` under `$XDG_CONFIG_HOME` (default `~/.config`) for `google-chrome`, `chromium`, Brave, Edge, Vivaldi, Helium and Opera, then `/etc/opt/chrome/native-messaging-hosts` and `/etc/chromium/native-messaging-hosts` |
+| macOS | `~/.overdeck/browser/extensions/NativeMessagingHosts`, then `NativeMessagingHosts` under `~/Library/Application Support` for Google Chrome, Chromium and the same other browsers, then `/Library/Google/Chrome/NativeMessagingHosts` and `/Library/Application Support/Chromium/NativeMessagingHosts`. Overdeck also copies them into `~/Library/Application Support/Chromium/NativeMessagingHosts`, never over a file it did not write. |
+| Windows | Not available in this release. |
+
+An extension's **Details** in Settings say `Native app: <name> found` or `Native app <name> not
+found`.
+
+**External engines.** With `browser.engine: external`, a browser that refuses to load extensions
+shows `This browser engine cannot load extensions: <error>. Set browser.engine: bundled to use
+extensions.` Tabs keep working.
 
 ## Agent browser access
 
@@ -368,6 +653,33 @@ pan browser agent-access on --project acme     # override for one project (on, o
 pan browser agent-access --private-network none
 ```
 
+## Desktop app
+
+**Settings → Browser → Desktop app** holds the desktop app's browser settings. They are server
+config, so you can change them from any browser, but they apply when you use the
+[desktop app](/features/desktop-app).
+
+- **Render tabs natively** (`browser.desktop.native_render`). On: the desktop app on this machine
+  shows new person-opened tabs in its own Chromium, and the server drives them. Off: every tab is
+  streamed. A tab still opens streamed when it is a local document, when the app does not answer
+  within 10 seconds, or when it was asked for with `render: "server"`.
+- **Preview tunnel** (`browser.desktop.preview_tunnel`). On: a desktop app connected to this machine
+  in remote mode may open this machine's `localhost`, `127.0.0.1` and `::1` pages on its own
+  computer (**Open on this computer**) and forward this machine's ports to it. The door is
+  `/ws/browser-desktop-tunnel`: it takes a person's device or sign-in credential only (never an
+  agent token), reaches loopback only and never Overdeck's own ports. An administrator can set or
+  lock it with `browser.previewTunnel` in the [managed policy](#managed-policy); while it is locked
+  the toggle is disabled and shows the policy's sentence. Turning it off closes open tunnels within
+  30 seconds.
+- **Forwarded ports** lists the ports forwarded to the computer you are on (desktop app, remote mode
+  only), with **Stop** for each.
+- **Default browser.** On macOS, choose Overdeck in System Settings → Desktop & Dock → Default web
+  browser. Elsewhere it reads "Setting Overdeck as the default browser is available on macOS."
+
+On your computer, the desktop app's tunnel listener and forwarded ports serve only programs of your
+own user account: on Linux it reads `/proc/net/tcp`, on macOS it asks `lsof`. Windows has no such
+check, so any user of a shared Windows computer can reach a forwarded port.
+
 ### Managed policy
 
 An administrator can set and lock agent browser access for every user of a machine with one JSON
@@ -390,8 +702,8 @@ file:
 }
 ```
 
-`settings` may hold `browser.agentAccess`, `browser.cookieImport` and `browser.previewTunnel`, each
-`{ "value": true | false, "locked": true | false }`. A locked value wins over `config.yaml`, and
+`settings` may hold `browser.agentAccess`, `browser.cookieImport`, `browser.previewTunnel` and
+`browser.extensions`, each `{ "value": true | false, "locked": true | false }`. A locked value wins over `config.yaml`, and
 Settings shows "Set by Acme IT" with the support link. An unlocked value is a default that
 `config.yaml` overrides. Overdeck reads the file at most every 30 seconds. A file it cannot read,
 or one with an unknown key, refuses agent browser access until it is fixed, and Settings shows why.

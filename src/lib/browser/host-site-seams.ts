@@ -2,7 +2,8 @@
  * The browser host's P8 seams (PAN-6044, PRD §5.12): what `BrowserProfiles` and the site routes
  * reach through `ServerBrowser` (partition contexts and restarts, a profile's tabs, site state,
  * trusting a certificate, answering a permission request). Split out of server-browser.ts to keep
- * that file under its size cap; the host passes the state these need.
+ * that file under its size cap; the host passes the state these need. PAN-6045 adds the
+ * session-cookie keeper's save and on/off seams.
  */
 import type { BrowserTabSnapshot } from '@overdeck/contracts';
 import { Effect } from 'effect';
@@ -15,6 +16,7 @@ import {
   type ServerBrowserError,
 } from './host-errors.js';
 import type { ServerTab } from './host-types.js';
+import type { SessionCookieKeeper } from './session-cookies.js';
 import type { BrowserTabManager, BrowserTabNotFoundError, BrowserTabSiteStateInput } from './tab-manager.js';
 
 export interface ServerBrowserSiteSeams {
@@ -42,6 +44,10 @@ export interface ServerBrowserSiteSeams {
     decision: 'allow' | 'block' | 'dismiss',
     remember: boolean,
   ) => Effect.Effect<BrowserTabSnapshot, ServerBrowserError>;
+  /** PAN-6045: snapshots the profile's session cookies now (after an import or a clear). */
+  readonly saveSessionCookies: (profileId: string) => Effect.Effect<void>;
+  /** PAN-6045: "Keep sign-ins that end when the browser closes" changed. */
+  readonly setSessionCookiesEnabled: (enabled: boolean) => Effect.Effect<void>;
 }
 
 export interface SiteSeamsContext {
@@ -57,6 +63,7 @@ export interface SiteSeamsContext {
   readonly listedTabs: (profileId: string) => Promise<readonly BrowserTabSnapshot[]>;
   readonly closeTab: (snapshot: BrowserTabSnapshot) => void;
   readonly loadTab: (tabId: string) => Promise<ServerTab>;
+  readonly sessionCookies: Pick<SessionCookieKeeper, 'saveNow' | 'setEnabled'>;
 }
 
 const attempt = <A>(run: () => Promise<A>): Effect.Effect<A, ServerBrowserError> =>
@@ -98,5 +105,7 @@ export function makeSiteSeams(ctx: SiteSeamsContext): ServerBrowserSiteSeams {
         }
         return run(ctx.manager.get(tabId));
       }),
+    saveSessionCookies: (profileId) => Effect.promise(() => ctx.sessionCookies.saveNow(profileId)),
+    setSessionCookiesEnabled: (enabled) => Effect.promise(() => ctx.sessionCookies.setEnabled(enabled)),
   };
 }

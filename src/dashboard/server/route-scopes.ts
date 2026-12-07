@@ -5,7 +5,9 @@
  *
  * Read by the remote request gate (all HTTP under `/api/` and `/events/`), by
  * the per-route helpers in `routes/dashboard-auth.ts`, and by the WebSocket
- * upgrade gate (`WS_TERMINAL_SCOPE`; every other `/ws/*` path needs `admin`).
+ * upgrade gate (`WS_TERMINAL_SCOPE`; every other `/ws/*` path needs `admin`, except the
+ * phone's: `/ws/browser` also admits a paired phone and `/ws/browser-device-tunnel` admits phones
+ * only, PAN-6051).
  * Root credentials (internal token, root session) are `admin` and always pass.
  *
  * A `:param` segment matches exactly one non-empty path segment. Matching is
@@ -207,6 +209,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // The handler admits an agent token only as the issue's own planner, anything else needs admin.
   { method: 'POST', path: '/api/issues/:id/complete-planning', scope: 'operate' },
   { method: 'GET', path: '/api/agents/:id/runtime', scope: 'read:state' },
+  { method: 'GET', path: '/api/agents/:id/skills', scope: 'read:state' },
   { method: 'GET', path: '/api/agents/:id/conversation', scope: 'read:conversations' },
   // PAN-5754 D-7: forwarded CLI verbs; the route enforces each verb's roles and issue itself.
   { method: 'POST', path: '/api/self/cli', scope: 'read:state' },
@@ -271,6 +274,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/backend-restart-recovery/stop', scope: 'operate' },
   // PAN-6054: plan usage (percentages are quota state, not dollars; agents and the Flywheel read headroom).
   { method: 'GET', path: '/api/plan-usage', scope: 'read:state' },
+  // PAN-6264: the machine-wide notification pause; phones read and change it.
+  { method: 'GET', path: '/api/notifications/pause', scope: 'read:state' },
+  { method: 'POST', path: '/api/notifications/pause', scope: 'operate' },
   { method: 'POST', path: '/api/plan-usage/refresh', scope: 'operate' },
   // PAN-6058: the tightest limit, for /m and the desktop tray (passive: records no interest).
   { method: 'GET', path: '/api/plan-usage/tightest', scope: 'read:state' },
@@ -347,6 +353,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/tabs/:tabId/reload', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/history', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/load', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/render', scope: 'admin' }, // PAN-6050 FR-6
   // PAN-6044: browser profiles and site settings (P8). admin until P6.
   { method: 'GET', path: '/api/browser/profiles', scope: 'admin' },
   { method: 'POST', path: '/api/browser/profiles', scope: 'admin' },
@@ -356,6 +363,37 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'PUT', path: '/api/browser/profile-bindings', scope: 'admin' },
   { method: 'GET', path: '/api/browser/settings', scope: 'admin' },
   { method: 'PUT', path: '/api/browser/settings', scope: 'admin' },
+  // PAN-6045: cookie import (P9). Cookies are operator secrets: never an agent's.
+  { method: 'GET', path: '/api/browser/cookie-import/sources', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/cookie-import/check', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/cookie-import/open-full-disk-access', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/cookie-import/:checkId/run', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/cookie-import/:checkId', scope: 'admin' },
+  // PAN-6048: browser extensions (P12). People install, turn on and approve; agents never do (D-11).
+  { method: 'GET', path: '/api/browser/extensions', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/extensions/settings', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/extensions/preview', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/extensions/check-updates', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/extensions', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/extensions/:extensionId', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/extensions/:extensionId/reload', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/extensions/:extensionId/profiles/:profileId', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/extensions/:extensionId/update', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/extensions/:extensionId/options', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/extensions/:extensionId/icon', scope: 'admin' },
+  // PAN-6046: saved passwords (P10). Person-only on top of admin (routes/browser-passwords.ts, D-8).
+  { method: 'GET', path: '/api/browser/passwords/status', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/passwords/:profileId/entries', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/passwords/:profileId/entries', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/passwords/:profileId/entries/:entryId', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/passwords/:profileId/entries/:entryId', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/passwords/:profileId/entries', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/passwords/:profileId/never', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/passwords/reauth', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/passwords/:profileId/entries/:entryId/reveal', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/passwords/import/sources', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/passwords/:profileId/import/browser', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/passwords/:profileId/import/csv', scope: 'admin' },
   // PAN-6196: agents.isolation is the operator's switch; never an agent's.
   { method: 'GET', path: '/api/agent-isolation/settings', scope: 'admin' },
   { method: 'PUT', path: '/api/agent-isolation/settings', scope: 'admin' },
@@ -367,9 +405,21 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/tabs/:tabId/permission', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/certificate/trust', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/file-chooser/:chooserId', scope: 'admin' },
+  // PAN-6047: dev-server discovery; the handler resolves the caller and checks its scopes.
+  { method: 'GET', path: '/api/browser/dev-servers', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/dev-servers/stop', scope: 'admin' },
+  // PAN-6047 WI-17: the machine door; the handlers take only a machine credential.
+  { method: 'GET', path: '/api/machines/dev-servers', scope: 'read:state' },
+  { method: 'POST', path: '/api/machines/dev-servers/stop', scope: 'operate' },
+  // PAN-6049: docked DevTools. GET /api/browser/devtools/:revision/* (frontend files) cannot be
+  // listed: a :param matches one segment and the table has no wildcard, so it falls to the admin
+  // default below, which is its intended scope. /ws/browser-devtools needs admin like every /ws/*.
+  { method: 'POST', path: '/api/browser/tabs/:tabId/devtools', scope: 'admin' },
   // PAN-6042: agent browser control (P6). Reads read:state, writes tell; the handler admits only agent tokens and root (D-3).
   { method: 'GET', path: '/api/browser/agent/status', scope: 'read:state' },
   { method: 'GET', path: '/api/browser/agent/tabs', scope: 'read:state' },
+  // PAN-6041: the unsent Design Mode notes of the caller's in-scope tabs.
+  { method: 'GET', path: '/api/browser/agent/notes', scope: 'read:state' },
   { method: 'POST', path: '/api/browser/agent/open', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/close', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/release', scope: 'tell' },
@@ -380,9 +430,24 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/agent/query', scope: 'read:state' },
   { method: 'POST', path: '/api/browser/agent/evaluate', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/wait', scope: 'read:state' },
+  // PAN-6048 (D-11): agents list and restart extensions; they never install, turn on or grant.
+  { method: 'GET', path: '/api/browser/agent/extensions', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/agent/extensions/:extensionId/reload', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/dialog', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/resize', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/appearance', scope: 'tell' },
+  // PAN-6043: agent observe and environment (P7).
+  { method: 'POST', path: '/api/browser/agent/console', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/agent/network', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/agent/capture', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/intercept', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/emulate', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/cookies', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/storage', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/clipboard', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/pdf', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/agent/download', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/recording', scope: 'tell' },
   { method: 'GET', path: '/api/browser/agent-access', scope: 'admin' },
   { method: 'PUT', path: '/api/browser/agent-access', scope: 'admin' },
   // PAN-6039: browser history (P3). admin until P6.
@@ -394,6 +459,15 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/browser/tabs/:tabId/downloads/:downloadId', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/downloads/:downloadId/cancel', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/downloads/:downloadId/reveal', scope: 'admin' },
+  // PAN-6052 (P16): a person's screenshots and recordings, and the captures folder.
+  { method: 'POST', path: '/api/browser/tabs/:tabId/screenshot', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/recording', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/captures', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/captures/:name', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/captures/:name', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/captures/:name/reveal', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/captures/prune', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/share-artifact', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/drop/:dropId', scope: 'admin' },
   // PAN-6040: Design Mode notes and captures (routes/browser-design.ts).
   { method: 'POST', path: '/api/browser/tabs/:tabId/design/capture', scope: 'admin' },
@@ -403,12 +477,18 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'DELETE', path: '/api/browser/tabs/:tabId/notes/:noteId', scope: 'admin' },
   { method: 'GET', path: '/api/browser/tabs/:tabId/notes/:noteId/screenshot', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/note-images', scope: 'admin' },
+  // PAN-6041: copies notes' files to a send target's folder before delivery.
+  { method: 'POST', path: '/api/browser/tabs/:tabId/notes/prepare', scope: 'admin' },
   // PAN-5321: POST /api/merge-train/policy/:issueId has no row on purpose. It writes the
   // operator grant labels auto-merge / hold-for-uat, so it keeps the admin default, which no
   // agent token holds. Never add a row that gives it an agent scope.
 ];
 
-/** `/ws/terminal` needs `operate`; every other WebSocket path keeps the `admin` default. */
+/**
+ * `/ws/terminal` needs `operate`; every other WebSocket path keeps the `admin` default, except
+ * `/ws/browser` (admin, or a paired phone with `operate`) and `/ws/browser-device-tunnel` (phones
+ * only), which check their own credentials (PAN-6051).
+ */
 export const WS_TERMINAL_SCOPE: AccessTokenScope = 'operate';
 
 /**
@@ -458,9 +538,8 @@ export function gatePathname(url: string): string | null {
  * conversation or lane name here is the one the handler receives (PAN-5747).
  */
 export function gatePathnameCased(url: string): string | null {
-  if (!url.startsWith('/')) return null;
-  const end = url.slice(1).search(/[?;#]/);
-  const path = end === -1 ? url : url.slice(0, end + 1);
+  const path = routerRawPath(url);
+  if (path === null) return null;
   const raws = path.split('/').slice(1);
   const segments: string[] = [];
   for (const raw of raws) {
@@ -490,6 +569,21 @@ export function gatePathnameCased(url: string): string | null {
   return `/${segments.join('/')}${trailing}`;
 }
 
+/**
+ * The request path exactly as the router reads it, still percent-encoded: an origin-form target
+ * up to the first `?`, `;` or `#`. `null` for any other target.
+ *
+ * Code that acts on a request path outside a route handler (a middleware, a peer-rule exception)
+ * must read the path through this function or `gatePathnameCased`, never through `new URL()`:
+ * a URL parser resolves `.` and `..` segments and does not end the path at `;`, so it can name a
+ * different path from the one the gate judged and the router runs.
+ */
+export function routerRawPath(url: string): string | null {
+  if (!url.startsWith('/')) return null;
+  const end = url.slice(1).search(/[?;#]/);
+  return end === -1 ? url : url.slice(0, end + 1);
+}
+
 /** A decoded segment the router and a handler could read as more than one segment, or as a step up. */
 function isAmbiguousSegment(segment: string): boolean {
   let current = segment;
@@ -513,6 +607,29 @@ function pathMatches(pattern: string, pathname: string): boolean {
   if (expected.length !== actual.length) return false;
   // PAN-5687: literal segments compare case-insensitively, as the router matches.
   return expected.every((segment, index) => (segment.startsWith(':') ? actual[index] !== '' : segment.toLowerCase() === actual[index]!.toLowerCase()));
+}
+
+/**
+ * PAN-6051 D-1: the `admin` browser routes a paired phone may also use (the browser viewer).
+ * The table above keeps them at `admin`; `phone-browser-access.ts` admits a `phone`
+ * credential with `operate` to exactly these rows. The `/ws/browser` upgrade is
+ * judged by `authorizeBrowserViewerUpgrade` (`ws-auth.ts`), not by this list.
+ */
+export const PHONE_BROWSER_ROUTES: ReadonlyArray<{ readonly method: string; readonly path: string }> = [
+  { method: 'GET', path: '/api/browser/tabs' },
+  { method: 'POST', path: '/api/browser/tabs' },
+  { method: 'GET', path: '/api/browser/tabs/:tabId' },
+  { method: 'DELETE', path: '/api/browser/tabs/:tabId' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/permission' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/file-chooser/:chooserId' },
+  { method: 'GET', path: '/api/browser/tabs/:tabId/downloads/:downloadId' },
+  { method: 'GET', path: '/api/browser/profiles' },
+  { method: 'GET', path: '/api/browser/settings' },
+];
+
+/** True when `METHOD pathname` is a {@link PHONE_BROWSER_ROUTES} row. */
+export function isPhoneBrowserRoute(method: string, pathname: string): boolean {
+  return PHONE_BROWSER_ROUTES.some((row) => row.method === method && pathMatches(row.path, pathname));
 }
 
 const LINKED_CONVERSATION_PREFIX = '/api/conversations/@';

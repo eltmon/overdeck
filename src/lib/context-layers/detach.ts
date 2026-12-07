@@ -1,6 +1,6 @@
 /**
- * Explicit migration for removing historical Overdeck/Panopticon managed
- * regions from native harness files. This module is deliberately not imported
+ * Explicit migration for removing historical managed blocks (current and
+ * pre-rename markers) from native harness files. This module is deliberately not imported
  * by install, sync, startup, workspace creation, or agent launch paths.
  */
 
@@ -8,17 +8,18 @@ import { existsSync, lstatSync, readFileSync, readdirSync, writeFileSync } from 
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { backupFile, createBackupTimestamp } from '../backup.js';
+import { LEGACY_CONTEXT_BEGIN_MARKER, LEGACY_CONTEXT_END_MARKER } from '../legacy-names.js';
 import { getOverdeckHome } from '../paths.js';
 import { listProjectsSync } from '../projects.js';
 import { codexAgentHome } from '../runtimes/storage/codex.js';
 
 const BEGIN_MARKERS = [
   '<!-- BEGIN OVERDECK CONTEXT',
-  '<!-- BEGIN PANOPTICON CONTEXT',
+  LEGACY_CONTEXT_BEGIN_MARKER,
 ] as const;
 const END_MARKERS = [
   '<!-- END OVERDECK CONTEXT -->',
-  '<!-- END PANOPTICON CONTEXT -->',
+  LEGACY_CONTEXT_END_MARKER,
 ] as const;
 
 export interface ContextDetachItem {

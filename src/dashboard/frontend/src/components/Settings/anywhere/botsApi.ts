@@ -155,11 +155,19 @@ export async function fetchConnectorAccessRequests(signal?: AbortSignal): Promis
   }
 }
 
-/** Root's decision on one access request (PAN-5686 FR-11). */
-export async function decideConnectorAccessRequest(id: string, decision: 'approve' | 'deny'): Promise<ApiResult<{ ok: true }>> {
+/**
+ * Root's decision on one access request (PAN-5686 FR-11). An approval may carry the scopes root
+ * chose (PAN-6218 FR-12); without them, or on a denial, the body is `{}` and the connector gets
+ * the scopes it asked for.
+ */
+export async function decideConnectorAccessRequest(
+  id: string,
+  decision: 'approve' | 'deny',
+  scopes?: readonly BotScope[],
+): Promise<ApiResult<{ ok: true }>> {
   return readResult(await fetch(`/api/connectors/access-requests/${encodeURIComponent(id)}/${decision}`, {
     method: 'POST',
     headers: await dashboardMutationJsonHeaders(),
-    body: JSON.stringify({}),
+    body: JSON.stringify(decision === 'approve' && scopes !== undefined ? { scopes } : {}),
   }));
 }

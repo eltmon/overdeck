@@ -77,7 +77,7 @@ export function writeHealthEvent(event: Omit<HealthEvent, 'id'>): number {
  * reads overdeck.db (the single source of truth). Accepts ISO start/end (the
  * route passes ISO), converts to the INTEGER-ms column, and returns events with
  * ISO timestamps ascending. PAN-1979 Bug 1: the route used to import the legacy
- * panopticon.db module here, so the chart was always empty.
+ * legacy database module here, so the chart was always empty.
  */
 export function getHealthHistory(
   agentId: string,

@@ -11,8 +11,15 @@ import { mergeConfigs, stripProjectSecurity, type YamlConfig } from '../../confi
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import { DEFAULT_NORMALIZED_BROWSER, normalizeBrowserConfig, parseBrowserViewportSetting, type YamlBrowserConfig } from '../browser.js';
+import {
+  DEFAULT_NORMALIZED_BROWSER,
+  normalizeBrowserConfig,
+  normalizeBrowserDesktop,
+  parseBrowserViewportSetting,
+  type YamlBrowserConfig,
+} from '../browser.js';
 import { readBrowserConfig } from '../../browser/config.js';
+import { DEFAULT_BROWSER_NETWORK, isUpstreamProxyUrl, normalizeBrowserNetwork, validateBrowserNetworkInput } from '../browser-network.js';
 
 describe('config-yaml browser block (PAN-6037)', () => {
   it('readBrowserConfig returns the defaults when no browser: block is set', () => {
@@ -35,6 +42,27 @@ describe('config-yaml browser block (PAN-6037)', () => {
       defaultViewport: { _tag: 'Fill' },
       downloadsDir: join(homedir(), 'Downloads'),
       agentAccess: { enabled: true, enabledSet: false, projects: {}, privateNetwork: 'loopback' },
+      cookieImport: true,
+      cookieImportSet: false,
+      extensions: true,
+      extensionsSet: false,
+      keepSessionCookies: true,
+      offerToSavePasswords: true,
+      passwordFillReauth: false,
+      captureRetentionDays: 30,
+      recordingFrameRate: 30,
+      recordingShowInput: true,
+      desktop: { nativeRender: true, previewTunnel: true, previewTunnelSet: false },
+      network: {
+        portDiscovery: true,
+        localhostLabels: false,
+        linkedRouting: 'linked',
+        linkedRoutingExceptions: [],
+        remoteAgents: true,
+        remoteAgentsExceptions: [],
+        upstreamProxy: { url: '', bypass: '' },
+        phoneTunnel: true,
+      },
     });
     expect(readBrowserConfig()).toEqual(DEFAULT_NORMALIZED_BROWSER);
   });
@@ -205,5 +233,176 @@ describe('config-yaml browser General keys (PAN-6039, §6.5)', () => {
     expect(parseBrowserViewportSetting('preset:pixel-7')).toEqual({ _tag: 'Preset', presetId: 'pixel-7', orientation: 'portrait' });
     expect(parseBrowserViewportSetting('freeform:800x600')).toEqual({ _tag: 'Freeform', width: 800, height: 600 });
     expect(parseBrowserViewportSetting('freeform:3840x3840')).toBeNull();
+  });
+});
+
+describe('config-yaml browser Captures keys (PAN-6052, D-3, D-5, D-7)', () => {
+  const normalize = (block: YamlBrowserConfig) => normalizeBrowserConfig(block, DEFAULT_NORMALIZED_BROWSER);
+
+  it('defaults to 30 days, 30 fps and input shown', () => {
+    expect(normalize({})).toMatchObject({ captureRetentionDays: 30, recordingFrameRate: 30, recordingShowInput: true });
+  });
+
+  it('reads valid values', () => {
+    expect(normalize({ capture_retention_days: 365, recording_frame_rate: 60, recording_show_input: false })).toMatchObject({
+      captureRetentionDays: 365,
+      recordingFrameRate: 60,
+      recordingShowInput: false,
+    });
+    expect(normalize({ capture_retention_days: 1 }).captureRetentionDays).toBe(1);
+  });
+
+  it('rejects out-of-range values with a message naming the key', () => {
+    expect(() => normalize({ capture_retention_days: 0 })).toThrow(
+      'config.yaml: browser.capture_retention_days must be a whole number from 1 to 365 (got: 0)',
+    );
+    expect(() => normalize({ capture_retention_days: 366 })).toThrow(/browser\.capture_retention_days .*\(got: 366\)/);
+    expect(() => normalize({ capture_retention_days: 2.5 })).toThrow(/browser\.capture_retention_days/);
+    expect(() => normalize({ recording_frame_rate: 45 })).toThrow('config.yaml: browser.recording_frame_rate must be 30 or 60 (got: 45)');
+    expect(() => normalize({ recording_show_input: 'yes' as unknown as boolean })).toThrow(
+      'config.yaml: browser.recording_show_input must be true or false (got: yes)',
+    );
+  });
+});
+
+describe('config-yaml browser.network block (PAN-6047)', () => {
+  const network = (block: unknown, warn = vi.fn()) =>
+    normalizeBrowserNetwork(block, DEFAULT_BROWSER_NETWORK, warn);
+
+  it('reads the set keys over the defaults', () => {
+    loadConfigSyncMock.mockReturnValue(
+      mergeConfigs({
+        browser: {
+          network: {
+            port_discovery: false,
+            linked_routing: 'local',
+            linked_routing_exceptions: ['fly-1'],
+            upstream_proxy: { url: 'socks5://127.0.0.1:1080', bypass: '<local>' },
+          },
+        },
+      }),
+    );
+    expect(readBrowserConfig().network).toEqual({
+      ...DEFAULT_BROWSER_NETWORK,
+      portDiscovery: false,
+      linkedRouting: 'local',
+      linkedRoutingExceptions: ['fly-1'],
+      upstreamProxy: { url: 'socks5://127.0.0.1:1080', bypass: '<local>' },
+    });
+  });
+
+  it('reads phone_tunnel: true when absent and false when set off (PAN-6051)', () => {
+    expect(DEFAULT_BROWSER_NETWORK.phoneTunnel).toBe(true);
+    expect(network({}).phoneTunnel).toBe(true);
+    expect(network({ phone_tunnel: false }).phoneTunnel).toBe(false);
+  });
+
+  it('warns once and keeps the current value for phone_tunnel: maybe, and the settings door refuses it (PAN-6051)', () => {
+    const warn = vi.fn();
+    expect(network({ phone_tunnel: 'maybe' }, warn).phoneTunnel).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('browser.network.phone_tunnel must be true or false');
+    expect(() => validateBrowserNetworkInput({ phoneTunnel: 'maybe' })).toThrow('network.phoneTunnel must be true or false');
+    expect(validateBrowserNetworkInput({ phoneTunnel: false })).toEqual([{ path: ['phone_tunnel'], value: false }]);
+  });
+
+  it('never prints proxy credentials in a warning', () => {
+    const warn = vi.fn();
+    const proxyUrl = ['ftp://', 'alice', ':', 's3cret', '@proxy:21'].join('');
+    network({ upstream_proxy: { url: proxyUrl } }, warn);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('ftp://***@proxy:21');
+    expect(warn.mock.calls[0]?.[0]).not.toContain('s3cret');
+  });
+
+  it('falls back to linked and logs one warning for linked_routing: sideways', () => {
+    const warn = vi.fn();
+    expect(network({ linked_routing: 'sideways' }, warn).linkedRouting).toBe('linked');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('browser.network.linked_routing');
+  });
+
+  it('keeps loading the rest of browser: when a network value is invalid', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const config = normalizeBrowserConfig(
+        { max_tabs: 8, network: { port_discovery: 'yes', upstream_proxy: { url: 'ftp://x' } } } as unknown as YamlBrowserConfig,
+        DEFAULT_NORMALIZED_BROWSER,
+      );
+      expect(config.maxTabs).toBe(8);
+      expect(config.network).toEqual(DEFAULT_BROWSER_NETWORK);
+      expect(warn).toHaveBeenCalledTimes(2);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('accepts only http, https, socks and socks5 proxy URLs', () => {
+    expect(isUpstreamProxyUrl('')).toBe(true);
+    expect(isUpstreamProxyUrl('http://proxy:3128')).toBe(true);
+    expect(isUpstreamProxyUrl('socks5://127.0.0.1:1080')).toBe(true);
+    expect(isUpstreamProxyUrl('ftp://x')).toBe(false);
+    expect(isUpstreamProxyUrl('proxy:3128')).toBe(false);
+  });
+});
+
+describe('config-yaml browser.extensions (PAN-6048, D-6)', () => {
+  const normalize = (block: YamlBrowserConfig) => normalizeBrowserConfig(block, DEFAULT_NORMALIZED_BROWSER);
+
+  it('defaults to on and not set', () => {
+    expect(normalize({})).toMatchObject({ extensions: true, extensionsSet: false });
+  });
+
+  it('reads true and false and marks the key set', () => {
+    expect(normalize({ extensions: false })).toMatchObject({ extensions: false, extensionsSet: true });
+    expect(normalize({ extensions: true })).toMatchObject({ extensions: true, extensionsSet: true });
+  });
+
+  it('rejects a non-boolean with the exact message', () => {
+    expect(() => normalize({ extensions: 'yes' as unknown as boolean })).toThrow(
+      'config.yaml: browser.extensions must be true or false (got: yes)',
+    );
+  });
+});
+
+describe('config-yaml browser.desktop block (PAN-6050 D-20)', () => {
+  const DESKTOP_DEFAULTS = DEFAULT_NORMALIZED_BROWSER.desktop;
+
+  it('defaults native_render and preview_tunnel to true when no browser.desktop block is set', () => {
+    loadConfigSyncMock.mockReturnValue(mergeConfigs({ browser: { max_tabs: 8 } }));
+    expect(readBrowserConfig().desktop).toEqual({ nativeRender: true, previewTunnel: true, previewTunnelSet: false });
+  });
+
+  it('reads the set keys and records that config sets preview_tunnel', () => {
+    loadConfigSyncMock.mockReturnValue(mergeConfigs({ browser: { desktop: { native_render: false, preview_tunnel: false } } }));
+    expect(readBrowserConfig().desktop).toEqual({ nativeRender: false, previewTunnel: false, previewTunnelSet: true });
+  });
+
+  it('warns once and keeps the default for native_render: "yes"', () => {
+    const warn = vi.fn();
+    expect(normalizeBrowserDesktop({ native_render: 'yes' }, DESKTOP_DEFAULTS, warn)).toEqual(DESKTOP_DEFAULTS);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('browser.desktop.native_render must be true or false (got: yes)');
+  });
+
+  it('does not count an invalid preview_tunnel as set', () => {
+    const warn = vi.fn();
+    expect(normalizeBrowserDesktop({ preview_tunnel: 1 }, DESKTOP_DEFAULTS, warn)).toEqual(DESKTOP_DEFAULTS);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps loading the rest of browser: when a desktop value is invalid', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const config = normalizeBrowserConfig(
+        { max_tabs: 8, desktop: { native_render: 'yes' } } as unknown as YamlBrowserConfig,
+        DEFAULT_NORMALIZED_BROWSER,
+      );
+      expect(config.maxTabs).toBe(8);
+      expect(config.desktop).toEqual(DESKTOP_DEFAULTS);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

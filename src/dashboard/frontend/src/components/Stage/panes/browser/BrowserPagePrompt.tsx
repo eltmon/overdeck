@@ -3,32 +3,42 @@
  * `pane.prompt-dialog`, `pane.prompt-auth`). A screencast cannot show a page's JavaScript
  * dialogs, its HTTP sign-in, its file chooser or a link to another app, so the server holds them
  * and this component asks the controlling viewer. A watcher sees only that the page is waiting.
+ * PAN-6219: a link the viewer clicked to an allow-listed dashboard route (`/bots`) is blocked in
+ * the tab; the dashboard hand-off prompt offers to open that route in this dashboard instead.
  * Enter submits and Escape cancels. The password field is cleared once it is sent; the
  * credentials go to the tab only (NFR-3).
  */
-import type { BrowserStreamInput, BrowserViewerOutput } from '@overdeck/contracts'
+import { dashboardHandoffPath, type BrowserStreamInput, type BrowserViewerOutput } from '@overdeck/contracts'
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 import { uploadBrowserFiles, type BrowserStreamControl } from '../../../../lib/browserStream'
 import styles from './BrowserPane.module.css'
+import { parseUrl } from '../../../../lib/parseUrl'
 
 export type BrowserFileChooserOffer = Omit<Extract<BrowserViewerOutput, { type: 'fileChooser' }>, 'type'>
 export type BrowserExternalAppOffer = Omit<Extract<BrowserViewerOutput, { type: 'externalApp' }>, 'type'>
+export type BrowserDashboardHandoffOffer = Omit<Extract<BrowserViewerOutput, { type: 'dashboardHandoff' }>, 'type'>
 
 export interface BrowserPagePromptProps {
   readonly tabId: string
   readonly control: BrowserStreamControl | null
   readonly fileChooser: BrowserFileChooserOffer | null
   readonly externalApp: BrowserExternalAppOffer | null
+  readonly dashboardHandoff: BrowserDashboardHandoffOffer | null
   readonly send: (input: BrowserStreamInput) => boolean
   /** The prompt was answered here (the server's next message confirms it). */
   readonly onFileChooserDone: () => void
   readonly onExternalAppDone: () => void
+  readonly onDashboardHandoffDone: () => void
+  /** Loads a dashboard path in this window; tests inject a spy. */
+  readonly openDashboardPath?: (path: string) => void
   /** Reports an upload the server refused. */
   readonly onError?: (message: string) => void
+  /** PAN-6051: the phone words the external-app prompt as a question about this device. */
+  readonly externalAppTitle?: (scheme: string) => string
 }
 
-const hostOf = (origin: string) => URL.parse(origin)?.host || origin || 'This page'
+const hostOf = (origin: string) => parseUrl(origin)?.host || origin || 'This page'
 
 function PromptCard({ title, children, onSubmit, onCancel, caption }: {
   readonly title: string
@@ -167,10 +177,11 @@ function FileChooserPrompt({ tabId, offer, onDone, onError }: {
   )
 }
 
-function ExternalAppPrompt({ offer, send, onDone }: {
+function ExternalAppPrompt({ offer, send, onDone, title }: {
   readonly offer: BrowserExternalAppOffer
   readonly send: BrowserPagePromptProps['send']
   readonly onDone: () => void
+  readonly title?: (scheme: string) => string
 }) {
   const answer = (open: boolean) => {
     // D-14: the person is at this device, so the link opens here, not on the server.
@@ -179,7 +190,7 @@ function ExternalAppPrompt({ offer, send, onDone }: {
     onDone()
   }
   return (
-    <PromptCard title={`This page wants to open a ${offer.scheme} link`} onSubmit={() => answer(true)} onCancel={() => answer(false)}>
+    <PromptCard title={title ? title(offer.scheme) : `This page wants to open a ${offer.scheme} link`} onSubmit={() => answer(true)} onCancel={() => answer(false)}>
       <p className={styles.promptUrl}>{offer.url}</p>
       <div className={styles.promptActions}>
         <button type="button" className={styles.textButton} onClick={() => answer(false)}>
@@ -193,7 +204,51 @@ function ExternalAppPrompt({ offer, send, onDone }: {
   )
 }
 
-export function BrowserPagePrompt({ tabId, control, fileChooser, externalApp, send, onFileChooserDone, onExternalAppDone, onError }: BrowserPagePromptProps) {
+const assignLocation = (path: string) => window.location.assign(path)
+
+function DashboardHandoffPrompt({ offer, send, onDone, openPath }: {
+  readonly offer: BrowserDashboardHandoffOffer
+  readonly send: BrowserPagePromptProps['send']
+  readonly onDone: () => void
+  readonly openPath: (path: string) => void
+}) {
+  // D-9: the path is built from the route and platform ids, never from a URL the page supplied.
+  const path = dashboardHandoffPath({ route: offer.route, connect: offer.connect })
+  const answer = (open: boolean) => {
+    send({ type: 'dashboardHandoff', id: offer.id, open })
+    onDone()
+    // D-8: a full load, so the route reads its own link the way it does in an ordinary browser.
+    if (open) openPath(path)
+  }
+  return (
+    <PromptCard title="This page links to Overdeck's Bots page" onSubmit={() => answer(true)} onCancel={() => answer(false)} caption="It opens in your dashboard, not in this tab.">
+      <p className={styles.promptUrl}>{path}</p>
+      <div className={styles.promptActions}>
+        <button type="button" className={styles.textButton} onClick={() => answer(false)}>
+          Cancel
+        </button>
+        <button type="button" className={styles.primaryButton} onClick={() => answer(true)} autoFocus>
+          Open
+        </button>
+      </div>
+    </PromptCard>
+  )
+}
+
+export function BrowserPagePrompt({
+  tabId,
+  control,
+  fileChooser,
+  externalApp,
+  dashboardHandoff,
+  send,
+  onFileChooserDone,
+  onExternalAppDone,
+  onDashboardHandoffDone,
+  openDashboardPath = assignLocation,
+  onError,
+  externalAppTitle,
+}: BrowserPagePromptProps) {
   const dialog = control?.dialog ?? null
   if (control?.controller !== 'you') {
     return dialog ? (
@@ -208,6 +263,11 @@ export function BrowserPagePrompt({ tabId, control, fileChooser, externalApp, se
   if (dialog?.type === 'auth') return <AuthPrompt key={dialog.authChallengeId ?? 'auth'} control={control} send={send} />
   if (dialog) return <DialogPrompt key={`${dialog.type}:${dialog.message}:${dialog.defaultValue}`} control={control} send={send} />
   if (fileChooser) return <FileChooserPrompt key={fileChooser.id} tabId={tabId} offer={fileChooser} onDone={onFileChooserDone} {...(onError ? { onError } : {})} />
-  if (externalApp) return <ExternalAppPrompt key={externalApp.id} offer={externalApp} send={send} onDone={onExternalAppDone} />
+  if (externalApp) {
+    return <ExternalAppPrompt key={externalApp.id} offer={externalApp} send={send} onDone={onExternalAppDone} {...(externalAppTitle ? { title: externalAppTitle } : {})} />
+  }
+  if (dashboardHandoff) {
+    return <DashboardHandoffPrompt key={dashboardHandoff.id} offer={dashboardHandoff} send={send} onDone={onDashboardHandoffDone} openPath={openDashboardPath} />
+  }
   return null
 }

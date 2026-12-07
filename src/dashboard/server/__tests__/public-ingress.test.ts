@@ -40,7 +40,7 @@ describe('relay socket tag', () => {
     expect(isRelaySocket(socket)).toBe(false);
     markRelaySocket(socket, { clientIp: '198.51.100.7' });
     expect(isRelaySocket(socket)).toBe(true);
-    expect(relayTagOf(socket)).toEqual({ clientIp: '198.51.100.7' });
+    expect(relayTagOf(socket)).toEqual({ clientIp: '198.51.100.7', via: 'passthrough' });
     for (const value of [undefined, null, 'socket', 42]) expect(isRelaySocket(value)).toBe(false);
   });
 
@@ -111,5 +111,30 @@ describe('relay requests are never local (FR-4)', () => {
     expect(isTrustedLocalNodeRequest({ headers: {}, socket })).toBe(true);
     markRelaySocket(socket, { clientIp: '198.51.100.7' });
     expect(isTrustedLocalNodeRequest({ headers: {}, socket })).toBe(false);
+  });
+});
+
+describe('gateway ingress (PAN-6240)', () => {
+  function gatewayRequest(method: string, rawUrl: string, headers: Record<string, string>) {
+    const socket = new PassThrough();
+    markRelaySocket(socket, { clientIp: '198.51.100.7', via: 'gateway' });
+    const request = HttpServerRequest.fromWeb(new Request('http://dashboard.test/', { method, headers }));
+    Object.defineProperty(request.source, 'socket', { value: socket });
+    return request.modify({ url: rawUrl, remoteAddress: Option.some('127.0.0.1') });
+  }
+
+  it('classifies a gateway-tagged socket as gateway, Funnel header or not, and still as a relay socket', () => {
+    const request = gatewayRequest('POST', '/mcp', { 'tailscale-funnel-request': '?1' });
+    expect(publicIngressOf(request)).toBe('gateway');
+    expect(publicClientIp(request)).toBe('198.51.100.7');
+    const socket = new PassThrough();
+    markRelaySocket(socket, { clientIp: '198.51.100.7', via: 'gateway' });
+    expect(isRelaySocket(socket)).toBe(true);
+    expect(relayTagOf(socket)).toEqual({ clientIp: '198.51.100.7', via: 'gateway' });
+    expect(publicIngressOfIncoming({ headers: {}, socket })).toBe('gateway');
+  });
+
+  it('never treats a gateway request as a trusted local caller', () => {
+    expect(isTrustedLocalCaller(gatewayRequest('GET', '/api/health', {}))).toBe(false);
   });
 });

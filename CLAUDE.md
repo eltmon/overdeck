@@ -27,7 +27,7 @@
 
 - **Stack:** TypeScript, Node 22+, React dashboard, SQLite, Effect.js. Package manager: Bun (9 workspaces incl. `packages/contracts`, `packages/effect-acp`, `apps/desktop`).
 - **Build:** `npm run build` (tsdown + Vite). **Dev:** `npm run dev`.
-- **Quality gates** (must pass before `pan done`): `npm run typecheck`, `npm run lint`, and `npx vitest run <the test files you touched>`. Never run the full `npm test` on the host: it runs once, on CI, against the PR head, and a red CI test job returns as verification feedback (`verification.tests`, PAN-3965 — [docs/PIPELINE-GATES.md](docs/PIPELINE-GATES.md)).
+- **Quality gates** (must pass before `pan done`): `npm run typecheck`, `npm run lint`, and `npx vitest run <the test files you touched>`. Then `pan done` runs the contract checks in `scripts/contract-gates.json` whose paths your branch touches (telemetry docs, React Compiler baseline, slash-command manifest) and refuses before it pushes if one fails; add a row there when you add a repo-wide contract test. Never run the full `npm test` on the host: it runs once, on CI, against the PR head, and a red CI test job returns as verification feedback (`verification.tests`, PAN-3965 — [docs/PIPELINE-GATES.md](docs/PIPELINE-GATES.md)).
 - **Workspaces** are git worktrees at `workspaces/feature-<issue>/` with their own `bun install` — never symlink node_modules.
 - **Planning artifacts** (drafts, specs, continues, orders, notes, backlog sequence) live under `.pan/` in the project repo (or the configured plan-home repo for polyrepo projects), committed on the feature branch (per-issue) or on main in the plan home (orders, notes, backlog sequence; `pan backlog write-sequence` also pushes its commit).
 
@@ -63,7 +63,7 @@
 | Context layers (rules/skills distribution) | [docs/CONTEXT-LAYERS.md](docs/CONTEXT-LAYERS.md) |
 | Jev (TypeSafe) optional judgment client, config and data disclosure | [configuration/jev.mdx](configuration/jev.mdx) |
 | Semgrep (opt-in SAST): managed install, doctor, tiers | [configuration/semgrep.mdx](configuration/semgrep.mdx) |
-| Browser host (server-owned Chromium, tabs, profiles and site settings, pan browser), the browser pane (`/ws/browser` stream), Design Mode and agent control (`browser_*` tools) | [docs/BROWSER-ARCHITECTURE.md](docs/BROWSER-ARCHITECTURE.md), [configuration/browser.mdx](configuration/browser.mdx), [features/browser.mdx](features/browser.mdx) |
+| Browser host (server-owned Chromium, tabs, profiles and site settings, pan browser), the browser pane (`/ws/browser` stream), Design Mode, agent control (`browser_*` tools), agent observe and environment (P7), DevTools (P13), dev servers, linked-machine browsing, remote agents (P11), passwords and passkeys (P10), the phone browser (P15), Manifest V3 extensions (P12) and desktop native render (P14) | [docs/BROWSER-ARCHITECTURE.md](docs/BROWSER-ARCHITECTURE.md), [configuration/browser.mdx](configuration/browser.mdx), [features/browser.mdx](features/browser.mdx) |
 | Flywheel page and loop skill | [docs/FLYWHEEL.md](docs/FLYWHEEL.md) |
 | Gauntlet lanes (`pan lane`) | [reference/lanes.mdx](reference/lanes.mdx) |
 | Agent isolation (sandbox, agent tokens, forwarded verbs, peer rule) | [configuration/agent-isolation.mdx](configuration/agent-isolation.mdx), [docs/AGENT-ISOLATION.md](docs/AGENT-ISOLATION.md) |

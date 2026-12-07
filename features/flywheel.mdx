@@ -180,7 +180,7 @@ The loop and the sequencer each keep their state in a few plain files under the 
 
 ## Known limits
 
-- The loop's author gate names fixed GitHub logins: it acts only on issues whose author is `eltmon` (the Overdeck maintainer) or `panopticon-agent[bot]`, or that are assigned to `eltmon`. On any other repo or account the loop skips your issues, and the current GitHub App bot (`overdeck-agent[bot]`) does not pass it either. See [issue #5544](https://github.com/eltmon/overdeck/issues/5544).
+- The loop's author gate names fixed GitHub logins: it acts only on issues whose author is `eltmon` (the Overdeck maintainer) or the Overdeck GitHub App bot `overdeck-agent[bot]`, or that are assigned to `eltmon`. On any other repo or account the loop skips your issues. See [issue #5544](https://github.com/eltmon/overdeck/issues/5544).
 - The Backlog page and its automatic pass read the sequence from the dashboard server's working directory, the Overdeck checkout or install it runs from. There is no project picker yet, and a pass ranks only issues whose id starts with `PAN-` (Overdeck's own tracker), so on any other project the sequencer has nothing to rank.
 - The agent cap (`roles.flywheel.maxAgents`) and the pickup rule are applied by the loop's own instructions; `pan start` checks neither on its own.
 - There is one Flywheel conversation per Overdeck install, `conv-flywheel`.

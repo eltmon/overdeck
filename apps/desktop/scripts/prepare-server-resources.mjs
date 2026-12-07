@@ -23,7 +23,8 @@
  * Deliberately skipped externals (apps/desktop/scripts/package-policy.mjs,
  * SERVER_SKIP_PACKAGES): bun-only modules (never imported under Node),
  * playwright (lazy import for artifact thumbnails, PAN-1645 — degrades
- * gracefully and would drag in browser binaries), and
+ * gracefully and would drag in browser binaries; playwright-core, the driver
+ * without binaries, ships for native desktop tabs, PAN-6050 D-19), and
  * @huggingface/transformers, which is bundled into the server and only
  * falsely detected through a JSDoc string — installing it pulls in
  * onnxruntime (~720 MB, PAN-5424).

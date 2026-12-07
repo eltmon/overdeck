@@ -8,6 +8,7 @@
  * viewer's. Nothing is persisted (D-15) and nothing here logs draft text (NFR-5).
  */
 import {
+  hasPromptControlCharacter,
   SHARED_PROMPT_MAX_CHARS,
   type DraftPayload,
   type ShareDraftView,
@@ -41,9 +42,9 @@ export class DraftBoard {
 
   constructor(private readonly deps: DraftBoardDeps) {}
 
-  /** Records the author's whole draft. Ignores text over SHARED_PROMPT_MAX_CHARS; '' deletes. */
+  /** Records the author's whole draft. Ignores text over SHARED_PROMPT_MAX_CHARS or with a control character; '' deletes. */
   update(author: ShareIdentity, text: string): void {
-    if (this.closed || text.length > SHARED_PROMPT_MAX_CHARS) return;
+    if (this.closed || text.length > SHARED_PROMPT_MAX_CHARS || hasPromptControlCharacter(text)) return;
     const existing = this.drafts.get(author.githubId);
     if (text === '') {
       if (!existing) return;

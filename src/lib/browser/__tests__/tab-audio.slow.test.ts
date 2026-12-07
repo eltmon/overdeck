@@ -75,6 +75,7 @@ describe('tab mute against real Chromium (PAN-6039, CP-M)', () => {
             return context;
           },
           closeContext: (profileId) => pool.closeContext(profileId),
+          scratchPage: (options) => pool.scratchPage(options),
           close: () => pool.close(),
         };
       },

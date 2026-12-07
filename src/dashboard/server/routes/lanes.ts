@@ -44,6 +44,7 @@ import { resolveRequestCredential } from './dashboard-auth.js';
 import { defaultFleetSpawnDeps, fleetCaller, type FleetCaller, type FleetSpawnDeps, ownerRefusal, parseNeeds, postWorkDoor } from './fleet-work.js';
 import { readJsonResponse } from './machines-work.js';
 import { validateOrigin } from './origin-validation.js';
+import { projectNameForKey } from '../../../lib/projects/display-name.js';
 
 /**
  * Drops the lane view memo and the conversation list's remote-lane context after
@@ -331,7 +332,9 @@ const getLaneRoute = HttpRouter.add(
         if (!lane) return jsonResponse({ error: `${rawName} is not a lane` }, { status: 404 });
         const lanes = await listLaneViews(lane);
         const view = lanes.find((candidate) => candidate.name === name);
-        return view ? jsonResponse(view) : jsonResponse({ error: `${rawName} is not a lane` }, { status: 404 });
+        if (!view) return jsonResponse({ error: `${rawName} is not a lane` }, { status: 404 });
+        // PAN-6230 FR-3: the lane's project display name beside its registration key.
+        return jsonResponse({ ...view, projectName: await projectNameForKey(view.projectKey) });
       } catch (error: unknown) {
         return errorResponse(error, 'get');
       }

@@ -18,15 +18,40 @@
  * authorization limit has no override). An order that has not settled after 15 minutes
  * fails as `order_timeout`; its late result is discarded.
  *
- * Log lines carry the hostname, state, expiry and error code, never key material.
+ * PAN-5495 (S-F, D-6, D-8): with a `fallback` dep (Google Trust Services), an order goes
+ * to the fallback once the primary has answered `rate_limited`, or has failed three orders
+ * in a row since the last success (ca-choice.ts). The first fallback order waits 60 s
+ * instead of the 1 h back-off; every later failure keeps the doubling back-off. A success
+ * sends the next order to the primary again, and so does a fallback `fallback_unavailable`
+ * (no EAB key). A certificate whose issued.json entry names the primary or the fallback CA
+ * is kept and renewed on the normal schedule; without the fallback dep only the primary's
+ * certificates count, as before.
+ *
+ * Log lines carry the hostname, state, expiry, CA and error code, never key material.
  */
 import { join } from 'node:path';
 import tls from 'node:tls';
 
-import type { CertificateAuthority, CertificateAuthorityErrorCode, ChallengeResponder } from './acme.js';
-import { CertificateAuthorityError, loadAcmeCertificateAuthority, resolveAcmeDirectory } from './acme.js';
+import type { McpRelayEabResult } from '../../account/client.js';
+import type { CertificateAuthority, CertificateAuthorityErrorCode, ChallengeResponder, ExternalAccountKey } from './acme.js';
+import {
+  CertificateAuthorityError,
+  loadAcmeCertificateAuthority,
+  loadGtsCertificateAuthority,
+  resolveAcmeDirectory,
+  resolveFallbackDirectory,
+} from './acme.js';
+import {
+  chooseAuthority,
+  countersAfterFailure,
+  FALLBACK_SWITCH_DELAY_MS,
+  NO_CA_COUNTERS,
+  type CaChoice,
+  type CaCounters,
+} from './ca-choice.js';
 import {
   ACCOUNT_KEY_FILE,
+  GTS_ACCOUNT_KEY_FILE,
   inspectCertificate,
   loadRelayCertificate,
   readAcmeState,
@@ -77,6 +102,8 @@ export interface RelayCertificateManagerDeps {
   /** CA id of the configured directory (D-4 rule 2). */
   authorityId: string;
   loadAuthority: () => Promise<CertificateAuthority>;
+  /** The fallback CA (PAN-5495); omitted, every order goes to the primary. */
+  fallback?: { authorityId: string; loadAuthority: () => Promise<CertificateAuthority> };
   isTunnelOnline: () => boolean;
   /** Default: console.warn(`[mcp-relay] ${line}`). */
   log?: (line: string) => void;
@@ -111,6 +138,7 @@ export class RelayCertificateManager {
   private error: RelayCertificateStatus['error'] = null;
   private checkTimer: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
+  private counters: CaCounters = NO_CA_COUNTERS;
   private retryAt = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private subscribedTo: Promise<void> | null = null;
@@ -127,6 +155,7 @@ export class RelayCertificateManager {
     if (this.stopped) return;
     if (state?.hostname === this.deps.hostname) {
       this.failures = state.failures;
+      this.counters = { primaryFailures: state.primaryFailures, primaryRateLimited: state.primaryRateLimited };
       if (state.retryAt > Date.now()) this.armRetry(state.retryAt);
     }
     this.restored = true;
@@ -145,7 +174,7 @@ export class RelayCertificateManager {
     const due =
       stored === null ||
       renewalDue(stored, Date.now()) ||
-      !issued.some((entry) => entry.serial === stored.serial && entry.ca === authorityId);
+      !issued.some((entry) => entry.serial === stored.serial && (entry.ca === authorityId || entry.ca === this.deps.fallback?.authorityId));
     if (!due) return;
 
     if (activeOrder !== null) {
@@ -257,12 +286,14 @@ export class RelayCertificateManager {
         if (this.owns(token)) slot.setChallenge(null);
       },
     };
+    const fallback = this.deps.fallback;
+    const choice: CaChoice = chooseAuthority(this.counters, fallback !== undefined);
     this.ordering = true;
-    this.log('cert=ordering');
+    this.log(`cert=ordering ca=${choice}`);
     try {
       const { ca, pair } = await this.withWatchdog(
         (async () => {
-          const authority = await this.deps.loadAuthority();
+          const authority = await (choice === 'fallback' && fallback ? fallback.loadAuthority() : this.deps.loadAuthority());
           return { ca: authority, pair: await authority.issue(hostname, responder) };
         })(),
       );
@@ -283,13 +314,14 @@ export class RelayCertificateManager {
         throw new OrderFailure('store_failed', errorMessage(error));
       }
       this.failures = 0;
+      this.counters = NO_CA_COUNTERS;
       this.error = null;
       await writeAcmeState(dir, null).catch((error: unknown) => this.log(`cert=state-write-failed message=${errorMessage(error)}`));
       if (!this.stopped) {
         slot.setServing(facts.context);
         this.servingSerial = facts.serial;
         this.serving = facts;
-        this.log(`cert=issued expiresAt=${new Date(facts.notAfter).toISOString()}`);
+        this.log(`cert=issued expiresAt=${new Date(facts.notAfter).toISOString()} ca=${ca.id}`);
       }
     } catch (error) {
       if (error instanceof OrderFailure && error.code === 'order_timeout') {
@@ -297,25 +329,32 @@ export class RelayCertificateManager {
         if (!this.stopped) slot.setChallenge(null);
         this.orderToken += 1;
       }
-      await this.onFailure(error);
+      await this.onFailure(error, choice);
     } finally {
       this.ordering = false;
       if (this.owns(token)) slot.setChallenge(null);
     }
   }
 
-  /** D-5: count the failure, persist the wait, and arm the retry. */
-  private async onFailure(error: unknown): Promise<void> {
+  /**
+   * D-5: count the failure, persist the wait, and arm the retry. PAN-5495 D-6: update the CA
+   * counters; when this primary failure is the one that switches to the fallback, wait only
+   * FALLBACK_SWITCH_DELAY_MS.
+   */
+  private async onFailure(error: unknown, attempted: CaChoice): Promise<void> {
     const { dir, hostname } = this.deps;
     const code = error instanceof CertificateAuthorityError || error instanceof OrderFailure ? error.code : 'order_failed';
     const message = errorMessage(error);
     this.failures += 1;
-    const retryAt = Date.now() + backoffMs(this.failures);
+    const next = countersAfterFailure(this.counters, attempted, code);
+    this.counters = next;
+    const switching = attempted === 'primary' && chooseAuthority(next, this.deps.fallback !== undefined) === 'fallback';
+    const retryAt = Date.now() + (switching ? FALLBACK_SWITCH_DELAY_MS : backoffMs(this.failures));
     this.error = { code, message };
-    await writeAcmeState(dir, { hostname, failures: this.failures, retryAt }).catch((writeError: unknown) =>
+    await writeAcmeState(dir, { hostname, failures: this.failures, retryAt, ...next }).catch((writeError: unknown) =>
       this.log(`cert=state-write-failed message=${errorMessage(writeError)}`),
     );
-    this.log(`cert=failed code=${code} retryAt=${new Date(retryAt).toISOString()} message=${message}`);
+    this.log(`cert=failed code=${code} ca=${attempted} retryAt=${new Date(retryAt).toISOString()} message=${message}`);
     if (!this.stopped) this.armRetry(retryAt);
   }
 }
@@ -336,12 +375,40 @@ export type RelayCertificatesFactory = (opts: {
   hostname: string;
   slot: RelayCertificateSlot;
   isTunnelOnline: () => boolean;
+  /** PAN-5495 D-14: one GTS EAB key from the signed-in overdeck.ai account. Never log the result. */
+  fetchEab: () => Promise<McpRelayEabResult>;
 }) => RelayCertificates;
 
+function unavailable(detail: string): CertificateAuthorityError {
+  return new CertificateAuthorityError('fallback_unavailable', `Google Trust Services is unavailable: ${detail}`.slice(0, MAX_ERROR_CHARS));
+}
+
+/**
+ * PAN-5495 D-9: turn the account client's answer into the GTS authority's EAB key, or a
+ * `fallback_unavailable` error whose message is safe to show in Settings (never a token or key).
+ */
+export function eabFetcher(fetchEab: () => Promise<McpRelayEabResult>): () => Promise<ExternalAccountKey> {
+  return async () => {
+    const result = await fetchEab();
+    if (result.ok) return { keyId: result.keyId, hmacKey: result.hmacKey };
+    switch (result.kind) {
+      case 'relay_addon_required':
+        throw new CertificateAuthorityError('fallback_unavailable', result.message.slice(0, MAX_ERROR_CHARS));
+      case 'unauthorized':
+        throw unavailable(`sign in to overdeck.ai (${result.error})`);
+      case 'refused':
+        throw unavailable(result.error);
+      case 'unreachable':
+        throw unavailable(result.detail);
+    }
+  };
+}
+
 /** The production factory `startAnywhere` passes; never pass it in a test (it orders from a real CA). */
-export const createDefaultRelayCertificates: RelayCertificatesFactory = ({ hostname, slot, isTunnelOnline }) => {
+export const createDefaultRelayCertificates: RelayCertificatesFactory = ({ hostname, slot, isTunnelOnline, fetchEab }) => {
   const dir = relayCertDir();
   const directory = resolveAcmeDirectory(process.env);
+  const fallback = resolveFallbackDirectory(process.env);
   return new RelayCertificateManager({
     hostname,
     slot,
@@ -349,5 +416,13 @@ export const createDefaultRelayCertificates: RelayCertificatesFactory = ({ hostn
     dir,
     authorityId: directory.ok ? directory.id : 'invalid-directory',
     loadAuthority: () => loadAcmeCertificateAuthority({ env: process.env, accountKeyPath: join(dir, ACCOUNT_KEY_FILE) }),
+    fallback:
+      fallback === null
+        ? undefined
+        : {
+            authorityId: fallback.id,
+            loadAuthority: () =>
+              loadGtsCertificateAuthority({ env: process.env, accountKeyPath: join(dir, GTS_ACCOUNT_KEY_FILE), fetchEab: eabFetcher(fetchEab) }),
+          },
   });
 };

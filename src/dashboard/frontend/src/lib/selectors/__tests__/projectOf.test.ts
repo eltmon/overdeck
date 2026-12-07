@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { buildProjectResolver, type ConversationLike, type ResolverProject } from '../projectOf'
 
 const projects: ResolverProject[] = [
-  { key: 'panopticon-cli', name: 'overdeck', path: '/home/u/Projects/overdeck', linearTeam: 'PAN' },
+  { key: 'od-registry', name: 'overdeck', path: '/home/u/Projects/overdeck', linearTeam: 'PAN' },
   { key: 'krux', path: '/home/u/Projects/krux', linearTeam: 'krux' },
   { key: 'notes', path: '/home/u/notes', linearTeam: null },
 ]
 
 const conversations: ConversationLike[] = [
   { name: 'by-cwd', tmuxSession: 'conv-by-cwd', cwd: '/home/u/Projects/krux/src' },
-  { name: 'by-override', tmuxSession: 'conv-by-override', cwd: '/home/u/Projects/krux', projectKey: 'panopticon-cli' },
+  { name: 'by-override', tmuxSession: 'conv-by-override', cwd: '/home/u/Projects/krux', projectKey: 'od-registry' },
   { name: 'nowhere', tmuxSession: 'conv-nowhere', cwd: '/tmp' },
 ]
 
@@ -17,8 +17,8 @@ describe('buildProjectResolver (PAN-5287 §6.6)', () => {
   const resolver = buildProjectResolver(projects, conversations)
 
   it('maps an issue id to the project whose prefix matches, case-insensitively', () => {
-    expect(resolver.issue('PAN-12')).toBe('panopticon-cli')
-    expect(resolver.issue('pan-12')).toBe('panopticon-cli')
+    expect(resolver.issue('PAN-12')).toBe('od-registry')
+    expect(resolver.issue('pan-12')).toBe('od-registry')
     expect(resolver.issue('KRUX-3')).toBe('krux')
   })
 
@@ -37,7 +37,7 @@ describe('buildProjectResolver (PAN-5287 §6.6)', () => {
   })
 
   it('resolves a conversation by its projectKey override', () => {
-    expect(resolver.conversation('by-override')).toBe('panopticon-cli')
+    expect(resolver.conversation('by-override')).toBe('od-registry')
   })
 
   it('finds a conversation by its tmux session, with or without the conv- prefix', () => {

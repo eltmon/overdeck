@@ -10,7 +10,15 @@ const mocks = vi.hoisted(() => ({
   getConversationByName: vi.fn(),
   applyConversationSkills: vi.fn(),
   listRunningSkillConversations: vi.fn(),
+  isAlive: vi.fn(),
+  loadEffectiveSkills: vi.fn(),
+  readAgentSkills: vi.fn(),
 }));
+
+vi.mock('../../../../lib/skill-overrides/agent-skills.js', () => ({ readAgentSkills: mocks.readAgentSkills }));
+
+vi.mock('../../../../lib/agents/liveness.js', () => ({ isAlive: mocks.isAlive }));
+vi.mock('../../../../lib/skill-overrides/effective-skills.js', () => ({ loadEffectiveSkills: mocks.loadEffectiveSkills }));
 
 vi.mock('../../../../lib/overdeck/running-skill-conversations.js', () => ({
   listRunningSkillConversations: mocks.listRunningSkillConversations,
@@ -30,7 +38,7 @@ import { requiredScopeFor } from '../../route-scopes.js';
 import { conversationSkillRoutes, handleSelfSkillsAdd, NOT_A_CONVERSATION } from '../conversation-skills.js';
 
 async function request(method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> {
-  const init: RequestInit = { method, headers: { 'content-type': 'application/json', origin: 'http://localhost:3010' } };
+  const init: RequestInit = { method, headers: { 'content-type': 'application/json', origin: 'http://localhost:3011' } };
   if (body !== undefined) init.body = typeof body === 'string' ? body : JSON.stringify(body);
   const req = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, init));
   const response = await Effect.runPromise(
@@ -64,6 +72,13 @@ describe('conversation skill routes', () => {
     expect(requiredScopeFor('POST', '/api/conversations/conv-a/skills')).toBe('operate');
     expect(requiredScopeFor('POST', '/api/self/skills')).toBe('operate');
     expect(requiredScopeFor('GET', '/api/skills/running-conversations')).toBe('read:conversations');
+    expect(requiredScopeFor('GET', '/api/agents/x/skills')).toBe('read:state');
+  });
+
+  it('GET agent skills answers what readAgentSkills answers (PAN-6239)', async () => {
+    mocks.readAgentSkills.mockResolvedValue({ status: 404, body: { error: 'Agent not found' } });
+    expect(await request('GET', '/api/agents/agent-zz/skills')).toEqual({ status: 404, body: { error: 'Agent not found' } });
+    expect(mocks.readAgentSkills).toHaveBeenCalledWith('agent-zz');
   });
 
   it('GET running-conversations passes the scope and answers the list (PAN-6152)', async () => {
@@ -78,6 +93,24 @@ describe('conversation skill routes', () => {
   it('GET of an unknown conversation answers 404', async () => {
     expect(await request('GET', '/api/conversations/conv-zz/skills')).toEqual({ status: 404, body: { error: 'Conversation not found' } });
     expect(mocks.getConversationByName).toHaveBeenCalledWith('conv-zz');
+    expect(mocks.loadEffectiveSkills).not.toHaveBeenCalled();
+  });
+
+  it('GET answers the row and its effective skill set (PAN-6239)', async () => {
+    const effective = {
+      harness: 'claude-code', running: true, appliesSkills: true, liveKnown: true,
+      changeTarget: { kind: 'conversation', name: 'conv-a' }, count: 0, skills: [], packs: [],
+    };
+    mocks.getConversationByName.mockReturnValue({
+      id: 1, name: 'conv-a', tmuxSession: 'conv-a', cwd: '/w', issueId: null, harness: 'claude-code',
+      skillOverrides: { 'pstack/unslop': true }, clearedToConvId: null,
+    });
+    mocks.isAlive.mockResolvedValue({ alive: true, paneAlive: true });
+    mocks.loadEffectiveSkills.mockResolvedValue(effective);
+    expect(await request('GET', '/api/conversations/conv-a/skills')).toEqual({
+      status: 200,
+      body: { conversation: 'conv-a', harness: 'claude-code', running: true, skillOverrides: { 'pstack/unslop': true }, effective },
+    });
   });
 
   it('POST with a malformed packs value answers 400 Invalid packs without applying', async () => {

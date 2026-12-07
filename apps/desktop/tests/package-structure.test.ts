@@ -19,6 +19,16 @@ function readPkg(): Record<string, unknown> {
 }
 
 describe("package.json", () => {
+  it("registers macOS as a default-browser candidate: http/https and HTML documents (PAN-6050 D-17)", () => {
+    const build = readPkg().build as { mac: { protocols: Array<{ schemes: string[]; role: string }>; extendInfo: { CFBundleDocumentTypes: Array<Record<string, unknown>> } } };
+    const schemes = build.mac.protocols.flatMap((protocol) => protocol.schemes);
+    expect(schemes).toEqual(expect.arrayContaining(["http", "https"]));
+    expect(build.mac.protocols.every((protocol) => protocol.role === "Viewer")).toBe(true);
+    expect(build.mac.extendInfo.CFBundleDocumentTypes).toContainEqual(
+      expect.objectContaining({ CFBundleTypeRole: "Viewer", LSHandlerRank: "Alternate", LSItemContentTypes: expect.arrayContaining(["public.html"]) }),
+    );
+  });
+
   it("is not marked private (publishable)", () => {
     const pkg = readPkg();
     expect(pkg.private).toBeUndefined();
@@ -156,6 +166,15 @@ describe("scripts/prepare-server-resources.mjs", () => {
     expect(script).toContain('cpSync(distCli, join(cliDir, "cli")');
     expect(script).toContain('join(smokeRuntime, "cli/index.js")');
     expect(script).toContain("Staged CLI smoke run failed");
+  });
+
+  it("ships playwright-core and keeps playwright skipped (PAN-6050 D-19)", async () => {
+    const { SERVER_SKIP_PACKAGES } = await import("../scripts/package-policy.mjs");
+    expect(SERVER_SKIP_PACKAGES.has("playwright")).toBe(true);
+    expect(SERVER_SKIP_PACKAGES.has("playwright-core")).toBe(false);
+    const header = FS.readFileSync(scriptPath, "utf8").split("*/")[0]!;
+    expect(header).toContain("playwright-core, the driver");
+    expect(header).toContain("ships for native desktop tabs");
   });
 
   it("stages the full sync-sources tree instead of only hooks", () => {

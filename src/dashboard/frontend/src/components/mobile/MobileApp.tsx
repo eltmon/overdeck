@@ -13,8 +13,11 @@
  *       /m/pipeline?issue=<id>   → that issue's read-only sheet, full screen
  *       /m/pipeline?issue=<id>&event=<kind>&at=<iso> → that issue's sheet with
  *         its What happened line (PAN-5219)
- *     `pipeline` is a fixed path segment (no dot, no extension), so PAN-2355
- *     D-3 still holds: ids stay in the query.
+ *       /m/browser               → browser tab list, every owner (PAN-6051)
+ *       /m/browser?conversation=<name> / ?issue=<id> → that owner's tabs
+ *       /m/browser?tab=<tabId>   → that tab, full screen
+ *     `pipeline` and `browser` are fixed path segments (no dot, no extension),
+ *     so PAN-2355 D-3 still holds: ids stay in the query.
  * D-4 A standalone branch, lazy-loaded from App.tsx, with no desktop chrome
  *     (no Sidebar, Stage, terminals or dialog host). The desktop bundle gains
  *     only the lazy import.
@@ -23,13 +26,14 @@
  *     the shell. PAN-2354's notifications control registers the same script
  *     and scope, so the two registrations stay idempotent.
  */
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
-import { Gauge, Inbox, ListOrdered, type LucideIcon, MessageSquare, Settings } from 'lucide-react';
-import { parsePhoneIssueEvent, phoneIssueSheetPath, type PhoneIssueEvent } from '@overdeck/contracts';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { Gauge, Globe, Inbox, ListOrdered, type LucideIcon, MessageSquare, Settings } from 'lucide-react';
+import { parsePhoneIssueEvent, phoneIssueSheetPath, type BrowserTabOwner, type PhoneIssueEvent } from '@overdeck/contracts';
 import { EventRouter } from '../EventRouter';
 import { NewBuildBanner } from '../NewBuildBanner';
 import { useConnectionState } from '../../lib/connectionState';
 import { isNativeShell } from '../../lib/nativeShell';
+import { useNotificationPauseSync } from '../../lib/notificationPause';
 import { useVisualViewportVars } from '../../lib/visualViewport';
 import { MobileNeedsYou } from './MobileNeedsYou';
 import { MobileConversations } from './MobileConversations';
@@ -41,8 +45,17 @@ import { MobileIssueSheet } from './MobileIssueSheet';
 import { MobilePairScreen } from './MobilePairScreen';
 import { MobilePipeline } from './MobilePipeline';
 import { MobileUsage } from './MobileUsage';
+import { MobileBrowserScreen } from './browser/MobileBrowserScreen';
+import { MobileBrowserLinkProvider } from './browser/mobileLinkActions';
+import { MobileBrowserFloat } from './browser/MobileBrowserFloat';
+import { mobileBrowserPath, navigateMobilePath } from './mobileNavigation';
+import { installUrlParsePolyfill } from '../../lib/parseUrl';
+import { type PhoneCapabilities, PhoneCapabilitiesContext } from './phoneCapabilities';
 
-export type MobileTab = 'needs-you' | 'conversations' | 'pipeline' | 'usage';
+// PAN-6051: the /m PWA on iOS before 18 has no URL.parse, which shared frontend code calls.
+installUrlParsePolyfill();
+
+export type MobileTab = 'needs-you' | 'conversations' | 'pipeline' | 'browser' | 'usage';
 
 export interface MobileRoute {
   tab: MobileTab;
@@ -51,6 +64,10 @@ export interface MobileRoute {
   issueId: string | null;
   /** PAN-5219: the notification event the sheet opened from, when any. */
   issueEvent?: { kind: PhoneIssueEvent; at: string | null };
+  /** PAN-6051: the browser tab shown full screen; set only on the browser tab. */
+  browserTabId?: string | null;
+  /** PAN-6051: the owner the browser tab list is filtered to; set only on the browser tab. */
+  browserOwner?: BrowserTabOwner | null;
 }
 
 // D-4661-3: a pipeline pathname decides the tab and ignores every other query
@@ -62,6 +79,14 @@ export function readMobileRoute(search: string, pathname = '/m'): MobileRoute {
     const kind = parsePhoneIssueEvent(params.get('event'));
     const issueEvent = issueId && kind ? { kind, at: params.get('at') || null } : undefined;
     return { tab: 'pipeline', issueId, subjectId: null, conversationId: null, issueEvent };
+  }
+  if (pathname === '/m/browser' || pathname === '/m/browser/') {
+    const browserTabId = params.get('tab') || null;
+    const conversation = params.get('conversation') || null;
+    const issue = params.get('issue') || null;
+    const browserOwner: BrowserTabOwner | null =
+      browserTabId !== null ? null : conversation ? { kind: 'conversation', name: conversation } : issue ? { kind: 'issue', issueId: issue.toUpperCase() } : null;
+    return { tab: 'browser', subjectId: null, conversationId: null, issueId: null, browserTabId, browserOwner };
   }
   const conversationId = params.get('conversation') || null;
   if (conversationId) return { tab: 'conversations', subjectId: null, conversationId, issueId: null };
@@ -75,6 +100,7 @@ function mobilePath(route: MobileRoute): string {
     if (!route.issueId) return '/m/pipeline';
     return phoneIssueSheetPath(route.issueId, route.issueEvent?.at ? { kind: route.issueEvent.kind, at: route.issueEvent.at } : null);
   }
+  if (route.tab === 'browser') return mobileBrowserPath(route.browserTabId ?? null, route.browserOwner ?? null);
   const params = new URLSearchParams();
   if (route.conversationId) params.set('conversation', route.conversationId);
   else if (route.tab === 'conversations') params.set('tab', 'conversations');
@@ -114,22 +140,25 @@ const TABS: ReadonlyArray<{ tab: MobileTab; label: string; icon: LucideIcon }> =
   { tab: 'needs-you', label: 'Needs you', icon: Inbox },
   { tab: 'conversations', label: 'Conversations', icon: MessageSquare },
   { tab: 'pipeline', label: 'Pipeline', icon: ListOrdered },
+  { tab: 'browser', label: 'Browser', icon: Globe },
   { tab: 'usage', label: 'Usage', icon: Gauge },
 ];
 
 /**
  * `headerSlot`: in the phone app (PAN-4837 D-9) the header renders it in place
  * of the Settings button (PAN-5208 D-7); the PWA ignores it.
+ * `capabilities`: the phone app's machine label and native functions (PAN-6051 D-13); the PWA passes none.
  */
-export default function MobileApp({ headerSlot }: { headerSlot?: ReactNode } = {}) {
+export default function MobileApp({ headerSlot, capabilities }: { headerSlot?: ReactNode; capabilities?: PhoneCapabilities } = {}) {
   const native = isNativeShell();
   const route = useMobileRoute();
   const sessionAuthFailed = useConnectionState((s) => s.sessionAuthFailed);
   const hasSnapshot = useConnectionState((s) => s.hasSnapshot);
   // PAN-5208 D-10: a deep-link open (read once, from the first route) skips the logo sting.
-  const [initialDeepLink] = useState(() => route.subjectId !== null || route.conversationId !== null || route.issueId !== null);
+  const [initialDeepLink] = useState(() => route.subjectId !== null || route.conversationId !== null || route.issueId !== null || Boolean(route.browserTabId));
   useServiceWorkerRegistration();
   useVisualViewportVars();
+  useNotificationPauseSync(); // PAN-6264 D-11
   // The /m web shell's System/Light/Dark (PAN-5208 D-6); a no-op in the phone app.
   useMobileAppearance();
   // Once, from the first render: the install event fires only near page load.
@@ -149,16 +178,26 @@ export default function MobileApp({ headerSlot }: { headerSlot?: ReactNode } = {
   const closeIssue = useCallback(() => {
     navigateMobile({ tab: 'pipeline', subjectId: null, conversationId: null, issueId: null });
   }, []);
+  // PAN-6051: the list a tab was opened from, so Back returns to it.
+  const browserListOwner = useRef<BrowserTabOwner | null>(null);
+  useEffect(() => {
+    if (route.tab === 'browser' && !route.browserTabId) browserListOwner.current = route.browserOwner ?? null;
+  }, [route]);
+  const openBrowserTab = (tabId: string) => navigateMobilePath(mobileBrowserPath(tabId));
+  const closeBrowserTab = () => navigateMobilePath(mobileBrowserPath(null, browserListOwner.current));
 
   // D-4661-9: an open conversation or an open issue sheet is full screen, like
   // the shell header and tab bar hide for either.
   const fullScreen = (route.tab === 'conversations' && route.conversationId !== null)
-    || (route.tab === 'pipeline' && route.issueId !== null);
+    || (route.tab === 'pipeline' && route.issueId !== null)
+    || (route.tab === 'browser' && Boolean(route.browserTabId));
 
   return (
     // app-viewport-shell: pinned to the visual viewport (PAN-5585), so the
     // shell never makes the document overflow and the iOS keyboard never
     // pushes the header off-screen.
+    <PhoneCapabilitiesContext.Provider value={capabilities ?? null}>
+    <MobileBrowserLinkProvider>
     <div data-component="mobile-app" className="app-viewport-shell flex flex-col bg-background text-foreground">
       <EventRouter />
       {sessionAuthFailed && !native ? (
@@ -202,6 +241,13 @@ export default function MobileApp({ headerSlot }: { headerSlot?: ReactNode } = {
                 />
               ) : route.tab === 'usage' ? (
                 <MobileUsage />
+              ) : route.tab === 'browser' ? (
+                <MobileBrowserScreen
+                  tabId={route.browserTabId ?? null}
+                  owner={route.browserOwner ?? null}
+                  onOpen={openBrowserTab}
+                  onBack={closeBrowserTab}
+                />
               ) : route.issueId ? (
                 <MobileIssueSheet issueId={route.issueId} event={route.issueEvent ?? null} onBack={closeIssue} />
               ) : (
@@ -231,10 +277,14 @@ export default function MobileApp({ headerSlot }: { headerSlot?: ReactNode } = {
             </nav>
           )}
           {!native && <MobileSettingsSheet open={settingsOpen} onClose={closeSettings} prompt={installPrompt} />}
+          {/* PAN-6051 D-8: the floating tab over every /m screen. */}
+          <MobileBrowserFloat openTabId={route.tab === 'browser' ? (route.browserTabId ?? null) : null} onOpen={openBrowserTab} />
         </>
       )}
       {/* PAN-5208 D-9: an overlay over the mounted app, never a gate. The phone app plays its own from ShellApp. */}
       {!native && <LogoSting ready={sessionAuthFailed || hasSnapshot} skip={initialDeepLink} />}
     </div>
+    </MobileBrowserLinkProvider>
+    </PhoneCapabilitiesContext.Provider>
   );
 }

@@ -1,0 +1,43 @@
+{
+  "$comment": "Contract checks pan done runs when the branch touches their paths (PAN-6299). Add a row when you add a repo-wide contract test. Format: docs/PIPELINE-GATES.md, 'Contract gates in pan done'.",
+  "gates": [
+    {
+      "id": "telemetry-docs",
+      "description": "docs/TELEMETRY.md matches the telemetry contract (tests/unit/telemetry-docs.test.ts)",
+      "paths": [
+        "packages/contracts/src/telemetry.ts",
+        "docs/TELEMETRY.md",
+        "docs.json",
+        "configuration/telemetry.mdx",
+        "reference/posthog-agents.mdx",
+        "tests/unit/telemetry-docs.test.ts"
+      ],
+      "command": "npx vitest run tests/unit/telemetry-docs.test.ts",
+      "hint": "Document every event, property and allowed value in packages/contracts/src/telemetry.ts in the tables of docs/TELEMETRY.md, then commit."
+    },
+    {
+      "id": "react-compiler-coverage",
+      "description": "Every file the React Compiler skips has a row in scripts/react-compiler-skip-baseline.txt, and no row is stale",
+      "paths": [
+        "src/dashboard/frontend/src/**",
+        "src/dashboard/frontend/reactCompiler.ts",
+        "src/dashboard/frontend/scripts/reactCompilerCoverage.ts",
+        "scripts/react-compiler-skip-baseline.txt"
+      ],
+      "command": "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+      "hint": "A new or raised skip: change the component so the React Compiler compiles it (docs/DASHBOARD-ARCHITECTURE.md, 'React Compiler (PAN-4561)'); the baseline never grows. A stale row: run npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update and commit scripts/react-compiler-skip-baseline.txt."
+    },
+    {
+      "id": "slash-command-manifest",
+      "description": "packages/contracts/src/composer-commands.generated.ts matches the pan CLI command registry",
+      "paths": [
+        "src/cli/**",
+        "scripts/slash-commands-curation.json",
+        "scripts/generate-slash-commands.mjs",
+        "packages/contracts/src/composer-commands.generated.ts"
+      ],
+      "command": "bash scripts/lint-slash-commands.sh --from-source",
+      "hint": "Run node scripts/generate-slash-commands.mjs --from-source and commit packages/contracts/src/composer-commands.generated.ts."
+    }
+  ]
+}

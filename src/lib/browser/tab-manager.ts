@@ -22,10 +22,12 @@ import { randomUUID } from 'node:crypto';
 import {
   BROWSER_URL_MAX_LENGTH,
   FILL_BROWSER_VIEWPORT,
+  LOCAL_BROWSER_EXECUTION_HOST,
   sameBrowserTabOwner,
   truncateBrowserTitle,
   type BrowserAppearance,
   type BrowserCertificateError,
+  type BrowserExecutionHost,
   type BrowserNavStatus,
   type BrowserPermissionRequest,
   type BrowserTabEvent,
@@ -33,6 +35,7 @@ import {
   type BrowserTabListResult,
   type BrowserTabOwner,
   type BrowserTabPdf,
+  type BrowserTabRender,
   type BrowserTabSnapshot,
   type BrowserViewportSetting,
   type BrowserViewportSize,
@@ -112,6 +115,8 @@ export interface BrowserTabOpenInput {
   readonly url?: string;
   readonly hidden?: boolean;
   readonly profileId?: string;
+  /** PAN-6047: where the tab's traffic leaves from; absent: this machine. */
+  readonly executionHost?: BrowserExecutionHost;
   readonly openerTabId?: string;
   readonly viewport?: BrowserViewportSize;
   /** A restored tab keeps its id, lifecycle, status, history flags and creation time. */
@@ -125,6 +130,8 @@ export interface BrowserTabOpenInput {
   readonly chrome?: Partial<BrowserTabChromeFields>;
   /** Runs before the `opened` event publishes, so subscribers find state keyed by the tab. */
   readonly beforePublish?: (snapshot: BrowserTabSnapshot) => void;
+  /** PAN-6050 D-2: where the page renders; live only, never persisted. Absent: server. */
+  readonly render?: BrowserTabRender;
 }
 
 export interface BrowserTabStatusInput {
@@ -186,6 +193,12 @@ export class BrowserTabManager extends Context.Service<
       tabId: string,
       patch: Partial<BrowserTabChromeFields>,
     ) => Effect.Effect<BrowserTabSnapshot, BrowserTabNotFoundError>;
+    /** PAN-6050: sets the render mode and its notice (null clears it); publishes a `chrome` event. */
+    readonly setRender: (input: {
+      readonly tabId: string;
+      readonly render: BrowserTabRender;
+      readonly notice?: string | null;
+    }) => Effect.Effect<BrowserTabSnapshot, BrowserTabNotFoundError>;
     readonly get: (tabId: string) => Effect.Effect<BrowserTabSnapshot, BrowserTabNotFoundError>;
     /**
      * PAN-6039: `get` after any mutation in flight has committed (events publish before their
@@ -308,6 +321,7 @@ export const make = Effect.gen(function* BrowserTabManagerMake() {
       tabId,
       owner: input.owner,
       profileId: input.profileId ?? DEFAULT_PROFILE_ID,
+      executionHost: input.executionHost ?? LOCAL_BROWSER_EXECUTION_HOST,
       navStatus,
       lifecycle: clampLifecycle(input.lifecycle ?? { _tag: 'Live' }),
       canGoBack: input.canGoBack ?? false,
@@ -317,6 +331,7 @@ export const make = Effect.gen(function* BrowserTabManagerMake() {
       ...(input.openerTabId === undefined ? {} : { openerTabId: input.openerTabId }),
       agent: null,
       ...changedChrome({} as BrowserTabSnapshot, input.chrome ?? {}),
+      ...(input.render === undefined ? {} : { render: input.render }),
       createdAt: input.createdAt ?? updatedAt,
       updatedAt,
     };
@@ -491,6 +506,24 @@ export const make = Effect.gen(function* BrowserTabManagerMake() {
     },
   );
 
+  const setRender: BrowserTabManager['Service']['setRender'] = Effect.fn('BrowserTabManager.setRender')(function* (input) {
+    return yield* mutateExistingTab(
+      input.tabId,
+      Effect.fn('BrowserTabManager.setTabRender')(function* (tab) {
+        const { renderNotice: previousNotice, ...rest } = tab;
+        const notice = input.notice === undefined ? (previousNotice ?? null) : input.notice;
+        if (tab.render === input.render && (previousNotice ?? null) === notice) return { next: tab, emit: null, result: tab };
+        const snapshot: BrowserTabSnapshot = {
+          ...rest,
+          render: input.render,
+          ...(notice === null ? {} : { renderNotice: notice }),
+          updatedAt: yield* currentIsoTimestamp,
+        };
+        return { next: snapshot, emit: { type: 'chrome', tabId: tab.tabId, createdAt: snapshot.updatedAt }, result: snapshot };
+      }),
+    );
+  });
+
   const close: BrowserTabManager['Service']['close'] = Effect.fn('BrowserTabManager.close')(function* (tabId) {
     const createdAt = yield* currentIsoTimestamp;
     const closed = yield* SynchronizedRef.modifyEffect(stateRef, (state) => {
@@ -542,6 +575,7 @@ export const make = Effect.gen(function* BrowserTabManagerMake() {
     close,
     resize,
     setChrome,
+    setRender,
     get,
     getCommitted,
     list,

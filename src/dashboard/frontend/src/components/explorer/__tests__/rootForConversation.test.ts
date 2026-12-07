@@ -3,14 +3,14 @@ import { explorerLocationForPath, rootIdForConversation, rootLabelFor, type Root
 
 const ctx: RootContext = {
   projects: [
-    { key: 'panopticon-cli', name: 'overdeck', path: '/home/u/Projects/overdeck', linearTeam: 'PAN' },
+    { key: 'od-registry', name: 'overdeck', path: '/home/u/Projects/overdeck', linearTeam: 'PAN' },
     { key: 'krux', path: '/home/u/Projects/krux/', linearTeam: 'KRUX' },
     { key: 'krux-web', name: 'Krux web', path: '/home/u/Projects/krux/web' },
   ],
   workspaces: [
     { id: 'ws-1', projectId: 'krux', kind: 'scratch', name: 'Sketch', issueId: null },
-    { id: 'ws-main', projectId: 'panopticon-cli', kind: 'main', name: 'overdeck', issueId: null },
-    { id: 'ws-issue', projectId: 'panopticon-cli', kind: 'issue', name: 'feature-pan-9', issueId: 'pan-9' },
+    { id: 'ws-main', projectId: 'od-registry', kind: 'main', name: 'overdeck', issueId: null },
+    { id: 'ws-issue', projectId: 'od-registry', kind: 'issue', name: 'feature-pan-9', issueId: 'pan-9' },
   ],
 }
 
@@ -30,7 +30,7 @@ describe('rootIdForConversation (PAN-5287 §6.4)', () => {
   })
 
   it('maps a main workspace row to its project root', () => {
-    expect(rootIdForConversation({ workspaceId: 'ws-main' }, ctx)).toBe('project:panopticon-cli')
+    expect(rootIdForConversation({ workspaceId: 'ws-main' }, ctx)).toBe('project:od-registry')
   })
 
   it('maps an issue workspace row to its issue root', () => {
@@ -38,12 +38,12 @@ describe('rootIdForConversation (PAN-5287 §6.4)', () => {
   })
 
   it('maps a cwd equal to the project path to the project root', () => {
-    expect(rootIdForConversation({ cwd: '/home/u/Projects/overdeck' }, ctx)).toBe('project:panopticon-cli')
-    expect(rootIdForConversation({ cwd: '/home/u/Projects/overdeck/' }, ctx)).toBe('project:panopticon-cli')
+    expect(rootIdForConversation({ cwd: '/home/u/Projects/overdeck' }, ctx)).toBe('project:od-registry')
+    expect(rootIdForConversation({ cwd: '/home/u/Projects/overdeck/' }, ctx)).toBe('project:od-registry')
   })
 
   it('maps a cwd inside the primary checkout to the project root', () => {
-    expect(rootIdForConversation({ cwd: '/home/u/Projects/overdeck/src/lib' }, ctx)).toBe('project:panopticon-cli')
+    expect(rootIdForConversation({ cwd: '/home/u/Projects/overdeck/src/lib' }, ctx)).toBe('project:od-registry')
   })
 
   it('maps a cwd in a feature workspace to the issue root', () => {
@@ -79,7 +79,7 @@ describe('explorerLocationForPath (PAN-5337, WI-7)', () => {
       path: 'docs/index.md',
     })
     expect(explorerLocationForPath('/home/u/Projects/overdeck/docs/index.md', ctx)).toEqual({
-      rootId: 'project:panopticon-cli',
+      rootId: 'project:od-registry',
       path: 'docs/index.md',
     })
   })
@@ -108,7 +108,7 @@ describe('explorerLocationForPath (PAN-5337, WI-7)', () => {
   })
 
   it('returns an empty path at the project or feature-workspace root, and null for a non-feature workspaces child', () => {
-    expect(explorerLocationForPath('/home/u/Projects/overdeck', ctx)).toEqual({ rootId: 'project:panopticon-cli', path: '' })
+    expect(explorerLocationForPath('/home/u/Projects/overdeck', ctx)).toEqual({ rootId: 'project:od-registry', path: '' })
     expect(explorerLocationForPath('/home/u/Projects/overdeck/workspaces/feature-pan-77', ctx)).toEqual({
       rootId: 'issue:PAN-77',
       path: '',
@@ -118,8 +118,8 @@ describe('explorerLocationForPath (PAN-5337, WI-7)', () => {
 })
 
 describe('rootLabelFor (PAN-5287 §6.4)', () => {
-  it('labels a project root with its name, never the panopticon-cli key', () => {
-    expect(rootLabelFor('project:panopticon-cli', labelCtx)).toBe('overdeck')
+  it('labels a project root with its name, never the od-registry key', () => {
+    expect(rootLabelFor('project:od-registry', labelCtx)).toBe('overdeck')
   })
 
   it('labels a project without a name with its key', () => {

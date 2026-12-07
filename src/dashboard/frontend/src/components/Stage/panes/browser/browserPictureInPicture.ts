@@ -4,10 +4,30 @@
  * Picture-in-picture of the live stream canvas (PAN-6039, FR-15, T3-27). Overdeck already owns
  * the painted canvas, so this adaptation keeps t3code's captureStream → hidden video → native
  * picture-in-picture path and does not open a second server stream.
+ *
+ * PAN-6050 (D-18): a native desktop tab has no canvas; its picture-in-picture is a desktop window
+ * fed by the guest (`openPictureInPicture` on the desktop bridge). `startTabPictureInPicture`
+ * chooses the path.
  */
 import { toast } from 'sonner'
 
 export const PICTURE_IN_PICTURE_UNAVAILABLE = 'Picture in picture is not available in this browser'
+export const NATIVE_PICTURE_IN_PICTURE_NEEDS_PAGE = 'Picture in picture needs the page on screen first.'
+
+/** A native tab opens the desktop's window; a streamed tab uses its canvas (video PiP). */
+export async function startTabPictureInPicture(input: {
+  readonly tabId: string | null
+  readonly native: boolean
+  readonly canvas: HTMLCanvasElement | null
+  readonly bridge: Pick<OverdeckDesktopBrowserBridge, 'openPictureInPicture'> | null
+}): Promise<void> {
+  if (input.native && input.tabId !== null && input.bridge?.openPictureInPicture) {
+    input.bridge.openPictureInPicture(input.tabId)
+    return
+  }
+  if (!input.canvas) throw new Error(NATIVE_PICTURE_IN_PICTURE_NEEDS_PAGE)
+  return startPictureInPicture(input.canvas)
+}
 
 let closeActive: (() => void) | null = null
 

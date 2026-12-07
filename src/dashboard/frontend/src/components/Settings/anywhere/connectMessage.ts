@@ -24,49 +24,59 @@ export function connectPlatformFor(platform: BotPlatform): ConnectPlatformId {
   return platform;
 }
 
+/**
+ * With a pairing string the command pairs with that one-time code. Without one (PAN-6218 FR-6)
+ * the command asks this machine for access, and the bot signs in and picks the machine itself:
+ * the message names the machine to choose and has no pairing-code paragraph.
+ */
 export function connectMessage(input: {
   platform: ConnectPlatformId;
   botName: string;
   machineLabel: string;
   version: string;
-  pairingString: string;
+  pairingString?: string;
 }): string {
   const { platform, botName, machineLabel, version, pairingString } = input;
+  const pairingArg = pairingString === undefined ? '' : ` ${shellQuote(pairingString)}`;
   return [
     `Please connect yourself to my Overdeck machine "${machineLabel}" as "${botName}".`,
     '',
     'Run this command in your shell. You can run it again at any time; each run continues where the last one stopped:',
     '',
-    `npx -y @overdeck/core@${version} mcp connector connect ${shellQuote(pairingString)} --name ${shellQuote(botName)} --platform ${platform}`,
+    `npx -y @overdeck/core@${version} mcp connector connect${pairingArg} --name ${shellQuote(botName)} --platform ${platform}`,
     '',
+    ...(pairingString === undefined ? [`If the sign-in page asks which machine to use, choose "${machineLabel}".`, ''] : []),
     'Then act on the last line it prints. That line starts with OVERDECK_CONNECT and holds JSON:',
     '- If "status" is "authorize", show me the "url" link. I will open it and click Authorize. When I tell you I did, run the same command again.',
     '- If "status" is "retry", do what "next" says, then run the same command again.',
     '- If "status" is "error", tell me the "code" and do what "next" says.',
     '- If "status" is "ready", register exactly the MCP server in "registration", call list_conversations once, and tell me the result.',
-    '',
-    'The pairing code in the command works once and expires soon. Do not save it anywhere. If it is refused, ask me to copy a new message from Overdeck.',
+    ...(pairingString === undefined
+      ? []
+      : ['', 'The pairing code in the command works once and expires soon. Do not save it anywhere. If it is refused, ask me to copy a new message from Overdeck.']),
   ].join('\n');
 }
 
 /**
  * Resolves version (serverVersion, else 'latest') and machine label (environment label, else the
- * pairing string's machineLabel, else 'this machine'), then calls connectMessage.
+ * pairing string's machineLabel, else 'this machine'), then calls connectMessage. Without a
+ * pairing string the message is the stringless one (PAN-6218 FR-6).
  */
 export function connectMessageFor(input: {
   platform: ConnectPlatformId;
   botName: string;
-  pairingString: string;
+  pairingString?: string;
   environment?: { label?: string; serverVersion?: string } | null;
 }): string {
   const version = input.environment?.serverVersion ?? 'latest';
-  const machineLabel = input.environment?.label ?? parseConnectorPairLink(input.pairingString)?.machineLabel ?? 'this machine';
+  const fromPairing = input.pairingString === undefined ? undefined : parseConnectorPairLink(input.pairingString)?.machineLabel;
+  const machineLabel = input.environment?.label ?? fromPairing ?? 'this machine';
   return connectMessage({
     platform: input.platform,
     botName: input.botName,
     machineLabel,
     version,
-    pairingString: input.pairingString,
+    ...(input.pairingString === undefined ? {} : { pairingString: input.pairingString }),
   });
 }
 

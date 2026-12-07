@@ -921,8 +921,9 @@ describe('generateLauncherScript', () => {
         fi
         rm -f '<OVERDECK_HOME>/cli-bin'/pan.tmp.$$ '<OVERDECK_HOME>/cli-bin'/overdeck.tmp.$$ 2>/dev/null
       fi
+      { mkdir -p '<OVERDECK_HOME>/launch/plan-abc' && : > '<OVERDECK_HOME>/launch/plan-abc/launched-skills.json'; } 2>/dev/null || true
       { mkdir -p '<OVERDECK_HOME>/launch/plan-abc' && : > '<OVERDECK_HOME>/launch/plan-abc/available-skills.md'; } 2>/dev/null || true
-      if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project' --issue 'PAN-824' --plugin-link '<OVERDECK_HOME>/launch/plan-abc/skill-packs')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi
+      if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project' --issue 'PAN-824' --plugin-link '<OVERDECK_HOME>/launch/plan-abc/skill-packs' --launch-record '<OVERDECK_HOME>/launch/plan-abc/launched-skills.json')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi
       case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS='' ;; esac
       if [ -d '<OVERDECK_HOME>/launch/plan-abc/skill-packs' ]; then PAN_SKILL_PLUGIN_DIR='<OVERDECK_HOME>/launch/plan-abc/skill-packs'; else PAN_SKILL_PLUGIN_DIR=''; fi
       if [ -f '<OVERDECK_HOME>/launch/plan-abc/deft.env' ]; then while IFS= read -r PAN_DEFT_LINE; do case "$PAN_DEFT_LINE" in DEFT_DIRECTIVE_DISABLE=1) export DEFT_DIRECTIVE_DISABLE=1 ;; DEFT_ORCHESTRATOR=overdeck) export DEFT_ORCHESTRATOR=overdeck ;; DEFT_RUN_SUMMARY_PATH=overdeck) export DEFT_RUN_SUMMARY_PATH='/workspace/project/.overdeck/deft-run-summary.jsonl' ;; esac; done < '<OVERDECK_HOME>/launch/plan-abc/deft.env'; fi
@@ -1493,8 +1494,9 @@ describe('generateLauncherScript', () => {
         fi
         rm -f '<OVERDECK_HOME>/cli-bin'/pan.tmp.$$ '<OVERDECK_HOME>/cli-bin'/overdeck.tmp.$$ 2>/dev/null
       fi
+      { mkdir -p '<OVERDECK_HOME>/launch/spec-123' && : > '<OVERDECK_HOME>/launch/spec-123/launched-skills.json'; } 2>/dev/null || true
       { mkdir -p '<OVERDECK_HOME>/launch/spec-123' && : > '<OVERDECK_HOME>/launch/spec-123/available-skills.md'; } 2>/dev/null || true
-      if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project' --issue 'PAN-824' --plugin-link '<OVERDECK_HOME>/launch/spec-123/skill-packs')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi
+      if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project' --issue 'PAN-824' --plugin-link '<OVERDECK_HOME>/launch/spec-123/skill-packs' --launch-record '<OVERDECK_HOME>/launch/spec-123/launched-skills.json')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi
       case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS='' ;; esac
       if [ -d '<OVERDECK_HOME>/launch/spec-123/skill-packs' ]; then PAN_SKILL_PLUGIN_DIR='<OVERDECK_HOME>/launch/spec-123/skill-packs'; else PAN_SKILL_PLUGIN_DIR=''; fi
       if [ -f '<OVERDECK_HOME>/launch/spec-123/deft.env' ]; then while IFS= read -r PAN_DEFT_LINE; do case "$PAN_DEFT_LINE" in DEFT_DIRECTIVE_DISABLE=1) export DEFT_DIRECTIVE_DISABLE=1 ;; DEFT_ORCHESTRATOR=overdeck) export DEFT_ORCHESTRATOR=overdeck ;; DEFT_RUN_SUMMARY_PATH=overdeck) export DEFT_RUN_SUMMARY_PATH='/workspace/project/.overdeck/deft-run-summary.jsonl' ;; esac; done < '<OVERDECK_HOME>/launch/spec-123/deft.env'; fi
@@ -1615,8 +1617,9 @@ describe('generateLauncherScript', () => {
         fi
         rm -f '<OVERDECK_HOME>/cli-bin'/pan.tmp.$$ '<OVERDECK_HOME>/cli-bin'/overdeck.tmp.$$ 2>/dev/null
       fi
+      { mkdir -p '<OVERDECK_HOME>/launch/sess-xyz' && : > '<OVERDECK_HOME>/launch/sess-xyz/launched-skills.json'; } 2>/dev/null || true
       { mkdir -p '<OVERDECK_HOME>/launch/sess-xyz' && : > '<OVERDECK_HOME>/launch/sess-xyz/available-skills.md'; } 2>/dev/null || true
-      if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project' --plugin-link '<OVERDECK_HOME>/launch/sess-xyz/skill-packs')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi
+      if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project' --plugin-link '<OVERDECK_HOME>/launch/sess-xyz/skill-packs' --launch-record '<OVERDECK_HOME>/launch/sess-xyz/launched-skills.json')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi
       case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS='' ;; esac
       if [ -d '<OVERDECK_HOME>/launch/sess-xyz/skill-packs' ]; then PAN_SKILL_PLUGIN_DIR='<OVERDECK_HOME>/launch/sess-xyz/skill-packs'; else PAN_SKILL_PLUGIN_DIR=''; fi
       if [ -f '<OVERDECK_HOME>/launch/sess-xyz/deft.env' ]; then while IFS= read -r PAN_DEFT_LINE; do case "$PAN_DEFT_LINE" in DEFT_DIRECTIVE_DISABLE=1) export DEFT_DIRECTIVE_DISABLE=1 ;; DEFT_ORCHESTRATOR=overdeck) export DEFT_ORCHESTRATOR=overdeck ;; DEFT_RUN_SUMMARY_PATH=overdeck) export DEFT_RUN_SUMMARY_PATH='/workspace/project/.overdeck/deft-run-summary.jsonl' ;; esac; done < '<OVERDECK_HOME>/launch/sess-xyz/deft.env'; fi
@@ -1724,8 +1727,9 @@ describe('generateLauncherScript', () => {
         fi
         rm -f '<OVERDECK_HOME>/cli-bin'/pan.tmp.$$ '<OVERDECK_HOME>/cli-bin'/overdeck.tmp.$$ 2>/dev/null
       fi
+      { mkdir -p '<OVERDECK_HOME>/launch/sess-conv' && : > '<OVERDECK_HOME>/launch/sess-conv/launched-skills.json'; } 2>/dev/null || true
       { mkdir -p '<OVERDECK_HOME>/launch/sess-conv' && : > '<OVERDECK_HOME>/launch/sess-conv/available-skills.md'; } 2>/dev/null || true
-      if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project' --issue 'PAN-824' --plugin-link '<OVERDECK_HOME>/launch/sess-conv/skill-packs')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi
+      if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project' --issue 'PAN-824' --plugin-link '<OVERDECK_HOME>/launch/sess-conv/skill-packs' --launch-record '<OVERDECK_HOME>/launch/sess-conv/launched-skills.json')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi
       case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS='' ;; esac
       if [ -d '<OVERDECK_HOME>/launch/sess-conv/skill-packs' ]; then PAN_SKILL_PLUGIN_DIR='<OVERDECK_HOME>/launch/sess-conv/skill-packs'; else PAN_SKILL_PLUGIN_DIR=''; fi
       if [ -f '<OVERDECK_HOME>/launch/sess-conv/deft.env' ]; then while IFS= read -r PAN_DEFT_LINE; do case "$PAN_DEFT_LINE" in DEFT_DIRECTIVE_DISABLE=1) export DEFT_DIRECTIVE_DISABLE=1 ;; DEFT_ORCHESTRATOR=overdeck) export DEFT_ORCHESTRATOR=overdeck ;; DEFT_RUN_SUMMARY_PATH=overdeck) export DEFT_RUN_SUMMARY_PATH='/workspace/project/.overdeck/deft-run-summary.jsonl' ;; esac; done < '<OVERDECK_HOME>/launch/sess-conv/deft.env'; fi
@@ -2333,8 +2337,9 @@ describe('generateLauncherWrapper', () => {
           'command -v mkcert >/dev/null 2>&1 && export NODE_EXTRA_CA_CERTS="$(mkcert -CAROOT)/rootCA.pem"',
           'export SKIP_DOCS_INDEX=1',
           ...panCliShimLauncherLines(),
+          `{ mkdir -p '${tempHome}/launch/sess-abc' && : > '${tempHome}/launch/sess-abc/launched-skills.json'; } 2>/dev/null || true`,
           `{ mkdir -p '${tempHome}/launch/sess-abc' && : > '${tempHome}/launch/sess-abc/available-skills.md'; } 2>/dev/null || true`,
-          `if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project' --plugin-link '${tempHome}/launch/sess-abc/skill-packs')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi`,
+          `if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project' --plugin-link '${tempHome}/launch/sess-abc/skill-packs' --launch-record '${tempHome}/launch/sess-abc/launched-skills.json')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi`,
           `case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS='' ;; esac`,
           `if [ -d '${tempHome}/launch/sess-abc/skill-packs' ]; then PAN_SKILL_PLUGIN_DIR='${tempHome}/launch/sess-abc/skill-packs'; else PAN_SKILL_PLUGIN_DIR=''; fi`,
           `if [ -f '${tempHome}/launch/sess-abc/deft.env' ]; then while IFS= read -r PAN_DEFT_LINE; do case "$PAN_DEFT_LINE" in DEFT_DIRECTIVE_DISABLE=1) export DEFT_DIRECTIVE_DISABLE=1 ;; DEFT_ORCHESTRATOR=overdeck) export DEFT_ORCHESTRATOR=overdeck ;; DEFT_RUN_SUMMARY_PATH=overdeck) export DEFT_RUN_SUMMARY_PATH='/workspace/project/.overdeck/deft-run-summary.jsonl' ;; esac; done < '${tempHome}/launch/sess-abc/deft.env'; fi`,

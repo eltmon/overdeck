@@ -292,6 +292,18 @@ program
   .option('--refresh', 'Ask the dashboard to refresh before printing')
   .action(lazyAction(() => import('./commands/usage.js'), 'usageCommand'));
 
+// pan notifications — pause or resume every notification on this machine (PAN-6264)
+const notifications = program.command('notifications').description('Pause or resume push, browser and spoken notifications on this machine');
+notifications.command('status').description('Show whether notifications are paused').option('--json', 'Print the status as JSON')
+  .action(lazyAction(() => import('./commands/notifications.js'), 'notificationsStatusCommand'));
+notifications.command('pause').description('Pause notifications (until resumed unless --for or --until is given)')
+  .option('--for <duration>', 'Pause for a duration such as 30m, 1h or 2d')
+  .option('--until <HH:MM>', 'Pause until the next HH:MM local time')
+  .option('--json', 'Print the status as JSON')
+  .action(lazyAction(() => import('./commands/notifications.js'), 'notificationsPauseCommand'));
+notifications.command('resume').description('Resume notifications now').option('--json', 'Print the status as JSON')
+  .action(lazyAction(() => import('./commands/notifications.js'), 'notificationsResumeCommand'));
+
 program.command('staffing <id>').description('Show the work model and swarm policy in effect for an issue').action(lazyAction(() => import('./commands/staffing.js'), 'staffingCommand'));
 
 // pan backlog — sequence writer surface

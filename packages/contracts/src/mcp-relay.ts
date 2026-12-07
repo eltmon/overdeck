@@ -7,6 +7,10 @@
 //
 // A relay ticket is `<base64url(payloadJson)>.<base64url(HMAC-SHA256(key, payloadJsonBytes))>`.
 // It carries no device token and no secret, so the device token never reaches the relay.
+//
+// PAN-6240: the shared address `mcp.overdeck.ai` adds two optional frame fields: `hello.shared`
+// (the machine opts in with a display label) and `open.via: "gateway"` (a stream the relay's
+// gateway opened); `ready.gateway: true` says the relay runs that gateway.
 
 export const MCP_RELAY_PROTOCOL = 1
 export const RELAY_HOST_SUFFIX = ".mcp.overdeck.ai"
@@ -39,6 +43,32 @@ export const RELAY_ADDON_REQUIRED_MESSAGE =
   "Public MCP through overdeck.ai needs the relay add-on. Add it on your account page, or publish Public MCP with Tailscale Funnel."
 export const RELAY_HOSTNAME_LIMIT_MESSAGE =
   "This account already has 5 relay hostnames. Remove a machine you no longer use on your account page, then try again."
+
+// ── Shared address (PAN-6240) ─────────────────────────────────────────────────
+
+/** The shared MCP address (PAN-6240). TLS ends at the relay; overdeck.ai can read it. */
+export const SHARED_MCP_HOST = "mcp.overdeck.ai"
+export const SHARED_MCP_URL = "https://mcp.overdeck.ai/mcp"
+/** Where a machine's authorize page sends the browser back to the gateway (PAN-6240 D-3). */
+export const SHARED_MACHINE_CALLBACK_URL = "https://mcp.overdeck.ai/oauth/machine-callback"
+export const MAX_SHARED_LABEL_CHARS = 64
+
+/** A machine's opt-in to the shared address, sent in `hello`. */
+export interface SharedDeclaration {
+  readonly label: string
+}
+
+// C0 controls, DEL and C1 controls.
+const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F-\u009F]/
+
+/** A display label: 1 to 64 characters, no C0/C1 control characters, no surrounding whitespace. */
+export function isSharedLabel(value: unknown): value is string {
+  if (typeof value !== "string") return false
+  const chars = [...value].length
+  if (chars < 1 || chars > MAX_SHARED_LABEL_CHARS) return false
+  if (CONTROL_CHAR_RE.test(value)) return false
+  return value.trim() === value
+}
 
 // ── Hostnames ─────────────────────────────────────────────────────────────────
 
@@ -194,13 +224,19 @@ export const RELAY_ERROR_CODES: readonly RelayErrorCode[] = ["bad_ticket", "expi
 
 /** Frames the relay receives (machine → relay). */
 export type RelayReceivedFrame =
-  | { readonly type: "hello"; readonly v: 1; readonly ticket: string }
+  | { readonly type: "hello"; readonly v: 1; readonly ticket: string; readonly shared?: SharedDeclaration }
   | { readonly type: "refresh"; readonly ticket: string }
 
 /** Frames the machine receives (relay → machine). */
 export type MachineReceivedFrame =
-  | { readonly type: "ready"; readonly hostname: string }
-  | { readonly type: "open"; readonly streamId: string; readonly clientIp: string; readonly clientPort: number }
+  | { readonly type: "ready"; readonly hostname: string; readonly gateway?: true }
+  | {
+      readonly type: "open"
+      readonly streamId: string
+      readonly clientIp: string
+      readonly clientPort: number
+      readonly via?: "gateway"
+    }
   | { readonly type: "error"; readonly code: RelayErrorCode }
 
 const CLIENT_IP_RE = /^[0-9A-Fa-f:.]{2,45}$/
@@ -215,9 +251,16 @@ function isRelayErrorCode(value: unknown): value is RelayErrorCode {
 
 function decodeRelayReceived(frame: Record<string, unknown>): RelayReceivedFrame | null {
   switch (frame.type) {
-    case "hello":
+    case "hello": {
       if (frame.v !== MCP_RELAY_PROTOCOL || !isFrameTicket(frame.ticket)) return null
-      return { type: "hello", v: MCP_RELAY_PROTOCOL, ticket: frame.ticket }
+      if (frame.shared === undefined) return { type: "hello", v: MCP_RELAY_PROTOCOL, ticket: frame.ticket }
+      // A malformed declaration is a bad frame, never read as "not shared".
+      const shared = frame.shared
+      if (typeof shared !== "object" || shared === null || Array.isArray(shared)) return null
+      const label = (shared as Record<string, unknown>).label
+      if (!isSharedLabel(label)) return null
+      return { type: "hello", v: MCP_RELAY_PROTOCOL, ticket: frame.ticket, shared: { label } }
+    }
     case "refresh":
       if (!isFrameTicket(frame.ticket)) return null
       return { type: "refresh", ticket: frame.ticket }
@@ -230,15 +273,19 @@ function decodeMachineReceived(frame: Record<string, unknown>): MachineReceivedF
   switch (frame.type) {
     case "ready":
       if (typeof frame.hostname !== "string" || !RELAY_HOSTNAME_RE.test(frame.hostname)) return null
-      return { type: "ready", hostname: frame.hostname }
+      if (frame.gateway === undefined) return { type: "ready", hostname: frame.hostname }
+      if (frame.gateway !== true) return null
+      return { type: "ready", hostname: frame.hostname, gateway: true }
     case "open": {
-      const { streamId, clientIp, clientPort } = frame
+      const { streamId, clientIp, clientPort, via } = frame
       if (typeof streamId !== "string" || !STREAM_ID_RE.test(streamId)) return null
       if (typeof clientIp !== "string" || !CLIENT_IP_RE.test(clientIp)) return null
       if (typeof clientPort !== "number" || !Number.isInteger(clientPort) || clientPort < 0 || clientPort > 65_535) {
         return null
       }
-      return { type: "open", streamId, clientIp, clientPort }
+      if (via === undefined) return { type: "open", streamId, clientIp, clientPort }
+      if (via !== "gateway") return null
+      return { type: "open", streamId, clientIp, clientPort, via: "gateway" }
     }
     case "error":
       if (!isRelayErrorCode(frame.code)) return null

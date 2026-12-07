@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { ServerTab, ViewerOutput } from '../host-types.js';
 import { BrowserControlBusyError } from '../server-browser.js';
 import { SessionControl } from '../session-control.js';
-import { runOnSystemLane } from '../tab-control.js';
+import { claimForAgent, onAgentLeadChanged, onControlTaken, runOnSystemLane } from '../tab-control.js';
 import type { BrowserViewer } from '../viewer.js';
 import { hostHarness, settle, stopServerBrowser, type FakePage, type HostHarness } from './browser-host-fakes.js';
 
@@ -139,6 +139,30 @@ describe('tab control (host)', () => {
     expect(await viewer.control()).toMatchObject({ controller: 'you' });
   });
 
+  it('calls onControlTaken listeners when a viewer takes a tab with an assigned agent, and only then (PAN-6043 D-17)', async () => {
+    const harness = hostHarness();
+    const host = await harness.host();
+    const taken: string[] = [];
+    const unsubscribe = onControlTaken((tab) => void taken.push(tab.tabId));
+    try {
+      const plain = await openTab(harness);
+      await attach(harness, plain.snapshot.tabId);
+      const watcher = await attach(harness, plain.snapshot.tabId);
+      await watcher.send({ type: 'takeControl' });
+      expect(await watcher.control()).toMatchObject({ controller: 'you' });
+      expect(taken).toEqual([]);
+
+      const claimed = await openTab(harness);
+      await Effect.runPromise(host.claimForAgent(claimed.snapshot.tabId, { agentId: 'agent-1', label: 'Agent' }));
+      const viewer = await attach(harness, claimed.snapshot.tabId);
+      await viewer.send({ type: 'takeControl' });
+      expect(await viewer.control()).toMatchObject({ controller: 'you' });
+      expect(taken).toEqual([claimed.snapshot.tabId]);
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it('runs REST navigations one at a time on the tab queue', async () => {
     const harness = hostHarness();
     const host = await harness.host();
@@ -187,4 +211,37 @@ describe('runOnSystemLane', () => {
     await Promise.all([click, typed]);
     expect(events).toEqual(['viewer click', 'viewer typed', 'rest navigate']);
   });
+
+  it('fires onAgentLeadChanged when a viewer releases control while an agent is assigned, and when the claim ends (PAN-6046 D-13)', async () => {
+    const harness = hostHarness();
+    const { snapshot } = await openTab(harness);
+    const viewer = await attach(harness, snapshot.tabId);
+    await viewer.outputs();
+    const host = await harness.host();
+    const tab = await Effect.runPromise(host.withLiveTab(snapshot.tabId, async (live: ServerTab) => live));
+    const leads: boolean[] = [];
+    const stop = onAgentLeadChanged((changed, lead) => {
+      if (changed === tab) leads.push(lead);
+    });
+    try {
+      // An agent claim on an unclaimed tab starts the lead; its release ends it.
+      await viewer.send({ type: 'releaseControl' });
+      await settle();
+      const release = claimForAgent(tab, { agentId: 'agent-1', label: 'Agent' });
+      expect(leads).toEqual([true]);
+      release();
+      expect(leads).toEqual([true, false]);
+      // A viewer that releases control while an agent is assigned starts a lead too.
+      await viewer.send({ type: 'takeControl' });
+      await settle();
+      tab.control.setAgent({ id: 'agent-2', label: 'Agent 2' });
+      await viewer.send({ type: 'releaseControl' });
+      await settle();
+      expect(leads).toEqual([true, false, true]);
+    } finally {
+      stop();
+      await viewer.close();
+    }
+  });
+
 });

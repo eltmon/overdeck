@@ -11,6 +11,7 @@ import { decodeRelayTicketKey } from '../../../packages/contracts/src/mcp-relay.
 import type { Deps, Env, Handler, RequestContext } from './env.ts';
 import { parseConfig } from './env.ts';
 import { guardBody, json } from './http.ts';
+import { parseGtsConfig } from './gts-eab.ts';
 import { rateLimitedPage } from './pages.ts';
 import { hit, type Bucket } from './rate-limit.ts';
 import * as pkce from './pkce.ts';
@@ -20,6 +21,8 @@ import * as deviceFlow from './device-flow.ts';
 import * as api from './api.ts';
 import * as deletion from './deletion.ts';
 import * as mcpRelayApi from './mcp-relay-api.ts';
+import * as mcpGateway from './mcp-gateway.ts';
+import * as mcpGatewayIdentity from './mcp-gateway-identity.ts';
 import * as adminScreen from './admin/screen.ts';
 import * as adminSession from './admin/session.ts';
 import * as adminBlocks from './admin/blocks.ts';
@@ -41,16 +44,26 @@ interface Route {
 }
 
 /**
- * GET /healthz: liveness plus whether the required configuration is present, and whether MCP relay
- * tickets can be signed (MCP_RELAY_TICKET_KEY decodes to 32 bytes, PAN-5490 FR-11); reveals no value (FR-14).
+ * GET /healthz: liveness plus whether the required configuration is present, whether MCP relay
+ * tickets can be signed (MCP_RELAY_TICKET_KEY decodes to 32 bytes, PAN-5490 FR-11), and whether
+ * GTS_SERVICE_ACCOUNT_JSON parses into a usable service account (gtsEab, PAN-5495 FR-3), and whether the mcp.overdeck.ai
+ * gateway sign-in is on (mcpGateway: an https MCP_GATEWAY_BASE_URL origin and a 32-byte MCP_GATEWAY_SECRET, PAN-6242 FR-7);
+ * reveals no value (FR-14).
  */
 function healthz(env: Env): Response {
-  return json({ ok: true, configured: parseConfig(env).ok, mcpRelay: decodeRelayTicketKey(env.MCP_RELAY_TICKET_KEY) !== null });
+  return json({
+    ok: true,
+    configured: parseConfig(env).ok,
+    mcpRelay: decodeRelayTicketKey(env.MCP_RELAY_TICKET_KEY) !== null,
+    gtsEab: parseGtsConfig(env) !== null,
+    mcpGateway: mcpGateway.parseMcpGatewayConfig(env) !== null,
+  });
 }
 
 const ROUTES: Route[] = [
   { method: 'GET', pattern: '/healthz', handler: async (_req, rc) => healthz(rc.env) },
   { method: 'GET', pattern: '/auth/start', handler: pkce.start, bucket: 'auth-start' },
+  { method: 'GET', pattern: '/auth/mcp-gateway', handler: mcpGateway.start, bucket: 'auth-start' },
   { method: 'GET', pattern: '/auth/github/callback', handler: githubCallback.handle, bucket: 'github-callback' },
   { method: 'POST', pattern: '/oauth/token', handler: tokenEndpoint.handle, bucket: 'token' },
   { method: 'POST', pattern: '/oauth/device/code', handler: deviceFlow.issueCode, bucket: 'device-code' },
@@ -68,6 +81,9 @@ const ROUTES: Route[] = [
   { method: 'POST', pattern: '/v1/mcp-hostname', handler: mcpRelayApi.claimHostnameHandler },
   { method: 'DELETE', pattern: '/v1/mcp-hostname', handler: mcpRelayApi.releaseHostnameHandler },
   { method: 'POST', pattern: '/v1/mcp-relay/ticket', handler: mcpRelayApi.issueTicketHandler },
+  { method: 'POST', pattern: '/v1/mcp-relay/eab', handler: mcpRelayApi.issueEabHandler },
+  // No bucket: only the relay calls it, with the shared secret (PAN-6242 A-10).
+  { method: 'POST', pattern: '/v1/mcp-gateway/identity', handler: mcpGatewayIdentity.redeem },
   { method: 'GET', pattern: '/admin', handler: adminScreen.page },
   { method: 'POST', pattern: '/admin/login', handler: adminSession.login, bucket: 'admin-login' },
   { method: 'POST', pattern: '/admin/logout', handler: adminSession.logout },

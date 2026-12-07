@@ -30,9 +30,13 @@ import {
   type BrowserProfileBindingScope,
   type BrowserProfileList,
   type BrowserProfileScope,
+  type BrowserProfileSource,
   type BrowserProfileView,
+  type BrowserRecordingFrameRate,
   type BrowserAppearance,
   type BrowserGeneralSettings,
+  type BrowserExecutionHost,
+  type BrowserNetworkSettings,
   type BrowserSitePermission,
   type BrowserSiteSettings,
   type BrowserTabSnapshot,
@@ -42,6 +46,7 @@ import { Context, Effect, Layer, Schema } from 'effect';
 import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
 import { readBrowserConfig } from './config.js';
 import { clearProfileCookies } from './cookie-clear.js';
+import { withCookieMutationLock } from './cookie-import/mutation-lock.js';
 import { browserProfilesDir } from './host-lock.js';
 import { isPartitionOfProfile, sweepUnlinkedPartitions } from './partitions.js';
 import {
@@ -53,8 +58,18 @@ import {
 import { createSqliteProfileStore, scopeColumns, type ProfileStore, type StoredProfile } from './profile-store.js';
 import { normalizeZoomPercent, siteKey } from './site-display.js';
 import { applyPartitionPermissions, clearSessionDecision } from './site-permissions.js';
+import { forgetPasswordVault } from './passwords/vaults.js';
 import { createSqliteSiteStore, type SiteStore } from './site-store.js';
+import { documentUrlForAddress } from './documents/document-address.js';
+import { documentAddressOf } from './documents/document-grants.js';
 import {
+  browserExtensionsDir,
+  createSqliteExtensionInstallStore,
+  preparedProfileDirectory,
+  type ExtensionInstallStore,
+} from './extensions/install-store.js';
+import {
+  BrowserExecutionHostError,
   BrowserOperationError,
   BrowserProfileNotFoundError,
   ServerBrowser,
@@ -67,6 +82,8 @@ import {
   saveBrowserProfileSettings,
   type BrowserProfileSettings,
 } from './settings.js';
+import type { NormalizedBrowserDesktop } from '../config-yaml/browser.js';
+import { readPreviewTunnelPolicy, type PreviewTunnelDecision } from './desktop/tunnel-policy.js';
 
 export class BrowserProfileNameError extends Schema.TaggedErrorClass<BrowserProfileNameError>()('BrowserProfileNameError', {
   detail: Schema.String,
@@ -147,6 +164,26 @@ export interface BrowserProfileSettingsView extends BrowserGeneralSettings {
   readonly identity: BrowserIdentityMode;
   /** Absolute path of an external Chromium, or null for the bundled engine. */
   readonly executable: string | null;
+  /** PAN-6047: `browser.network`. A write takes any subset of its fields. */
+  readonly network: BrowserNetworkSettings;
+  // PAN-6052: Settings → Browser → Agents & memory → Captures.
+  readonly captureRetentionDays: number;
+  readonly recordingFrameRate: BrowserRecordingFrameRate;
+  readonly recordingShowInput: boolean;
+  /** PAN-6050 D-20: Settings → Browser → Desktop app. A write takes `nativeRender` and/or `previewTunnel`. */
+  readonly desktop: BrowserDesktopSettingsView;
+}
+
+/** PAN-6050 D-20: the desktop app's settings and the preview tunnel's effective switch. */
+export interface BrowserDesktopSettingsView {
+  readonly nativeRender: boolean;
+  readonly previewTunnel: boolean;
+  /** True when the managed policy decides the tunnel, so the toggle is disabled. */
+  readonly previewTunnelLocked: boolean;
+  /** Why the tunnel is off, or null when it is on. */
+  readonly previewTunnelReason: string | null;
+  /** The server's platform: the default-browser note depends on it (D-17). */
+  readonly platform: NodeJS.Platform;
 }
 
 /** PAN-6039: the settings keys the routes pass to the door under their own names. */
@@ -160,6 +197,14 @@ export const BROWSER_GENERAL_SETTING_KEYS = [
   'defaultViewport',
   'downloadsDir',
   'executable',
+  'keepSessionCookies',
+  'offerToSavePasswords',
+  'passwordFillReauth',
+  'network',
+  'captureRetentionDays',
+  'recordingFrameRate',
+  'recordingShowInput',
+  'desktop',
 ] as const satisfies ReadonlyArray<keyof BrowserProfileSettingsView>;
 
 export interface BrowserProfilesDeps {
@@ -169,7 +214,13 @@ export interface BrowserProfilesDeps {
   readonly readConfig: () => NormalizedBrowserConfig;
   readonly readSettings: () => Promise<BrowserProfileSettings>;
   readonly saveSettings: (input: unknown) => Promise<BrowserProfileSettings>;
+  /** PAN-6050 D-20: the preview tunnel's switch for these settings (default: config + managed policy). */
+  readonly previewTunnel?: (desktop: NormalizedBrowserDesktop) => Promise<PreviewTunnelDecision>;
   readonly profilesDir: () => string;
+  /** PAN-6048: extension rows and prepared folders go with a deleted profile. */
+  readonly extensions: Pick<ExtensionInstallStore, 'deleteProfileRows'>;
+  /** `~/.overdeck/browser/extensions`; a profile's prepared folder is `prepared/<enc(profileId)>` under it. */
+  readonly extensionsDir: () => string;
   /**
    * The linked machines' environment ids, or null when they cannot be told (no machine-link file,
    * an unreadable one, or no links): the partition sweep then deletes nothing.
@@ -184,6 +235,8 @@ export interface BrowserProfilesDeps {
   readonly newProfileId: () => string;
   readonly now: () => number;
   readonly warn: (message: string, error?: unknown) => void;
+  /** PAN-6046 (D-20): deletes the profile's saved-password vault; false or a rejection when it could not. */
+  readonly forgetPasswordVault: (profileId: string) => Promise<boolean>;
 }
 
 /** What the GC knows about a managed profile's owner. Only `gone` deletes. */
@@ -233,6 +286,8 @@ export function defaultBrowserProfilesDeps(overrides: Partial<BrowserProfilesDep
     readSettings: () => readBrowserProfileSettings(),
     saveSettings: (input) => saveBrowserProfileSettings(input),
     profilesDir: browserProfilesDir,
+    extensions: createSqliteExtensionInstallStore(),
+    extensionsDir: browserExtensionsDir,
     linkedEnvironmentIds: async () => {
       // listLinks answers [] for a missing, unreadable or corrupt file alike, so no links means unknown.
       const { listLinks } = await import('../anywhere/link-store.js');
@@ -246,6 +301,7 @@ export function defaultBrowserProfilesDeps(overrides: Partial<BrowserProfilesDep
     newProfileId: () => `p-${randomBytes(4).toString('hex')}`,
     now: Date.now,
     warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
+    forgetPasswordVault,
     ...overrides,
   };
 }
@@ -258,6 +314,8 @@ export class BrowserProfiles extends Context.Service<
     readonly create: (input: {
       readonly name: string;
       readonly bindTo?: BrowserProfileBindingScope;
+      /** PAN-6045: where an imported profile's cookies came from; with it the kind is `imported`. */
+      readonly source?: BrowserProfileSource;
     }) => Effect.Effect<BrowserProfileView, BrowserProfilesError>;
     readonly rename: (profileId: string, name: string) => Effect.Effect<BrowserProfileView, BrowserProfilesError>;
     /** Closes the profile's tabs and partitions, deletes its directories and rows. */
@@ -281,7 +339,15 @@ export class BrowserProfiles extends Context.Service<
      */
     readonly forgetCertificate: (id: string) => Effect.Effect<{ readonly reloadedTabs: number }, BrowserProfilesError>;
     /** Opens the tab's page again in another profile, then closes the old tab. */
-    readonly reopen: (tabId: string, profileId: string) => Effect.Effect<BrowserTabSnapshot, BrowserProfilesError>;
+    /**
+     * Opens the tab's page again in another profile, on another execution host, or both (PAN-6047),
+     * then closes the old tab. A reopen that changes neither answers `same_partition`.
+     */
+    readonly reopen: (
+      tabId: string,
+      /** A profile id, or the profile and/or execution host to move to. */
+      target: string | { readonly profileId?: string; readonly executionHost?: BrowserExecutionHost },
+    ) => Effect.Effect<BrowserTabSnapshot, BrowserProfilesError>;
     /** P6 seam: the profile a new tab of this owner would use. */
     readonly resolveProfile: (owner: BrowserTabSnapshot['owner']) => Effect.Effect<string, BrowserProfilesError>;
     readonly profileExists: (profileId: string) => Effect.Effect<boolean, BrowserProfilesError>;
@@ -408,7 +474,18 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     return view;
   };
 
-  const settingsView = (settings: BrowserProfileSettings): BrowserProfileSettingsView => ({
+  const desktopView = async (desktop: NormalizedBrowserDesktop): Promise<BrowserDesktopSettingsView> => {
+    const decision = await (deps.previewTunnel ?? ((config) => readPreviewTunnelPolicy({ config: () => config })))(desktop);
+    return {
+      nativeRender: desktop.nativeRender,
+      previewTunnel: desktop.previewTunnel,
+      previewTunnelLocked: decision.locked,
+      previewTunnelReason: decision.reason,
+      platform: process.platform,
+    };
+  };
+
+  const settingsView = async (settings: BrowserProfileSettings): Promise<BrowserProfileSettingsView> => ({
     defaultProfileId: settings.defaultProfile,
     scope: settings.profileScope,
     identity: settings.identity,
@@ -421,9 +498,17 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     defaultViewport: settings.defaultViewport,
     downloadsDir: settings.downloadsDir,
     executable: settings.executable,
+    keepSessionCookies: settings.keepSessionCookies,
+    offerToSavePasswords: settings.offerToSavePasswords,
+    passwordFillReauth: settings.passwordFillReauth,
+    network: settings.network,
+    captureRetentionDays: settings.captureRetentionDays,
+    recordingFrameRate: settings.recordingFrameRate,
+    recordingShowInput: settings.recordingShowInput,
+    desktop: await desktopView(settings.desktop),
   });
 
-  /** Deletes a profile: tabs, partition, directories, rows, and the default setting naming it. */
+  /** Deletes a profile: tabs, partition, directories, rows (extension rows and prepared folder too), and the default setting naming it. */
   const deleteProfile = async (profileId: string): Promise<number> => {
     const closedTabs = await run(browser.closeProfileTabs(profileId));
     await run(browser.restartPartition(profileId));
@@ -432,7 +517,13 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     for (const entry of entries) {
       if (isPartitionOfProfile(entry, profileId)) await deps.rm(NodePath.join(profilesDir, entry), { recursive: true, force: true });
     }
+    // PAN-6046 (D-20): its saved logins go with it; a failure does not stop the deletion.
+    if (!(await deps.forgetPasswordVault(profileId).catch(() => false))) {
+      deps.warn(`[browser] could not delete saved passwords for profile ${profileId}`);
+    }
     await deps.profiles.deleteProfileRows(profileId);
+    await deps.extensions.deleteProfileRows(profileId);
+    await deps.rm(preparedProfileDirectory(deps.extensionsDir(), profileId), { recursive: true, force: true });
     if (deps.readConfig().defaultProfile === profileId) {
       await deps.saveSettings({ defaultProfile: DEFAULT_BROWSER_PROFILE_ID });
     }
@@ -504,7 +595,9 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
       let profileId = deps.newProfileId();
       while (stored.some((profile) => profile.profileId === profileId)) profileId = deps.newProfileId();
       const now = deps.now();
-      await deps.profiles.insertProfile({ profileId, name, kind: 'persistent', owner: null, source: null, createdAt: now, updatedAt: now });
+      const source = input.source ?? null;
+      const kind = source === null ? 'persistent' : 'imported';
+      await deps.profiles.insertProfile({ profileId, name, kind, owner: null, source, createdAt: now, updatedAt: now });
       if (input.bindTo !== undefined) await deps.profiles.setBinding(input.bindTo, profileId);
       return viewOf(profileId);
     });
@@ -550,6 +643,8 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
         ...(input.identity === undefined ? {} : { identity: input.identity }),
         ...Object.fromEntries(BROWSER_GENERAL_SETTING_KEYS.filter((key) => input[key] !== undefined).map((key) => [key, input[key]])),
       });
+      // PAN-6045: turning it off deletes every snapshot; turning it on snapshots the open partitions.
+      if (input.keepSessionCookies !== undefined) await run(browser.setSessionCookiesEnabled(saved.keepSessionCookies));
       return settingsView(saved);
     });
 
@@ -563,11 +658,14 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
         // No cookies to clear when it is not open; closing it drops every incognito cookie.
         const context = await run(browser.liveContext(profileId));
         if (context === null) return { removed: 0, reloadedTabs: 0 };
-        if (scope === 'google') return { ...(await clearProfileCookies(context, scope)), reloadedTabs: 0 };
+        if (scope === 'google') return { ...(await clearProfileCookies(context, scope, profileId)), reloadedTabs: 0 };
         const removed = (await countCookies(profileId)) ?? 0;
         return { removed, reloadedTabs: await run(browser.restartPartition(profileId)) };
       }
-      const { removed } = await clearProfileCookies(await run(browser.partitionContext(profileId)), scope);
+      const context = await run(browser.partitionContext(profileId));
+      // PAN-6045 H-4: under the cookie lock, then the session snapshot is rewritten so a stale one cannot resurrect them.
+      const { removed } = await withCookieMutationLock(profileId, () => clearProfileCookies(context, scope, profileId));
+      await run(browser.saveSessionCookies(profileId));
       if (scope === 'google' || (await deps.sites.deleteTrustForProfile(profileId)) === 0) return { removed, reloadedTabs: 0 };
       return { removed, reloadedTabs: await run(browser.restartPartition(profileId)) };
     });
@@ -630,14 +728,29 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
       return readSiteSettings(input.profileId);
     });
 
-  const reopen: BrowserProfiles['Service']['reopen'] = (tabId, profileId) =>
+  // PAN-6052: a document's grant serves only its tab, so the reopened tab gets a fresh one.
+  const reopenableUrl = async (url: string | undefined): Promise<string | undefined> => {
+    const address = url === undefined ? null : documentAddressOf(url);
+    return address === null ? url : documentUrlForAddress(address).catch(() => url);
+  };
+
+  const reopen: BrowserProfiles['Service']['reopen'] = (tabId, targetInput) =>
     attempt(async () => {
+      const target = typeof targetInput === 'string' ? { profileId: targetInput } : targetInput;
       const old = await run(browser.getTab(tabId));
-      if (old.profileId === profileId) throw new BrowserSameProfileError({ profileId });
+      const profileId = target.profileId ?? old.profileId;
+      const executionHost = target.executionHost ?? old.executionHost;
+      const sameHost =
+        executionHost.kind === old.executionHost.kind &&
+        (executionHost.kind === 'local' || (old.executionHost.kind === 'linked' && executionHost.environmentId === old.executionHost.environmentId));
+      if (target.executionHost === undefined && old.profileId === profileId) throw new BrowserSameProfileError({ profileId });
+      if (target.executionHost !== undefined && old.profileId === profileId && sameHost) {
+        throw new BrowserExecutionHostError({ reason: 'same_partition', detail: 'The tab already browses in that profile on that machine.' });
+      }
       await requireExisting(profileId);
-      const url = navigableUrl(old);
+      const url = await reopenableUrl(navigableUrl(old));
       const opened = await run(
-        browser.openTab({ owner: old.owner, profileId, hidden: old.hidden, ...(url === undefined ? {} : { url }) }),
+        browser.openTab({ owner: old.owner, profileId, executionHost, hidden: old.hidden, ...(url === undefined ? {} : { url }) }),
       );
       await run(browser.closeTab(tabId));
       return opened;

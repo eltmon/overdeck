@@ -1402,5 +1402,875 @@
     "upstream": "t3code",
     "path": "apps/server/src/preview/ServerBrowser.ts",
     "commit": "3001ddd865"
+  },
+  {
+    "local": "src/lib/browser/agent-full-page.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cdp/commands/cdp-full-page-screenshot.ts",
+    "commit": "708c6837453"
+  },
+  {
+    "local": "src/lib/browser/agent-recording.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "f778e0ee62"
+  },
+  {
+    "local": "src/lib/browser/agent-recording.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowserPage.ts",
+    "commit": "f778e0ee62"
+  },
+  {
+    "local": "packages/contracts/src/context-envelope.ts",
+    "upstream": "t3code",
+    "path": "packages/shared/src/composerContextReferences.ts",
+    "commit": "2a722b2446"
+  },
+  {
+    "local": "packages/contracts/src/browser-cookie-import.ts",
+    "upstream": "t3code",
+    "path": "packages/contracts/src/browserImport.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/browser-import/cookieImportWizardLogic.ts",
+    "upstream": "t3code",
+    "path": "apps/web/src/components/settings/browserImportWizard.logic.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/__tests__/chromium-cookies.test.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/ChromiumCookies.test.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/__tests__/chromium-keys.test.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/ChromiumKeys.test.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/__tests__/cookie-database.test.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/CookieDatabase.test.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/__tests__/firefox-cookies.test.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/FirefoxCookies.test.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/__tests__/safari-cookies.test.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/SafariCookies.test.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/__tests__/source-state.test.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/Sources.test.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/__tests__/sources.test.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/Sources.test.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/chromium-cookies.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/ChromiumCookies.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/chromium-cookies.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/sources/browser-cookie-source-partition.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/chromium-keys.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/ChromiumKeys.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/chromium-keys.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/sources/browser-cookie-key.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/cookie-database.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/CookieDatabase.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/firefox-cookies.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/FirefoxCookies.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/import-plan.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/browser-cookie-import-write.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/json-cookies.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/imports/import-cookie-file.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/json-cookies.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/sources/browser-cookie-validation.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/json-cookies.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/sources/browser-cookie-source-partition.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/mutation-lock.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/mutation/cookie-mutation-lock.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/safari-cookies.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/SafariCookies.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/safari-cookies.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/SafariPermission.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/source-state.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/Sources.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/source-state.ts",
+    "upstream": "t3code",
+    "path": "packages/shared/src/HostProcess.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/sources.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/Sources.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/sources.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/sources/browser-cookie-source-profiles.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/session-cookies.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/session-restore/browser-session-cookie-snapshot-file.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/session-cookies.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/session-restore/browser-session-cookie-restore.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/captures/tab-recording.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowserPage.ts",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "src/lib/browser/captures/tab-recording.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "src/lib/browser/captures/tab-recording.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/RecordingInput.ts",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "src/lib/browser/captures/tab-recording.ts",
+    "upstream": "t3code",
+    "path": "apps/web/src/browser/recordingCompositor.ts",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "src/lib/browser/documents/document-grants.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/document-preview/doc-preview-grant-registry.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/documents/document-reader.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/document-preview/doc-preview-file-reader.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/documents/document-reader.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/document-preview/doc-preview-protocol.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/devtools/browserDevToolsDockLayout.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/devtools/browser-devtools-dock.ts",
+    "commit": "3a8da6b4e4c"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/devtools/BrowserDevToolsDock.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/devtools-dock/BrowserDevToolsDock.tsx",
+    "commit": "3a8da6b4e4c"
+  },
+  {
+    "local": "packages/contracts/src/browser-extension.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/extensions/browser-extension-webstore.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/manifest.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-manifest.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/permission-warnings.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/extensions/browser-extension-permission-warnings.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/permission-warnings.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/permissions/browser-extension-permission-summary.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/permission-warnings.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/extensions/browser-extension-unsupported-features.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/permission-warnings.ts",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/assemble-chrome/extensions/browser-extension-permission-messages.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/match-pattern.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/extensions/browser-extension-match-pattern.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/crx.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-crx.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/archive.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-archive.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/__tests__/crx-fixture.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-crx-fixture.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/web-store.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/web-store/browser-extension-webstore-download.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/web-store.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/web-store/browser-extension-webstore-updater.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/prepare.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-load-directory.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/prepare.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-worker-shim-injection.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/prepare.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-web-accessible-resources.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/native-hosts.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/native-messaging/browser-extension-native-host-locations.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/native-hosts.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/native-messaging/browser-extension-native-host-lookup.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/updater.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/web-store/browser-extension-webstore-updater.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/updater.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/web-store/browser-extension-held-updates.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/dev-servers/label-proxy.ts",
+    "upstream": "orca",
+    "path": "src/main/ports/workspace-labels/localhost-worktree-label-proxy.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/dev-servers/label-proxy.ts",
+    "upstream": "orca",
+    "path": "src/shared/workspace/ports/localhost-worktree-labels.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/dev-servers/listeners.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/PortScanner.ts",
+    "commit": "aca353f2bb4"
+  },
+  {
+    "local": "src/lib/browser/dev-servers/listeners.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/process/windowsTcpListeners.ts",
+    "commit": "aca353f2bb4"
+  },
+  {
+    "local": "src/lib/browser/dev-servers/stop-server.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/PortScanner.ts",
+    "commit": "aca353f2bb4"
+  },
+  {
+    "local": "src/lib/browser/network/linked-socks.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/network/tunnels/remote-browser-socks-server.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/network/proxy-bypass-rules.ts",
+    "upstream": "orca",
+    "path": "src/shared/network/proxy-bypass-rules.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/network/socks-request.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/network/tunnels/remote-browser-socks-request.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/network/tunnel-destination-policy.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/network/tunnels/browser-network-tunnel-destination-policy.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/network/upstream-proxy.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/network/tunnels/browser-network-tunnel-proxy-selection.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/network/upstream-proxy.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/network/tunnels/browser-network-tunnel-proxy-connect.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/network/upstream-proxy.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/network/tunnels/http-connect-tunnel-socket.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/network/upstream-proxy.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/network/tunnels/proxy-handshake-socket.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/network/upstream-proxy.ts",
+    "upstream": "orca",
+    "path": "src/shared/network/network-proxy.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "packages/contracts/src/browser-passwords.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/passwords/browser-passwords-types.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "packages/contracts/src/browser-passwords.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/prompts/browser-passkey-request.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/__tests__/form-parser.test.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-form-parser.test.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/detector.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-detector.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/element-tokens.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-element-tokens.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/field-fill.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-field-fill.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/field-rules.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-field-rules.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/focus-tracker.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-focus-tracker.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/form-parser.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-form-parser.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/form-scan.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-form-scan.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/guest-port.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-guest-channels.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/guest-port.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-guest-port.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/submit-tracker.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-submit-tracker.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Settings/browser/PasswordEntryDialog.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/settings/browser/passwords/BrowserPasswordEntryDialog.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Settings/browser/PasswordImportMenu.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/settings/browser/passwords/BrowserPasswordImportMenu.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Settings/browser/PasswordImportMenu.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/settings/browser/passwords/browser-password-import-toast.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Settings/browser/PasswordNeverList.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/settings/browser/passwords/BrowserPasswordNeverList.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Settings/browser/PasswordsPanel.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/settings/browser/passwords/BrowserPasswordsSection.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Settings/browser/PasswordsPanel.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/settings/browser/passwords/BrowserPasswordList.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Settings/browser/PasswordsPanel.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/settings/browser/passwords/BrowserPasswordPreferences.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/passwords/BrowserPasskeyBanner.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/assemble-chrome/feedback/BrowserPasskeyRequestBanner.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/passwords/BrowserPasswordFillDropdown.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/passwords/BrowserPasswordFillDropdown.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/passwords/BrowserPasswordKeyButton.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/passwords/BrowserPasswordSaveButton.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/passwords/BrowserPasswordSavePrompt.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/passwords/BrowserPasswordSaveButton.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/passwords/useBrowserCredentials.ts",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/passwords/browser-password-page-store.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/passwords/useBrowserCredentials.ts",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/assemble-chrome/feedback/browser-passkey-request-state.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passkey-watch-script.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passkeys/browser-passkey-request-watch.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/__tests__/csv-import.test.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-csv-import.test.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/__tests__/origin.test.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-origin.test.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/__tests__/vault-store.test.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-store.test.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/chromium-import.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-chromium-import.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/csv-import.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-csv-import.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/import-merge.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-import-merge.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/login-tracker.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-login-tracker.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/origin.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-origin.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/payloads.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-guest-payloads.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/reauth.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-reauth.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/save-decision.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-save-decision.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/vault-file.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-vault-file.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/vault-store.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-store.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/vaults.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-vaults.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/tab-passkeys.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/webauthn/browser-passkey-requests.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/tab-passwords.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-guest-service.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/tab-passwords.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-save-prompts.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "apps/mobile/android/app/src/main/java/ai/overdeck/app/LocalPreviewSocksListener.java",
+    "upstream": "t3code",
+    "path": "apps/mobile/modules/t3-preview-tunnel/android/src/main/java/expo/modules/t3previewtunnel/SocksListener.kt",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "apps/mobile/android/app/src/main/java/ai/overdeck/app/LocalPreviewView.java",
+    "upstream": "t3code",
+    "path": "apps/mobile/modules/t3-preview-tunnel/android/src/main/java/expo/modules/t3previewtunnel/T3TunnelWebView.kt",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "apps/mobile/android/app/src/main/java/ai/overdeck/app/OverdeckLocalPreviewPlugin.java",
+    "upstream": "t3code",
+    "path": "apps/mobile/modules/t3-preview-tunnel/android/src/main/java/expo/modules/t3previewtunnel/T3PreviewTunnelModule.kt",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "apps/mobile/ios/App/App/LocalPreviewSocksListener.swift",
+    "upstream": "t3code",
+    "path": "apps/mobile/modules/t3-preview-tunnel/ios/T3SocksListener.swift",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "apps/mobile/ios/App/App/LocalPreviewViewController.swift",
+    "upstream": "t3code",
+    "path": "apps/mobile/modules/t3-preview-tunnel/ios/T3TunnelWebView.swift",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "apps/mobile/ios/App/App/OverdeckLocalPreviewPlugin.swift",
+    "upstream": "t3code",
+    "path": "apps/mobile/modules/t3-preview-tunnel/ios/T3PreviewTunnelModule.swift",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/browserTouchInput.ts",
+    "upstream": "t3code",
+    "path": "apps/mobile/src/features/browser/preview-stream.browser.ts",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "src/lib/browser/editable-probe.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "apps/desktop/src/browser/browser-sessions.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserSession.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/cdp-relay.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/CdpRelay.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/desktop-browser-host.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/DesktopBrowserHost.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/guest-input.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/GuestInput.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/guest-preload.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/PickPreload.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/guest-preload.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview-pick-preload.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/guest-shortcuts.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/Manager.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/guest-windows.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/Manager.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/loopback-tunnel.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/LoopbackTunnel.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/passkeys.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/Passkeys.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/pip-preload.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview-pip-preload.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/pip-window.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/Manager.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/port-forwards.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/LoopbackTunnel.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/primary-paste.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/app/DesktopPrimaryPaste.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/socket-owner.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/LoopbackTunnel.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/webview-guard.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/window/DesktopWindow.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "apps/desktop/src/browser/webview-guard.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/WebviewPreferences.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "src/lib/browser/desktop/desktop-channel.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/DesktopBrowserChannel.ts",
+    "commit": "1773b175cbc"
+  },
+  {
+    "local": "packages/contracts/src/desktop-browser.ts",
+    "upstream": "t3code",
+    "path": "packages/contracts/src/desktopBrowser.ts",
+    "commit": "1773b175cbc"
   }
 ]

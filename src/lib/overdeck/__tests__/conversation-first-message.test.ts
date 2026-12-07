@@ -74,6 +74,15 @@ describe('prepareFirstMessage', () => {
     expect(existsSync(attachmentsDir(`draft-${DRAFT_ID}`))).toBe(false);
   });
 
+  it('points draft paths named in the text at the moved files (PAN-6041)', async () => {
+    const uploaded = await draftFile('shot.png');
+    const result = await prepare({ message: `Apply this note.\n**Screenshot:** \`${uploaded}\``, draftId: DRAFT_ID, attachments: [uploaded] });
+    if (!result.ok) throw new Error('expected ok');
+    const moved = join(attachmentsDir(CONV), 'shot.png');
+    expect(result.message).toBe(`@${moved}\nApply this note.\n**Screenshot:** \`${moved}\``);
+    expect(result.message).not.toContain(`draft-${DRAFT_ID}`);
+  });
+
   it('applies the harness transform for a harness that reads attachment paths', async () => {
     const uploaded = await draftFile('notes.pdf');
     const result = await prepare({ message: '', draftId: DRAFT_ID, attachments: [uploaded] }, { harness: 'codex' });

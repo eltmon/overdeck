@@ -107,6 +107,54 @@ describe('pan browser agent verbs', () => {
   });
 });
 
+describe('pan browser annotations (PAN-6041)', () => {
+  let logs: string[];
+
+  beforeEach(() => {
+    callDashboard.mockReset();
+    logs = [];
+    vi.spyOn(console, 'log').mockImplementation((line: string) => void logs.push(line));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    process.exitCode = undefined;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    process.exitCode = undefined;
+  });
+
+  const tab = (tabId: string, url: string, count: number) => ({
+    tabId,
+    url,
+    title: 'T',
+    notes: Array.from({ length: count }, (_, index) => ({ id: `n${index}` })),
+    markdown: `## Design Feedback: ${url}`,
+  });
+
+  it("prints each tab's markdown separated by a blank line", async () => {
+    callDashboard.mockResolvedValue(json(200, { tabs: [tab('t1', 'https://a.test/', 1), tab('t2', 'https://b.test/', 2)] }));
+    await run(['annotations']);
+    expect(lastCall()).toEqual(['/api/browser/agent/notes', { method: 'GET' }]);
+    expect(logs).toEqual(['## Design Feedback: https://a.test/\n\n## Design Feedback: https://b.test/']);
+  });
+
+  it('prints the JSON with --json', async () => {
+    const body = { tabs: [tab('t1', 'https://a.test/', 1)] };
+    callDashboard.mockResolvedValue(json(200, body));
+    await run(['annotations', '--json']);
+    expect(JSON.parse(logs[0]!)).toEqual(body);
+  });
+
+  it('says when there are no unsent notes, for every tab or one', async () => {
+    callDashboard.mockResolvedValue(json(200, { tabs: [] }));
+    await run(['annotations']);
+    callDashboard.mockResolvedValue(json(200, { tabs: [tab('t1', 'https://a.test/', 0)] }));
+    await run(['annotations', '--tab', 't1']);
+    expect(lastCall()).toEqual(['/api/browser/agent/notes?tabId=t1', { method: 'GET' }]);
+    expect(logs).toEqual(['No unsent notes in your browser tabs.', 'No unsent notes on https://a.test/.']);
+  });
+});
+
 describe('browserAgentHeaders', () => {
   it('names OVERDECK_AGENT_ID on agent routes outside an isolated context only', () => {
     const env = { OVERDECK_AGENT_ID: 'agent-pan-1' };

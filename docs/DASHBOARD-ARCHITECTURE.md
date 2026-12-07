@@ -42,6 +42,9 @@ at once. Revisit this if the steady-state heap passes 1 GiB.
 - `/ws/browser?tabId=<id>` — Effect route (`routes/browser-stream.ts`, PAN-6038): one server
   browser tab as JPEG frames (binary) plus JSON control, tab and prompt messages; viewer input
   back. Needs the `admin` scope. See [BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md#stream-protocol).
+- `/ws/browser-devtools?tabId=<id>` — Effect route (`routes/browser-devtools.ts`, PAN-6049): the
+  CDP relay for docked DevTools, between the DevTools frontend and the tab's page. Needs the
+  `admin` scope. See [BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md#devtools-p13).
 
 Every upgrade passes `authorizeDashboardUpgrade` (`ws-auth.ts`): trusted-or-absent
 Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBOARD-AUTH.md).
@@ -975,7 +978,8 @@ door that does not exist; a real record read door would be a separate change.
   clears a bubble whose full text is contained in a later user record (a merged
   queued prompt with extra content) — the red "Not found in transcript" state now
   appears only when no landed or queued record matches or contains the bubble's text
-  at all. Composer delivery still pastes the raw, unwrapped text: every delivery path
+  at all. Composer delivery still pastes the unwrapped text, with control characters other than tab
+  and newline replaced by U+FFFD first (PAN-6231): every delivery path
   (tmux `paste-buffer -p`, Herdr `pane.send_text`, Herdr `agent.prompt` for non-Claude
   harnesses) submits with bracketed paste because raw typed bytes submit a multi-line
   message at its first newline, so the agent sees a long composer message inside
@@ -1162,6 +1166,8 @@ npm --prefix src/dashboard/frontend run build:profile     # writes .tmp/dashboar
 npm --prefix src/dashboard/frontend run preview:profile   # serves it on :3010 (port must be free), proxied to the dashboard on :3011
 cd src/dashboard/frontend && PROFILE_LABEL=baseline npx playwright test tests/profiling/render-profile.spec.ts
 ```
+
+The dashboard on `:3011` must trust the preview origin. A `pan up` dashboard does not trust port 3010 by itself (PAN-6231), so start it with `OVERDECK_TRUSTED_ORIGINS=http://localhost:3010` in its environment.
 
 The spec installs a bippy-based probe (`tests/profiling/render-probe.ts`) before React loads and runs four scenarios: a streaming conversation (40 synthetic deltas through the profile-only `window.__overdeckQueryClient`), a domain-event burst with no conversation open (20 batches applied through `window.useDashboardStore`, each carrying the store's current sequence so replay is unaffected), composer typing, and 65 s of idle tickers. S2 and S4 open the project home `/command-deck/<PROFILE_PROJECT>` (default `overdeck`), because a bare `/command-deck` auto-selects the first conversation. It is read-only: it never clicks a control that changes server state. Results go to `.tmp/pan-4560-profile/<label>.json` and `<label>.md`; each scenario table starts with the watched surfaces, then the top 15 components by updates.
 
@@ -1440,7 +1446,15 @@ kind instead of `paneChoice`. The conversation list read does no pane read, so t
 folds the feed's pane choices into the rows (`withPendingPaneChoices`); the row then shows the
 awaiting-input indicator and sorts into Needs you. `PaneChoiceCard` renders the usage-limit
 variant with one button per option. `POST /api/conversations/:id/pane-choice` answers through
-`resolveAgentPaneIo`, so a Herdr pane is answered with `pane.send_keys`.
+`resolveAgentPaneIo`, so a Herdr pane is answered with `pane.send_keys`. The exact-label parsers
+(folder trust, PAN-4242; Claude Code's account dialog and copy confirmation, PAN-6224) run
+whenever the numbered parse finds no menu, including below a stray numbered run in the
+transcript. Anchors: the folder-trust dialog matches on its "Yes, I trust this folder" label;
+the account dialog on a title starting "This session belongs to another " plus a first row of
+exactly "Exit Claude Code"; the copy confirmation on a "Copy this session to …?" / "Continue
+this session as …?" title with "Continue" and "Go Back" rows. No automatic Overdeck path
+answers the account dialog or the copy confirmation — Change login swaps the machine's login
+under every session, and Copy shares the conversation's history with another account.
 
 **Usage-limit hold (PAN-5856).** `services/usage-limit-hold.ts` runs in the primary dashboard
 only (started from `main.ts`). Every 30 s it reads each live Claude Code agent and conversation
@@ -2471,7 +2485,7 @@ maps a conversation to an explorer root id. The first matching rule wins:
 5. A cwd at or under a project path → `project:<key>`; the longest path wins.
 6. Otherwise `null`.
 
-`useRootLabel(rootId)` returns the project name (never `panopticon-cli` when a
+`useRootLabel(rootId)` returns the project name (never a key such as `od-registry` when a
 name exists), `<ID> · <title cut to 40 chars>` for an issue, the workspace row
 name or `Edit workspace`, and `null` for a `null` root.
 
@@ -3322,7 +3336,7 @@ the differences below.
   (`conversationProjectGroups.tsx`) renders a button for a real project when
   `ConversationList` gets `onOpenProject`; `ConversationsSection` supplies it and
   calls `selectProject(projectDeckKey(project))`, because the header carries the
-  registry key (`panopticon-cli`) while the deck key is the project's name
+  registry key (`od-registry`) while the deck key is the project's name
   (`overdeck`). The **No project** header has no button.
 
 ### Home-less decks in `panesStore`

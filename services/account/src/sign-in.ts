@@ -11,7 +11,7 @@ import { isAllowed, isBlocked, recordPendingAttempt, type SignInFlow } from './g
 import { redirect, setCookie } from './http.ts';
 import { admitOpenSignup } from './signup.ts';
 
-export type Purpose = 'pkce' | 'device' | 'admin' | 'account';
+export type Purpose = 'pkce' | 'device' | 'admin' | 'account' | 'mcp-gateway';
 export const STATE_COOKIE = '__Host-od_state';
 export const AUTH_REQUEST_TTL_MS = 600_000;
 
@@ -26,13 +26,13 @@ export interface AuthRequestRow {
 }
 
 /** D-21: writes the browser-bound continuation and redirects to GitHub. */
-export async function startGitHubLeg(rc: RequestContext, purpose: Purpose, payload: Payload): Promise<Response> {
+export async function startGitHubLeg(rc: RequestContext, purpose: Purpose, payload: Payload, scope?: string): Promise<Response> {
   const state = randomHex(32);
   const now = rc.deps.now();
   await rc.env.DB.prepare('INSERT INTO auth_requests (state_hash, purpose, payload, created_at, expires_at) VALUES (?, ?, ?, ?, ?)')
     .bind(await sha256Hex(state), purpose, JSON.stringify(payload), now, now + AUTH_REQUEST_TTL_MS)
     .run();
-  return redirect(authorizeUrl(rc.config, state), 302, {
+  return redirect(authorizeUrl(rc.config, state, scope), 302, {
     'Set-Cookie': setCookie(STATE_COOKIE, state, { maxAgeS: AUTH_REQUEST_TTL_MS / 1000 }),
   });
 }

@@ -5,9 +5,11 @@ import { promisify } from 'node:util';
 
 import { Cause, Effect, Exit } from 'effect';
 
+import { resolveWorkspaceRepoRoots } from '../project-repos.js';
 import { isOverdeckOwnedOnlyStatus } from '../state-plane.js';
 import { readWorkspacePlan } from '../xbrief/io.js';
 import { subItemsOf, type XBriefDocument } from '../xbrief/types.js';
+import { runContractGateCheck } from './contract-gates.js';
 import { runTestRequirementCheck } from './test-requirement-gate.js';
 
 const execAsync = promisify(exec);
@@ -87,9 +89,12 @@ async function checkUncommittedChanges(workspacePath: string): Promise<string[]>
 
 /** Run the `pan done` preflight checks and return every failure line (empty when clean). */
 export async function runPreflightChecks(workspacePath: string, issueId: string, testWaived?: string): Promise<string[]> {
-  return [
+  const failures = [
     ...await checkIncompletePlanItems(workspacePath, issueId),
     ...await checkUncommittedChanges(workspacePath),
     ...await Effect.runPromise(runTestRequirementCheck(workspacePath, issueId, testWaived)),
   ];
+  // PAN-6299: contract gates judge the committed tree, so they run only once the cheaper checks pass.
+  if (failures.length > 0) return failures;
+  return runContractGateCheck(resolveWorkspaceRepoRoots(issueId, workspacePath), issueId);
 }

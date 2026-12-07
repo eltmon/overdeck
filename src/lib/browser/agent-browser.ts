@@ -8,15 +8,19 @@
  * lane; the operator runs on the system lane without claiming), the foreign-profile rule (D-9),
  * named-URL checks (D-8), reveal (D-16), resize with viewport follow (D-18) and the 50 s cap
  * on every wait (D-19). Resize and appearance go through P3's `adjust` (PAN-6039), so the setting
- * is stored, survives navigation and reaches every viewer.
+ * is stored, survives navigation and reaches every viewer. `notes` (PAN-6041, D-9) reads the
+ * unsent Design Mode notes of in-scope tabs.
  */
 import {
   BROWSER_AUTOMATION_DEFAULT_TIMEOUT_MS,
   BROWSER_AUTOMATION_MAX_TIMEOUT_MS,
+  formatBrowserNotesAsMarkdown,
+  formatBrowserPasskeyRequest,
   resolveBrowserViewport,
   type BrowserAutomationDialogInput,
   type BrowserAutomationEffects,
   type BrowserAutomationNavigateInput,
+  type BrowserAutomationNotes,
   type BrowserAutomationOpenInput,
   type BrowserAutomationResizeInput,
   type BrowserAutomationResizeResult,
@@ -26,14 +30,19 @@ import {
   type BrowserAutomationTabSummary,
   type BrowserTabEvent,
   type BrowserTabOwner,
+  type BrowserAutomationEnvironmentPortTarget,
+  type BrowserExecutionHost,
   type BrowserTabSnapshot,
   type BrowserViewportSetting,
   type BrowserAppearance,
+  type BrowserAgentEnvironment,
+  type BrowserNote,
 } from '@overdeck/contracts';
 
 import { callerReaches, type BrowserCaller } from './agent-caller.js';
 import { runWithActionEffects, type ActionEffectsHost, type StepCheck } from './agent-effects.js';
 import { isForeignProfileTab, type ResolveOwnerProfile } from './agent-profile.js';
+import { listNotes as listStoredNotes } from './design/note-store.js';
 import { BrowserAgentError } from './agent-refs.js';
 import type { AgentSessions, SessionTab } from './agent-sessions.js';
 import type { ServerTab } from './host-types.js';
@@ -41,13 +50,25 @@ import { checkAgentUrl, type NavigationPolicyInput } from './navigation-policy.j
 import { resolveDialog } from './page-dialogs.js';
 import { BrowserControlInterrupted } from './session-control.js';
 import { runOnSystemLane } from './tab-control.js';
+import { cancelPasskeyRequest, passkeyRequestOf } from './tab-passkeys.js';
+import { listTabDownloads } from './tab-downloads.js';
+import { blockedPrints } from './tab-print.js';
 
 /** What the operations need from the browser host (the routes adapt `ServerBrowser`). */
 export interface AgentBrowserHost {
   /** Every tab, hidden ones included. */
   readonly listTabs: () => Promise<readonly BrowserTabSnapshot[]>;
   readonly viewerCounts: () => Promise<ReadonlyMap<string, number>>;
-  readonly openTab: (input: { readonly owner: BrowserTabOwner; readonly url?: string; readonly hidden?: boolean; readonly profileId?: string }) => Promise<BrowserTabSnapshot>;
+  readonly openTab: (input: {
+    readonly owner: BrowserTabOwner;
+    readonly url?: string;
+    readonly hidden?: boolean;
+    readonly profileId?: string;
+    readonly executionHost?: BrowserExecutionHost;
+    /** PAN-6050 D-2: `server` streams the tab even in the desktop app; `opener` is who asked. */
+    readonly render?: 'server';
+    readonly opener?: 'agent' | 'person';
+  }) => Promise<BrowserTabSnapshot>;
   readonly closeTab: (tabId: string) => Promise<void>;
   readonly withLiveTab: <A>(tabId: string, work: (tab: ServerTab) => Promise<A>) => Promise<A>;
   /** P3's `adjust` chrome input: stores the setting and tells every viewer (D-18). */
@@ -70,11 +91,61 @@ export interface AgentBrowserDeps {
   readonly publishReveal: (request: RevealRequest) => void;
   /** The profile agents of an owner use (`agentProfileFor`, D-9); injected so tests need no profile store. */
   readonly agentProfile: ResolveOwnerProfile;
+  /**
+   * PAN-6043 (D-18): what agents changed or started on a tab (`agent-environment.ts`
+   * `environmentOf`). Injected by the routes, since importing the observe modules here would make
+   * an import cycle; status omits `environment` without it.
+   */
+  readonly environmentOf?: (tab: ServerTab) => BrowserAgentEnvironment;
+  /** A tab's unsent Design Mode notes; defaults to the note store (PAN-6041). */
+  readonly listNotes?: (tabId: string) => Promise<BrowserNote[]>;
+  /** PAN-6047 D-10: the machine an owner's new tabs run on; default this machine. */
+  readonly defaultExecutionHost?: (owner: BrowserTabOwner, profileId: string) => BrowserExecutionHost;
 }
+
+/** PAN-6047 WI-22: an `environment-port` target as the URL it opens on the owner's machine. */
+export function environmentPortUrl(target: BrowserAutomationEnvironmentPortTarget): string {
+  return `${target.protocol ?? 'http'}://localhost:${target.port}${target.path ?? '/'}`;
+}
+
+const sameHost = (a: BrowserExecutionHost | undefined, b: BrowserExecutionHost): boolean => {
+  const left = a ?? { kind: 'local' as const };
+  return left.kind === 'local' ? b.kind === 'local' : b.kind === 'linked' && b.environmentId === left.environmentId;
+};
 
 /** A resolved target tab. */
 export interface TargetTab extends SessionTab {
   readonly foreignProfile: boolean;
+  /** PAN-6048 D-11: resolved for an agent caller, so extension pages are refused. */
+  readonly forAgent?: boolean;
+}
+
+const EXTENSION_PAGE = /^chrome-extension:/i;
+
+const extensionPageError = () => new BrowserAgentError('extension_page', 'Agents cannot drive extension pages.');
+
+/**
+ * D-11: an agent never drives an extension page (its tab's URL now, or as the snapshot names it).
+ * Runs `work` on the live tab unless refused; the refusal is thrown after `withLiveTab` returns,
+ * since errors thrown inside it come back as host errors.
+ */
+async function unlessExtensionPage<A>(
+  target: TargetTab,
+  withLiveTab: (work: (tab: ServerTab) => Promise<A>) => Promise<A>,
+  work: (tab: ServerTab) => Promise<A>,
+): Promise<A> {
+  const snapshotUrl = target.snapshot.navStatus._tag === 'Idle' ? '' : target.snapshot.navStatus.url;
+  if (target.forAgent === true && EXTENSION_PAGE.test(snapshotUrl)) throw extensionPageError();
+  let refused = false;
+  const result = await withLiveTab((tab) => {
+    if (target.forAgent === true && EXTENSION_PAGE.test(tab.page.url())) {
+      refused = true;
+      return Promise.resolve(undefined as A);
+    }
+    return work(tab);
+  });
+  if (refused) throw extensionPageError();
+  return result;
 }
 
 export const capTimeout = (timeoutMs: number | undefined, fallback = BROWSER_AUTOMATION_DEFAULT_TIMEOUT_MS) =>
@@ -104,13 +175,19 @@ export function controlError(cause: unknown): unknown {
 const titleOf = (snapshot: BrowserTabSnapshot) => (snapshot.navStatus._tag === 'Idle' ? null : snapshot.navStatus.title);
 const urlOf = (snapshot: BrowserTabSnapshot) => (snapshot.navStatus._tag === 'Idle' ? null : snapshot.navStatus.url);
 
+/** PAN-6046 (§5.9): the pending passkey request as an agent sees it, with what to do about it. */
+const agentPasskeyRequest = (tab: ServerTab) => {
+  const request = passkeyRequestOf(tab);
+  return request ? { origin: request.origin, message: formatBrowserPasskeyRequest(request.origin, 'browser_dialog accept:false') } : null;
+};
+
 export class AgentBrowser {
   constructor(private readonly deps: AgentBrowserDeps) {}
 
   /** The caller's in-scope tabs with their viewer counts. */
   async tabsInScope(caller: BrowserCaller): Promise<TargetTab[]> {
     const [tabs, viewers] = await Promise.all([this.deps.host.listTabs(), this.deps.host.viewerCounts()]);
-    const reachable = tabs.filter((snapshot) => callerReaches(caller, snapshot.owner));
+    const reachable = tabs.filter((snapshot) => callerReaches(caller, snapshot.owner, snapshot));
     // One resolution per owner, not per tab.
     const profiles = new Map<string, Promise<string>>();
     const profileFor = (owner: BrowserTabOwner) => {
@@ -145,12 +222,16 @@ export class AgentBrowser {
       target = tabs.find((tab) => tab.snapshot.tabId === current)!;
     }
     this.deps.sessions.touch(caller, target.snapshot.tabId);
-    return target;
+    return { ...target, forAgent: caller.kind === 'agent' };
   }
 
   /** A read on the observe lane: works while a person controls the tab. */
   runRead<A>(target: TargetTab, work: (tab: ServerTab) => Promise<A>): Promise<A> {
-    return this.deps.host.withLiveTab(target.snapshot.tabId, (tab) => tab.control.observe(() => work(tab)));
+    return unlessExtensionPage(
+      target,
+      (live) => this.deps.host.withLiveTab(target.snapshot.tabId, live),
+      (tab) => tab.control.observe(() => work(tab)),
+    );
   }
 
   /** A mutation: an agent claims the tab and runs on the agent lane; the operator on the system lane. */
@@ -160,10 +241,23 @@ export class AgentBrowser {
     // The agent lane takes an absolute `performance.now()` deadline for work still queued.
     const deadline = budgetMs === undefined ? undefined : performance.now() + budgetMs;
     try {
-      return await this.deps.host.withLiveTab(target.snapshot.tabId, (tab) => tab.control.agent(caller.agentId, () => work(tab), deadline));
+      return await unlessExtensionPage(
+        { ...target, forAgent: true },
+        (live) => this.deps.host.withLiveTab(target.snapshot.tabId, live),
+        (tab) => tab.control.agent(caller.agentId, () => work(tab), deadline),
+      );
     } catch (cause) {
       throw controlError(cause);
     }
+  }
+
+  /**
+   * PAN-6043 D-17: undoing what the caller set up (emulate reset, intercept disable, capture and
+   * record stop) runs on the system lane with no claim, so it works while a person controls
+   * the tab. The feature module checks the caller started what it ends.
+   */
+  runTeardown<A>(target: TargetTab, work: (tab: ServerTab) => Promise<A>): Promise<A> {
+    return this.deps.host.withLiveTab(target.snapshot.tabId, (tab) => runOnSystemLane(tab, work));
   }
 
   /** The effects host for one live tab (agent-effects.ts). */
@@ -174,6 +268,8 @@ export class AgentBrowser {
       observeTabEvents: this.deps.host.observeTabEvents,
       dialog: () => (tab.dialog ? { type: tab.dialog.type, message: tab.dialog.message } : null),
       fileChooser: () => (tab.fileChooser ? { multiple: tab.fileChooser.multiple, accept: tab.fileChooser.accept } : null),
+      blockedPrints: () => blockedPrints(tab),
+      passkeyRequest: () => agentPasskeyRequest(tab),
       ...(pageChange ? { pageChange } : {}),
     };
   }
@@ -205,6 +301,32 @@ export class AgentBrowser {
 
   async tabs(caller: BrowserCaller): Promise<BrowserAutomationTabSummary[]> {
     return (await this.tabsInScope(caller)).map((tab) => this.summary(caller, tab));
+  }
+
+  /**
+   * The unsent notes of the caller's in-scope tabs (D-9): the named tab, else every in-scope tab
+   * that has notes. Reads through `tabsInScope`, not `resolveTarget`: the operator's notes usually
+   * sit on a tab the agent never opened (maybe a foreign-profile tab nobody views), and reading
+   * notes drives nothing, so it neither touches the session nor needs a live page.
+   */
+  async notes(caller: BrowserCaller, tabId?: string): Promise<BrowserAutomationNotes> {
+    const inScope = await this.tabsInScope(caller);
+    const chosen = tabId === undefined ? inScope : inScope.filter((tab) => tab.snapshot.tabId === tabId);
+    if (tabId !== undefined && chosen.length === 0) throw notFound(tabId);
+    const read = this.deps.listNotes ?? ((id: string) => listStoredNotes(id));
+    const tabs = await Promise.all(
+      chosen.map(async ({ snapshot }) => {
+        const notes = await read(snapshot.tabId);
+        return {
+          tabId: snapshot.tabId,
+          url: urlOf(snapshot) ?? notes[0]?.page.sanitizedUrl ?? '',
+          title: titleOf(snapshot) ?? notes[0]?.page.title ?? '',
+          notes,
+          markdown: formatBrowserNotesAsMarkdown(notes, { includePageDetails: true }),
+        };
+      }),
+    );
+    return { tabs: tabId === undefined ? tabs.filter((tab) => tab.notes.length > 0) : tabs };
   }
 
   /** The tab an operation would act on, who controls it, and the caller's tabs. */
@@ -243,8 +365,14 @@ export class AgentBrowser {
         ? { type: tab.dialog.type, message: tab.dialog.message, defaultValue: tab.dialog.defaultValue, ...(tab.dialog.authChallengeId ? { authChallengeId: tab.dialog.authChallengeId } : {}) }
         : null,
       fileChooser: tab.fileChooser ? { multiple: tab.fileChooser.multiple, accept: tab.fileChooser.accept } : null,
+      // PAN-6046 (FR-12): a passkey or security key the page waits on, which an agent cannot provide.
+      passkeyRequest: agentPasskeyRequest(tab),
       ...(viewport ? { viewport } : {}),
       profileId: snapshot.profileId,
+      render: snapshot.render ?? 'server',
+      // D-13: download URLs can carry signed tokens, so an agent never sees another profile's.
+      ...(caller.kind === 'agent' && target.foreignProfile ? {} : { downloads: listTabDownloads(snapshot.tabId) }),
+      ...(this.deps.environmentOf ? { environment: this.deps.environmentOf(tab) } : {}),
       tabs,
     };
   }
@@ -256,11 +384,28 @@ export class AgentBrowser {
    */
   async open(caller: BrowserCaller, input: BrowserAutomationOpenInput): Promise<BrowserAutomationStatus> {
     if (caller.kind === 'agent' && input.owner !== undefined) throw new BrowserAgentError('bad_request', 'owner is set from your identity.');
-    const url = input.url === undefined ? undefined : await this.checkUrl(caller, input.url);
+    if (input.url !== undefined && input.target !== undefined) throw new BrowserAgentError('bad_request', 'Give url or target, not both.');
+    const requested = input.target === undefined ? input.url : environmentPortUrl(input.target);
+    const url = requested === undefined ? undefined : await this.checkUrl(caller, requested);
+    const newOwner: BrowserTabOwner = caller.kind === 'agent' ? caller.scopes[0]! : (input.owner ?? { kind: 'floating' });
+    const profileId = caller.kind === 'agent' ? await this.deps.agentProfile(newOwner) : undefined;
+    // D-24: an agent's new tabs run on the owner's default machine, and a tab on another machine
+    // is reused only when the agent named it for a plain url.
+    // D-25: a bridged caller's tabs always run on its own machine.
+    const defaultHost =
+      caller.kind === 'agent' && caller.requiredHost
+        ? caller.requiredHost
+        : caller.kind === 'agent' && profileId !== undefined
+          ? (this.deps.defaultExecutionHost?.(newOwner, profileId) ?? null)
+          : null;
     let reused: TargetTab | undefined;
     if (input.reuse !== false) {
       if (input.tabId !== undefined) reused = await this.resolveTarget(caller, input.tabId);
       else if (caller.kind === 'agent') reused = await this.resolveTarget(caller, undefined).catch(() => undefined);
+      const named = input.tabId !== undefined && input.target === undefined;
+      if (reused && defaultHost !== null && !named && !sameHost(reused.snapshot.executionHost, defaultHost)) reused = undefined;
+      // PAN-6050: a streamed tab was asked for; the current desktop tab is not reused for it.
+      if (reused && !named && input.render === 'server' && reused.snapshot.render === 'desktop') reused = undefined;
     }
     let tabId: string;
     let show: boolean;
@@ -275,12 +420,15 @@ export class AgentBrowser {
         });
       }
     } else {
-      owner = caller.kind === 'agent' ? caller.scopes[0]! : (input.owner ?? { kind: 'floating' });
+      owner = newOwner;
       await this.deps.sessions.prepareOpen(caller);
       const snapshot = await this.deps.host.openTab({
         owner,
         ...(url === undefined ? {} : { url }),
-        ...(caller.kind === 'agent' ? { profileId: await this.deps.agentProfile(owner) } : {}),
+        ...(profileId === undefined ? {} : { profileId }),
+        ...(defaultHost?.kind === 'linked' ? { executionHost: defaultHost } : {}),
+        ...(input.render === 'server' ? { render: 'server' as const } : {}),
+        opener: caller.kind === 'agent' ? 'agent' : 'person',
       });
       tabId = snapshot.tabId;
       this.deps.sessions.recordOpened(caller, tabId);
@@ -343,7 +491,19 @@ export class AgentBrowser {
       if (caller.kind === 'agent' && !tab.control.agentCanActNow(caller.agentId)) {
         throw controlError(new BrowserControlInterrupted({ reason: tab.control.controller !== null ? 'humanControl' : 'agentMismatch' }));
       }
-      if (!tab.dialog) throw new BrowserAgentError('bad_request', 'No dialog is open on this tab.');
+      if (!tab.dialog) {
+        // PAN-6046 (FR-12): with no JavaScript dialog, accept:false cancels a pending passkey request.
+        const passkey = passkeyRequestOf(tab);
+        if (!passkey) throw new BrowserAgentError('bad_request', 'No dialog is open on this tab.');
+        if (input.accept) {
+          throw new BrowserAgentError(
+            'bad_request',
+            `${passkey.origin} is waiting for a passkey or security key, which you can't provide. Ask the user to finish it, or dismiss it with accept:false.`,
+          );
+        }
+        await cancelPasskeyRequest(tab, passkey.requestId);
+        return;
+      }
       await resolveDialog(tab, {
         accept: input.accept,
         ...(input.promptText === undefined ? {} : { promptText: input.promptText }),

@@ -242,9 +242,9 @@ export type CodexOverdeckMcpServer = ProjectMcpServer & { defaultToolsApprovalMo
 /**
  * PAN-4933 W-INJ2: `{}` unless the harness uses a Codex home; never throws.
  * PAN-5061: the map also carries the launch project's servers, each with `approve` like `overdeck`.
- * `defaultToolsApprovalMode: 'approve'` is required because Overdeck's MCP tools
- * carry no `readOnlyHint` annotations, so Codex would otherwise refuse every
- * model-initiated call under `approval_policy = "never"` (planning landmine,
+ * `defaultToolsApprovalMode: 'approve'` is required because Overdeck's write tools
+ * carry `readOnlyHint: false` (PAN-6237), so Codex would otherwise refuse every
+ * model-initiated write call under `approval_policy = "never"` (planning landmine,
  * see .overdeck/context/codebase/concerns.md).
  */
 export async function prepareCodexOverdeckMcp(owner: OverdeckMcpLaunchOwner): Promise<Record<string, CodexOverdeckMcpServer>> {

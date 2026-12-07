@@ -233,7 +233,7 @@ describe('/mcp over the overdeck.ai relay (PAN-5492 FR-6)', () => {
   beforeEach(() => {
     writeFileSync(
       join(home, 'config.yaml'),
-      `mcp:\n  public:\n    enabled: true\n    relay:\n      enabled: true\n      hostname: ${HOST}\n`,
+      `mcp:\n  public:\n    enabled: true\n    relay:\n      enabled: true\n      hostname: ${HOST}\n      shared: true\n`,
     );
     invalidatePublicMcpConfig();
   });
@@ -243,10 +243,10 @@ describe('/mcp over the overdeck.ai relay (PAN-5492 FR-6)', () => {
     invalidatePublicMcpConfig();
   });
 
-  /** POST /mcp on a relay-tagged socket. */
-  async function sendRelay(headers: Record<string, string>, body?: string): Promise<SentResponse> {
+  /** POST /mcp on a relay-tagged socket (PAN-6240: `via: 'gateway'` for the shared address's gateway). */
+  async function sendRelay(headers: Record<string, string>, body?: string, via?: 'gateway'): Promise<SentResponse> {
     const socket = new PassThrough();
-    markRelaySocket(socket, { clientIp: '198.51.100.7' });
+    markRelaySocket(socket, { clientIp: '198.51.100.7', via });
     const base = HttpServerRequest.fromWeb(new Request('http://dashboard.test/mcp', { method: 'POST', headers: { host: 'evil.example', ...headers }, body }));
     Object.defineProperty(base.source, 'socket', { value: socket });
     const request = base.modify({ remoteAddress: Option.some('127.0.0.1') });
@@ -281,6 +281,146 @@ describe('/mcp over the overdeck.ai relay (PAN-5492 FR-6)', () => {
     const response = await sendRelay(MCP_HEADERS, TOOLS_LIST);
     expect(response.status).toBe(401);
     expect(response.headers['www-authenticate']).toBe(`Bearer resource_metadata="https://${HOST}/.well-known/oauth-protected-resource/mcp"`);
+  });
+
+  describe('gateway binding (PAN-6240 D-8)', () => {
+    const oauthToken = (publicIngress?: 'gateway') => createAccessToken({
+      name: 'ChatGPT (OAuth)', scopes: ['read:state', 'read:conversations'], kind: 'token',
+      oauthClientId: `odc_${'7'.repeat(32)}`, oauthFamilyId: '8'.repeat(32),
+      expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+      ...(publicIngress ? { publicIngress } : {}),
+    });
+
+    it('serves a gateway sign-in token on gateway ingress', async () => {
+      const { token } = await oauthToken('gateway');
+      const listed = await sendRelay({ ...MCP_HEADERS, ...bearer(token) }, TOOLS_LIST, 'gateway');
+      expect(listed.status).toBe(200);
+    });
+
+    it('refuses a gateway sign-in token on relay ingress and on the local dashboard with 401 invalid_token', async () => {
+      const { token } = await oauthToken('gateway');
+      const relayed = await sendRelay({ ...MCP_HEADERS, ...bearer(token) }, TOOLS_LIST);
+      expect(relayed.status).toBe(401);
+      expect(relayed.json).toEqual({ error: 'invalid_token' });
+      expect(relayed.headers['www-authenticate']).toBe('Bearer error="invalid_token"');
+      const local = await send('POST', { ...MCP_HEADERS, ...bearer(token) }, TOOLS_LIST);
+      expect(local.status).toBe(401);
+      expect(local.json).toEqual({ error: 'invalid_token' });
+    });
+
+    it('refuses a passthrough sign-in token on gateway ingress with 401 invalid_token', async () => {
+      const { token } = await oauthToken();
+      const response = await sendRelay({ ...MCP_HEADERS, ...bearer(token) }, TOOLS_LIST, 'gateway');
+      expect(response.status).toBe(401);
+      expect(response.json).toEqual({ error: 'invalid_token' });
+      expect(response.headers['www-authenticate']).toBe('Bearer error="invalid_token"');
+    });
+  });
+});
+
+describe('/mcp refusal entry (PAN-6236 FR-8)', () => {
+  const audit = vi.fn();
+  const audited = Layer.mergeAll(
+    remoteRequestGateLayer,
+    makeMcpRouteLayer({ makeApi: () => ({ request: async () => ({ status: 200, json: [] }) }), audit }),
+  );
+
+  beforeEach(() => {
+    audit.mockReset();
+  });
+
+  it('writes one entry naming the reason and the request shape when the transport answers 400', async () => {
+    const { token } = await createAccessToken({ name: 'mcp', scopes: ['read:state'], kind: 'token' });
+    const response = await send('POST', { ...MCP_HEADERS, ...bearer(token), 'mcp-protocol-version': '2026-06-18' }, TOOLS_LIST, audited);
+
+    expect(response.status).toBe(400);
+    expect(audit).toHaveBeenCalledTimes(1);
+    const entry = audit.mock.calls[0]![0] as { level: string; message: string; details: string };
+    expect(entry.level).toBe('warn');
+    expect(entry.message).toBe('MCP POST /mcp 400 refused: unsupported-protocol-version');
+    expect(entry.details).toContain('"protocolVersion":"2026-06-18"');
+    expect(entry.details).toContain('"methods":["tools/list"]');
+    expect(JSON.parse(entry.details)).toMatchObject({ reason: 'unsupported-protocol-version', ingress: 'local', clientId: null });
+    expect(entry.details).not.toContain(token);
+  });
+
+  it('names an unparsable body without echoing it', async () => {
+    const { token } = await createAccessToken({ name: 'mcp', scopes: ['read:state'], kind: 'token' });
+    const response = await send('POST', { ...MCP_HEADERS, ...bearer(token) }, '{"jsonrpc":"2.0", nope', audited);
+
+    expect(response.status).toBe(400);
+    const entry = audit.mock.calls[0]![0] as { message: string; details: string };
+    expect(entry.message).toBe('MCP POST /mcp 400 refused: invalid-json');
+    expect(entry.details).not.toContain('nope');
+    expect(entry.details).not.toContain(token);
+  });
+
+  it('writes nothing for a request the transport serves', async () => {
+    const { token } = await createAccessToken({ name: 'mcp', scopes: ['read:state'], kind: 'token' });
+    const response = await send('POST', { ...MCP_HEADERS, ...bearer(token) }, TOOLS_LIST, audited);
+
+    expect(response.status).toBe(200);
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  // PAN-6291: a 2026-07-28 client's server/discover probe is expected and logged at info.
+  const PROBE_BODY = JSON.stringify({
+    jsonrpc: '2.0',
+    id: 0,
+    method: 'server/discover',
+    params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } },
+  });
+
+  it('logs the 2026-07-28 server/discover version probe at info and still answers 400 (PAN-6291 FR-3, FR-5)', async () => {
+    const { token } = await createAccessToken({ name: 'mcp', scopes: ['read:state'], kind: 'token' });
+    const response = await send('POST', {
+      ...MCP_HEADERS, ...bearer(token), 'mcp-protocol-version': '2026-07-28', 'mcp-method': 'server/discover',
+    }, PROBE_BODY, audited);
+
+    expect(response.status).toBe(400);
+    expect((response.json as { error: { code: number } }).error.code).toBe(-32000);
+    expect(audit).toHaveBeenCalledTimes(1);
+    const entry = audit.mock.calls[0]![0] as { level: string; message: string; details: string };
+    expect(entry.level).toBe('info');
+    expect(entry.message).toBe('MCP POST /mcp 400 expected version probe: server/discover 2026-07-28');
+    expect(JSON.parse(entry.details)).toMatchObject({
+      reason: 'unsupported-protocol-version',
+      expected: 'version-probe',
+      methods: ['server/discover'],
+      protocolVersion: '2026-07-28',
+      hasSessionId: false,
+      hasAccept: true,
+      rpcErrorCode: -32000,
+      ingress: 'local',
+    });
+    expect(entry.details).not.toContain(token);
+  });
+
+  it('keeps a 2026-07-28 tools/list that is not a probe at warn (PAN-6291 D-3)', async () => {
+    const { token } = await createAccessToken({ name: 'mcp', scopes: ['read:state'], kind: 'token' });
+    const response = await send('POST', { ...MCP_HEADERS, ...bearer(token), 'mcp-protocol-version': '2026-07-28' }, TOOLS_LIST, audited);
+
+    expect(response.status).toBe(400);
+    const entry = audit.mock.calls[0]![0] as { level: string; message: string; details: string };
+    expect(entry.level).toBe('warn');
+    expect(entry.message).toBe('MCP POST /mcp 400 refused: unsupported-protocol-version');
+    expect(JSON.parse(entry.details)).not.toHaveProperty('expected');
+  });
+
+  it('records header presence and the JSON-RPC error code, never a header value (PAN-6291 FR-1)', async () => {
+    const { token } = await createAccessToken({ name: 'mcp', scopes: ['read:state'], kind: 'token' });
+    await send('POST', { ...MCP_HEADERS, ...bearer(token), 'mcp-protocol-version': '2026-06-18' }, TOOLS_LIST, audited);
+    const plain = audit.mock.calls[0]![0] as { details: string };
+    expect(JSON.parse(plain.details)).toMatchObject({ hasSessionId: false, hasAccept: true, rpcErrorCode: -32000 });
+
+    audit.mockReset();
+    await send('POST', {
+      ...MCP_HEADERS, ...bearer(token), 'mcp-protocol-version': '2026-06-18', 'mcp-session-id': 's-secret-1',
+    }, TOOLS_LIST, audited);
+    const withSession = audit.mock.calls[0]![0] as { details: string };
+    expect(JSON.parse(withSession.details)).toMatchObject({ hasSessionId: true });
+    expect(withSession.details).not.toContain('s-secret-1');
+    expect(withSession.details).not.toContain(token);
   });
 });
 

@@ -160,12 +160,21 @@ export function listPendingConnectorAccessRequests(): ConnectorAccessRequestView
     }));
 }
 
-/** Root's decision (FR-11). An expired id is `unknown`. */
-export function decideConnectorAccessRequest(id: string, decision: 'approve' | 'deny'): 'ok' | 'unknown' | 'not-pending' {
+/**
+ * Root's decision (FR-11). An expired id is `unknown`. An approval may carry the scopes root
+ * chose (PAN-6218 FR-12), already normalized by the route; they replace the requested scopes.
+ * A denial ignores `scopes`.
+ */
+export function decideConnectorAccessRequest(
+  id: string,
+  decision: 'approve' | 'deny',
+  scopes?: AccessTokenScope[],
+): 'ok' | 'unknown' | 'not-pending' {
   prune(Date.now());
   const request = requests.get(id);
   if (!request) return 'unknown';
   if (request.status !== 'pending') return 'not-pending';
+  if (decision === 'approve' && scopes) request.scopes = [...scopes];
   request.status = decision === 'approve' ? 'approved' : 'denied';
   return 'ok';
 }

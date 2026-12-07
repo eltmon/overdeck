@@ -75,6 +75,10 @@ describe('hourly maintenance (PAN-4293 account-maintenance)', () => {
     // Expiry-bounded tables: expires_at < now goes, expires_at >= now stays.
     await ins('INSERT INTO auth_requests (state_hash, purpose, payload, created_at, expires_at) VALUES (?, ?, ?, ?, ?), (?, ?, ?, ?, ?)', 'old', 'pkce', '{}', 0, now - 1, 'new', 'pkce', '{}', 0, now);
     await ins('INSERT INTO auth_codes (code_hash, user_id, code_challenge, redirect_uri, platform, environment_id, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?)', 'old', 'u', 'c', 'r', 'p', 'e', now - 1, 'new', 'u', 'c', 'r', 'p', 'e', now + 1);
+    await ins(
+      'INSERT INTO gateway_codes (code_hash, user_id, github_login, email, code_challenge, redirect_uri, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?)',
+      'old', 'u', 'l', 'a@b.test', 'c', 'r', now - 1, 'new', 'u', 'l', 'a@b.test', 'c', 'r', now + 1,
+    );
     await ins('INSERT INTO admin_sessions (session_hash, github_id, csrf_token, created_at, expires_at) VALUES (?, ?, ?, ?, ?), (?, ?, ?, ?, ?)', 'old', 1, 'x', 0, now - 1, 'new', 1, 'x', 0, now + 1);
     await ins('INSERT INTO user_sessions (session_hash, user_id, csrf_token, created_at, expires_at) VALUES (?, ?, ?, ?, ?), (?, ?, ?, ?, ?)', 'old', 'u', 'x', 0, now - 1, 'new', 'u', 'x', 0, now + 1);
     // device_grants: one hour of grace after expiry.
@@ -100,7 +104,7 @@ describe('hourly maintenance (PAN-4293 account-maintenance)', () => {
 
     const report = await runMaintenance(env, deps);
     expect(report.purged).toEqual({
-      auth_requests: 1, auth_codes: 1, admin_sessions: 1, user_sessions: 1, device_grants: 1, pending_attempts: 1, devices: 1, rate_limits: 1, deletion_jobs: 1,
+      auth_requests: 1, auth_codes: 1, gateway_codes: 1, admin_sessions: 1, user_sessions: 1, device_grants: 1, pending_attempts: 1, devices: 1, rate_limits: 1, deletion_jobs: 1,
       billing_events: 0, billing_unresolved: 0, checkouts: 0, subscriptions: 0,
     });
     // The open job was retried and, with no holders pending, completed; the user row it referenced ('open') never existed.
@@ -109,6 +113,7 @@ describe('hourly maintenance (PAN-4293 account-maintenance)', () => {
     const survivors = async (table: string, key: string) => (await db.prepare(`SELECT ${key} AS k FROM ${table} ORDER BY k`).all<{ k: string | number }>()).results.map((r) => r.k);
     expect(await survivors('auth_requests', 'state_hash')).toEqual(['new']);
     expect(await survivors('auth_codes', 'code_hash')).toEqual(['new']);
+    expect(await survivors('gateway_codes', 'code_hash')).toEqual(['new']);
     expect(await survivors('admin_sessions', 'session_hash')).toEqual(['new']);
     expect(await survivors('user_sessions', 'session_hash')).toEqual(['new']);
     expect(await survivors('device_grants', 'device_code_hash')).toEqual(['new']);
@@ -117,10 +122,10 @@ describe('hourly maintenance (PAN-4293 account-maintenance)', () => {
     expect(await survivors('rate_limits', 'client_hash')).toEqual(['new']);
     expect(await survivors('deletion_jobs', 'user_id')).toEqual(['new', 'open']);
 
-    // One millisecond later every 'new' row that sat exactly on its boundary crosses it, except the two with expires_at = now + 1.
+    // One millisecond later every 'new' row that sat exactly on its boundary crosses it, except the four with expires_at = now + 1.
     deps.clock.advance(1);
     expect((await runMaintenance(env, deps)).purged).toEqual({
-      auth_requests: 1, auth_codes: 0, admin_sessions: 0, user_sessions: 0, device_grants: 1, pending_attempts: 1, devices: 1, rate_limits: 1, deletion_jobs: 1,
+      auth_requests: 1, auth_codes: 0, gateway_codes: 0, admin_sessions: 0, user_sessions: 0, device_grants: 1, pending_attempts: 1, devices: 1, rate_limits: 1, deletion_jobs: 1,
       billing_events: 0, billing_unresolved: 0, checkouts: 0, subscriptions: 0,
     });
   });

@@ -35,6 +35,14 @@ export async function s256Challenge(verifier: string): Promise<string> {
   return base64Url(new Uint8Array(digest));
 }
 
+/** Constant-time string equality: compares the two SHA-256 digests byte by byte, so neither length nor content changes the work (PAN-6242). */
+export async function timingSafeEqualStrings(a: string, b: string): Promise<boolean> {
+  const [da, db] = await Promise.all([a, b].map(async (s) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))));
+  let diff = 0;
+  for (let i = 0; i < 32; i++) diff |= da![i]! ^ db![i]!;
+  return diff === 0;
+}
+
 /** Unambiguous consonants: no vowels (no accidental words), no 0/O, 1/I/L confusion. */
 export const USER_CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
 export const USER_CODE_LENGTH = 8;

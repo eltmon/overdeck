@@ -1,0 +1,856 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T20:25:35Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6220: Phone app shows error and empty text while still loading",
+    "updated": "2026-12-06T20:41:00.125Z"
+  },
+  "plan": {
+    "id": "pan-6220",
+    "title": "Phone app shows error and empty text while still loading: 'already answered' + 'Nothing needs you' on a fresh notification, and 'did not prove the identity' before the channel connects",
+    "status": "running",
+    "uid": "86da3cd1-feaa-475f-85b3-44446820bf5f",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-06T20:25:35Z",
+    "updated": "2026-12-06T20:41:00.125Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6220",
+        "label": "PAN-6220",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6220.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "phone-app",
+      "anywhere",
+      "webrtc",
+      "needs-you",
+      "loading-state"
+    ],
+    "narratives": {
+      "Problem": "On TestFlight build 7 the phone app shows error or empty text while still loading. (1) A fresh needs-you notification opens Needs you with 'This question was already answered.' and 'Nothing needs you.' although the question is pending: MobileNeedsYou treats 'not in rows' as answered and 'no rows' as empty without checking that the feeds loaded, and fetchConversationPendingInput turns a failed fetch into []. (2) Opening a machine flashes 'did not prove the identity' before connecting: a message-2 failure in the IK handshake, which no real key mismatch can cause (the machine log has zero handshake-failed lines). Code-traced hypothesis H-1 (not reproduced on loopback in planning): werift 0.25.1 sends a closed data channel's still-queued messages on its stream id after the reset, so a phone channel that reused the id can read them as message 2.",
+      "Proposal": "Make the conversation feed reject on failure and add useDecisionsFreshness(); MobileNeedsYou shows skeletons until a fresh fetch after the subject opened and the stream is live. On the machine, RtcDuplex drains before a graceful close and drops a destroyed or remotely closed channel's queued werift messages. On the phone, openLink retries a message-2 failure once on a new peer connection (LINK_OPEN_ATTEMPTS = 2) and shows the identity text only when the last attempt fails that way. Add diagnostics (message-2 length and library error, stream ids in logs, phone_channel_open.identity_detail) and verify live with screenshots. See .pan/drafts/PAN-6220.md.",
+      "NonGoals": "- Fixing the server-side drop of a still-pending question (#5048); record evidence there if seen\n- Retrying protocol, timeout or unreachable link failures, or changing their PAN-5046 handling\n- Fixing the duplicate direct offer at each phone open (file a follow-up issue instead)\n- Skeletons for the Conversations and Usage tabs; freshness for linked-machine @<env>/ subjects\n- Any wire-protocol change, new ChannelOpenErrorCode, or change to server/CLI/connector identity-refused handling\n- Upgrading werift\n- Changing useDecisions()'s return type or editing its other callers (DecisionsPanel, LoopPage, selectors/needsYou)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix both the machine (werift queue drain/drop in RtcDuplex) and the phone (one retry of a message-2 failure on a new peer connection)",
+        "rationale": "The issue forbids only hiding the text and asks to fix the cause; phones also talk to machines on older Overdeck versions that lack the server fix."
+      },
+      {
+        "summary": "Keep the retry set to responder-closed and message-2 failure; protocol/timeout keep PAN-5046 behavior",
+        "rationale": "The issue names the identity text; widening the set changes tested PAN-5046 behavior with no evidence it is needed."
+      },
+      {
+        "summary": "#5048 (server drops a pending question) is out of scope",
+        "rationale": "At 20:16 UTC the live /api/conversations/pending-input still listed this notification's question (toolu_01SEZmXr2UgdQKkrU19eN7G7), so the symptom was the client loading state."
+      },
+      {
+        "summary": "Readiness = live snapshot + a conversation-feed success at or after the subject opened + stream live",
+        "rationale": "A notification tap reloads the page, so a success after mount is fresh; within a page (resume, 'Updating…') cached rows may predate the question."
+      },
+      {
+        "summary": "Add a closed-domain identity_detail property to phone_channel_open",
+        "rationale": "A TestFlight phone's console is not visible remotely; PostHog is the only remote evidence, and closed domains keep it free of raw values."
+      },
+      {
+        "summary": "Live phone verification uses the iOS simulator on the Mac rig, with a TestFlight-pending checklist as the stated fallback",
+        "rationale": "The issue requires TestFlight or simulator screenshots; PAN-6156 used the same fallback pattern when no device run was possible."
+      },
+      {
+        "summary": "Keep WI-8 (werift queue drain/drop) unconditional as hardening, but label H-1 a hypothesis and drop the real-werift stale-bytes regression test",
+        "rationale": "werift's code shows queued entries get sent by stream id after the reset when the route is congested; a loopback probe drained the queue at once, so a real-werift test could not fail on unpatched code; WI-10 records whether H-1 is observed live."
+      },
+      {
+        "summary": "A sibling open killed by this module's own peer-connection eviction retries within LINK_OPEN_ATTEMPTS",
+        "rationale": "Evicting destroys every raw on that connection; without this a healthy sibling would publish the channel-failed text, violating 'skeleton until connected'."
+      }
+    ],
+    "items": [
+      {
+        "id": "conv-feed-throws",
+        "title": "Conversation pending-input feed rejects on failure instead of resolving []",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T20:25:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6220",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/useDecisions.ts",
+            "src/dashboard/frontend/src/App/hooks/usePendingInputDialogs.ts",
+            "src/dashboard/frontend/src/lib/__tests__/useDecisions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/lib/__tests__/useDecisions.test.ts src/dashboard/frontend/src/lib/__tests__/useDecisions.fleet.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "useDecisions.test.ts and useDecisions.fleet.test.tsx pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Rewrite fetchConversationPendingInput (useDecisions.ts lines 234-238) to throw on a non-OK response, a thrown fetch, and a 200 body that is not an array, exactly as the PRD's After snippet. In usePendingInputDialogs.ts lines 158-162 replace `if (!res.ok) return [];` with a throw. Change nothing else in either file. Add the four named tests in a new describe('fetchConversationPendingInput (PAN-6220 FR-1)')."
+        },
+        "items": [
+          {
+            "id": "conv-feed-throws.ac1",
+            "title": "Given a stubbed fetch answering 503, fetchConversationPendingInput rejects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conv-feed-throws.ac2",
+            "title": "Given a stubbed fetch that throws, fetchConversationPendingInput rejects, and given a 200 body {\"x\":1} it rejects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conv-feed-throws.ac3",
+            "title": "Given a 200 array body, fetchConversationPendingInput resolves exactly those rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conv-feed-throws.ac4",
+            "title": "usePendingInputDialogs.ts queryFn for ['conv-ask-user-question'] throws on a non-OK response (no `return []` remains in it)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "decisions-freshness",
+        "title": "Add useDecisionsFreshness() so screens can tell loading from empty",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T20:25:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6220",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/useDecisions.ts",
+            "src/dashboard/frontend/src/lib/__tests__/useDecisions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/lib/__tests__/useDecisions.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "useDecisions.test.ts passes including the four freshness tests",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add the exported DecisionsFreshness interface and useDecisionsFreshness() after useDecisions() using the PRD snippet (same query key and fetcher, liveSnapshot from useConnectionState, phase from useConnectionPhase). Do not change useDecisions()'s signature. Add the four named tests. refresh() must call refetch({ cancelRefetch: false }) so it never cancels a first fetch still in flight."
+        },
+        "items": [
+          {
+            "id": "decisions-freshness.ac1",
+            "title": "Given a successful conversation fetch but liveSnapshot false, useDecisionsFreshness returns loaded false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decisions-freshness.ac2",
+            "title": "Given liveSnapshot true and no successful fetch, it returns loaded false and conversationsAt 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decisions-freshness.ac3",
+            "title": "Given liveSnapshot true and one successful fetch, it returns loaded true and conversationsAt equal to that fetch's dataUpdatedAt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decisions-freshness.ac4",
+            "title": "Given a later refetch that fails, conversationsAt keeps the last success's timestamp",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "needs-you-loading",
+        "title": "Phone Needs you shows a skeleton while loading, never 'already answered' or 'Nothing needs you'",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T20:25:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6220",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobileNeedsYou.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileNeedsYou.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/mobile/__tests__/MobileNeedsYou.test.tsx",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "MobileNeedsYou.test.tsx passes, existing tests included",
+            "typecheck and lint complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In MobileNeedsYou.tsx compute subjectOpenedAt (useMemo on subjectId), subjectChecked, subjectGone and subjectPending per the PRD snippet; call freshness.refresh() once per opened subject; render in the PRD's five-step order with the two local skeleton components (data-component mobile-needs-you-subject-skeleton and mobile-needs-you-skeleton, aria-busy true). Extend the test module mock with useDecisionsFreshness (fresh default in beforeEach) and add the seven named tests."
+        },
+        "items": [
+          {
+            "id": "needs-you-loading.ac1",
+            "title": "Given loaded false, no rows and subjectId 'conv-a', the component renders data-component mobile-needs-you-skeleton and neither 'This question was already answered.' nor 'Nothing needs you.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-loading.ac2",
+            "title": "Given other rows and conversationsAt older than the subject's open time, it renders mobile-needs-you-subject-skeleton, no 'already answered', and calls refresh exactly once across re-renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-loading.ac3",
+            "title": "Given a fresh fetch (conversationsAt >= open time, loaded, live) without the subject, it renders 'This question was already answered.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-loading.ac4",
+            "title": "Given the subject pending and then its AskUserQuestion row arriving with fresh freshness, it renders the question's option buttons and no 'already answered'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-loading.ac5",
+            "title": "Given loaded true, no rows and no subject, it renders 'Nothing needs you.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "initiator-msg2-detail",
+        "title": "Initiator reports message-2 length and library error on a message-2 failure",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T20:25:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6220",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/anywhere-channel/src/initiator.ts",
+            "packages/anywhere-channel/src/__tests__/initiator.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/anywhere-channel/src/__tests__/initiator.test.ts src/lib/anywhere/channel/__tests__/channel.test.ts tests/integration/anywhere/web-channel-handshake.test.ts",
+            "npm run typecheck:anywhere-channel"
+          ],
+          "expected_outputs": [
+            "initiator.test.ts, channel.test.ts and web-channel-handshake.test.ts pass",
+            "typecheck:anywhere-channel completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Export IK_MESSAGE2_BYTES = 48, add messageBytes and recvError to ChannelOpenDetail, and replace the bare catch at initiator.ts lines 194-198 with the PRD's After snippet (code identity-refused, no cause). Extend the existing tamper test and add the short-message and real-length tests."
+        },
+        "items": [
+          {
+            "id": "initiator-msg2-detail.ac1",
+            "title": "A tampered 48-byte message 2 rejects with code identity-refused, detail.cause undefined, detail.messageBytes 48 and detail.recvError 'could not verify data'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "initiator-msg2-detail.ac2",
+            "title": "A 20-byte frame read as message 2 rejects with detail.messageBytes 20 and detail.recvError 'Insufficient bytes'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "initiator-msg2-detail.ac3",
+            "title": "Given a real ikInitiator/ikResponder pair, the responder's message 2 returns a length equal to IK_MESSAGE2_BYTES (48)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "initiator-msg2-detail.ac4",
+            "title": "A responder that closes before message 2 still rejects with detail.cause 'responder-closed' and no messageBytes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "identity-detail-telemetry",
+        "title": "phone_channel_open carries the closed-domain identity_detail",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T20:25:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6220",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/telemetry.ts",
+            "apps/mobile/src/shell/connection.ts",
+            "apps/mobile/src/shell/linkTelemetry.ts",
+            "apps/mobile/src/shell/__tests__/linkTelemetry.test.ts",
+            "apps/mobile/src/shell/__tests__/connection.test.ts",
+            "docs/TELEMETRY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --config apps/mobile/vitest.config.ts apps/mobile/src/shell/__tests__/linkTelemetry.test.ts apps/mobile/src/shell/__tests__/connection.test.ts",
+            "npx vitest run tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "linkTelemetry.test.ts, connection.test.ts and telemetry-docs.test.ts pass",
+            "typecheck (all lanes incl. contracts and mobile) completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Add domain channel_identity_detail ['none','short','long','decrypt'] and property identity_detail to phone_channel_open in packages/contracts/src/telemetry.ts, export TelemetryChannelIdentityDetail, add identityDetailOf() to connection.ts, widen onChannelOpen's outcome with identityDetail, send identity_detail from linkTelemetry.channelOpened, and update docs/TELEMETRY.md's event row, domain table and the phone_channel_open section with the PRD sentence."
+        },
+        "items": [
+          {
+            "id": "identity-detail-telemetry.ac1",
+            "title": "identityDetailOf returns 'short' for a message-2 failure with messageBytes 20, 'decrypt' for 48, 'long' for 60, and 'none' for a responder-closed error or a non-ChannelOpenError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "identity-detail-telemetry.ac2",
+            "title": "linkTelemetry.channelOpened sends phone_channel_open with identity_detail equal to the outcome's identityDetail, and 'none' for result ok",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "identity-detail-telemetry.ac3",
+            "title": "tests/unit/telemetry-docs.test.ts passes with the new domain and property in docs/TELEMETRY.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "link-retry-msg2",
+        "title": "openLink retries a message-2 failure once on a new peer connection",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T20:25:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6220",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/shell/connection.ts",
+            "apps/mobile/src/shell/__tests__/connection.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --config apps/mobile/vitest.config.ts apps/mobile/src/shell/__tests__/connection.test.ts apps/mobile/src/shell/__tests__/session.test.ts",
+            "npm run typecheck:mobile"
+          ],
+          "expected_outputs": [
+            "connection.test.ts and session.test.ts pass",
+            "typecheck:mobile completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Add LINK_OPEN_ATTEMPTS = 2, message2Failed() and retriesOnNewConnection(); evict the failed raw's peer connection for either signature (reason 'message 2 failed' for a message-2 failure); replace the first/retry block at connection.ts lines 342-354 with a loop bounded by LINK_OPEN_ATTEMPTS that retries only those two signatures and never after an abort; leave channelError unchanged. Replace the test 'an identity-refused rejection without a cause does not retry' and add the named tests. Also keep an evictedSessions set in createConnection: every eviction this module makes (attempt catch and secureRaw's suspectsPeerConnection eviction) first adds dialer.sessionOf(raw); an attempt whose own session is in that set retries on a new connection whatever its error (except an abort), so a sibling open killed by the eviction does not publish the channel-failed text."
+        },
+        "items": [
+          {
+            "id": "link-retry-msg2.ac1",
+            "title": "Given a first open rejecting identity-refused without cause and a second resolving, openLink resolves, dialMachine is called twice and dialer.evict is called once with the first raw and 'message 2 failed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-retry-msg2.ac2",
+            "title": "Given two message-2 failures, openLink rejects with kind 'identity' and the text 'desk did not prove the identity in the pairing code. Pair again from its Settings.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-retry-msg2.ac3",
+            "title": "Given a message-2 failure then a responder-closed failure, openLink rejects with kind 'other' and 'Could not open a secure channel to desk.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-retry-msg2.ac4",
+            "title": "Given the signal aborted after a message-2 failure, openLink rejects without a second dial",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-retry-msg2.ac5",
+            "title": "Given two concurrent openLink calls on one peer connection where the first gets a message-2 failure and evicts, and the sibling's open then rejects unreachable, both retry on a new connection and resolve, and neither rejects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stream-id-logs",
+        "title": "Phone secure-open log lines name the data channel stream id",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T20:25:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6220",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/anywhere-channel/src/rtc-duplex-web.ts",
+            "packages/anywhere-channel/src/__tests__/rtc-duplex-web.test.ts",
+            "apps/mobile/src/shell/connection.ts",
+            "apps/mobile/src/shell/__tests__/connection.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/anywhere-channel/src/__tests__/rtc-duplex-web.test.ts",
+            "npx vitest run --config apps/mobile/vitest.config.ts apps/mobile/src/shell/__tests__/connection.test.ts",
+            "npm run typecheck:anywhere-channel",
+            "npm run typecheck:mobile"
+          ],
+          "expected_outputs": [
+            "rtc-duplex-web.test.ts and connection.test.ts pass",
+            "both typecheck lanes complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Add the streamId getter to RtcDuplexWeb and streamSuffix() in connection.ts; append it after 'session <s8>' in the 'secure open failed over' line (secureRaw) and the 'secure channel open over' line. A raw without a numeric streamId prints nothing extra."
+        },
+        "items": [
+          {
+            "id": "stream-id-logs.ac1",
+            "title": "RtcDuplexWeb.streamId returns the channel's numeric id and null when the channel has none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-id-logs.ac2",
+            "title": "A failed secure open on a raw whose streamId is 3 logs 'link desk: secure open failed over direct session <s8> stream 3 (<code>): <message>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-id-logs.ac3",
+            "title": "A raw without streamId logs the existing PAN-6156 line unchanged (the existing exact-string assertion at connection.test.ts line 507 still passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rtc-duplex-queue",
+        "title": "Harden machine RtcDuplex: drain before graceful close, drop a closed channel's queued werift messages",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T20:25:35Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6220",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/anywhere/channel/rtc-duplex.ts",
+            "src/lib/anywhere/channel/__tests__/rtc-duplex.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/anywhere/channel/__tests__/rtc-duplex.test.ts src/lib/anywhere/channel/__tests__/rtc-transport.test.ts src/lib/anywhere/channel/__tests__/channel.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "rtc-duplex.test.ts, rtc-transport.test.ts and channel.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-11",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "live-verification"
+          ],
+          "parallelSafeReason": "Touches only the server's rtc-duplex.ts and its tests; no other item edits these files."
+        },
+        "narrative": {
+          "Action": "PRD WI-8 (hardening for the code-traced hypothesis H-1). Add exported dropQueuedMessages(channel) (in-place splice of channel.sctp.dataChannelQueue entries whose first element is this channel), call it from onChannelClosed and _destroy, make _final wait for bufferedAmount 0 (threshold 0 + bufferedAmountLow) or the channel reaching closed, whichever comes first, before closing, and log the always-on dropped-count line only when n > 0. Add the new rtc-duplex.test.ts with the fake-channel tests and the real-werift FR-11 guard test. Do not add a real-werift stale-bytes regression test (the planning probe showed loopback drains the queue at once, so it could not fail on unpatched code)."
+        },
+        "items": [
+          {
+            "id": "rtc-duplex-queue.ac1",
+            "title": "Given a fake channel whose sctp.dataChannelQueue holds 2 entries for it and 1 for another channel, destroy() leaves only the other channel's entry and logs 'dropped 2 queued messages of a closed channel (PAN-6220)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rtc-duplex-queue.ac2",
+            "title": "Given a remote close (stateChanged 'closed'), the channel's own queue entries are removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rtc-duplex-queue.ac3",
+            "title": "Given bufferedAmount 4096, end() does not call channel.close() until bufferedAmountLow fires or the channel reaches closed, and given bufferedAmount 0 it closes at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rtc-duplex-queue.ac4",
+            "title": "Against real werift 0.25.1, a data channel's sctp.dataChannelQueue is an array (guard test passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the loading placeholder, the message-2 retry, the new diagnostics and the werift queue fix",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T20:25:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6220",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            "configuration/phone.mdx",
+            ".overdeck/context/codebase/concerns.md",
+            "changelog.d/pan-6220.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'LINK_OPEN_ATTEMPTS' docs/ANYWHERE-ARCHITECTURE.md",
+            "grep -n 'gray loading rows' configuration/phone.mdx",
+            "test -f changelog.d/pan-6220.md"
+          ],
+          "expected_outputs": [
+            "each grep prints at least one line",
+            "changelog.d/pan-6220.md exists"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-8",
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Make the six documentation edits exactly as the PRD lists them: ANYWHERE-ARCHITECTURE.md handshake step 2, phone paragraph, Phone diagnostics and the RtcDuplex sentence; configuration/phone.mdx lines 162-163; a werift-internals bullet in .overdeck/context/codebase/concerns.md (leave its last-verified line unchanged); changelog.d/pan-6220.md in the changelog.d/README.md format."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/ANYWHERE-ARCHITECTURE.md states that a message-2 failure retries once on a new peer connection and names LINK_OPEN_ATTEMPTS, and no longer contains 'The identity text is kept for a message 2 that does not decrypt (PAN-6156).'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "configuration/phone.mdx contains the statement that Needs you shows gray loading rows while the phone is still loading, never 'already answered' or 'Nothing needs you.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/ANYWHERE-ARCHITECTURE.md Phone diagnostics contains the 'stream <n>' log field, identity_detail, and the machine line 'dropped <n> queued messages of a closed channel'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6220.md exists and contains a link to #6220 in the changelog.d/README.md format",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-verification",
+        "title": "Live verification and apps/mobile/acceptance/PAN-6220.md",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T20:25:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6220",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/acceptance/PAN-6220.md",
+            "apps/mobile/acceptance/pan6220-*.png"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "test -f apps/mobile/acceptance/PAN-6220.md",
+            "grep -n 'H-1\\|H-2\\|H-3' apps/mobile/acceptance/PAN-6220.md"
+          ],
+          "expected_outputs": [
+            "the acceptance file exists",
+            "the hypothesis table rows are present and filled"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-8",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10 (implementation checkpoint). 1) In an isolated Playwright context against the branch dashboard, open /m?subject=<a conversation the agent itself started that has a pending AskUserQuestion>, delay GET /api/conversations/pending-input by 3 s, and screenshot the skeleton (~500 ms) and then the card with option buttons. Never answer the operator's real questions. 2) Run the phone app in the iOS simulator on the Mac rig (apps/mobile/scripts/build-ios-on-rig.sh) against the live dashboard: 5 cold opens and one notification open, with screenshots and console lines. 3) Fill the PRD's H-1/H-2/H-3 table from the console, PostHog identity_detail and the machine log; file a follow-up issue for H-2 evidence or for the duplicate direct offer. Fallback: if the rig/simulator is unavailable, write step 2 as a TestFlight checklist marked 'pending TestFlight build' and say so in the PR description."
+        },
+        "items": [
+          {
+            "id": "live-verification.ac1",
+            "title": "apps/mobile/acceptance/PAN-6220.md contains a /m screenshot taken while pending-input was delayed that shows the skeleton and neither 'already answered' nor 'Nothing needs you.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-verification.ac2",
+            "title": "The same file contains a screenshot after the response that shows the question card with its option buttons",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-verification.ac3",
+            "title": "The file contains the H-1/H-2/H-3 hypothesis table with each row's observed discriminator filled in or marked 'not observed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-verification.ac4",
+            "title": "The file contains either phone-run screenshots of a cold open showing a skeleton and then content with no identity text, or a TestFlight checklist marked 'pending TestFlight build'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "conv-feed-throws",
+        "to": "decisions-freshness",
+        "type": "blocks"
+      },
+      {
+        "from": "decisions-freshness",
+        "to": "needs-you-loading",
+        "type": "blocks"
+      },
+      {
+        "from": "initiator-msg2-detail",
+        "to": "identity-detail-telemetry",
+        "type": "blocks"
+      },
+      {
+        "from": "identity-detail-telemetry",
+        "to": "link-retry-msg2",
+        "type": "blocks"
+      },
+      {
+        "from": "link-retry-msg2",
+        "to": "stream-id-logs",
+        "type": "blocks"
+      },
+      {
+        "from": "needs-you-loading",
+        "to": "live-verification",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-id-logs",
+        "to": "live-verification",
+        "type": "blocks"
+      },
+      {
+        "from": "rtc-duplex-queue",
+        "to": "live-verification",
+        "type": "blocks"
+      },
+      {
+        "from": "identity-detail-telemetry",
+        "to": "stream-id-logs",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One reported bug with two symptoms on the same phone screens and one shared acceptance run (a TestFlight/simulator check of a cold open and a notification open, PRD WI-10). The 10 subsystems are thin vertical slices: each item touches 2-6 files, 23 files in all, and the two symptom chains (feed -> freshness -> Needs you; initiator -> telemetry -> retry -> logs) never touch each other's files. Splitting into sibling issues would duplicate the phone build and verification run.",
+      "canonicalFilename": "2026-12-06-PAN-6220-phone-app-shows-error-and-empty-text-while-still-loading-already-answered-nothing-needs-you-on-a-fresh-notification-and-did-not-prove-the-identity-before-the-channel-connects.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

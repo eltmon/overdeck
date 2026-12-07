@@ -9,9 +9,14 @@ import { BrowserHomeCard } from './BrowserHomeCard'
 const mocks = vi.hoisted(() => ({
   loadBrowserDevServers: vi.fn(),
   listBrowserHistory: vi.fn(),
+  openBrowserTab: vi.fn(),
 }))
 
-vi.mock('../../../lib/browserDevServers', () => ({ loadBrowserDevServers: mocks.loadBrowserDevServers }))
+vi.mock('../../../lib/browserDevServers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/browserDevServers')>()),
+  loadBrowserDevServers: mocks.loadBrowserDevServers,
+}))
+vi.mock('../../../lib/browserTabsApi', () => ({ openBrowserTab: mocks.openBrowserTab }))
 vi.mock('../../../lib/browserHistoryApi', () => ({ listBrowserHistory: mocks.listBrowserHistory }))
 
 const feature = (issueId: string): ProjectFeature => ({
@@ -51,6 +56,19 @@ const history = (index: number) => ({
   favicon: null,
 })
 
+const devServer = (over: Record<string, unknown> = {}) => ({
+  label: 'web',
+  url: 'http://localhost:5173/',
+  port: 5173,
+  status: 'running',
+  source: 'discovered',
+  owner: { kind: 'issue', issueId: 'PAN-1' },
+  machine: null,
+  pid: 1,
+  stoppable: true,
+  ...over,
+})
+
 const renderCard = (openBrowserBeside = vi.fn()) => {
   const deck: StageDeckContextValue = {
     deckKey: 'overdeck',
@@ -71,7 +89,8 @@ const renderCard = (openBrowserBeside = vi.fn()) => {
 }
 
 beforeEach(() => {
-  mocks.loadBrowserDevServers.mockReset().mockResolvedValue([{ label: 'web', url: 'http://localhost:5173/', port: 5173 }])
+  mocks.loadBrowserDevServers.mockReset().mockResolvedValue([devServer()])
+  mocks.openBrowserTab.mockReset().mockResolvedValue({ tabId: 'tab-9' })
   mocks.listBrowserHistory.mockReset().mockResolvedValue({ entries: [history(1), history(2), history(3)], nextCursor: null })
 })
 
@@ -84,9 +103,24 @@ describe('BrowserHomeCard', () => {
     expect(mocks.listBrowserHistory).toHaveBeenCalledWith({ project: 'overdeck', order: 'recent', limit: 3 })
   })
 
-  it('opens an issue dev server beside Project Home', async () => {
+  it('opens an issue dev server beside Project Home in a tab on its machine', async () => {
     const { openBrowserBeside } = renderCard()
     fireEvent.click(await screen.findByRole('button', { name: /PAN-1 web/ }))
-    expect(openBrowserBeside).toHaveBeenCalledWith({ owner: { kind: 'issue', issueId: 'PAN-1' }, url: 'http://localhost:5173/' })
+    await vi.waitFor(() => expect(openBrowserBeside).toHaveBeenCalledWith({ owner: { kind: 'issue', issueId: 'PAN-1' }, tabId: 'tab-9' }))
+    expect(mocks.openBrowserTab).toHaveBeenCalledWith({
+      owner: { kind: 'issue', issueId: 'PAN-1' },
+      url: 'http://localhost:5173/',
+      executionHost: { kind: 'local' },
+    })
+  })
+
+  it('says a stopped row opens an error page and names a linked row by machine (PAN-6047)', async () => {
+    mocks.loadBrowserDevServers.mockResolvedValue([
+      devServer({ label: 'api', status: 'stopped', source: 'configured', pid: null, stoppable: false }),
+      devServer({ label: 'docs', url: 'http://localhost:3000/', port: 3000, machine: { environmentId: 'env-lap', label: 'laptop' } }),
+    ])
+    renderCard()
+    expect(await screen.findByText('stopped · opens an error page')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /PAN-1 laptop docs/ })).toBeInTheDocument()
   })
 })

@@ -1,0 +1,1084 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T19:55:30Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6218: Bots page: connect a bot from the sidebar or a link, and show what can reach this machine",
+    "updated": "2026-12-06T20:03:00.645Z"
+  },
+  "plan": {
+    "id": "pan-6218",
+    "title": "Bots page: connect a bot from the sidebar or a link, and show what can reach this machine",
+    "status": "running",
+    "uid": "61ddfcd5-371e-470c-a37c-2502ea911b27",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-06T19:55:30Z",
+    "updated": "2026-12-06T20:03:00.645Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6218",
+        "label": "PAN-6218",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6218.md",
+        "label": "PRD",
+        "type": "prd"
+      },
+      {
+        "uri": "docs/design/bots-page-mockup.html",
+        "label": "Mockup",
+        "type": "design"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "anywhere",
+      "bots",
+      "public-mcp",
+      "relay"
+    ],
+    "narratives": {
+      "Problem": "Connecting a hosted bot takes a trip through three panels in Settings -> Anywhere (Connect a bot, Public MCP, the relay), and no single screen says whether the machine is reachable from the internet or lists what can reach it. The operator wants bot connection to be as close to one click as each bot allows, reachable from a sidebar icon and from a link the Bots Together site can send people to.",
+      "Proposal": "A routed /bots page opened from a new footer icon and from /bots?connect=<platform>. One row per BOT_PLATFORMS entry with a computed cost line, a machine status line (sign-in, relay add-on, public address with Copy and Turn off), a Modal consent dialog for hosted bots after which Overdeck turns on Public MCP and the overdeck.ai relay itself (with step progress, rollback of only what it turned on, and Try again), a stringless connect prompt for shell bots, in-row approval of connector access requests and MCP sign-ins with three access levels, and Manage/Disconnect for connected bots. Pure modules (botModel.ts, botAttribution.ts) and a zustand flow store sit under components/bots/ and reuse the Settings -> Anywhere clients, snippets and query keys. One server change: the connector approve route accepts the chosen scopes.",
+      "NonGoals": "- Changing a connected bot's access level (mockup 'Change access'); Disconnect and connect again instead.\n- Adding a platform field to connector access-token records.\n- The Bots Together site's 'Set up in Overdeck' link to /bots?connect=<platform>.\n- Opening Bots Together or a dashboard link inside the built-in browser pane.\n- Running tailscale funnel commands from Overdeck.\n- Changing the Settings -> Anywhere panels, the Connect a bot dialog, the command palette or the Needs-you cards.\n- Showing relay add-on prices (or any hard-coded price figure) in the dashboard.\n- Adding any new HTTP route."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Shell bots (Hermes, OpenClaw, Grok Build) use the stringless mcp connector connect prompt, not the pairing-string message.",
+        "rationale": "The mockup prompt has no pairing string, FR-7's in-row approval exists only on the stringless path, and a ?connect= link must not mint a single-use pairing code on page load. The overdeck.ai machine picker (PAN-5800) exists, so multi-machine accounts work."
+      },
+      {
+        "summary": "Shell rows are gated on overdeck.ai sign-in, unlike the mockup.",
+        "rationale": "Stringless connect reaches the machine through the overdeck.ai directory; the issue's FR-9 says not-signed-in gates lead with the reason, and the issue text wins over the mockup."
+      },
+      {
+        "summary": "Eight rows (one per BOT_PLATFORMS entry), not the mockup's four; grok-build is a shell row and xai-api an api row with no approval step.",
+        "rationale": "FR-2 says one row per bot from BOT_PLATFORMS and the issue text wins; xai-api gets its token from pan mcp oauth issue, so it has no sign-in approval."
+      },
+      {
+        "summary": "Requests and connections are attributed to rows by a pure rule (access-request platform, connector name prefix, OAuth clientName keywords or headless, single address-phase row), with other-mcp as the catch-all.",
+        "rationale": "Connector records and OAuth sign-ins carry no platform field; a pure rule over server data survives a reload and keeps every connection visible, without a record-schema change."
+      },
+      {
+        "summary": "The connector approve route gains an optional {scopes} body so the row's access-level choice applies to connector bots.",
+        "rationale": "FR-7 requires three access choices at approval; extending the existing route's body keeps {} behavior unchanged and adds no new route (no no-loss-matrix row)."
+      },
+      {
+        "summary": "No price figures: 'See the add-on' opens AccountView.manageUrl.",
+        "rationale": "Prices live only in services/account/src/billing/catalog.ts and no dashboard route serves them; FR-9 forbids hard-coding the mockup's figures."
+      },
+      {
+        "summary": "'Use Tailscale Funnel' hands off to Settings -> Anywhere (openSettingsSection('anywhere')) and is not offered for Claude.",
+        "rationale": "Overdeck never runs tailscale funnel commands (PublicMcpPanel), and Claude connects only on port 443 through the relay."
+      },
+      {
+        "summary": "Cancel while waiting for sign-in leaves the public address on; Cancel during turn-on rolls back only what that flow turned on, and nothing when another flow or an MCP sign-in uses the address.",
+        "rationale": "The mockup's Cancel turned the address off, which would cut off hosted bots already connected; the status line's Turn off remains the explicit way to close it."
+      },
+      {
+        "summary": "Relay add-on presence is 'yes' when the directory reports a relay allowance, 'no' when the directory is online without one or a relay PUT was refused with relay_addon_required, else 'unknown' (treated as yes).",
+        "rationale": "AccountView.relay is also null while the machine is not in the directory, and Me.entitlement has no add-on field; the relay PUT refusal stays authoritative."
+      },
+      {
+        "summary": "Turn-on polls the relay every 2 s and fails after 180 s without online or on state error.",
+        "rationale": "Bounded wait with a named failing step satisfies FR-9; the relay service retries certificates itself, so a transient certificate error keeps waiting within the limit."
+      },
+      {
+        "summary": "The footer icon carries the mockup's one-time 'New: Bots.' hint until /bots is first opened (localStorage key overdeck:bots-hint-seen).",
+        "rationale": "The mockup shows it as product UI in the sidebar, and discoverability is the operator's stated priority."
+      },
+      {
+        "summary": "The 'More recipes on Bots Together' card links to https://botstogether.overdeck.ai in a new tab.",
+        "rationale": "Opening it in the browser pane is listed as out of scope in the issue."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One page whose parts are not useful alone: a /bots route without rows, rows without the turn-on flow, or approval without the scopes change would each ship a broken entry point the footer icon and the Bots Together link lead to. 34 files: 17 production files (a new components/bots/ folder, one-line Tab-map additions, two Anywhere client tweaks and one existing server route), 11 test files, 5 docs and the CI test list. The work is decomposed into 12 small DAG items so independent items (server route, message builder, pure modules, docs) run in parallel.",
+      "canonicalFilename": "2026-12-06-PAN-6218-bots-page-connect-a-bot-from-the-sidebar-or-a-link-and-show-what-can-reach-this-machine.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "approve-scopes",
+        "title": "Connector approve route accepts the chosen scopes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T19:55:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6218",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/connector-access-requests.ts",
+            "src/dashboard/server/routes/connector-access-requests.ts",
+            "src/dashboard/server/__tests__/connector-access-requests-routes.test.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/botsApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/botsApi.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --configLoader runner src/dashboard/server/__tests__/connector-access-requests-routes.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/anywhere/__tests__/botsApi.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "connector-access-requests-routes.test.ts passes including the new 'approve with scopes (PAN-6218 FR-12)' describe block",
+            "botsApi.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "FR-7"
+          ],
+          "foundationFor": [
+            "bot-row"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. decideConnectorAccessRequest(id, decision, scopes?) stores the chosen scopes on approve. The approve route reads an optional JSON body {scopes}: entries must be in CONNECTOR_SCOPE_CHOICES (else 400 before deciding), normalized like parseAccessRequestBody (dedupe, read:state always, choice order; extract one shared normalizer). Empty body or {} keeps today's behavior; non-JSON answers 400; the root-only check still runs first. Frontend decideConnectorAccessRequest(id, decision, scopes?) sends {scopes} only on approve with scopes, else {}."
+        },
+        "items": [
+          {
+            "id": "approve-scopes.ac1",
+            "title": "Given a pending request, when root POSTs approve with {\"scopes\":[\"read:conversations\",\"tell\",\"operate\"]}, then the connector's next access-request POST returns 200 with scopes [\"read:state\",\"read:conversations\",\"tell\",\"operate\"]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approve-scopes.ac2",
+            "title": "Given a pending request, when root POSTs approve with {}, then the minted token carries the scopes the connector requested",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approve-scopes.ac3",
+            "title": "Given a pending request, when root POSTs approve with {\"scopes\":[\"admin\"]}, then the route returns 400 and the request stays pending",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approve-scopes.ac4",
+            "title": "Given a non-root credential with a scopes body, when it POSTs approve, then the route returns 403 and the request stays pending",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approve-scopes.ac5",
+            "title": "botsApi decideConnectorAccessRequest sends {\"scopes\":[...]} on approve with scopes and {} on deny",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stringless-message",
+        "title": "Stringless connect message for shell bots",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T19:55:30Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6218",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/connectMessage.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/botSnippets.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/anywhere/__tests__/botSnippets.test.ts"
+          ],
+          "expected_outputs": [
+            "botSnippets.test.ts passes, including the existing pairing-string message tests unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Make pairingString optional in connectMessage and connectMessageFor. Without it the command is `npx -y @overdeck/core@<version> mcp connector connect --name '<name>' --platform <id>`, a line tells the bot to choose machine \"<label>\" if the sign-in page asks, and the closing pairing-code paragraph is dropped. With a pairing string the output is byte-identical to today."
+        },
+        "items": [
+          {
+            "id": "stringless-message.ac1",
+            "title": "connectMessageFor without a pairing string returns a command line with --name and --platform and no pairing string argument",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stringless-message.ac2",
+            "title": "The stringless message contains no 'pairing code' text and names the machine label to choose at sign-in",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stringless-message.ac3",
+            "title": "connectMessageFor with a pairing string produces exactly the same text as before (existing assertions unchanged)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bot-model",
+        "title": "Pure bot model: row kinds, machine facts, cost lines, status items, access levels, link parsing",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T19:55:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6218",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/botModel.ts",
+            "src/dashboard/frontend/src/components/bots/__tests__/botModel.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/bots/__tests__/botModel.test.ts"
+          ],
+          "expected_outputs": [
+            "botModel.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-9",
+            "FR-10"
+          ],
+          "foundationFor": [
+            "flow-store",
+            "connect-dialog",
+            "bot-row",
+            "bots-page"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 and decisions D-3, D-5, D-14. Create components/bots/botModel.ts with BOT_ROW_KIND, BOT_ROW_TEXT, MachineFacts + machineFacts(), publicAddress() (claude: relay only), appName(), costLine() and connectAction() with the exact strings in the PRD, statusItems() enforcing at most one non-neutral item (amber wins over emerald), ACCESS_LEVELS/scopesForLevel/levelOfScopes/ACCESS_LEVEL_TEXT, and parseBotsLink(). Pure TypeScript, no React."
+        },
+        "items": [
+          {
+            "id": "bot-model.ac1",
+            "title": "costLine returns each exact string listed in PRD WI-3 for shell, hosted and api rows across signed-out, no-add-on, ready and address-on facts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-model.ac2",
+            "title": "Given claude and a Funnel-only public address, costLine returns 'Needs the overdeck.ai relay add-on' when relayAddon is 'no' and publicAddress returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-model.ac3",
+            "title": "Given signed out and a public address on, statusItems returns exactly one non-neutral item (the sign-in need) and the address item is neutral",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-model.ac4",
+            "title": "machineFacts returns relayAddon 'yes' when status.relay is set, 'no' when the directory is online with relay null or addonRefused is true, else 'unknown'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-model.ac5",
+            "title": "parseBotsLink returns none, known(platform) and unknown(requested) for no param, ?connect=hermes and ?connect=nope",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bot-attribution",
+        "title": "Attribute requests and connections to rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T19:55:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6218",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/botAttribution.ts",
+            "src/dashboard/frontend/src/components/bots/__tests__/botAttribution.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/bots/__tests__/botAttribution.test.ts"
+          ],
+          "expected_outputs": [
+            "botAttribution.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4, rules exactly as decision D-4. Create components/bots/botAttribution.ts with rowForAccessRequest, rowForConnector (name prefix, longest label first), rowForSignIn (headless -> xai-api, clientName keywords), rowForApproval (keywords, else the single address-phase hosted row, else other-mcp) and groupByRow returning connections and pending (oldest first) per BotPlatform. Pure."
+        },
+        "items": [
+          {
+            "id": "bot-attribution.ac1",
+            "title": "rowForConnector returns grok-build for 'Grok Build bot', grok-bot for 'Grok Bot', hermes for 'Hermes bot' and other-mcp for 'my thing'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-attribution.ac2",
+            "title": "rowForSignIn returns xai-api for a headless sign-in and chatgpt for clientName 'ChatGPT'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-attribution.ac3",
+            "title": "rowForApproval returns the single address-phase hosted row for clientName 'MCP Client', and returns other-mcp when two hosted rows are in address phase",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-attribution.ac4",
+            "title": "groupByRow returns every input connector, sign-in, access request and approval in exactly one row (sum of counts equals the input count)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "flow-store",
+        "title": "Flow store and hosted turn-on orchestration with rollback",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T19:55:30Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6218",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/botsFlowStore.ts",
+            "src/dashboard/frontend/src/components/bots/__tests__/botsFlowStore.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/bots/__tests__/botsFlowStore.test.ts"
+          ],
+          "expected_outputs": [
+            "botsFlowStore.test.ts passes using vi.useFakeTimers (no real waits)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-9",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "connect-dialog",
+            "bot-row",
+            "bots-page"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 and decisions D-1, D-8 to D-13, D-15. A zustand store with flows per BotPlatform, the open dialog, the live-region announcement, addonRefused and linkNotice. Actions with injectable deps: startConnect (shell -> stringless prompt copied, phase prompt; hosted/api with address -> URL copied, phase address; gates -> sign-in/get-address dialog; else consent dialog), turnOnAndConnect (Public MCP then relay, each only if off; poll loadMcpRelay every 2 s; fail on state error or 180 s; roll back only what this flow turned on; machineAfter text per PRD), retry, cancel (D-10), turnOffAddress (D-11), markDecided (D-15a: approve -> phase approved with expect {kind, name} and decidedAt; deny -> idle with announcement 'Denied. Nothing was granted.'), finishIfConnected (finishes approved/address/prompt flows when a matching connection appears), closeDialog. Tests use fake timers."
+        },
+        "items": [
+          {
+            "id": "flow-store.ac1",
+            "title": "Given Public MCP and the relay off, when turnOnAndConnect runs and the relay reaches online, then savePublicMcp(true) and saveMcpRelay(true) are called once each and the flow ends in phase address with value equal to the relay URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flow-store.ac2",
+            "title": "Given Public MCP already on, when turnOnAndConnect runs, then savePublicMcp is not called and a later failure does not turn Public MCP off",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flow-store.ac3",
+            "title": "Given the relay PUT returns 403 relay_addon_required, then the flow is failed at step 1, savePublicMcp(false) is called exactly once, and addonRefused is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flow-store.ac4",
+            "title": "Given the relay stays connecting for 180 s (advanced with fake timers), then the flow is failed with rollback of what it turned on",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flow-store.ac5",
+            "title": "Given writeClipboard resolves false, when startConnect runs for hermes, then the flow is in phase prompt with copied false and the stringless message as value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "connect-dialog",
+        "title": "Consent and gate dialog on Modal",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T19:55:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6218",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/BotConnectDialog.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/BotConnectDialog.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/AccountCard.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/bots/__tests__/BotConnectDialog.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/anywhere/__tests__/AccountCard.test.tsx"
+          ],
+          "expected_outputs": [
+            "BotConnectDialog.test.tsx passes",
+            "AccountCard.test.tsx still passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-9",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 and decisions D-6, D-7. BotConnectDialog renders the store's dialog through components/shared/Modal.tsx (onSubmit so Enter confirms, primary button autoFocus): consent (lists Public MCP and the overdeck.ai address with the PRD's texts, marks already-on steps, 'Turn on and connect'), sign-in (reason lead plus SignInArea), get-address (reason lead, 'See the add-on' linking manageUrl, 'Use Tailscale Funnel' calling openSettingsSection('anywhere') except on claude). Export SignInArea from AccountCard.tsx with no other change there. No price figures."
+        },
+        "items": [
+          {
+            "id": "connect-dialog.ac1",
+            "title": "Given the consent dialog for chatgpt, when Enter is pressed in it, then turnOnAndConnect is called for chatgpt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-dialog.ac2",
+            "title": "Given the get-address dialog for claude, then no 'Use Tailscale Funnel' button renders; for grok-bot it renders and calls openSettingsSection('anywhere')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-dialog.ac3",
+            "title": "The 'See the add-on' link href equals the account's manageUrl and no dialog text contains a '$' character",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-dialog.ac4",
+            "title": "Given the sign-in dialog, then it leads with 'This machine is not signed in to overdeck.ai.' and renders the exported SignInArea",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bot-row",
+        "title": "Bot row: flow panels, in-row approval, Manage and Disconnect",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T19:55:30Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6218",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/BotRow.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/BotRow.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/bots/__tests__/BotRow.test.tsx"
+          ],
+          "expected_outputs": [
+            "BotRow.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "acJustification": "The row owns six distinct observable behaviors from FR-7, FR-8 and D-15a (pending render, connector approve, OAuth approve, deny, disconnect, failed/forbidden); merging any two would hide which one failed."
+        },
+        "narrative": {
+          "Action": "PRD WI-7 and decisions D-13 to D-16. One row: glyph, name, badge (Needs you / Failed / Waiting for sign-in / Connected), BOT_ROW_TEXT, meta (cost line or access + connected time), action button, and the flow panel by display precedence D-15: progress steps with check/spinner/dot icons, failed step with cross icon plus machineAfter and Try again, address panel (copy field plus hostedAppSteps(...).slice(0,-1) / grokBotMcpJson / xAI snippets from botSnippets.ts), prompt panel, pending approval with code, expiry and the three D-14 radios (read preselected) calling decideConnectorAccessRequest(id, d, scopesForLevel(level)) or decideMcpSignIn(id, d, level), and Manage listing each connection with Disconnect behind useConfirm. No optimistic hide; no buttons when forbidden."
+        },
+        "items": [
+          {
+            "id": "bot-row.ac1",
+            "title": "Given a pending connector request for hermes, the row renders its code and three radios with 'Read conversations' checked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-row.ac2",
+            "title": "Given 'Read, message and start work' selected, when Approve is clicked, then decideConnectorAccessRequest is called with (id, 'approve', ['read:state','read:conversations','tell','operate']) and the row renders 'Approved. Tell Hermes to run the command again; it connects then.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-row.ac3",
+            "title": "Given a pending MCP sign-in approval, when Approve is clicked without changing the radio, then decideMcpSignIn is called with (id, 'approve', 'read')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-row.ac4",
+            "title": "Given a pending request, when Deny is clicked, then the deny call is sent, the row returns to idle and the live region announces 'Denied. Nothing was granted.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-row.ac5",
+            "title": "Given a connected row, when Manage then Disconnect is clicked and the confirm resolves true, then removeConnector (or revokeMcpSignIn for a sign-in) is called with that connection's id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-row.ac6",
+            "title": "Given a failed flow, the failed step renders data-testid='bot-step-failed-icon' and a 'Try again' button; given forbidden, the row renders no buttons",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bots-page",
+        "title": "Bots page with status line, rows, live region and ?connect= link",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T19:55:30Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6218",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/BotsPage.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/BotsPage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/bots/__tests__/BotsPage.test.tsx"
+          ],
+          "expected_outputs": [
+            "BotsPage.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-10",
+            "FR-11",
+            "FR-13",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 and decisions D-12, D-16, D-17, D-18. The page queries with the existing keys and query functions (lib/useDecisions.ts shapes for approvals and access requests), renders the header, the machine status line from statusItems (Sign in, See the add-on, host + Copy + Turn off), eight BotRows in BOT_PLATFORMS order via groupByRow, one aria-live polite region bound to the store announcement, BotConnectDialog once, the forbidden notice, the More recipes card, and the ?connect= link reader per D-19 (module-scope BOOT_BOTS_LINK captured when the bundle loads, consumed once, replaceState strip, startConnect once data is loaded; unknown id -> notice; _setBootBotsLinkForTests for tests). Marks the footer hint seen on mount."
+        },
+        "items": [
+          {
+            "id": "bots-page.ac1",
+            "title": "The page renders eight rows in BOT_PLATFORMS order (hermes first, other-mcp last)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bots-page.ac2",
+            "title": "Given /bots?connect=hermes and a clipboard that rejects, the Hermes prompt panel renders 'Could not copy automatically' and window.location.search no longer contains connect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bots-page.ac3",
+            "title": "Given /bots?connect=claude with the public address off, the consent dialog opens and savePublicMcp and saveMcpRelay are not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bots-page.ac4",
+            "title": "Given /bots?connect=nope, the page renders 'The link asked for a bot Overdeck does not know. Pick one below.' and starts no flow",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bots-page.ac5",
+            "title": "Given /api/connectors answers 403, the page renders 'Only a browser on this machine can connect or manage bots.' and no Connect buttons",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bots-route",
+        "title": "Route /bots: Tab id, path, titles and AppRoutes branch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T19:55:30Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6218",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Header.tsx",
+            "src/dashboard/frontend/src/App/routes.ts",
+            "src/dashboard/frontend/src/App/appChromeLabels.ts",
+            "src/dashboard/frontend/src/App/appChromeLabels.test.ts",
+            "src/dashboard/frontend/src/components/chat/continueOnDevice/ContinueOnDeviceDialog.tsx",
+            "src/dashboard/frontend/src/App/AppRoutes.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App/appChromeLabels.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "appChromeLabels.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Add 'bots' to the Tab union in Header.tsx, bots: '/bots' to TAB_PATHS, bots: 'Bots' to TAB_TITLES and TAB_LABELS (ContinueOnDeviceDialog.tsx), and an AppRoutes branch rendering <BotsPage /> in a 'w-full overflow-auto' wrapper. Extend appChromeLabels.test.ts."
+        },
+        "items": [
+          {
+            "id": "bots-route.ac1",
+            "title": "appChromeLabels.test.ts passes with assertions that TAB_PATHS.bots returns '/bots' and TAB_TITLES.bots returns 'Bots'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bots-route.ac2",
+            "title": "Given activeTab 'bots', AppRoutes renders BotsPage",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bots-route.ac3",
+            "title": "npm run typecheck exits 0 with the new Tab member present in all four Record<Tab, ...> maps",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "footer-icon",
+        "title": "Bots icon in the left column footer with a one-time hint",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T19:55:30Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6218",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/LeftColumnFooter.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftColumnFooter.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/frame/__tests__/LeftColumnFooter.test.tsx"
+          ],
+          "expected_outputs": [
+            "LeftColumnFooter.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10 and decision D-17. After the MachinesNavItem line add a button data-testid='sidebar-bots' (title and aria-label 'Bots', lucide Bot icon, ICON_BUTTON class, active styling and aria-current when activeTab === 'bots') calling onTabChange('bots'). While localStorage 'overdeck:bots-hint-seen' is unset, show a motion-safe ring and, when not collapsed, the hint text in a role='note' element; clicking the icon sets the key."
+        },
+        "items": [
+          {
+            "id": "footer-icon.ac1",
+            "title": "When data-testid='sidebar-bots' is clicked, then onTabChange is called with 'bots'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "footer-icon.ac2",
+            "title": "Given activeTab='bots', the Bots button has aria-current='page'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "footer-icon.ac3",
+            "title": "Given empty localStorage, the hint 'New: Bots.' renders; given overdeck:bots-hint-seen set, it does not render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "footer-icon.ac4",
+            "title": "UAT in an isolated Playwright browser profile against the workspace dashboard: clicking the footer Bots icon opens /bots with eight rows; Hermes Connect shows the prompt panel; Claude Connect with the address off opens the consent dialog, and Escape closes it and returns focus to Claude's Connect button; loading /bots?connect=hermes directly shows the Hermes prompt panel and the address bar no longer contains connect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the Bots page, the link and the approve scopes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T19:55:30Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6218",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/bots.mdx",
+            "configuration/mcp.mdx",
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            "docs/DASHBOARD-AUTH.md",
+            "changelog.d/pan-6218.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-10",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. configuration/bots.mdx: new '## The Bots page' section before '## The Connect a bot dialog' and '### Open the Bots page from a link' (/bots?connect=<platform>, same id list, a link never turns anything on without the consent dialog, unknown id starts nothing); replace the stale multi-machine sentence (machine picker exists, PAN-5800). configuration/mcp.mdx: one paragraph under each Public MCP section pointing to the Bots page. docs/ANYWHERE-ARCHITECTURE.md: approve body {scopes} in the Access requests bullet and a short '## The Bots page (PAN-6218)' section naming components/bots/ modules and the D-4 attribution rule. docs/DASHBOARD-AUTH.md (root-only access-request routes, ~line 1001): approve accepts an optional {scopes} body validated against CONNECTOR_SCOPE_CHOICES, read:state always added, 400 on a bad scope, empty body keeps the requested scopes. changelog.d/pan-6218.md: #### New bullet."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/bots.mdx contains a '## The Bots page' heading and documents /bots?connect=<platform> with the eight ids",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "configuration/bots.mdx no longer contains 'until the sign-in page offers a machine list'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/ANYWHERE-ARCHITECTURE.md and docs/DASHBOARD-AUTH.md each state that POST /api/connectors/access-requests/:id/approve accepts {\"scopes\": [...]}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6218.md exists with a '#### New' heading and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "test-subset",
+        "title": "List the new frontend tests in the CI subset",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T19:55:30Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6218",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c 'src/components/bots/__tests__/' scripts/frontend-test-subset.txt"
+          ],
+          "expected_outputs": [
+            "grep prints 6"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. Add the six src/components/bots/__tests__/ paths (BotConnectDialog.test.tsx, BotRow.test.tsx, BotsPage.test.tsx, botAttribution.test.ts, botModel.test.ts, botsFlowStore.test.ts) to scripts/frontend-test-subset.txt in sorted position; also add src/App/appChromeLabels.test.ts, src/components/frame/__tests__/LeftColumnFooter.test.tsx and src/components/Settings/anywhere/__tests__/botSnippets.test.ts and botsApi.test.ts if any is missing."
+        },
+        "items": [
+          {
+            "id": "test-subset.ac1",
+            "title": "scripts/frontend-test-subset.txt contains all six src/components/bots/__tests__/ paths and each listed path exists on disk",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-subset.ac2",
+            "title": "scripts/frontend-test-subset.txt contains appChromeLabels.test.ts, LeftColumnFooter.test.tsx, botSnippets.test.ts and botsApi.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "approve-scopes",
+        "to": "bot-row",
+        "type": "blocks"
+      },
+      {
+        "from": "stringless-message",
+        "to": "flow-store",
+        "type": "blocks"
+      },
+      {
+        "from": "bot-model",
+        "to": "flow-store",
+        "type": "blocks"
+      },
+      {
+        "from": "bot-model",
+        "to": "connect-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "bot-model",
+        "to": "bot-row",
+        "type": "blocks"
+      },
+      {
+        "from": "bot-model",
+        "to": "bots-page",
+        "type": "blocks"
+      },
+      {
+        "from": "bot-attribution",
+        "to": "bot-row",
+        "type": "blocks"
+      },
+      {
+        "from": "bot-attribution",
+        "to": "bots-page",
+        "type": "blocks"
+      },
+      {
+        "from": "flow-store",
+        "to": "connect-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "flow-store",
+        "to": "bot-row",
+        "type": "blocks"
+      },
+      {
+        "from": "flow-store",
+        "to": "bots-page",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-dialog",
+        "to": "bots-page",
+        "type": "blocks"
+      },
+      {
+        "from": "bot-row",
+        "to": "bots-page",
+        "type": "blocks"
+      },
+      {
+        "from": "bots-page",
+        "to": "bots-route",
+        "type": "blocks"
+      },
+      {
+        "from": "bots-route",
+        "to": "footer-icon",
+        "type": "blocks"
+      },
+      {
+        "from": "bot-model",
+        "to": "test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "bot-attribution",
+        "to": "test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "flow-store",
+        "to": "test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-dialog",
+        "to": "test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "bot-row",
+        "to": "test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "bots-page",
+        "to": "test-subset",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

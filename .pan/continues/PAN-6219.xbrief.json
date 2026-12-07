@@ -1,0 +1,209 @@
+{
+  "version": "1",
+  "issueId": "PAN-6219",
+  "created": "2026-12-06T20:22:30.853Z",
+  "updated": "2026-12-06T21:07:45.694Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "contracts-handoff": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6219",
+      "claimedAt": "2026-12-06T20:22:30.853Z",
+      "doneAt": "2026-12-06T20:24:59.685Z"
+    },
+    "contracts-handoff.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:24:59.685Z"
+    },
+    "contracts-handoff.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:24:59.685Z"
+    },
+    "contracts-handoff.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:24:59.685Z"
+    },
+    "contracts-handoff.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:24:59.685Z"
+    },
+    "bot-ids-drift": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6219",
+      "claimedAt": "2026-12-06T20:25:05.969Z",
+      "doneAt": "2026-12-06T20:26:21.412Z"
+    },
+    "bot-ids-drift.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:26:21.412Z"
+    },
+    "bot-ids-drift.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:26:21.412Z"
+    },
+    "host-matcher": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6219",
+      "claimedAt": "2026-12-06T20:26:25.948Z",
+      "doneAt": "2026-12-06T20:27:28.615Z"
+    },
+    "host-matcher.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:27:28.615Z"
+    },
+    "host-matcher.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:27:28.615Z"
+    },
+    "host-matcher.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:27:28.615Z"
+    },
+    "handoff-script": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6219",
+      "claimedAt": "2026-12-06T20:27:32.617Z",
+      "doneAt": "2026-12-06T20:28:54.155Z"
+    },
+    "handoff-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:28:54.155Z"
+    },
+    "handoff-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:28:54.155Z"
+    },
+    "handoff-script.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:28:54.155Z"
+    },
+    "viewer-click-stamp": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6219",
+      "claimedAt": "2026-12-06T20:28:59.197Z",
+      "doneAt": "2026-12-06T20:30:16.771Z"
+    },
+    "viewer-click-stamp.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:30:16.771Z"
+    },
+    "viewer-click-stamp.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:30:16.771Z"
+    },
+    "viewer-click-stamp.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:30:16.771Z"
+    },
+    "host-handoff": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6219",
+      "claimedAt": "2026-12-06T20:30:20.962Z",
+      "doneAt": "2026-12-06T20:33:59.062Z"
+    },
+    "host-handoff.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:33:59.062Z"
+    },
+    "host-handoff.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:33:59.062Z"
+    },
+    "host-handoff.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:33:59.062Z"
+    },
+    "host-handoff.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:33:59.062Z"
+    },
+    "host-handoff.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:33:59.062Z"
+    },
+    "frontend-prompt": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6219",
+      "claimedAt": "2026-12-06T20:34:03.564Z",
+      "doneAt": "2026-12-06T20:36:35.724Z"
+    },
+    "frontend-prompt.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:36:35.724Z"
+    },
+    "frontend-prompt.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:36:35.724Z"
+    },
+    "frontend-prompt.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:36:35.724Z"
+    },
+    "frontend-prompt.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:36:35.724Z"
+    },
+    "real-chromium-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6219",
+      "claimedAt": "2026-12-06T20:36:39.958Z",
+      "doneAt": "2026-12-06T20:39:13.372Z"
+    },
+    "real-chromium-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:39:13.372Z"
+    },
+    "real-chromium-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:39:13.372Z"
+    },
+    "real-chromium-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:39:13.372Z"
+    },
+    "real-chromium-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:39:13.372Z"
+    },
+    "browser-uat": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6219",
+      "claimedAt": "2026-12-06T20:39:20.658Z",
+      "doneAt": "2026-12-06T21:07:45.694Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6219",
+      "claimedAt": "2026-12-06T20:42:21.696Z",
+      "doneAt": "2026-12-06T20:43:54.746Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:43:54.746Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:43:54.746Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:43:54.746Z"
+    },
+    "browser-uat.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:07:45.694Z"
+    },
+    "browser-uat.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:07:45.694Z"
+    },
+    "browser-uat.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:07:45.694Z"
+    }
+  }
+}

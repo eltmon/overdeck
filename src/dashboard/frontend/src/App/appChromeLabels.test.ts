@@ -28,6 +28,9 @@ describe('top bar labels (PAN-5292)', () => {
       expect(TAB_TITLES[tab]?.trim(), tab).toBeTruthy();
     }
     expect(Object.keys(TAB_TITLES).sort()).toEqual(Object.keys(TAB_PATHS).sort());
+    // PAN-6218 FR-1: the Bots page.
+    expect(TAB_PATHS.bots).toBe('/bots');
+    expect(TAB_TITLES.bots).toBe('Bots');
   });
 
   it('prints the palette keycap for each platform', () => {

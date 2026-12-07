@@ -1,0 +1,157 @@
+{
+  "version": "1",
+  "issueId": "PAN-6299",
+  "created": "2026-12-07T17:41:27.252Z",
+  "updated": "2026-12-07T18:31:06.088Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "gate-table-parser": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6299",
+      "claimedAt": "2026-12-07T17:41:27.252Z",
+      "doneAt": "2026-12-07T17:49:43.612Z"
+    },
+    "gate-table-parser.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:49:43.612Z"
+    },
+    "gate-table-parser.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:49:43.612Z"
+    },
+    "gate-table-parser.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:49:43.612Z"
+    },
+    "gate-runner": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6299",
+      "claimedAt": "2026-12-07T17:49:54.739Z",
+      "doneAt": "2026-12-07T18:01:41.654Z"
+    },
+    "gate-runner.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:01:41.654Z"
+    },
+    "gate-runner.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:01:41.654Z"
+    },
+    "gate-runner.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:01:41.654Z"
+    },
+    "gate-runner.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:01:41.654Z"
+    },
+    "gate-runner.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:01:41.654Z"
+    },
+    "slash-from-source": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6299",
+      "claimedAt": "2026-12-07T18:01:51.166Z",
+      "doneAt": "2026-12-07T18:09:02.433Z"
+    },
+    "slash-from-source.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:09:02.433Z"
+    },
+    "slash-from-source.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:09:02.433Z"
+    },
+    "slash-from-source.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:09:02.433Z"
+    },
+    "overdeck-gate-table": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6299",
+      "claimedAt": "2026-12-07T18:09:13.125Z",
+      "doneAt": "2026-12-07T18:14:19.302Z"
+    },
+    "overdeck-gate-table.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:14:19.302Z"
+    },
+    "overdeck-gate-table.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:14:19.302Z"
+    },
+    "overdeck-gate-table.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:14:19.302Z"
+    },
+    "preflight-wiring": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6299",
+      "claimedAt": "2026-12-07T18:14:27.123Z",
+      "doneAt": "2026-12-07T18:21:20.621Z"
+    },
+    "preflight-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:21:20.621Z"
+    },
+    "preflight-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:21:20.621Z"
+    },
+    "preflight-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:21:20.621Z"
+    },
+    "done-job-timeout": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6299",
+      "claimedAt": "2026-12-07T18:21:27.191Z",
+      "doneAt": "2026-12-07T18:27:29.294Z"
+    },
+    "done-job-timeout.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:27:29.294Z"
+    },
+    "done-job-timeout.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:27:29.294Z"
+    },
+    "docs-developer": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6299",
+      "claimedAt": "2026-12-07T18:27:39.621Z",
+      "doneAt": "2026-12-07T18:29:40.014Z"
+    },
+    "docs-developer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:29:40.014Z"
+    },
+    "docs-developer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:29:40.014Z"
+    },
+    "docs-developer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:29:40.014Z"
+    },
+    "docs-user": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6299",
+      "claimedAt": "2026-12-07T18:29:44.551Z",
+      "doneAt": "2026-12-07T18:31:06.088Z"
+    },
+    "docs-user.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:31:06.088Z"
+    },
+    "docs-user.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T18:31:06.088Z"
+    }
+  }
+}

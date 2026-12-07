@@ -277,3 +277,63 @@ describe('browser partitions in the host (PAN-6044, D-3/D-4)', () => {
     expect(harness.contexts.get('p-1')!.grants.at(-1)).toEqual({ permissions: ['camera'], origin: 'https://meet.test' });
   });
 });
+
+// PAN-6047 WI-9c: partitions keyed by (profile, execution host).
+describe('linked partitions in the host (PAN-6047)', () => {
+  const FLY = { kind: 'linked', environmentId: 'env-fly', label: 'fly-box' } as const;
+  const linkedHarness = () =>
+    hostHarness({
+      deps: {
+        validateExecutionHost: (host) => (host.kind === 'linked' ? FLY : host),
+        resolveExecutionHost: (owner) => (owner.kind === 'conversation' && owner.name.startsWith('@env-fly/') ? FLY : { kind: 'local' }),
+        conversationExists: () => true,
+      },
+    });
+
+  it('runs a local and a linked tab of one profile in two contexts, and closing the profile closes both', async () => {
+    const harness = linkedHarness();
+    const host = await harness.host();
+    const local = await Effect.runPromise(host.openTab({ owner: issue, profileId: 'p-1', url: 'https://a.test' }));
+    const linked = await Effect.runPromise(host.openTab({ owner: issue, profileId: 'p-1', url: 'https://a.test', executionHost: FLY }));
+    expect(local.executionHost).toEqual({ kind: 'local' });
+    expect(linked.executionHost).toEqual(FLY);
+    const localContext = harness.contexts.get('p-1');
+    const linkedContext = harness.contexts.get('p-1@env-fly');
+    expect(localContext).toBeDefined();
+    expect(linkedContext).toBeDefined();
+    expect(linkedContext).not.toBe(localContext);
+    await settle();
+
+    await Effect.runPromise(host.restartPartition('p-1'));
+    expect(localContext!.closed).toBe(true);
+    expect(linkedContext!.closed).toBe(true);
+  });
+
+  it("uses the owner's default host and keeps the default profile's linked partition apart from the engine", async () => {
+    const harness = linkedHarness();
+    const host = await harness.host();
+    const linked = await Effect.runPromise(host.openTab({ owner: { kind: 'conversation', name: '@env-fly/fix' }, url: 'https://a.test' }));
+    expect(linked.executionHost).toEqual(FLY);
+    const home = await openIn(harness, 'default');
+    await settle();
+    // An unexpected close of the linked default partition unloads only its tabs.
+    const linkedDefault = harness.contexts.get('default@env-fly')!;
+    await linkedDefault.close();
+    harness.contextsOptions()!.onContextClose!(linkedDefault as unknown as BrowserContext);
+    await settle();
+    expect(await lifecycleOf(harness, linked.tabId)).toEqual({ _tag: 'Unloaded', reason: 'restored' });
+    expect(await lifecycleOf(harness, home.tabId)).toEqual({ _tag: 'Live' });
+    expect(harness.createContexts).toHaveBeenCalledTimes(1);
+    // Loading it again opens the linked partition, not the local one.
+    await Effect.runPromise(host.loadTab(linked.tabId));
+    expect(harness.contextOpens.get('default@env-fly')).toBe(2);
+  });
+
+  it('refuses an explicit linked host without a validator as machine_not_found', async () => {
+    const harness = hostHarness();
+    const failed = await Effect.runPromise(
+      Effect.flip((await harness.host()).openTab({ owner: issue, url: 'https://a.test', executionHost: FLY })),
+    );
+    expect(failed).toMatchObject({ _tag: 'BrowserExecutionHostError', reason: 'machine_not_found' });
+  });
+});

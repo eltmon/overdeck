@@ -168,49 +168,57 @@ describe('installLinkTelemetry', () => {
 });
 
 describe('channelOpened (PAN-6156 FR-1)', () => {
+  it('channelOpened sends identity_detail (PAN-6220 FR-7)', () => {
+    const { telemetry, reportChannelOpen } = setup();
+    telemetry.channelOpened('env-a', { result: 'identity', route: 'relay', attempt: 'retry', identityDetail: 'short' });
+    expect(reportChannelOpen).toHaveBeenLastCalledWith({ result: 'identity', route: 'relay', attempt: 'retry', identity_detail: 'short' });
+    telemetry.channelOpened('env-a', { result: 'ok', route: 'relay', attempt: 'retry', identityDetail: 'none' });
+    expect(reportChannelOpen).toHaveBeenLastCalledWith({ result: 'ok', route: 'relay', attempt: 'retry', identity_detail: 'none' });
+  });
+
   it('reports phone_channel_open for the current machine only', () => {
     const { telemetry, reportChannelOpen } = setup({ currentEnvironmentId: () => 'env-a' });
 
-    telemetry.channelOpened('env-b', { result: 'timeout', route: 'direct', attempt: 'first' });
+    telemetry.channelOpened('env-b', { result: 'timeout', route: 'direct', attempt: 'first', identityDetail: 'none' });
     expect(reportChannelOpen).not.toHaveBeenCalled();
 
-    telemetry.channelOpened('env-a', { result: 'timeout', route: 'direct', attempt: 'first' });
-    expect(reportChannelOpen).toHaveBeenCalledWith({ result: 'timeout', route: 'direct', attempt: 'first' });
+    telemetry.channelOpened('env-a', { result: 'timeout', route: 'direct', attempt: 'first', identityDetail: 'none' });
+    expect(reportChannelOpen).toHaveBeenCalledWith({ result: 'timeout', route: 'direct', attempt: 'first', identity_detail: 'none' });
   });
 
   it('throttles a repeated failure result per attempt for 60 s', () => {
     const { telemetry, reportChannelOpen, setNow } = setup();
 
     setNow(0);
-    telemetry.channelOpened('env-a', { result: 'timeout', route: 'direct', attempt: 'first' });
+    telemetry.channelOpened('env-a', { result: 'timeout', route: 'direct', attempt: 'first', identityDetail: 'none' });
     setNow(59_999);
-    telemetry.channelOpened('env-a', { result: 'timeout', route: 'direct', attempt: 'first' });
+    telemetry.channelOpened('env-a', { result: 'timeout', route: 'direct', attempt: 'first', identityDetail: 'none' });
     expect(reportChannelOpen).toHaveBeenCalledTimes(1);
 
     // A different attempt is not throttled by the first attempt's window.
-    telemetry.channelOpened('env-a', { result: 'timeout', route: 'direct', attempt: 'retry' });
+    telemetry.channelOpened('env-a', { result: 'timeout', route: 'direct', attempt: 'retry', identityDetail: 'none' });
     expect(reportChannelOpen).toHaveBeenCalledTimes(2);
 
     setNow(60_000);
-    telemetry.channelOpened('env-a', { result: 'timeout', route: 'direct', attempt: 'first' });
+    telemetry.channelOpened('env-a', { result: 'timeout', route: 'direct', attempt: 'first', identityDetail: 'none' });
     expect(reportChannelOpen).toHaveBeenCalledTimes(3);
   });
 
   it('reports ok once per route', () => {
     const { telemetry, reportChannelOpen } = setup();
 
-    telemetry.channelOpened('env-a', { result: 'ok', route: 'direct', attempt: 'first' });
-    telemetry.channelOpened('env-a', { result: 'ok', route: 'direct', attempt: 'retry' });
+    telemetry.channelOpened('env-a', { result: 'ok', route: 'direct', attempt: 'first', identityDetail: 'none' });
+    telemetry.channelOpened('env-a', { result: 'ok', route: 'direct', attempt: 'retry', identityDetail: 'none' });
     expect(reportChannelOpen).toHaveBeenCalledTimes(1);
 
-    telemetry.channelOpened('env-a', { result: 'ok', route: 'relay', attempt: 'first' });
+    telemetry.channelOpened('env-a', { result: 'ok', route: 'relay', attempt: 'first', identityDetail: 'none' });
     expect(reportChannelOpen).toHaveBeenCalledTimes(2);
   });
 
   it('never throws when reportChannelOpen throws', () => {
     const throwingReport = vi.fn(() => { throw new Error('telemetry blew up'); });
     const { telemetry } = setup({ reportChannelOpen: throwingReport });
-    expect(() => telemetry.channelOpened('env-a', { result: 'ok', route: 'direct', attempt: 'first' })).not.toThrow();
+    expect(() => telemetry.channelOpened('env-a', { result: 'ok', route: 'direct', attempt: 'first', identityDetail: 'none' })).not.toThrow();
   });
 });
 

@@ -1,8 +1,10 @@
-// PAN-5491 (PAN-5058 S-B, D-7 to D-9, FR-7): TLS for the control host only.
-// The relay obtains its own certificate for mcp-relay.overdeck.ai through ACME
-// TLS-ALPN-01, keeps it on the volume, and renews it in the background. It
-// never holds a key for a user hostname. Until the first certificate exists it
-// answers only acme-tls/1 handshakes (D-8).
+// PAN-5491 (PAN-5058 S-B, D-7 to D-9, FR-7): TLS for each hostname the relay
+// terminates: the control host, and the gateway host when it runs (PAN-6243).
+// One instance per hostname obtains its own certificate through ACME
+// TLS-ALPN-01, keeps it in its own subdirectory of the volume, and renews it in
+// the background. The relay never holds a key for a per-machine hostname. Until
+// an instance's first certificate exists it answers only acme-tls/1 handshakes
+// (D-8).
 
 import { X509Certificate } from 'node:crypto';
 import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
@@ -150,8 +152,16 @@ export class ControlTls implements ControlCertSource {
   private checkTimer: unknown = undefined;
   private stopped = false;
 
-  constructor(opts: { dataDir: string; hostname: string; issuer: ControlCertIssuer; scheduler: Scheduler; log: RelayLog }) {
-    this.dir = join(opts.dataDir, 'control');
+  /** `subdir` (default 'control') holds this hostname's key.pem and cert.pem under `dataDir`. */
+  constructor(opts: {
+    dataDir: string;
+    hostname: string;
+    subdir?: string;
+    issuer: ControlCertIssuer;
+    scheduler: Scheduler;
+    log: RelayLog;
+  }) {
+    this.dir = join(opts.dataDir, opts.subdir ?? 'control');
     this.hostname = opts.hostname;
     this.issuer = opts.issuer;
     this.scheduler = opts.scheduler;

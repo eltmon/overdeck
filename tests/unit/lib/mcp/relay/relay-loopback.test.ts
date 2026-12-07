@@ -100,6 +100,7 @@ describe('relay loopback wire (PAN-5492)', () => {
         return { ok: true, ticket, hostname: HOST, expiresAt: now + 600_000 };
       },
       ...defaultRelaySocketFactories({ ca: ca.caPem, servername: CONTROL_HOST }),
+      shared: async () => null,
       onStream: (stream, open) => acceptRelayStream(stream, open, {
         hostname: HOST,
         certs,
@@ -112,7 +113,7 @@ describe('relay loopback wire (PAN-5492)', () => {
     });
     client.start();
     await online;
-    expect(client.status()).toEqual({ state: 'online', error: null, hostname: HOST });
+    expect(client.status()).toEqual({ state: 'online', error: null, hostname: HOST, gatewayAvailable: false });
     expect(relay.tunnelCount()).toBe(1);
 
     const response = await get(relay.port);

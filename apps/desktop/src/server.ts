@@ -12,12 +12,20 @@
  *   OVERDECK_NO_BROWSER  — "1" (suppresses auto browser open)
  *   HOST — never set here: with OVERDECK_MODE=desktop the server binds 127.0.0.1 (PAN-5758);
  *   HOST in ~/.overdeck.env (or the launching environment) overrides it.
+ *   OVERDECK_DESKTOP_BROWSER_EVENTS_FD / _COMMANDS_FD — "3" / "4": the desktop channel
+ *   (PAN-6050 D-3). The child inherits two extra pipes: the desktop writes browser events
+ *   on fd 3 and reads the server's commands from fd 4, one JSON object per line.
  */
 
 import * as ChildProcess from "node:child_process";
 import * as Crypto from "node:crypto";
 import * as FS from "node:fs";
+import * as Readline from "node:readline";
+import type { Readable, Writable } from "node:stream";
 
+import { encodeDesktopBrowserLine } from "@overdeck/contracts";
+
+import type { DesktopBrowserHost } from "./browser/desktop-browser-host.js";
 import { resolveServerEntry, resolveServerStaticDir } from "./main.js";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -37,6 +45,37 @@ let quitting = false;
 
 // Callbacks so main.ts can react to server-ready / URL changes
 let onReadyCallback: ((port: number, wsUrl: string) => void) | null = null;
+
+/** PAN-6050: the native browser host each server child talks to over fds 3 and 4. */
+let browserHost: DesktopBrowserHost | null = null;
+
+export function setDesktopBrowserHost(host: DesktopBrowserHost | null): void {
+  browserHost = host;
+}
+
+/** fd 3 (events, desktop → server) and fd 4 (commands, server → desktop) of the child. */
+export const DESKTOP_BROWSER_STDIO = ["ignore", "pipe", "pipe", "pipe", "pipe"] as const;
+
+/** Connects the host to one server child; the returned function disconnects it. */
+function connectBrowserHost(child: ChildProcess.ChildProcess): () => void {
+  const host = browserHost;
+  const events = child.stdio?.[3] as Writable | null | undefined;
+  const commands = child.stdio?.[4] as Readable | null | undefined;
+  if (!host || !events || !commands) return () => {};
+  // A child that dies mid-write leaves EPIPE here; the exit handler cleans up.
+  events.on("error", () => {});
+  const lines = Readline.createInterface({ input: commands, crlfDelay: Infinity });
+  lines.on("line", (line) => host.handleCommandLine(line));
+  host.connect((event) => {
+    if (!events.destroyed && events.writable) events.write(encodeDesktopBrowserLine(event));
+  });
+  return () => {
+    lines.close();
+    host.disconnect();
+    // D-4: the server's tabs restore afresh, so every native guest closes.
+    host.closeAll("renderer-gone");
+  };
+}
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -102,12 +141,15 @@ function spawnServer(): void {
         // packaged app ignores [entry] and boots the full desktop app again,
         // fork-bombing the machine (PAN-2559).
         ELECTRON_RUN_AS_NODE: "1",
+        OVERDECK_DESKTOP_BROWSER_EVENTS_FD: "3",
+        OVERDECK_DESKTOP_BROWSER_COMMANDS_FD: "4",
       } as NodeJS.ProcessEnv,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: [...DESKTOP_BROWSER_STDIO],
     },
   );
 
   serverProcess = child;
+  const disconnectBrowserHost = connectBrowserHost(child);
 
   child.stdout?.on("data", (chunk: Buffer) => {
     process.stdout.write(`[server] ${chunk}`);
@@ -132,6 +174,7 @@ function spawnServer(): void {
 
   child.on("exit", (code, signal) => {
     serverProcess = null;
+    disconnectBrowserHost();
     console.warn(`[desktop/server] exited code=${String(code)} signal=${String(signal)}`);
     if (!quitting) {
       scheduleRestart();
@@ -141,6 +184,7 @@ function spawnServer(): void {
   child.on("error", (err) => {
     console.error("[desktop/server] spawn error:", err);
     serverProcess = null;
+    disconnectBrowserHost();
     if (!quitting) scheduleRestart();
   });
 }

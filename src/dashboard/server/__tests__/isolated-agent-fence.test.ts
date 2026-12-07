@@ -7,6 +7,7 @@ import {
   isolatedLaunchRefusal,
   isolatedTargetAllowed,
   isolatedTargetFor,
+  stripPendingQuestionForIsolated,
   type FenceAgentFacts,
   type FenceConversationFacts,
   type IsolatedFenceDeps,
@@ -53,7 +54,7 @@ describe('isolatedAgentFence (PAN-5754)', () => {
     }
   });
 
-  it('refuses operator-wide writes and allows reads', () => {
+  it('refuses operator-wide writes, and other-than-allowlisted reads too', () => {
     for (const [method, path] of [
       ['POST', '/api/orders'], ['PATCH', '/api/orders/o1'], ['POST', '/api/orders/o1/start'],
       ['PUT', '/api/skills/overrides'], ['POST', '/api/skills/packs'], ['POST', '/api/versions/self/update'],
@@ -62,9 +63,139 @@ describe('isolatedAgentFence (PAN-5754)', () => {
     ] as const) {
       expect(isolatedAgentFence(work, method, path, deps()), `${method} ${path}`).toBe(ISOLATED_FENCED);
     }
-    expect(isolatedAgentFence(work, 'GET', '/api/orders', deps())).toBeNull();
-    expect(isolatedAgentFence(work, 'GET', '/api/usage-limit-hold', deps())).toBeNull();
-    expect(isolatedAgentFence(work, 'GET', '/api/conversations/flywheel', deps())).toBeNull();
+    // PAN-6231: reads are deny-by-default now, so a GET not on the allowlist is refused.
+    for (const path of ['/api/usage-limit-hold', '/api/activity', '/api/agent-directory', '/api/costs/summary']) {
+      expect(isolatedAgentFence(work, 'GET', path, deps()), path).toBe(ISOLATED_FENCED);
+    }
+  });
+
+  it('allows exactly the reads an isolated agent\'s own tooling makes (PAN-6231 deny-by-default)', () => {
+    const worker7 = token('agent-pan-1-worker-7', 'agent', 'worker'); // parent is the `lead` conversation
+    for (const path of [
+      '/api/conversations',                 // the list (pending-question text is stripped in the route)
+      '/api/plan-usage', '/api/plan-usage/tightest',
+      '/api/fleet/machines',                // the machine list — no conversation content
+      '/api/browser/dev-servers', '/api/browser/status',
+      '/api/browser/agent/status', '/api/browser/agent/tabs', '/api/browser/agent/notes/t1', // its own browser
+      '/api/self/workers', '/api/self/jobs/j1/wait', '/api/self/secret-requests/s1/wait', // its own namespace
+      '/api/skills/packs/available',        // the skill-pack catalog (list_skill_packs)
+      '/api/orders', '/api/orders/o1', '/api/orders/backlog-candidates', '/api/orders/o1/preview-brief', // order-book reads
+    ]) {
+      expect(isolatedAgentFence(work, 'GET', path, deps()), path).toBeNull();
+    }
+    // Its own conversation and its own issue's agent transcripts stay readable by target.
+    expect(isolatedAgentFence(work, 'GET', '/api/conversations', deps())).toBeNull();
+    expect(isolatedAgentFence(worker7, 'GET', '/api/conversations/lead/messages', deps())).toBeNull();
+    expect(isolatedAgentFence(work, 'GET', '/api/agents/agent-pan-1-review/conversation', deps())).toBeNull();
+    // lane_status (GET /api/lanes/<name>) is held to the caller's own lanes, like the lane stop.
+    const laneSelf = token('lane-a', 'conversation', 'strike'); // a lane reading its own status
+    expect(isolatedAgentFence(laneSelf, 'GET', '/api/lanes/lane-a', deps())).toBeNull();
+    expect(isolatedAgentFence(laneSelf, 'GET', '/api/lanes/lane-b', deps())).toBe(ISOLATED_FENCED); // a sibling lane
+    expect(isolatedAgentFence(work, 'GET', '/api/lanes/lane-a', deps())).toBe(ISOLATED_FENCED);     // not the agent's lane
+  });
+
+  it('closes the agent and worker read routes that leaked content (PAN-6231)', () => {
+    // These were allowed by the old GET pass-through; deny-by-default refuses them now.
+    for (const path of [
+      '/api/agents',                        // the listing (carried pendingAskUserQuestion + pendingQuestionPrompt)
+      '/api/agents/agent-pan-2/runtime',    // snapshot.waiting.message + channelReply.summary
+      '/api/agents/agent-pan-1/runtime',    // even its own issue's agent: runtime is not on the allowlist
+      '/api/agents/agent-pan-2/skills',
+      '/api/workers/w1/status',             // report body + a dead worker's lastAssistantMessage
+    ]) {
+      expect(isolatedAgentFence(work, 'GET', path, deps()), path).toBe(ISOLATED_FENCED);
+    }
+  });
+
+  it('walks every reachable GET route: each is allowlisted or refused (PAN-6231)', () => {
+    // The scopes an isolated agent holds (both OPERATE and REVIEW roles): any GET needing another
+    // scope is already refused by the scope gate, so the fence only has to hold these.
+    const held = new Set(['read:events', 'read:state', 'read:conversations', 'tell', 'operate']);
+    // The routes an isolated agent may read, written here by hand (not derived from the fence), so a
+    // drift in either direction fails the test. Self routes and the agent's own browser are allowed
+    // by prefix and are not target-sensitive; the exact paths return non-conversation metadata.
+    const EXPECT_EXACT = ['/api/conversations', '/api/plan-usage', '/api/plan-usage/tightest', '/api/fleet/machines', '/api/browser/dev-servers', '/api/browser/status', '/api/skills/packs/available'];
+    const EXPECT_ALLOWED = (path: string): boolean =>
+      EXPECT_EXACT.includes(path) || path.startsWith('/api/self/') || path.startsWith('/api/browser/agent/')
+      // The four order-book reads, spelled out — not a blanket /api/orders/ prefix (PAN-6231).
+      || /^\/api\/orders(\/[^/]+(\/preview-brief)?)?$/.test(path);
+    // A lane read is target-checked, so under a foreign id it is refused (not allowlisted): covered
+    // by the else branch. The own-lane allow case is in the reverse test above.
+    for (const row of ROUTE_SCOPES) {
+      if (row.method !== 'GET' || !held.has(row.scope)) continue;
+      // Substitute a foreign id for every param, so a target-checked route resolves to someone else.
+      const path = row.path.replace(/:[a-zA-Z]+/g, 'foreign-1');
+      const verdict = isolatedAgentFence(work, 'GET', path, deps());
+      if (EXPECT_ALLOWED(path)) expect(verdict, `${path} should be allowed`).toBeNull();
+      else expect(verdict, `${path} should be refused`).toBe(ISOLATED_FENCED);
+    }
+  });
+
+  it('fences a read of another conversation by any spelling the handlers resolve (PAN-6231)', () => {
+    const uuid = '0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9'; // a Claude session id the messages route would resolve
+    for (const path of [
+      '/api/conversations/flywheel',               // stored name, metadata
+      '/api/conversations/flywheel/messages',      // stored name, transcript
+      '/api/conversations/flywheel/about',
+      '/api/conversations/flywheel/tool-body/t1',
+      '/api/conversations/pan-1-chat/messages',    // an operator conversation on the same issue
+      '/api/conversations/conv-flywheel/messages', // the pane name
+      '/api/conversations/42/messages',            // a numeric row id
+      `/api/conversations/${uuid}/messages`,       // a Claude session id (resolves even when unregistered)
+      '/api/conversations/no-such/messages',       // an unknown name
+    ]) {
+      expect(isolatedAgentFence(work, 'GET', path, deps()), path).toBe(ISOLATED_FENCED);
+    }
+    expect(isolatedAgentFence(work, 'HEAD', '/api/conversations/flywheel/messages', deps())).toBe(ISOLATED_FENCED);
+  });
+
+  it('strips every pending-question content field from list rows only for an isolated caller (PAN-6231)', () => {
+    const rows = [
+      // The agent-list shape carries all three fields; the conversation-list shape carries only the snapshot.
+      { id: 'a', status: 'running', pendingAskUserQuestion: { prompt: 'secret?', options: ['x'] },
+        pendingQuestionPrompt: 'the joined question text', pendingQuestionReason: 'user_question' },
+      { name: 'b', status: 'idle', pendingAskUserQuestion: { prompt: 'other?' } },
+      { name: 'c', status: 'idle' },
+    ];
+    const stripped = stripPendingQuestionForIsolated(rows, true);
+    expect(stripped).toEqual([{ id: 'a', status: 'running' }, { name: 'b', status: 'idle' }, { name: 'c', status: 'idle' }]);
+    for (const field of ['pendingAskUserQuestion', 'pendingQuestionPrompt', 'pendingQuestionReason']) {
+      expect(stripped[0], field).not.toHaveProperty(field);
+    }
+    // A non-isolated caller sees the rows unchanged (same reference back).
+    expect(stripPendingQuestionForIsolated(rows, false)).toBe(rows);
+  });
+
+  it('refuses a malformed conversation spelling on GET, not just a resolvable one (PAN-6231)', () => {
+    for (const path of [
+      '/api/conversations/%zz/messages',        // an undecodable segment must not pass as "no target"
+      '/api/conversations//flywheel/messages',  // a leading empty segment (double slash) must not pass as the list
+    ]) {
+      expect(isolatedAgentFence(work, 'GET', path, deps()), path).toBe(ISOLATED_FENCED);
+    }
+    // The feeds are fenced whether or not they carry a trailing slash.
+    expect(isolatedAgentFence(work, 'GET', '/api/palette/search/', deps())).toBe(ISOLATED_FENCED);
+    expect(isolatedAgentFence(work, 'GET', '/api/needs-you/', deps())).toBe(ISOLATED_FENCED);
+  });
+
+  it('fences the cross-conversation read feeds and a foreign agent transcript (PAN-6231)', () => {
+    for (const path of [
+      '/api/conversations/pending-input', '/api/palette/search', '/api/fleet/search',
+      '/api/machines/conversations', '/api/machines/needs-you', '/api/fleet/needs-you',
+      '/api/needs-you', '/api/push/history', '/api/agent-requests', '/events/stream',
+      '/api/agents/agent-pan-2/conversation', '/api/agents/agent-pan-2/conversation/tool-body/t1',
+    ]) {
+      expect(isolatedAgentFence(work, 'GET', path, deps()), path).toBe(ISOLATED_FENCED);
+    }
+  });
+
+  it('still allows the conversation list and the caller\'s own targets (PAN-6231)', () => {
+    const worker7 = token('agent-pan-1-worker-7', 'agent', 'worker'); // parent is the `lead` conversation
+    expect(isolatedAgentFence(work, 'GET', '/api/conversations', deps())).toBeNull();           // the list
+    expect(isolatedAgentFence(worker7, 'GET', '/api/conversations/lead/messages', deps())).toBeNull();
+    expect(isolatedAgentFence(worker7, 'GET', '/api/conversations/conv-lead/messages', deps())).toBeNull();
+    // An agent may read its own issue's agent transcripts.
+    expect(isolatedAgentFence(work, 'GET', '/api/agents/agent-pan-1-review/conversation', deps())).toBeNull();
   });
 
   it('refuses a message to, or a write on, a conversation that is not an allowed target', () => {
@@ -266,6 +397,21 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/browser/agent/dialog': 'handler',
   'POST /api/browser/agent/resize': 'handler',
   'POST /api/browser/agent/appearance': 'handler',
+  // PAN-6043: the observe and environment writes follow the same caller and scope rule.
+  'POST /api/browser/agent/capture': 'handler',
+  'POST /api/browser/agent/intercept': 'handler',
+  'POST /api/browser/agent/emulate': 'handler',
+  'POST /api/browser/agent/cookies': 'handler',
+  'POST /api/browser/agent/storage': 'handler',
+  'POST /api/browser/agent/clipboard': 'handler',
+  'POST /api/browser/agent/download': 'handler',
+  'POST /api/browser/agent/recording': 'handler',
+  // PAN-6048: restarts an extension on in the caller's own tab's profile, from its prepared folder (D-11).
+  'POST /api/browser/agent/extensions/:extensionId/reload': 'handler',
+  // PAN-6264: a machine-wide pause is operator-wide state, fenced the same as /api/ui/open.
+  'POST /api/notifications/pause': 'fenced',
+  // PAN-6047: the machine door that stops a dev server; machine credentials only, fenced here too.
+  'POST /api/machines/dev-servers/stop': 'fenced',
 };
 
 describe('every write an agent token can reach is classified for isolated tokens (PAN-5754)', () => {

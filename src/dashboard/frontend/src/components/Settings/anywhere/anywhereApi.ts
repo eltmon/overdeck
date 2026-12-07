@@ -112,9 +112,13 @@ export interface McpSignInApproval {
   clientName: string;
   redirectHost: string;
   requestedLevel: string;
-  approvalCode: string;
   createdAt: string;
   expiresAt: string;
+  /** PAN-6240 D-8: the client registered through the shared address mcp.overdeck.ai. */
+  sharedAddress: boolean;
+  /** PAN-6231: how the sign-in reached the dashboard (`null` = a local request), and the caller's IP. */
+  ingress: 'funnel' | 'relay' | 'gateway' | null;
+  clientIp: string;
 }
 
 /** Mirrors `SignInView` in src/lib/mcp/oauth-service.ts. */
@@ -129,6 +133,8 @@ export interface McpSignIn {
   accessExpiresAt: string | null;
   refreshExpiresAt: string;
   headless: boolean;
+  /** PAN-6240 D-8: the client registered through the shared address mcp.overdeck.ai. */
+  sharedAddress: boolean;
 }
 
 export const MCP_OAUTH_APPROVALS_QUERY_KEY = ['mcp-oauth-approvals'] as const;
@@ -352,11 +358,13 @@ export async function decideMcpSignIn(
   id: string,
   decision: 'approve' | 'deny',
   level?: McpOAuthLevel,
+  /** PAN-6231: the code the operator read off the client's page; required to approve. */
+  code?: string,
 ): Promise<ApiResult<{ status: 'approved' | 'denied' }>> {
   return readResult(await fetch(`/api/mcp-oauth/approvals/${encodeURIComponent(id)}`, {
     method: 'POST',
     headers: await dashboardMutationJsonHeaders(),
-    body: JSON.stringify(decision === 'approve' ? { decision, level } : { decision }),
+    body: JSON.stringify(decision === 'approve' ? { decision, level, code } : { decision }),
   }));
 }
 
@@ -412,6 +420,13 @@ export interface McpRelayStatus {
   certificateExpiresAt: string | null;
   certificateRetryAt: string | null;
   ctAlert: boolean | null;
+  /** PAN-6240: mcp.public.relay.shared, the saved switch, also while the relay is off. */
+  shared: boolean;
+  /** PAN-6240 D-23: the relay offers the shared address mcp.overdeck.ai. */
+  sharedAvailable: boolean;
+  sharedUrl: string;
+  /** PAN-6240 D-16: mcp.public.relay.shared_auto_approve, or null. */
+  sharedAutoApprove: 'read' | 'message' | 'operate' | null;
 }
 
 export async function loadMcpRelay(): Promise<McpRelayStatus> {
@@ -420,10 +435,11 @@ export async function loadMcpRelay(): Promise<McpRelayStatus> {
   return result.body;
 }
 
-export async function saveMcpRelay(enabled: boolean): Promise<ApiResult<McpRelayStatus>> {
+/** `PUT /api/mcp/relay` with the relay switch, the shared-address switch (PAN-6240), or both. */
+export async function saveMcpRelay(patch: { enabled?: boolean; shared?: boolean }): Promise<ApiResult<McpRelayStatus>> {
   return readResult(await fetch('/api/mcp/relay', {
     method: 'PUT',
     headers: await dashboardMutationJsonHeaders(),
-    body: JSON.stringify({ enabled }),
+    body: JSON.stringify(patch),
   }));
 }

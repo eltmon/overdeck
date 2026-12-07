@@ -29,6 +29,9 @@ const target: ComposerCommandTarget = {
   harness: 'claude-code',
 };
 
+/** PAN-6231: these cases send as a caller the route has authorized. */
+const authorize = () => true;
+
 const dialogPolicy: ComposerCommandPolicy = {
   mode: 'captured',
   safety: 'dialog',
@@ -73,6 +76,7 @@ describe('composer command confirmations', () => {
     const first = await handleComposerCommand({
       parsed: parseStatus(),
       target,
+      authorize,
     }, dependencies);
 
     expect(first).toEqual({
@@ -86,6 +90,7 @@ describe('composer command confirmations', () => {
     await expect(handleComposerCommand({
       parsed: parseStatus(),
       target,
+      authorize,
       confirmation: { nonce: 'nonce-1' },
     }, dependencies)).resolves.toMatchObject({
       kind: 'captured',
@@ -96,6 +101,7 @@ describe('composer command confirmations', () => {
     await expect(handleComposerCommand({
       parsed: parseStatus(),
       target,
+      authorize,
       confirmation: { nonce: 'nonce-1' },
     }, dependencies)).rejects.toBeInstanceOf(ComposerCommandConfirmationError);
     expect(mocks.runCapturedCommand).toHaveBeenCalledOnce();
@@ -111,29 +117,34 @@ describe('composer command confirmations', () => {
     await expect(handleComposerCommand({
       parsed: parseStatus(),
       target,
+      authorize,
       confirmation: { typedText: 'unused' },
     }, dependencies)).rejects.toThrow('valid confirmation nonce');
 
     const expiring = await handleComposerCommand({
       parsed: parseStatus(),
       target,
+      authorize,
     }, dependencies);
     expect(expiring.kind).toBe('confirmation');
     await vi.advanceTimersByTimeAsync(COMPOSER_CONFIRMATION_TTL_MS + 1);
     await expect(handleComposerCommand({
       parsed: parseStatus(),
       target,
+      authorize,
       confirmation: { nonce: 'nonce-1' },
     }, dependencies)).rejects.toThrow('expired');
 
     const mismatched = await handleComposerCommand({
       parsed: parseStatus(),
       target,
+      authorize,
     }, dependencies);
     expect(mismatched.kind).toBe('confirmation');
     await expect(handleComposerCommand({
       parsed: { ...parseStatus(), argv: ['status', 'different'] },
       target,
+      authorize,
       confirmation: { nonce: 'nonce-2' },
     }, dependencies)).rejects.toThrow('does not match');
     expect(mocks.runCapturedCommand).not.toHaveBeenCalled();
@@ -150,6 +161,7 @@ describe('composer command confirmations', () => {
     const first = await handleComposerCommand({
       parsed: parseStatus(),
       target,
+      authorize,
     }, dependencies);
 
     expect(first).toEqual({
@@ -163,6 +175,7 @@ describe('composer command confirmations', () => {
     await expect(handleComposerCommand({
       parsed: parseStatus(),
       target,
+      authorize,
       confirmation: { nonce: 'nonce-1', typedText: 'delete pan-42' },
     }, dependencies)).rejects.toThrow('Type "DELETE PAN-42" exactly');
     expect(mocks.runCapturedCommand).not.toHaveBeenCalled();
@@ -170,11 +183,13 @@ describe('composer command confirmations', () => {
     const second = await handleComposerCommand({
       parsed: parseStatus(),
       target,
+      authorize,
     }, dependencies);
     expect(second.kind).toBe('confirmation');
     await expect(handleComposerCommand({
       parsed: parseStatus(),
       target,
+      authorize,
       confirmation: { nonce: 'nonce-2', typedText: 'DELETE PAN-42' },
     }, dependencies)).resolves.toMatchObject({
       kind: 'captured',

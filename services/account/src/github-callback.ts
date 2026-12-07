@@ -2,21 +2,28 @@
  * GET /auth/github/callback (PRD PAN-4293 §7.5 step 2, D-8, D-21).
  *
  * Validates the browser-bound state, consumes the continuation row (single use), exchanges the code,
- * reads the identity and dispatches to the purpose's handler. The GitHub access token never leaves this request.
+ * reads the identity and dispatches to the purpose's handler. The GitHub access token never leaves this request;
+ * a handler reaches GitHub again only through `GitHubSession`.
  */
 import * as accountSession from './account-page/session.ts';
 import * as adminSession from './admin/session.ts';
 import { sha256Hex } from './crypto.ts';
 import * as deviceFlow from './device-flow.ts';
 import type { Handler, RequestContext } from './env.ts';
-import { exchangeCode, fetchUser, type GitHubIdentity } from './github.ts';
+import { exchangeCode, fetchPrimaryVerifiedEmail, fetchUser, type EmailResult, type GitHubIdentity } from './github.ts';
 import { clearCookie, parseCookies } from './http.ts';
+import * as mcpGateway from './mcp-gateway.ts';
 import { errorPage } from './pages.ts';
 import * as pkce from './pkce.ts';
 import { STATE_COOKIE, type AuthRequestRow, type Payload, type Purpose } from './sign-in.ts';
 
+/** What a purpose handler may ask GitHub after the identity is known; the access token stays inside (PAN-6242). */
+export interface GitHubSession {
+  primaryEmail(): Promise<EmailResult>;
+}
+
 export interface PurposeHandler {
-  onIdentity(rc: RequestContext, payload: Payload, identity: GitHubIdentity): Promise<Response>;
+  onIdentity(rc: RequestContext, payload: Payload, identity: GitHubIdentity, github: GitHubSession): Promise<Response>;
   onDenied(rc: RequestContext, payload: Payload): Promise<Response>;
 }
 
@@ -27,6 +34,7 @@ export const defaultHandlers: PurposeHandlers = {
   device: { onIdentity: deviceFlow.onGitHubIdentity, onDenied: deviceFlow.onGitHubDenied },
   admin: { onIdentity: adminSession.onGitHubIdentity, onDenied: adminSession.onGitHubDenied },
   account: { onIdentity: accountSession.onGitHubIdentity, onDenied: accountSession.onGitHubDenied },
+  'mcp-gateway': { onIdentity: mcpGateway.onGitHubIdentity, onDenied: mcpGateway.onGitHubDenied },
 };
 
 export const EXPIRED_LINK_MESSAGE = 'This sign-in link expired or was already used. Start again.';
@@ -70,9 +78,9 @@ export async function handleCallback(req: Request, rc: RequestContext, handlers:
   const code = url.searchParams.get('code');
   const token = code ? await exchangeCode(rc, code) : null;
   const identity = token ? await fetchUser(rc, token) : null;
-  if (!identity) return withClearedState(errorPage(502, GITHUB_FAILED_MESSAGE, 'GitHub sign-in failed'));
+  if (!token || !identity) return withClearedState(errorPage(502, GITHUB_FAILED_MESSAGE, 'GitHub sign-in failed'));
 
-  return withClearedState(await handler.onIdentity(rc, payload, identity));
+  return withClearedState(await handler.onIdentity(rc, payload, identity, { primaryEmail: () => fetchPrimaryVerifiedEmail(rc, token) }));
 }
 
 /** GET /auth/github/callback */

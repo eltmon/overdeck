@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nodeCrypto } from '../crypto-node.js';
 import {
   ChannelOpenError,
+  IK_MESSAGE2_BYTES,
   type InitiatorDone,
   type InitiatorOptions,
   RESPONDER_CLOSED_CAUSE,
@@ -20,6 +21,7 @@ import {
   approvalCommitment,
   approvalNonce,
   approvalSas,
+  ikInitiator,
   ikResponder,
   pairingSecrets,
   prologueFor,
@@ -164,6 +166,7 @@ describe('runInitiatorHandshake', () => {
     expect(error).toBeInstanceOf(ChannelOpenError);
     expect((error as ChannelOpenError).code).toBe('identity-refused');
     expect((error as ChannelOpenError).detail.cause).toBe(RESPONDER_CLOSED_CAUSE);
+    expect((error as ChannelOpenError).detail.messageBytes).toBeUndefined();
   });
 
   it('a message 2 that does not decrypt rejects with identity-refused and no cause', async () => {
@@ -191,6 +194,42 @@ describe('runInitiatorHandshake', () => {
     expect(error).toBeInstanceOf(ChannelOpenError);
     expect((error as ChannelOpenError).code).toBe('identity-refused');
     expect((error as ChannelOpenError).detail.cause).toBeUndefined();
+    // PAN-6220 FR-6: the failure names what message 2 was.
+    expect((error as ChannelOpenError).detail.messageBytes).toBe(IK_MESSAGE2_BYTES);
+    expect((error as ChannelOpenError).detail.recvError).toBe('could not verify data');
+    expect((error as ChannelOpenError).message).toContain(`message 2 was 48 bytes, expected ${IK_MESSAGE2_BYTES}`);
+  });
+
+  it('a short message 2 reports its length and Insufficient bytes (PAN-6220 FR-6)', async () => {
+    const [initiator, responder] = pair();
+    const remoteKeyHex = toHex(dh.generateKeyPair().publicKey);
+    void (async () => {
+      const reader = new FrameReader(responder);
+      await reader.readBytes(PREAMBLE_LENGTH);
+      await reader.readFrame();
+      reader.detach();
+      // A 20-byte frame where message 2 belongs, e.g. stale bytes of another channel.
+      responder.write(encodeFrame(new Uint8Array(20).fill(7)));
+    })();
+
+    const error = await open(initiator, { mode: 'link', localKey: dh.generateKeyPair(), remoteKeyHex }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ChannelOpenError);
+    expect((error as ChannelOpenError).code).toBe('identity-refused');
+    expect((error as ChannelOpenError).detail.cause).toBeUndefined();
+    expect((error as ChannelOpenError).detail.messageBytes).toBe(20);
+    expect((error as ChannelOpenError).detail.recvError).toBe('Insufficient bytes');
+  });
+
+  it("a real IK responder's message 2 is IK_MESSAGE2_BYTES long (PAN-6220 FR-6)", () => {
+    const initiatorKey = dh.generateKeyPair();
+    const responderKey = dh.generateKeyPair();
+    const prologue = prologueFor('link', null);
+    const initiatorHandshake = ikInitiator(initiatorKey, responderKey.publicKey, prologue);
+    const responderHandshake = ikResponder(responderKey, prologue);
+    responderHandshake.recv(initiatorHandshake.send());
+    const message2 = responderHandshake.send();
+    expect(message2.length).toBe(IK_MESSAGE2_BYTES);
+    expect(() => initiatorHandshake.recv(message2)).not.toThrow();
   });
 
   it.each<[Refusal, string]>([

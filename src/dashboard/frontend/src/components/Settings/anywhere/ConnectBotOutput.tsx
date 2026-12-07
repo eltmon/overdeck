@@ -10,8 +10,10 @@ import {
   BOT_PLATFORMS,
   CONNECTOR_LOCAL_URL,
   connectorCommands,
-  grokBotMcpJson,
+  defaultBotName,
+  grokBotSteps,
   grokBuildMcpJson,
+  HOSTED_APP_DEFAULT_NAME,
   hermesConfig,
   isHostedApp,
   oauthIssueCommand,
@@ -24,6 +26,14 @@ import {
 import { HostedAppSetup } from './HostedAppSetup';
 import { CopyField } from './McpUrlDialog';
 import formStyles from '../../shared/ModalForm.module.css';
+
+/**
+ * The connector name for Grok Bot's steps: a name the user typed, or Overdeck while the Name field
+ * still holds the platform's default bot name ("Grok Bot"), as in the 2026-12-06 live run.
+ */
+function grokBotConnectorName(name: string): string {
+  return name && name !== defaultBotName('grok-bot') ? name : HOSTED_APP_DEFAULT_NAME;
+}
 
 export type ConnectBotResult =
   | { kind: 'connector'; pairingString: string; expiresAt: string; message: string; copied: boolean }
@@ -117,12 +127,13 @@ export function ConnectBotOutput({ platform, result, onDone }: ConnectBotOutputP
             <p className="text-xs text-muted-foreground">Tailscale is not set up, so the public URL is unknown.</p>
           )}
           {platform === 'grok-bot' ? (
-            <>
-              <CopyField label="Grok Bot mcp.json" value={grokBotMcpJson({ url: result.url })} multiline />
-              <p className="text-xs text-muted-foreground">
-                Grok Bot signs in with OAuth on first use. Approve the sign-in in this dashboard and pick its access level there.
-              </p>
-            </>
+            !result.urlUnknown && (
+              <ol aria-label="Grok Bot steps" className="list-decimal space-y-1 pl-5 text-xs text-foreground">
+                {grokBotSteps({ url: result.url, name: grokBotConnectorName(result.name) }).map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            )
           ) : (
             <>
               <CopyField

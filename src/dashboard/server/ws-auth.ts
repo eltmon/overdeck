@@ -6,7 +6,10 @@
  * check first, then a configured internal token, then a credential (session
  * cookie, internal token header/Bearer, or a registry `odk_` credential), then
  * the credential's scopes (PAN-2351): `/ws/terminal` needs `operate`, every
- * other endpoint needs `admin`, and a credential without it gets 403.
+ * other endpoint needs `admin`, and a credential without it gets 403. Two
+ * PAN-6051 exceptions: `/ws/browser` also admits a paired phone with `operate`
+ * (`authorizeBrowserViewerUpgrade`), and `/ws/browser-device-tunnel` admits
+ * phones only (`ws-browser-device-tunnel.ts`).
  * Peer-based trust (the loopback and Docker-bridge check the session mint
  * uses) is deliberately NOT consulted here (FR-3) — it lives only in the mint,
  * so `require_token_mint` can close peer trust everywhere at once by changing
@@ -23,6 +26,7 @@ import { scopeSatisfies, type AccessTokenScope } from '../../lib/access-tokens.j
 import { getInternalToken } from '../../lib/internal-token.js';
 import type { ChannelMarker } from './channel-peer.js';
 import { registerDeviceConnection, revocableCredentialId } from './device-connections.js';
+import { isBrowserViewerCredential } from './phone-browser-access.js';
 import { hasFunnelHeader } from './public-ingress.js';
 import { credentialScopes, resolveDashboardCredential, type DashboardCredential } from './routes/dashboard-auth.js';
 import { validateOriginHeaders, type HeaderMap } from './routes/origin-validation.js';
@@ -61,6 +65,21 @@ export function authorizeDashboardUpgrade(
     return { ok: false, status: 403, message: `Forbidden: missing scope ${requiredScope}` };
   }
   return { ok: true, credential };
+}
+
+/**
+ * PAN-6051 D-1: the `/ws/browser` upgrade. An admin credential, or a paired
+ * phone with `operate`, may view and drive a tab; every other credential that
+ * holds `operate` (connectors, machine links, agent tokens) still gets 403.
+ */
+export function authorizeBrowserViewerUpgrade(
+  headers: HeaderMap,
+  method: string,
+  channel: ChannelMarker | null = null,
+): UpgradeAuthResult {
+  const auth = authorizeDashboardUpgrade(headers, method, 'operate', channel);
+  if (!auth.ok) return auth;
+  return isBrowserViewerCredential(auth.credential) ? auth : { ok: false, status: 403, message: 'Forbidden: missing scope admin' };
 }
 
 /** The part of a `ws` WebSocket that revocation needs. */

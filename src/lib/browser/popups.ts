@@ -76,6 +76,8 @@ export function createPopupAdopter(internals: BrowserHostInternals) {
         internals.manager.open({
           owner: opener.owner,
           profileId: opener.profileId,
+          // PAN-6047: a popup runs in its opener's partition, so it browses from the same machine.
+          executionHost: opener.executionHost,
           openerTabId: opener.tabId,
           ...(/^https?:/i.test(url) ? { navStatus: { _tag: 'Loading', url, title: '' } } : {}),
         }),

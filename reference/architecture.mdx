@@ -42,6 +42,7 @@ Overdeck keeps its machine-wide runtime state in `~/.overdeck/`:
   rules/                # Rules distributed by pan sync
   bin/                  # Hook scripts (synced via pan sync)
     heartbeat-hook      # Activity hook run after each tool call
+    subagent-stop-hook  # Records a finished subagent's cost events
 
   agents/               # Per-agent runtime state
     agent-min-123/
@@ -199,6 +200,8 @@ pan dev
 # → Frontend: http://localhost:3010
 # → API: http://localhost:3011
 ```
+
+The dev frontend listens on `127.0.0.1`. With Traefik enabled it listens on every interface, because the Traefik container reaches it through the Docker host gateway; its `/api` and `/ws` proxy then names each client to the API, which asks any client from another machine for a credential. Set `OVERDECK_DEV_UI_HOST` to bind another address.
 
 ### Switching Between Dev and Prod
 

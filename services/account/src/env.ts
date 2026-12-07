@@ -42,6 +42,12 @@ export interface Env {
   SIGNUP_MODE?: string;
   /** Secret, optional (PAN-5490): 32 random bytes, standard base64; signs MCP relay tickets. The relay holds the same value. */
   MCP_RELAY_TICKET_KEY?: string;
+  /** Secret, optional (PAN-5495): a Google Cloud service-account JSON key with the Public CA External Account Key Creator role; mints Google Trust Services EAB keys for the MCP relay fallback CA. */
+  GTS_SERVICE_ACCOUNT_JSON?: string;
+  /** Var (PAN-6242): the gateway origin, https://mcp.overdeck.ai. Its /oauth/account-callback is the only gateway redirect. */
+  MCP_GATEWAY_BASE_URL?: string;
+  /** Secret, optional (PAN-6242): 32 random bytes, standard base64; the relay sends it as a bearer. The relay holds the same value. */
+  MCP_GATEWAY_SECRET?: string;
 }
 
 /** Time and outbound HTTP are injected so tests control both without waiting (D-24). */

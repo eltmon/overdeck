@@ -333,7 +333,7 @@ export function buildReleaseNotesMarkdown(params: {
   const range = from ? `${from}...${to}` : to;
   // Pin the package name (passed in from package.json) and the exact version, so a release's
   // notes install THAT release. The package was renamed across history
-  // (panopticon-cli -> @panctl/cli -> @overdeck/core); never hardcode it here.
+  // (the pre-rename package, then @panctl/cli, then @overdeck/core); never hardcode it here.
   const installCommand = `npm install -g ${packageName}@${version}`;
 
   const highlights = groupCommitSubjects(entries);

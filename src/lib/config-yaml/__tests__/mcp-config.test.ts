@@ -9,10 +9,12 @@ function merged(...layers: unknown[]) {
   return result;
 }
 
+const RELAY_OFF = { enabled: false, hostname: null, shared: false, sharedAutoApprove: null };
+
 describe('config-yaml mcp block (PAN-4932)', () => {
   it('defaults to agents on and public off', () => {
-    expect(defaultMcpConfig()).toEqual({ agents: true, public: { enabled: false, relay: { enabled: false, hostname: null } } });
-    expect(merged(null, {})).toEqual({ agents: true, public: { enabled: false, relay: { enabled: false, hostname: null } } });
+    expect(defaultMcpConfig()).toEqual({ agents: true, public: { enabled: false, relay: RELAY_OFF } });
+    expect(merged(null, {})).toEqual({ agents: true, public: { enabled: false, relay: RELAY_OFF } });
   });
 
   it('turns agent injection off', () => {
@@ -42,14 +44,14 @@ describe('config-yaml mcp block (PAN-4932)', () => {
   });
 
   it('flows through mergeConfigs', () => {
-    expect(mergeConfigs(null).config.mcp).toEqual({ agents: true, public: { enabled: false, relay: { enabled: false, hostname: null } } });
+    expect(mergeConfigs(null).config.mcp).toEqual({ agents: true, public: { enabled: false, relay: RELAY_OFF } });
     expect(mergeConfigs({ mcp: { agents: false } }).config.mcp.agents).toBe(false);
   });
 
   describe('public.relay (PAN-5492 W-1)', () => {
     it('lowercases a valid relay hostname and copies a boolean enabled', () => {
       const result = merged({ mcp: { public: { relay: { enabled: true, hostname: 'ABCDEFGHIJK2.mcp.overdeck.ai' } } } });
-      expect(result.public.relay).toEqual({ enabled: true, hostname: 'abcdefghijk2.mcp.overdeck.ai' });
+      expect(result.public.relay).toEqual({ ...RELAY_OFF, enabled: true, hostname: 'abcdefghijk2.mcp.overdeck.ai' });
     });
 
     it.each(['evil.example', 'abcdefghijk2.mcp.overdeck.ai.evil.example', 'mcp-relay.overdeck.ai', 42, true])(
@@ -69,7 +71,31 @@ describe('config-yaml mcp block (PAN-4932)', () => {
 
     it('ignores a non-boolean enabled and a non-mapping relay block', () => {
       expect(merged({ mcp: { public: { relay: { enabled: 'yes' } } } }).public.relay.enabled).toBe(false);
-      expect(merged({ mcp: { public: { relay: true } } }).public.relay).toEqual({ enabled: false, hostname: null });
+      expect(merged({ mcp: { public: { relay: true } } }).public.relay).toEqual(RELAY_OFF);
+    });
+  });
+
+  describe('public.relay.shared and shared_auto_approve (PAN-6240)', () => {
+    it('defaults shared to false and sharedAutoApprove to null', () => {
+      expect(defaultMcpConfig().public.relay.shared).toBe(false);
+      expect(defaultMcpConfig().public.relay.sharedAutoApprove).toBeNull();
+    });
+
+    it('copies a boolean shared and ignores any other value', () => {
+      expect(merged({ mcp: { public: { relay: { shared: true } } } }).public.relay.shared).toBe(true);
+      expect(merged({ mcp: { public: { relay: { shared: 'yes' } } } }).public.relay.shared).toBe(false);
+      expect(merged({ mcp: { public: { relay: { shared: true } } } }, { mcp: { public: { relay: { shared: 1 } } } }).public.relay.shared).toBe(
+        true,
+      );
+    });
+
+    it.each(['read', 'message', 'operate'] as const)('keeps shared_auto_approve %s', (level) => {
+      expect(merged({ mcp: { public: { relay: { shared_auto_approve: level } } } }).public.relay.sharedAutoApprove).toBe(level);
+    });
+
+    it.each(['approve', 'admin', 'READ', true, 1, null])('normalizes shared_auto_approve %j to null', (level) => {
+      const earlier = { mcp: { public: { relay: { shared_auto_approve: 'read' } } } };
+      expect(merged(earlier, { mcp: { public: { relay: { shared_auto_approve: level } } } }).public.relay.sharedAutoApprove).toBeNull();
     });
   });
 });

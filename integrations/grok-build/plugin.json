@@ -6,5 +6,6 @@
   "homepage": "https://overdeck.ai",
   "repository": "https://github.com/eltmon/overdeck",
   "license": "MIT",
-  "keywords": ["overdeck", "coding-agents", "mcp", "orchestration"]
+  "keywords": ["overdeck", "coding-agents", "mcp", "orchestration"],
+  "logo": "assets/logo.svg"
 }

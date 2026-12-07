@@ -12,6 +12,8 @@ import type { BrowserTabSnapshot } from '@overdeck/contracts';
 import { FILL_BROWSER_VIEWPORT } from '@overdeck/contracts';
 
 import { feature as chromeProbe } from './chrome-probe.js';
+import { feature as tabDocument } from './documents/document-address.js';
+import { feature as recordingState } from './captures/user-recording.js';
 import type { BrowserHostInternals, ServerTab, TabChromeFeature, TabChromeState, ViewerHandle } from './host-types.js';
 import { feature as tabAudio } from './tab-audio.js';
 import { feature as tabClipboard } from './tab-clipboard.js';
@@ -22,8 +24,12 @@ import { feature as tabDrop } from './tab-drop.js';
 import { feature as tabFavicon } from './tab-favicon.js';
 import { feature as tabFind } from './tab-find.js';
 import { feature as tabHistory } from './tab-history.js';
+import { feature as tabPasskeys } from './tab-passkeys.js';
+import { feature as tabPasswords } from './tab-passwords.js';
 import { feature as tabPdf } from './tab-pdf.js';
+import { feature as tabPrint } from './tab-print.js';
 import { feature as tabViewport } from './tab-viewport.js';
+import { feature as tabExtensions } from './extensions/tab-extensions.js';
 
 export { pushChromeOutput } from './chrome-output.js';
 export type { ChromeInput, ChromeInputType, TabChromeFeature, TabChromeState } from './host-types.js';
@@ -39,9 +45,19 @@ export const TAB_CHROME_FEATURES: readonly TabChromeFeature[] = [
   tabFavicon,
   tabDownloads,
   tabPdf,
+  tabPrint,
   tabDrop,
   tabContextMenu,
   tabClipboard,
+  // PAN-6046 (P10): saved passwords (detector, save prompt, fill).
+  tabPasswords,
+  // PAN-6046 (P10): passkey requests (watch, banner state, hold while an agent leads).
+  tabPasskeys,
+  // PAN-6052 (P16): which local document the tab shows and what it was refused; the tab's recording.
+  tabDocument,
+  recordingState,
+  // PAN-6048 (P12): the extension toolbar, its inputs and the extension notices.
+  tabExtensions,
 ];
 
 /** A new page's chrome state: the snapshot's persisted values; history continues across a crash replacement. */

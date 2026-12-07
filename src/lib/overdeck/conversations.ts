@@ -211,7 +211,7 @@ export class ConversationWriter extends Context.Service<ConversationWriter, {
 //
 // These exports keep the current dashboard/CLI call sites synchronous while
 // moving the storage boundary to overdeck.db. They must not call the legacy
-// panopticon.db conversation helpers.
+// legacy database conversation helpers.
 
 export type LegacyTitleSource = 'auto' | 'ai' | 'ai-refined' | 'ai-explicit' | 'manual' | 'default';
 

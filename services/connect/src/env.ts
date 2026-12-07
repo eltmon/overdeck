@@ -169,4 +169,10 @@ export interface ConnectIdentity {
   plan: ConnectPlan;
   /** null ⇒ no machine limit. */
   maxDevices: number | null;
+  /**
+   * PAN-6231: the sha256-hex hash of the device token this socket authenticated with. Stored so the
+   * periodic re-check can drop a socket whose token was rotated away (same device id, new token).
+   * Absent on an internal/identity-header connection that carries no token.
+   */
+  tokenHash?: string;
 }

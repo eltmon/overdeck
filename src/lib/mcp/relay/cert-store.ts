@@ -4,9 +4,11 @@
  * Everything lives in `<OVERDECK_HOME>/mcp-relay/` (mode 0700), every file mode 0600,
  * each written through a temporary sibling and a rename:
  *   - `acme-account.pem`  the ACME account key (created once by `acme.ts`)
+ *   - `acme-account-gts.pem`  the Google Trust Services account key (PAN-5495 D-5)
  *   - `cert-key.pem`, `cert.pem`  the serving key and certificate chain, replaced as a pair
  *   - `issued.json`  every certificate this machine obtained (the S-G contract, D-6)
- *   - `acme-state.json`  the persisted back-off after a failed order (D-5)
+ *   - `acme-state.json`  the persisted back-off after a failed order (D-5), with the CA
+ *     counters `primaryFailures` and `primaryRateLimited` (PAN-5495 D-7)
  *
  * A pair that does not parse, does not cover the hostname, has a mismatched key or has
  * expired loads as "no certificate". Nothing here logs or throws key or certificate text.
@@ -21,6 +23,7 @@ import { getOverdeckHome } from '../../paths.js';
 
 export const RELAY_CERT_DIR = 'mcp-relay';
 export const ACCOUNT_KEY_FILE = 'acme-account.pem';
+export const GTS_ACCOUNT_KEY_FILE = 'acme-account-gts.pem';
 export const CERT_KEY_FILE = 'cert-key.pem';
 export const CERT_FILE = 'cert.pem';
 export const ISSUED_FILE = 'issued.json';
@@ -183,9 +186,20 @@ export interface AcmeBackoffState {
   hostname: string;
   failures: number;
   retryAt: number;
+  /** PAN-5495 D-7: failed primary-CA orders in a row since the last success. */
+  primaryFailures: number;
+  /** PAN-5495 D-7: one of those failures was `rate_limited`. */
+  primaryRateLimited: boolean;
 }
 
-/** D-5: missing, unparsable, wrong version or wrong field types → null. */
+/** What writeAcmeState takes: the counters default to none, so S-D callers write a valid state. */
+export type AcmeBackoffStateInput = Omit<AcmeBackoffState, 'primaryFailures' | 'primaryRateLimited'> &
+  Partial<Pick<AcmeBackoffState, 'primaryFailures' | 'primaryRateLimited'>>;
+
+/**
+ * D-5: missing, unparsable, wrong version or wrong field types → null. PAN-5495 D-7: a missing or
+ * wrongly typed CA counter reads as 0 / false, so a file written before the counters still reads.
+ */
 export async function readAcmeState(dir: string): Promise<AcmeBackoffState | null> {
   const parsed = await readJson(join(dir, ACME_STATE_FILE));
   if (typeof parsed !== 'object' || parsed === null) return null;
@@ -195,11 +209,13 @@ export async function readAcmeState(dir: string): Promise<AcmeBackoffState | nul
   if (typeof hostname !== 'string') return null;
   if (typeof failures !== 'number' || !Number.isInteger(failures)) return null;
   if (typeof retryAt !== 'number' || !Number.isFinite(retryAt)) return null;
-  return { hostname, failures, retryAt };
+  const primaryFailures =
+    typeof record.primaryFailures === 'number' && Number.isInteger(record.primaryFailures) && record.primaryFailures >= 0 ? record.primaryFailures : 0;
+  return { hostname, failures, retryAt, primaryFailures, primaryRateLimited: record.primaryRateLimited === true };
 }
 
 /** Write the back-off state; `null` deletes the file (already gone is fine). */
-export async function writeAcmeState(dir: string, state: AcmeBackoffState | null): Promise<void> {
+export async function writeAcmeState(dir: string, state: AcmeBackoffStateInput | null): Promise<void> {
   if (state === null) {
     try {
       await unlink(join(dir, ACME_STATE_FILE));
@@ -208,6 +224,13 @@ export async function writeAcmeState(dir: string, state: AcmeBackoffState | null
     }
     return;
   }
-  const body = { v: 1, hostname: state.hostname, failures: state.failures, retryAt: state.retryAt };
+  const body = {
+    v: 1,
+    hostname: state.hostname,
+    failures: state.failures,
+    retryAt: state.retryAt,
+    primaryFailures: state.primaryFailures ?? 0,
+    primaryRateLimited: state.primaryRateLimited ?? false,
+  };
   await writeSecret(dir, ACME_STATE_FILE, JSON.stringify(body, null, 2) + '\n');
 }

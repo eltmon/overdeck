@@ -1,0 +1,219 @@
+/**
+ * PAN-6231: the message routes run a composer command only for a sender the
+ * request's credential permits. These cases drive the real routes behind the
+ * real request gate, with the access-token registry and conversation database
+ * under a temporary OVERDECK_HOME. Only the command executors and the agent
+ * delivery are stubbed.
+ */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { Effect, Layer, Option } from 'effect';
+import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  getAgentState: vi.fn(),
+  messageAgent: vi.fn(),
+  runCapturedCommand: vi.fn(async (argv: readonly string[]) => ({
+    kind: 'captured' as const,
+    status: 'completed' as const,
+    command: `/pan ${argv.join(' ')}`,
+    output: 'captured output',
+    truncated: false,
+  })),
+  runDetachedCommand: vi.fn(async (argv: readonly string[]) => ({
+    kind: 'activity' as const,
+    status: 'accepted' as const,
+    command: `/pan ${argv.join(' ')}`,
+    activityId: 'activity-42',
+    message: 'Started command. Watch activity activity-42 for progress.',
+  })),
+  runComposerReload: vi.fn(async () => ({
+    kind: 'activity' as const,
+    status: 'accepted' as const,
+    command: '/pan reload',
+    activityId: 'reload-42',
+    message: 'Building.',
+  })),
+}));
+
+vi.mock('../../../../lib/composer-commands/executors.js', () => ({ runCapturedCommand: mocks.runCapturedCommand }));
+vi.mock('../../../../lib/composer-commands/detached.js', () => ({ runDetachedCommand: mocks.runDetachedCommand }));
+vi.mock('../../../../lib/composer-commands/reload.js', () => ({ runComposerReload: mocks.runComposerReload }));
+vi.mock('../../../../lib/agents.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/agents.js')>()),
+  getAgentState: mocks.getAgentState,
+  messageAgent: mocks.messageAgent,
+}));
+vi.mock('../../../../lib/cloister/operator-decision.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/cloister/operator-decision.js')>()),
+  closeOpenDecisionOnOperatorMessage: vi.fn(() => false),
+}));
+
+const ENV_KEYS = ['OVERDECK_HOME', 'OVERDECK_INTERNAL_TOKEN', 'OVERDECK_TRUSTED_ORIGINS'] as const;
+const savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+const home = mkdtempSync(join(tmpdir(), 'pan-6231-composer-routes-'));
+const INTERNAL_TOKEN = 'composer-routes-internal-token-0123456789';
+const ORIGIN = 'http://dashboard.test';
+process.env.OVERDECK_HOME = home;
+process.env.OVERDECK_INTERNAL_TOKEN = INTERNAL_TOKEN;
+process.env.OVERDECK_TRUSTED_ORIGINS = ORIGIN;
+
+const { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken } = await import('../../../../lib/access-tokens.js');
+const { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } = await import('../../../../lib/internal-token.js');
+const { AGENT_TOKEN_SCOPES } = await import('../../../../lib/mcp/agent-token.js');
+const { closeOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
+const { createConversation } = await import('../../../../lib/overdeck/conversations.js');
+const { remoteRequestGateLayer } = await import('../../remote-request-gate.js');
+const { postAgentMessageRoute, postAgentTellRoute } = await import('../agents/messaging.js');
+const { conversationsRouteLayer } = await import('../conversations.js');
+const { DASHBOARD_DEVICE_COOKIE, _resetDashboardSessionTokenForTests } = await import('../dashboard-auth.js');
+const { _resetTrustedOriginsForTests } = await import('../origin-validation.js');
+
+const LAN_PEER = '192.0.2.45';
+const AGENT_ID = 'agent-pan-42';
+const CONVERSATION = '20261206-6231';
+const REFUSED = {
+  status: 403,
+  json: { error: 'This command needs an operator at the dashboard', code: 'composer-command-refused' },
+};
+const app = Layer.mergeAll(remoteRequestGateLayer, postAgentMessageRoute, postAgentTellRoute, conversationsRouteLayer);
+
+const ROUTES = [
+  `/api/agents/${AGENT_ID}/message`,
+  `/api/agents/${AGENT_ID}/tell`,
+  `/api/conversations/${CONVERSATION}/message`,
+] as const;
+
+async function post(path: string, headers: Record<string, string>, message: string): Promise<{ status: number; json: unknown }> {
+  const request = HttpServerRequest.fromWeb(new Request(`http://dashboard.test${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify({ message }),
+  })).modify({ remoteAddress: Option.some(LAN_PEER) });
+  const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
+    HttpRouter.toHttpEffect(app),
+    (handler) => Effect.provideService(handler, HttpServerRequest.HttpServerRequest, request),
+  )));
+  const raw = response as unknown as { status: number; body: { body?: Uint8Array } };
+  const text = raw.body.body ? new TextDecoder().decode(raw.body.body) : '';
+  return { status: raw.status, json: text ? JSON.parse(text) : null };
+}
+
+const bearer = (token: string): Record<string, string> => ({ authorization: `Bearer ${token}` });
+const internal = (): Record<string, string> => ({ [INTERNAL_TOKEN_HEADER]: INTERNAL_TOKEN, origin: ORIGIN });
+const deviceCookie = (token: string): Record<string, string> => ({ cookie: `${DASHBOARD_DEVICE_COOKIE}=${token}`, origin: ORIGIN });
+
+function expectNoCommandRan() {
+  expect(mocks.runCapturedCommand).not.toHaveBeenCalled();
+  expect(mocks.runDetachedCommand).not.toHaveBeenCalled();
+  expect(mocks.runComposerReload).not.toHaveBeenCalled();
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  _resetInternalTokenCacheForTests();
+  _resetTrustedOriginsForTests();
+  _resetDashboardSessionTokenForTests();
+  _resetAccessTokensForTests();
+  closeOverdeckDatabase();
+  createConversation({ name: CONVERSATION, tmuxSession: `conv-${CONVERSATION}`, cwd: home, harness: 'claude-code' });
+  mocks.getAgentState.mockReturnValue({ id: AGENT_ID, issueId: 'PAN-42', workspace: home, harness: 'claude-code' });
+  mocks.messageAgent.mockResolvedValue({ delivered: true, queuedToMail: false });
+});
+
+afterEach(async () => {
+  await _settleAccessTokenWritesForTests();
+  _resetAccessTokensForTests();
+  closeOverdeckDatabase();
+  rmSync(join(home, 'access-tokens.json'), { force: true });
+});
+
+afterAll(() => {
+  for (const key of ENV_KEYS) {
+    if (savedEnv[key] === undefined) delete process.env[key];
+    else process.env[key] = savedEnv[key];
+  }
+  _resetInternalTokenCacheForTests();
+  _resetTrustedOriginsForTests();
+  rmSync(home, { recursive: true, force: true });
+});
+
+describe('composer commands on the message routes (PAN-6231)', () => {
+  describe.each(ROUTES)('POST %s', (path) => {
+    it.each(['/pan tell conv-x hi', '/pan start PAN-1', '/pan reload', '/pan status', '/pan', '/handoff make it fast'])(
+      'answers 403 to %s from a token with tell and operate, and runs and delivers nothing',
+      async (message) => {
+        const { token } = await createAccessToken({ name: 'api', scopes: ['read:state', 'tell', 'operate'], kind: 'token' });
+
+        expect(await post(path, bearer(token), message)).toEqual(REFUSED);
+        expectNoCommandRan();
+        expect(mocks.messageAgent).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(['/pan tell conv-x hi', '/pan start PAN-1'])('answers 403 to %s from an agent token', async (message) => {
+      const { token } = await createAccessToken({
+        name: 'conversation agent',
+        scopes: [...AGENT_TOKEN_SCOPES.conversation],
+        kind: 'token',
+        agentId: 'conv-other',
+        agentKind: 'conversation',
+        role: 'conversation',
+      });
+
+      expect(await post(path, bearer(token), message)).toEqual(REFUSED);
+      expectNoCommandRan();
+      expect(mocks.messageAgent).not.toHaveBeenCalled();
+    });
+
+    it('runs /pan tell and /pan start for a paired device at the dashboard composer', async () => {
+      const { token } = await createAccessToken({ name: 'laptop', scopes: ['admin'] });
+
+      const tell = await post(path, deviceCookie(token), '/pan tell conv-x hi');
+      const start = await post(path, deviceCookie(token), '/pan start PAN-1');
+
+      expect(tell).toMatchObject({ status: 200, json: { kind: 'captured', command: '/pan tell conv-x hi' } });
+      expect(start).toMatchObject({ status: 200, json: { kind: 'activity', command: '/pan start PAN-1' } });
+      expect(mocks.runCapturedCommand.mock.calls).toEqual([[['tell', 'conv-x', 'hi']]]);
+      expect(mocks.runDetachedCommand.mock.calls).toEqual([[['start', 'PAN-1']]]);
+      expect(mocks.messageAgent).not.toHaveBeenCalled();
+    });
+
+    it('runs /pan status and /pan reload for the internal token', async () => {
+      const status = await post(path, internal(), '/pan status');
+      const reload = await post(path, internal(), '/pan reload');
+
+      expect(status).toMatchObject({ status: 200, json: { kind: 'captured', command: '/pan status' } });
+      expect(reload).toMatchObject({ status: 200, json: { kind: 'activity', command: '/pan reload' } });
+      expect(mocks.runCapturedCommand.mock.calls).toEqual([[['status']]]);
+      expect(mocks.runComposerReload.mock.calls).toEqual([[['reload']]]);
+    });
+
+    it('holds a device to the scope its command needs', async () => {
+      const { token } = await createAccessToken({ name: 'tablet', scopes: ['read:state', 'tell'] });
+
+      const status = await post(path, deviceCookie(token), '/pan status');
+      const start = await post(path, deviceCookie(token), '/pan start PAN-1');
+
+      expect(status).toMatchObject({ status: 200, json: { kind: 'captured', command: '/pan status' } });
+      expect(start).toEqual(REFUSED);
+      expect(mocks.runDetachedCommand).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([`/api/agents/${AGENT_ID}/message`, `/api/agents/${AGENT_ID}/tell`])(
+    'still delivers ordinary text from a token on POST %s',
+    async (path) => {
+      const { token } = await createAccessToken({ name: 'api', scopes: ['tell'], kind: 'token' });
+
+      for (const message of ['please continue', '/panel is ordinary text']) {
+        expect(await post(path, bearer(token), message)).toEqual({ status: 200, json: { success: true } });
+        expect(mocks.messageAgent).toHaveBeenLastCalledWith(AGENT_ID, message, 'dashboard:user-message');
+      }
+      expectNoCommandRan();
+    },
+  );
+});

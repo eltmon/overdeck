@@ -283,6 +283,29 @@ describe('select menus (WI-18)', () => {
   })
 })
 
+describe('dashboard hand-off (PAN-6219)', () => {
+  it('shows the hand-off prompt and closes it only for its own id', async () => {
+    routes = (call) => (call.url === '/api/browser/tabs/tab-8' ? { status: 200, body: snapshot('tab-8', 'x') } : { status: 404, body: {} })
+    const pane = addPane({ browserTabId: 'tab-8' })
+    const { findByRole, queryByRole } = render(<BrowserPane pane={pane} ctx={ctx} />)
+    await waitFor(() => expect(FakeWebSocket.urls.some((url) => url.includes('tabId=tab-8'))).toBe(true))
+    const socket = socketFor('tab-8')
+    act(() => {
+      socket.emit('open')
+      socket.emit('message', { data: JSON.stringify({ type: 'control', canOperate: true, controller: 'you', agent: null, generation: 1, dialog: null }) })
+      socket.emit('message', {
+        data: JSON.stringify({ type: 'dashboardHandoff', id: 'h1', route: 'bots', connect: 'hermes', origin: 'https://botstogether.overdeck.ai' }),
+      })
+    })
+    const name = "This page links to Overdeck's Bots page"
+    expect(await findByRole('dialog', { name })).toBeTruthy()
+    act(() => socket.emit('message', { data: JSON.stringify({ type: 'dashboardHandoffClosed', id: 'other' }) }))
+    expect(queryByRole('dialog', { name })).toBeTruthy()
+    act(() => socket.emit('message', { data: JSON.stringify({ type: 'dashboardHandoffClosed', id: 'h1' }) }))
+    await waitFor(() => expect(queryByRole('dialog', { name })).toBeNull())
+  })
+})
+
 describe('closing browser panes (D-12, PAN-6039 D-18)', () => {
   it("closes every tab of a floating pane's group and keeps the tabs of a conversation pane", async () => {
     routes = (call) =>
@@ -376,5 +399,33 @@ describe('chrome shell (PAN-6039, §6.6)', () => {
     const next = await streamTab(pane, 'tab-8')
     act(() => next.emit('message', { data: JSON.stringify({ type: 'control', canOperate: true, controller: 'you', agent: null, generation: 1, dialog: null }) }))
     await waitFor(() => expect(next.sent.map((data) => JSON.parse(data))).toContainEqual({ type: 'adjust', muted: true }))
+  })
+})
+
+describe('native desktop tabs (PAN-6050 WI-9)', () => {
+  const nativeSnapshot = () => ({ ...snapshot('tab-7', 'x'), render: 'desktop' })
+  const showNative = async () => {
+    routes = (call) => (call.url === '/api/browser/tabs/tab-7' ? { status: 200, body: nativeSnapshot() } : { status: 404, body: {} })
+    const pane = addPane({ browserOwner: { kind: 'floating' }, browserTabId: 'tab-7' })
+    const view = render(<BrowserPane pane={pane} ctx={ctx} />)
+    await waitFor(() => expect(FakeWebSocket.urls.some((url) => url.includes('tabId=tab-7'))).toBe(true))
+    act(() => socketFor('tab-7').emit('message', { data: JSON.stringify({ type: 'tab', snapshot: nativeSnapshot() }) }))
+    return view
+  }
+
+  it('shows the native slot instead of the stream in the desktop app (ac3)', async () => {
+    const browser = { onCreateTab: () => () => {}, onCloseTab: () => () => {}, onPointer: () => () => {}, onViewerSize: () => () => {}, onPainting: () => () => {}, reportHostReady: () => {}, registerGuest: () => {}, reportShown: () => {} }
+    vi.stubGlobal('overdeckBridge', { isDesktopApp: () => true, browser, onMenuAction: () => () => undefined })
+    const { container } = await showNative()
+    await waitFor(() => expect(container.querySelector('[data-native-slot="tab-7"]')).not.toBeNull())
+    expect(container.querySelector('canvas')).toBeNull()
+    // WI-10: the pane keeps its outputs through an outputs-only viewer.
+    await waitFor(() => expect(FakeWebSocket.urls.some((url) => url.includes('tabId=tab-7') && url.includes('frames=0'))).toBe(true))
+  })
+
+  it('keeps streaming a native tab outside the desktop app (ac3)', async () => {
+    const { container } = await showNative()
+    expect(container.querySelector('[data-native-slot]')).toBeNull()
+    expect(container.querySelector('canvas')).not.toBeNull()
   })
 })

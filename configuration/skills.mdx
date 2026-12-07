@@ -27,7 +27,7 @@ global `config.yaml` is the exception and exits 1 with `cannot parse
 | Global | `~/.overdeck/config.yaml` |
 | Project | `~/.overdeck/projects.yaml` |
 | Issue | `<planHome>/.pan/skill-overrides/<ISSUE>.yaml` |
-| Conversation | the `conversations.skill_overrides` column in `~/.overdeck/overdeck.db`, set when the conversation is created, and later by `pan skills add <conversation>`, the `add_skills` MCP tool, or **Add skills…** in the conversation menu |
+| Conversation | the `conversations.skill_overrides` column in `~/.overdeck/overdeck.db`, set when the conversation is created, and later by `pan skills add <conversation>`, the `add_skills` MCP tool, or the **Skills** panel (the conversation header's **Skills** button or **Skills…** in the conversation menu) |
 
 Precedence, narrowest first: **conversation > issue > project > global >
 default**. A native skill with no value anywhere defaults to **on**. A
@@ -38,7 +38,7 @@ full resolution walk-through, including pack skills.
 The Skills page's **Load into N running conversations now** (after a pack
 change) stores nothing on the conversation row: it reloads each running
 conversation's pack mount from the levels above. `pan skills add` and
-**Add skills…** do store their values on the row.
+the **Skills** panel do store their values on the row.
 
 ## `skills.packs.<id>` (global)
 

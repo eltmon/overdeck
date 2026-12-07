@@ -15,20 +15,30 @@
  * certificate factory) and reads `getMcpRelayTunnelStatus` and `getMcpRelayCertificateStatus`.
  * S-D (PAN-5493) fills `relayCertificateSlot` through the certificate manager that
  * `startAnywhere` passes as `deps.certificates`; without it no certificate is ordered.
+ * S-F (PAN-5495) hands that factory a `fetchEab` that re-reads the account and asks it for a
+ * Google Trust Services EAB key, exactly as tickets are fetched.
+ * S-G (PAN-5496) runs the Certificate Transparency watch from `deps.ctWatch`, which only
+ * `startAnywhere` passes; without it nothing queries crt.sh.
+ *
+ * PAN-6240: while `mcp.public.relay.shared` is on, each `hello` declares the shared address
+ * with the machine's display label (`directoryLabel` of the environment identity), and the
+ * status reports `gatewayAvailable` from the relay's `ready`.
  *
  * Logs carry the state and an error code only: never a ticket, a token or key material.
  */
 import type { Duplex } from 'node:stream';
 import type tls from 'node:tls';
 
-import { getMcpRelayTicket, type McpRelayTicketResult } from '../../../lib/account/client.js';
+import { getMcpRelayEab, getMcpRelayTicket, type McpRelayEabResult, type McpRelayTicketResult } from '../../../lib/account/client.js';
 import { readAccount, type AccountRecord } from '../../../lib/account/store.js';
-import { isPublicIngressOpen, publicMcpRelayHostname } from '../../../lib/mcp/public-mcp.js';
+import { ensureEnvironmentIdentity, type EnvironmentIdentity } from '../../../lib/environment-identity.js';
+import { isPublicIngressOpen, isPublicMcpSharedEnabled, publicMcpRelayHostname } from '../../../lib/mcp/public-mcp.js';
 import type {
   RelayCertificates,
   RelayCertificatesFactory,
   RelayCertificateStatus,
 } from '../../../lib/mcp/relay/cert-manager.js';
+import type { RelayCtWatchFactory, RelayCtWatchHandle } from '../../../lib/mcp/relay/ct-watch.js';
 import { acceptRelayStream, createRelayCertificateSlot } from '../../../lib/mcp/relay/tls-ingress.js';
 import {
   defaultRelaySocketFactories,
@@ -38,7 +48,8 @@ import {
   type RelayTunnelState,
 } from '../../../lib/mcp/relay/tunnel-client.js';
 import { deliverHttpSocket } from '../channel-listener.js';
-import { markRelaySocket } from '../public-ingress.js';
+import { directoryLabel } from './directory-client.js';
+import { markRelaySocket, type RelaySocketTag } from '../public-ingress.js';
 
 /** The process-wide certificate slot. S-D sets the serving and challenge contexts. */
 export const relayCertificateSlot = createRelayCertificateSlot();
@@ -48,12 +59,16 @@ export interface McpRelayTunnelStatus {
   error: { code: string; message: string } | null;
   hostname: string | null;
   hasCertificate: boolean;
+  /** PAN-6240 D-23: the relay offers the shared address; false while the tunnel is not online. */
+  gatewayAvailable: boolean;
 }
 
 /** Test seams, plus `certificates`, which only `startAnywhere` passes in production. */
 export interface McpRelayServiceDeps {
   readAccount: () => Promise<AccountRecord | null>;
   fetchTicket: (baseUrl: string, deviceToken: string) => Promise<McpRelayTicketResult>;
+  /** PAN-5495: one GTS EAB key for the fallback CA; default getMcpRelayEab. */
+  fetchEab: (baseUrl: string, deviceToken: string) => Promise<McpRelayEabResult>;
   connect: RelayTunnelDeps['connect'];
   openStream: RelayTunnelDeps['openStream'];
   deliverHttpSocket: (socket: Duplex) => boolean;
@@ -61,6 +76,10 @@ export interface McpRelayServiceDeps {
   random: () => number;
   /** Creates the certificate manager; omitted, no certificate is ordered (D-12). */
   certificates: RelayCertificatesFactory;
+  /** PAN-5496: creates the Certificate Transparency watch; omitted, nothing queries crt.sh. */
+  ctWatch: RelayCtWatchFactory;
+  /** PAN-6240: the machine identity for the shared label; default ensureEnvironmentIdentity. */
+  environmentIdentity: () => Promise<EnvironmentIdentity>;
 }
 
 const MESSAGES = {
@@ -71,12 +90,14 @@ const MESSAGES = {
 
 let client: RelayTunnelClient | null = null;
 let certificates: RelayCertificates | null = null;
+let ctWatch: RelayCtWatchHandle | null = null;
 /** The state when no client runs: off, or an error found before one could start. */
 let idle: Pick<McpRelayTunnelStatus, 'state' | 'error'> = { state: 'off', error: null };
 let lastDeps: Partial<McpRelayServiceDeps> = {};
 /** Bumped by every start and stop, so a start whose account read was overtaken changes nothing. */
 let generation = 0;
 let lastLogged = '';
+let sharedLabelWarned = false;
 const delivered = new Set<tls.TLSSocket>();
 
 function logState(state: RelayTunnelState, code: string | null): void {
@@ -98,6 +119,7 @@ export function getMcpRelayTunnelStatus(): McpRelayTunnelStatus {
     error: base.error,
     hostname: publicMcpRelayHostname(),
     hasCertificate: relayCertificateSlot.serving() !== null,
+    gatewayAvailable: client ? client.status().gatewayAvailable : false,
   };
 }
 
@@ -132,8 +154,8 @@ export async function startMcpRelayTunnel(deps: Partial<McpRelayServiceDeps> = {
 
   const fetchTicket = deps.fetchTicket ?? ((baseUrl: string, token: string) => getMcpRelayTicket(baseUrl, token));
   const send = deps.deliverHttpSocket ?? deliverHttpSocket;
-  const deliver = (socket: tls.TLSSocket, clientIp: string): void => {
-    markRelaySocket(socket, { clientIp });
+  const deliver = (socket: tls.TLSSocket, clientIp: string, via: RelaySocketTag['via']): void => {
+    markRelaySocket(socket, { clientIp, via });
     delivered.add(socket);
     socket.once('close', () => delivered.delete(socket));
     if (!send(socket)) socket.destroy();
@@ -142,9 +164,36 @@ export async function startMcpRelayTunnel(deps: Partial<McpRelayServiceDeps> = {
     ? { connect: deps.connect, openStream: deps.openStream }
     : defaultRelaySocketFactories();
 
+  const fetchEab = deps.fetchEab ?? ((baseUrl: string, token: string) => getMcpRelayEab(baseUrl, token));
   certificates = deps.certificates
-    ? deps.certificates({ hostname, slot: relayCertificateSlot, isTunnelOnline: () => client?.status().state === 'online' })
+    ? deps.certificates({
+        hostname,
+        slot: relayCertificateSlot,
+        isTunnelOnline: () => client?.status().state === 'online',
+        // Like tickets, the account is re-read for every EAB key.
+        fetchEab: async () => {
+          const current = await read();
+          if (current === null) return { ok: false, kind: 'unauthorized', error: 'signed_out' };
+          return fetchEab(current.baseUrl, current.accessToken);
+        },
+      })
     : null;
+  ctWatch = deps.ctWatch ? deps.ctWatch({ hostname }) : null;
+  const identity = deps.environmentIdentity ?? ensureEnvironmentIdentity;
+  // Read for every connect, so turning the switch on or off takes effect at the next hello.
+  const shared = async (): Promise<{ label: string } | null> => {
+    if (!isPublicMcpSharedEnabled()) return null;
+    try {
+      const { label, environmentId } = await identity();
+      return { label: directoryLabel(label, environmentId) };
+    } catch {
+      if (!sharedLabelWarned) {
+        sharedLabelWarned = true;
+        console.warn('[mcp-relay] shared label unavailable');
+      }
+      return null;
+    }
+  };
   client = new RelayTunnelClient({
     controlUrl: control.url,
     hostname,
@@ -155,7 +204,21 @@ export async function startMcpRelayTunnel(deps: Partial<McpRelayServiceDeps> = {
       return fetchTicket(current.baseUrl, current.accessToken);
     },
     ...factories,
-    onStream: (stream, open) => acceptRelayStream(stream, open, { hostname, certs: relayCertificateSlot, deliver }),
+    shared,
+    onStream: (stream, open) => {
+      // PAN-6240: a gateway stream while the shared switch is off is refused before a byte is read.
+      if (open.via === 'gateway' && !isPublicIngressOpen('gateway')) {
+        stream.destroy();
+        console.warn('[mcp-relay] gateway stream refused: shared off');
+        return;
+      }
+      const via = open.via ?? 'passthrough';
+      acceptRelayStream(stream, open, {
+        hostname,
+        certs: relayCertificateSlot,
+        deliver: (socket, clientIp) => deliver(socket, clientIp, via),
+      });
+    },
     onStatus: (status) => {
       logState(status.state, status.error?.code ?? null);
       // TLS-ALPN-01 reaches this machine only through the tunnel, so orders wait for online.
@@ -165,6 +228,7 @@ export async function startMcpRelayTunnel(deps: Partial<McpRelayServiceDeps> = {
   });
   client.start();
   void certificates?.start();
+  ctWatch?.start();
 }
 
 export function stopMcpRelayTunnel(): void {
@@ -173,6 +237,8 @@ export function stopMcpRelayTunnel(): void {
   client = null;
   certificates?.stop();
   certificates = null;
+  ctWatch?.stop();
+  ctWatch = null;
   for (const socket of delivered) socket.destroy();
   delivered.clear();
   setIdle('off', null);

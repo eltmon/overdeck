@@ -189,6 +189,9 @@ turns this phone's own registration with overdeck.ai off, so no paired
 machine can reach it at all. Pause and notification types stay registered
 and simply filter what each machine sends.
 
+This pause covers only this phone's push. To silence every notification from
+a machine, use [Pause all notifications](#pause-all-notifications).
+
 ### Live Activity (iPhone)
 
 On iOS 16.2 and later, the Overdeck app shows a Live Activity on the lock
@@ -236,6 +239,29 @@ else: no titles, no conversation text, no machine names.
   you blocked notifications, Settings says "Off. Turn them on in Android
   Settings → Apps → Overdeck → Notifications." Open that screen to allow them.
   A build without a Firebase configuration says "Not set up in this build."
+
+## Pause all notifications
+
+A bell icon at the top right of Home, in both Simple and Advanced mode, pauses every
+notification this machine sends, with one click. The arrow next to it opens a menu with three
+choices: **Pause for 1 hour**, **Pause until tomorrow 8:00**, and **Pause until I turn it back
+on**. While paused, the icon reads **Paused until &lt;time&gt;** (or **Paused** for the
+indefinite choice); one click resumes.
+
+The same pause shows, and can be changed, in three other places: the phone app's Needs you
+screen (a banner with a **Resume** button), the command palette (**Pause notifications** /
+**Resume notifications**), and `pan notifications` (see [pan
+notifications](/cli/core-commands#pan-notifications)).
+
+It silences phone and browser push, the open dashboard's own desktop notifications and
+pending-input pop-ups, and spoken announcements. Needs-you items still appear in every Needs-you
+list and count; only the alert stops. Nothing silenced while paused is sent later: resuming does
+not replay what you missed. **Send test** still arrives, the same as the per-phone pause above.
+
+This pause is per machine: pausing one machine never pauses a linked machine's own browser
+notifications or spoken announcements (push for a whole fleet is sent by the primary dashboard,
+so pausing the primary does stop push for every linked machine). A timed pause ends by itself,
+without a reload.
 
 ## Optional: ntfy
 

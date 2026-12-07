@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "properties": {
+    "OVERDECK_LABEL": {
+      "type": "string",
+      "title": "Overdeck relay label",
+      "description": "The part of your relay address before .mcp.overdeck.ai, shown in Overdeck under Settings, Anywhere, Public MCP through overdeck.ai."
+    }
+  },
+  "required": ["OVERDECK_LABEL"]
+}

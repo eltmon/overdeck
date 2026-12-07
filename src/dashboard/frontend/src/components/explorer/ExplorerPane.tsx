@@ -14,6 +14,7 @@ import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
 
 import { MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../shared/ContextMenu'
+import { browserOwnerOfRoot, openBrowserDocument } from '../../lib/browserDocuments'
 import { useStageDeck } from '../Stage/StageDeckContext'
 import { findRegisteredProject } from '../CommandDeck/UnknownProjectState'
 import { useActiveDock } from '../dock/activeDock'
@@ -608,6 +609,16 @@ export function ExplorerFiles({ rootId, deckKey, changedPaths: scopeChangedPaths
         targets={targets}
         decorations={git.decorations}
         onOpen={openFileFromTree}
+        // PAN-6052 (T3-5): an issue root's file opens in that issue's browser pane, others in a floating one.
+        onOpenInBrowser={(path) =>
+          void openBrowserDocument({
+            owner: browserOwnerOfRoot(rootId),
+            document: { root: rootId, path },
+            deck: deck?.openBrowserBeside
+              ? { deckKey, openBrowserBeside: deck.openBrowserBeside, ...(deck.revealPane ? { revealPane: deck.revealPane } : {}) }
+              : null,
+          })
+        }
         onFindInFolder={onFindInFolder}
         onGitChanged={git.refresh}
         writable={writable}

@@ -34,7 +34,6 @@ import { LayoutPresetBar } from './LayoutPresetBar'
 import { useConversationDragStore } from './conversationDragStore'
 import { openConversationBeside, showConversation } from './openConversationInDeck'
 import { ForkModal } from '../CommandDeck/ForkModal'
-import { AddSkillsModal } from '../CommandDeck/AddSkillsModal'
 import { Bot, Terminal as TerminalIcon, Globe, FolderTree, GitCompare, Search } from 'lucide-react'
 import { PaneBar, type NewPaneAction } from './PaneBar'
 import { useStageShortcuts } from './useStageShortcuts'
@@ -605,7 +604,7 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
   // a second open focuses the same pane.
   const openBrowserBeside = (input: OpenBrowserBesideInput): string => {
     const beside = input.besidePaneId ?? activeId
-    const id = openBrowserPane(deckKey, input.owner, input.url)
+    const id = openBrowserPane(deckKey, input.owner, input.url, input.tabId)
     const next = layoutBeside({
       layout,
       beside,
@@ -892,9 +891,6 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
               convMutations.submitFork(conv, launchModel, summaryModel, forkMode, localSummaryOnly, includeThinkingInSummary, title, launchHarness, summaryHarness, focus, handoffAuthor, handoffAuthorModel, handoffAuthorHarness, projectKey)
             }}
           />
-        )}
-        {convMutations.addSkillsTarget && (
-          <AddSkillsModal conversation={convMutations.addSkillsTarget} onClose={convMutations.closeAddSkillsModal} />
         )}
       </div>
     </StageDeckProvider>

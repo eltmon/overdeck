@@ -1,0 +1,144 @@
+{
+  "version": "1",
+  "issueId": "PAN-6300",
+  "created": "2026-12-07T16:56:37.882Z",
+  "updated": "2026-12-07T17:49:25.235Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T17:49Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-07T17:49:25.235Z"
+    }
+  ],
+  "items": {
+    "server-id-sort": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6300",
+      "claimedAt": "2026-12-07T16:56:37.882Z",
+      "doneAt": "2026-12-07T16:58:20.990Z"
+    },
+    "server-id-sort.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T16:58:20.990Z"
+    },
+    "server-id-sort.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T16:58:20.990Z"
+    },
+    "server-id-sort.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T16:58:20.990Z"
+    },
+    "panel-muted-off-row": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6300",
+      "claimedAt": "2026-12-07T16:58:33.777Z",
+      "doneAt": "2026-12-07T17:05:42.844Z"
+    },
+    "panel-muted-off-row.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:05:42.844Z"
+    },
+    "panel-muted-off-row.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:05:42.844Z"
+    },
+    "panel-muted-off-row.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:05:42.844Z"
+    },
+    "panel-muted-off-row.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:05:42.844Z"
+    },
+    "named-outcome-helpers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6300",
+      "claimedAt": "2026-12-07T17:05:50.758Z",
+      "doneAt": "2026-12-07T17:14:25.530Z"
+    },
+    "named-outcome-helpers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:14:25.530Z"
+    },
+    "named-outcome-helpers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:14:25.530Z"
+    },
+    "named-outcome-helpers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:14:25.530Z"
+    },
+    "named-outcome-helpers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:14:25.530Z"
+    },
+    "panel-names-skill": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6300",
+      "claimedAt": "2026-12-07T17:14:33.744Z",
+      "doneAt": "2026-12-07T17:19:52.506Z"
+    },
+    "panel-names-skill.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:19:52.506Z"
+    },
+    "panel-names-skill.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:19:52.506Z"
+    },
+    "panel-names-skill.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:19:52.506Z"
+    },
+    "panel-names-skill.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:19:52.506Z"
+    },
+    "docs-and-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6300",
+      "claimedAt": "2026-12-07T17:19:57.769Z",
+      "doneAt": "2026-12-07T17:21:21.277Z"
+    },
+    "docs-and-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:21:21.277Z"
+    },
+    "docs-and-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:21:21.277Z"
+    },
+    "docs-and-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:21:21.277Z"
+    },
+    "uat-screenshot": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6300",
+      "claimedAt": "2026-12-07T17:21:36.199Z",
+      "doneAt": "2026-12-07T17:36:27.871Z"
+    },
+    "uat-screenshot.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:36:27.871Z"
+    },
+    "uat-screenshot.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:36:27.871Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-07T17:49:25Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6300 (PR #6305)\n\nCodeRabbit posted 2 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4829595395 · .pan/uat/PAN-6300/README.md:19 [Minor]: Limit the wiring claim to the conversation helper.\n  https://github.com/eltmon/overdeck/pull/6305#discussion_r4829595395\n- Thread 4829595404 · .pan/uat/PAN-6300/uat.mjs:49 [Minor]: Keep the skill loaded until the required restart.\n  https://github.com/eltmon/overdeck/pull/6305#discussion_r4829595404\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6305/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6300 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6305 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

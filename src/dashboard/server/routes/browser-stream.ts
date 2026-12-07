@@ -15,7 +15,8 @@
  * adds the `unavailable` message (then 4503) and the `stats` latency message.
  *
  * Query: `tabId` (required), `maxWidth` (default 1280, ≤ 7680), `maxHeight` (default 800,
- * ≤ 4320), `quality` (default 70, ≤ 100). Close codes: `BROWSER_STREAM_CLOSE`.
+ * ≤ 4320), `quality` (default 70, ≤ 100), `frames` (`0`: every output but no frames, for a native
+ * desktop tab's own pane, PAN-6050 WI-10). Close codes: `BROWSER_STREAM_CLOSE`.
  *
  * `POST /api/browser/tabs/:tabId/file-chooser/:chooserId` (WI-10, t3code `receiveUpload`) answers
  * the page's file chooser with a multipart upload: at most 20 files and 100 MiB. Parts stream to
@@ -47,14 +48,16 @@ import {
   BrowserTabNotFoundError,
   BrowserTabNotLiveError,
   BrowserUnavailableError,
+  BrowserExecutionHostError,
   ServerBrowser,
   type ServerBrowserError,
 } from '../../../lib/browser/server-browser.js';
 import type { BrowserViewer } from '../../../lib/browser/viewer.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { jsonResponse } from '../http-helpers.js';
-import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
-import { authorizeDashboardUpgrade, channelOfRequest } from '../ws-auth.js';
+import { isPersonCredential } from '../person-credential.js';
+import { type DashboardCredential, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
+import { authorizeBrowserViewerUpgrade, channelOfRequest } from '../ws-auth.js';
 import { withRpcRevocation } from '../ws-rpc-auth.js';
 import type { HeaderMap } from './origin-validation.js';
 
@@ -111,6 +114,7 @@ const stream = (
   browser: ServerBrowser['Service'],
   request: HttpServerRequest.HttpServerRequest,
   params: URLSearchParams,
+  credential: DashboardCredential,
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -121,10 +125,21 @@ const stream = (
           maxWidth: intParam(params, 'maxWidth', 1280, 7680),
           maxHeight: intParam(params, 'maxHeight', 800, 4320),
           quality: intParam(params, 'quality', DEFAULT_QUALITY, 100),
+          // PAN-6046 (D-8): only a person's session gets saved-password outputs.
+          person: isPersonCredential(credential),
+          frames: params.get('frames') !== '0',
         })
         .pipe(
           Effect.map((viewer): Attached => ({ _tag: 'attached', viewer })),
-          Effect.catch(attachOutcome),
+          // PAN-6047 §5.8: a tab whose machine was unlinked is shown as it is, like a stopped tab.
+          Effect.catch((error) =>
+            error instanceof BrowserExecutionHostError
+              ? browser.getTab(params.get('tabId') ?? '').pipe(
+                  Effect.map((snapshot): Attached => ({ _tag: 'stopped', error: new BrowserTabNotLiveError({ snapshot }) })),
+                  Effect.catch(() => Effect.succeed<Attached>({ _tag: 'gone' })),
+                )
+              : attachOutcome(error),
+          ),
         );
       const incoming = NodeHttpServerRequest.toIncomingMessage(request);
       // JPEGs are already compressed. Disabling deflate also keeps all pending writes in the
@@ -288,14 +303,14 @@ const streamRoute = HttpRouter.add(
   '/ws/browser',
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    // D-3: trusted Origin, then a credential with the admin scope (channel-aware).
-    const auth = authorizeDashboardUpgrade(request.headers as HeaderMap, request.method, 'admin', channelOfRequest(request));
+    // D-3: trusted Origin, then an admin credential or a paired phone with operate (PAN-6051 D-1; channel-aware).
+    const auth = authorizeBrowserViewerUpgrade(request.headers as HeaderMap, request.method, channelOfRequest(request));
     if (!auth.ok) return jsonResponse({ error: auth.message }, { status: auth.status });
     if (request.headers['upgrade']?.toLowerCase() !== 'websocket') return HttpServerResponse.text('Not Found', { status: 404 });
     const params = new URL(request.url, 'http://localhost').searchParams;
     if (!params.get('tabId')) return jsonResponse({ error: 'bad_request', message: 'tabId is required.' }, { status: 400 });
     const browser = yield* ServerBrowser;
-    const streaming = stream(browser, request, params).pipe(
+    const streaming = stream(browser, request, params, auth.credential).pipe(
       Effect.catch((error) => Effect.succeed(jsonResponse({ error: 'browser_error', message: error.message }, { status: 500 }))),
     );
     return yield* withRpcRevocation(streaming, auth.credential, request);

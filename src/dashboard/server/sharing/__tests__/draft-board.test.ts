@@ -68,6 +68,14 @@ describe('DraftBoard', () => {
     expect(board.list().map((draft) => draft.text)).toEqual(['hi']);
   });
 
+  it('ignores a text that holds a control character', () => {
+    const { board, relays } = setup();
+    board.update(alice, 'hi');
+    board.update(alice, 'hi\x1b[201~there');
+    expect(relays).toHaveLength(1);
+    expect(board.list().map((draft) => draft.text)).toEqual(['hi']);
+  });
+
   it('keeps startedAt while updatedAt moves', async () => {
     const { board } = setup();
     board.update(alice, 'a');

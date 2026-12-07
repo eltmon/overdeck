@@ -12,9 +12,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   CertificateAuthorityError,
   createAcmeCertificateAuthority,
+  GOOGLE_TRUST_SERVICES_DIRECTORY,
   LETS_ENCRYPT_DIRECTORY,
   loadAcmeCertificateAuthority,
+  loadGtsCertificateAuthority,
   resolveAcmeDirectory,
+  resolveFallbackDirectory,
   type AcmeModule,
   type ChallengeResponder,
 } from '../../../../../src/lib/mcp/relay/acme.js';
@@ -35,6 +38,10 @@ interface FakeAcme {
   clientOptions: Array<Record<string, unknown>>;
   autoOptions: AutoOptions[];
   csrData: Array<Record<string, unknown>>;
+  /** Every createAccount call's data, in order (PAN-5495). */
+  accountCalls: Array<Record<string, unknown>>;
+  /** Makes createAccount({ onlyReturnExisting: true }) throw, as for a key with no account. */
+  noExistingAccount?: boolean;
   /** Replaces the default auto behavior (return ISSUED_CERT). */
   auto?: (opts: AutoOptions) => Promise<string>;
 }
@@ -46,10 +53,16 @@ function fakeAcme(): FakeAcme {
     clientOptions: [],
     autoOptions: [],
     csrData: [],
+    accountCalls: [],
   };
   class Client {
     constructor(opts: Record<string, unknown>) {
       fake.clientOptions.push(opts);
+    }
+    async createAccount(data: Record<string, unknown>): Promise<Record<string, unknown>> {
+      fake.accountCalls.push(data);
+      if (data.onlyReturnExisting === true && fake.noExistingAccount) throw new Error('No account with the provided key');
+      return { status: 'valid' };
     }
     async auto(opts: AutoOptions): Promise<string> {
       fake.autoOptions.push(opts);
@@ -232,5 +245,101 @@ describe('loadAcmeCertificateAuthority', () => {
         importAcme: async () => fake.module,
       }),
     ).rejects.toMatchObject({ code: 'bad_acme_directory' });
+  });
+});
+
+describe('Google Trust Services fallback (PAN-5495 W-4)', () => {
+  const EAB = { keyId: 'kid-1', hmacKey: 'mac-key-base64url' };
+
+  function eabSpy(result: () => Promise<{ keyId: string; hmacKey: string }> = async () => EAB) {
+    const spy = { calls: 0, fn: async () => {
+      spy.calls += 1;
+      return result();
+    } };
+    return spy;
+  }
+
+  it('resolveFallbackDirectory returns GTS by default and null while OVERDECK_ACME_DIRECTORY is set', () => {
+    expect(resolveFallbackDirectory({})).toEqual({ url: GOOGLE_TRUST_SERVICES_DIRECTORY, id: 'dv.acme-v02.api.pki.goog' });
+    expect(resolveFallbackDirectory({ OVERDECK_ACME_DIRECTORY: '  ' })).toEqual({ url: GOOGLE_TRUST_SERVICES_DIRECTORY, id: 'dv.acme-v02.api.pki.goog' });
+    expect(resolveFallbackDirectory({ OVERDECK_ACME_DIRECTORY: 'https://acme-staging-v02.api.letsencrypt.org/directory' })).toBeNull();
+  });
+
+  it('reuses an existing account without fetching an EAB key', async () => {
+    const fake = fakeAcme();
+    const eab = eabSpy();
+    const authority = createAcmeCertificateAuthority({ acme: fake.module, directoryUrl: GOOGLE_TRUST_SERVICES_DIRECTORY, accountKeyPath, externalAccount: eab.fn });
+    expect(await authority.issue(HOST, recordingResponder())).toMatchObject({ certPem: ISSUED_CERT });
+    expect(eab.calls).toBe(0);
+    expect(fake.accountCalls).toEqual([{ onlyReturnExisting: true }]);
+    expect(fake.clientOptions).toHaveLength(1);
+    expect('externalAccountBinding' in fake.clientOptions[0]!).toBe(false);
+    expect(fake.autoOptions).toHaveLength(1);
+  });
+
+  it('registers a missing account with externalAccountBinding, then orders', async () => {
+    const fake = fakeAcme();
+    fake.noExistingAccount = true;
+    const eab = eabSpy();
+    const authority = createAcmeCertificateAuthority({ acme: fake.module, directoryUrl: GOOGLE_TRUST_SERVICES_DIRECTORY, accountKeyPath, externalAccount: eab.fn });
+    expect(await authority.issue(HOST, recordingResponder())).toMatchObject({ certPem: ISSUED_CERT });
+    expect(eab.calls).toBe(1);
+    expect(fake.clientOptions).toHaveLength(2);
+    expect(fake.clientOptions[1]).toMatchObject({ directoryUrl: GOOGLE_TRUST_SERVICES_DIRECTORY, externalAccountBinding: { kid: 'kid-1', hmacKey: 'mac-key-base64url' } });
+    expect(fake.accountCalls).toEqual([{ onlyReturnExisting: true }, { termsOfServiceAgreed: true }]);
+    expect(fake.autoOptions).toHaveLength(1);
+  });
+
+  it('rejects with fallback_unavailable when the EAB key cannot be fetched', async () => {
+    const fake = fakeAcme();
+    fake.noExistingAccount = true;
+    const eab = eabSpy(async () => {
+      throw new Error('x');
+    });
+    const authority = createAcmeCertificateAuthority({ acme: fake.module, directoryUrl: GOOGLE_TRUST_SERVICES_DIRECTORY, accountKeyPath, externalAccount: eab.fn });
+    const error = await authority.issue(HOST, recordingResponder()).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(CertificateAuthorityError);
+    expect(error).toMatchObject({ code: 'fallback_unavailable', message: 'x' });
+    expect(fake.autoOptions).toHaveLength(0);
+  });
+
+  it('keeps a CertificateAuthorityError thrown by the EAB fetcher as is', async () => {
+    const fake = fakeAcme();
+    fake.noExistingAccount = true;
+    const eab = eabSpy(async () => {
+      throw new CertificateAuthorityError('fallback_unavailable', 'add-on required');
+    });
+    const authority = createAcmeCertificateAuthority({ acme: fake.module, directoryUrl: GOOGLE_TRUST_SERVICES_DIRECTORY, accountKeyPath, externalAccount: eab.fn });
+    await expect(authority.issue(HOST, recordingResponder())).rejects.toMatchObject({ code: 'fallback_unavailable', message: 'add-on required' });
+  });
+
+  it('never calls createAccount without externalAccount (S-D behavior)', async () => {
+    const fake = fakeAcme();
+    const authority = createAcmeCertificateAuthority({ acme: fake.module, directoryUrl: DIRECTORY, accountKeyPath });
+    await authority.issue(HOST, recordingResponder());
+    expect(fake.accountCalls).toEqual([]);
+  });
+
+  it('loadGtsCertificateAuthority refuses under Vitest without importAcme and while the fallback is off', async () => {
+    const fetchEab = async () => EAB;
+    await expect(loadGtsCertificateAuthority({ env: {}, accountKeyPath, fetchEab })).rejects.toMatchObject({
+      code: 'order_failed',
+      message: 'Real ACME directories are disabled under Vitest.',
+    });
+    const fake = fakeAcme();
+    await expect(
+      loadGtsCertificateAuthority({ env: { OVERDECK_ACME_DIRECTORY: 'http://127.0.0.1:14000/dir' }, accountKeyPath, fetchEab, importAcme: async () => fake.module }),
+    ).rejects.toMatchObject({ code: 'fallback_unavailable' });
+  });
+
+  it('builds a GTS authority whose account key is acme-account-gts.pem with mode 0600', async () => {
+    const fake = fakeAcme();
+    fake.noExistingAccount = true;
+    const gtsKeyPath = join(root, 'mcp-relay', 'acme-account-gts.pem');
+    const authority = await loadGtsCertificateAuthority({ env: {}, accountKeyPath: gtsKeyPath, fetchEab: async () => EAB, importAcme: async () => fake.module });
+    expect(authority.id).toBe('dv.acme-v02.api.pki.goog');
+    await authority.issue(HOST, recordingResponder());
+    expect(fake.clientOptions[0]).toMatchObject({ directoryUrl: GOOGLE_TRUST_SERVICES_DIRECTORY });
+    expect((await stat(gtsKeyPath)).mode & 0o777).toBe(0o600);
   });
 });

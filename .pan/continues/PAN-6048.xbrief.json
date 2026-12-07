@@ -1,0 +1,635 @@
+{
+  "version": "1",
+  "issueId": "PAN-6048",
+  "created": "2026-12-07T09:23:57.531Z",
+  "updated": "2026-12-07T16:30:27.720Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T15:25Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-07T15:25:56.725Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T15:27Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-07T15:27:57.623Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-07T15:30:55.523Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T15:32Z] review-agent → CHANGES-REQUESTED — seq 3",
+      "timestamp": "2026-12-07T15:32:39.569Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T15:38Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-07T15:38:22.097Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T16:18Z] ci-monitor → FAILED — seq 5",
+      "timestamp": "2026-12-07T16:18:44.229Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-07T16:30:27.720Z"
+    }
+  ],
+  "items": {
+    "wi-1-contracts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T09:23:57.531Z",
+      "doneAt": "2026-12-07T09:35:46.171Z"
+    },
+    "wi-1-contracts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:35:46.171Z"
+    },
+    "wi-1-contracts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:35:46.171Z"
+    },
+    "wi-1-contracts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:35:46.171Z"
+    },
+    "wi-2-config-policy": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T09:35:51.361Z",
+      "doneAt": "2026-12-07T09:40:44.984Z"
+    },
+    "wi-2-config-policy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:40:44.984Z"
+    },
+    "wi-2-config-policy.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:40:44.984Z"
+    },
+    "wi-2-config-policy.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:40:44.984Z"
+    },
+    "wi-3-install-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T09:40:55.068Z",
+      "doneAt": "2026-12-07T09:48:24.341Z"
+    },
+    "wi-3-install-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:48:24.341Z"
+    },
+    "wi-3-install-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:48:24.341Z"
+    },
+    "wi-3-install-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:48:24.341Z"
+    },
+    "wi-4-manifest-warnings": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T09:48:31.349Z",
+      "doneAt": "2026-12-07T09:54:42.298Z"
+    },
+    "wi-4-manifest-warnings.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:54:42.298Z"
+    },
+    "wi-4-manifest-warnings.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:54:42.298Z"
+    },
+    "wi-4-manifest-warnings.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:54:42.298Z"
+    },
+    "wi-4-manifest-warnings.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:54:42.298Z"
+    },
+    "wi-5-crx-archive": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T09:54:48.415Z",
+      "doneAt": "2026-12-07T09:59:41.348Z"
+    },
+    "wi-5-crx-archive.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:59:41.348Z"
+    },
+    "wi-5-crx-archive.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:59:41.348Z"
+    },
+    "wi-5-crx-archive.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:59:41.348Z"
+    },
+    "wi-6-web-store-client": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T09:59:46.627Z",
+      "doneAt": "2026-12-07T10:04:57.600Z"
+    },
+    "wi-6-web-store-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:04:57.600Z"
+    },
+    "wi-6-web-store-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:04:57.600Z"
+    },
+    "wi-6-web-store-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:04:57.600Z"
+    },
+    "wi-7-prepare-shims": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T10:05:03.168Z",
+      "doneAt": "2026-12-07T10:19:42.391Z"
+    },
+    "wi-7-prepare-shims.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:19:42.391Z"
+    },
+    "wi-7-prepare-shims.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:19:42.391Z"
+    },
+    "wi-7-prepare-shims.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:19:42.391Z"
+    },
+    "wi-7-prepare-shims.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:19:42.391Z"
+    },
+    "wi-7-prepare-shims.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:19:42.391Z"
+    },
+    "wi-8-partition-runtime": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T10:19:48.636Z",
+      "doneAt": "2026-12-07T10:33:02.825Z"
+    },
+    "wi-8-partition-runtime.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:33:02.825Z"
+    },
+    "wi-8-partition-runtime.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:33:02.825Z"
+    },
+    "wi-8-partition-runtime.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:33:02.825Z"
+    },
+    "wi-8-partition-runtime.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:33:02.825Z"
+    },
+    "wi-8-partition-runtime.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:33:02.825Z"
+    },
+    "wi-9-native-messaging": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T10:33:08.730Z",
+      "doneAt": "2026-12-07T10:40:29.471Z"
+    },
+    "wi-9-native-messaging.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:40:29.471Z"
+    },
+    "wi-9-native-messaging.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:40:29.471Z"
+    },
+    "wi-9-native-messaging.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:40:29.471Z"
+    },
+    "wi-10-worker-runtime": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T10:40:35.104Z",
+      "doneAt": "2026-12-07T10:51:19.482Z"
+    },
+    "wi-10-worker-runtime.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:51:19.482Z"
+    },
+    "wi-10-worker-runtime.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:51:19.482Z"
+    },
+    "wi-10-worker-runtime.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:51:19.482Z"
+    },
+    "wi-11-page-adoption": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T10:51:26.093Z",
+      "doneAt": "2026-12-07T10:59:13.581Z"
+    },
+    "wi-11-page-adoption.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:59:13.581Z"
+    },
+    "wi-11-page-adoption.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:59:13.581Z"
+    },
+    "wi-11-page-adoption.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:59:13.581Z"
+    },
+    "wi-16-options-pages": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T10:59:19.785Z",
+      "doneAt": "2026-12-07T11:07:23.120Z"
+    },
+    "wi-16-options-pages.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:07:23.120Z"
+    },
+    "wi-16-options-pages.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:07:23.120Z"
+    },
+    "wi-16-options-pages.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:07:23.120Z"
+    },
+    "wi-16-options-pages.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:07:23.120Z"
+    },
+    "wi-12-service-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T11:07:29.696Z",
+      "doneAt": "2026-12-07T11:20:34.475Z"
+    },
+    "wi-12-service-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:20:34.475Z"
+    },
+    "wi-12-service-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:20:34.475Z"
+    },
+    "wi-12-service-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:20:34.475Z"
+    },
+    "wi-12-service-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:20:34.475Z"
+    },
+    "wi-12-service-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:20:34.475Z"
+    },
+    "wi-13-updater": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T11:20:42.528Z",
+      "doneAt": "2026-12-07T11:28:48.519Z"
+    },
+    "wi-13-updater.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:28:48.519Z"
+    },
+    "wi-13-updater.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:28:48.519Z"
+    },
+    "wi-13-updater.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:28:48.519Z"
+    },
+    "wi-14-toolbar-feature": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T11:28:54.304Z",
+      "doneAt": "2026-12-07T11:43:30.344Z"
+    },
+    "wi-14-toolbar-feature.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:43:30.344Z"
+    },
+    "wi-14-toolbar-feature.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:43:30.344Z"
+    },
+    "wi-14-toolbar-feature.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:43:30.344Z"
+    },
+    "wi-14-toolbar-feature.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:43:30.344Z"
+    },
+    "wi-18-agent-surface": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T11:43:36.703Z",
+      "doneAt": "2026-12-07T12:03:53.526Z"
+    },
+    "wi-18-agent-surface.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:03:53.526Z"
+    },
+    "wi-18-agent-surface.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:03:53.526Z"
+    },
+    "wi-18-agent-surface.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:03:53.526Z"
+    },
+    "wi-18-agent-surface.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:03:53.526Z"
+    },
+    "wi-19-cli": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T12:04:01.042Z",
+      "doneAt": "2026-12-07T12:14:41.016Z"
+    },
+    "wi-19-cli.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:14:41.016Z"
+    },
+    "wi-19-cli.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:14:41.016Z"
+    },
+    "wi-19-cli.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:14:41.016Z"
+    },
+    "wi-19-cli.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:14:41.016Z"
+    },
+    "wi-15-surfaces": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T12:14:50.056Z",
+      "doneAt": "2026-12-07T12:31:00.042Z"
+    },
+    "wi-15-surfaces.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:31:00.042Z"
+    },
+    "wi-15-surfaces.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:31:00.042Z"
+    },
+    "wi-15-surfaces.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:31:00.042Z"
+    },
+    "wi-15-surfaces.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:31:00.042Z"
+    },
+    "wi-15-surfaces.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:31:00.042Z"
+    },
+    "wi-17-store-bridge": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T12:31:07.171Z",
+      "doneAt": "2026-12-07T12:40:20.190Z"
+    },
+    "wi-17-store-bridge.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:40:20.190Z"
+    },
+    "wi-17-store-bridge.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:40:20.190Z"
+    },
+    "wi-17-store-bridge.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:40:20.190Z"
+    },
+    "wi-23-context-menu-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T12:40:28.438Z",
+      "doneAt": "2026-12-07T12:45:13.642Z"
+    },
+    "wi-23-context-menu-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:45:13.642Z"
+    },
+    "wi-23-context-menu-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:45:13.642Z"
+    },
+    "wi-23-context-menu-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:45:13.642Z"
+    },
+    "wi-20-settings-panel": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T12:45:19.026Z",
+      "doneAt": "2026-12-07T12:52:23.945Z"
+    },
+    "wi-20-settings-panel.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:52:23.945Z"
+    },
+    "wi-20-settings-panel.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:52:23.945Z"
+    },
+    "wi-20-settings-panel.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:52:23.945Z"
+    },
+    "wi-20-settings-panel.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:52:23.945Z"
+    },
+    "wi-21-pane-toolbar-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T12:52:32.651Z",
+      "doneAt": "2026-12-07T13:06:31.028Z"
+    },
+    "wi-21-pane-toolbar-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:06:31.028Z"
+    },
+    "wi-21-pane-toolbar-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:06:31.028Z"
+    },
+    "wi-21-pane-toolbar-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:06:31.028Z"
+    },
+    "wi-21-pane-toolbar-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:06:31.028Z"
+    },
+    "wi-21-pane-toolbar-ui.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:06:31.028Z"
+    },
+    "wi-22-surface-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T13:06:38.154Z",
+      "doneAt": "2026-12-07T13:17:42.457Z"
+    },
+    "wi-22-surface-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:17:42.457Z"
+    },
+    "wi-22-surface-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:17:42.457Z"
+    },
+    "wi-22-surface-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:17:42.457Z"
+    },
+    "wi-24-slow-tests": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T13:17:48.072Z",
+      "doneAt": "2026-12-07T13:26:39.662Z"
+    },
+    "wi-24-slow-tests.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:26:39.662Z"
+    },
+    "wi-24-slow-tests.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:26:39.662Z"
+    },
+    "wi-24-slow-tests.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:26:39.662Z"
+    },
+    "wi-24-slow-tests.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:26:39.662Z"
+    },
+    "wi-24-slow-tests.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:26:39.662Z"
+    },
+    "wi-25-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T13:26:46.600Z",
+      "doneAt": "2026-12-07T13:34:23.006Z"
+    },
+    "wi-25-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:34:23.006Z"
+    },
+    "wi-25-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:34:23.006Z"
+    },
+    "wi-25-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:34:23.006Z"
+    },
+    "wi-25-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:34:23.006Z"
+    },
+    "wi-26-uat": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T13:34:28.336Z",
+      "doneAt": "2026-12-07T14:14:51.610Z"
+    },
+    "wi-26-uat.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:14:51.610Z"
+    },
+    "wi-26-uat.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:14:51.610Z"
+    },
+    "wi-26-uat.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:14:51.610Z"
+    },
+    "wi-26-uat.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:14:51.610Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T15:25:56Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6048\n\nPull request: https://github.com/eltmon/overdeck/pull/6296 (head `487695c8`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146742851188/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47852005185/job/146742851188  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m packages/contracts/src/__tests__/browser-automation.test.ts\u001b[2m > \u001b[22mother inputs\u001b[2m > \u001b[22mlists every error code with its status\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m packages/contracts/src/__tests__/browser-automation.test.ts\u001b[2m > \u001b[22mother inputs\u001b[2m > \u001b[22mlists every error code with its status\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ 'browser_agent_only', …(34) ] to have a length of 33 but got 35\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- 33\u001b[39m\n\u001b[31m+ 35\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m packages/contracts/src/__tests__/browser-automation.test.ts:\u001b[2m189:39\u001b[22m\u001b[39m\n    \u001b[90m187|\u001b[39m\n    \u001b[90m188|\u001b[39m   \u001b[34mit\u001b[39m(\u001b[32m\"lists every error code with its status\"\u001b[39m\u001b[33m,\u001b[39m () \u001b[33m=>\u001b[39m {\n    \u001b[90m189|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[33mBROWSER_AGENT_ERROR_CODES\u001b[39m)\u001b[33m.\u001b[39m\u001b[34mtoHaveLength\u001b[39m(\u001b[34m33\u001b[39m)\n    \u001b[90m   |\u001b[39m                                       \u001b[31m^\u001b[39m\n    \u001b[90m190|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[33mBROWSER_AGENT_ERROR_STATUS\u001b[39m\u001b[33m.\u001b[39mbrowser_timeout)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[34m408\u001b[39m)\n    \u001b[90m191|\u001b[39m     expect(BROWSER_AGENT_ERROR_STATUS.browser_result_too_large).toBe(4…\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m890 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (892)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T15:27:57Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6048\n\nPull request: https://github.com/eltmon/overdeck/pull/6296 (head `c0fffa0d`)\n\nSource: check_run:bare-host-linux\n\n## Failing checks (2)\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146751141184/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47854211312/job/146751141184  \n```\n2026-12-07T15:27:46.1119604Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {ae03129a-f21e-4961-85be-560b5789c6f4}\nRegion: eastus2\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: lint\n##[group]Run echo \"lint-group: cancelled\"\n\u001b[36;1mecho \"lint-group: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nlint-group: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146751140645/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47854211312/job/146751140645  \n```\n2026-12-07T15:27:46.2132856Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {83e27799-9d37-4cf9-aa02-a73efb1070bc}\nRegion: centralus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run echo \"test-shard:     cancelled\"\n\u001b[36;1mecho \"test-shard:     cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e:       cancelled\"\u001b[0m\n\u001b[36;1mecho \"mobile-android: cancelled\"\u001b[0m\n\u001b[36;1mecho \"integrations:   cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-shard:     cancelled\ntest-e2e:       cancelled\nmobile-android: cancelled\nintegrations:   cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-07T15:32:39Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6048\n\n# Review — PAN-6048\n## Verdict: CHANGES REQUESTED — Allow on a permission prompt grants any permission or origin the extension names, not only its declared optional ones\n\n## Context\n- Run ID: agent-pan-6048-review-9fd68434\n- Manifest: .pan/review/agent-pan-6048-review-9fd68434/context.json\n- Branch / workspace: feature/pan-6048 / workspaces/feature-pan-6048 (PR [#6296](https://github.com/eltmon/overdeck/pull/6296))\n- HEAD reviewed: 9fd68434b605429a50d22e0e3a69443850175df3\n- Base / prior cycle SHA: merge base c68d8ee8dbb. The prior run (agent-pan-6048-review-487695c8) reviewed 487695c86ee and was interrupted before it signalled. Since then the branch changed only `.pan/continues/PAN-6048.xbrief.json` and `packages/contracts/src/__tests__/browser-automation.test.ts`, which adds the `extension_page`/`extension_not_found` error codes to an expected list. That review's source analysis carries over unchanged.\n\n## Blocking Findings\n\n### [security] Optional-permission grants are not limited to the manifest's declared optional entries — `src/lib/browser/extensions/tab-extensions.ts:276`\n- Severity: ⊗ MUST NOT\n- Classification / requirement scope: implementation defect; in_pr_scope (D-10, FR-10).\n- Trigger and changed-code connection: any extension page calls `chrome.permissions.request({ permissions: [...], origins: [...] })`. It can also post `{ type: 'permissionRequest', ... }` on the `overdeck-extension-bridge` BroadcastChannel directly. The page shim (`page-shim-source.ts`, lines 51–66) and the worker shim (`worker-shim-source.ts`, lines 433–434) relay the lists verbatim. `routePermissionRequests` (`tab-extensions.ts`, lines 251–275) builds the prompt from them. On Allow, `answerPrompt` (lines 276–283) calls `grantOptionalPermissions` (`grants.ts`), which stores the union. `promoteGrantedPermissions` (`prepare.ts`, lines 61–72) then adds every granted entry to `permissions`/`host_permissions` and reloads the extension. No step compares the request with the manifest's `optional_permissions`/`optional_host_permissions`.\n- Expected / observed / impact: D-10 says Allow \"move[s] the granted entries from `optional_permissions`/`optional_host_permissions` into `permissions`/`host_permissions`\". Chrome rejects a request for a permission the manifest does not declare (\"Only permissions specified in the manifest may be requested\"). Here, an installed extension can gain permissions it never declared and that Web Store review never saw: `debugger`, `nativeMessaging`, `management`, `proxy`, `<all_urls>`. It runs in the person's signed-in profiles. For permissions without a warning string (`cookies`, `webRequest`, `scripting`, `declarativeNetRequestWithHostAccess`), `describeBrowserExtensionAccess` returns `[]`. The prompt then reads only `\"<name>\" wants more access` with no list, and Allow promotes a permission the person was never shown. The prompt also goes to every human-controlled tab of the partition, so it can appear unrequested in an unrelated tab. This path also bypasses the held-update gate (D-20): an extension can get new access without shipping an update.\n- Evidence: static trace through the files and lines above. `prepare.test.ts` \"promotes granted optional permissions…\" and `tab-extensions.test.ts` \"asks every human-controlled tab, grants once on Allow…\" only use entries that are declared optional, so neither test covers an undeclared request.\n- Fix: on the host, before prompting and before storing, intersect the request with the installed manifest's declared optional entries. Match host patterns by coverage (a requested origin must fall within a declared `optional_host_permissions` pattern), not by string equality. Answer `false` at once when anything is undeclared, as Chrome does. Re-check in `grantOptionalPermissions`, so the service entry point is safe on its own. Add tests for an undeclared permission and an undeclared origin; both should end in no prompt, a `false` answer and no stored grant.\n\n## Non-blocking Findings\n\n1. **[correctness / NFR-3] The manifest `version` becomes a path segment without validation** (`install-store.ts`, line 65, `pristineExtensionDirectory`). `readBrowserExtensionManifest` (`manifest.ts`, line 154) checks only that `version` is a string. `service.ts` `install` (lines 285–287) and `updater.ts` `commit` (lines 106–108) run `rm(target, { recursive: true, force: true })` on the joined path. A `version` of `../../../../..` resolves to the home directory. Reachability: unpacked installs do not use `version`, and store installs need the Web Store publisher proof, whose upload validation rejects such versions. So this needs a store-signed malformed package (unconfirmed hypothesis), but NFR-3 is unmet for this field, and the consequence would be recursive deletion. Severity `~`. Fix: validate `version` against Chromium's rule (1–4 dot-separated integers, each 0–65535) in `readBrowserExtensionManifest`, and pass the joined path through `resolveInsideExtensionDirectory`.\n2. **[requirements FR-12] Native-messaging hosts are linked only when a partition opens** (`partition-runtime.ts`, lines 270–272). `enable`, `install` and the switch turned on never call `linkNativeHosts`. An extension installed into an open partition cannot reach its native host until that partition relaunches, and the default profile never idle-closes. Chromium reads host manifests at connect time, so relinking inside `enable`/`loadProfileSet` fixes it. `~`.\n3. **[correctness D-16] Extension-opened tabs can be adopted under the wrong owner** (`tab-identity.ts`, lines 74–84). `lastActivated` updates only on a cache miss. Example: tabs A and B, from different conversations on one profile, are both mapped; a later click in A is a cache hit, so `lastActivated` stays B. A `chrome.tabs.create` from that click then lands in B's owner. Fix: also set `lastActivated = tab.tabId` on a cache hit (or in `runToolbarAction`). `~`.\n4. **[spec] Remove keeps data in partitions where the extension is not loaded** (`partition-runtime.ts`, line 317, and `service.ts`, lines 299–312). `Extensions.uninstall` runs only in open partitions where the extension is loaded. A closed or off partition keeps `Local Extension Settings`/IndexedDB, including `overdeck-extension-state`. A reinstall then classifies its load as startup or update, not install (contrary to D-9). The confirm copy `Its data in every profile is deleted.` (PRD §6, `ExtensionsPanel.tsx`, line 66, and the CLI) overpromises. D-3 says \"every open partition\", so this is a specification inconsistency. Fix: tombstone removed ids and clear their storage on the next partition open, or change the copy. `~`.\n5. **[UX] A per-extension load failure is silent.** Nothing reads `PartitionExtension.failure` (`partition-runtime.ts`, line 43). A failed load (key mismatch, `load_failed`) shows as \"on\" in Settings with no message; the failure appears only as a server warning. `~`.\n6. **[performance / robustness]**\n   - `fetchWebStoreCrxBytes` and `checkWebStoreUpdate` (`web-store.ts`) pass no timeout. One stalled fetch keeps the single `checking` promise pending, which stops every later update check, and keeps a preview request open. `~`.\n   - `unzipSync` and the CRX hashing of up to 256 MiB run on the event loop. They are bounded and admin-triggered. `?`.\n   - Each worker change refreshes the toolbar of every tab in the partition, running `worker.evaluate` once per running extension. That is bounded, `?`.\n7. **[robustness]**\n   - `server-browser.ts` `onContextOpen` now swallows a `sessionCookies.attach` rejection without a warning. `?`.\n   - `answerPrompt` looks up `pendingPrompts` by a requestId the extension chooses, without checking that the answering tab belongs to the prompt's partition. A duplicate requestId overwrites the first entry, and its timer closes the second one early. `?`.\n   - The surface socket checks that the opener still controls the tab, not which socket sends input, and never sends `notController` (4403). `?`.\n8. **[validation gap] The real-Chromium suite `extensions.slow.test.ts` is not in CI.** It is the only evidence for AC-6, AC-7, AC-8 and the D-14 root-session pin. It matches the repo convention for browser slow suites, but it should be run once more before merge. See Verification.\n\n## Coverage\n\nChanged-file ledger (reviewed unless noted):\n- **High risk:** `permission-warnings.ts`, `ExtensionPermissionDialog.tsx`: reviewed. The warning mapping, host labels, update check and summary are correct as ported.\n- **Server lib:** reviewed `service.ts`, `partition-runtime.ts`, `grants.ts`, `prepare.ts`, `archive.ts`, `crx.ts`, `manifest.ts`, `install-store.ts` (paths, `setProfileState` default off, deletes), `updater.ts`, `web-store.ts`, `page-shim-source.ts`, `worker-shim-source.ts` (header and permission relay), `tab-extensions.ts`, `surfaces.ts`, `surface-input.ts`, `extension-workers.ts`, `context-menu-items.ts`, `tab-identity.ts`, `page-adoption.ts`, `extension-pages.ts`, `browser-session.ts`, `native-hosts.ts` (lookup tail and link), `policy.ts` and `host-extension-seams.ts`. Also the diffs of `agent-browser.ts`, `chrome-input.ts`, `chrome-probe(-script).ts`, `devtools-relay.ts`, `host-types.ts`, `partition-contexts.ts`, `partition-lifecycle.ts`, `profiles.ts`, `server-browser*.ts`, `settings.ts`, `tab-chrome.ts`, `tab-context-menu.ts`, `config-yaml/browser.ts` and `managed-policy.ts`.\n- **Spot-read or not read:** `manager-extension.ts`, `match-pattern.ts`, `runtime-registry.ts` and `errors.ts` were spot-read (small helpers). The middle of `worker-shim-source.ts` (lines 80–400: menus, action, install normalization) was not read line by line; its behavior is pinned by `worker-shim.test.ts` and the slow suite.\n- **Routes and server:** reviewed `browser-extensions.ts`, `browser-agent-extensions.ts`, `browser-extension-surface.ts`, the `browser-agent.ts` diff, `route-scopes.ts`, `server.ts` and `browser-bridge-client.ts`.\n- **CLI and MCP:** reviewed `browser-extensions.ts` (CLI), `tools-browser-extensions.ts`, and the `browser.ts`/`mcp server.ts`/`tools-browser.ts` registrations.\n- **Frontend:** reviewed `ExtensionsPanel.tsx`, `ExtensionDialogs.tsx`, `extensionsApi.ts`, the `browserSettingsApi.ts` diff, `BrowserExtensionsButton.tsx` and `useExtensionSurface.ts`. Not opened, but covered by `BrowserExtensions.test.tsx`/`BrowserExtensionSurfaces.test.tsx` and the UAT screenshots: `BrowserExtensionPopup`, `SidePanel`, `StoreBar`, `Prompts`, `ExtensionInstallDialog`, the `BrowserContextMenu` diff, the palette items and `useBrowserShortcuts`.\n- **Stub-UI flags:** all four are false positives. `ExtensionsPanel.tsx`, line 56: `details` is written by `setDetails` (Details button). `BrowserExtensionsButton.tsx`, line 37: `setMore`; line 38: `setShortcuts`; line 99: `setOpen`.\n- **Contracts:** reviewed `browser-extension.ts` (the store URL parser). The `browser-stream.ts`, `telemetry.ts` and `index.ts` diffs were checked.\n- **Docs, registries and generated files:**\n  - Checked: `features/browser.mdx` (`## Extensions`), `configuration/browser.mdx`, `changelog.d/pan-6048.md`, the `pan-6035.md` amendment, `docs/TELEMETRY.md`, `no-loss-matrix.ts` (14 rows), `frontend-test-subset.txt` and `upstream-ports.json` (lint covered).\n  - Generated: `record-cost-event.js` (lint:hook-bundles), `composer-commands.generated.ts`.\n  - Not applicable: the `.pan/*` plan artifacts and the UAT PNGs.\n\nDimensions:\n- **Correctness:** findings 1, 3, 4, 5 and 7. A chrome-input defect is warned and dropped (`chrome-input.ts`, line 51), not a crash.\n- **Security:** finding 1 blocks. Things checked and found sound:\n  - CRX3 verification (developer and publisher proofs), zip-slip and bomb limits, and `resolveInsideExtensionDirectory` on every page, icon and worker path.\n  - The prepare step's manifest key/id check.\n  - Agent refusals (`agent_refused`, `extension_page`), and agents dispatch only `adjust`.\n  - DevTools `Extensions.*` blocked, and the browser session limited to `Extensions.*`/`getTargets`/`closeTarget`.\n  - The surface input map uses `Input.*` only, and the icon route sends nosniff and a CSP.\n- **Performance:** findings 6 and 7; no blocker.\n- **Requirements/UX:** FR-12 (finding 2), FR-5 copy (finding 4), FR-10 (finding 1).\n\nAcceptance criteria:\n\n| AC | Status | Evidence |\n|---|---|---|\n| AC-1 | met | `browser-extension.test.ts`; the parser requires an exact host set and https |\n| AC-2 | met | `policy.ts` order (a locked policy wins); `policy.test.ts` |\n| AC-3 | met | `crx.test.ts`: \"refuses … byte was flipped with crx_signature\", \"refuses a ../ entry with archive_unsafe\" |\n| AC-4 | met | `prepare.test.ts`: \"wraps a classic worker, links untouched files and never changes the pristine folder\" |\n| AC-5 | met | `server-browser-contexts.ts` diff; `server-browser-contexts.test.ts` |\n| AC-6 | unverified (this HEAD) | `extensions.slow.test.ts` (AC-6 case). The author reports 8/8 twice at ecd6fc48155; my rerun did not leave the admission queue |\n| AC-7 | unverified (this HEAD) | same suite, CP-12A popup case |\n| AC-8 | unverified (this HEAD) | same suite, D-12 case |\n| AC-9 | met (unit) | `page-adoption.test.ts` \"adopts … as a tab of the last-activated tab's owner\". The owner can be stale (finding 3) |\n| AC-10 | met | `browser-extensions.test.ts` \"previews an unpacked folder … installs it into one profile\" |\n| AC-11 | met | `updater.test.ts` \"holds an update that adds <all_urls> until a person applies it\" (fake timers) |\n| AC-12 | met | `tab-extensions.test.ts` \"shows a link item only when the click has a link\" |\n| AC-13 | met | `browser-agent-extensions.test.ts` (restart without preparing; act, snapshot, screenshot and evaluate refused) |\n| AC-13b | met for declared permissions | `tab-extensions.test.ts` Allow/Deny/closed cases. Undeclared requests are unguarded (finding 1) |\n| AC-13c | met | `extension-pages.test.ts` \"restores a removed extension's page blank and drops its history entries\", \"records … never extension pages\" |\n| AC-14 | met | CLI test \"prints the preview, asks, and sends no install when the answer is no\"; lint:skills runs on CI (pending) |\n| AC-15 | met (component tests + UAT) | `ExtensionsPanel.test.tsx`, `BrowserExtensions.test.tsx`, `BrowserExtensionSurfaces.test.tsx`; screenshots under `.pan/uat/PAN-6048/` |\n| AC-16 | met (docs present); lints pending on CI | `features/browser.mdx` line 380, `configuration/browser.mdx` line 147 and lines 562+, the pan-6035 ORCA-31 row amended |\n| AC-17 | partly verified | `server-browser.ts` is 975 lines (≤ 1000). The verification gate passed typecheck and lint (`overdeck/test` pass); the CI test shards are pending |\n\n## Verification\n- `gh pr checks 6296` at 9fd68434 passed: `overdeck/test` (the verification gate: typecheck and lint), clean install and server smoke, prompt-trailer gate, `lint-group (state)`, integrations, mobile-android and CodeRabbit (rate limited).\n- Pending, so the test result for this HEAD is unverified: `test-shard 1–4`, `test-e2e`, `build (22)`, `lint-group core/effect/skills` and desktop.\n- `npm run lint:effect-diagnostics` passed at 487695c86ee, which has the same source as 9fd68434: \"✓ Effect diagnostics guard passed (227 known findings; none new)\", exit 0. The only later change is a contracts test.\n- `VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/extensions.slow.test.ts` was started at 487695c86ee. It waited in the gate admission queue (position 3) and the session ended before it ran, so there is no result.\n- No full test suite was run, by rule. No source was edited.\n\n## Scope Note\n- The prior review run (487695c8) ended without signalling. This cycle reuses its analysis because the branch changed only a test.\n- Before merge, run `extensions.slow.test.ts` once on the final HEAD. It is outside CI and is the only proof of AC-6, AC-7 and AC-8.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6048/.pan/review/agent-pan-6048-review-9fd68434/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6048 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T15:38:22Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6048\n\nPull request: https://github.com/eltmon/overdeck/pull/6296 (head `9fd68434`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (2)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146751205745/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47854332332/job/146751205745  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/route-auth-policy.test.ts\u001b[2m > \u001b[22mroute auth policy (PAN-5687)\u001b[2m > \u001b[22mdeclares a guard and a reason for every route outside /api and /events\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/route-auth-policy.test.ts\u001b[2m > \u001b[22mroute auth policy (PAN-5687)\u001b[2m > \u001b[22mdeclares a guard and a reason for every route outside /api and /events\n\u001b[31m\u001b[1mAssertionError\u001b[22m: add these to UNGATED_ROUTE_POLICIES in route-auth-policy.ts: expected [ 'GET /ws/browser-extension' ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"GET /ws/browser-extension\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/__tests__/route-auth-policy.test.ts:\u001b[2m138:87\u001b[22m\u001b[39m\n    \u001b[90m136|\u001b[39m     const declared = new Set(UNGATED_ROUTE_POLICIES.map((policy) => po…\n    \u001b[90m137|\u001b[39m     const undeclared = ungated().map((route) => route.surface).filter(…\n    \u001b[90m138|\u001b[39m     expect(undeclared, 'add these to UNGATED_ROUTE_POLICIES in route-a…\n    \u001b[90m   |\u001b[39m                                                                                       \u001b[31m^\u001b[39m\n    \u001b[90m139|\u001b[39m     for (const policy of UNGATED_ROUTE_POLICIES) expect(policy.reason.…\n    \u001b[90m140|\u001b[39m   })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m890 passed\u001b[39m\u001b[22m\u001b[90m (891)\u001b[39m\n```\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146751205613/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47854332332/job/146751205613  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/isolated-agent-fence.test.ts\u001b[2m > \u001b[22mevery write an agent token can reach is classified for isolated tokens (PAN-5754)\u001b[2m > \u001b[22mhas a class for each row\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/isolated-agent-fence.test.ts\u001b[2m > \u001b[22mevery write an agent token can reach is classified for isolated tokens (PAN-5754)\u001b[2m > \u001b[22mhas a class for each row\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ Array(1) ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"POST /api/browser/agent/extensions/:extensionId/reload\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/__tests__/isolated-agent-fence.test.ts:\u001b[2m288:108\u001b[22m\u001b[39m\n    \u001b[90m286|\u001b[39m\n    \u001b[90m287|\u001b[39m   \u001b[34mit\u001b[39m(\u001b[32m'has a class for each row'\u001b[39m\u001b[33m,\u001b[39m () \u001b[33m=>\u001b[39m {\n    \u001b[90m288|\u001b[39m     expect(rows.map((row) => `${row.method} ${row.path}`).filter((key)…\n    \u001b[90m   |\u001b[39m                                                                                                            \u001b[31m^\u001b[39m\n    \u001b[90m289|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m290|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/isolated-agent-fence.test.ts\u001b[2m > \u001b[22mevery write an agent token can reach is classified for isolated tokens (PAN-5754)\u001b[2m > \u001b[22mfences each fenced and target row for a session that is not an allowed target\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/isolated-agent-fence.test.ts\u001b[2m > \u001b[22mevery write an agent token can reach is classified for isolated tokens (PAN-5754)\u001b[2m > \u001b[22mfences each fenced and target row for a session that is not an allowed t\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m889 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (892)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 5,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T16:18:44Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6048\n\nPull request: https://github.com/eltmon/overdeck/pull/6296 (head `1220d0e2`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146781886194/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47862946766/job/146781886194  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/__tests__/reactCompilerCoverage.test.ts\u001b[2m > \u001b[22mReact Compiler skip coverage\u001b[2m > \u001b[22mthe frontend tree matches scripts/react-compiler-skip-baseline.txt\n\u001b[31m\u001b[1mAssertionError\u001b[22m: React Compiler skip baseline mismatch:\n  src/dashboard/frontend/src/components/Stage/panes/browser/extensions/useExtensionSurface.ts: 1 skip(s), baseline none (React rule suppression prevents optimization)\nA new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, React Compiler). A stale row: run npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update.: expected { …(3) } to deeply equal { added: [], raised: [], stale: [] }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[2m  {\u001b[22m\n\u001b[32m-   \"added\": [],\u001b[39m\n\u001b[31m+   \"added\": [\u001b[39m\n\u001b[31m+     \"src/dashboard/frontend/src/components/Stage/panes/browser/extensions/useExtensionSurface.ts\",\u001b[39m\n\u001b[31m+   ],\u001b[39m\n\u001b[2m    \"raised\": [],\u001b[22m\n\u001b[2m    \"stale\": [],\u001b[22m\n\u001b[2m  }\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/__tests__/reactCompilerCoverage.test.ts:\u001b[2m83:29\u001b[22m\u001b[39m\n    \u001b[90m 81|\u001b[39m       'A new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, …\n    \u001b[90m 82|\u001b[39m     ]\u001b[33m.\u001b[39m\u001b[34mjoin\u001b[39m(\u001b[32m'\\n'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 83|\u001b[39m     expect(result, message).toEqual({ added: [], raised: [], stale: []…\n    \u001b[90m   |\u001b[39m                             \u001b[31m^\u001b[39m\n    \u001b[90m 84|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 85|\u001b[39m })\u001b[33m;\u001b[39m\n\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m879 passed\u001b[39m\u001b[22m\u001b[90m (880)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}

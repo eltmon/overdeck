@@ -46,7 +46,10 @@ every config key, see
 | `catalog.ts` | `listSkillCatalog`, `listPackCatalog`, `readInstalledClaudePluginNames`; reads run concurrently through a 32-slot fs limiter, and `listPackCatalog` reuses a manifest while its extract dir keeps the same inode, mtime and ctime (PAN-5238) |
 | `launch.ts` | `resolveLaunchPackSelection`, `applyClaudePacks`, `applyCodexPacks`, `applyDeftForLaunch`, `claudeSkillSettingsJson` |
 | `launch-pack-mcp.ts` | `resolveLaunchPackMcpServers`: one launch's pack MCP servers, after consent and the collision rules against reserved names (PAN-5165) |
-| `launcher-lines.ts` | `launcherSkillOverrideLines`, `deftEnvReadLine`, `skillPackLinkPath`, `claudeSkillOverrideLaunch`, `codexSkillOverrideLines` (leaf module) |
+| `launcher-lines.ts` | `launcherSkillOverrideLines`, `deftEnvReadLine`, `launchDirFor`, `skillPackLinkPath`, `claudeSkillOverrideLaunch`, `codexSkillOverrideLines` (leaf module) |
+| `launch-record.ts` | `launchRecordPath`, `writeLaunchRecord`, `readLaunchRecord`, `recordHotApply`, `packsOfSelection`: the per-launch `launched-skills.json` (PAN-6239) |
+| `effective-skills.ts` | `resolveEffectiveSkills`, `liveState`, `loadEffectiveSkills`: one session's effective skill set for the Skills panel, read-only (PAN-6239) |
+| `agent-skills.ts` | `readAgentSkills`: `GET /api/agents/:id/skills` (PAN-6239) |
 | `conversation-flags.ts` | `expandConversationSkillFlags`, `resolveConversationSkillFlags` |
 | `pack-group-override.ts` | `parsePackGroupOverrideUpdate`, `setPackGroupOverride`: the PUT's `group` branch, writing nothing unless every member is registered (D-11, PAN-5683) |
 | `pack-search.ts` | `searchAvailablePacks`: filters the known-pack listing by a query and joins each returned pack's skill ids from `listPackCatalog` (pure; `GET /api/skills/packs/available?q=`, PAN-6152) |
@@ -56,7 +59,7 @@ every config key, see
 | File | Responsibility |
 |---|---|
 | `conversation-skill-apply.ts` | `applyConversationSkills`, `parseSkillApplyBody`, `readConversationSkills`: live apply, including refresh (PAN-5465, PAN-6152) |
-| `conversation-skill-hot-apply.ts` | `hotApplyPrecheck`, `hotApplyRun`, `mountedMatchesSelection` |
+| `conversation-skill-hot-apply.ts` | `hotApplyPrecheck`, `hotApplyRun`, `mountedMatchesSelection`, `isLaunchWiredPack` |
 | `running-skill-conversations.ts` | `listRunningSkillConversations`: running conversations in scope whose harness takes pack changes, each `hot` or `restart` (PAN-6152) |
 
 The shared search rule lives in `packages/contracts/src/skill-pack-search.ts`
@@ -365,11 +368,13 @@ instead.
 ## Hidden launch step
 
 `pan skills launch-settings --harness <h> --cwd <dir> [--issue <id>]
-[--conversation <tmuxSession>] [--codex-home <dir>] [--plugin-link <path>]`,
+[--conversation <tmuxSession>] [--codex-home <dir>] [--plugin-link <path>]
+[--launch-record <path>]`,
 registered in `registerSkillsCommands` (`skills.command('launch-settings'`)
 and handled by `skillsLaunchSettingsCommand` in
 `src/cli/commands/skills.ts`. The step exits 2 for any harness except
-`claude-code` and `codex`.
+`claude-code` and `codex`. With `--launch-record` it writes the launch
+record (see "Skills panel and launch record" below) after the packs step.
 
 ## Live apply (PAN-5465)
 
@@ -377,7 +382,7 @@ A running conversation can take new pack skills without a relaunch.
 `POST /api/conversations/:name/skills` (and `POST /api/self/skills` for the
 caller's own conversation) merge the request into the `/clear` chain head's
 skill map and then apply it. The CLI (`pan skills add`), the MCP tool
-`add_skills` and the dashboard's **Add skills…** dialog all call these routes.
+`add_skills` and the dashboard's **Skills** panel all call these routes.
 
 - `src/lib/overdeck/conversation-skill-apply.ts` validates the request, writes
   the map, and picks the path: `next-launch` for a stopped conversation,
@@ -420,6 +425,90 @@ skill map and then apply it. The CLI (`pan skills add`), the MCP tool
   Code) or `"restart"` (Codex). The Skills page's live-load notice reads it
   after a pack save and sends a refresh to each `hot` conversation, at most
   three at a time; it never restarts one.
+
+## Skills panel and launch record (PAN-6239)
+
+The dashboard's **Skills** panel shows one session's effective skill set: every
+native and pack skill with its value for the next launch, the level that
+decided it, whether the running session has it loaded, and who can run it.
+
+**Launch record.** Every managed Claude Code and Codex launch writes
+`<OVERDECK_HOME>/launch/<launchKey>/launched-skills.json` (mode 0600), beside
+`skill-packs` and `available-skills.md`. The launch key is the conversation's
+tmux session or the agent id. The launcher empties the file first, then runs
+`pan skills launch-settings --launch-record <path>`, so a failed step leaves
+an empty file, which reads as "live state unknown", never the last launch's
+record. Fields (`LaunchRecord` in `src/lib/skill-overrides/launch-record.ts`):
+
+- `version: 1`, `harness`, `launchedAt`.
+- `hidden`: every native skill name the launch hid, sorted.
+- `hiddenBy`: the names in `hidden` that Deft (`deft`) or Semgrep
+  (`semgrep`) hid on their own; a name an override also turned off is not in it.
+- `packs`: pack id to the skill names loaded in the session.
+- `pendingPacks`: pack id to the skill names a sent or queued reload would
+  load, or `null`.
+
+A failed record write prints `[launcher] WARNING: launch record not written`
+and never fails the launch or changes the settings JSON. After a hot apply,
+`recordHotApply` updates an existing record: only a `hot` outcome replaces
+`packs` (and clears `pendingPacks`); `sent` and `queued` set `pendingPacks`,
+which the panel shows as "Reload sent, not confirmed", never "Loaded".
+
+**Read routes.** Both are read-only: they never build a mount, place SageOx
+files, apply Deft or write a file.
+
+- `GET /api/conversations/:name/skills` (`read:conversations`) answers
+  `{ conversation, harness, running, skillOverrides, effective }` for the
+  `/clear` chain head.
+- `GET /api/agents/:id/skills` (`read:state`) answers
+  `{ agent, issueId, role, harness, running, effective }`; 400 for an unsafe
+  id, 404 for an unknown agent.
+
+`effective` (`EffectiveSkillSet` in `effective-skills.ts`) is built from the
+launcher's own resolution: native `on` comes from `listSkillStates`, pack `on`
+is membership in `resolveLaunchPackSelection`'s selection. Each skill carries
+`source`, `live`, `hiddenBy`, `userInvoked` (SKILL.md
+`disable-model-invocation: true`) and `invocation` (`/name` and
+`/pack:name` for Claude Code, `$name` and `$pack:name` for Codex). An agent
+target also carries `inheritedOn`, the value without the issue level.
+`changeTarget` names where a change goes: the conversation, the agent's
+issue, or `null` for a harness that takes no skill settings. `skills` is
+sorted by id only, and `packs` by id, so a skill keeps its row when its
+value changes (PAN-6300).
+
+**Live state.** `liveState` checks these rows top to bottom; the first match
+wins. A pack is reloadable when the target is a Claude Code conversation and
+the pack is not launch-wired (`isLaunchWiredPack`, the hot apply's rule).
+
+| # | Condition | `live` |
+|---|---|---|
+| 1 | not running, on | `next-launch` |
+| 2 | not running, off | `off` |
+| 3 | running, harness takes no skill settings or no record | `unknown` |
+| 4 | running, core skill | `loaded` |
+| 5 | native, in `hiddenBy` | `hidden-at-launch` |
+| 6 | native, in `hidden`, on | `loads-on-restart` |
+| 7 | native, in `hidden`, off | `off` |
+| 8 | native, on | `loaded` |
+| 9 | native, off | `unloads-on-restart` |
+| 10 | pack, `pendingPacks` set and it changes this skill | `reload-sent` |
+| 11 | pack, loaded, on | `loaded` |
+| 12 | pack, loaded, off | `unloads-on-reload` (reloadable) or `unloads-on-restart` |
+| 13 | pack, not loaded, on | `loads-on-reload` (reloadable) or `loads-on-restart` |
+| 14 | pack, not loaded, off | `off` |
+
+The record says what the launch applied, not what Claude Code shows: a native
+skill created on disk after the launch counts as loaded, and a reload the
+operator types by hand is not seen until the next launch or confirmed hot
+apply. A session launched before this change has no record and reads
+`unknown`.
+
+**Changes from the panel.** A conversation change is one
+`POST /api/conversations/:name/skills` per click (`{ skills }`, `{ off }`,
+`{ packs }`, `{ refresh: true }` for Apply now, plus `restart: true` for
+Restart and load). An agent change writes the issue level with
+`PUT /api/skills/overrides` (`enabled: null` when the new value equals
+`inheritedOn`); every agent on the issue loads it at its next launch.
 
 ## Agent pack tools (PAN-5683)
 

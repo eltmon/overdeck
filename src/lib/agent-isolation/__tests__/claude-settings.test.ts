@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { renderIsolationClaudeSettings, writeIsolationFiles } from '../claude-settings.js';
 import { buildIsolationPolicy, type IsolationPolicy } from '../policy.js';
 
-function policy(overdeckHome = '/home/op/.overdeck', allowDocker = false): IsolationPolicy {
+function policy(overdeckHome = '/home/op/.overdeck', allowDocker = false, found: { home?: string[]; overdeck?: string[] } = {}): IsolationPolicy {
   return buildIsolationPolicy({
     overdeckHome,
     homeDir: '/home/op',
@@ -20,7 +20,8 @@ function policy(overdeckHome = '/home/op/.overdeck', allowDocker = false): Isola
     allowDocker,
     extraAllowWrite: [],
     agentCacheDir: `${overdeckHome}/agent-caches/agent/agent-pan-1`,
-    homeSecretPaths: [],
+    homeSecretPaths: found.home ?? [],
+    overdeckSecretPaths: found.overdeck ?? [],
     homeAllowReadPaths: [],
   });
 }
@@ -39,6 +40,19 @@ describe('renderIsolationClaudeSettings (PAN-5754 WI-4)', () => {
     for (const path of p.denyWrite) expect(settings.permissions.deny).toContain(`Edit(/${path}/**)`);
     expect(settings.permissions.deny).toContain('Read(//home/op/.overdeck/internal-token)');
     for (const rule of settings.permissions.deny) expect(rule).not.toMatch(/^\w+\(\/[^/]/);
+  });
+
+  it('carries Read and Edit rules and sandbox denies for the secrets found at launch (PAN-6231)', () => {
+    const home = ['/home/op/snap/firefox/common/.mozilla', '/home/op/.config/BraveSoftware', '/home/op/.config/Overdeck', '/home/op/.local/share/keyrings', '/home/op/.netrc'];
+    const overdeck = ['/home/op/.overdeck/mcp-relay', '/home/op/.overdeck/push/vapid.json'];
+    const settings = renderIsolationClaudeSettings(policy('/home/op/.overdeck', false, { home, overdeck }), '/g', '/p') as unknown as Settings;
+    for (const path of [...home, ...overdeck]) {
+      expect(settings.permissions.deny).toContain(`Read(/${path})`);
+      expect(settings.permissions.deny).toContain(`Read(/${path}/**)`);
+      expect(settings.permissions.deny).toContain(`Edit(/${path}/**)`);
+      expect(settings.sandbox.filesystem.denyRead).toContain(path);
+      expect(settings.sandbox.filesystem.denyWrite).toContain(path);
+    }
   });
 
   it('runs every Bash command in the sandbox with no unsandboxed retry', () => {

@@ -20,6 +20,7 @@ Recorded 2026-11-22 (PAN-5486). Only a dated live run counts as a result.
 | `mcp connector connect` (PAN-5069, v0.75.0) | Grok Build runs the command and pairs | Not run. |
 | One-paste connect: **Copy for Grok Build** in Connect a bot (PAN-5070, v0.78.0) | Grok Build runs the copied message end to end and calls list_conversations | Not run. |
 | The npx fallback pin is stamped by the release flow (PAN-5486) | `grok-build-run-mcp.test.ts` checks the npx fallback uses the root package version | Unit test only; not a live run. |
+| The Overdeck logo: `"logo": "assets/logo.svg"` in both manifests (PAN-6235) | 2026-12-06, grok 1.0.104: `grok plugin validate integrations/grok-build`, `grok plugin install "$PWD/integrations/grok-build" --trust && grok plugin enable overdeck`, `grok inspect --json` from `$HOME`, then `grok plugin uninstall overdeck --confirm` | Passed: `Plugin manifest is valid.`; the `plugins[]` entry `overdeck` showed `"provides": { "skills": 1, "agents": 0, "hooks": false, "mcpServers": 1 }`, the `overdeck` MCP server targeted `~/.grok/installed-plugins/grok-build-<hash>/scripts/run-mcp.sh`, and the installed copy held `assets/logo.svg`. After the uninstall, `grok plugin list` showed only `mind-your-now`, as before the check. |
 
 ## Running the live checks
 

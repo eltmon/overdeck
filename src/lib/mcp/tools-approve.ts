@@ -98,6 +98,7 @@ interface PendingInputMachine {
 
 const listPendingInput: OverdeckTool = {
   name: 'list_pending_input',
+  title: 'List pending input',
   description:
     'List what waits on input on this machine and every online linked machine: conversations (questions, permission prompts, plan approvals, menus) and agents (questions, plan approvals, permission requests). A linked conversation is named @<environment-id>/<name>; pass that name to the answer tools. Linked agents carry remote: true and are answered on their own machine. This machine also lists issues that need the operator with no question to answer (for example a workspace stack that will not start); open the issue to see why.',
   scope: 'read:conversations',
@@ -150,6 +151,7 @@ const listPendingInput: OverdeckTool = {
 
 const answerQuestion: OverdeckTool = {
   name: 'answer_question',
+  title: 'Answer question',
   description: 'Answer a pending question: a Claude Code conversation (conversation) or an agent on this machine (agentId). Needs the approve scope.',
   scope: 'approve',
   audience: 'any',
@@ -201,6 +203,7 @@ const answerQuestion: OverdeckTool = {
 
 const answerPermission: OverdeckTool = {
   name: 'answer_permission',
+  title: 'Answer permission prompt',
   description: 'Answer a Claude Code permission prompt shown in a conversation. Needs the approve scope.',
   scope: 'approve',
   audience: 'any',
@@ -229,6 +232,7 @@ const answerPermission: OverdeckTool = {
 
 const answerPaneChoice: OverdeckTool = {
   name: 'answer_pane_choice',
+  title: 'Choose menu option',
   description: 'Choose an option in a numbered menu shown in a Claude Code conversation (session resume, rate limit and similar). Needs the approve scope.',
   scope: 'approve',
   audience: 'any',
@@ -254,6 +258,7 @@ const answerPaneChoice: OverdeckTool = {
 
 const answerCodexApproval: OverdeckTool = {
   name: 'answer_codex_approval',
+  title: 'Answer Codex approval',
   description: 'Answer a Codex conversation\'s approval prompt with the 1-based option number shown. Needs the approve scope.',
   scope: 'approve',
   audience: 'any',
@@ -281,6 +286,7 @@ const answerCodexApproval: OverdeckTool = {
 
 const answerPiAsk: OverdeckTool = {
   name: 'answer_pi_ask',
+  title: 'Answer Pi question',
   description: 'Answer a Pi conversation\'s ask prompt (one question). Needs the approve scope.',
   scope: 'approve',
   audience: 'any',
@@ -306,6 +312,7 @@ const answerPiAsk: OverdeckTool = {
 
 const answerPlan: OverdeckTool = {
   name: 'answer_plan',
+  title: 'Approve or reject plan',
   description: 'Approve or reject the plan a conversation proposed: approve-auto, approve-manual, reject-ultraplan or reject-feedback (with feedback). Needs the approve scope.',
   scope: 'approve',
   audience: 'any',
@@ -335,6 +342,7 @@ const answerPlan: OverdeckTool = {
 
 const answerAgentPlan: OverdeckTool = {
   name: 'answer_agent_plan',
+  title: 'Approve or reject agent plan',
   description: 'Approve or reject a plan an agent on this machine is waiting on. Needs the approve scope.',
   scope: 'approve',
   audience: 'any',
@@ -364,6 +372,7 @@ const answerAgentPlan: OverdeckTool = {
 
 const answerAgentPermission: OverdeckTool = {
   name: 'answer_agent_permission',
+  title: 'Answer agent permission request',
   description: 'Allow or deny a tool-permission request from an agent on this machine. Needs the approve scope.',
   scope: 'approve',
   audience: 'any',

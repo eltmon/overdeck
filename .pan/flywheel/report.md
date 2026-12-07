@@ -1,24 +1,37 @@
-# Flywheel report (2026-11-23)
+# Flywheel report (2026-12-07)
+
+Bound order book: `2026-12-06-browser-parity-epic-remainder-pan-6035` (Lane A, concurrency 3). All ten items merged, deployed and closed; the book is archived.
 
 ## Shipped this run (merged, deployed, closed)
 
-- PAN-5585: mobile conversation layout (subagent rail is an overlay on narrow panes; top bar no longer overflows).
-- PAN-5586: Gemini 4 models (`gemini-4-carbon`, `gemini-4-neon`, `gemini-4-hydrogen`), new Google tier mapping and deprecation remaps.
-- PAN-5587: Antigravity harness (`agy acp`, API key and Agent Platform auth only, because the Antigravity terms forbid third-party OAuth use).
-- PAN-5588: the quality-gate CPU bypass bound is counted per queue, not per head, so sustained outside CPU load no longer drains one gate every 10 minutes.
-- PAN-5589: CPU pressure (PSI) alone no longer blocks gates while most cores are idle; contention needs at least 50% utilization.
-- PAN-5595: the release workflow waits for npm to show each published version, explains a staged hold, and treats a "previously staged" 409 on rerun as already published.
-- Releases 0.90.0 and 0.90.1 published to npm (`latest` = 0.90.1); both verified with a clean npx install.
-- Outside Overdeck, at the operator's request: dfai recorders now run one video encode at a time on the medium preset (dfai commit 4388932e).
+Browser parity book (PAN-6035 epic remainder):
+- PAN-6041, PAN-6045, PAN-6043, PAN-6049, PAN-6052, PAN-6047, PAN-6046, PAN-6051 (mobile app browser), PAN-6048 (Chrome extensions, #6296), PAN-6050 (desktop app native rendering, #6311).
+
+Operator requests and substrate fixes:
+- PAN-6202 (operator priority), PAN-6220 (mobile loading skeletons, TestFlight build 8), PAN-6223 (limits gauge clipping), PAN-6239 (Skills button), PAN-6264 (pause-all-notifications icon), PAN-6300 (Skills dialog rows no longer jump when toggled; off rows muted; #6305).
+- PAN-6201, PAN-6212, PAN-6221 (cost backfill/reconciler/subagent cost capture), PAN-6270 (no-loss test timeout).
+- PAN-6299 (#6312): the work agent's local gate now runs the repo-wide contract checks (telemetry docs, React Compiler skip baseline, slash-command manifest) a diff can break, before push. Filed after the same class sent five PRs back from CI and paused two agents.
+
+Security audit PAN-6231 (fixes reviewed privately before merge):
+- Dashboard: #6254 (dev UI loopback), #6292 (MCP sign-in approval needs the client's code), #6289 (isolated agent tokens: deny-by-default reads, live-token E2E gate), plus the 0.94.2 fixes.
+- Services: #6306 (Connect closes a revoked device's idle socket on a timer) and #6308 (closes a socket whose device token was rotated). Merged; live only after the operator's `wrangler deploy`.
+
+Releases: 0.94.0, 0.94.1, 0.94.2 (all three packages), 0.94.3 (core and contracts live; desktop staged). TestFlight builds 7, 8, 9.
 
 ## In flight
 
-None. Re-checked 2026-11-23 02:08 UTC: no new released issues, no new PRs, main CI green at 9319060e36.
+- PAN-6231 follow-ups owned by the audit conversation (conv-20261206-acf5): #6301-#6304, the audit-doc PR (opens when 0.94.3 is fully on npm), and the account-service consent fix (coding held for the operator's UX choice).
 
-## Parked / waiting on the operator
+## Waiting on the operator
 
-PAN-4593 (Semgrep tier decisions, the only released issue), PAN-4294 Worker deploy, PAN-5342 live checks, PAN-5241 spillover settings, GitHub App Issues permission, author-gate bot decision, AAB upload, overdeck-landing#7, Grok retest. Open PRs #5387 (PAN-5385, Anywhere trickle ICE) and #5206 (PAN-5204, voice sample rate) wait on review; PAN-5385 is not released.
+- Approve the staged `@overdeck/desktop` 0.94.3 on npmjs.com; then the Flywheel re-runs release run 47897716851.
+- Deploy the Workers: `cd services/connect && npx wrangler deploy`; `cd services/account && npx wrangler d1 migrations apply overdeck-account --remote && npx wrangler deploy`.
+- Choose the overdeck.ai loopback sign-in consent fix (confirm page recommended).
+- Project-key rename `panopticon-cli` → `overdeck` (`pan project rename-key`) at a quiet window; tell conv-20261207-9583 when done.
 
-## Substrate fixes this run
+## Substrate learnings this run
 
-PAN-5588, 5589, 5595.
+- A merge gate must branch on the parsed non-green count, never on the `gh` exit status (#6207 merged with pending checks).
+- Repo-wide contract tests fail PRs the agent never ran locally; fixed structurally by PAN-6299.
+- A one-off GitHub `startup_failure` (zero jobs, no workflow change) cannot be re-run; the next merge gives main its verdict.
+- Stacked security PRs: after the base squash-merges, rebase the follow-up with `--onto origin/main <old base head>` before retargeting.

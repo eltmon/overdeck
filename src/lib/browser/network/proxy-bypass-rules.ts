@@ -1,0 +1,115 @@
+// Ported from Orca (MIT, Copyright (c) 2026 Lovecast Inc.)
+// upstream: src/shared/network/proxy-bypass-rules.ts @ e11a9dfb860
+/**
+ * Proxy bypass rules (PAN-6047 §5.5, ORCA-30): Chromium's bypass-list syntax for
+ * `browser.network.upstream_proxy.bypass`, and NO_PROXY's for the environment.
+ *
+ * Adaptation from Orca: `isEligibleLocalCertificateHost` (Orca's browser-url helper) is replaced
+ * by the same rule inline: `localhost` and `*.localhost` are local names.
+ */
+import { BlockList, isIP } from 'node:net';
+
+export interface ProxyBypassTarget {
+  readonly host: string;
+  readonly port: number;
+}
+
+// BlockList also recognizes expanded IPv6 addresses from the SOCKS front end.
+const IMPLICIT_BYPASS_ADDRESSES = new BlockList();
+IMPLICIT_BYPASS_ADDRESSES.addSubnet('127.0.0.0', 8, 'ipv4');
+IMPLICIT_BYPASS_ADDRESSES.addAddress('::1', 'ipv6');
+IMPLICIT_BYPASS_ADDRESSES.addSubnet('::ffff:127.0.0.0', 104, 'ipv6');
+IMPLICIT_BYPASS_ADDRESSES.addSubnet('169.254.0.0', 16, 'ipv4');
+IMPLICIT_BYPASS_ADDRESSES.addSubnet('fe80::', 10, 'ipv6');
+
+const isLocalName = (host: string) => host === 'localhost' || host.endsWith('.localhost');
+
+// Chromium never proxies localhost, loopback or link-local unless `<-loopback>` subtracts them.
+function matchesImplicitBypassRules(host: string): boolean {
+  const family = isIP(host);
+  return family === 0 ? isLocalName(host) : IMPLICIT_BYPASS_ADDRESSES.check(host, family === 4 ? 'ipv4' : 'ipv6');
+}
+
+function stripTrailingDot(host: string): string {
+  return host.endsWith('.') ? host.slice(0, -1) : host;
+}
+
+export function normalizeBypassHost(host: string): string {
+  const lower = host.trim().toLowerCase();
+  return stripTrailingDot(lower.startsWith('[') && lower.endsWith(']') ? lower.slice(1, -1) : lower);
+}
+
+/** Splits a bypass list on `;`, `,` or newlines into the `;`-joined form the matcher reads. */
+export function normalizeProxyBypassRules(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return value
+    .slice(0, 4096)
+    .split(/[;,\n]/)
+    .map((rule) => rule.trim())
+    .filter(Boolean)
+    .join(';');
+}
+
+// Bare hosts match exactly in Chromium rules and include subdomains in NO_PROXY.
+// As in Chromium, the last matching rule wins (`<-loopback>` subtracts), then implicit rules apply.
+export function matchesProxyBypassRules(target: ProxyBypassTarget, rules: string, style: 'chromium' | 'no-proxy'): boolean {
+  const host = normalizeBypassHost(target.host);
+  const implicit = matchesImplicitBypassRules(host);
+  const decisive = rules
+    .split(';')
+    .map((rule) => rule.trim().toLowerCase())
+    .filter(Boolean)
+    .findLast((rule) => (rule === '<-loopback>' ? implicit : matchesBypassRule(host, target.port, rule, style)));
+  return decisive === undefined ? implicit : decisive !== '<-loopback>';
+}
+
+const SCHEME_PORTS: Record<string, string> = { http: '80', ws: '80', https: '443', wss: '443' };
+
+function matchesBypassRule(host: string, port: number, rule: string, style: 'chromium' | 'no-proxy'): boolean {
+  if (rule === '*') return true;
+  if (rule === '<local>') return !host.includes('.') && !host.includes(':');
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//.exec(rule)?.[1];
+  const withoutScheme = scheme ? rule.slice(scheme.length + 3) : rule;
+  const cidr = /^\[?([0-9a-f:.]+)\]?\/(\d{1,3})$/.exec(withoutScheme);
+  if (cidr) return matchesCidr(host, cidr[1]!, Number(cidr[2]));
+  const bracketed = /^\[([^\]]+)\](?::(\d+))?$/.exec(withoutScheme);
+  const hostPort = bracketed ? null : /^([^:]+):(\d+)$/.exec(withoutScheme);
+  const ruleHost = bracketed?.[1] ?? hostPort?.[1] ?? withoutScheme;
+  // Tunnels carry host/port only, so schemes without an explicit port use their default port.
+  const rulePort = bracketed?.[2] ?? hostPort?.[2] ?? (scheme ? SCHEME_PORTS[scheme] : undefined);
+  if (scheme && rulePort === undefined) return false;
+  if (rulePort !== undefined && Number(rulePort) !== port) return false;
+  const ruleFamily = isIP(ruleHost);
+  if (ruleFamily !== 0) return matchesCidr(host, ruleHost, ruleFamily === 4 ? 32 : 128);
+  const pattern = stripTrailingDot(ruleHost.startsWith('.') ? `*${ruleHost}` : ruleHost);
+  if (pattern.includes('*')) {
+    // NO_PROXY also reads `.corp` and `*.corp` as the domain itself; Chromium does not.
+    return matchesHostGlob(host, pattern) || (style === 'no-proxy' && pattern.startsWith('*.') && host === pattern.slice(2));
+  }
+  return style === 'chromium' ? host === pattern : host === pattern || host.endsWith(`.${pattern}`);
+}
+
+function matchesHostGlob(host: string, pattern: string): boolean {
+  const source = pattern
+    .split('*')
+    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+    .join('.*');
+  return new RegExp(`^${source}$`).test(host);
+}
+
+function matchesCidr(host: string, network: string, prefix: number): boolean {
+  const family = isIP(network);
+  if (family === 0 || isIP(host) !== family || prefix > (family === 4 ? 32 : 128)) return false;
+  const type = family === 4 ? 'ipv4' : 'ipv6';
+  const range = new BlockList();
+  range.addSubnet(network, prefix, type);
+  return range.check(host, type);
+}
+
+/** A loopback destination never uses the upstream proxy (§5.5), whatever the bypass list says. */
+export function isLoopbackDestination(host: string): boolean {
+  const bare = normalizeBypassHost(host);
+  const family = isIP(bare);
+  if (family === 0) return isLocalName(bare);
+  return family === 4 ? bare.startsWith('127.') : bare === '::1' || bare.startsWith('::ffff:127.');
+}

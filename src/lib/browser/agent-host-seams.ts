@@ -2,8 +2,9 @@
  * The agent browser control seams in the browser host (PAN-6042 D-27): kept here so
  * server-browser.ts stays under its file-size ceiling, as design/host-seam.ts does for P4.
  *
- * - `installAgentTabHooks`: every page's console/network diagnostics and its per-tab address
- *   blocks (navigation policy layer 2), called once from `createTabNow`.
+ * - `installAgentTabHooks`: every page's console/network diagnostics, its per-tab address
+ *   blocks (navigation policy layer 2) and the dashboard hand-off script (PAN-6219,
+ *   `dashboard-handoff.ts`), called once from `createTabNow`.
  * - `agentPolicyArgs`: the navigation-policy PAC for each browser process (layer 1).
  * - `makeContextBlocks`: request-level blocks on every context (CP-6A fallback 1). Chromium never
  *   sends loopback addresses through a PAC, so layer 1 alone cannot keep pages off the dashboard;
@@ -20,7 +21,9 @@ import { Effect } from 'effect';
 import { AGENT_BROWSER_PROFILE_ID, type BrowserAppearance, type BrowserViewportSetting } from '@overdeck/contracts';
 import type { BrowserContext, Page, Route } from 'playwright-core';
 
+import { BrowserAgentError } from './agent-refs.js';
 import { dispatchChromeInput } from './chrome-input.js';
+import { installDashboardHandoff } from './dashboard-handoff.js';
 import type { BrowserHostInternals, ChromeInput, ServerTab, ViewerHandle } from './host-types.js';
 import {
   applyTabBlocks,
@@ -44,10 +47,16 @@ const policyOf = (deps: SeamDeps) => (deps.navigationPolicy ?? defaultNavigation
 
 const blocksFailed = (deps: SeamDeps) => (error: unknown) => deps.warn('[browser] address blocks failed:', error);
 
-/** Diagnostics and layer-2 address blocks for a new page. */
+/** Diagnostics, layer-2 address blocks and the dashboard hand-off for a new page. */
 export async function installAgentTabHooks(tab: ServerTab, deps: SeamDeps): Promise<void> {
   installTabDiagnostics(tab);
-  await policyOf(deps).then((input) => applyTabBlocks(tab, input)).catch(blocksFailed(deps));
+  await policyOf(deps)
+    .then(async (input) => {
+      await applyTabBlocks(tab, input);
+      // PAN-6219: a viewer's click on an allow-listed dashboard link becomes a hand-off prompt.
+      await installDashboardHandoff(tab, input).catch((error: unknown) => deps.warn('[browser] dashboard hand-off failed:', error));
+    })
+    .catch(blocksFailed(deps));
 }
 
 /** Layer 1: the PAC arguments for one browser process; `privateNetwork` for the agents profile. */
@@ -87,7 +96,17 @@ export const syncAgentClaim =
 export const makeWithLiveTab =
   <E>(attempt: <A>(run: () => Promise<A>) => Effect.Effect<A, E>, loadTab: (tabId: string, force: boolean) => Promise<ServerTab>) =>
   <A>(tabId: string, work: (tab: ServerTab) => Promise<A>) =>
-    attempt(async () => work(await loadTab(tabId, false)));
+    attempt(async () => {
+      const tab = await loadTab(tabId, false);
+      try {
+        return { done: true as const, value: await work(tab) };
+      } catch (error) {
+        // An agent error is the work's own answer (its code and status); `attempt` would turn it
+        // into a generic operation failure, so it leaves as a defect the route squashes back out.
+        if (error instanceof BrowserAgentError) return { done: false as const, error };
+        throw error;
+      }
+    }).pipe(Effect.flatMap((outcome) => (outcome.done ? Effect.succeed(outcome.value) : Effect.die(outcome.error))));
 
 /** `ServerBrowser.viewerCounts`: the viewers attached to each live tab. */
 export const makeViewerCounts = (tabs: ReadonlyMap<string, ServerTab>) =>
@@ -95,7 +114,7 @@ export const makeViewerCounts = (tabs: ReadonlyMap<string, ServerTab>) =>
 
 
 /** The viewer an agent's `adjust` goes through: it receives nothing; P3 tells the real viewers. */
-const AGENT_ADJUSTER: ViewerHandle = { id: 'agent', canOperate: true, push: () => undefined, selectMenu: null };
+const AGENT_ADJUSTER: ViewerHandle = { id: 'agent', canOperate: true, person: false, push: () => undefined, selectMenu: null, contextPoint: null };
 
 export interface TabAdjustment {
   readonly viewport?: BrowserViewportSetting;

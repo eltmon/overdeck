@@ -1,9 +1,12 @@
 /** Sections of the issue sheet moved out of MobileIssueSheet.tsx to keep it small (PAN-5219 WI-5 to WI-9). */
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import type { DerivedIssueState, DirectoryEntry } from '@overdeck/contracts';
 import { useState } from 'react';
 
 import { ChatMarkdown } from '../chat/ChatMarkdown';
+import { openOwnerTabs, useOwnerTabs } from './browser/MobileBrowserEntry';
+import { openBrowserTab } from './browser/mobileBrowserApi';
+import { mobileBrowserPath, navigateMobilePath } from './mobileNavigation';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { useMoneyFormat } from '../../lib/displayCurrency';
 import type { Agent } from '../../types';
@@ -208,3 +211,42 @@ export function DescriptionSection({ text, available }: { text: string; availabl
     </div>
   );
 }
+
+/**
+ * PAN-6051 D-4 (3): the issue's browser tabs. "N tabs" opens `/m/browser?issue=<id>`; with none,
+ * "Open one" opens a new issue tab and shows it.
+ */
+export function BrowserSection({ issueId }: { issueId: string }) {
+  const owner = { kind: 'issue', issueId } as const;
+  const tabs = useOwnerTabs(owner);
+  const open = useMutation({
+    mutationFn: () => openBrowserTab({ owner }),
+    onSuccess: (tab) => navigateMobilePath(mobileBrowserPath(tab.tabId)),
+  });
+  const count = tabs.data?.length ?? 0;
+  return (
+    <div>
+      <dt className="text-xs text-muted-foreground">Browser</dt>
+      <dd className="break-words text-sm">
+        {tabs.isError ? (
+          'Not available'
+        ) : count > 0 ? (
+          <button type="button" onClick={() => openOwnerTabs(owner)} className={LINK_CLASS}>
+            {count} {count === 1 ? 'tab' : 'tabs'}
+          </button>
+        ) : tabs.isSuccess ? (
+          <>
+            No tabs.{' '}
+            <button type="button" disabled={open.isPending} onClick={() => open.mutate()} className={LINK_CLASS}>
+              Open one
+            </button>
+            {open.isError && <span className="block text-xs text-destructive">{open.error.message}</span>}
+          </>
+        ) : (
+          'Loading…'
+        )}
+      </dd>
+    </div>
+  );
+}
+

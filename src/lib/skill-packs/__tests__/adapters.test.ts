@@ -45,12 +45,33 @@ describe('readSkillFrontmatter', () => {
     expect(readSkillFrontmatter('---\nname: tdd\ndescription: |\n  Test first.\n  More.\n---\n')).toEqual({
       name: 'tdd',
       description: 'Test first.',
+      userInvoked: false,
     });
   });
 
   it('returns null name and empty description without frontmatter', () => {
-    expect(readSkillFrontmatter('# no frontmatter')).toEqual({ name: null, description: '' });
-    expect(readSkillFrontmatter('---\n: : bad\n---\n')).toEqual({ name: null, description: '' });
+    expect(readSkillFrontmatter('# no frontmatter')).toEqual({ name: null, description: '', userInvoked: false });
+    expect(readSkillFrontmatter('---\n: : bad\n---\n')).toEqual({ name: null, description: '', userInvoked: false });
+  });
+
+  // PAN-6239: `disable-model-invocation: true` marks a skill only a person can run.
+  it('reads disable-model-invocation as userInvoked', () => {
+    expect(readSkillFrontmatter('---\nname: unslop\ndisable-model-invocation: true\n---\n').userInvoked).toBe(true);
+    expect(readSkillFrontmatter("---\nname: unslop\ndisable-model-invocation: 'true'\n---\n").userInvoked).toBe(true);
+    expect(readSkillFrontmatter('---\nname: unslop\ndisable-model-invocation: false\n---\n').userInvoked).toBe(false);
+    expect(readSkillFrontmatter('---\nname: unslop\n---\n').userInvoked).toBe(false);
+  });
+
+  it('carries userInvoked into the pack manifest skills', async () => {
+    const root = fixture({
+      'skills/unslop/SKILL.md': '---\nname: unslop\ndescription: Strip AI patterns.\ndisable-model-invocation: true\n---\nBody.\n',
+      'skills/reflect/SKILL.md': skillMd('reflect', 'Reflect.'),
+    });
+    const manifest = await readPackManifest(root, 'plain');
+    expect(manifest.skills.map((skill) => [skill.name, skill.userInvoked === true])).toEqual([
+      ['reflect', false],
+      ['unslop', true],
+    ]);
   });
 });
 

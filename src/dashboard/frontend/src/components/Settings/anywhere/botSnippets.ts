@@ -34,13 +34,13 @@ export interface HostedAppInfo {
   /** Vendor page the steps come from; null for Other MCP app. */
   docsUrl: string | null;
   docsLabel: string | null;
-  /** D-6: never claims a live result. */
+  /** The live result, or that none exists (PAN-6236 FR-5). */
   liveStatus: string;
   /** Plan / permission limits, or the redirect-scheme note for Other MCP app. */
   note: string;
 }
 
-/** Step text and vendor pages re-read 2026-12-03 (PAN-5954 checkpoint C-1). */
+/** Vendor pages re-read 2026-12-03 (PAN-5954 checkpoint C-1); step text re-walked in live runs on 2026-12-06 (PAN-6236). */
 export const HOSTED_APPS: Record<HostedApp, HostedAppInfo> = {
   chatgpt: {
     docsUrl: 'https://help.openai.com/en/articles/12584461',
@@ -62,6 +62,23 @@ export const HOSTED_APPS: Record<HostedApp, HostedAppInfo> = {
   },
 };
 
+/**
+ * PAN-6236 FR-1: Claude's documented prefill link for its Add custom connector form
+ * (https://claude.com/docs/connectors/building/directory-vs-custom). `encodeURIComponent`, not
+ * `URLSearchParams`, so a space is `%20`, never `+`.
+ */
+export function claudeAddConnectorLink({ url, name }: { url: string; name: string }): string {
+  return `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent(name)}&connectorUrl=${encodeURIComponent(url)}`;
+}
+
+/** PAN-6236 FR-4: Overdeck's icon for ChatGPT's optional icon field, rendered by scripts/render-bot-icon.mjs. */
+export const OVERDECK_ICON_PNG_PATH = '/icons/overdeck-icon-256.png';
+/** ChatGPT's icon limit: a PNG of at most 10 KB (and 256 px or larger). */
+export const CHATGPT_ICON_MAX_BYTES = 10_240;
+
+/** PAN-6236 FR-5: Grok Bot's Public MCP live result, shown in Connect a bot and on the Bots page. */
+export const GROK_BOT_PUBLIC_LIVE_STATUS = 'Public MCP with Grok Bot was verified live over the overdeck.ai relay on 2026-12-06.';
+
 export function isHostedApp(platform: BotPlatform): platform is HostedApp {
   return platform === 'chatgpt' || platform === 'claude' || platform === 'other-mcp';
 }
@@ -74,18 +91,18 @@ export function hostedAppSteps({ app, url, name }: { app: HostedApp; url: string
   const steps: Record<HostedApp, string[]> = {
     chatgpt: [
       'Open ChatGPT on the web and go to Plugins (chatgpt.com/plugins).',
-      'Select the plus button, then Add custom MCP server.',
+      'Select Add, then Add custom MCP server.',
       `Enter the name ${name}.`,
       `Under Connection, enter the Server URL ${url}.`,
       'For authentication, choose OAuth. If ChatGPT shows client ID or secret fields, leave them empty: ChatGPT registers itself with Overdeck.',
-      'Select I understand and want to continue, then Create as a plugin, then install the plugin.',
+      `Select I understand and want to continue, then Create as a plugin, then Continue to ${name}.`,
     ],
     claude: [
-      'Open Claude and go to Customize > Connectors (claude.ai/customize/connectors).',
+      'Open Claude and go to Plugins (claude.ai/plugins).',
       'Select Add, then Add custom connector.',
-      `Enter the remote MCP server URL ${url} and, if Claude asks for a name, the name ${name}. Then select Continue.`,
-      'If Claude asks which OAuth client to use, choose Register automatically, then select Continue.',
-      'Select Add, then Connect.',
+      `Enter the remote MCP server URL ${url}, then select Continue.`,
+      `Enter the name ${name}. Claude preselects the sign-in method OAuth and the OAuth client Automatic registration (DCR); keep both.`,
+      'Select Confirm and add, then Connect.',
     ],
     'other-mcp': [
       'In your app, add a remote MCP server. Some apps call it a custom connector or an integration.',
@@ -171,8 +188,18 @@ export function grokBuildMcpJson(): string {
   );
 }
 
-export function grokBotMcpJson({ url }: { url: string }): string {
-  return JSON.stringify({ mcpServers: { overdeck: { url } } }, null, 2);
+/**
+ * PAN-6236: Grok Bot's connector steps, from the live run of 2026-12-06 (#5602), with `url` and
+ * `name` filled in. The last entry is the approval step.
+ */
+export function grokBotSteps({ url, name }: { url: string; name: string }): string[] {
+  return [
+    'In the Grok Bot app, open Connect apps, then select Add a custom connector.',
+    `Enter the name ${name} and choose the type Remote HTTPS.`,
+    `Paste the address ${url}.`,
+    'Select Add plugin, then Connect.',
+    HOSTED_APP_APPROVAL_STEP,
+  ];
 }
 
 export function xaiExample({ url }: { url: string }): string {

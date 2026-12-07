@@ -6,6 +6,7 @@ import type { SessionOutcome } from '../../lib/sessionOutcome';
 import { AgentStepRow } from './AgentStepRow';
 import { publishUsageLimitHold } from '../../lib/useUsageLimitHoldEntry';
 import { AGENT_ROW_SECTIONS } from './inventory';
+import { useSkillsPanelStore } from '../skills/sessionSkills';
 
 // PAN-4290: `../../lib/store` (below) is mocked to serve only agentRuntimeById,
 // so a hook reading derivedIssueStateByIssueId through it would throw. Mock
@@ -360,6 +361,41 @@ describe('AgentStepRow', () => {
 
     screen.getByText('View Terminal').click();
     expect(onAction).toHaveBeenLastCalledWith('view-terminal');
+  });
+
+  // PAN-6239: the row menu opens the Skills panel; the row itself never fetches skills (NFR-4).
+  it('opens the Skills panel for the agent from its menu, without fetching skills', () => {
+    const fetchSpy = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }));
+    vi.stubGlobal('fetch', fetchSpy);
+    try {
+      render(
+        <AgentStepRow
+          session={makeSession({ presence: 'active', status: 'running', hasJsonl: true })}
+          issueId="PAN-821"
+          density="rail"
+          onAction={() => {}}
+        />,
+      );
+      expect(fetchSpy.mock.calls.some(([url]) => String(url).includes('/skills'))).toBe(false);
+      screen.getByText('Skills…').click();
+      const target = useSkillsPanelStore.getState().target;
+      expect(target).toMatchObject({ kind: 'agent', id: makeSession({}).sessionId });
+    } finally {
+      useSkillsPanelStore.getState().close();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('offers no Skills… for a lint session, which has no agent state', () => {
+    render(
+      <AgentStepRow
+        session={makeSession({ type: 'lint', presence: 'active', status: 'running' })}
+        issueId="PAN-821"
+        density="rail"
+        onAction={() => {}}
+      />,
+    );
+    expect(screen.queryByText('Skills…')).toBeNull();
   });
 
   it('hides the context menu when showMenu is false', () => {

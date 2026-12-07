@@ -314,8 +314,8 @@ describe('BrowserProfiles.forgetCertificate (PAN-6044)', () => {
       readConfig: () => DEFAULT_NORMALIZED_BROWSER,
       readSettings: async () => ({ defaultProfile: 'default', profileScope: 'shared', identity: 'standard' }),
       saveSettings: async () => ({ defaultProfile: 'default', profileScope: 'shared', identity: 'standard' }),
-      profilesDir: () => '/test', linkedEnvironmentIds: async () => [], readdir: async () => [], rm: async () => undefined,
-      workspaceState: async () => 'present' as const, projectState: async () => 'present' as const, newProfileId: () => 'p-x', now: Date.now, warn: () => undefined,
+      profilesDir: () => '/test', extensions: { deleteProfileRows: async () => undefined }, extensionsDir: () => '/test/extensions', linkedEnvironmentIds: async () => [], readdir: async () => [], rm: async () => undefined,
+      workspaceState: async () => 'present' as const, projectState: async () => 'present' as const, newProfileId: () => 'p-x', now: Date.now, warn: () => undefined, forgetPasswordVault: async () => true,
     });
 
     expect(await Effect.runPromise(service.forgetCertificate(record.id))).toEqual({ reloadedTabs: 1 });

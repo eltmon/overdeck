@@ -19,7 +19,7 @@ export interface McpOAuthCliDeps {
   stderr(line: string): void;
 }
 
-interface ApprovalRow { id: string; clientName: string; redirectHost: string; requestedLevel: string; approvalCode: string; expiresAt: string }
+interface ApprovalRow { id: string; clientName: string; redirectHost: string; requestedLevel: string; expiresAt: string; ingress?: string | null; clientIp?: string }
 interface SignInRow { familyId: string; clientName: string; level: string; lastUsedAt: string | null; refreshExpiresAt: string }
 
 const NOT_RUNNING = 'The dashboard is not running. Start it with pan up.';
@@ -50,9 +50,13 @@ function when(value: string): string {
   return new Date(value).toLocaleString();
 }
 
-/** `KQZT-MWRB`, `kqztmwrb` and `kqzt-mwrb` all name the same approval. */
-function normalizeCode(code: string): string {
-  return code.replaceAll('-', '').toUpperCase();
+/** How a sign-in reached the dashboard, for the pending list (PAN-6231). */
+function originText(row: ApprovalRow): string {
+  const where = row.ingress === 'funnel' ? 'Tailscale Funnel'
+    : row.ingress === 'relay' ? 'overdeck.ai relay'
+    : row.ingress === 'gateway' ? 'shared address'
+    : 'this machine';
+  return row.clientIp && row.clientIp !== 'unknown' ? `${where} (${row.clientIp})` : where;
 }
 
 export async function runMcpOAuthIssue(deps: McpOAuthCliDeps, options: { name: string; level: string }): Promise<number> {
@@ -100,30 +104,56 @@ export async function runMcpOAuthPending(deps: McpOAuthCliDeps): Promise<number>
   const approvals = await listApprovals(deps);
   if (approvals === 1) return 1;
   if (approvals.length === 0) deps.stdout('No sign-ins are waiting.');
+  const { mcpClientLabel } = await import('@overdeck/contracts');
+  // PAN-6231: the list never carries the code; the operator reads it off the client's sign-in page.
   for (const row of approvals) {
-    deps.stdout(`${row.approvalCode}  ${row.clientName}  → ${row.redirectHost}  wants ${row.requestedLevel}  expires ${when(row.expiresAt)}`);
+    deps.stdout(`${row.id}  ${mcpClientLabel(row.clientName)}  → ${row.redirectHost}  from ${originText(row)}  wants ${row.requestedLevel}  expires ${when(row.expiresAt)}`);
   }
+  if (approvals.length > 0) deps.stdout("Approve with: pan mcp oauth approve <id> --code <code from the client's page> --level read");
   return 0;
 }
 
-export async function runMcpOAuthDecide(deps: McpOAuthCliDeps, code: string, decision: 'approve' | 'deny', level?: string): Promise<number> {
+/** Find a pending sign-in by its id, or a unique prefix of it. */
+function findById(approvals: ApprovalRow[], id: string): ApprovalRow | 'none' | 'ambiguous' {
+  const exact = approvals.find((row) => row.id === id);
+  if (exact) return exact;
+  const matches = approvals.filter((row) => row.id.startsWith(id));
+  return matches.length === 1 ? matches[0]! : matches.length === 0 ? 'none' : 'ambiguous';
+}
+
+export async function runMcpOAuthDecide(
+  deps: McpOAuthCliDeps,
+  id: string,
+  decision: 'approve' | 'deny',
+  level?: string,
+  /** PAN-6231: the code shown on the client's sign-in page; required to approve. */
+  code?: string,
+): Promise<number> {
   if (decision === 'approve' && !(await isLevel(level))) {
     deps.stderr(LEVEL_HINT);
     return 1;
   }
-  const approvals = await listApprovals(deps);
-  if (approvals === 1) return 1;
-  const match = approvals.find((row) => normalizeCode(row.approvalCode) === normalizeCode(code));
-  if (!match) {
-    deps.stderr(`No waiting sign-in has code ${code.toUpperCase()}.`);
+  if (decision === 'approve' && (code === undefined || code.trim() === '')) {
+    deps.stderr("Approve needs the code shown on the client's sign-in page: pan mcp oauth approve <id> --code <code> --level <level>.");
     return 1;
   }
-  const body = decision === 'approve' ? { decision, level } : { decision };
+  const approvals = await listApprovals(deps);
+  if (approvals === 1) return 1;
+  const match = findById(approvals, id);
+  if (match === 'none') {
+    deps.stderr(`No waiting sign-in has id ${id}. Run: pan mcp oauth pending`);
+    return 1;
+  }
+  if (match === 'ambiguous') {
+    deps.stderr(`More than one waiting sign-in id starts with ${id}; use a longer id.`);
+    return 1;
+  }
+  const body = decision === 'approve' ? { decision, level, code } : { decision };
   const response = await call(deps, `/api/mcp-oauth/approvals/${encodeURIComponent(match.id)}`, { method: 'POST', body });
   if (response === 1) return 1;
   deps.stdout(decision === 'approve'
-    ? `Approved sign-in ${match.approvalCode} for ${match.clientName} at level ${level}.`
-    : `Denied sign-in ${match.approvalCode} for ${match.clientName}.`);
+    ? `Approved sign-in for ${match.clientName} at level ${level}.`
+    : `Denied sign-in for ${match.clientName}.`);
   return 0;
 }
 
@@ -159,12 +189,13 @@ export function registerMcpOAuthCommands(mcp: Command): void {
     .description('List sign-ins waiting for your approval')
     .action(() => runWith(runMcpOAuthPending));
   oauth
-    .command('approve <code>')
-    .description('Approve the waiting sign-in that shows this approval code')
+    .command('approve <id>')
+    .description('Approve a waiting sign-in (see its id with `pending`); needs the code shown on the client page')
     .requiredOption('--level <level>', 'Access level: read, message, operate or approve')
-    .action((code: string, options: { level: string }) => runWith((deps) => runMcpOAuthDecide(deps, code, 'approve', options.level)));
+    .requiredOption('--code <code>', "The code shown on the client's own sign-in page")
+    .action((id: string, options: { level: string; code: string }) => runWith((deps) => runMcpOAuthDecide(deps, id, 'approve', options.level, options.code)));
   oauth
-    .command('deny <code>')
-    .description('Deny the waiting sign-in that shows this approval code')
-    .action((code: string) => runWith((deps) => runMcpOAuthDecide(deps, code, 'deny')));
+    .command('deny <id>')
+    .description('Deny a waiting sign-in (see its id with `pending`)')
+    .action((id: string) => runWith((deps) => runMcpOAuthDecide(deps, id, 'deny')));
 }
