@@ -644,4 +644,27 @@ describe("ServerBrowserContexts linked partitions (PAN-6047)", () => {
     expect(launches.rm.mock.calls.map(([path]) => path)).toEqual(["/test/profiles/default", linkedDir]);
     await pool.close();
   });
+
+  it("releases a linked partition's SOCKS reference when its context closes or its launch fails", async () => {
+    const context = makeContext();
+    launches.persistent.mockImplementationOnce(async () => context as unknown as BrowserContext);
+    launches.persistent.mockImplementationOnce(async () => {
+      throw new Error("launch failed");
+    });
+    const releaseLinkedProxy = vi.fn();
+    const pool = new ServerBrowserContexts({
+      ...options(),
+      linkedProxy: async () => 1080,
+      releaseLinkedProxy,
+      prepareLinkedPartition: async () => {},
+    });
+    await pool.contextFor("default", undefined, LINKED);
+    expect(releaseLinkedProxy).not.toHaveBeenCalled();
+    await pool.closeContext("default", LINKED);
+    expect(releaseLinkedProxy).toHaveBeenCalledExactlyOnceWith("env-fly", "default");
+    await expect(pool.contextFor("agents", undefined, LINKED)).rejects.toThrow("launch failed");
+    expect(releaseLinkedProxy).toHaveBeenLastCalledWith("env-fly", "agents");
+    expect(releaseLinkedProxy).toHaveBeenCalledTimes(2);
+    await pool.close();
+  });
 });

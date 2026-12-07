@@ -22,7 +22,15 @@
  * partition close is not an engine loss unless it is the default partition closing unasked
  * (D-4). Idle and incognito closes live in partition-lifecycle.ts.
  */
-import type { BrowserHostStatus, BrowserTabEvent, BrowserTabListResult, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts';
+import {
+  LOCAL_BROWSER_EXECUTION_HOST,
+  type BrowserExecutionHost,
+  type BrowserHostStatus,
+  type BrowserTabEvent,
+  type BrowserTabListResult,
+  type BrowserTabOwner,
+  type BrowserTabSnapshot,
+} from '@overdeck/contracts';
 import { Context, Effect, Layer, type Scope, Stream } from 'effect';
 
 import { parseIssueId } from '../issue-id.js';
@@ -81,6 +89,7 @@ import { createViewer, notifyViewersPageGone, type BrowserViewer, type BrowserVi
 export { BrowserControlBusyError, BrowserInvalidUrlError, BrowserTabNotFoundError };
 
 import {
+  BrowserExecutionHostError,
   BrowserNoHistoryError,
   BrowserOperationError,
   BrowserOwnerNotFoundError,
@@ -105,6 +114,8 @@ export interface BrowserOpenTabInput {
   readonly hidden?: boolean;
   /** PAN-6044: the tab's profile; absent → profile resolution (§5.4). */
   readonly profileId?: string;
+  /** PAN-6047 D-12: where the tab browses from (operator routes only); absent → the owner's default (D-10). */
+  readonly executionHost?: BrowserExecutionHost;
   /** Launch a cold engine even under CPU or memory pressure (D-13). */
   readonly force?: boolean;
 }
@@ -267,6 +278,8 @@ export const make = (deps: ServerBrowserDeps) =>
           contextBlocks: makeContextBlocks(deps, tabs),
           onContextOpen: (context, profileId, isolationKey) => sessionCookies.attach(context, profileId, isolationKey),
           onContextClosing: (context, profileId) => sessionCookies.detach(context, profileId),
+          // PAN-6047 D-2, D-5: linked partitions launch through home's SOCKS servers.
+          ...(deps.linkedProxy ? { linkedProxy: deps.linkedProxy.portFor, releaseLinkedProxy: deps.linkedProxy.release } : {}),
         });
         try {
           await openContext(contexts, DEFAULT_PROFILE_ID);
@@ -308,7 +321,7 @@ export const make = (deps: ServerBrowserDeps) =>
 
     /** The idle close waits while a page is being made in the partition. */
     const createTabNow: BrowserHostInternals['createTab'] = async (snapshot, options = {}) => {
-      const release = partitions.creating(snapshot.profileId);
+      const release = partitions.creating(snapshot.profileId, snapshot.executionHost);
       try {
         return await createTabInPartition(snapshot, options);
       } finally {
@@ -318,7 +331,8 @@ export const make = (deps: ServerBrowserDeps) =>
 
     const createTabInPartition: BrowserHostInternals['createTab'] = async (snapshot, options = {}) => {
       const contexts = await ensureEngine(false);
-      const context = options.adopted?.context() ?? (await openPartition(contexts, snapshot.profileId, options.force === true));
+      const context =
+        options.adopted?.context() ?? (await openPartition(contexts, snapshot.profileId, options.force === true, snapshot.executionHost));
       const page = options.adopted ?? (await context.newPage());
       try {
         const cdp = await context.newCDPSession(page);
@@ -559,6 +573,12 @@ export const make = (deps: ServerBrowserDeps) =>
       }
     };
 
+    const validateHost = (host: BrowserExecutionHost, profileId: string): BrowserExecutionHost => {
+      if (deps.validateExecutionHost) return deps.validateExecutionHost(host, profileId);
+      if (host.kind === 'local') return LOCAL_BROWSER_EXECUTION_HOST;
+      throw new BrowserExecutionHostError({ reason: 'machine_not_found', detail: `No linked machine matches ${host.environmentId}.` });
+    };
+
     const tabCount = async () => (await run(manager.list({ includeHidden: true }))).tabs.length + pendingOpens;
     const atTabLimit = async () => (await tabCount()) >= deps.readConfig().maxTabs;
 
@@ -581,8 +601,13 @@ export const make = (deps: ServerBrowserDeps) =>
           throw new BrowserProfileNotFoundError({ profileId: input.profileId });
         }
         const profileId = input.profileId ?? (await deps.resolveProfile(owner));
+        // PAN-6047: an explicit host is checked (D-12, D-26, D-4); otherwise the owner's default (D-10).
+        const executionHost =
+          input.executionHost === undefined
+            ? (deps.resolveExecutionHost?.(owner, profileId) ?? LOCAL_BROWSER_EXECUTION_HOST)
+            : validateHost(input.executionHost, profileId);
         const snapshot = await run(
-          manager.open({ owner, profileId, ...(url === undefined ? {} : { url }), hidden: input.hidden === true }),
+          manager.open({ owner, profileId, executionHost, ...(url === undefined ? {} : { url }), hidden: input.hidden === true }),
         );
         release();
         let tab: ServerTab;

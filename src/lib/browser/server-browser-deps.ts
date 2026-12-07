@@ -7,11 +7,14 @@
  * server-browser.ts re-exports this module, so importers keep using that path.
  */
 import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
-import type { BrowserTabOwner } from '@overdeck/contracts';
+import type { BrowserExecutionHost, BrowserTabOwner } from '@overdeck/contracts';
 import { Effect } from 'effect';
 import type { BrowserContext } from 'playwright-core';
 
 import { linksSnapshot } from '../anywhere/link-store.js';
+import { listActiveRemoteAgentStates } from '../remote/remote-agents.js';
+import { resolveExecutionHost, validateExecutionHost, type ExecutionHostDeps } from './execution-host.js';
+import { sharedLinkedSocksServers, type LinkedPolicyClass } from './network/linked-socks.js';
 import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
 import { createCertificateProbe, type CertificateDeps } from './certificate-trust.js';
 import { readBrowserConfig } from './config.js';
@@ -21,6 +24,7 @@ import type { MemorySaverOptions } from './memory-saver.js';
 import { sandboxBlocked } from './preview-browser-host.js';
 import { profileExists, resolveProfileForOwner } from './profile-resolution.js';
 import type { RecoveryOptions } from './recovery.js';
+import type { ExecutionHost } from './partitions.js';
 import { ServerBrowserContexts } from './server-browser-contexts.js';
 import { hostHasFonts } from './setup.js';
 import { createSqliteSiteStore, type SiteDisplayValue } from './site-store.js';
@@ -34,9 +38,10 @@ import { defaultNavigationPolicyInput, type NavigationPolicyInput } from './navi
 
 /** The contexts pool the host uses (ServerBrowserContexts, or a test double). */
 export interface BrowserContextsPool {
-  contextFor(profileId: string, isolationKey?: string): Promise<BrowserContext>;
-  /** Closes one partition without deleting files (PAN-6044). */
-  closeContext(profileId: string): Promise<unknown>;
+  /** PAN-6047: `host` picks the partition (default local). */
+  contextFor(profileId: string, isolationKey?: string, host?: ExecutionHost): Promise<BrowserContext>;
+  /** Closes one partition without deleting files (PAN-6044); `host` default local. */
+  closeContext(profileId: string, host?: ExecutionHost): Promise<unknown>;
   close(): Promise<void>;
 }
 
@@ -82,6 +87,15 @@ export interface ServerBrowserDeps {
   readonly sitePermissions: SitePermissionStore;
   /** PAN-6044: certificate trust records and the fingerprint probe (§5.10). */
   readonly certificates: CertificateDeps;
+  /** PAN-6047 D-10: a new tab's default execution host. Absent: this machine. */
+  readonly resolveExecutionHost?: (owner: BrowserTabOwner, profileId: string) => BrowserExecutionHost;
+  /** PAN-6047 D-12, D-26, D-4: checks an explicit execution host. Absent: only this machine passes. */
+  readonly validateExecutionHost?: (host: BrowserExecutionHost, profileId: string) => BrowserExecutionHost;
+  /** PAN-6047 D-2, D-5: home's SOCKS servers for linked partitions. Absent: linked partitions cannot launch. */
+  readonly linkedProxy?: {
+    readonly portFor: (environmentId: string, policyClass: LinkedPolicyClass) => Promise<number>;
+    readonly release: (environmentId: string, policyClass: LinkedPolicyClass) => void;
+  };
 }
 
 export async function defaultConversationExists(name: string): Promise<boolean> {
@@ -92,6 +106,16 @@ export async function defaultConversationExists(name: string): Promise<boolean> 
 function defaultLinkLabel(environmentId: string): string | null {
   return linksSnapshot().find((link) => link.environmentId === environmentId && link.revokedAt === null)?.label ?? null;
 }
+
+/** PAN-6047 D-10 inputs: the network settings, the link store and linked remote agents. */
+const executionHostDeps: ExecutionHostDeps = {
+  network: () => readBrowserConfig().network,
+  links: () => linksSnapshot(),
+  linkedRemoteAgents: () =>
+    listActiveRemoteAgentStates().flatMap((state) =>
+      state.linked === true && state.environmentId ? [{ issueId: state.issueId, environmentId: state.environmentId, startedAt: state.startedAt }] : [],
+    ),
+};
 
 export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> = {}): ServerBrowserDeps {
   const sites = createSqliteSiteStore();
@@ -123,6 +147,9 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     }),
     sitePermissions: sites,
     certificates: { probe: createCertificateProbe() },
+    resolveExecutionHost: (owner, profileId) => resolveExecutionHost(owner, profileId, executionHostDeps),
+    validateExecutionHost: (host, profileId) => validateExecutionHost(host, profileId, executionHostDeps),
+    linkedProxy: sharedLinkedSocksServers(),
     ...overrides,
   };
 }

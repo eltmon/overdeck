@@ -26,7 +26,8 @@ import { createWebSocketStream, WebSocket } from 'ws';
 
 import { LINK_ACTOR_HEADER } from '../../anywhere/link-actor.js';
 import { LinkUnavailableError, openLinkSocket } from '../../anywhere/link-client.js';
-import { getLink } from '../../anywhere/link-store.js';
+import { getLink, linksSnapshot } from '../../anywhere/link-store.js';
+import { readBrowserConfig } from '../config.js';
 import { linkedFailureMessage, peerUnsupportedMessage, type LinkedFailure, type LinkedFailureCode } from './linked-failures.js';
 import { parseSocksRequest, SOCKS_VERSION } from './socks-request.js';
 import { BROWSER_TUNNEL_PATH, parseTunnelAnswer, type TunnelPrivateNetwork } from './tunnel-protocol.js';
@@ -514,4 +515,18 @@ export class LinkedSocksServers {
     failures.set(key, { code, message, at: now });
     while (failures.size > LINKED_FAILURES_MAX) failures.delete(failures.keys().next().value!);
   }
+}
+
+let shared: LinkedSocksServers | null = null;
+
+/** The server's one set of SOCKS servers, with the link store and `browser.agent_access.private_network`. */
+export function sharedLinkedSocksServers(): LinkedSocksServers {
+  const label = (environmentId: string) =>
+    linksSnapshot().find((link) => link.environmentId === environmentId)?.label ?? environmentId;
+  shared ??= new LinkedSocksServers({
+    openTunnel: defaultLinkTunnelOpener(label),
+    privateNetwork: (policyClass) => (policyClass === 'agents' ? readBrowserConfig().agentAccess.privateNetwork : 'all'),
+    label,
+  });
+  return shared;
 }

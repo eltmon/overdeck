@@ -5,6 +5,7 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { validateExecutionHost } from '../../../../lib/browser/execution-host.js';
 import { ServerBrowser } from '../../../../lib/browser/server-browser.js';
 import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
@@ -161,5 +162,38 @@ describe('browser routes (PAN-6037)', () => {
     expect((await callRoute(harness, 'POST', `/api/browser/tabs/${tabId}/history`, { delta: 2 })).status).toBe(400);
     expect((await callRoute(harness, 'POST', `/api/browser/tabs/${tabId}/history`, { delta: -1 })).body.error).toBe('no_history');
     expect((await callRoute(harness, 'POST', '/api/browser/tabs/missing/load', {})).status).toBe(404);
+  });
+});
+
+// PAN-6047 WI-9c (D-12, D-26): an explicit execution host on POST /api/browser/tabs.
+describe('browser tab execution hosts (PAN-6047)', () => {
+  const links = [
+    { environmentId: 'env-fly', label: 'fly-box', access: 'operator', revokedAt: null },
+    { environmentId: 'env-gone', label: 'old', access: 'operator', revokedAt: '2026-12-01T00:00:00.000Z' },
+    { environmentId: 'env-fenced', label: 'kiosk', access: 'agent-fenced', revokedAt: null },
+  ];
+  const harnessWithLinks = () =>
+    hostHarness({ deps: { validateExecutionHost: (host, profileId) => validateExecutionHost(host, profileId, { links: () => links }) } });
+
+  it('answers 404 machine_not_found for a revoked link and 409 machine_access_insufficient for an agent-fenced one', async () => {
+    const harness = harnessWithLinks();
+    const revoked = await callRoute(harness, 'POST', '/api/browser/tabs', { owner: { kind: 'floating' }, executionHost: { kind: 'linked', environmentId: 'env-gone' } });
+    expect(revoked).toMatchObject({ status: 404, body: { error: 'machine_not_found' } });
+    const fenced = await callRoute(harness, 'POST', '/api/browser/tabs', { owner: { kind: 'floating' }, executionHost: { kind: 'linked', environmentId: 'env-fenced' } });
+    expect(fenced).toMatchObject({ status: 409, body: { error: 'machine_access_insufficient' } });
+    expect(String(fenced.body.message)).toContain('Relink it with operator access');
+  });
+
+  it("opens a tab on a linked host with the link store's label, a local host, and refuses a malformed host", async () => {
+    const harness = harnessWithLinks();
+    const linked = await callRoute(harness, 'POST', '/api/browser/tabs', {
+      owner: { kind: 'floating' },
+      executionHost: { kind: 'linked', environmentId: 'env-fly', label: 'forged' },
+    });
+    expect(linked).toMatchObject({ status: 201, body: { executionHost: { kind: 'linked', environmentId: 'env-fly', label: 'fly-box' } } });
+    const local = await callRoute(harness, 'POST', '/api/browser/tabs', { owner: { kind: 'floating' }, executionHost: { kind: 'local' } });
+    expect(local).toMatchObject({ status: 201, body: { executionHost: { kind: 'local' } } });
+    const bad = await callRoute(harness, 'POST', '/api/browser/tabs', { owner: { kind: 'floating' }, executionHost: { kind: 'mars' } });
+    expect(bad.status).toBe(400);
   });
 });

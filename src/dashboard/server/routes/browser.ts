@@ -25,6 +25,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstab
 
 import {
   BrowserCertificateTrustUnavailableError,
+  BrowserExecutionHostError,
   BrowserInvalidUrlError,
   BrowserNoHistoryError,
   BrowserOwnerNotFoundError,
@@ -36,6 +37,7 @@ import {
   ServerBrowser,
   type ServerBrowserError,
 } from '../../../lib/browser/server-browser.js';
+import { parseExecutionHostInput } from '../../../lib/browser/execution-host.js';
 import { jsonResponse } from '../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -81,6 +83,11 @@ export function browserErrorResponse(error: ServerBrowserError) {
   }
   if (error instanceof BrowserCertificateTrustUnavailableError) {
     return jsonResponse({ error: 'certificate_trust_unavailable', message: error.message }, { status: 409 });
+  }
+  // PAN-6047
+  if (error instanceof BrowserExecutionHostError) {
+    const status = error.reason === 'machine_not_found' ? 404 : error.reason === 'machine_access_insufficient' ? 409 : 400;
+    return jsonResponse({ error: error.reason, message: error.message }, { status });
   }
   if (error instanceof BrowserUnavailableError) {
     return jsonResponse(
@@ -196,11 +203,15 @@ const openTabRoute = HttpRouter.add(
     if (body.profileId !== undefined && (typeof body.profileId !== 'string' || body.profileId === '')) {
       return badRequest('profileId must be a profile id.');
     }
+    // PAN-6047 D-12: only kind and environmentId are read; the label comes from the link store.
+    const executionHost = body.executionHost === undefined ? undefined : parseExecutionHostInput(body.executionHost);
+    if (executionHost === null) return badRequest("executionHost must be { kind: 'local' } or { kind: 'linked', environmentId }.");
     const browser = yield* ServerBrowser;
     return yield* answer(
       browser.openTab({
         owner,
         ...(typeof body.profileId === 'string' ? { profileId: body.profileId } : {}),
+        ...(executionHost === undefined ? {} : { executionHost }),
         ...(typeof body.url === 'string' ? { url: body.url } : {}),
         ...(hidden === undefined ? {} : { hidden }),
         ...(force === undefined ? {} : { force }),

@@ -15,7 +15,8 @@
  *   PUT    /api/browser/settings                          partial of the same → same (PAN-6039 adds the General keys
  *                                                         and executable, PAN-6047 a partial `network`; a bad value
  *                                                         is 400 invalid_settings naming it)
- *   POST   /api/browser/tabs/:tabId/reopen                { profileId } → 201 snapshot
+ *   POST   /api/browser/tabs/:tabId/reopen                { profileId?, executionHost? } → 201 snapshot (PAN-6047:
+ *                                                         one of them; 400 same_partition when nothing changes)
  *
  * Errors: 400 invalid_name / same_profile / bad_request / invalid_settings, 404
  * profile_not_found, 409 profile_limit_reached / profile_read_only, 422 config_syntax_error,
@@ -40,6 +41,7 @@ import {
 import { isServerBrowserError } from '../../../lib/browser/host-errors.js';
 import { jsonResponse } from '../http-helpers.js';
 import { badRequest, browserErrorResponse, guardedBody, tabIdParam, type Body } from './browser.js';
+import { parseExecutionHostInput } from '../../../lib/browser/execution-host.js';
 import { httpHandler } from './http-handler.js';
 
 /** Maps a profiles error to its HTTP answer. */
@@ -206,10 +208,20 @@ const reopenTabRoute = HttpRouter.add(
   httpHandler(Effect.gen(function* () {
     const { rejection, body } = yield* guardedBody;
     if (rejection) return rejection;
-    if (typeof body.profileId !== 'string' || body.profileId === '') return badRequest('profileId is required.');
+    // PAN-6047: profileId is optional when executionHost is given (operator route, D-12).
+    const executionHost = body.executionHost === undefined ? undefined : parseExecutionHostInput(body.executionHost);
+    if (executionHost === null) return badRequest("executionHost must be { kind: 'local' } or { kind: 'linked', environmentId }.");
+    if (body.profileId !== undefined && (typeof body.profileId !== 'string' || body.profileId === '')) return badRequest('profileId must be a profile id.');
+    if (body.profileId === undefined && executionHost === undefined) return badRequest('profileId or executionHost is required.');
     const tabId = yield* tabIdParam;
     const profiles = yield* BrowserProfiles;
-    return yield* answerProfiles(profiles.reopen(tabId, body.profileId), 201);
+    return yield* answerProfiles(
+      profiles.reopen(tabId, {
+        ...(typeof body.profileId === 'string' ? { profileId: body.profileId } : {}),
+        ...(executionHost === undefined ? {} : { executionHost }),
+      }),
+      201,
+    );
   })),
 );
 

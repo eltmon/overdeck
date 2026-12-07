@@ -142,6 +142,8 @@ interface Options {
    * traffic for a policy class. Unset: linked partitions refuse to launch.
    */
   readonly linkedProxy?: (environmentId: string, policyClass: "default" | "agents") => Promise<number>;
+  /** PAN-6047: gives back one `linkedProxy` reference: its launch failed or its context closed. */
+  readonly releaseLinkedProxy?: (environmentId: string, policyClass: "default" | "agents") => void;
   /** PAN-6047 D-3: prepares a linked partition directory before each launch (default: the WebRTC preference). */
   readonly prepareLinkedPartition?: (directory: string) => Promise<void>;
 }
@@ -152,6 +154,9 @@ export const ISOLATED_LINKED_MESSAGE = "Isolated browser contexts browse from th
 
 /** How long a closing hook may hold up a partition close. */
 export const CONTEXT_CLOSING_HOOK_MS = 5_000;
+
+const linkedPolicyClass = (profileId: string | undefined): "default" | "agents" =>
+  profileId === AGENT_BROWSER_PROFILE_ID ? "agents" : "default";
 
 /** Cache key of a context: a persistent partition, or an isolated shared context. */
 const contextKey = (profileId: string, isolationKey: string | undefined, host: ExecutionHost = LOCAL_EXECUTION_HOST) =>
@@ -252,8 +257,13 @@ export class ServerBrowserContexts {
   /** PAN-6047 D-2: a linked partition's proxy arguments, in place of the PAC. */
   private async linkedProxyArgs(environmentId: string, profileId: string | undefined): Promise<readonly string[]> {
     if (!this.options.linkedProxy) throw new Error(LINKED_PROXY_UNAVAILABLE_MESSAGE);
-    const port = await this.options.linkedProxy(environmentId, profileId === AGENT_BROWSER_PROFILE_ID ? "agents" : "default");
+    const port = await this.options.linkedProxy(environmentId, linkedPolicyClass(profileId));
     return [`--proxy-server=socks5://127.0.0.1:${port}`, "--proxy-bypass-list=<-loopback>"];
+  }
+
+  /** Gives back the `linkedProxy` reference a linked launch took. */
+  private releaseLinked(host: ExecutionHost, profileId: string) {
+    if (host.kind === "linked") this.options.releaseLinkedProxy?.(host.environmentId, linkedPolicyClass(profileId));
   }
 
   private async launch<A>(executable: string, start: (executablePath: string) => Promise<A>) {
@@ -376,16 +386,24 @@ export class ServerBrowserContexts {
     await NodeFSP.mkdir(directory, { recursive: true, mode: 0o700 });
     await NodeFSP.chmod(directory, 0o700);
     const { executable, ...options } = await this.launchOptions(profileId, host);
-    // PAN-6047 D-3: WebRTC must not gather this machine's UDP candidates.
-    if (host.kind === "linked") await (this.options.prepareLinkedPartition ?? ensureWebRtcPreference)(directory);
-    const { chromium } = loadPlaywright();
-    const context = await this.launch(executable, (executablePath) =>
-      chromium.launchPersistentContext(directory, {
-        ...options,
-        ...contextOptions,
-        executablePath,
-      }),
-    );
+    let context: BrowserContext;
+    try {
+      // PAN-6047 D-3: WebRTC must not gather this machine's UDP candidates.
+      if (host.kind === "linked") await (this.options.prepareLinkedPartition ?? ensureWebRtcPreference)(directory);
+      const { chromium } = loadPlaywright();
+      context = await this.launch(executable, (executablePath) =>
+        chromium.launchPersistentContext(directory, {
+          ...options,
+          ...contextOptions,
+          executablePath,
+        }),
+      );
+    } catch (cause) {
+      this.releaseLinked(host, profileId);
+      throw cause;
+    }
+    // PAN-6047: a linked partition holds its SOCKS server until its context closes.
+    if (host.kind === "linked") context.on("close", () => this.releaseLinked(host, profileId));
     stubWorkerBadges(context);
     return context;
   }
