@@ -116,7 +116,7 @@ export interface SignInView {
 export type IssueResult =
   | { ok: true; body: { clientId: string; familyId: string; level: OAuthLevel; access_token: string; refresh_token: string; expires_in: number } }
   | { ok: false; status: 400 | 500; error: string };
-export type DecideResult = { ok: true; status: 'approved' | 'denied' } | { ok: false; status: 400 | 404 | 409; error: string };
+export type DecideResult = { ok: true; status: 'approved' | 'denied' } | { ok: false; status: 400 | 403 | 404 | 409; error: string };
 
 export interface McpOAuthService {
   /** PAN-6240 D-8: `ingress: 'gateway'` binds the client and its tokens to gateway ingress. */
@@ -693,8 +693,9 @@ export function emitApprovalExpiredEntry(approval: PendingApprovalView): void {
   emitActivityEntry({
     source: 'dashboard',
     level: 'warn',
-    message: `MCP sign-in from ${mcpClientLabel(approval.clientName)} expired unapproved (code ${approval.approvalCode})`,
-    details: JSON.stringify({ clientId: approval.clientId, redirectHost: approval.redirectHost, approvalCode: approval.approvalCode }),
+    // PAN-6231: the activity log never carries the code; the operator only sees it on the client's page.
+    message: `MCP sign-in from ${mcpClientLabel(approval.clientName)} expired unapproved`,
+    details: JSON.stringify({ clientId: approval.clientId, redirectHost: approval.redirectHost }),
   });
 }
 
