@@ -26,6 +26,7 @@ import { fetchWithTimeout } from '../../lib/apiFetch';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { conversationRouteKey, findLinkedConversationRow } from '../../lib/linkedConversation';
 import { groupMobileConversations, readExpandedProjects, recencyAt, writeExpandedProjects } from './conversationGroups';
+import { ConversationBrowserButton } from './browser/MobileBrowserEntry';
 
 type ConversationRow = Conversation & { archivedAt?: string | null };
 
@@ -205,6 +206,12 @@ function ConversationView({ conversationId, onBack }: { conversationId: string; 
         <h2 className="min-w-0 truncate text-sm font-medium text-foreground">
           {conversation ? conversation.title?.trim() || conversation.name : 'Conversation'}
         </h2>
+        {/* PAN-6051 D-4: this conversation's browser tabs. A linked conversation's tabs live on its machine. */}
+        {conversation && !parseLinkedConversationName(conversationId) && (
+          <div className="ml-auto">
+            <ConversationBrowserButton name={conversation.name} />
+          </div>
+        )}
       </header>
       {/* The desktop header row is one line; at phone width its actions would run
           off-screen, so let the row and its action group wrap (D-14: the panel
