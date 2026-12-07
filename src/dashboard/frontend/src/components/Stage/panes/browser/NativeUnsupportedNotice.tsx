@@ -1,7 +1,9 @@
 /**
  * PAN-6050 WI-24 (P14 D-8, §4, NFR-4): a feature a native desktop tab cannot run says so in one
  * sentence and offers **Stream this tab**, which reopens the tab streamed at its URL
- * (`POST /api/browser/tabs/:tabId/render`). Never a silent no-op.
+ * (`POST /api/browser/tabs/:tabId/render`). Never a silent no-op. `RenderFallbackNotice` shows a
+ * tab's `renderNotice` (D-4: "Opened as a streamed tab: the desktop app did not respond.") until
+ * the operator dismisses it.
  */
 import { BROWSER_NATIVE_UNSUPPORTED_COPY } from '@overdeck/contracts'
 import { useState } from 'react'
@@ -49,6 +51,20 @@ export function NativeUnsupportedNotice({ tabId }: { readonly tabId: string }) {
         Stream this tab
       </button>
       <button type="button" className={styles.textButton} onClick={() => dismiss(tabId)}>
+        Dismiss
+      </button>
+    </div>
+  )
+}
+
+/** A tab's render fallback notice, shown until dismissed. Key it by tab id. */
+export function RenderFallbackNotice({ notice }: { readonly notice: string | undefined }) {
+  const [dismissed, setDismissed] = useState<string | null>(null)
+  if (notice === undefined || notice === dismissed) return null
+  return (
+    <div className={styles.promptError} role="status" data-render-notice="">
+      {notice}
+      <button type="button" className={styles.textButton} onClick={() => setDismissed(notice)}>
         Dismiss
       </button>
     </div>

@@ -59,6 +59,7 @@ const mockActions = (): MockBrowserChromeActions => ({
   floatTab: vi.fn(),
   toggleDictation: vi.fn(),
   openBrowserSettings: vi.fn(),
+  renderAs: vi.fn(async () => 'done' as const),
   closeContextMenu: vi.fn(),
   toggleDevTools: vi.fn(),
   inspect: vi.fn(),

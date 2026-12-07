@@ -23,7 +23,7 @@ import { toast } from 'sonner'
 
 import { useBrowserFloatingStore } from '../../../../lib/browserFloatingStore'
 import type { BrowserStreamControl } from '../../../../lib/browserStream'
-import { closeBrowserTab, navigateBrowserTab, openBrowserTab } from '../../../../lib/browserTabsApi'
+import { BrowserTabsApiError, closeBrowserTab, navigateBrowserTab, openBrowserTab, renderBrowserTab } from '../../../../lib/browserTabsApi'
 import { usePanesStore, type WorkspacePane } from '../../../../lib/panesStore'
 import { openSettingsSection } from '../../../../lib/settingsSection'
 import { useBrowserSettings } from '../../../Settings/browser/browserSettingsApi'
@@ -282,6 +282,17 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
     },
     toggleDictation: () => dispatch({ type: 'toggleDictation' }),
     openBrowserSettings: () => openSettingsSection('browser'),
+    renderAs: async (render) => {
+      if (!tabId) return 'done'
+      try {
+        await renderBrowserTab(tabId, render)
+        return 'done'
+      } catch (error) {
+        if (error instanceof BrowserTabsApiError && error.status === 409) return 'unavailable'
+        onError(`Could not reopen the tab: ${messageOf(error)}`)
+        return 'done'
+      }
+    },
     closeContextMenu: () => dispatch({ type: 'contextMenu', menu: null }),
     toggleDevTools: () => {
       if (tabId) dispatch({ type: 'devtoolsToggle', tabId })

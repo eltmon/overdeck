@@ -1,5 +1,6 @@
-import { fireEvent, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { BROWSER_NATIVE_UNSUPPORTED_COPY } from '@overdeck/contracts'
+import { act, fireEvent, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { browserTestSnapshot, fakeBrowserChrome, renderWithBrowserChrome } from '../../../../test-utils/browserChrome'
 import { BrowserMenu } from './BrowserMenu'
@@ -130,5 +131,46 @@ describe('BrowserReloadMenu', () => {
     fireEvent.contextMenu(screen.getByRole('button', { name: 'Reload page' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Hard reload' }))
     expect(chrome.actions.reload).toHaveBeenCalledWith(true)
+  })
+})
+
+describe('render mode items (PAN-6050 WI-27)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const inDesktopApp = () => vi.stubGlobal('overdeckBridge', { isDesktopApp: () => true, browser: {}, onMenuAction: () => () => undefined })
+
+  it('offers Stream this tab on a native tab and Render natively on a streamed one (ac1)', () => {
+    inDesktopApp()
+    const chrome = fakeBrowserChrome({ snapshot: { ...browserTestSnapshot(), render: 'desktop' } })
+    const { unmount } = renderWithBrowserChrome(<BrowserMenu />, chrome)
+    openMenu()
+    expect(screen.queryByRole('menuitem', { name: 'Render natively' })).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stream this tab' }))
+    expect(chrome.actions.renderAs).toHaveBeenCalledWith('server')
+    unmount()
+
+    renderWithBrowserChrome(<BrowserMenu />, fakeBrowserChrome())
+    openMenu()
+    expect(screen.queryByRole('menuitem', { name: 'Stream this tab' })).toBeNull()
+    expect(screen.getByRole('menuitem', { name: 'Render natively' })).toBeTruthy()
+  })
+
+  it('disables Render natively when the desktop app is not attached (ac2)', async () => {
+    inDesktopApp()
+    const chrome = fakeBrowserChrome()
+    chrome.actions.renderAs.mockResolvedValueOnce('unavailable')
+    renderWithBrowserChrome(<BrowserMenu />, chrome)
+    openMenu()
+    await act(async () => fireEvent.click(screen.getByRole('menuitem', { name: 'Render natively' })))
+    expect(chrome.actions.renderAs).toHaveBeenCalledWith('desktop')
+    const item = screen.getByRole('menuitem', { name: /Render natively/ })
+    expect(item.hasAttribute('disabled') || item.getAttribute('aria-disabled') === 'true').toBe(true)
+    expect(item.textContent).toContain(BROWSER_NATIVE_UNSUPPORTED_COPY.desktopUnavailable)
+  })
+
+  it('shows neither item outside the desktop app (ac4)', () => {
+    renderWithBrowserChrome(<BrowserMenu />, fakeBrowserChrome({ snapshot: { ...browserTestSnapshot(), render: 'desktop' } }))
+    openMenu()
+    expect(screen.queryByRole('menuitem', { name: 'Stream this tab' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: /Render natively/ })).toBeNull()
   })
 })

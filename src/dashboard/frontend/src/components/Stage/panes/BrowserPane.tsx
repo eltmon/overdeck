@@ -52,7 +52,7 @@ import { BrowserPdfView } from './browser/BrowserPdfView'
 import { BrowserSelectMenu, type BrowserSelectMenuOffer } from './browser/BrowserSelectMenu'
 import { BrowserStreamView, type BrowserStreamHandle, type StreamBox } from './browser/BrowserStreamView'
 import { isNativeBrowserHost } from '../../../lib/desktopBrowserBridge'
-import { NativeUnsupportedNotice } from './browser/NativeUnsupportedNotice'
+import { NativeUnsupportedNotice, RenderFallbackNotice } from './browser/NativeUnsupportedNotice'
 import { BrowserTabStrip } from './browser/BrowserTabStrip'
 import { BrowserToolbar } from './browser/BrowserToolbar'
 import { BrowserCredentialLayer } from './browser/passwords/BrowserCredentialLayer'
@@ -386,6 +386,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
         {ui.panel === 'history' ? <BrowserHistoryDialog /> : null}
         {ui.downloadsOpen ? <BrowserDownloadsShelf /> : null}
         {shownTabId ? <NativeUnsupportedNotice tabId={shownTabId} /> : null}
+        {shownTabId ? <RenderFallbackNotice key={shownTabId} notice={snapshot?.renderNotice} /> : null}
         {promptError ? (
           <div className={styles.promptError} role="alert">
             {promptError}

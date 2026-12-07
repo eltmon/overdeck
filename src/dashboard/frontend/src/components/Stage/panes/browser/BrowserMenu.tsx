@@ -3,11 +3,14 @@
  * nothing is lost when the toolbar is narrow. Each item runs one chrome action and closes the
  * menu, except the zoom and appearance controls, which stay open to be pressed again. Open
  * DevTools (PAN-6049) docks DevTools for the shown tab; while they are open it reads Close DevTools.
+ * In the desktop app (PAN-6050 FR-6), Stream this tab or Render natively reopens the shown tab in
+ * the other render mode; Render natively is disabled once the server says no desktop app is attached.
  */
-import type { BrowserAppearance } from '@overdeck/contracts'
+import { BROWSER_NATIVE_UNSUPPORTED_COPY, type BrowserAppearance } from '@overdeck/contracts'
 import { Minus, MoreHorizontal, Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { isNativeBrowserHost } from '../../../../lib/desktopBrowserBridge'
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../../../shared/ContextMenu'
 import { useBrowserChromeContext } from './browserChromeContext'
 import { captureScreenshot, startTabRecording, stopTabRecording } from './BrowserCaptureToast'
@@ -51,6 +54,14 @@ export function BrowserMenu() {
   const appearance = snapshot?.appearance ?? 'system'
   const muted = snapshot?.muted === true
   const devtoolsOpen = tabId !== null && ui.devtools.tabIds.has(tabId)
+  const [nativeUnavailable, setNativeUnavailable] = useState(false)
+  const native = snapshot?.render === 'desktop'
+  const renderNatively = () => {
+    void actions.renderAs('desktop').then((result) => {
+      if (result === 'unavailable') setNativeUnavailable(true)
+      else close()
+    })
+  }
   return (
     <div ref={rootRef} className={styles.root}>
       <button
@@ -120,6 +131,15 @@ export function BrowserMenu() {
           <MenuSeparator />
           <MenuItemButton onClick={run(() => actions.reload(true))}>Hard reload</MenuItemButton>
           <MenuItemButton onClick={run(() => actions.openInSystemBrowser())}>Open in system browser</MenuItemButton>
+          {!tabId || !isNativeBrowserHost() ? null : native ? (
+            <MenuItemButton onClick={run(() => void actions.renderAs('server'))}>Stream this tab</MenuItemButton>
+          ) : nativeUnavailable ? (
+            <MenuItemButton disabled title={BROWSER_NATIVE_UNSUPPORTED_COPY.desktopUnavailable}>
+              Render natively ({BROWSER_NATIVE_UNSUPPORTED_COPY.desktopUnavailable})
+            </MenuItemButton>
+          ) : (
+            <MenuItemButton onClick={renderNatively}>Render natively</MenuItemButton>
+          )}
           <MenuItemButton disabled={!tabId} onClick={run(actions.toggleDevTools)}>
             {devtoolsOpen ? 'Close DevTools' : 'Open DevTools'}
           </MenuItemButton>

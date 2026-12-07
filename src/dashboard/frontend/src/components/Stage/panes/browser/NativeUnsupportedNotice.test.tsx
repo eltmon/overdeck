@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { startTabRecording } from './BrowserCaptureToast'
-import { isNativeUnsupportedMessage, NativeUnsupportedNotice, useNativeNoticeStore } from './NativeUnsupportedNotice'
+import { isNativeUnsupportedMessage, NativeUnsupportedNotice, RenderFallbackNotice, useNativeNoticeStore } from './NativeUnsupportedNotice'
 
 // PAN-6050 WI-24 (D-8): a feature a native tab cannot run offers Stream this tab.
 
@@ -54,5 +54,19 @@ describe('NativeUnsupportedNotice', () => {
   it('recognizes only the native-unsupported sentences', () => {
     expect(isNativeUnsupportedMessage(BROWSER_NATIVE_UNSUPPORTED_COPY.devtools)).toBe(true)
     expect(isNativeUnsupportedMessage('Recording failed.')).toBe(false)
+  })
+})
+
+describe('RenderFallbackNotice (PAN-6050 WI-27)', () => {
+  it('shows the fallback notice until Dismiss (ac3)', () => {
+    render(<RenderFallbackNotice notice={BROWSER_NATIVE_UNSUPPORTED_COPY.attachTimeout} />)
+    expect(screen.getByRole('status').textContent).toContain('Opened as a streamed tab: the desktop app did not respond.')
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('shows nothing without a notice', () => {
+    render(<RenderFallbackNotice notice={undefined} />)
+    expect(screen.queryByRole('status')).toBeNull()
   })
 })
