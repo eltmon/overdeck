@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6244",
+  "created": "2026-12-07T17:29:41.975Z",
+  "updated": "2026-12-07T17:29:41.975Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "openworld-hint": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6244",
+      "claimedAt": "2026-12-07T17:29:41.975Z"
+    }
+  }
+}
