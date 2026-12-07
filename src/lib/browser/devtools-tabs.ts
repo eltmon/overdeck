@@ -4,6 +4,9 @@
  *
  * `inspectSink` lets `tab-context-menu.ts` request an Inspect without importing dashboard code:
  * the DevTools route registers its registry's `requestInspect` with `setDevToolsInspectSink`.
+ * The route registers it the first time a DevTools route runs, and the dock's Inspect sends its
+ * request before the dock's open request, so on a fresh server the sink holds the latest request
+ * and replays it on registration when it is younger than DEVTOOLS_PENDING_INSPECT_MS.
  */
 import { BROWSER_DEVTOOLS_MAX_PER_TAB } from '@overdeck/contracts';
 
@@ -86,13 +89,19 @@ export function createDevToolsTabs(deps: {
 }
 
 let sink: ((tabId: string, backendNodeId: number) => void) | null = null;
+/** The latest Inspect requested before any sink was registered. */
+let held: { readonly tabId: string; readonly backendNodeId: number; readonly at: number } | null = null;
 
 /** Registers where `inspectSink` sends Inspect requests (the DevTools route's registry). */
 export function setDevToolsInspectSink(fn: (tabId: string, backendNodeId: number) => void): void {
   sink = fn;
+  const request = held;
+  held = null;
+  if (request && Date.now() - request.at < DEVTOOLS_PENDING_INSPECT_MS) fn(request.tabId, request.backendNodeId);
 }
 
-/** Requests an Inspect of `backendNodeId` in the tab's DevTools; a no-op until a sink exists. */
+/** Requests an Inspect of `backendNodeId` in the tab's DevTools; held for the first sink when none exists yet. */
 export function inspectSink(tabId: string, backendNodeId: number): void {
-  sink?.(tabId, backendNodeId);
+  if (sink) sink(tabId, backendNodeId);
+  else held = { tabId, backendNodeId, at: Date.now() };
 }

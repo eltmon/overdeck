@@ -103,11 +103,31 @@ describe('createDevToolsTabs', () => {
 });
 
 describe('inspectSink', () => {
-  it('is a no-op until a sink is registered, then forwards', () => {
-    inspectSink('a', 1);
+  // One module-level sink: the cases run in order on a fresh module.
+  it('holds a request made before any sink exists and replays it on registration within 10 s', async () => {
+    inspectSink('stale', 1);
+    await vi.advanceTimersByTimeAsync(DEVTOOLS_PENDING_INSPECT_MS);
+    inspectSink('a', 2);
+    await vi.advanceTimersByTimeAsync(DEVTOOLS_PENDING_INSPECT_MS - 1);
     const fn = vi.fn();
     setDevToolsInspectSink(fn);
-    inspectSink('a', 2);
-    expect(fn).toHaveBeenCalledWith('a', 2);
+    expect(fn.mock.calls).toEqual([['a', 2]]);
+  });
+
+  it('forwards straight to a registered sink and replays nothing stale', async () => {
+    const fn = vi.fn();
+    setDevToolsInspectSink(fn);
+    inspectSink('b', 3);
+    expect(fn.mock.calls).toEqual([['b', 3]]);
+  });
+
+  it('drops a held request older than 10 s', async () => {
+    vi.resetModules();
+    const fresh = await import('../devtools-tabs.js');
+    fresh.inspectSink('c', 4);
+    await vi.advanceTimersByTimeAsync(fresh.DEVTOOLS_PENDING_INSPECT_MS);
+    const fn = vi.fn();
+    fresh.setDevToolsInspectSink(fn);
+    expect(fn).not.toHaveBeenCalled();
   });
 });
