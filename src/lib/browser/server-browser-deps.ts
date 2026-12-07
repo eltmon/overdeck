@@ -7,7 +7,7 @@
  * server-browser.ts re-exports this module, so importers keep using that path.
  */
 import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
-import type { BrowserExecutionHost, BrowserTabOwner } from '@overdeck/contracts';
+import { parseLinkedConversationName, type BrowserExecutionHost, type BrowserTabOwner } from '@overdeck/contracts';
 import { Effect } from 'effect';
 import type { BrowserContext } from 'playwright-core';
 
@@ -98,7 +98,14 @@ export interface ServerBrowserDeps {
   };
 }
 
+/** D-11: a local conversation, or a cached linked conversation that was not released to this machine. */
 export async function defaultConversationExists(name: string): Promise<boolean> {
+  const linked = parseLinkedConversationName(name);
+  if (linked) {
+    const { getLinkedConversation } = await import('../overdeck/linked-conversations.js');
+    const record = getLinkedConversation(linked.target, linked.name);
+    return record !== null && !record.row.releasedTo;
+  }
   const { getConversationByName } = await import('../overdeck/conversations.js');
   return getConversationByName(name) !== null;
 }

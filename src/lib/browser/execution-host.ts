@@ -19,6 +19,7 @@
 import {
   INCOGNITO_BROWSER_PROFILE_ID,
   LOCAL_BROWSER_EXECUTION_HOST,
+  parseLinkedConversationName,
   type BrowserExecutionHost,
   type BrowserTabOwner,
 } from '@overdeck/contracts';
@@ -40,8 +41,6 @@ export interface ExecutionHostDeps {
   readonly linkedRemoteAgents: () => ReadonlyArray<{ readonly issueId: string; readonly environmentId: string; readonly startedAt: string }>;
 }
 
-const LINKED_CONVERSATION = /^@([^/]+)\/.+$/;
-
 const usableLink = (deps: ExecutionHostDeps, environmentId: string): ExecutionHostLink | null =>
   deps.links().find((link) => link.environmentId === environmentId && link.revokedAt === null && link.access === 'operator') ?? null;
 
@@ -51,7 +50,7 @@ export function resolveExecutionHost(owner: BrowserTabOwner, profileId: string, 
   if (network.linkedRouting === 'local') return LOCAL_BROWSER_EXECUTION_HOST;
   let environmentId: string | null = null;
   if (owner.kind === 'conversation') {
-    environmentId = LINKED_CONVERSATION.exec(owner.name)?.[1] ?? null;
+    environmentId = parseLinkedConversationName(owner.name)?.target ?? null;
   } else if (owner.kind === 'issue') {
     const newest = deps
       .linkedRemoteAgents()
