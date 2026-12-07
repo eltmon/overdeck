@@ -32,6 +32,7 @@ import {
   type BrowserProfileScope,
   type BrowserProfileSource,
   type BrowserProfileView,
+  type BrowserRecordingFrameRate,
   type BrowserAppearance,
   type BrowserGeneralSettings,
   type BrowserSitePermission,
@@ -149,6 +150,10 @@ export interface BrowserProfileSettingsView extends BrowserGeneralSettings {
   readonly identity: BrowserIdentityMode;
   /** Absolute path of an external Chromium, or null for the bundled engine. */
   readonly executable: string | null;
+  // PAN-6052: Settings → Browser → Agents & memory → Captures.
+  readonly captureRetentionDays: number;
+  readonly recordingFrameRate: BrowserRecordingFrameRate;
+  readonly recordingShowInput: boolean;
 }
 
 /** PAN-6039: the settings keys the routes pass to the door under their own names. */
@@ -163,6 +168,9 @@ export const BROWSER_GENERAL_SETTING_KEYS = [
   'downloadsDir',
   'executable',
   'keepSessionCookies',
+  'captureRetentionDays',
+  'recordingFrameRate',
+  'recordingShowInput',
 ] as const satisfies ReadonlyArray<keyof BrowserProfileSettingsView>;
 
 export interface BrowserProfilesDeps {
@@ -427,6 +435,9 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     downloadsDir: settings.downloadsDir,
     executable: settings.executable,
     keepSessionCookies: settings.keepSessionCookies,
+    captureRetentionDays: settings.captureRetentionDays,
+    recordingFrameRate: settings.recordingFrameRate,
+    recordingShowInput: settings.recordingShowInput,
   });
 
   /** Deletes a profile: tabs, partition, directories, rows, and the default setting naming it. */

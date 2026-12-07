@@ -224,6 +224,17 @@ describe('browser profile routes (PAN-6044, §5.13)', () => {
     expect(String(bad.body.message)).toMatch(/^defaultZoom /);
   });
 
+  it('reads and writes the Captures keys (PAN-6052)', async () => {
+    expect(await callRoute('GET', '/api/browser/settings')).toMatchObject({
+      status: 200,
+      body: { captureRetentionDays: 30, recordingFrameRate: 30, recordingShowInput: true },
+    });
+    expect(await callRoute('PUT', '/api/browser/settings', { recordingFrameRate: 60, captureRetentionDays: 7, recordingShowInput: false })).toMatchObject({
+      status: 200,
+      body: { recordingFrameRate: 60, captureRetentionDays: 7, recordingShowInput: false },
+    });
+  });
+
   it('reads and writes keepSessionCookies (PAN-6045)', async () => {
     expect(await callRoute('PUT', '/api/browser/settings', { keepSessionCookies: false })).toMatchObject({
       status: 200,

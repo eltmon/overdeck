@@ -21,6 +21,8 @@ function mount(settings: typeof SETTINGS) {
   global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('/api/registered-projects')) return new Response(JSON.stringify(PROJECTS), { status: 200 });
+    // PAN-6052: the Captures section at the end of the panel.
+    if (url.includes('/api/browser/captures')) return new Response(JSON.stringify({ captures: [], count: 0, totalBytes: 0, directory: '/c' }), { status: 200 });
     if (init?.method === 'PUT') {
       const body = JSON.parse(init.body as string) as Record<string, unknown>;
       writes.push(body);
