@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6243",
   "created": "2026-12-07T14:38:10.877Z",
-  "updated": "2026-12-07T15:02:44.640Z",
+  "updated": "2026-12-07T15:03:41.863Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -202,6 +202,11 @@
     "gateway-id-token.ac2": {
       "status": "completed",
       "doneAt": "2026-12-07T15:02:44.639Z"
+    },
+    "gateway-identity": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6243",
+      "claimedAt": "2026-12-07T15:03:41.862Z"
     }
   }
 }
