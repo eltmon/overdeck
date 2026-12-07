@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6049",
   "created": "2026-12-07T05:34:19.706Z",
-  "updated": "2026-12-07T05:47:45.438Z",
+  "updated": "2026-12-07T05:51:38.770Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -90,9 +90,30 @@
       "doneAt": "2026-12-07T05:47:44.092Z"
     },
     "wi-5-frontend-files": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6049",
-      "claimedAt": "2026-12-07T05:47:45.438Z"
+      "claimedAt": "2026-12-07T05:47:45.438Z",
+      "doneAt": "2026-12-07T05:51:38.770Z"
+    },
+    "wi-5-frontend-files.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:51:38.770Z"
+    },
+    "wi-5-frontend-files.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:51:38.770Z"
+    },
+    "wi-5-frontend-files.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:51:38.770Z"
+    },
+    "wi-5-frontend-files.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:51:38.770Z"
+    },
+    "wi-5-frontend-files.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:51:38.770Z"
     }
   }
 }
