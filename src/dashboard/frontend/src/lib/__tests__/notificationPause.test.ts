@@ -131,6 +131,25 @@ describe('notification pause (PAN-6264)', () => {
       // No fetch completed, so the store was never written from this pass.
       expect(localStorage.getItem(CACHE_KEY)).toBe(cachedBefore);
     });
+
+    it('re-arms after a MAX_TIMEOUT_MS-clamped timer fires early, instead of expiring then', async () => {
+      const { useNotificationPauseStore, useNotificationPauseView } = await import('../notificationPause');
+      const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+      const until = new Date(START + THIRTY_DAYS_MS).toISOString();
+      useNotificationPauseStore.setState({ status: { paused: true, until } });
+      global.fetch = vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+
+      const { result } = renderHook(() => useNotificationPauseView());
+      expect(result.current).toEqual({ paused: true, until });
+
+      // The first scheduled timer is clamped to ~24.8 days; it fires early, well before `until`.
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_147_483_647); });
+      expect(result.current.paused).toBe(true);
+
+      // It re-armed for the remainder; advancing past `until` now flips it.
+      await act(async () => { await vi.advanceTimersByTimeAsync(THIRTY_DAYS_MS); });
+      expect(result.current.paused).toBe(false);
+    });
   });
 
   describe('a cached active pause (D-16)', () => {

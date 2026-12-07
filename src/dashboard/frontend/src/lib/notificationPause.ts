@@ -133,13 +133,23 @@ export function useNotificationPauseView(): { paused: boolean; until: string | n
 
   useEffect(() => {
     if (!until) return;
-    const delay = Math.max(0, Math.min(Date.parse(until) - Date.now(), MAX_TIMEOUT_MS));
-    const timer = setTimeout(() => {
-      setExpiredFor(until);
-      void refreshNotificationPause();
-    }, delay);
+    const untilMs = Date.parse(until);
+    let timer: ReturnType<typeof setTimeout>;
+    const arm = () => {
+      const delay = Math.max(0, Math.min(untilMs - Date.now(), MAX_TIMEOUT_MS));
+      timer = setTimeout(() => {
+        // A pause longer than MAX_TIMEOUT_MS fires this early: `until` itself hasn't
+        // changed, so re-arm for the remainder instead of marking it expired.
+        if (Date.now() < untilMs) {
+          arm();
+          return;
+        }
+        setExpiredFor(until);
+        void refreshNotificationPause();
+      }, delay);
+    };
+    arm();
     return () => clearTimeout(timer);
-    // Re-arms whenever `until` changes, so a pause longer than the clamp keeps rearming.
   }, [until]);
 
   return { paused: status?.paused === true && (until === null || until !== expiredFor), until };
