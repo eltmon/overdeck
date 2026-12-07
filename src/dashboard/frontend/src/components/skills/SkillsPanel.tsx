@@ -78,7 +78,7 @@ function copyInvocation(invocation: string): void {
 
 function SkillRow({ skill, disabled, onToggle }: { skill: EffectiveSkill; disabled: boolean; onToggle: () => void }) {
   return (
-    <div className={styles.row} data-testid="skills-panel-row">
+    <div className={skill.on ? styles.row : `${styles.row} ${styles.rowOff}`} data-testid="skills-panel-row">
       <div className={styles.rowMain}>
         <span className={styles.rowName}>{skill.id}</span>
         {skill.description && <span className={styles.rowDescription}>{skill.description}</span>}

@@ -11,6 +11,7 @@ vi.mock('../../lib/wsTransport', () => ({
 
 import { NO_RECORD_BANNER, SkillsPanel } from './SkillsPanel';
 import type { EffectiveSkill, EffectiveSkillSet, SkillsTarget } from './sessionSkills';
+import styles from './SkillsPanel.module.css';
 
 function skill(id: string, overrides: Partial<EffectiveSkill> = {}): EffectiveSkill {
   const pack = id.includes('/') ? id.split('/')[0]! : null;
@@ -156,6 +157,16 @@ describe('SkillsPanel read view', () => {
     expect(await screen.findByText('opencode does not take Overdeck skill settings, so changes here do nothing.')).toBeTruthy();
     expect(screen.queryByText(NO_RECORD_BANNER)).toBeNull();
   });
+
+  it('mutes the name and description of an off row only', async () => {
+    effective = effectiveSet({
+      skills: [skill('pan', { core: true, source: 'core' }), skill('code-review', { on: false, live: 'off' })],
+    });
+    renderPanel();
+    const rows = await screen.findAllByTestId('skills-panel-row');
+    expect(rows[0]?.className).not.toContain(styles.rowOff);
+    expect(rows[1]?.className).toContain(styles.rowOff);
+  });
 });
 
 describe('SkillsPanel changes', () => {
@@ -264,5 +275,36 @@ describe('SkillsPanel changes', () => {
     renderPanel();
     await screen.findByText('opencode does not take Overdeck skill settings, so changes here do nothing.');
     for (const toggle of screen.getAllByRole('switch')) expect(toggle).toHaveProperty('disabled', true);
+  });
+
+  it('keeps a row in place and mutes it after its switch turns off', async () => {
+    renderPanel();
+    const rowIds = (): Array<string | null> =>
+      screen.getAllByTestId('skills-panel-row').map((row) => row.querySelector(`.${styles.rowName}`)?.textContent ?? null);
+    await screen.findByText('Native skills');
+    expect(rowIds()).toEqual(['pan', 'code-review', 'pstack/unslop', 'pstack/grill-me']);
+
+    effective = effectiveSet({
+      skills: [
+        skill('pan', { core: true, source: 'core' }),
+        skill('code-review', { on: false, live: 'off' }),
+        skill('pstack/unslop', { userInvoked: true }),
+        skill('pstack/grill-me'),
+      ],
+    });
+    fireEvent.click(screen.getByRole('switch', { name: 'code-review' }));
+    await waitFor(() => expect(writes[0]?.body).toEqual({ off: ['code-review'] }));
+    await waitFor(() => {
+      expect(rowIds()).toEqual(['pan', 'code-review', 'pstack/unslop', 'pstack/grill-me']);
+      expect(screen.getAllByTestId('skills-panel-row')[1]?.className).toContain(styles.rowOff);
+    });
+
+    effective = effectiveSet();
+    fireEvent.click(screen.getByRole('switch', { name: 'code-review' }));
+    await waitFor(() => expect(writes[1]?.body).toEqual({ skills: ['code-review'] }));
+    await waitFor(() => {
+      expect(rowIds()).toEqual(['pan', 'code-review', 'pstack/unslop', 'pstack/grill-me']);
+      expect(screen.getAllByTestId('skills-panel-row')[1]?.className).not.toContain(styles.rowOff);
+    });
   });
 });
