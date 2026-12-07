@@ -134,6 +134,16 @@ describe('GET /api/browser/dev-servers', () => {
     });
   });
 
+  it('answers a paired phone like the operator, every server included (PAN-6051 D-1)', async () => {
+    const phone = JSON.stringify({ kind: 'phone' });
+    expect(decodeList((await callRoute('/api/browser/dev-servers?issue=PAN-1', phone)).body).servers.map((server) => server.port)).toEqual([
+      5173, 8090,
+    ]);
+    expect(decodeList((await callRoute('/api/browser/dev-servers?all=1', phone)).body).servers.map((server) => server.port)).toEqual([
+      5173, 5174,
+    ]);
+  });
+
   it('refuses other credentials with browser_agent_only and two filters with 400', async () => {
     expect(await callRoute('/api/browser/dev-servers?issue=PAN-1', DEVICE)).toMatchObject({
       status: 403,

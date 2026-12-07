@@ -80,6 +80,7 @@ import { scopeSatisfies, type AccessTokenScope } from '../../lib/access-tokens.j
 import { isPublicIngressOpen, publicMcpSurface } from '../../lib/mcp/public-mcp.js';
 import { type ChannelMarker, channelOfRequest } from './channel-peer.js';
 import { jsonResponse } from './http-helpers.js';
+import { phoneMayUseBrowserRoute } from './phone-browser-access.js';
 import { publicIngressOf } from './public-ingress.js';
 import { isolatedAgentFence, ISOLATED_FENCED_MESSAGE } from './isolated-agent-fence.js';
 import { AGENT_FENCED_MESSAGE, linkActorFence } from './link-fence.js';
@@ -236,7 +237,9 @@ export function remoteGateRejection(
     if (isolatedAgentFence(credential, request.method, casedPath)) return { status: 403, code: 'isolated-fenced' };
     // PAN-2351 D-7: a registry credential is judged by its scopes, never by the peer.
     const required = requiredScopeFor(request.method, pathname);
-    return scopeSatisfies(credentialScopes(credential), required) ? null : { status: 403, missingScope: required };
+    // PAN-6051 D-1: a paired phone also reaches the browser viewer routes, by kind and an explicit list.
+    if (scopeSatisfies(credentialScopes(credential), required) || phoneMayUseBrowserRoute(credential, request.method, pathname)) return null;
+    return { status: 403, missingScope: required };
   }
   // A channel request is never a trusted local caller (D-4645-10).
   if (channel !== null) return { status: 401 };

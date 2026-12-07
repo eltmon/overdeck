@@ -55,7 +55,7 @@ import type { BrowserViewer } from '../../../lib/browser/viewer.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { jsonResponse } from '../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
-import { authorizeDashboardUpgrade, channelOfRequest } from '../ws-auth.js';
+import { authorizeBrowserViewerUpgrade, channelOfRequest } from '../ws-auth.js';
 import { withRpcRevocation } from '../ws-rpc-auth.js';
 import type { HeaderMap } from './origin-validation.js';
 
@@ -297,8 +297,8 @@ const streamRoute = HttpRouter.add(
   '/ws/browser',
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    // D-3: trusted Origin, then a credential with the admin scope (channel-aware).
-    const auth = authorizeDashboardUpgrade(request.headers as HeaderMap, request.method, 'admin', channelOfRequest(request));
+    // D-3: trusted Origin, then an admin credential or a paired phone with operate (PAN-6051 D-1; channel-aware).
+    const auth = authorizeBrowserViewerUpgrade(request.headers as HeaderMap, request.method, channelOfRequest(request));
     if (!auth.ok) return jsonResponse({ error: auth.message }, { status: auth.status });
     if (request.headers['upgrade']?.toLowerCase() !== 'websocket') return HttpServerResponse.text('Not Found', { status: 404 });
     const params = new URL(request.url, 'http://localhost').searchParams;
