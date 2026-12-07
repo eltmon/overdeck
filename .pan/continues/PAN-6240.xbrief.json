@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6240",
   "created": "2026-12-06T23:56:35.892Z",
-  "updated": "2026-12-07T00:39:26.906Z",
+  "updated": "2026-12-07T00:43:35.476Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -190,9 +190,22 @@
       "doneAt": "2026-12-07T00:39:20.258Z"
     },
     "wi9-bots-page": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6240",
-      "claimedAt": "2026-12-07T00:39:26.906Z"
+      "claimedAt": "2026-12-07T00:39:26.906Z",
+      "doneAt": "2026-12-07T00:43:35.475Z"
+    },
+    "wi9-bots-page.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:43:35.475Z"
+    },
+    "wi9-bots-page.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:43:35.475Z"
+    },
+    "wi9-bots-page.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:43:35.475Z"
     }
   }
 }
