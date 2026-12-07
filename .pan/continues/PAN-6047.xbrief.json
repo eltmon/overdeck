@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T06:42:13.692Z",
+  "updated": "2026-12-07T06:50:18.665Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -412,6 +412,11 @@
     "egress-chip.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T06:42:13.691Z"
+    },
+    "linked-recovery": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6047",
+      "claimedAt": "2026-12-07T06:50:18.665Z"
     }
   }
 }
