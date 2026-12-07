@@ -157,4 +157,29 @@ describe('BrowserStreamView', () => {
     expect(stream.targets.at(-1)).not.toHaveProperty('quality')
     expect(stream.options?.isLinkLive?.()).toBe(true)
   })
+
+  it('routes a touch tap to the touch model: probe, then a left click, and focuses the keyboard on an editable answer (PAN-6051)', async () => {
+    const onKeyboardChange = vi.fn()
+    const { canvas, textarea } = await mount('you', { onKeyboardChange })
+    const finger = { clientX: 500, clientY: 250, pointerId: 7, pointerType: 'touch', isPrimary: true }
+    fireEvent.pointerDown(canvas, { ...finger, button: 0, buttons: 1 })
+    expect(stream.sent).toEqual([{ type: 'probe', x: 800, y: 800 }])
+    act(() => stream.events!.onOutput({ type: 'probe', x: 800, y: 800, editable: true }))
+    fireEvent.pointerUp(canvas, { ...finger, button: 0, buttons: 0 })
+    expect(stream.sent.slice(1)).toEqual([
+      { type: 'mouse', action: 'move', x: 800, y: 800, modifiers: 0, button: 'none', buttons: 0, clickCount: 0 },
+      { type: 'mouse', action: 'down', x: 800, y: 800, modifiers: 0, button: 'left', buttons: 1, clickCount: 1 },
+      { type: 'mouse', action: 'up', x: 800, y: 800, modifiers: 0, button: 'left', buttons: 0, clickCount: 1 },
+    ])
+    expect(document.activeElement).toBe(textarea)
+    expect(onKeyboardChange).toHaveBeenLastCalledWith(true)
+  })
+
+  it('sends nothing for a touch from a watching viewer (PAN-6051)', async () => {
+    const { canvas } = await mount('another-viewer')
+    const finger = { clientX: 500, clientY: 250, pointerId: 7, pointerType: 'touch', isPrimary: true }
+    fireEvent.pointerDown(canvas, finger)
+    fireEvent.pointerUp(canvas, finger)
+    expect(stream.sent).toEqual([])
+  })
 })

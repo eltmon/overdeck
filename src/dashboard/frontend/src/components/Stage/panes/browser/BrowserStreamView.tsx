@@ -9,9 +9,10 @@
  * reaches the page only while this viewer controls the tab.
  *
  * Ported from t3code's `ServerBrowserSurface.tsx` (`pagePoint`, the rAF coalescing, the click
- * counter, the size observer, the keyboard sentinel) without touch gestures and the mobile
- * keyboard probe (P15), the agent cursor (P6), clipboard copy-out and downloads (P3), and with
- * Overdeck's pane UI in place of t3code's components.
+ * counter, the size observer, the keyboard sentinel) without the agent cursor (P6), clipboard
+ * copy-out and downloads (P3), and with Overdeck's pane UI in place of t3code's components.
+ * PAN-6051 (P15): touch pointers go to browserTouchInput.ts (tap, double tap, long press, drag
+ * to scroll, the editable probe); mouse and pen pointers keep the path below unchanged.
  *
  * PAN-6039 (P3): optional handlers run before the stream's own handling: Ctrl/⌘+wheel (zoom),
  * Ctrl/⌘+C and X (edit commands), rich paste and dropped files; the handle exposes the canvas.
@@ -45,6 +46,7 @@ import {
 } from '../../../../lib/browserStream'
 import { hasExplorerMove, readExplorerMove } from '../../../../lib/explorer-drag-paths'
 import { AgentBrowserCursor, type AgentPointer } from './AgentBrowserCursor'
+import { createTouchInput, type TouchInput, type TouchPagePoint } from './browserTouchInput'
 import { cursorController } from './agentBrowserCursorLogic'
 import styles from './BrowserPane.module.css'
 
@@ -82,6 +84,10 @@ export interface BrowserStreamHandle {
   readonly pageBoxToLocal: (box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }) => StreamBox | null
   /** PAN-6039: the canvas the frames paint into (picture-in-picture). */
   readonly canvas: () => HTMLCanvasElement | null
+  /** PAN-6051: focuses the keyboard sentinel (raises a phone's keyboard; call it inside a user gesture). */
+  readonly focusKeyboard: () => void
+  /** PAN-6051: lowers the phone's keyboard. */
+  readonly blurKeyboard: () => void
 }
 
 export interface BrowserStreamViewProps {
@@ -117,6 +123,8 @@ export interface BrowserStreamViewProps {
   readonly isLinkLive?: () => boolean
   /** Maps the stage size to the `resize` this view sends as controller (Desktop site). */
   readonly resizeFor?: (size: { readonly width: number; readonly height: number }) => { readonly width: number; readonly height: number }
+  /** The keyboard sentinel gained (true) or lost (false) focus: the phone shows its keys row. */
+  readonly onKeyboardChange?: (focused: boolean) => void
 }
 
 const buttonOf = (button: number): MouseButton =>
@@ -146,6 +154,7 @@ export function BrowserStreamView({
   maxFrameSize,
   isLinkLive,
   resizeFor,
+  onKeyboardChange,
 }: BrowserStreamViewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   /** The key whose keydown went out as an edit command; its keyup is not sent either. */
@@ -230,6 +239,40 @@ export function BrowserStreamView({
     return { x: Math.min(Math.max(x, 0), box.viewport.width), y: Math.min(Math.max(y, 0), box.viewport.height) }
   }
 
+  /** `pagePoint` with the page px per client px, for touch scrolling. */
+  const touchPagePoint = (clientX: number, clientY: number, clamp: boolean): TouchPagePoint | null => {
+    const point = pagePoint(clientX, clientY, clamp)
+    const box = imageBox()
+    return point && box ? { ...point, scale: box.viewport.width / box.width } : null
+  }
+
+  const focusKeyboard = () => inputRef.current?.focus({ preventScroll: true })
+  const blurKeyboard = () => inputRef.current?.blur()
+  // PAN-6051 D-5: one touch model per mounted view; it reaches the view through Effect Events.
+  const touchRef = useRef<TouchInput | null>(null)
+  const touchSend = useEffectEvent((input: BrowserStreamInput) => void send(input))
+  const touchPoint = useEffectEvent((clientX: number, clientY: number, clamp: boolean) => touchPagePoint(clientX, clientY, clamp))
+  const touchFocus = useEffectEvent(() => focusKeyboard())
+  const touchBlur = useEffectEvent(() => blurKeyboard())
+  useEffect(() => {
+    const touch = createTouchInput({
+      send: (input) => touchSend(input),
+      pagePoint: (clientX, clientY, clamp) => touchPoint(clientX, clientY, clamp),
+      focusKeyboard: () => touchFocus(),
+      blurKeyboard: () => touchBlur(),
+      now: () => performance.now(),
+      setTimer: (run, ms) => setTimeout(run, ms),
+      clearTimer: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+      requestFrame: (run) => requestAnimationFrame(run),
+      cancelFrame: (frame) => cancelAnimationFrame(frame as number),
+    })
+    touchRef.current = touch
+    return () => {
+      touch.reset()
+      touchRef.current = null
+    }
+  }, [])
+
   const countClick = (button: MouseButton, x: number, y: number, time: number) => {
     const last = lastClickRef.current
     const count =
@@ -255,7 +298,7 @@ export function BrowserStreamView({
     }
   }
 
-  useImperativeHandle(ref, () => ({ send, canvas: () => canvasRef.current, pageBoxToLocal }))
+  useImperativeHandle(ref, () => ({ send, canvas: () => canvasRef.current, pageBoxToLocal, focusKeyboard, blurKeyboard }))
 
   // Measures the stage: Fill sends the controller's size to the page; the frame cap only grows.
   useEffect(() => {
@@ -323,7 +366,10 @@ export function BrowserStreamView({
       controlRef.current = next
       setControl(next)
       controlEvent(next)
-      if (next?.controller !== 'you') clearInput()
+      if (next?.controller !== 'you') {
+        clearInput()
+        touchRef.current?.reset()
+      }
       else if (previous?.controller !== 'you' && sizeRef.current) client.send(resizeInput(sizeRef.current))
     }
     const painter = createBrowserFramePainter(canvas, () => {
@@ -339,6 +385,7 @@ export function BrowserStreamView({
         onOutput: (output) => {
           if (output.type === 'viewport') viewportRef.current = { width: output.width, height: output.height }
           if (output.type === 'control') setControlState(output)
+          if (output.type === 'probe') touchRef.current?.probeAnswer(output)
           // PAN-6042 (T3-35): the agent's pointer, mapped from page CSS px to the drawn frame.
           if (output.type === 'pointer') {
             const local = pageBoxToLocal({ x: output.x, y: output.y, width: 0, height: 0 })
@@ -370,6 +417,7 @@ export function BrowserStreamView({
       controlRef.current = null
       setControl(null)
       clearInput()
+      touchRef.current?.reset()
     }
   }, [cap, tabId, quality])
 
@@ -407,6 +455,19 @@ export function BrowserStreamView({
   )
 
   const handlePointer = (event: PointerEvent<HTMLCanvasElement>) => {
+    // PAN-6051 D-5: fingers go to the touch model; it sends nothing unless this viewer controls the tab.
+    if (event.pointerType === 'touch') {
+      if (!event.isPrimary) return
+      const { type } = event
+      const touch = touchRef.current
+      if (!touch) return
+      if (type === 'pointerdown') {
+        event.preventDefault()
+        touch.down(event)
+      } else if (type === 'pointermove') touch.move(event)
+      else touch.end(event, type === 'pointercancel')
+      return
+    }
     if (controlRef.current?.controller !== 'you') return
     // Thumb buttons drive this tab's history in handleMouseUp, never the page.
     if (historyDeltaOf(event.button) !== null) return
@@ -582,7 +643,11 @@ export function BrowserStreamView({
         spellCheck={false}
         disabled={control?.controller !== 'you'}
         defaultValue={INPUT_SENTINEL}
-        onFocus={(event) => resetInput(event.currentTarget)}
+        onFocus={(event) => {
+          resetInput(event.currentTarget)
+          onKeyboardChange?.(true)
+        }}
+        onBlur={() => onKeyboardChange?.(false)}
         className={styles.keyInput}
         onKeyDown={(event) => handleKey('down', event)}
         onKeyUp={(event) => handleKey('up', event)}
