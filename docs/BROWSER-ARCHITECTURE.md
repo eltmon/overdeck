@@ -751,6 +751,121 @@ the chip's profile.
   against a locked keyring.
 
 
+## Passwords and passkeys (P10)
+
+PAN-6046 adds a password manager and passkey handling to the server-owned browser, ported from Orca
+(`scripts/upstream-ports.json`). Saved passwords never reach the dashboard except one explicit,
+re-authenticated reveal.
+
+| Module | Owns |
+| --- | --- |
+| `packages/contracts/src/browser-passwords.ts` | Wire schemas, the four stream inputs and outputs, copy, the Orca passkey helpers, the page-script protocol types |
+| `src/lib/browser/passwords/os-seal*.ts`, `key-store.ts` | The per-home master key in the OS key store; AES-256-GCM `seal`/`unseal` |
+| `src/lib/browser/passwords/vault-file.ts`, `vault-store.ts`, `vaults.ts`, `import-merge.ts` | Vault format, the per-profile store (one promise chain per vault), the registry, merge rules |
+| `src/lib/browser/passwords/reauth.ts`, `run-process.ts` | System-password verifiers, grace, attempt limit, fill tickets |
+| `src/lib/browser/passwords/login-tracker.ts`, `save-decision.ts`, `payloads.ts` | Orca's login tracker, save-or-update table and report readers |
+| `src/lib/browser/passwords/chromium-import.ts`, `csv-import.ts` | The two import readers (Chromium reads through P9's sources, copies and keys) |
+| `src/lib/browser/passwords/service.ts` | The `BrowserPasswords` Effect service the routes use |
+| `src/dashboard/frontend/src/browser-page/passwords/*` → `design/password-detector.generated.ts` | The detector page script |
+| `src/lib/browser/tab-passwords.ts` | `TabChromeFeature`: detector install, context check, tracker, save prompt, suggestions, fill |
+| `src/lib/browser/passkey-watch-script.ts`, `tab-passkeys.ts` | The passkey watch and its `TabChromeFeature`; `passkeyRequestOf`, `cancelPasskeyRequest` |
+| `src/dashboard/server/person-credential.ts` | `isPersonCredential`, `credentialKey` |
+| `src/dashboard/server/routes/browser-passwords.ts`, `browser-password-import.ts` | Vault, re-auth and import routes |
+| `frontend/.../panes/browser/passwords/*`, `frontend/.../Settings/browser/Password*.tsx`, `lib/browserPasswordsApi.ts` | Pane save card, key icon, fill dropdown, system-password dialog, passkey banner; Settings section |
+
+**Vault and seal.** `<OVERDECK_HOME>/browser/passwords/<encodeURIComponent(profileId)>.vault.json`
+holds `{ version: 1, format: 'overdeck-browser-passwords-v1', index, passwords, notes }`: the index
+(entries and never-save origins) and each password and note are sealed separately, each with the
+binding `[kind, id, origin]` in the plaintext, so a value copied under another entry does not open.
+Sealed values are `'v1.' + base64(iv ‖ tag ‖ ciphertext)` (12-byte IV, AAD
+`overdeck-browser-passwords-v1`). Writes go to a temp file renamed into place (0600; directory 0700).
+A missing file is an empty vault; an unreadable or unopenable one answers `unreadable` or `keyLost`
+and is never overwritten. Incognito has no vault; deleting a profile deletes its vault.
+
+The master key (32 random bytes per Overdeck home, `homeTag = sha256(browserHome)[0..16]`) lives in
+the Linux Secret Service (attributes `{ application: 'overdeck', purpose: 'browser-passwords', home }`),
+the macOS login Keychain (`security`, the key on stdin only) or a Windows DPAPI blob. It is created
+only when the store has none and no vault exists, read back before use, loaded once and cached; a
+failure is held 30 s so a locked keyring does not prompt at every field focus.
+
+**Threat model.** Sealing protects vaults at rest (a copied disk, a backup, another OS user). The
+person gate (D-8) keeps agent and CLI tokens, the internal token, linked machines and connectors out
+of every password route and stream output, and the agent sandbox hides the passwords directory; it
+is not a boundary against an unsandboxed process running as the server's OS user, which can open the
+same key store and mint a root dashboard session. Reveal and Copy need the OS password, which an
+agent does not know; with "Ask for your system password before filling" on, every fill needs it too,
+which closes the fill path. With that setting off (the default), such a process could fill a saved
+login into a page it controls and read the field.
+
+**Detector.** The bundle runs in the isolated world `overdeck-passwords` of every document's top
+frame (`Page.addScriptToEvaluateOnNewDocument`), observes nothing until the host calls `enable` on
+DOMContentLoaded, and reports through the world-scoped binding `__overdeckPasswordsReport` as JSON
+`{ kind, payload }`. The host accepts a report only from the main frame's `overdeck-passwords`
+context (`Page.createIsolatedWorld` returns it; dropped at each main-frame navigation) and takes the
+origin from the main frame's URL. `typed`, `submitted` and `fieldFocused` count only while a person
+viewer controls the tab, so agents' typing is never offered and agents never get a dropdown.
+
+**Person viewers.** `/ws/browser` marks a viewer `person` when its credential is `root-session`,
+`device` or `phone`. Password outputs go to person viewers; password inputs from any other viewer,
+or from a person who does not control the tab, are dropped.
+
+| Stream message | Direction | To / from |
+| --- | --- | --- |
+| `passwordSavePrompt { prompt }` | output | person viewers, on change and attach |
+| `passwordField { field }` | output | the controlling person |
+| `passwordFillResult { requestId, ok, reason? }` | output | the filler |
+| `passkeyRequest { request }` | output | every viewer, on change and attach |
+| `passwordSaveAnswer`, `passwordFill`, `passwordFieldDismiss` | input | the controlling person |
+| `passkeyCancel` | input | the controller |
+
+| Route | Body → answer |
+| --- | --- |
+| `GET /api/browser/passwords/status` | → `BrowserPasswordsStatus` |
+| `GET /api/browser/passwords/:profileId/entries` | → `{ entries, neverOrigins }` |
+| `POST /api/browser/passwords/:profileId/entries` | `{ site, username, password, note }` → 201 summary |
+| `PUT /api/browser/passwords/:profileId/entries/:entryId` | partial → summary |
+| `DELETE /api/browser/passwords/:profileId/entries/:entryId` | → 204 |
+| `DELETE /api/browser/passwords/:profileId/entries` | → `{ deleted }` |
+| `DELETE /api/browser/passwords/:profileId/never?origin=` | → 204 |
+| `POST /api/browser/passwords/reauth` | `{ password, purpose, tabId? }` → `{ ok, fillTicket? }` |
+| `POST /api/browser/passwords/:profileId/entries/:entryId/reveal` | → `{ password, note }`, `Cache-Control: no-store` |
+| `GET /api/browser/passwords/import/sources` | → `{ machine, sources }` |
+| `POST /api/browser/passwords/:profileId/import/browser` | `{ sourceId, profileDirectory }` → `{ ok, summary }` |
+| `POST /api/browser/passwords/:profileId/import/csv` | `{ fileName, text }` → `{ ok, summary }` |
+
+Every route is `admin` and person-only (403 `person_only`); unavailable passwords answer 409
+`passwords_unavailable { reason, message }` (except `status`). Re-auth: 401 `reauth_wrong`, 429
+`reauth_locked { retryAfterSeconds }` (5 wrong in 5 minutes lock 60 s), 409 `reauth_unavailable`,
+503 `reauth_failed`; any success gives 5 minutes of grace to that credential, and a `fill` success
+returns a single-use 60 s ticket for its tab. Reveal outside the grace is 403 `reauth_required`.
+
+**Passkey watch and hold.** A page-world script (per-process binding, canceller and policy names)
+wraps `CredentialsContainer.prototype.get/create` and reports `{ pending, held }`; the host keys
+pending state by execution context (origin from `Runtime.executionContextCreated`) and publishes the
+oldest. A main-frame cross-document navigation clears it. While an agent leads the tab
+(`agentId !== null && controller === null`, observed by `onAgentLeadChanged` in `tab-control.ts`,
+fired from `broadcastControl`), new requests are held: the script is re-registered with the hold
+baked in and the policy global set in each tracked context; when the lead ends, held requests are
+cancelled. Except on Windows, Orca's capability patch reports conditional mediation, hybrid transport
+and platform passkeys as unavailable. Agents read `passkeyRequest { origin, message }` in
+`browser_status` and action effects, and `browser_dialog accept:false` cancels it.
+
+### P10 checkpoint results
+
+- **CP-5 / CP-10.1 USB security keys:** USB security keys: unverified on 2026-12-07 (no FIDO key on
+  the implementation host; follow-up [#6280](https://github.com/eltmon/overdeck/issues/6280)). Verified in real Chromium 153 headless: a `get` with no authenticator
+  stays pending and is published; Cancel rejects it with `NotAllowedError`; a CDP virtual
+  authenticator answers a `create` and nothing stays published; `isConditionalMediationAvailable()`
+  is false on Linux (`passkeys.slow.test.ts`). The account picker is retired: CDP has no
+  account-selection event and Chromium answered a two-credential `get` with no selection step.
+- **CP-10.2 macOS and Windows master keys:** unit-tested, live check pending. Linux was checked live
+  with a throwaway Secret Service item (written, read back, replaced in place, deleted).
+- **CP-10.3 password verifiers:** Linux `unix_chkpwd` answered a random wrong password with exit 7
+  through the real helper; a correct password was never typed (the operator's check after merge).
+  macOS and Windows: unit-tested, live check pending.
+- **Real-Chromium save and fill:** `passwords.slow.test.ts` proves save, fill and `origin-changed`
+  end to end.
+
 ## Delivery (P5)
 
 PAN-6041 delivers Design Mode notes and diff review notes to conversations and issue agents.

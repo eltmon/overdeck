@@ -2,7 +2,7 @@ import type { BrowserTabSnapshot } from '@overdeck/contracts';
 import { Effect, Exit, Queue, Scope } from 'effect';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { ViewerOutput } from '../host-types.js';
+import type { ServerTab, ViewerOutput } from '../host-types.js';
 import { BrowserTabNotLiveError } from '../server-browser.js';
 import { snapshotAfterEvent, type BrowserViewer } from '../viewer.js';
 import { FakePage, hostHarness, settle, stopServerBrowser, type FakeCdp, type HostHarness } from './browser-host-fakes.js';
@@ -35,7 +35,7 @@ async function attach(
   harness: HostHarness,
   tabId: string,
   page: FakePage,
-  options: { readonly maxWidth?: number; readonly maxHeight?: number; readonly quality?: number } = {},
+  options: { readonly maxWidth?: number; readonly maxHeight?: number; readonly quality?: number; readonly person?: boolean } = {},
 ): Promise<Attached> {
   const host = await harness.host();
   const scope = await Effect.runPromise(Scope.make());
@@ -79,6 +79,16 @@ describe('stream viewer (real timers)', () => {
     const frames = ofType(outputs, 'frame');
     expect(frames).toHaveLength(1);
     expect(Buffer.from(frames[0]!.data).toString()).toBe('still');
+  });
+
+  it('marks a viewer as a person only when the route says so (PAN-6046 D-8)', async () => {
+    const harness = hostHarness();
+    const { snapshot, page } = await openTab(harness);
+    await attach(harness, snapshot.tabId, page);
+    await attach(harness, snapshot.tabId, page, { person: true });
+    const host = await harness.host();
+    const tab = await Effect.runPromise(host.withLiveTab(snapshot.tabId, async (live: ServerTab) => live));
+    expect([...tab.viewerSet].map((viewer) => viewer.person)).toEqual([false, true]);
   });
 
   it('queues screencast frames as raw JPEG bytes', async () => {

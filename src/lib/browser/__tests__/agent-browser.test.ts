@@ -28,6 +28,8 @@ import { feature as tabDownloads, saveBufferAsDownload } from '../tab-downloads.
 import { buildNavigationPolicyInput } from '../navigation-policy.js';
 import { SessionControl } from '../session-control.js';
 import { claimForAgent } from '../tab-control.js';
+import { PASSKEY_BINDING, PASSKEY_CANCEL } from '../passkey-watch-script.js';
+import { feature as tabPasskeys } from '../tab-passkeys.js';
 
 // PAN-6042 WI-12: agent tab operations against a fake host with real control lanes.
 
@@ -419,6 +421,53 @@ describe('notes (PAN-6041)', () => {
     await expect(fake.browser.notes(agentA, other)).rejects.toMatchObject({ code: 'tab_not_found' });
     await expect(fake.browser.status(agentA, other)).rejects.toMatchObject({ code: 'tab_not_found' });
   });
+
+describe('passkey requests (PAN-6046 FR-12)', () => {
+  /** Installs the passkey watch on a fake tab and reports a pending request from https://a.test. */
+  async function withPasskey() {
+    const fake = fakeHost();
+    const tabId = fake.add({ kind: 'issue', issueId: 'PAN-1' });
+    const live = fake.live.get(tabId)!;
+    const cdp = Object.assign(new EventEmitter(), { send: vi.fn(async () => ({})) });
+    Object.assign(live.tab, { cdp, closing: false });
+    await tabPasskeys.install!(live.tab, {} as BrowserHostInternals);
+    cdp.emit('Runtime.executionContextCreated', { context: { id: 5, origin: 'https://a.test', auxData: { isDefault: true } } });
+    const report = (pending: boolean) =>
+      cdp.emit('Runtime.bindingCalled', { name: PASSKEY_BINDING, payload: JSON.stringify({ pending, held: false }), executionContextId: 5 });
+    report(true);
+    return { fake, tabId, cdp, report };
+  }
+
+  it('reports the pending request in status with what to do about it', async () => {
+    const { fake, tabId } = await withPasskey();
+    const status = await fake.browser.status(agentA, tabId);
+    expect(status.passkeyRequest?.origin).toBe('https://a.test');
+    expect(status.passkeyRequest?.message).toContain('browser_dialog accept:false');
+  });
+
+  it('cancels it with dialog accept:false when no JavaScript dialog is open', async () => {
+    const { fake, tabId, cdp, report } = await withPasskey();
+    await fake.browser.dialog(agentA, { tabId, accept: false });
+    expect(cdp.send).toHaveBeenCalledWith('Runtime.evaluate', { expression: expect.stringContaining(`${PASSKEY_CANCEL}"](false)`), contextId: 5 });
+    report(false);
+    expect((await fake.browser.status(agentA, tabId)).passkeyRequest).toBeNull();
+  });
+
+  it('refuses accept:true with bad_request', async () => {
+    const { fake, tabId } = await withPasskey();
+    await expect(fake.browser.dialog(agentA, { tabId, accept: true })).rejects.toMatchObject({
+      code: 'bad_request',
+      message: expect.stringContaining("can't provide"),
+    });
+  });
+
+  it('adds the request to action effects', async () => {
+    const { fake, tabId } = await withPasskey();
+    const tab = fake.live.get(tabId)!.tab;
+    expect(fake.browser.effectsHost(tab).passkeyRequest?.()).toEqual({ origin: 'https://a.test', message: expect.stringContaining("can't provide") });
+  });
+});
+
 });
 
 describe('environment-port target and the owner default host (PAN-6047 WI-22, D-24)', () => {

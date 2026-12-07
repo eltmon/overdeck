@@ -110,6 +110,15 @@ describe('BrowserStreamView', () => {
     ])
   })
 
+  it('keeps a key the pane intercepts, and its keyup, from the page (PAN-6046)', async () => {
+    const { textarea } = await mount('you', { onKeyIntercept: (event) => event.key === 'ArrowDown' })
+    fireEvent.keyDown(textarea, { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40 })
+    fireEvent.keyUp(textarea, { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40 })
+    expect(stream.sent).toEqual([])
+    fireEvent.keyDown(textarea, { key: 'a', code: 'KeyA', keyCode: 65 })
+    expect(stream.sent).toHaveLength(1)
+  })
+
   it('sends a paste as one text input', async () => {
     const { textarea } = await mount()
     fireEvent.paste(textarea, { clipboardData: { getData: (type: string) => (type === 'text/plain' ? 'pasted words' : '') } })

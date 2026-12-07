@@ -44,7 +44,7 @@ import {
   readDevToolsDockLayout,
   writeDevToolsDockLayout,
   type BrowserDevToolsDockLayout,
-} from './devtools/browserDevToolsDock'
+} from './devtools/browserDevToolsDockLayout'
 
 /** Most closed tabs a pane can reopen. */
 export const BROWSER_CLOSED_TABS_KEPT = 10

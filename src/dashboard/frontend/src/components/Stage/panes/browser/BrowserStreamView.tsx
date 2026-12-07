@@ -115,6 +115,8 @@ export interface BrowserStreamViewProps {
   readonly onDragState?: (over: boolean) => void
   /** PAN-6052: explorer files dropped on the stream, at a page point. */
   readonly onDropExplorer?: (payload: { readonly rootId: string; readonly paths: readonly string[] }, point: { readonly x: number; readonly y: number }) => void
+  /** PAN-6046: a keydown the pane takes first (the fill dropdown's ↑ ↓ Enter Escape); true keeps it, and its keyup, from the page. */
+  readonly onKeyIntercept?: (event: { readonly key: string }) => boolean
   // PAN-6051 (P15) phone seams.
   /** JPEG quality of the stream (1–100); the server's default when absent. */
   readonly quality?: number
@@ -152,6 +154,7 @@ export function BrowserStreamView({
   onRichPaste,
   onDropFiles,
   onDragState,
+  onKeyIntercept,
   onDropExplorer,
   quality,
   maxFrameSize,
@@ -161,6 +164,8 @@ export function BrowserStreamView({
   sendsResize,
 }: BrowserStreamViewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  /** PAN-6046: the key whose keydown the pane intercepted; its keyup is not sent either. */
+  const interceptedKeyRef = useRef<string | null>(null)
   /** The key whose keydown went out as an edit command; its keyup is not sent either. */
   const editKeyRef = useRef<string | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
@@ -568,6 +573,17 @@ export function BrowserStreamView({
       return
     }
     if (event.shiftKey && event.key === 'Insert') return
+    // PAN-6046: the fill dropdown takes its keys before the page does.
+    if (action === 'up' && interceptedKeyRef.current === event.code) {
+      interceptedKeyRef.current = null
+      event.preventDefault()
+      return
+    }
+    if (action === 'down' && onKeyIntercept?.(event)) {
+      interceptedKeyRef.current = event.code
+      event.preventDefault()
+      return
+    }
     // Enter carries "\r" like Puppeteer's key table, so forms submit and textareas break lines.
     const text = shortcut ? undefined : [...event.key].length === 1 ? event.key : event.key === 'Enter' ? '\r' : undefined
     send({

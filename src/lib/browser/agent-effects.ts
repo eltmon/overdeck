@@ -8,8 +8,8 @@
 // navigation; `domcontentloaded`, a main-frame `requestfailed` that is not ERR_ABORTED, or a
 // `download` ends it); popups and blocked popups come from the host's tab events; the effects
 // shape is Overdeck's `BrowserAutomationEffects` (url/title as from→to, counts for blocked
-// popups and downloads, the pending dialog and file chooser); Orca's passkey effect is not
-// ported (P10); PAN-6043 (P7) adds `blockedPrints`, the `window.print()` calls refused during the
+// popups and downloads, the pending dialog and file chooser); Orca's passkey effect is ported by
+// PAN-6046 (P10) as `passkeyRequest`; PAN-6043 (P7) adds `blockedPrints`, the `window.print()` calls refused during the
 // action, from tab-print.ts; `expectUrl` refuses a step whose tab URL differs.
 import type { BrowserAutomationEffects, BrowserTabEvent } from '@overdeck/contracts';
 import type { ConsoleMessage, Page, Request } from 'playwright-core';
@@ -39,6 +39,8 @@ export interface ActionEffectsHost {
   readonly pageChange?: () => Promise<{ readonly added: string[]; readonly removed: string[] } | null>;
   /** PAN-6043 (D-12): how many `window.print()` calls the tab has refused so far. */
   readonly blockedPrints?: () => number;
+  /** PAN-6046 (§5.9): the passkey request the page waits on, if any. */
+  readonly passkeyRequest?: () => { readonly origin: string; readonly message: string } | null;
 }
 
 export interface ActionEffectsOptions {
@@ -130,6 +132,7 @@ async function settle(
     consoleErrors: watch.consoleErrors.map((error) => clip(error)),
     dialog: host.dialog(),
     fileChooser: host.fileChooser(),
+    ...(host.passkeyRequest ? { passkeyRequest: host.passkeyRequest() } : {}),
     ...(page === undefined ? {} : { page }),
     loading,
     settled: !loading && quiet,

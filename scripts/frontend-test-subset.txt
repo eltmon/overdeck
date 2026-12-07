@@ -39,6 +39,8 @@ src/browser-page/overlay/__tests__/overlay-core.test.ts
 src/browser-page/overlay/__tests__/overlay-style.test.ts
 src/browser-page/overlay/__tests__/overlay-tools.test.ts
 src/browser-page/page-world/__tests__/page-world.test.ts
+src/browser-page/passwords/__tests__/detector.test.ts
+src/browser-page/passwords/__tests__/form-parser.test.ts
 src/components/ActivityPanel.test.tsx
 src/components/Agents/directory/directory-tree.test.ts
 src/components/Agents/live/live-model.test.ts
@@ -83,6 +85,10 @@ src/components/Settings/browser/__tests__/AgentsPanel.test.tsx
 src/components/Settings/browser/__tests__/NetworkPanel.test.tsx
 src/components/Stage/panes/browser/BrowserEgressChip.test.tsx
 src/components/Settings/browser/__tests__/CapturesSection.test.tsx
+src/components/Settings/browser/__tests__/PasswordEntryDialog.test.tsx
+src/components/Settings/browser/__tests__/PasswordImportMenu.test.tsx
+src/components/Settings/browser/__tests__/PasswordNeverList.test.tsx
+src/components/Settings/browser/__tests__/PasswordsPanel.test.tsx
 src/components/Stage/panes/browser/design/__tests__/DesignPalette.test.tsx
 src/components/Stage/panes/browser/design/__tests__/GrabUi.test.tsx
 src/components/Stage/panes/browser/design/__tests__/MarkupEditor.test.tsx
@@ -100,6 +106,10 @@ src/components/Settings/browser/__tests__/IdentityPanel.test.tsx
 src/components/Settings/browser/__tests__/NewProfileDialog.test.tsx
 src/components/Settings/browser/__tests__/ProfilesPanel.test.tsx
 src/components/Settings/browser/__tests__/SiteSettingsPanel.test.tsx
+src/components/Stage/panes/browser/passwords/__tests__/BrowserPasskeyBanner.test.tsx
+src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordFillDropdown.test.tsx
+src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordSavePrompt.test.tsx
+src/components/Stage/panes/browser/passwords/__tests__/SystemPasswordDialog.test.tsx
 src/components/__tests__/ActivityFeedTab.test.tsx
 src/components/browser-import/__tests__/ConfigureStep.test.tsx
 src/components/browser-import/__tests__/DoneStep.test.tsx
@@ -743,6 +753,7 @@ src/lib/__tests__/appearance.test.ts
 src/lib/__tests__/attachmentEndpoint.test.ts
 src/lib/__tests__/bootRequests.test.ts
 src/lib/__tests__/browserDocuments.test.ts
+src/lib/__tests__/browserPasswordsApi.test.tsx
 src/lib/__tests__/buildDrift.test.ts
 src/lib/__tests__/citationFormat.test.ts
 src/lib/__tests__/colorThemeEditor.test.ts

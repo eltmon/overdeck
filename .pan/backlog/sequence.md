@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-07T09:06:29Z · model: claude-opus-5-5 · open: 781_
+_Last sequenced: 2026-12-07T12:15:01Z · model: claude-opus-5-5 · open: 781_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -353,7 +353,6 @@ _Last sequenced: 2026-12-07T09:06:29Z · model: claude-opus-5-5 · open: 781_
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
-| 310 | PAN-6047 | L | medium | ok |  |  | Dev-server discovery; browse linked-machine and Fly workspaces through their network; needs P2 (P6 merged). |
 | 310 | PAN-6138 | L | low | ok |  |  | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
 | 311 | PAN-1311 | M | high | needs-refinement |  |  | Swarm: fast-track tier |
 | 313 | PAN-4863 | S | medium | ok |  |  | Manual AC-10 check of Anywhere connect on a real systemd VPS; needs a release shipping `pan connect` and a human-provisioned VPS. |
@@ -381,6 +380,7 @@ _Last sequenced: 2026-12-07T09:06:29Z · model: claude-opus-5-5 · open: 781_
 | 335 | PAN-6050 | XL | low | ok |  |  | Desktop app native webview with CDP relay, native PiP, tunnel, OS passkey bridges; needs P2 (P6 merged). |
 | 335 | PAN-6051 | L | low | ok |  |  | Mobile app browser: streamed tabs, touch, PiP, open-on-device tunnelled webview; needs P2. |
 | 336 | PAN-2720 | M | high | ok |  |  | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
+| 336 | PAN-6280 | XS | low | ok |  | PAN-6046 | Verify a physical USB FIDO key completes passkey flows in server Chromium; needs real hardware, so operator-run. Waits on P10. |
 | 338 | PAN-2358 | M | high | ok |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
 | 339 | PAN-5495 | S | medium | ok |  |  | MCP relay S-F: Google Trust Services fallback CA via EAB when Let's Encrypt rate-limits. S-D (PAN-5493) closed; unblocked. |
 | 340 | PAN-2193 | S | high | ok |  |  | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
@@ -1116,7 +1116,7 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-07T09:06:29Z",
+  "generatedAt": "2026-12-07T12:15:01Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 781,
@@ -5610,19 +5610,6 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
       "planning": "auto"
     },
     {
-      "issue": "PAN-6047",
-      "rank": 310,
-      "size": "L",
-      "importance": "medium",
-      "score": 46,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Dev-server discovery; browse linked-machine and Fly workspaces through their network; needs P2 (P6 merged).",
-      "rationale": "Rank unchanged; dropped PAN-6042 (P6 agent browser control) from dependsOn because it merged and closed.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6138",
       "rank": 310,
       "size": "L",
@@ -5963,6 +5950,21 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
       "condition": "ok",
       "dependsOn": [],
       "why": "File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6280",
+      "rank": 336,
+      "size": "XS",
+      "importance": "low",
+      "score": 30,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6046"
+      ],
+      "why": "Verify a physical USB FIDO key completes passkey flows in server Chromium; needs real hardware, so operator-run. Waits on P10.",
+      "rationale": "New issue filed from PAN-6046 checkpoint CP-10.1; ranked just after the browser P10-P16 band because it only verifies P10 and needs a physical key an agent cannot supply.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12016,13 +12018,6 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
     },
     {
       "from": "PAN-6035",
-      "to": "PAN-6047",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6035",
       "to": "PAN-6048",
       "type": "contains",
       "source": "github-ref",
@@ -12055,6 +12050,20 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6035",
+      "to": "PAN-6280",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6046",
+      "to": "PAN-6280",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
     },
     {
       "from": "PAN-6089",

@@ -86,6 +86,8 @@ describe('BrowserOmnibox', () => {
         defaultViewport: { _tag: 'Fill' },
         downloadsDir: '/d',
         keepSessionCookies: true,
+        offerToSavePasswords: true,
+        passwordFillReauth: false,
       },
     })
     renderWithBrowserChrome(<BrowserOmnibox />, chrome, client())
@@ -107,6 +109,8 @@ describe('BrowserOmnibox', () => {
         defaultViewport: { _tag: 'Fill' },
         downloadsDir: '/d',
         keepSessionCookies: true,
+        offerToSavePasswords: true,
+        passwordFillReauth: false,
       },
     })
     renderWithBrowserChrome(<BrowserOmnibox />, chrome, client())

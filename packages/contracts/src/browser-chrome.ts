@@ -503,5 +503,9 @@ export const BrowserGeneralSettings = Schema.Struct({
   downloadsDir: NonEmptyString,
   /** Keep session cookies across engine restarts (PAN-6045 ORCA-12). */
   keepSessionCookies: Schema.Boolean,
+  /** Offer to save a login a person typed (PAN-6046 D-18, `browser.offer_to_save_passwords`). */
+  offerToSavePasswords: Schema.Boolean,
+  /** Ask for the system password before every fill (PAN-6046 D-9, `browser.password_fill_reauth`). */
+  passwordFillReauth: Schema.Boolean,
 })
 export type BrowserGeneralSettings = typeof BrowserGeneralSettings.Type

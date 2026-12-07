@@ -221,6 +221,7 @@
     "smee-client": "^5.0.0",
     "sodium-native": "5.2.0",
     "sqlite-vec": "^0.1.9",
+    "tldts": "7.6.6",
     "toml": "^4.3.0",
     "web-push": "3.6.7",
     "werift": "0.25.1",

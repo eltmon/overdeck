@@ -1638,7 +1638,7 @@
     "commit": "e11a9dfb860"
   },
   {
-    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/devtools/browserDevToolsDock.ts",
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/devtools/browserDevToolsDockLayout.ts",
     "upstream": "orca",
     "path": "src/shared/browser/devtools/browser-devtools-dock.ts",
     "commit": "3a8da6b4e4c"
@@ -1732,6 +1732,270 @@
     "upstream": "orca",
     "path": "src/shared/network/network-proxy.ts",
     "commit": "e11a9dfb860"
+  },
+  {
+    "local": "packages/contracts/src/browser-passwords.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/passwords/browser-passwords-types.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "packages/contracts/src/browser-passwords.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/prompts/browser-passkey-request.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/__tests__/form-parser.test.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-form-parser.test.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/detector.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-detector.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/element-tokens.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-element-tokens.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/field-fill.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-field-fill.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/field-rules.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-field-rules.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/focus-tracker.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-focus-tracker.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/form-parser.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-form-parser.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/form-scan.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-form-scan.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/guest-port.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-guest-channels.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/guest-port.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-guest-port.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/passwords/submit-tracker.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passwords/browser-password-submit-tracker.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Settings/browser/PasswordEntryDialog.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/settings/browser/passwords/BrowserPasswordEntryDialog.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Settings/browser/PasswordImportMenu.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/settings/browser/passwords/BrowserPasswordImportMenu.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Settings/browser/PasswordImportMenu.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/settings/browser/passwords/browser-password-import-toast.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Settings/browser/PasswordNeverList.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/settings/browser/passwords/BrowserPasswordNeverList.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Settings/browser/PasswordsPanel.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/settings/browser/passwords/BrowserPasswordsSection.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Settings/browser/PasswordsPanel.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/settings/browser/passwords/BrowserPasswordList.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Settings/browser/PasswordsPanel.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/settings/browser/passwords/BrowserPasswordPreferences.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/passwords/BrowserPasskeyBanner.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/assemble-chrome/feedback/BrowserPasskeyRequestBanner.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/passwords/BrowserPasswordFillDropdown.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/passwords/BrowserPasswordFillDropdown.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/passwords/BrowserPasswordKeyButton.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/passwords/BrowserPasswordSaveButton.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/passwords/BrowserPasswordSavePrompt.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/passwords/BrowserPasswordSaveButton.tsx",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/passwords/useBrowserCredentials.ts",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/passwords/browser-password-page-store.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/passwords/useBrowserCredentials.ts",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/assemble-chrome/feedback/browser-passkey-request-state.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passkey-watch-script.ts",
+    "upstream": "orca",
+    "path": "src/preload/browser/passkeys/browser-passkey-request-watch.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/__tests__/csv-import.test.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-csv-import.test.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/__tests__/origin.test.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-origin.test.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/__tests__/vault-store.test.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-store.test.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/chromium-import.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-chromium-import.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/csv-import.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-csv-import.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/import-merge.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-import-merge.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/login-tracker.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-login-tracker.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/origin.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-origin.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/payloads.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-guest-payloads.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/reauth.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-reauth.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/save-decision.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-save-decision.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/vault-file.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-vault-file.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/vault-store.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-store.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/passwords/vaults.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-vaults.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/tab-passkeys.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/webauthn/browser-passkey-requests.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/tab-passwords.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-guest-service.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "src/lib/browser/tab-passwords.ts",
+    "upstream": "orca",
+    "path": "src/main/browser-passwords/browser-password-save-prompts.ts",
+    "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
   },
   {
     "local": "apps/mobile/android/app/src/main/java/ai/overdeck/app/LocalPreviewSocksListener.java",

@@ -301,6 +301,18 @@ A few controls change local UI instead of moving to another catalog state:
 
 ## Deviations from the PRD
 
+- `settings.passwords` (PAN-6046 D-17a): the section adds search, Edit, Add,
+  Copy, Delete all, the never-save list and the "Ask for your system password
+  before filling" toggle, which the catalog requires and the state omits; they
+  use the approved table and row styles.
+- `settings.passwords` (PAN-6046 D-17b): "Import from Chrome" reads "Import
+  from a browser…" and opens a menu of detected Chromium-family browsers and
+  profiles, because Edge, Brave, Vivaldi, Opera, Arc, Helium and Comet share
+  the format.
+- The fill dropdown and the system-password dialog (PAN-6046 D-17c) have no
+  approved state; they follow `pane.prompt-auth`'s card and field styles.
+- `pane.password-save` (PAN-6046 D-17d): the Username field is editable, as
+  Orca's answer carries an edited username.
 - `design.region`: the marquee covers the orders toolbar (Status, Scan
   barcode, Delete order), which is what makes the "3 elements" label true;
   the PRD placed it over the table header, which is one element.
