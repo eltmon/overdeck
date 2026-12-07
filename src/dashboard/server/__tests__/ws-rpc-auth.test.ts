@@ -220,6 +220,26 @@ describe('scoped /ws/rpc method groups (PAN-4645 WI-6)', () => {
     expect(builds).toHaveLength(2);
   });
 
+  it('an isolated agent also loses the conversation-content and read-model RPC methods (PAN-6231)', () => {
+    const isolated: DashboardCredential = {
+      kind: 'token', tokenId: 'iso', scopes: ['read:conversations', 'read:events', 'read:state'],
+      agentId: 'agent-pan-1', agentKind: 'agent', role: 'work',
+    };
+    const contentTags = [
+      WS_METHODS.subscribeConversationMessages, WS_METHODS.getSnapshot,
+      WS_METHODS.replayEvents, WS_METHODS.subscribeDomainEvents,
+    ];
+    // With isolation on, the scopes still allow these methods, but the fence omits them.
+    const omitIsolated = omittedRpcTags(isolated, { isolationEnabled: () => true });
+    for (const tag of contentTags) expect(omitIsolated, tag).toContain(tag);
+    // subscribeUiCommands is not conversation content, so the isolated agent keeps it.
+    expect(omitIsolated).not.toContain(WS_METHODS.subscribeUiCommands);
+    // The same token with isolation off (and any non-isolated token with these scopes) keeps them:
+    // the extra omit is the isolation fence, not the scope table.
+    const omitPlain = omittedRpcTags(isolated, { isolationEnabled: () => false });
+    for (const tag of contentTags) expect(omitPlain, tag).not.toContain(tag);
+  });
+
   it('a phone credential with PHONE_TOKEN_SCOPES keeps the five Pipeline RPC tags (PAN-6156 FR-7)', async () => {
     const pipelineTags = [
       WS_METHODS.getSnapshot,
