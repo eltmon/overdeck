@@ -25,6 +25,7 @@ import { readBrowserConfig } from '../../../lib/browser/config.js';
 import { attributeProcess, loadAttributionInputs } from '../../../lib/browser/dev-servers/attribution.js';
 import { listPreviewPorts } from '../../../lib/browser/dev-servers/configured-ports.js';
 import { DevServers, type DevServerQuery, type DevServersDeps } from '../../../lib/browser/dev-servers/dev-servers.js';
+import { sharedLocalhostLabelProxy } from '../../../lib/browser/dev-servers/label-proxy.js';
 import { collectListeners } from '../../../lib/browser/dev-servers/listeners.js';
 import { DevServerStopError, stopDevServer } from '../../../lib/browser/dev-servers/stop-server.js';
 import { createWebProbe } from '../../../lib/browser/dev-servers/web-probe.js';
@@ -71,6 +72,10 @@ export function defaultDevServersDeps(): DevServersDeps {
     configuredPorts: defaultConfiguredPorts,
     refusedPorts: devServerRefusedPorts,
     portDiscovery: () => readBrowserConfig().network.portDiscovery,
+    labels: {
+      enabled: () => readBrowserConfig().network.localhostLabels,
+      replaceRoutes: (routes) => sharedLocalhostLabelProxy().replaceRoutes(routes),
+    },
   };
 }
 

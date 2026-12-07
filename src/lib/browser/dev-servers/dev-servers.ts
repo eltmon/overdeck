@@ -10,12 +10,16 @@
  * lists every discovered row, unattributed ones with `owner: null`.
  *
  * With `browser.network.port_discovery: false` the answer is `discovery: 'off'` with no rows.
+ * With `browser.network.localhost_labels: true` (WI-7, D-17) each attributed server is registered
+ * with the label proxy after the scan and its row carries `labelUrl`; a scan with labels off
+ * unregisters every label.
  */
 import type { BrowserDevServer, BrowserDevServerList, BrowserTabOwner } from '@overdeck/contracts';
 
 import type { AttributionInputs } from './attribution.js';
 import { isDroppedProcessName } from './attribution.js';
 import { stoppedConfiguredPorts, type PreviewPort } from './configured-ports.js';
+import { labelRouteKey, type LabelRoute } from './label-proxy.js';
 import type { ListenerScan, ListeningSocket } from './listeners.js';
 import type { WebProbe } from './web-probe.js';
 
@@ -40,6 +44,11 @@ export interface DevServersDeps {
   readonly refusedPorts: () => Promise<ReadonlySet<number>>;
   /** `browser.network.port_discovery`. */
   readonly portDiscovery: () => boolean;
+  /** WI-7: `browser.network.localhost_labels` and the label proxy's registrations. */
+  readonly labels?: {
+    readonly enabled: () => boolean;
+    readonly replaceRoutes: (routes: ReadonlyArray<LabelRoute>) => Promise<ReadonlyMap<string, string>>;
+  };
   readonly now?: () => number;
 }
 
@@ -58,6 +67,8 @@ interface Scan {
   readonly listening: ReadonlySet<number>;
   /** Listening ports that answer HTTP, attributed or not. */
   readonly servers: ReadonlyArray<ScannedServer>;
+  /** WI-7: each labelled server's label URL, by port. */
+  readonly labelUrls: ReadonlyMap<number, string>;
 }
 
 type ScanResult = Scan | { readonly supported: false; readonly message: string };
@@ -124,11 +135,27 @@ export class DevServers {
         return { port, pid, processName, owners: owners ?? [] };
       }),
     );
+    const kept = servers.filter((server): server is ScannedServer => server !== null).sort((a, b) => a.port - b.port);
     return {
       supported: true,
       listening: new Set(ports.map(([port]) => port)),
-      servers: servers.filter((server): server is ScannedServer => server !== null).sort((a, b) => a.port - b.port),
+      servers: kept,
+      labelUrls: await this.registerLabels(kept),
     };
+  }
+
+  /** Registers the attributed servers with the label proxy when labels are on; off unregisters them all. */
+  private async registerLabels(servers: ReadonlyArray<ScannedServer>): Promise<ReadonlyMap<number, string>> {
+    const labels = this.deps.labels;
+    if (!labels) return new Map();
+    const routes = labels.enabled()
+      ? servers.flatMap((server) => (server.owners[0] ? [{ owner: server.owners[0], port: server.port }] : []))
+      : [];
+    const urls = await labels.replaceRoutes(routes);
+    return new Map(routes.flatMap((route) => {
+      const url = urls.get(labelRouteKey(route));
+      return url === undefined ? [] : [[route.port, url] as const];
+    }));
   }
 
   async list(query: DevServerQuery): Promise<BrowserDevServerList> {
@@ -142,13 +169,13 @@ export class DevServers {
   }
 
   private allRows(scan: Scan): BrowserDevServer[] {
-    return scan.servers.map((server) => this.discoveredRow(server, server.owners[0] ?? null));
+    return scan.servers.map((server) => this.discoveredRow(server, server.owners[0] ?? null, scan));
   }
 
   private async ownerRows(scan: Scan, owner: BrowserTabOwner): Promise<BrowserDevServer[]> {
     const rows = new Map<number, BrowserDevServer>();
     for (const server of scan.servers) {
-      if (server.owners.some((candidate) => sameOwner(candidate, owner))) rows.set(server.port, this.discoveredRow(server, owner));
+      if (server.owners.some((candidate) => sameOwner(candidate, owner))) rows.set(server.port, this.discoveredRow(server, owner, scan));
     }
     const refused = await this.deps.refusedPorts();
     const configured = (await this.deps.configuredPorts(owner)).filter(({ port }) => !refused.has(port));
@@ -160,7 +187,7 @@ export class DevServers {
       }
       // Another process (or nobody Overdeck knows) holds the owner's configured port.
       const server = scan.servers.find((candidate) => candidate.port === port);
-      if (server) rows.set(port, { ...this.discoveredRow(server, owner), label, source: 'configured', stoppable: false });
+      if (server) rows.set(port, { ...this.discoveredRow(server, owner, scan), label, source: 'configured', stoppable: false });
     }
     for (const stopped of stoppedConfiguredPorts(configured, scan.listening)) {
       rows.set(stopped.port, {
@@ -179,7 +206,8 @@ export class DevServers {
     return [...rows.values()].sort((a, b) => a.port - b.port);
   }
 
-  private discoveredRow(server: ScannedServer, owner: BrowserTabOwner | null): BrowserDevServer {
+  private discoveredRow(server: ScannedServer, owner: BrowserTabOwner | null, scan: Scan): BrowserDevServer {
+    const labelUrl = scan.labelUrls.get(server.port);
     return {
       label: server.processName ?? `Port ${server.port}`,
       url: urlFor(server.port),
@@ -191,6 +219,7 @@ export class DevServers {
       pid: server.pid,
       processName: server.processName,
       stoppable: server.pid !== null,
+      ...(labelUrl === undefined ? {} : { labelUrl }),
     };
   }
 }
