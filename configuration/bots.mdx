@@ -16,7 +16,7 @@ bot integration; this page covers MCP clients only.
 There are two ways in, and both keep the traffic encrypted until it reaches
 hardware you control:
 
-- **A bot with a shell** (Hermes, OpenClaw, Grok Build) runs the
+- **A bot with a shell** (Hermes, OpenClaw, Grok Build, Claude Code, Codex) runs the
   Overdeck connector next to it. The connector pairs with one machine and
   reaches it over an end-to-end encrypted channel, directly or through the
   relay. You can use Tailscale instead.
@@ -278,6 +278,66 @@ conversations (see [Grok Build CLI](/configuration/harnesses#grok-build-cli)).
 A harness agent already gets its own per-agent `overdeck` MCP server over ACP,
 so it does not need this plugin; on a host that runs `grok` harness agents, the
 plugin's own `overdeck` server also loads into those sessions.
+
+### Claude Code
+
+The Claude Code plugin lives in
+[`integrations/claude-code/`](https://github.com/eltmon/overdeck/tree/main/integrations/claude-code).
+It is for the Claude Code CLI on your computer; for claude.ai, see
+[Claude](#claude). Install it:
+
+```bash
+claude plugin marketplace add eltmon/overdeck
+claude plugin install overdeck@overdeck
+```
+
+Adding the marketplace clones the Overdeck repository. The plugin declares the
+`overdeck` MCP server, which runs the connector on your computer. Connect once
+in a terminal, with `<version>` set to the `@overdeck/core` version the
+plugin's README pins:
+
+```bash
+npx -y @overdeck/core@<version> mcp connector connect --name "Claude Code"
+```
+
+Open the sign-in link it prints and pick your machine. Run the command again
+and follow the `next` text it prints, approving the request in Needs you when
+it asks, until it prints `ready`. Then restart Claude Code. Do not register the
+server it prints: the plugin already declares it. Type
+`/overdeck:overdeck pending` to list prompts that wait for you.
+
+Installed and checked from a local checkout on 2026-12-06 (Claude Code
+2.1.337); the paired end-to-end check has not been run yet. See
+[`integrations/claude-code/docs/verification.md`](https://github.com/eltmon/overdeck/blob/main/integrations/claude-code/docs/verification.md).
+
+### Codex
+
+The Codex plugin lives in
+[`integrations/codex/`](https://github.com/eltmon/overdeck/tree/main/integrations/codex).
+It is for the Codex CLI on your computer. Install it:
+
+```bash
+codex plugin marketplace add eltmon/overdeck
+codex plugin add overdeck@overdeck
+```
+
+Adding the marketplace clones the Overdeck repository. The plugin declares the
+`overdeck` MCP server, which runs the connector on your computer. Connect once
+in a terminal, with `<version>` set to the `@overdeck/core` version the
+plugin's README pins:
+
+```bash
+npx -y @overdeck/core@<version> mcp connector connect --name "Codex"
+```
+
+Open the sign-in link it prints and pick your machine. Run the command again
+and follow the `next` text it prints, approving the request in Needs you when
+it asks, until it prints `ready`. Then restart Codex. Do not register the
+server it prints: the plugin already declares it.
+
+Installed and checked from a local checkout on 2026-12-06 (codex-cli
+0.174.0); the paired end-to-end check has not been run yet. See
+[`integrations/codex/docs/verification.md`](https://github.com/eltmon/overdeck/blob/main/integrations/codex/docs/verification.md).
 
 ### Grok Bot
 
