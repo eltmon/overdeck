@@ -53,6 +53,10 @@ function mockFetch(onWrite?: (method: string, url: string, body: unknown) => Res
     if (method === 'GET' && url === '/api/browser/captures') {
       return new Response(JSON.stringify({ captures: [], count: 0, totalBytes: 0, directory: '/c' }), { status: 200 });
     }
+    // PAN-6048: Settings → Browser → Extensions.
+    if (method === 'GET' && url === '/api/browser/extensions') {
+      return new Response(JSON.stringify({ status: { enabled: true, policy: { locked: false, message: null }, partitions: [] }, extensions: [] }), { status: 200 });
+    }
     if (method === 'GET' && url.startsWith('/api/browser/sites')) {
       return new Response(JSON.stringify({ profileId: 'default', permissions: [], display: [], certificates: [] }), { status: 200 });
     }
@@ -106,6 +110,7 @@ describe('ProfilesPanel (PAN-6044)', () => {
       'Site settings',
       'Browser identity',
       'Agents & memory',
+      'Extensions',
     ]);
     expect(await screen.findByTestId('browser-profiles-table')).toBeInTheDocument();
   });
