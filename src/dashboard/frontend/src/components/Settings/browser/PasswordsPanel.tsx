@@ -32,6 +32,7 @@ import { useConfirm } from '../../DialogProvider'
 import { SystemPasswordDialog } from '../../Stage/panes/browser/passwords/SystemPasswordDialog'
 import { Toggle } from '../Shared/Toggle'
 import { PasswordEntryDialog } from './PasswordEntryDialog'
+import { PasswordImportMenu } from './PasswordImportMenu'
 import { PasswordNeverList } from './PasswordNeverList'
 import { useBrowserProfiles, useBrowserSettings, useWriteBrowserSettings } from './browserSettingsApi'
 
@@ -291,6 +292,7 @@ export function PasswordsPanel() {
           </tbody>
         </table>
       )}
+      <PasswordImportMenu profileId={profileId} />
       <PasswordNeverList profileId={profileId} origins={entries.data?.neverOrigins ?? []} />
       <p className="text-xs text-muted-foreground">
         {reauthMethod === 'system-password' ? 'Reveal and Copy ask for your system password.' : browserPasswordReauthUnavailableCopy({ machine })}
