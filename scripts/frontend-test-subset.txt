@@ -85,6 +85,7 @@ src/components/Stage/panes/browser/design/__tests__/MarkupEditor.test.tsx
 src/components/Stage/panes/browser/design/__tests__/NoteDictation.test.tsx
 src/components/Stage/panes/browser/design/__tests__/NoteEditor.test.tsx
 src/components/Stage/panes/browser/design/__tests__/NotesTray.test.tsx
+src/components/Stage/panes/browser/design/__tests__/SendToPopover.test.tsx
 src/components/Stage/panes/browser/design/__tests__/StylePanel.test.tsx
 src/components/Stage/panes/browser/design/__tests__/useDesignMode.test.ts
 src/components/Settings/browser/__tests__/ClearCookiesDialog.test.tsx
