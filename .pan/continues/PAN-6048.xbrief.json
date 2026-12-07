@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T10:04:57.600Z",
+  "updated": "2026-12-07T10:05:03.169Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,6 +120,11 @@
     "wi-6-web-store-client.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T10:04:57.600Z"
+    },
+    "wi-7-prepare-shims": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T10:05:03.168Z"
     }
   }
 }
