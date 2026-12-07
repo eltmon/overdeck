@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6243",
   "created": "2026-12-07T14:38:10.877Z",
-  "updated": "2026-12-07T14:44:22.281Z",
+  "updated": "2026-12-07T14:51:25.397Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -66,6 +66,26 @@
     "control-tls-subdir.ac2": {
       "status": "completed",
       "doneAt": "2026-12-07T14:44:22.281Z"
+    },
+    "gateway-context": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:51:25.397Z"
+    },
+    "gateway-context.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:51:25.397Z"
+    },
+    "gateway-context.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:51:25.397Z"
+    },
+    "gateway-context.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:51:25.397Z"
+    },
+    "gateway-context.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:51:25.397Z"
     }
   }
 }
