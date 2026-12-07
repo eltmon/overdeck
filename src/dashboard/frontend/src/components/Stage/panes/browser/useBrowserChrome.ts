@@ -34,6 +34,8 @@ import type {
   BrowserChromeUi,
   BrowserContextMenuOffer,
   BrowserDocumentPage,
+  BrowserExtensionPrompt,
+  BrowserExtensionStoreOffer,
   BrowserExtensionToolbar,
   BrowserTabRecording,
 } from './browserChromeContext'
@@ -155,6 +157,8 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
   const [recording, setRecording] = useState<BrowserTabRecording | null>(null)
   const [documentPage, setDocumentPage] = useState<BrowserDocumentPage | null>(null)
   const [extensionToolbar, setExtensionToolbar] = useState<BrowserExtensionToolbar | null>(null)
+  const [extensionPrompt, setExtensionPrompt] = useState<BrowserExtensionPrompt | null>(null)
+  const [extensionStoreOffer, setExtensionStoreOffer] = useState<BrowserExtensionStoreOffer | null>(null)
   const [closedTabs, setClosedTabs] = useState<readonly { readonly url: string | null; readonly owner: BrowserTabOwner }[]>([])
   const [ui, dispatch] = useReducer(uiReducer, undefined, initialUi)
   // A mute asked for a tab that is not shown: it applies once that tab's stream can take input.
@@ -172,6 +176,8 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
     setRecording(null)
     setDocumentPage(null)
     setExtensionToolbar(null)
+    setExtensionPrompt(null)
+    setExtensionStoreOffer(null)
     dispatch({ type: 'contextMenu', menu: null })
   }
 
@@ -351,6 +357,31 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
         setExtensionToolbar(toolbar)
         return
       }
+      case 'extensionPrompt': {
+        const { type: _type, ...prompt } = output
+        setExtensionPrompt(prompt)
+        return
+      }
+      case 'extensionPromptClosed':
+        setExtensionPrompt((current) => (current?.requestId === output.requestId ? null : current))
+        return
+      case 'extensionStoreOffer':
+        setExtensionStoreOffer(output.extensionId === null ? null : { extensionId: output.extensionId, installed: output.installed })
+        return
+      case 'extensionNotice':
+        toast(`${output.name}: ${output.text}`)
+        return
+      case 'extensionNotification':
+        // One toast per notification id; clicking Open reaches the extension's notifications.onClicked.
+        toast(`${output.name}: ${output.title}`, {
+          id: `extension-${output.extensionId}-${output.notificationId}`,
+          description: output.message,
+          action: {
+            label: 'Open',
+            onClick: () => void send({ type: 'extensionNotificationClick', extensionId: output.extensionId, notificationId: output.notificationId }),
+          },
+        })
+        return
       case 'shortcut':
         if (output.action === 'find') dispatch({ type: 'panel', panel: 'find' })
         else actions.zoom(output.action === 'zoomIn' ? 'in' : output.action === 'zoomOut' ? 'out' : 'reset')
@@ -377,6 +408,9 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
       recording,
       documentPage,
       extensionToolbar,
+      extensionPrompt,
+      extensionStoreOffer,
+      dismissExtensionPrompt: () => setExtensionPrompt(null),
       send,
       stream: () => streamRef.current,
       ui,

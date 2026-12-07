@@ -5,7 +5,8 @@
  * menu and ⋯ menu are their own components. The profile chip shows the tab's profile; P8b
  * attaches its menu to `[data-browser-profile-chip]`. Navigation controls are disabled unless
  * this viewer controls the tab. PAN-6040 adds the Design Mode button after the omnibox, and
- * PAN-6052 the capture button after it.
+ * PAN-6052 the capture button after it. PAN-6048 adds the pinned extension icons and the
+ * Extensions button before the profile chip.
  */
 import { ArrowLeft, ArrowRight, RotateCw, X } from 'lucide-react'
 
@@ -18,6 +19,8 @@ import { BrowserOmnibox } from './BrowserOmnibox'
 import styles from './BrowserPane.module.css'
 import { BrowserReloadMenu } from './BrowserReloadMenu'
 import { DesignModeButton, type DesignModeButtonProps } from './design/DesignModeButton'
+import { BrowserExtensionIcons } from './extensions/BrowserExtensionIcons'
+import { BrowserExtensionsButton } from './extensions/BrowserExtensionsButton'
 
 export interface BrowserToolbarProps {
   readonly designMode?: DesignModeButtonProps
@@ -75,6 +78,9 @@ export function BrowserToolbar({ designMode }: BrowserToolbarProps) {
       {designMode ? <DesignModeButton {...designMode} /> : null}
       {/* PAN-6052: screenshot, Shift-click to record; Stop recording while it records. */}
       <BrowserCaptureButton />
+      {/* PAN-6048 (§6): pinned extension icons, then the Extensions button. */}
+      <BrowserExtensionIcons />
+      <BrowserExtensionsButton />
       {profileName ? (
         <button
           type="button"

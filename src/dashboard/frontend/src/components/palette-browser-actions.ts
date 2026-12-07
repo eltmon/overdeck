@@ -1,10 +1,11 @@
-/** Browser rows for the app command palette (PAN-6039, FR-19; PAN-6045 adds Import cookies…, PAN-6052 Browser captures). */
+/** Browser rows for the app command palette (PAN-6039, FR-19; PAN-6045 adds Import cookies…, PAN-6052 Browser captures, PAN-6048 Browser extensions and Add browser extension…). */
 import type { ElementType } from 'react'
-import { Camera, Cookie, Globe, Server } from 'lucide-react'
+import { Camera, Cookie, Globe, Puzzle, Server } from 'lucide-react'
 import type { BrowserTabOwner } from '@overdeck/contracts'
 
 import { useBrowserDevServers } from '../lib/browserDevServers'
 import { useCookieImportWizard } from '../lib/cookieImportWizardStore'
+import { useExtensionDialogs } from './Stage/panes/browser/extensions/extensionDialogStore'
 import { useCommandDeckSelection } from '../lib/commandDeckSelection'
 import { useDeckLayoutStore } from '../lib/deckLayoutStore'
 import { openBrowserPane, usePanesStore } from '../lib/panesStore'
@@ -93,6 +94,25 @@ export function useBrowserPaletteActions(onNavigate: (tab: string) => void): Bro
       group: 'Navigation' as const,
       keywords: ['captures', 'screenshots', 'recordings', 'browser', 'video'],
       onSelect: () => openSettingsSection('captures'),
+    },
+    // PAN-6048 (§6): extensions.
+    {
+      id: 'browser-extensions',
+      label: 'Browser extensions',
+      description: 'Install, turn on and remove Chrome extensions',
+      icon: Puzzle,
+      group: 'Navigation' as const,
+      keywords: ['extensions', 'chrome', 'web store', 'browser', 'add-ons', 'plugins'],
+      onSelect: () => openSettingsSection('browser-extensions'),
+    },
+    {
+      id: 'browser-add-extension',
+      label: 'Add browser extension…',
+      description: 'Add an extension from the Chrome Web Store',
+      icon: Puzzle,
+      group: 'Navigation' as const,
+      keywords: ['extension', 'install', 'chrome', 'web store', 'browser', 'add-on'],
+      onSelect: () => useExtensionDialogs.getState().openAdd(),
     },
   ]
 }

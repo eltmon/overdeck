@@ -19,6 +19,7 @@ import { ShareDialogHost } from './components/chat/sharing/ShareDialog';
 import { AnywhereDialogHost } from './components/Settings/anywhere/AnywhereDialogHost';
 import { AgentRequestDialogHost } from './components/AgentRequestDialogHost';
 import { RestartRecoveryDialogHost } from './components/RestartRecoveryDialog';
+import { ExtensionDialogHost } from './components/Stage/panes/browser/extensions/ExtensionDialogHost';
 import { ImageLightboxHost } from './components/chat/ImageLightbox';
 import { DisplayCurrencyBootstrap } from './components/DisplayCurrencyBootstrap';
 import { startBootRequests } from './lib/bootRequests';
@@ -105,6 +106,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <AnywhereDialogHost />
           <AgentRequestDialogHost />
           <RestartRecoveryDialogHost />
+          <ExtensionDialogHost />
           <ImageLightboxHost />
         </DialogProvider>
       </QueryClientProvider>

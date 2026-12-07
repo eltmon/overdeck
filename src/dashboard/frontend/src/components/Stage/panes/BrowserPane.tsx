@@ -57,6 +57,8 @@ import { DesignLayer } from './browser/design/DesignLayer'
 import { useDesignMode } from './browser/design/useDesignMode'
 import { BrowserViewportResizeHandles } from './browser/BrowserViewportResizeHandles'
 import { BrowserZoomIndicator } from './browser/BrowserZoomIndicator'
+import { BrowserExtensionPrompts } from './browser/extensions/BrowserExtensionPrompts'
+import { BrowserExtensionStoreBar } from './browser/extensions/BrowserExtensionStoreBar'
 import { useBrowserChrome } from './browser/useBrowserChrome'
 import { useBrowserClipboard } from './browser/useBrowserClipboard'
 import { useBrowserDrop } from './browser/useBrowserDrop'
@@ -249,6 +251,9 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
         <BrowserToolbar designMode={{ on: design.on, canOperate: chrome.value.canOperate, onStart: design.start, onStop: design.stop }} />
         <BrowserAgentStrip control={control} onTake={() => send({ type: 'takeControl' })} />
         {ui.panel === 'find' ? <BrowserFindBar /> : ui.panel === 'device' ? <BrowserDeviceToolbar /> : null}
+        {/* PAN-6048: the Web Store bar and the extension prompts. */}
+        <BrowserExtensionStoreBar />
+        <BrowserExtensionPrompts />
         <div className={styles.bodySplit} data-devtools-side={ui.devtools.layout.side}>
         <div className={styles.body} style={devtoolsOpen ? { flex: `${1 - browserDevToolsDockFraction(ui.devtools.layout)} 1 0%` } : undefined}>
           {fullMessage ? (
