@@ -1,6 +1,6 @@
 ---
 name: pan-browser
-description: "pan browser setup|status, and the agent verbs (snapshot, click, fill, wait, ...) that drive the tab the operator sees"
+description: "pan browser setup|status, the agent verbs (snapshot, click, fill, wait, ...) that drive the tab the operator sees, and the observe verbs (console, network, capture, set, cookie, storage, pdf, record, ...)"
 triggers:
   - pan browser
   - browser setup
@@ -74,3 +74,31 @@ pan browser tab release                          # give the tab back when you ar
 - Overdeck's own dashboard and control ports are blocked; use your normal tools for its API.
 - `browser_use_disabled` means the operator turned browser use off: do not retry.
 
+## Observing and changing the environment (agents)
+
+What you change here lasts only on this tab and ends when you release it; a person taking
+control ends it at once. Cookies, storage, clipboard, capture, intercept, `set` and `download`
+are refused on a tab in another profile (`browser_profile_data_denied`): open your own tab.
+
+```bash
+pan browser console --level error                # the tab's console; pass --since <now> for new ones
+pan browser network --failed --type fetch        # failed requests
+pan browser capture start && pan browser capture stop   # stop prints the HAR file path
+pan browser intercept enable --patterns '**/api/*' --action fulfill --body '{"ok":true}'
+pan browser set offline                          # set offline --state off to go back online
+pan browser set media --reduced-motion reduce
+printf '%s' "$PASSWORD" | pan browser set credentials --user admin --pass-stdin
+pan browser set device iphone-15 --landscape     # or: pan browser viewport for a custom size
+pan browser cookie get --name session
+pan browser storage local get --key theme
+pan browser pdf                                  # prints the PDF path
+pan browser full-screenshot --out page.png
+pan browser download --element k3-e12            # prints the saved file path
+pan browser record start && pan browser record stop     # stop prints the video path
+pan browser set reset
+```
+
+- Files land in `~/.overdeck/tmp/browser-captures/<agent>` and downloads in
+  `~/.overdeck/tmp/browser-downloads/<agent>`.
+- A password goes through stdin (`--pass-stdin`) or a `request_secret` file, never in argv.
+- `viewport --scale` and `--mobile` are refused: use a Phone or Tablet preset.
