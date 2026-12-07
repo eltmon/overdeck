@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6043",
   "created": "2026-12-06T22:35:11.920Z",
-  "updated": "2026-12-07T00:01:47.698Z",
+  "updated": "2026-12-07T00:01:49.720Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,6 +104,11 @@
     "har-capture.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T00:01:47.697Z"
+    },
+    "intercept": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6043",
+      "claimedAt": "2026-12-07T00:01:49.720Z"
     }
   }
 }
