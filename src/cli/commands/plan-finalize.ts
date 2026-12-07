@@ -149,13 +149,18 @@ function findWorkspaceRoot(start: string): string | null {
   }
 }
 
-function readPrdDraftText(workspacePath: string, issueId: string): string | undefined {
-  const path = join(workspacePath, PAN_DIRNAME, 'drafts', `${issueId}.md`);
-  try {
-    return existsSync(path) ? readFileSync(path, 'utf-8') : undefined;
-  } catch {
-    return undefined;
+/** The workspace PRD text for the trace-coverage lint: `pan-123.md` (canonical) or legacy `PAN-123.md`. */
+export function readPrdDraftText(workspacePath: string, issueId: string): string | undefined {
+  const draftsDir = join(workspacePath, PAN_DIRNAME, 'drafts');
+  for (const name of [`${issueId.toLowerCase()}.md`, `${issueId.toUpperCase()}.md`]) {
+    const path = join(draftsDir, name);
+    try {
+      if (existsSync(path)) return readFileSync(path, 'utf-8');
+    } catch {
+      return undefined;
+    }
   }
+  return undefined;
 }
 
 /**
@@ -170,7 +175,7 @@ export function formatPrdGateFailureMessage(
   if (result.reason === 'too-short') {
     return `✗ PRD-first gate: PRD draft too short for ${issueId}. Found ${result.path} (${result.lineCount} lines; minimum is ${MIN_PRD_LINES}). Expand it into a real implementation brief, then re-run finalize. For a genuinely trivial issue use --no-prd.`;
   }
-  const canonical = draftRootHint ? getIssueDraftPath(draftRootHint, issueId) : `.pan/drafts/${issueId}.md`;
+  const canonical = draftRootHint ? getIssueDraftPath(draftRootHint, issueId) : `.pan/drafts/${issueId.toLowerCase()}.md`;
   return `✗ PRD-first gate: no PRD draft found for ${issueId}. Write ${canonical} first (roles/plan.md, Outputs #1), then re-run finalize. For a genuinely trivial issue use --no-prd.`;
 }
 
@@ -231,7 +236,7 @@ export async function runCritiqueStep(
   let result = evaluateCritiqueGate(gateInput);
 
   if (!result.ok && (result.kind === 'missing' || result.kind === 'stale')) {
-    if (!prdPath) return refuse(`critique requires the workspace PRD .pan/drafts/${input.issueId}.md`, result);
+    if (!prdPath) return refuse(`critique requires the workspace PRD .pan/drafts/${input.issueId.toLowerCase()}.md`, result);
     const plannerId = `planning-${input.issueId.toLowerCase()}`;
     let critic: Awaited<ReturnType<typeof resolvePlanCritic>>;
     try {
