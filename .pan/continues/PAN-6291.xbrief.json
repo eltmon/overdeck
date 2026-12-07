@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6291",
   "created": "2026-12-07T14:41:41.650Z",
-  "updated": "2026-12-07T14:41:41.650Z",
+  "updated": "2026-12-07T14:43:08.188Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "wi1-refusal-helpers": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6291",
-      "claimedAt": "2026-12-07T14:41:41.650Z"
+      "claimedAt": "2026-12-07T14:41:41.650Z",
+      "doneAt": "2026-12-07T14:43:08.187Z"
+    },
+    "wi1-refusal-helpers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:43:08.187Z"
+    },
+    "wi1-refusal-helpers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:43:08.187Z"
+    },
+    "wi1-refusal-helpers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:43:08.187Z"
+    },
+    "wi1-refusal-helpers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:43:08.187Z"
     }
   }
 }
