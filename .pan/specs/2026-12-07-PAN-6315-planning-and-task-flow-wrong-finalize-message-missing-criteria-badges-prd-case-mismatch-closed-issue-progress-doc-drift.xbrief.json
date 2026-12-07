@@ -4,17 +4,17 @@
     "created": "2026-12-07T22:34:37Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6315: Planning and task flow: wrong finalize message, missing criteria badges, PRD case mismatch, closed-issue progress, doc drift",
-    "updated": "2026-12-07T22:40:32.361Z"
+    "updated": "2026-12-07T23:08:37.959Z"
   },
   "plan": {
     "id": "pan-6315",
     "title": "Planning and task flow: wrong finalize message, missing criteria badges, PRD case mismatch, closed-issue progress, doc drift",
-    "status": "proposed",
+    "status": "running",
     "uid": "ae130855-03f6-4015-acd7-167795cf1bd6",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-07T22:34:37Z",
-    "updated": "2026-12-07T22:40:32.361Z",
+    "updated": "2026-12-07T23:08:37.959Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6315",
@@ -676,5 +676,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
