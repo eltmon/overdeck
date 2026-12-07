@@ -126,7 +126,11 @@ async function scanRecordLocks(dir: string): Promise<LockScan> {
     const issue = entry.slice(0, -'.lock'.length);
     if (lock.reason === 'gone') continue;
     if (lock.live) {
-      scan.live.push(lock.pid !== undefined ? `${issue} held by pid ${lock.pid}` : `${issue} held by a writer that has not written owner.json yet`);
+      scan.live.push(
+        lock.pid !== undefined ? `${issue} held by pid ${lock.pid}`
+          : lock.reason === 'owner-unreadable' ? `${issue} has an owner.json that cannot be read (${lock.readError})`
+            : `${issue} held by a writer that has not written owner.json yet`,
+      );
     } else if (lock.reason === 'pid-dead') {
       scan.stale.push({ path, note: `stale lock: ${entry} (pid ${lock.pid} not running, acquired ${dateOf(lock.acquiredAt)})` });
     } else {

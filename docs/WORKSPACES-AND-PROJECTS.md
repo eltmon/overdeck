@@ -417,7 +417,8 @@ before a write.
    `specialists/<key>`, `packs/sageox/bindings/<key>`, `locks/records/<key>`
    and `state/<key>`. Preflight refuses when a target already exists, and
    when `locks/records/<old>` holds a **live** record lock: its `owner.json`
-   pid is running, or it has no usable `owner.json` and is younger than the
+   pid is running, its `owner.json` exists but cannot be read (for example
+   `EACCES` or `EIO`), or it has no usable `owner.json` and is younger than the
    record lock's acquire retry budget (the sum of
    `RECORD_LOCK_RETRY_DELAYS_MS`, about 1 s). The refusal says a pipeline
    write is in progress and names each live lock's issue and pid. A **stale**

@@ -166,6 +166,20 @@ describe('overdeckFileSteps (PAN-6230 W20)', () => {
     expect(readFileSync(join(moved, 'README'), 'utf-8')).toBe('keep me');
   });
 
+  it('refuses on a lock whose owner.json cannot be read, however old, and deletes nothing', async () => {
+    seedStores();
+    const unreadable = lock('PAN-4', null);
+    mkdirSync(join(unreadable, 'owner.json'));
+    const past = new Date(Date.now() - 60 * 60 * 1000);
+    utimesSync(unreadable, past, past);
+    const step = stepNamed('record-lock directory');
+    const row = await step.preflight(ctx());
+    expect(row.refusal).toContain('PAN-4 has an owner.json that cannot be read (EISDIR)');
+    expect(row.notes).toBeUndefined();
+    await expect(step.apply(ctx())).rejects.toThrow('a pipeline write is in progress');
+    expect(existsSync(unreadable)).toBe(true);
+  });
+
   it('apply refuses on a live lock and deletes nothing', async () => {
     seedStores();
     const live = lock('PAN-1', liveOwner());

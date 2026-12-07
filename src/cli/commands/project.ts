@@ -718,7 +718,7 @@ export function registerProjectCommands(command: Command): void {
     .description('Rename a project\'s registration key and move every store keyed by it')
     .option('--dry-run', 'Print what would move, and any stale record locks a real run removes; change nothing')
     .option('--json', 'Print the plan or result as JSON')
-    .addHelpText('after', '\nA record lock whose writer is no longer running (or that never got an owner.json) is stale: the dry run lists it, and a real run removes it before moving the record-lock directory. A lock held by a running process refuses the rename and names the issue and pid.')
+    .addHelpText('after', '\nA record lock whose writer is no longer running, or that has no owner.json and is older than the record lock acquire retry budget (about 1 s), is stale: the dry run lists it, and a real run removes it before moving the record-lock directory. A lock held by a running process refuses the rename and names the issue and pid.')
     .action((oldKey: string, newKey: string, options: ProjectRenameKeyOptions) => projectRenameKeyCommand(oldKey, newKey, options));
 
   command

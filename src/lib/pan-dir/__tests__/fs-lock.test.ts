@@ -126,6 +126,22 @@ describe('inspectRecordLock', () => {
     expect(inspection.pid).toBeUndefined();
   });
 
+  it('reports a backdated lock whose owner.json cannot be read as live', async () => {
+    const lockPath = join(root, 'PAN-7.lock');
+    // A directory named owner.json makes readFile fail with EISDIR: present but unreadable, even as root.
+    await mkdir(join(lockPath, 'owner.json'), { recursive: true });
+    backdateOneHour(lockPath);
+    expect(await inspectRecordLock(lockPath)).toEqual({ live: true, reason: 'owner-unreadable', readError: 'EISDIR' });
+  });
+
+  it('treats an owner.json that is not JSON as ownerless', async () => {
+    const lockPath = join(root, 'PAN-8.lock');
+    await mkdir(lockPath, { recursive: true });
+    await writeFile(join(lockPath, 'owner.json'), '{"writerId": "trunc');
+    backdateOneHour(lockPath);
+    expect(await inspectRecordLock(lockPath)).toMatchObject({ live: false, reason: 'ownerless-old' });
+  });
+
   it('reports a missing entry as gone', async () => {
     expect(await inspectRecordLock(join(root, 'PAN-6.lock'))).toEqual({ live: false, reason: 'gone' });
   });
