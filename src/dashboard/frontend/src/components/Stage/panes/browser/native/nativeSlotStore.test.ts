@@ -27,3 +27,12 @@ describe('nativeSlotStore', () => {
     expect(useNativeSlotStore.getState().slots).toBe(before)
   })
 })
+
+describe('letterboxRect (PAN-6050 WI-12)', () => {
+  it('fills the box under Fill and centres a fixed size in it, cut to the box', async () => {
+    const { letterboxRect } = await import('./NativeBrowserSlot')
+    const box = { left: 100, top: 50, width: 800, height: 600 }
+    expect(letterboxRect(box, null)).toEqual(box)
+    expect(letterboxRect(box, { width: 390, height: 844 })).toEqual({ left: 305, top: 50, width: 390, height: 600 })
+  })
+})

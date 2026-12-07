@@ -27,6 +27,8 @@ function fakeGuest(options: { loading?: boolean; answer?: (method: string, param
     },
     isDestroyed: () => false,
     capturePage: vi.fn(async () => ({})),
+    setZoomFactor: vi.fn(),
+    setAudioMuted: vi.fn(),
     getURL: () => "https://example.com/",
     getTitle: () => "Example",
     getUserAgent: () => "Chrome",
@@ -307,5 +309,51 @@ describe("cookies (WI-4 ac5, D-6)", () => {
       requestId: "r1",
       cookies: [{ name: "x", value: "1", domain: ".example.com", path: "/", expires: 2000000000, httpOnly: false, secure: true, sameSite: "None" }],
     });
+  });
+});
+
+describe("zoom, sound and the audible indicator (WI-12, D-12)", () => {
+  const createTab = (send: (command: DesktopBrowserCommand) => void) =>
+    send({
+      type: "createTab",
+      tabId: "t1",
+      url: "about:blank",
+      partition: { ...PARTITION, proxy: null },
+      zoomFactor: 1.25,
+      colorScheme: "system",
+      audioMuted: false,
+      downloadsDir: "/tmp/d",
+    });
+
+  it("applies the createTab zoom and mute on attach, then each command (ac3)", () => {
+    const { host, send } = setup();
+    createTab(send);
+    const guest = fakeGuest();
+    host.attach("t1", guest as never);
+    expect(guest.webContents.setZoomFactor).toHaveBeenLastCalledWith(1.25);
+    expect(guest.webContents.setAudioMuted).toHaveBeenLastCalledWith(false);
+    send({ type: "audio", tabId: "t1", muted: true });
+    expect(guest.webContents.setAudioMuted).toHaveBeenLastCalledWith(true);
+    send({ type: "zoom", tabId: "t1", factor: 1.5 });
+    expect(guest.webContents.setZoomFactor).toHaveBeenLastCalledWith(1.5);
+  });
+
+  it("applies the tab's zoom again after a navigation", () => {
+    const { host, send } = setup();
+    createTab(send);
+    const guest = fakeGuest();
+    host.attach("t1", guest as never);
+    send({ type: "zoom", tabId: "t1", factor: 2 });
+    guest.webContents.setZoomFactor.mockClear();
+    guest.webContents.emit("did-navigate");
+    expect(guest.webContents.setZoomFactor).toHaveBeenCalledWith(2);
+  });
+
+  it("reports the guest's audible state", () => {
+    const { host, events } = setup();
+    const guest = fakeGuest();
+    host.attach("t1", guest as never);
+    guest.webContents.emit("audio-state-changed", { audible: true });
+    expect(events.at(-1)).toEqual({ type: "audible", tabId: "t1", audible: true });
   });
 });

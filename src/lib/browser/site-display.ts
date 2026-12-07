@@ -20,6 +20,7 @@ import { BROWSER_ZOOM_PERCENTS, type BrowserAppearance } from '@overdeck/contrac
 
 import { agentMediaFeatures, agentMediaFor } from './agent-media.js';
 import type { ServerTab } from './host-types.js';
+import { nativeZoom } from './desktop/native-chrome.js';
 
 /** server-browser-contexts.ts launches Chromium with --force-device-scale-factor=2. */
 const RENDER_SCALE = 2;
@@ -50,7 +51,7 @@ export function normalizeZoomPercent(percent: number): number {
   return BROWSER_ZOOM_PERCENTS[nearest]!;
 }
 
-type DisplayTab = Pick<ServerTab, 'page' | 'cdp' | 'zoomFactor'>;
+type DisplayTab = Pick<ServerTab, 'page' | 'cdp' | 'zoomFactor'> & Partial<Pick<ServerTab, 'tabId' | 'render'>>;
 
 /**
  * Zooms the page: factor 1 restores the plain viewport; any other factor renders the viewport
@@ -59,6 +60,8 @@ type DisplayTab = Pick<ServerTab, 'page' | 'cdp' | 'zoomFactor'>;
 export async function applyZoom(tab: DisplayTab, percent: number): Promise<void> {
   const factor = normalizeZoomPercent(percent) / 100;
   tab.zoomFactor = factor;
+  // PAN-6050 D-12: a native tab's guest zooms itself; nothing is emulated in the page.
+  if (nativeZoom(tab, factor)) return;
   const size = tab.page.viewportSize();
   if (!size) return;
   if (factor === 1) {

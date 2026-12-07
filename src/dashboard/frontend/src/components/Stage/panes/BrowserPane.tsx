@@ -19,7 +19,7 @@
  * Design Mode (PAN-6040, §5.6) is held by useDesignMode. The pane root catches its keys before
  * the stream, and DesignLayer draws over the page. Switching tabs stops the current session.
  */
-import type { BrowserTabOwner, BrowserTabSnapshot, BrowserViewerOutput } from '@overdeck/contracts'
+import { fixedViewportSize, type BrowserTabOwner, type BrowserTabSnapshot, type BrowserViewerOutput } from '@overdeck/contracts'
 import { Globe, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
@@ -283,6 +283,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
               <BrowserStreamView
                 key={`${shownTabId}:${streamGeneration}`}
                 native={native}
+                nativeSize={native && snapshot?.viewportSetting ? fixedViewportSize(snapshot.viewportSetting) : null}
                 ref={streamRef}
                 tabId={shownTabId}
                 onOutput={onOutput}

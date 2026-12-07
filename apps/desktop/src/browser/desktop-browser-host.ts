@@ -12,7 +12,9 @@
 // `hello`/`hostReady`, createTab/closeTab through the renderer port, the control lock
 // and throttled `humanInput` (D-9), the permission round trip (D-10) and the cookie
 // commands (D-6, guest-cookies.ts). Agent turns are keyed by agent id; a tab the agent
-// drove stays focused while any agent turn runs.
+// drove stays focused while any agent turn runs. WI-12 (D-12): `zoom` and `audio` act on the
+// guest (Electron 43 has no isolated zoom mode, so the zoom is applied again after each
+// navigation), and the guest's `audio-state-changed` goes out as `audible`.
 import {
   decodeDesktopBrowserCommandLine,
   desktopLoadFailedEvent,
@@ -180,6 +182,14 @@ export function createDesktopBrowserHost(deps: DesktopBrowserHostDeps): DesktopB
   const tabs = new Map<string, AttachedTab>();
   /** createTab commands by tab, kept so a reattach finds the partition. */
   const created = new Map<string, { readonly partitionName: string; readonly partition: DesktopBrowserPartition }>();
+  /** D-12: each tab's zoom factor and mute, applied when its guest attaches and kept current. */
+  const display = new Map<string, { zoomFactor: number; audioMuted: boolean }>();
+  const applyDisplay = (tab: AttachedTab) => {
+    const wanted = display.get(tab.tabId);
+    if (!wanted || tab.guest.webContents.isDestroyed()) return;
+    tab.guest.webContents.setZoomFactor(wanted.zoomFactor);
+    tab.guest.webContents.setAudioMuted(wanted.audioMuted);
+  };
   const agentTurns = new Set<string>();
   // Kept apart from attachment: the renderer can show a webview before its debugger attaches.
   const shownTabs = new Map<string, boolean>();
@@ -639,6 +649,12 @@ export function createDesktopBrowserHost(deps: DesktopBrowserHostDeps): DesktopB
       noteHumanInput(tab, event);
     });
     listen("render-process-gone", () => detach(tabId, "crashed"));
+    // D-12: Electron 43 keys zoom by host and resets it on navigation; the tab's own zoom wins.
+    listen("did-navigate", () => applyDisplay(tab));
+    listen("audio-state-changed", (event: { audible?: boolean }) => {
+      if (typeof event.audible === "boolean") emit({ type: "audible", tabId, audible: event.audible });
+    });
+    applyDisplay(tab);
     listen("destroyed", () => detach(tabId, "closed"));
     listen("devtools-opened", () => detach(tabId, "devtools"));
 
@@ -697,6 +713,7 @@ export function createDesktopBrowserHost(deps: DesktopBrowserHostDeps): DesktopB
           { profileId: command.partition.profileId, environmentId: command.partition.environmentId, incognito: command.partition.incognito },
           command.partition.proxy,
         );
+        if (!display.has(command.tabId)) display.set(command.tabId, { zoomFactor: command.zoomFactor, audioMuted: command.audioMuted });
         created.set(command.tabId, {
           partitionName,
           partition: { profileId: command.partition.profileId, environmentId: command.partition.environmentId, incognito: command.partition.incognito },
@@ -708,6 +725,7 @@ export function createDesktopBrowserHost(deps: DesktopBrowserHostDeps): DesktopB
       }
       case "closeTab":
         created.delete(command.tabId);
+        display.delete(command.tabId);
         controlLocks.delete(command.tabId);
         deps.renderer.closeTab(command.tabId);
         return;
@@ -724,6 +742,15 @@ export function createDesktopBrowserHost(deps: DesktopBrowserHostDeps): DesktopB
       case "controlLock":
         controlLocks.set(command.tabId, command.agentHolds);
         return;
+      // Kept for a guest not attached yet, and applied now to one that is.
+      case "zoom":
+      case "audio": {
+        const current = display.get(command.tabId) ?? { zoomFactor: 1, audioMuted: false };
+        display.set(command.tabId, command.type === "zoom" ? { ...current, zoomFactor: command.factor } : { ...current, audioMuted: command.muted });
+        const attachedTab = tabs.get(command.tabId);
+        if (attachedTab) applyDisplay(attachedTab);
+        return;
+      }
       case "listCookies":
         void deps.cookies.list(command.partition).then(
           (cookies) => emit({ type: "cookieList", requestId: command.requestId, cookies }),
@@ -756,7 +783,6 @@ export function createDesktopBrowserHost(deps: DesktopBrowserHostDeps): DesktopB
         relayFor(tab).receive(command.message);
         return;
       default:
-        // zoom and audio are applied by WI-12.
         return;
     }
   };

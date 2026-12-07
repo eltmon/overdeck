@@ -43,6 +43,7 @@ import type { LinkedPolicyClass } from '../network/linked-socks.js';
 import { connectDesktopPage, INCOGNITO_BROWSER_PROFILE_ID } from '../server-browser-contexts.js';
 import { getOverdeckHome } from '../../paths.js';
 import { createCookieMirror, setActiveCookieMirror, type MirrorContext } from './cookie-mirror.js';
+import { setNativeChromePort } from './native-chrome.js';
 import { agentLeads, onAgentLeadChanged, takeControl } from '../tab-control.js';
 import { unavailableDesktopBrowserChannel, type DesktopBrowserChannelShape } from './desktop-channel.js';
 
@@ -323,11 +324,25 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
     if (!viewer || tab.control.controller === viewer.id) return;
     void takeControl(tab, viewer).catch(() => undefined);
   };
+  /** D-12: the guest started or stopped playing sound. */
+  const onAudible = (tabId: string, audible: boolean) => {
+    const tab = internals.tabs.get(tabId);
+    if (!tab || tab.render !== 'desktop' || tab.chrome.audible === audible) return;
+    tab.chrome.audible = audible;
+    void run(Effect.ignore(internals.manager.setChrome(tabId, { audible })));
+  };
   const humanInputs = channel.available
     ? Effect.runFork(
-        Stream.runForEach(channel.events, (event) => Effect.sync(() => (event.type === 'humanInput' ? onHumanInput(event.tabId) : undefined))),
+        Stream.runForEach(channel.events, (event) =>
+          Effect.sync(() => {
+            if (event.type === 'humanInput') onHumanInput(event.tabId);
+            else if (event.type === 'audible') onAudible(event.tabId, event.audible);
+          }),
+        ),
       )
     : null;
+  // D-12: zoom, viewer size and mute of native tabs go to the desktop.
+  if (channel.available) setNativeChromePort((command) => void run(channel.send(command)));
   // D-9: an agent's lead on a native tab locks the person's input out of the guest.
   const stopLeadWatch = onAgentLeadChanged((tab, lead) => {
     if (tab.render !== 'desktop' || internals.tabs.get(tab.tabId) !== tab) return;
@@ -371,6 +386,7 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
     dispose: () => {
       cookieMirror.dispose();
       setActiveCookieMirror(null);
+      setNativeChromePort(null);
       if (watching) Effect.runFork(Fiber.interrupt(watching));
       if (humanInputs) Effect.runFork(Fiber.interrupt(humanInputs));
       stopLeadWatch();

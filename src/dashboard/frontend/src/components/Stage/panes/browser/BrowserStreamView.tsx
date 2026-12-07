@@ -112,6 +112,8 @@ export interface BrowserStreamViewProps {
    * and the desktop guest is drawn over a slot instead of a canvas; the person types into it directly.
    */
   readonly native?: boolean
+  /** PAN-6050 (WI-12): a native tab's Preset or Freeform size; null or absent under Fill. */
+  readonly nativeSize?: { readonly width: number; readonly height: number } | null
 }
 
 const buttonOf = (button: number): MouseButton =>
@@ -139,6 +141,7 @@ export function BrowserStreamView({
   onKeyIntercept,
   onDropExplorer,
   native = false,
+  nativeSize = null,
 }: BrowserStreamViewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
@@ -564,7 +567,7 @@ export function BrowserStreamView({
       }}
     >
       {native ? (
-        <NativeBrowserSlot tabId={tabId} />
+        <NativeBrowserSlot tabId={tabId} fixedSize={nativeSize} />
       ) : (
       <>
       <canvas
