@@ -10,12 +10,16 @@ export const NATIVE_BROWSER_IPC = {
   POINTER: "pan:browser-pointer",
   VIEWER_SIZE: "pan:browser-viewer-size",
   PAINTING: "pan:browser-painting",
+  /** A right-click in a guest, with its spelling (WI-15, D-16). */
+  CONTEXT_MENU: "pan:browser-context-menu",
   // renderer → main
   HOST_READY: "pan:browser-host-ready",
   REGISTER_GUEST: "pan:browser-register-guest",
   SHOWN: "pan:browser-shown",
   /** The shortcuts a focused guest forwards to the dashboard (WI-14, D-14). */
   SET_FORWARDED_SHORTCUTS: "pan:browser-set-forwarded-shortcuts",
+  /** A spelling choice: replace the word or add it to the dictionary (WI-15). */
+  SPELLING: "pan:browser-spelling",
 } as const;
 
 /** What the renderer needs to mount one guest (no proxy port, no downloads folder). */

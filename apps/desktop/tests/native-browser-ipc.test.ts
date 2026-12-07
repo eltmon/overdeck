@@ -14,6 +14,7 @@ function setup(options: { native?: boolean } = {}) {
     isDestroyed: () => false,
     hostWebContents: mainContents,
     debugger: { isAttached: vi.fn(() => false), attach: vi.fn() },
+    on: vi.fn(),
   };
   installNativeBrowserIpc({
     host: host as never,
@@ -23,6 +24,7 @@ function setup(options: { native?: boolean } = {}) {
     isNativeGuest: () => options.native ?? true,
   });
   const call = (channel: string, sender: unknown, ...args: unknown[]) => handlers.get(channel)!({ sender }, ...args);
+  Object.assign(mainContents, { isDestroyed: () => false, send: vi.fn() });
   return { host, guest, mainContents, call };
 }
 

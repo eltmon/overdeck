@@ -133,6 +133,10 @@ export interface NativeBrowserBridge {
   reportHostReady(ready: boolean): void;
   registerGuest(tabId: string, webContentsId: number): void;
   reportShown(tabId: string, shown: boolean): void;
+  /** WI-15: a right-click in a guest, with its misspelled word and suggestions. */
+  onContextMenu(listener: (spelling: { tabId: string; misspelledWord: string; suggestions: string[] }) => void): () => void;
+  /** WI-15: replaces the misspelled word, or adds it to the dictionary. */
+  chooseSpelling(tabId: string, action: "replace" | "addToDictionary", word: string): void;
   /** WI-14: the shortcuts a focused guest forwards as `browser-shortcut:<id>` menu actions. */
   setForwardedShortcuts(shortcuts: ReadonlyArray<ForwardedShortcut>): void;
 }
@@ -213,6 +217,8 @@ const bridge: OverdeckBridge = {
     registerGuest: (tabId, webContentsId) => ipcRenderer.send(NATIVE_BROWSER_IPC.REGISTER_GUEST, tabId, webContentsId),
     reportShown: (tabId, shown) => ipcRenderer.send(NATIVE_BROWSER_IPC.SHOWN, tabId, shown),
     setForwardedShortcuts: (shortcuts) => ipcRenderer.send(NATIVE_BROWSER_IPC.SET_FORWARDED_SHORTCUTS, shortcuts),
+    onContextMenu: (listener) => listen(NATIVE_BROWSER_IPC.CONTEXT_MENU, listener),
+    chooseSpelling: (tabId, action, word) => ipcRenderer.send(NATIVE_BROWSER_IPC.SPELLING, tabId, action, word),
   },
 };
 

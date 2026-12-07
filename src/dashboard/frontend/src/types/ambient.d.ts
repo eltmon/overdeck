@@ -72,6 +72,10 @@ interface OverdeckDesktopBrowserBridge {
   reportHostReady(ready: boolean): void;
   registerGuest(tabId: string, webContentsId: number): void;
   reportShown(tabId: string, shown: boolean): void;
+  /** PAN-6050 WI-15: a right-click in a guest, with its misspelled word and suggestions. */
+  onContextMenu?(listener: (spelling: { tabId: string; misspelledWord: string; suggestions: string[] }) => void): () => void;
+  /** PAN-6050 WI-15: replaces the misspelled word, or adds it to the dictionary. */
+  chooseSpelling?(tabId: string, action: 'replace' | 'addToDictionary', word: string): void;
   /** PAN-6050 WI-14: the shortcuts a focused guest forwards; older desktop builds lack it. */
   setForwardedShortcuts?(shortcuts: ReadonlyArray<import('../components/Stage/panes/browser/useBrowserShortcuts').ForwardedBrowserShortcut>): void;
 }

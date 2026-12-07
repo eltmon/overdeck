@@ -9,6 +9,7 @@ import { createElement, useEffect, useState, type CSSProperties } from 'react'
 
 import { desktopBrowserBridge, NATIVE_WEBVIEW_PREFERENCES, OFFSCREEN_GUEST } from '../../../../../lib/desktopBrowserBridge'
 import { useNativeSlotStore, type NativeSlotRect } from './nativeSlotStore'
+import { useNativeSpellingStore } from './nativeSpellingStore'
 
 type ViewerSize = { readonly width: number; readonly height: number } | null
 
@@ -97,11 +98,16 @@ export function DesktopWebviewHost() {
       }),
     )
     const offSize = bridge.onViewerSize(({ tabId, size }) => setViewerSizes((current) => ({ ...current, [tabId]: size })))
+    // WI-15: the spelling of a right-click, for P3's page menu.
+    const offSpelling = bridge.onContextMenu?.(({ tabId, misspelledWord, suggestions }) =>
+      useNativeSpellingStore.getState().set(tabId, { misspelledWord, suggestions }),
+    )
     bridge.reportHostReady(true)
     return () => {
       offCreate()
       offClose()
       offSize()
+      offSpelling?.()
       bridge.reportHostReady(false)
     }
   }, [bridge])

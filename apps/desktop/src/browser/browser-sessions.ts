@@ -106,6 +106,8 @@ export interface BrowserSessionsDeps {
   readonly askServer: (requester: WebContents, origin: string, permission: string) => Promise<boolean>;
   /** D-11: a native tab's download (guest-downloads.ts). */
   readonly onWillDownload?: (item: DownloadItem, source: WebContents) => void;
+  /** D-16: off macOS, the languages a new session spell-checks in (from the system's). */
+  readonly spellCheckerLanguages?: (available: readonly string[]) => readonly string[];
 }
 
 export interface BrowserSessions {
@@ -187,6 +189,8 @@ export function createBrowserSessions(deps: BrowserSessionsDeps): BrowserSession
           : {},
       );
     });
+    const languages = deps.spellCheckerLanguages?.((session as Partial<Session>).availableSpellCheckerLanguages ?? []);
+    if (languages && languages.length > 0) (session as Partial<Session>).setSpellCheckerLanguages?.([...languages]);
     const onWillDownload = deps.onWillDownload;
     if (onWillDownload) session.on("will-download", (_event, item, source) => onWillDownload(item, source));
     if (options.proxy !== null) {

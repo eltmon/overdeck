@@ -11,6 +11,7 @@
 import type { BrowserWindow, IpcMainEvent, WebContents } from "electron";
 
 import type { DesktopBrowserHost, DesktopRendererPort } from "./desktop-browser-host.js";
+import { applySpellingChoice, installGuestContextMenu } from "./guest-context-menu.js";
 import { NATIVE_BROWSER_IPC, type NativeBrowserRendererTab } from "./native-ipc-channels.js";
 
 export interface NativeBrowserIpcDeps {
@@ -26,6 +27,8 @@ export interface NativeBrowserIpcDeps {
   readonly onGuest?: (guest: WebContents) => void;
   /** WI-14: the dashboard published the shortcuts guests forward. */
   readonly setForwardedShortcuts?: (shortcuts: unknown) => void;
+  /** WI-15: the guest of a tab, for a spelling choice. */
+  readonly guestOf?: (tabId: string) => WebContents | undefined;
 }
 
 /** The renderer port the host uses; sends to the main window only. */
@@ -57,10 +60,16 @@ const isTabId = (value: unknown): value is string => typeof value === "string" &
 
 /** Registers the renderer → main channels. */
 export function installNativeBrowserIpc(deps: NativeBrowserIpcDeps): void {
+  // The renderer registers a guest on every dom-ready; its listeners go on once.
+  const installed = new WeakSet<WebContents>();
   deps.onTrusted(NATIVE_BROWSER_IPC.HOST_READY, (_event, ready) => {
     if (typeof ready === "boolean") deps.host.setHostReady(ready);
   });
   deps.onTrusted(NATIVE_BROWSER_IPC.SET_FORWARDED_SHORTCUTS, (_event, shortcuts) => deps.setForwardedShortcuts?.(shortcuts));
+  deps.onTrusted(NATIVE_BROWSER_IPC.SPELLING, (_event, tabId, action, word) => {
+    if (!isTabId(tabId) || (action !== "replace" && action !== "addToDictionary") || typeof word !== "string") return;
+    applySpellingChoice(deps.guestOf?.(tabId), { action, word });
+  });
   deps.onTrusted(NATIVE_BROWSER_IPC.SHOWN, (_event, tabId, shown) => {
     if (isTabId(tabId) && typeof shown === "boolean") deps.host.setShown(tabId, shown);
   });
@@ -78,6 +87,12 @@ export function installNativeBrowserIpc(deps: NativeBrowserIpcDeps): void {
       }
     }
     deps.host.attach(tabId, { webContents: guest, debugger: guest.debugger });
+    if (installed.has(guest)) return;
+    installed.add(guest);
+    // WI-15: the right-click's spelling goes to the window that hosts the guest.
+    installGuestContextMenu(guest, tabId, (spelling) => {
+      if (!event.sender.isDestroyed()) event.sender.send(NATIVE_BROWSER_IPC.CONTEXT_MENU, spelling);
+    });
     deps.onGuest?.(guest);
   });
 }

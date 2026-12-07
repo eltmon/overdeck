@@ -31,6 +31,7 @@ import { handleGuestDownload } from "./browser/guest-downloads.js";
 import { PRIMARY_PASTE_DISABLED_ARGUMENT } from "./browser/guest-channels.js";
 import { installGuestShortcuts, type ForwardedShortcut } from "./browser/guest-shortcuts.js";
 import { readPrimaryPasteEnabled } from "./browser/primary-paste.js";
+import { spellCheckerLanguages } from "./browser/guest-context-menu.js";
 import { installNativeBrowserIpc, nativeRendererPort, watchHostLayer } from "./browser/native-browser-ipc.js";
 import { installWebviewGuard } from "./browser/webview-guard.js";
 import { servedFileEtag } from "./csp-policy.js";
@@ -261,6 +262,7 @@ function registerIpcHandlers(): void {
     onTrusted,
     guestById: (id) => webContents.fromId(id) ?? undefined,
     isNativeGuest: (guest) => browserSessions.ownsSession(guest.session),
+    guestOf: desktopBrowserHost.guestOf,
     onGuest: (guest) =>
       installGuestShortcuts(guest, {
         platform: process.platform,
@@ -438,6 +440,8 @@ export const browserSessions = createBrowserSessions({
   chromeVersion: process.versions.chrome ?? "0",
   platform: process.platform,
   askServer: (requester, origin, permission) => askServerPermission(requester, origin, permission),
+  // D-16: macOS spell-checks in the system's languages itself.
+  ...(process.platform === "darwin" ? {} : { spellCheckerLanguages: (available: readonly string[]) => spellCheckerLanguages(app.getPreferredSystemLanguages(), available) }),
   onWillDownload: (item, source) =>
     handleGuestDownload(
       {

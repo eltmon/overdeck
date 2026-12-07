@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { fakeBrowserChrome, renderWithBrowserChrome } from '../../../../test-utils/browserChrome'
+import { browserTestSnapshot, fakeBrowserChrome, renderWithBrowserChrome } from '../../../../test-utils/browserChrome'
+import { useNativeSpellingStore } from './native/nativeSpellingStore'
 import type { BrowserContextMenuOffer } from './browserChromeContext'
 import { BrowserContextMenu, CLIPBOARD_BLOCKED } from './BrowserContextMenu'
 
@@ -67,5 +68,41 @@ describe('BrowserContextMenu', () => {
     expect(chrome.send).toHaveBeenCalledWith({ type: 'contextAction', menuId: 'menu-1', action: 'saveImage' })
     fireEvent.click(screen.getByRole('menuitem', { name: 'Copy page URL' }))
     expect(writeText).toHaveBeenCalledWith('https://shop.test/orders')
+  })
+})
+
+describe('spelling on a native desktop tab (PAN-6050 WI-15, D-16)', () => {
+  const nativeChrome = (render: 'desktop' | 'server' = 'desktop') =>
+    fakeBrowserChrome({ snapshot: { ...browserTestSnapshot(), render }, ui: { contextMenu: offer({ editable: true }) } })
+  const spell = (tabId: string, misspelledWord: string, suggestions: string[]) =>
+    useNativeSpellingStore.getState().set(tabId, { misspelledWord, suggestions })
+
+  it('shows at most five suggestions for a misspelled word (ac1)', () => {
+    const chrome = nativeChrome()
+    spell(chrome.tabId!, 'teh', ['the', 'tea', 'ten', 'tech', 'tee', 'tel', 'ted'])
+    renderWithBrowserChrome(<BrowserContextMenu />, chrome)
+    for (const name of ['the', 'tea', 'ten', 'tech', 'tee']) expect(screen.getByRole('menuitem', { name })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: 'tel' })).toBeNull()
+    expect(screen.getByRole('menuitem', { name: 'Add to dictionary' })).toBeTruthy()
+  })
+
+  it('shows a disabled "No suggestions" when there are none (ac2), and adds the word to the dictionary', () => {
+    const chooseSpelling = vi.fn()
+    vi.stubGlobal('overdeckBridge', { isDesktopApp: () => true, browser: { chooseSpelling } })
+    const chrome = nativeChrome()
+    spell(chrome.tabId!, 'Overdeck', [])
+    renderWithBrowserChrome(<BrowserContextMenu />, chrome)
+    expect((screen.getByRole('menuitem', { name: 'No suggestions' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add to dictionary' }))
+    expect(chooseSpelling).toHaveBeenCalledWith(chrome.tabId, 'addToDictionary', 'Overdeck')
+    vi.unstubAllGlobals()
+  })
+
+  it('shows no spelling group on a streamed tab (ac4)', () => {
+    const chrome = nativeChrome('server')
+    spell(chrome.tabId!, 'teh', ['the'])
+    renderWithBrowserChrome(<BrowserContextMenu />, chrome)
+    expect(screen.queryByRole('menuitem', { name: 'Add to dictionary' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'the' })).toBeNull()
   })
 })

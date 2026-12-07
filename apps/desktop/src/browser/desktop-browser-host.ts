@@ -110,6 +110,8 @@ export interface DesktopBrowserHost {
   readonly placeForPlaywright: (source: WebContents, item: DownloadItem) => boolean;
   /** The downloads folder the server named in the tab's createTab. */
   readonly downloadsDirOf: (tabId: string) => string | undefined;
+  /** The attached guest of a tab (spelling, PiP). */
+  readonly guestOf: (tabId: string) => WebContents | undefined;
 }
 
 interface AttachedTab {
@@ -886,5 +888,6 @@ export function createDesktopBrowserHost(deps: DesktopBrowserHostDeps): DesktopB
       return true;
     },
     downloadsDirOf: (tabId) => created.get(tabId)?.downloadsDir,
+    guestOf: (tabId) => tabs.get(tabId)?.guest.webContents,
   };
 }
