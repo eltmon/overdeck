@@ -266,3 +266,19 @@ describe('makeExtensionSeams', () => {
     expect(partition.sent.some(([method]) => method === 'Extensions.uninstall')).toBe(false);
   });
 });
+
+describe('makeExtensionSeams onEngineStarted (D-20)', () => {
+  it('calls listeners when the first partition opens, and at once when one is already open', async () => {
+    const seams = makeExtensionSeams({ warn: () => undefined, runtimeDeps: deps([]) });
+    const early = vi.fn();
+    await Effect.runPromise(seams.service.onEngineStarted(early));
+    expect(early).not.toHaveBeenCalled();
+    await seams.onContextOpen(fakePartition().context, 'default', undefined);
+    expect(early).toHaveBeenCalledTimes(1);
+    await seams.onContextOpen(fakePartition().context, 'p-0a1b2c3d', undefined);
+    expect(early).toHaveBeenCalledTimes(1);
+    const late = vi.fn();
+    await Effect.runPromise(seams.service.onEngineStarted(late));
+    expect(late).toHaveBeenCalledTimes(1);
+  });
+});

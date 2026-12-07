@@ -1750,5 +1750,17 @@
     "upstream": "orca",
     "path": "src/main/browser/extensions/native-messaging/browser-extension-native-host-lookup.ts",
     "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/updater.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/web-store/browser-extension-webstore-updater.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/updater.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/web-store/browser-extension-held-updates.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
   }
 ]

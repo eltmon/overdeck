@@ -35,6 +35,8 @@ export interface ServerBrowserExtensionSeams {
   readonly extensionRuntime: (profileId: string) => Effect.Effect<PartitionExtensionRuntime | null>;
   /** Every open partition's runtime. */
   readonly extensionRuntimes: Effect.Effect<readonly PartitionExtensionRuntime[]>;
+  /** Calls `listener` whenever the engine starts (its first partition opens), and now when it already runs. */
+  readonly onEngineStarted: (listener: () => void) => Effect.Effect<void>;
   /**
    * §5.11: opens one of an extension's pages (its options page) in a new tab of `owner` and
    * `profileId`. Refuses `not_found` when the extension is not on in the profile and `invalid_input`
@@ -75,6 +77,16 @@ export interface ExtensionSeamsContext {
 
 export function makeExtensionSeams(ctx: ExtensionSeamsContext): ExtensionSeams {
   const runtimes = new Map<string, Promise<PartitionExtensionRuntime>>();
+  const engineListeners = new Set<() => void>();
+  const engineStarted = () => {
+    for (const listener of engineListeners) {
+      try {
+        listener();
+      } catch (error) {
+        ctx.warn('[browser] extension engine-start listener failed:', error);
+      }
+    }
+  };
   const deps: PartitionRuntimeDeps = {
     store: createSqliteExtensionInstallStore(),
     decide: () => readExtensionsPolicy(),
@@ -133,6 +145,7 @@ export function makeExtensionSeams(ctx: ExtensionSeamsContext): ExtensionSeams {
   return {
     onContextOpen: async (context, profileId, isolationKey) => {
       if (isolationKey !== undefined) return;
+      if (runtimes.size === 0) engineStarted();
       const opening = isExtensionEligibleProfile(profileId)
         ? openPartitionRuntime(context, profileId, deps)
         : Promise.resolve(ineligiblePartitionRuntime(context, profileId));
@@ -144,6 +157,11 @@ export function makeExtensionSeams(ctx: ExtensionSeamsContext): ExtensionSeams {
     service: {
       extensionRuntime: (profileId) => Effect.promise(async () => (await runtimes.get(profileId)?.catch(() => null)) ?? null),
       extensionRuntimes: Effect.promise(settled),
+      onEngineStarted: (listener) =>
+        Effect.sync(() => {
+          engineListeners.add(listener);
+          if (runtimes.size > 0) listener();
+        }),
       openExtensionPage: (input) =>
         Effect.tryPromise({
           try: () => openExtensionPage(input),

@@ -57,26 +57,12 @@ import { describeNativeHosts } from './native-hosts.js';
 import type { PartitionExtensionRuntime } from './partition-runtime.js';
 import { summarizeExtensionAccess } from './permission-warnings.js';
 import { readExtensionsPolicy, type ExtensionsDecision } from './policy.js';
+import { createExtensionUpdater, type ExtensionUpdater } from './updater.js';
 import { extensionIdFromManifestKey } from './prepare.js';
 import { downloadWebStoreCrx, type WebStoreFetcher } from './web-store.js';
 
 /** How long a staged preview waits for its install. */
 export const EXTENSION_PREVIEW_TTL_MS = 10 * 60 * 1000;
-
-/** Held updates and update checks (updater.ts plugs in here). */
-export interface ExtensionUpdater {
-  readonly held: (extensionId: string) => { readonly version: string; readonly newWarnings: readonly string[] } | null;
-  readonly applyHeld: (extensionId: string) => Promise<void>;
-  readonly checkNow: () => Promise<{ readonly checked: number; readonly held: number; readonly updated: number }>;
-}
-
-const NO_UPDATER: ExtensionUpdater = {
-  held: () => null,
-  applyHeld: async () => {
-    throw new BrowserExtensionError('request_not_pending', 'No update is waiting for this extension.');
-  },
-  checkNow: async () => ({ checked: 0, held: 0, updated: 0 }),
-};
 
 export type PreviewInput = { readonly webstore: string } | { readonly folder: string };
 
@@ -434,6 +420,7 @@ export function makeBrowserExtensions(deps: BrowserExtensionsDeps) {
       return view(extensionId);
     },
     checkUpdates: () => deps.updater().checkNow(),
+    reloadEverywhere,
     /** Drops every staged preview (shutdown, tests). */
     dispose: async () => {
       for (const previewId of [...staged.keys()]) await dropStaged(previewId);
@@ -444,7 +431,7 @@ export function makeBrowserExtensions(deps: BrowserExtensionsDeps) {
 export type BrowserExtensionsImpl = ReturnType<typeof makeBrowserExtensions>;
 
 type Lifted<F> = F extends (...args: infer A) => Promise<infer R> ? (...args: A) => Effect.Effect<R, BrowserExtensionError> : never;
-type BrowserExtensionsShape = { readonly [K in Exclude<keyof BrowserExtensionsImpl, 'dispose'>]: Lifted<BrowserExtensionsImpl[K]> };
+type BrowserExtensionsShape = { readonly [K in Exclude<keyof BrowserExtensionsImpl, 'dispose' | 'reloadEverywhere'>]: Lifted<BrowserExtensionsImpl[K]> };
 
 const asError = (cause: unknown) => (cause instanceof BrowserExtensionError ? cause : fail('load_failed', messageOf(cause)));
 
@@ -474,11 +461,11 @@ export function liftBrowserExtensions(impl: BrowserExtensionsImpl): BrowserExten
 
 export class BrowserExtensions extends Context.Service<BrowserExtensions, BrowserExtensionsShape>()('overdeck/browser/BrowserExtensions') {}
 
-/** The production deps over the host and the profiles service. */
+/** The production deps over the host and the profiles service; `updater` is set by the layer. */
 export function defaultBrowserExtensionsDeps(
   browser: ServerBrowser['Service'],
   profiles: BrowserProfiles['Service'],
-  overrides: Partial<BrowserExtensionsDeps> = {},
+  overrides: Partial<BrowserExtensionsDeps> & Pick<BrowserExtensionsDeps, 'updater'>,
 ): BrowserExtensionsDeps {
   const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
   return {
@@ -502,7 +489,6 @@ export function defaultBrowserExtensionsDeps(
         extensionsDir: browserExtensionsDir(),
         xdgConfigHome: process.env.XDG_CONFIG_HOME,
       }),
-    updater: () => NO_UPDATER,
     now: Date.now,
     warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
     ...overrides,
@@ -514,6 +500,27 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const browser = yield* ServerBrowser;
     const profiles = yield* BrowserProfiles;
-    return liftBrowserExtensions(makeBrowserExtensions(defaultBrowserExtensionsDeps(browser, profiles)));
+    // The updater reloads through the service, and the service reads the updater: bind them lazily.
+    let updater: ExtensionUpdater | null = null;
+    const deps = defaultBrowserExtensionsDeps(browser, profiles, {
+      updater: () => {
+        if (updater === null) throw new Error('The extension updater is not ready.');
+        return updater;
+      },
+    });
+    const impl = makeBrowserExtensions(deps);
+    const running = createExtensionUpdater({
+      store: deps.store,
+      root: deps.root,
+      engineVersion: deps.engineVersion,
+      enabled: async () => (await deps.decide()).enabled,
+      reload: impl.reloadEverywhere,
+      now: deps.now,
+      warn: deps.warn,
+    });
+    updater = running;
+    // D-20: the first check runs 60 s after the engine starts, then every 5 h.
+    yield* browser.onEngineStarted(() => running.start());
+    return liftBrowserExtensions(impl);
   }),
 );
