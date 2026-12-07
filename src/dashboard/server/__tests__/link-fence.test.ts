@@ -463,6 +463,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/browser/agent/pdf': 'refused',
   'POST /api/browser/agent/download': 'refused',
   'POST /api/browser/agent/recording': 'refused',
+  // PAN-6048: restarting an extension is refused for a linked machine's agent, like every browser agent route.
+  'POST /api/browser/agent/extensions/:extensionId/reload': 'refused',
 };
 
 describe('every write a machine token can reach is classified for an agent actor (PAN-6231)', () => {
