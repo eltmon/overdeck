@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T06:50:38.953Z",
+  "updated": "2026-12-07T06:57:26.639Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -434,6 +434,11 @@
     "linked-recovery.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T06:50:38.953Z"
+    },
+    "linked-dev-servers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6047",
+      "claimedAt": "2026-12-07T06:57:26.639Z"
     }
   }
 }
