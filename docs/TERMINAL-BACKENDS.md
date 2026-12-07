@@ -588,9 +588,16 @@ The planner's launcher keeps its `while true; do sleep 60; done` keep-alive tail
 Herdr pane that loop is a non-shell foreground process, so the Herdr liveness probe would read a
 finished planner as alive forever. A Herdr pane already outlives its process.
 
-The planner's stop and status paths follow the same backend: finalize (`planning-promotion.ts`),
-abort (`planning-sessions.ts`), and the dashboard's planning status, message and Stop routes use
-`closeAgentPane`, `agentPaneExists` and `deliverAgentMessage` rather than tmux calls.
+The planner's stop and status paths follow the same backend: finalize (`planning-promotion.ts`)
+and abort (`planning-sessions.ts`) use `closeAgentPane` rather than tmux calls, and the dashboard's
+planning status and message routes both ask the liveness oracle (`isAlive`) rather than reading a
+pane. The two routes answer an indeterminate probe differently (PAN-6316): the message route's
+relaunch guard treats it as a live planner — it delivers the message and never relaunches, since a
+probe outage must not double-launch a possibly-live session — while the status route counts it as
+a session only when the planner's own agent record says `starting` or `running`, so an issue with
+no planner opens the Plan dialog on its start screen instead of a fake live session. A planner
+inside its 60 s launch window (`PLANNER_LAUNCH_GRACE_MS`) counts as live on both routes. The Stop
+route uses `closeAgentPaneDetailed` to tell "nothing was running" apart from "the close failed".
 
 The runtime-class `spawnAgent` of the muse and kimi-code runtimes, reached only from Cloister's
 session rotation and crash respawn (`session-rotation.ts`, `service-crash.ts`), launches through
