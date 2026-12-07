@@ -6,7 +6,7 @@
  * `BrowserNotesApiError` with the route's status and its `error` code (`notes_full`,
  * `selection_gone`, `design_inactive`, …).
  */
-import { BrowserNote, BrowserNoteImage, type BrowserNoteCreate } from '@overdeck/contracts'
+import { BrowserNote, BrowserNoteImage, BrowserNotesPrepared, type BrowserNoteCreate, type BrowserNotesPrepareTarget } from '@overdeck/contracts'
 import { Schema } from 'effect'
 
 import { dashboardMutationJsonHeaders } from './wsTransport'
@@ -24,6 +24,7 @@ export class BrowserNotesApiError extends Error {
 const decodeNotes = Schema.decodeUnknownSync(Schema.Struct({ notes: Schema.Array(BrowserNote) }))
 const decodeNote = Schema.decodeUnknownSync(BrowserNote)
 const decodeImage = Schema.decodeUnknownSync(BrowserNoteImage)
+const decodePrepared = Schema.decodeUnknownSync(BrowserNotesPrepared)
 
 const tabPath = (tabId: string) => `/api/browser/tabs/${encodeURIComponent(tabId)}`
 
@@ -68,6 +69,23 @@ export async function deleteBrowserNote(tabId: string, noteId: string): Promise<
     method: 'DELETE',
     headers: await dashboardMutationJsonHeaders(),
   })
+}
+
+/**
+ * PAN-6041: copies the notes' screenshots and images to the send target's folder and returns the
+ * notes with the copied paths (`POST …/notes/prepare`). Refusals: `notes_gone`, `too_many_files`,
+ * `conversation_not_found`, `agent_not_found`, `tab_not_found`.
+ */
+export async function prepareBrowserNotes(
+  tabId: string,
+  body: { readonly noteIds: ReadonlyArray<string>; readonly target: BrowserNotesPrepareTarget },
+): Promise<BrowserNotesPrepared> {
+  const response = await request(`${tabPath(tabId)}/notes/prepare`, {
+    method: 'POST',
+    headers: await dashboardMutationJsonHeaders(),
+    body: JSON.stringify(body),
+  })
+  return decodePrepared(await response.json())
 }
 
 /** Deletes every note of the tab. */
