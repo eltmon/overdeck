@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-07T16:53:31Z · model: claude-opus-5-5 · open: 791_
+_Last sequenced: 2026-12-07T17:25:06Z · model: claude-opus-5-5 · open: 795_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -105,6 +105,9 @@ _Last sequenced: 2026-12-07T16:53:31Z · model: claude-opus-5-5 · open: 791_
 | 24 | PAN-6117 | XS | high | ok |  |  | Quality-gate log mixes admission wait with run time; record waitMs and runMs separately so queue tuning can be measured. |
 | 24 | PAN-6205 | S | high | ok |  |  | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
 | 24 | PAN-6291 | S | high | ok |  |  | One unexplained POST /mcp 400 per hosted-bot session; log the reason, reproduce the connect sequence, fix or downgrade the probe. |
+| 24 | PAN-6301 | S | high | ok |  |  | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
+| 24 | PAN-6302 | XS | high | ok |  |  | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
+| 24 | PAN-6304 | S | high | ok |  |  | search_conversations and list_pending_input are listed to isolated tokens but always 403; hide them so agents stop wasting calls. |
 | 26 | PAN-4555 | XS | medium | ok |  |  | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
 | 27 | PAN-5962 | S | medium | ok |  |  | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
@@ -112,6 +115,7 @@ _Last sequenced: 2026-12-07T16:53:31Z · model: claude-opus-5-5 · open: 791_
 | 30 | PAN-4708 | M | high | needs-refinement |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
 | 30 | PAN-6124 | M | high | ok |  |  | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
+| 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
@@ -1126,10 +1130,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-07T16:53:31Z",
+  "generatedAt": "2026-12-07T17:25:06Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 791,
+  "openCount": 795,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -2434,6 +2438,45 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "planning": "auto"
     },
     {
+      "issue": "PAN-6301",
+      "rank": 24,
+      "size": "S",
+      "importance": "high",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed.",
+      "rationale": "New PAN-6231 follow-up with a substrate label, so the high floor applies. It is explicitly non-blocking and isolation is off by default, so it sits in the small-hardening band at 24 rather than beside the audit findings at 20.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6302",
+      "rank": 24,
+      "size": "XS",
+      "importance": "high",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened.",
+      "rationale": "New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is non-blocking, so it joins the small-hardening band at 24.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6304",
+      "rank": 24,
+      "size": "S",
+      "importance": "high",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "search_conversations and list_pending_input are listed to isolated tokens but always 403; hide them so agents stop wasting calls.",
+      "rationale": "New PAN-6231 follow-up with a substrate label; it is agent-facing (a listed tool that always fails) but only for isolated tokens, which are off by default, so it ranks in the small-hardening band at 24.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4555",
       "rank": 26,
       "size": "XS",
@@ -2521,6 +2564,19 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "dependsOn": [],
       "why": "Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite.",
       "rationale": "New this run. Isolated-token and auth hardening finding from the PAN-6231 second security pass; substrate label sets a high floor, so it ranks with the earlier audit follow-ups (PAN-6255..6258).",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6303",
+      "rank": 30,
+      "size": "S",
+      "importance": "high",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it.",
+      "rationale": "New PAN-6231 follow-up with a substrate label. The body rates it low risk (sequencing metadata only) and allows documenting it as intended, so it sits with the other minor hardening at 30.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12514,6 +12570,34 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "confidence": 0.9
     },
     {
+      "from": "PAN-6231",
+      "to": "PAN-6301",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6231",
+      "to": "PAN-6302",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6231",
+      "to": "PAN-6303",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6231",
+      "to": "PAN-6304",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
       "from": "PAN-6235",
       "to": "PAN-6237",
       "type": "informs",
@@ -12561,6 +12645,20 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6301",
+      "to": "PAN-6304",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
+    },
+    {
+      "from": "PAN-6302",
+      "to": "PAN-6303",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-750",

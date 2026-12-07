@@ -25,9 +25,10 @@
 import { Deferred, Effect } from 'effect';
 import { HttpServerResponse, type HttpServerRequest } from 'effect/unstable/http';
 import type { Rpc, RpcGroup } from 'effect/unstable/rpc';
-import { PanRpcGroup } from '@overdeck/contracts';
+import { PanRpcGroup, WS_METHODS } from '@overdeck/contracts';
 
 import { onAccessTokensRevoked, scopeSatisfies } from '../../lib/access-tokens.js';
+import { isolatedCallerOf } from './isolated-agent-fence.js';
 import { closeChannelsForPeer } from './channel-listener.js';
 import { closeDeviceConnections, registerDeviceConnection, revocableCredentialId } from './device-connections.js';
 import { jsonResponse } from './http-helpers.js';
@@ -55,12 +56,31 @@ export function rejectUnauthorizedRpcUpgrade(
   return auth.ok ? null : jsonResponse({ error: auth.message }, { status: auth.status });
 }
 
+/**
+ * PAN-6231: the RPC methods an isolated agent may not call, on top of the scope omit. These stream
+ * or snapshot conversation content or the read model (which carries every conversation's pending
+ * question text), and an isolated agent operates in its own pane and through its MCP HTTP tools,
+ * so it has no need for them over `/ws/rpc`. It cannot read another conversation this way, the same
+ * as the HTTP conversation reads are fenced (`isolatedAgentFence`).
+ */
+const ISOLATED_OMIT_RPC_TAGS: readonly string[] = [
+  WS_METHODS.subscribeConversationMessages,
+  WS_METHODS.getSnapshot,
+  WS_METHODS.replayEvents,
+  WS_METHODS.subscribeDomainEvents,
+];
+
 /** The tags of `PanRpcGroup` a credential may NOT call: empty for admin. */
-export function omittedRpcTags(credential: DashboardCredential): string[] {
+export function omittedRpcTags(
+  credential: DashboardCredential,
+  isolatedDeps?: Parameters<typeof isolatedCallerOf>[1],
+): string[] {
   const scopes = credentialScopes(credential);
   if (scopeSatisfies(scopes, 'admin')) return [];
   const allowed = new Set(allowedRpcTags(scopes));
-  return [...PanRpcGroup.requests.keys()].filter((tag) => !allowed.has(tag)).sort();
+  // PAN-6231: an isolated agent also loses the conversation-content and read-model methods.
+  const isolated = isolatedCallerOf(credential, isolatedDeps) !== null ? new Set(ISOLATED_OMIT_RPC_TAGS) : new Set<string>();
+  return [...PanRpcGroup.requests.keys()].filter((tag) => !allowed.has(tag) || isolated.has(tag)).sort();
 }
 
 /**
