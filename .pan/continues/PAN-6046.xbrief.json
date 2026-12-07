@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6046",
   "created": "2026-12-07T08:44:33.866Z",
-  "updated": "2026-12-07T10:39:58.821Z",
+  "updated": "2026-12-07T10:40:05.681Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -422,6 +422,11 @@
     "passkey-watch.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T10:39:58.821Z"
+    },
+    "pane-passkey-banner": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6046",
+      "claimedAt": "2026-12-07T10:40:05.681Z"
     }
   }
 }
