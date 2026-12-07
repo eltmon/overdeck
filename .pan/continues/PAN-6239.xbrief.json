@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6239",
   "created": "2026-12-06T23:26:02.316Z",
-  "updated": "2026-12-07T04:43:34.383Z",
+  "updated": "2026-12-07T04:43:36.157Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -259,6 +259,11 @@
     "skills-panel-changes.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T04:43:34.383Z"
+    },
+    "skills-button-mounts": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6239",
+      "claimedAt": "2026-12-07T04:43:36.157Z"
     }
   }
 }
