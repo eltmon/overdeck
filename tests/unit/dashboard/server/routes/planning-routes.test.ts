@@ -402,6 +402,60 @@ describe('GET /api/planning/:issueId/status (M1)', () => {
 
     expect(response.body).toMatchObject({ active: true, sessionName: PLANNER });
   });
+
+  // PAN-6316: an indeterminate probe is not, by itself, a session — the status
+  // route needs positive evidence from the planner's own agent record.
+  it('reports an indeterminate probe with no agent record as not active', async () => {
+    mocks.isAlive.mockResolvedValue({ alive: false, reason: 'runtime-indeterminate' });
+
+    const response = await call('GET', `/api/planning/${ISSUE}/status`);
+
+    expect(response.body).toMatchObject({ active: false, sessionName: PLANNER });
+  });
+
+  it('reports an indeterminate probe with a running agent record as active', async () => {
+    mocks.isAlive.mockResolvedValue({ alive: false, reason: 'runtime-indeterminate' });
+    saveAgentStateSync({
+      id: PLANNER,
+      issueId: ISSUE,
+      workspace: join(mocks.projectPath, 'workspaces', 'feature-pan-3960'),
+      harness: 'claude-code',
+      role: 'plan',
+      model: 'claude-sonnet-5',
+      status: 'running',
+      startedAt: new Date(Date.now() - 10 * 60_000).toISOString(),
+    });
+
+    const response = await call('GET', `/api/planning/${ISSUE}/status`);
+
+    expect(response.body).toMatchObject({ active: true, sessionName: PLANNER });
+  });
+
+  it('reports an indeterminate probe with a stopped agent record as not active', async () => {
+    mocks.isAlive.mockResolvedValue({ alive: false, reason: 'runtime-indeterminate' });
+    saveAgentStateSync({
+      id: PLANNER,
+      issueId: ISSUE,
+      workspace: join(mocks.projectPath, 'workspaces', 'feature-pan-3960'),
+      harness: 'claude-code',
+      role: 'plan',
+      model: 'claude-sonnet-5',
+      status: 'stopped',
+      startedAt: new Date(Date.now() - 10 * 60_000).toISOString(),
+    });
+
+    const response = await call('GET', `/api/planning/${ISSUE}/status`);
+
+    expect(response.body).toMatchObject({ active: false, sessionName: PLANNER });
+  });
+
+  it('reports a rejected isAlive probe with no agent record as not active', async () => {
+    mocks.isAlive.mockRejectedValue(new Error('herdr transport unavailable'));
+
+    const response = await call('GET', `/api/planning/${ISSUE}/status`);
+
+    expect(response.body).toMatchObject({ active: false, sessionName: PLANNER });
+  });
 });
 
 describe('DELETE /api/planning/:issueId (L2)', () => {
