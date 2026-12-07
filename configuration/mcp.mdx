@@ -526,7 +526,17 @@ the MCP transport refuses a `POST /mcp` (a 4xx answer such as 400), Overdeck
 writes a second entry, `MCP POST /mcp <status> refused: <reason>`, whose
 details give the reason code and the request's shape: the JSON-RPC method
 names, the top-level key names, the id type and the `MCP-Protocol-Version`
-header when it is a date. No entry carries a token, a code or a request body.
+header when it is a date. The details also say whether the request carried an
+`Mcp-Session-Id` and an `Accept` header (never their values) and give the
+JSON-RPC error code of the answer. When the transport refuses a `POST /mcp`,
+the `Public MCP POST /mcp` entry names the reason too, for example
+`Public MCP POST /mcp 400 (refused: invalid-json)`. A client that speaks the
+newer 2026-07-28 MCP revision, such as Claude, may first send a
+`server/discover` probe; Overdeck answers it 400, as the revision it implements
+requires, and the client continues with the older handshake. That entry reads
+`MCP POST /mcp 400 expected version probe: server/discover 2026-07-28` at info
+level, and the public entry reads `Public MCP POST /mcp 400 (version probe)`;
+it is not an error. No entry carries a token, a code or a request body.
 The refusal entry keeps only the JSON-RPC method names that match a safe pattern
 from the body; parameter values, ids and every other body value are left out.
 See
