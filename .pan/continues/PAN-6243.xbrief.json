@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6243",
   "created": "2026-12-07T14:38:10.877Z",
-  "updated": "2026-12-07T15:31:34.548Z",
+  "updated": "2026-12-07T15:32:01.545Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -384,9 +384,26 @@
       "doneAt": "2026-12-07T15:29:16.921Z"
     },
     "relay-wiring": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6243",
-      "claimedAt": "2026-12-07T15:31:34.548Z"
+      "claimedAt": "2026-12-07T15:31:34.548Z",
+      "doneAt": "2026-12-07T15:32:01.545Z"
+    },
+    "relay-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T15:32:01.545Z"
+    },
+    "relay-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T15:32:01.545Z"
+    },
+    "relay-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T15:32:01.545Z"
+    },
+    "relay-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T15:32:01.545Z"
     }
   }
 }
