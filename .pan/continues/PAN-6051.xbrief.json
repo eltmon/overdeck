@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6051",
   "created": "2026-12-07T10:49:16.723Z",
-  "updated": "2026-12-07T11:33:04.377Z",
+  "updated": "2026-12-07T11:33:09.095Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -220,6 +220,11 @@
     "conv-entry.ac2": {
       "status": "completed",
       "doneAt": "2026-12-07T11:33:04.377Z"
+    },
+    "issue-entry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6051",
+      "claimedAt": "2026-12-07T11:33:09.095Z"
     }
   }
 }
