@@ -4,17 +4,17 @@
     "created": "2026-12-07T13:05:45Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6050: Browser P14: desktop app native rendering (webview + CDP relay), native PiP, tunnel, OS passkey bridges",
-    "updated": "2026-12-07T13:06:09.436Z"
+    "updated": "2026-12-07T13:07:12.534Z"
   },
   "plan": {
     "id": "pan-6050",
     "title": "Browser P14: desktop app native rendering (webview + CDP relay), native PiP, tunnel, OS passkey bridges",
-    "status": "proposed",
+    "status": "running",
     "uid": "464fda2e-eb1d-4791-8f8b-8fd55b28b83f",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-07T13:05:45Z",
-    "updated": "2026-12-07T13:06:09.436Z",
+    "updated": "2026-12-07T13:07:12.534Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6050",
@@ -2654,5 +2654,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
