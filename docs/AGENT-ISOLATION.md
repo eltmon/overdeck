@@ -225,6 +225,11 @@ browser must not become a way around isolation:
 - **Upload roots.** `browser_act upload` reads files as the dashboard user, so its paths must
   resolve (`realpath`) inside the caller's roots: an issue agent's workspace, a conversation's
   working directory, or `~/.overdeck/tmp`. Anything else is `browser_upload_path_denied`.
+- **Write roots (PAN-6043 D-16).** The browser writes agent files as the dashboard user only to
+  `~/.overdeck/tmp/browser-captures/<agent>`, `~/.overdeck/tmp/browser-downloads/<agent>` and a
+  `browser_download path` whose real folder lies inside the caller's roots (an existing file is
+  refused); anything else is `browser_write_path_denied`. A sign-in `passwordFile` must resolve
+  inside the caller's roots or its request_secret folder (`browser_secret_path_denied`).
 - **Scope and cookies.** An agent reaches only its own issue's or conversation's tabs, opens tabs
   in the Agents profile (not the operator's cookie jar), and cannot run scripts in another
   profile's tab. The fence classifies the `/api/browser/agent/*` writes as `handler`: the route

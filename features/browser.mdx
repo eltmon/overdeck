@@ -146,6 +146,44 @@ tab in your pane, not on a hidden copy, so you watch every step.
 - **Turning it off.** **Settings → Browser → Agents & memory** turns agent browser use off for all
   projects or per project.
 
+## What agents can observe and change
+
+Besides reading and clicking, an agent can watch what a page does and change how the tab behaves
+([#6043](https://github.com/eltmon/overdeck/issues/6043)). Every change applies to one tab only,
+and it ends when the agent releases or closes the tab, or leaves it idle for 30 minutes.
+
+- **Console and network.** The tab's recent console messages and network requests.
+- **Network capture (HAR).** A recording of every request the tab makes, saved as a HAR file.
+- **Request rules.** Requests that match a pattern can get extra headers, be blocked, or get a
+  response the agent writes. Rules never get past the addresses Overdeck blocks for agents.
+- **Environment.** Offline mode, extra request headers, a location, media features (reduced
+  motion, forced colors, contrast, print media) and an HTTP sign-in for one site. Dark and light
+  stay with the appearance setting.
+- **Cookies and storage.** The tab profile's cookies, and the page's local and session storage.
+- **Clipboard.** Text the page can paste, and what the page copied.
+- **PDFs and screenshots.** The page as a PDF, and a screenshot of the whole page, not only the
+  part you see.
+- **Recordings.** A video of the tab with the agent's pointer drawn in.
+- **Downloads.** A file the agent's click starts.
+
+Files an agent makes land in `~/.overdeck/tmp/browser-captures/<agent>` (HAR files, PDFs,
+screenshots, recordings), and its downloads in `~/.overdeck/tmp/browser-downloads/<agent>`, not
+in your Downloads folder. See [Agent captures and downloads](/configuration/browser#agent-captures-and-downloads).
+
+**Take control** removes the agent's environment and request rules at once, so you never drive a
+page that is offline or answered by an agent. A network capture or recording it started keeps
+running, since it changes nothing on the page.
+
+On a tab in your Default profile (or any profile the agent does not use), an agent can still read
+the console and network, save a PDF, take screenshots and record, because you see all of that in
+the pane anyway. It cannot read or change cookies, storage, the clipboard, captured requests,
+request rules, the environment or downloads there.
+
+When you print a page in a tab you control (`window.print()`, or the page's own Print button), the
+tab saves it as a PDF in the downloads shelf, at most once every 10 seconds. A page an agent drives
+cannot print; the agent is told how many prints were refused. A page nobody controls cannot print
+either.
+
 ## Keyboard shortcuts
 
 The dashboard uses browser-safe shortcuts because Chromium reserves common browser keys. GNOME
@@ -256,3 +294,8 @@ a later release. Use **Copy all** for now.
   wraps `requestAnimationFrame` and `cancelAnimationFrame` (calls pass straight through), and the
   first element capture on a page adds a hidden, off-screen `<iframe>` used to read default styles.
   Nothing visible changes.
+- On macOS and Windows an agent reading the clipboard gets only text the tab copied or the agent
+  wrote, never your system clipboard.
+- Agents cannot change the device scale or set a mobile flag (`pan browser viewport --scale` and
+  `--mobile` are refused); they use a Phone or Tablet device size instead.
+- A page that prints while it first loads, before the tab is fully set up, is not caught.

@@ -232,6 +232,47 @@ pan browser agent-access off --project acme               # on | off | default p
 agent's current tab. `agent-access` needs the operator's credentials; an agent gets
 `insufficient_scope`. See [Agent browser access](/configuration/browser#agent-browser-access).
 
+Observe and environment verbs ([#6043](https://github.com/eltmon/overdeck/issues/6043)) watch what
+the page does and change how the tab behaves. Every one takes `--tab <id>` and `--json`. What they
+change lasts on this tab only and ends when you release it. Cookies, storage, clipboard, capture,
+intercept, `set`, `geolocation` and `download` are refused on a tab in another profile.
+
+```bash
+pan browser console --level error,warning --limit 20       # --since <now from the last answer>
+pan browser network --failed --url /api --type fetch       # --limit, --since
+pan browser capture start --bodies                         # then: pan browser capture stop (prints the HAR path)
+pan browser intercept enable --patterns '**/api/*' --action fulfill --status 200 --content-type application/json --body '{"ok":true}'
+pan browser intercept enable --header 'X-Debug: 1'         # continue with an extra header; --body-file <path>
+pan browser intercept list                                 # rules and recent hits
+pan browser intercept disable --rule r1                    # without --rule: all of yours
+pan browser set offline                                    # --state off to go back online
+pan browser set headers --headers '{"X-Test":"1"}'         # '{}' clears them
+printf '%s' "$PASSWORD" | pan browser set credentials --user admin --pass-stdin --origin https://staging.example.com
+pan browser set credentials --clear
+pan browser set media --reduced-motion reduce --type print # --forced-colors, --contrast; clear removes one; --color-scheme dark uses the appearance setting
+pan browser set device iphone-15 --landscape               # a device preset
+pan browser viewport --width 1024 --height 768             # --scale and --mobile are refused: use a device preset
+pan browser geolocation --latitude 52.52 --longitude 13.40 --accuracy 50   # --clear removes it
+pan browser set reset                                      # clear every override you set
+pan browser cookie get --name session                      # --url
+pan browser cookie set --name beta --value 1 --same-site Lax   # --url or --domain/--path, --secure, --http-only, --expires <epoch>
+pan browser cookie delete --name beta                      # --domain, --path
+pan browser storage local get --key theme                  # without --key: every entry
+printf '%s' "$TOKEN" | pan browser storage session set --key token --value-stdin
+pan browser storage local clear
+pan browser clipboard write --text "hello"                 # or --stdin
+pan browser clipboard read
+pan browser pdf --landscape --format A4                    # prints the PDF path
+pan browser full-screenshot --out page.png                 # --format jpeg
+pan browser download --element k3-e12 --path ./report.csv # --selector, --id <downloadId>, --timeout, --expect-url
+pan browser record start                                   # then: pan browser record stop (prints the video path)
+```
+
+Files land in `~/.overdeck/tmp/browser-captures/<agent>` and downloads in
+`~/.overdeck/tmp/browser-downloads/<agent>`; see
+[Agent captures and downloads](/configuration/browser#agent-captures-and-downloads). A password,
+a storage value and clipboard text can come from stdin, so a secret never appears in argv.
+
 ## pan diagnose
 
 Collect a redacted diagnostic bundle and, with your consent, start Claude

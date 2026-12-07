@@ -334,6 +334,28 @@ and their screenshots and pasted images under `~/.overdeck/browser/notes/<tab>/`
 dashboard reloads and restarts. Closing the tab deletes its notes and that folder; **Clear** in the
 notes tray deletes them too. Nothing else reads or sends them in this release.
 
+## Agent captures and downloads
+
+What agents save from the browser stays in your Overdeck folder, one folder per agent
+([#6043](https://github.com/eltmon/overdeck/issues/6043)):
+
+| Folder | Holds |
+| --- | --- |
+| `~/.overdeck/tmp/browser-captures/<agent>` | HAR files, PDFs, saved screenshots and recordings, named `<tabId>-<epoch ms>.<ext>` |
+| `~/.overdeck/tmp/browser-downloads/<agent>` | Files an agent downloads in its own tab |
+
+Both folders are readable only by you (`0700`). Limits:
+
+- A network capture keeps at most 10 000 requests, and response bodies only when asked: text
+  types only, each at most 1 MiB and 50 MiB in all.
+- A recording stops at 50 MiB and keeps what it has.
+- An agent download is at most 1 GiB; a larger file is removed and marked failed.
+- A PDF is at most 50 MiB.
+
+A download from a tab you drive, or from a tab in another profile, goes to your Downloads folder
+as before. An agent may copy a finished download only into its workspace or `~/.overdeck/tmp`.
+Nothing deletes these files yet; automatic clean-up comes later.
+
 ## Agent browser access
 
 Agents drive the browser through the `browser_*` tools and the `pan browser` agent verbs (see

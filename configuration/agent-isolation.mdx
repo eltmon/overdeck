@@ -261,7 +261,10 @@ so `allow_docker: true` also lets the agent reach every socket outside the block
 Overdeck's browser runs outside the agent sandbox, under your user. An isolated agent can still use
 it through the `browser_*` tools, but only for its own issue's or conversation's tabs, and no tab
 can load Overdeck's own dashboard, supervisor or proxy ports. Files an agent uploads into a page
-must come from its workspace, its conversation's folder or `~/.overdeck/tmp`. See
+must come from its workspace, its conversation's folder or `~/.overdeck/tmp`, and the browser
+writes an agent's files only inside those folders: its captures and downloads go to
+`~/.overdeck/tmp/browser-captures/<agent>` and `~/.overdeck/tmp/browser-downloads/<agent>`, and a
+download it copies elsewhere must land in its workspace or `~/.overdeck/tmp`. See
 [Agent browser access](/configuration/browser#agent-browser-access).
 
 ## Residual risks
