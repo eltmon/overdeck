@@ -65,8 +65,8 @@ describe('Public MCP panel and Connect-a-bot dialog share one cache entry (PAN-4
     await user.click(screen.getByLabelText('Public MCP'));
     await user.click(await screen.findByRole('button', { name: 'Show setup' }));
 
-    const mcpJson = await screen.findByLabelText('Grok Bot mcp.json');
-    expect(String((mcpJson as HTMLTextAreaElement).value)).toContain(MCP_URL);
+    const steps = await screen.findByRole('list', { name: 'Grok Bot steps' });
+    expect(steps.textContent).toContain(MCP_URL);
     // The panel still renders the commands after the dialog's fetch.
     for (const command of COMMANDS) expect(screen.getByText(command)).toBeInTheDocument();
     expect(fetchMock.mock.calls.filter(([input]) => input.toString() === '/api/mcp/public').length).toBeGreaterThanOrEqual(1);

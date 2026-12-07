@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Loader2, Plug, X } from 'lucide-react';
+import { mcpClientLabel } from '@overdeck/contracts';
 
 import { useNow } from '../../hooks/useNow';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
@@ -28,7 +29,8 @@ import {
 } from '../Settings/anywhere/anywhereApi';
 import {
   BOT_PLATFORMS,
-  grokBotMcpJson,
+  GROK_BOT_PUBLIC_LIVE_STATUS,
+  grokBotSteps,
   HOSTED_APP_DEFAULT_NAME,
   HOSTED_APPS,
   hostedAppSteps,
@@ -37,6 +39,7 @@ import {
   xaiExample,
   type BotPlatform,
 } from '../Settings/anywhere/botSnippets';
+import { HostedAppActions } from '../Settings/anywhere/HostedAppActions';
 import {
   BOTS_ACCESS_REQUESTS_QUERY_KEY,
   BOTS_CONNECTORS_QUERY_KEY,
@@ -170,6 +173,9 @@ function AddressPanel({ platform, flow }: { platform: BotPlatform; flow: Flow })
       </div>
       {isHostedApp(platform) && (
         <>
+          <div className="mt-3">
+            <HostedAppActions app={platform} url={url} name={HOSTED_APP_DEFAULT_NAME} />
+          </div>
           <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-foreground">
             {hostedAppSteps({ app: platform, url, name: HOSTED_APP_DEFAULT_NAME })
               .slice(0, -1)
@@ -183,9 +189,15 @@ function AddressPanel({ platform, flow }: { platform: BotPlatform; flow: Flow })
       )}
       {platform === 'grok-bot' && (
         <>
-          <Block text={grokBotMcpJson({ url })} />
+          <ol aria-label="Grok Bot steps" className="mt-3 list-decimal space-y-1 pl-5 text-sm text-foreground">
+            {grokBotSteps({ url, name: HOSTED_APP_DEFAULT_NAME })
+              .slice(0, -1)
+              .map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+          </ol>
           <p className="mt-2 text-sm text-foreground">Grok Bot signs in with OAuth on first use. Approve it here.</p>
-          <p className="mt-1 text-xs text-muted-foreground">Public MCP with Grok Bot has not been verified live yet.</p>
+          <p className="mt-1 text-xs text-muted-foreground">{GROK_BOT_PUBLIC_LIVE_STATUS}</p>
         </>
       )}
       {platform === 'xai-api' && (
@@ -225,6 +237,8 @@ function ApprovalPanel({ platform, pending, forbidden }: { platform: BotPlatform
   const app = appName(platform);
   const isConnector = pending.kind === 'connector-request';
   const name = isConnector ? pending.row.name : pending.row.clientName;
+  // Display only: `name` stays the raw client name, which markDecided matches against the server's connection.
+  const title = isConnector ? name : mcpClientLabel(name);
   const code = isConnector ? pending.row.code : pending.row.approvalCode;
 
   async function decide(decision: 'approve' | 'deny') {
@@ -255,7 +269,7 @@ function ApprovalPanel({ platform, pending, forbidden }: { platform: BotPlatform
 
   return (
     <div data-testid="bot-row-approval">
-      <h3 className="text-sm font-medium text-foreground">{name} wants to connect</h3>
+      <h3 className="text-sm font-medium text-foreground">{title} wants to connect</h3>
       <p className="mt-1 text-sm text-foreground">Approve only if {app} shows this code:</p>
       <p data-testid="bot-row-approval-code" className="my-1 font-mono text-2xl font-medium tracking-wider text-foreground">
         {code}

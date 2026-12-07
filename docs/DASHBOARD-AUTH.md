@@ -281,6 +281,52 @@ an unknown one. `pan mcp serve` takes the token from `OVERDECK_MCP_TOKEN` or a
 server per `POST`, no session); `GET /mcp` and `DELETE /mcp` answer 405 with
 `Allow: POST`. Over Tailscale Funnel, `/mcp` accepts only OAuth tokens (403 `public MCP accepts only OAuth sign-ins` otherwise) and is rate limited; see "Public MCP (PAN-4947)". See [configuration/mcp.mdx](../configuration/mcp.mdx).
 
+#### Why `/mcp` answers 400 (PAN-6236)
+
+`/mcp` runs the MCP SDK transport (`WebStandardStreamableHTTPServerTransport`,
+`@modelcontextprotocol/sdk` 1.30.1) in stateless JSON mode: a fresh server and
+transport per `POST`, `sessionIdGenerator: undefined`,
+`enableJsonResponse: true`. The route's own answers are 401, 403 and 503, so
+every 400 comes from the transport. The SDK supports the protocol versions
+`2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05` and `2024-10-07`.
+
+When the transport answers a 4xx, the route writes one activity entry,
+`MCP POST /mcp <status> refused: <reason>`. Its details are JSON with the
+`reason` code, the request's shape from `src/lib/mcp/mcp-refusal.ts`
+(`body`: empty, not-json, object, batch or other; `count` for a batch; `keys`
+from the fixed list `error`, `id`, `jsonrpc`, `method`, `params`, `result`;
+`otherKeys`, a count of any other keys; `methods`, the JSON-RPC method names
+that match `^[A-Za-z][A-Za-z0-9_./-]{0,63}$`, else `other`; `idType`; and
+`protocolVersion`, the `MCP-Protocol-Version` header when it is a date, `other`
+when it is not, null when absent), the `ingress` (`local`, `funnel` or `relay`)
+and the OAuth `clientId`. The SDK's message never goes into the entry, because
+it can echo a header value, and no value from the body does either.
+
+| Reason | What the request did | Status | Why that answer is specified |
+| --- | --- | --- | --- |
+| `invalid-json` | The body is empty or not JSON. | 400 | JSON-RPC 2.0: a body that does not parse is a parse error (-32700); Streamable HTTP answers it with 400. |
+| `invalid-jsonrpc` | The body is JSON but not a JSON-RPC message, for example `{}` or a request with `"id": null`. | 400 | JSON-RPC 2.0 requires `jsonrpc: "2.0"` and a method or result; MCP forbids a null request id. |
+| `unsupported-protocol-version` | The `MCP-Protocol-Version` header names a version the SDK does not support, such as `2026-06-18`. | 400 | MCP Streamable HTTP: a server that receives an unsupported `MCP-Protocol-Version` header must answer 400 Bad Request. An `initialize` with an unknown newer version in its body still gets 200: the server answers with its own version. |
+| `multiple-initialize` | A batch holds `initialize` and another message. | 400 | MCP allows only one `initialize` per request (invalid request, -32600). |
+| `batch-too-large` | A batch is larger than the SDK's maximum. | 400 | Invalid request (-32600). |
+| `not-acceptable` | `Accept` does not list both `application/json` and `text/event-stream`. | 406 | Streamable HTTP requires the client to accept both. |
+| `unsupported-media-type` | `Content-Type` is not `application/json`. | 415 | Streamable HTTP requires a JSON body. |
+| `body-too-large` | The body is larger than the SDK's limit. | 413 | Payload Too Large. |
+| `handler-error` | The transport failed while handling the message and reported a parse error. | 400 | The SDK answers any handling failure as a JSON-RPC parse error. |
+| `other` | Any other refusal, or one the transport did not report. | 4xx | None: read the status and the request shape. |
+
+A stock MCP SDK client session draws no 400. The test
+`src/dashboard/server/__tests__/mcp-sdk-client-session.test.ts` connects the
+SDK's own `Client` and `StreamableHTTPClientTransport` through the real remote
+request gate and the real `/mcp` route (initialize, `notifications/initialized`,
+`tools/list`, `tools/call`, `ping`, close). Every `POST` succeeds, a `GET` from
+the client may only get 405 (the route offers no standalone SSE stream, and the
+SDK treats 405 as "no stream"), and no refusal entry is written. So `/mcp` is correct for the
+stock request shape, and each 400 above is the specified answer to a malformed
+or unsupported request. The three `Public MCP POST /mcp 400` entries of the
+2026-12-06 live runs (Grok Bot, ChatGPT, Claude) predate the refusal entry, so
+their cause is not recorded; the next live run's refusal entries name it.
+
 ### The agent socket (PAN-5754)
 
 The primary dashboard also serves its HTTP app on
