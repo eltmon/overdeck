@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6304",
   "created": "2026-12-07T21:43:24.351Z",
-  "updated": "2026-12-07T22:15:54.422Z",
+  "updated": "2026-12-07T22:15:59.007Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -106,6 +106,11 @@
     "agent-instruction-sentence.ac2": {
       "status": "completed",
       "doneAt": "2026-12-07T22:15:54.422Z"
+    },
+    "docs-isolated-tool-visibility": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6304",
+      "claimedAt": "2026-12-07T22:15:59.007Z"
     }
   }
 }
