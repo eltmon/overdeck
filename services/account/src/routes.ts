@@ -46,7 +46,9 @@ interface Route {
 /**
  * GET /healthz: liveness plus whether the required configuration is present, whether MCP relay
  * tickets can be signed (MCP_RELAY_TICKET_KEY decodes to 32 bytes, PAN-5490 FR-11), and whether
- * GTS_SERVICE_ACCOUNT_JSON parses into a usable service account (gtsEab, PAN-5495 FR-3); reveals no value (FR-14).
+ * GTS_SERVICE_ACCOUNT_JSON parses into a usable service account (gtsEab, PAN-5495 FR-3), and whether the mcp.overdeck.ai
+ * gateway sign-in is on (mcpGateway: an https MCP_GATEWAY_BASE_URL origin and a 32-byte MCP_GATEWAY_SECRET, PAN-6242 FR-7);
+ * reveals no value (FR-14).
  */
 function healthz(env: Env): Response {
   return json({
@@ -54,6 +56,7 @@ function healthz(env: Env): Response {
     configured: parseConfig(env).ok,
     mcpRelay: decodeRelayTicketKey(env.MCP_RELAY_TICKET_KEY) !== null,
     gtsEab: parseGtsConfig(env) !== null,
+    mcpGateway: mcpGateway.parseMcpGatewayConfig(env) !== null,
   });
 }
 
