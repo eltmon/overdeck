@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6299",
   "created": "2026-12-07T17:41:27.252Z",
-  "updated": "2026-12-07T18:14:19.303Z",
+  "updated": "2026-12-07T18:14:27.123Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "overdeck-gate-table.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T18:14:19.302Z"
+    },
+    "preflight-wiring": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6299",
+      "claimedAt": "2026-12-07T18:14:27.123Z"
     }
   }
 }
