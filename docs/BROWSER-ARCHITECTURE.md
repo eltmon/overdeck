@@ -847,7 +847,7 @@ and platform passkeys as unavailable. Agents read `passkeyRequest { origin, mess
 ### P10 checkpoint results
 
 - **CP-5 / CP-10.1 USB security keys:** USB security keys: unverified on 2026-12-07 (no FIDO key on
-  the implementation host). Verified in real Chromium 153 headless: a `get` with no authenticator
+  the implementation host; follow-up [#6280](https://github.com/eltmon/overdeck/issues/6280)). Verified in real Chromium 153 headless: a `get` with no authenticator
   stays pending and is published; Cancel rejects it with `NotAllowedError`; a CDP virtual
   authenticator answers a `create` and nothing stays published; `isConditionalMediationAvailable()`
   is false on Linux (`passkeys.slow.test.ts`). The account picker is retired: CDP has no
