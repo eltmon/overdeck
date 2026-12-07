@@ -18,9 +18,9 @@ type RequestHandler = (
   webContents: unknown,
   permission: string,
   callback: (granted: boolean) => void,
-  details: { requestingUrl?: string },
+  details: { requestingUrl?: string; mediaTypes?: string[] },
 ) => void;
-type CheckHandler = (webContents: unknown, permission: string, requestingOrigin: string) => boolean;
+type CheckHandler = (webContents: unknown, permission: string, requestingOrigin: string, details?: { mediaType?: string }) => boolean;
 type HeadersHandler = (
   details: { url: string; resourceType: string; requestHeaders: Record<string, string> },
   callback: (response: { requestHeaders?: Record<string, string> }) => void,
@@ -169,6 +169,27 @@ describe("native permissions (D-10)", () => {
     expect(askServer).not.toHaveBeenCalled();
     browserSessions.permissions(name, "reset", {});
     expect(check!({}, "geolocation", "https://example.com")).toBe(false);
+  });
+
+  it("maps Playwright's CDP grant names to Electron's: camera allows media video, clipboard-read allows clipboard-read (review: D-10)", async () => {
+    const askServer = vi.fn(async () => false);
+    const { browserSessions, sessions } = setup(askServer);
+    const name = browserSessions.prepare(LOCAL_DEFAULT, { proxy: null });
+    const { request: handler, check } = sessions.get(name)!.handlers;
+    // What context.grantPermissions(['camera', 'clipboard-read'], { origin }) sends through the relay.
+    browserSessions.permissions(name, "grant", { origin: "https://example.com", permissions: ["videoCapture", "clipboardReadWrite"] });
+    const media = (mediaTypes: string[]) =>
+      new Promise<boolean>((resolve) => handler!({}, "media", resolve, { requestingUrl: "https://example.com/call", mediaTypes }));
+    expect(await media(["video"])).toBe(true);
+    expect(await request(handler!, "clipboard-read")).toBe(true);
+    expect(askServer).not.toHaveBeenCalled();
+    expect(check!({}, "media", "https://example.com", { mediaType: "video" })).toBe(true);
+    expect(check!({}, "media", "https://example.com", { mediaType: "audio" })).toBe(false);
+    expect(check!({}, "clipboard-read", "https://example.com")).toBe(true);
+    // Camera and microphone: the microphone part is asked of the server, as "microphone".
+    expect(await media(["video", "audio"])).toBe(false);
+    expect(askServer).toHaveBeenCalledTimes(1);
+    expect(askServer).toHaveBeenCalledWith(expect.anything(), "https://example.com", "microphone");
   });
 });
 

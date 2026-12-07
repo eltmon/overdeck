@@ -125,6 +125,33 @@ export interface BrowserSessions {
   readonly permissions: (name: string, action: "grant" | "reset", params: Record<string, unknown>) => void;
 }
 
+/**
+ * The Electron permission keys a relay grant covers. Playwright grants with CDP names
+ * (`Browser.grantPermissions`), while Electron's handlers ask with their own: `media` (split here
+ * by media type) and `clipboard-read`. Unknown names are kept as they are.
+ */
+const CDP_TO_ELECTRON: Readonly<Record<string, readonly string[]>> = {
+  videoCapture: ["media:video"],
+  audioCapture: ["media:audio"],
+  clipboardReadWrite: ["clipboard-read"],
+  clipboardSanitizedWrite: ["clipboard-sanitized-write"],
+  storageAccess: ["storage-access"],
+  idleDetection: ["idle-detection"],
+  windowManagement: ["window-management"],
+  displayCapture: ["display-capture"],
+};
+export const electronKeysOf = (cdpPermission: string): readonly string[] => CDP_TO_ELECTRON[cdpPermission] ?? [cdpPermission];
+
+/** The P8 permission the server decides for one media type (camera, microphone), or null. */
+const MEDIA_PERMISSION: Readonly<Record<string, string>> = { video: "camera", audio: "microphone" };
+
+/** The keys one Electron request needs granted, each with the name the server decides it by. */
+export function requestKeys(permission: string, mediaTypes: readonly string[] | undefined): ReadonlyArray<{ readonly key: string; readonly ask: string }> {
+  if (permission !== "media") return [{ key: permission, ask: permission }];
+  const types = mediaTypes && mediaTypes.length > 0 ? mediaTypes : ["unknown"];
+  return types.map((type) => ({ key: `media:${type}`, ask: MEDIA_PERMISSION[type] ?? `media:${type}` }));
+}
+
 /** The decision for one request: allowed, denied, or ask the server. */
 export function permissionPolicy(permission: string): "allow" | "deny" | "ask" {
   if (ALWAYS_ALLOWED_PERMISSIONS.has(permission)) return "allow";
@@ -170,16 +197,22 @@ export function createBrowserSessions(deps: BrowserSessionsDeps): BrowserSession
         callback(false);
         return;
       }
-      if (granted(name, origin, permission)) {
+      const keys = requestKeys(permission, (details as { mediaTypes?: readonly string[] }).mediaTypes);
+      if (keys.every(({ key }) => granted(name, origin, key))) {
         callback(true);
         return;
       }
-      void ask(webContents, origin, permission).then(callback);
+      // D-10: the server decides each part from P8's site permissions (camera and microphone apart).
+      void Promise.all(keys.map(({ key, ask: asked }) => (granted(name, origin, key) ? true : ask(webContents, origin, asked)))).then((answers) =>
+        callback(answers.every(Boolean)),
+      );
     });
-    session.setPermissionCheckHandler((_webContents, permission, requestingOrigin) => {
+    session.setPermissionCheckHandler((_webContents, permission, requestingOrigin, details) => {
       const policy = permissionPolicy(permission);
       if (policy !== "ask") return policy === "allow";
-      return granted(name, originOf(requestingOrigin), permission);
+      const mediaType = (details as { mediaType?: string } | undefined)?.mediaType;
+      const key = permission === "media" ? `media:${mediaType ?? "unknown"}` : permission;
+      return granted(name, originOf(requestingOrigin), key);
     });
     // Electron adds client hints to subresources only; sites that compare them across a session reject navigations without them.
     session.webRequest.onBeforeSendHeaders({ urls: ["http://*/*", "https://*/*"] }, ({ url, resourceType, requestHeaders }, callback) => {
@@ -247,7 +280,7 @@ export function createBrowserSessions(deps: BrowserSessionsDeps): BrowserSession
       const list = Array.isArray(params["permissions"]) ? params["permissions"].filter((p): p is string => typeof p === "string") : [];
       if (origin === null) return;
       const byOrigin = grants.get(name) ?? new Map<string, Set<string>>();
-      byOrigin.set(origin, new Set([...(byOrigin.get(origin) ?? []), ...list]));
+      byOrigin.set(origin, new Set([...(byOrigin.get(origin) ?? []), ...list.flatMap(electronKeysOf)]));
       grants.set(name, byOrigin);
     },
   };

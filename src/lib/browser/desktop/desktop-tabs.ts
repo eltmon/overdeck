@@ -49,6 +49,8 @@ import { setNativeScratchPage } from './native-unsupported.js';
 import { recordNativeDownload } from '../tab-downloads.js';
 import { agentLeads, onAgentLeadChanged, takeControl } from '../tab-control.js';
 import { unavailableDesktopBrowserChannel, type DesktopBrowserChannelShape } from './desktop-channel.js';
+import { BROWSER_SITE_PERMISSIONS, type BrowserSitePermission } from '@overdeck/contracts';
+import { permissionDecision, type SitePermissionReader } from '../site-permissions.js';
 
 /** How long a new native tab waits for its guest to attach (§5). */
 export const DESKTOP_ATTACH_TIMEOUT_MS = 10_000;
@@ -126,6 +128,23 @@ export interface DesktopTabsDeps {
   readonly agentTabsNative?: boolean;
   /** D-6: where the cookie mirror keeps its base files (hashes only). */
   readonly cookieMirrorDir: () => string;
+  /** D-10: P8's site permissions, which answer the desktop's `permissionRequest`. */
+  readonly sitePermissions?: Pick<SitePermissionReader, 'getPermission'>;
+}
+
+/**
+ * D-10: the answer to a native tab's permission request. P8's permission shim already asked the
+ * person before the page reached the real API, so a session or stored `allow` answers yes;
+ * anything else (no decision, a block, a permission P8 does not manage) answers no at once.
+ */
+export async function nativePermissionAllowed(
+  profileId: string,
+  origin: string,
+  permission: string,
+  store: Pick<SitePermissionReader, 'getPermission'> | undefined,
+): Promise<boolean> {
+  if (!store || !(BROWSER_SITE_PERMISSIONS as readonly string[]).includes(permission)) return false;
+  return (await permissionDecision(profileId, origin, permission as BrowserSitePermission, store)) === 'allow';
 }
 
 /** The host's render-mode seam (D-2, FR-6). */
@@ -349,11 +368,18 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
     tab.chrome.audible = audible;
     void run(Effect.ignore(internals.manager.setChrome(tabId, { audible })));
   };
+  const onPermissionRequest = (tabId: string, requestId: string, origin: string, permission: string) => {
+    const profileId = internals.tabs.get(tabId)?.profileId;
+    void (profileId === undefined ? Promise.resolve(false) : nativePermissionAllowed(profileId, origin, permission, deps.sitePermissions))
+      .catch(() => false)
+      .then((allow) => run(Effect.ignore(channel.send({ type: 'permissionDecision', requestId, allow }))));
+  };
   const humanInputs = channel.available
     ? Effect.runFork(
         Stream.runForEach(channel.events, (event) =>
           Effect.sync(() => {
             if (event.type === 'humanInput') onHumanInput(event.tabId);
+            else if (event.type === 'permissionRequest') onPermissionRequest(event.tabId, event.requestId, event.origin, event.permission);
             else if (event.type === 'audible') onAudible(event.tabId, event.audible);
             else if (event.type === 'openTab') onOpenTab(event.openerTabId, event.url);
             else if (event.type === 'download') recordNativeDownload(internals, event.tabId, event);
@@ -444,5 +470,6 @@ export function desktopTabsOf(
     ...hooks,
     ...(deps.agentTabsNative === undefined ? {} : { agentTabsNative: deps.agentTabsNative }),
     cookieMirrorDir: deps.cookieMirrorDir ?? (() => joinPath(getOverdeckHome(), 'browser', 'cookie-mirror')),
+    sitePermissions: deps.sitePermissions,
   });
 }
