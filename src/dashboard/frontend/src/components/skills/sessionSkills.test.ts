@@ -40,6 +40,14 @@ describe('session skills requests', () => {
     expect((error as SessionSkillsError).message).toBe('Agent not found');
   });
 
+  // A stub or an older server can answer 200 with something else (Playwright fixtures answer []).
+  it('rejects a 2xx body that is not a skill set', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([]), { status: 200 })));
+    const error = await fetchSessionSkills({ kind: 'conversation', name: 'lead', label: 'lead' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(SessionSkillsError);
+    expect((error as SessionSkillsError).message).toBe('The server did not answer with a skill set');
+  });
+
   it('opens and closes the panel through the store', () => {
     const target = { kind: 'conversation' as const, name: 'lead', label: 'lead' };
     useSkillsPanelStore.getState().open(target);

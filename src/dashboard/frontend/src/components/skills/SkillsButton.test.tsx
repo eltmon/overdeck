@@ -43,6 +43,12 @@ describe('SkillsButton', () => {
     await waitFor(() => expect(container.querySelector('button')).toBeNull());
   });
 
+  it('renders plain Skills when the server answers with something other than a skill set', async () => {
+    stubFetch(200, []);
+    renderButton({ kind: 'conversation', name: 'lead', label: 'lead' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Skills' }).textContent).toBe('Skills'));
+  });
+
   it('still opens the panel after another error, without a count', async () => {
     stubFetch(500, { error: 'boom' });
     renderButton({ kind: 'agent', id: 'agent-pan-1', label: 'work agent' });

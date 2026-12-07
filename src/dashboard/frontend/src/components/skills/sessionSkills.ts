@@ -108,10 +108,27 @@ export class SessionSkillsError extends Error {
   }
 }
 
+function isSessionSkillsResponse(body: unknown): body is SessionSkillsResponse {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return false;
+  const effective = (body as { effective?: unknown }).effective;
+  return (
+    typeof effective === 'object' &&
+    effective !== null &&
+    Array.isArray((effective as { skills?: unknown }).skills) &&
+    Array.isArray((effective as { packs?: unknown }).packs) &&
+    typeof (effective as { count?: unknown }).count === 'number'
+  );
+}
+
+/** Throws a SessionSkillsError for a non-2xx answer or a body that is not a skill set (an older server, a stub). */
 export async function fetchSessionSkills(target: SkillsTarget): Promise<SessionSkillsResponse> {
   const res = await fetch(sessionSkillsPath(target));
-  const body = (await res.json().catch(() => null)) as (SessionSkillsResponse & { error?: string }) | null;
-  if (!res.ok || !body) throw new SessionSkillsError(body?.error ?? `HTTP ${res.status}`, res.status);
+  const body = (await res.json().catch(() => null)) as unknown;
+  if (!res.ok) {
+    const error = typeof body === 'object' && body !== null ? (body as { error?: unknown }).error : undefined;
+    throw new SessionSkillsError(typeof error === 'string' ? error : `HTTP ${res.status}`, res.status);
+  }
+  if (!isSessionSkillsResponse(body)) throw new SessionSkillsError('The server did not answer with a skill set', res.status);
   return body;
 }
 
