@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6051",
   "created": "2026-12-07T10:49:16.723Z",
-  "updated": "2026-12-07T11:59:01.051Z",
+  "updated": "2026-12-07T12:12:35.929Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -388,6 +388,11 @@
     "byte-pump.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T11:59:01.051Z"
+    },
+    "android-plugin": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6051",
+      "claimedAt": "2026-12-07T12:12:35.929Z"
     }
   }
 }
