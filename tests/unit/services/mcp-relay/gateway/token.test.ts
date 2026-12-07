@@ -215,4 +215,19 @@ describe('gateway token and revoke routes (PAN-6243 WI-16)', () => {
     expect(offline.status).toBe(503);
     expect(JSON.parse(offline.body).error).toBe('temporarily_unavailable');
   });
+
+  it('revokes nothing on a machine that is not shared or belongs to another account', async () => {
+    for (const tunnels of [new FakeTunnels().set(HOSTNAME, 'user-1', null), new FakeTunnels().set(HOSTNAME, 'user-2', { label: 'Theirs' })]) {
+      const machine = fakeMachine(() => ({ status: 200, body: '' }));
+      const deps = makeDeps({ machine, tunnels });
+      server = await serveHandler(deps, route);
+      const access = wrapToken(deps.key, 'access', { label: HOST_LABEL, uid: 'user-1', em: 'tester@example.test', lg: 'tester', mc: 'odc_m', cid: 'a'.repeat(22), oi: 0 }, machineAccess());
+      const answer = await server.request('POST', '/oauth/revoke', { headers: FORM, body: `token=${access}` });
+      expect(answer.status).toBe(503);
+      expect(JSON.parse(answer.body).error).toBe('temporarily_unavailable');
+      expect(machine.calls).toHaveLength(0);
+      await server.close();
+      server = null;
+    }
+  });
 });

@@ -108,7 +108,7 @@ async function exchange(
   const status = result.status;
   const body = await machineJson(result);
   if (status !== 200) {
-    if (body !== null && typeof body.error === 'string' && status >= 400 && status < 500) {
+    if (body !== null && typeof body.error === 'string' && status >= 400 && status < 600) {
       const description = typeof body.error_description === 'string' ? body.error_description : undefined;
       return answer(r, status, oauthError(body.error, description), `machine_${body.error}`);
     }
@@ -224,6 +224,8 @@ export const revoke: GatewayHandler = async (r) => {
   if (unwrapped === null) return answer(r, 200, {}, 'unknown_token');
   const { claims, machineToken } = unwrapped;
   r.note({ accountId: claims.uid, hostname: claims.label + RELAY_HOST_SUFFIX });
+  // FR-11: forward only to a tunnel that declared shared and belongs to the token's account.
+  if (!reachable(r, claims.label, claims.uid)) return unavailable(r, 'not_shared');
   const result = await r.deps.machine(claims.label + RELAY_HOST_SUFFIX, r.client, {
     method: 'POST',
     path: '/oauth/mcp/revoke',
