@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T07:02:05.476Z",
+  "updated": "2026-12-07T07:02:57.663Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -458,9 +458,26 @@
       "doneAt": "2026-12-07T06:57:50.823Z"
     },
     "network-settings-panel": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6047",
-      "claimedAt": "2026-12-07T07:02:05.476Z"
+      "claimedAt": "2026-12-07T07:02:05.476Z",
+      "doneAt": "2026-12-07T07:02:57.662Z"
+    },
+    "network-settings-panel.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:02:57.662Z"
+    },
+    "network-settings-panel.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:02:57.662Z"
+    },
+    "network-settings-panel.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:02:57.662Z"
+    },
+    "network-settings-panel.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:02:57.662Z"
     }
   }
 }
