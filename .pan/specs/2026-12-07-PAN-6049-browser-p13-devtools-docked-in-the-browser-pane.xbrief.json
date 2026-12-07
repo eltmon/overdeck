@@ -4,17 +4,17 @@
     "created": "2026-12-07T05:16:29Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6049: Browser P13: DevTools docked in the browser pane",
-    "updated": "2026-12-07T05:32:59.637Z"
+    "updated": "2026-12-07T05:34:04.081Z"
   },
   "plan": {
     "id": "pan-6049",
     "title": "Browser P13: DevTools docked in the browser pane",
-    "status": "proposed",
+    "status": "running",
     "uid": "acd32fc9-376a-4282-890f-35f8b9c09129",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-07T05:16:29Z",
-    "updated": "2026-12-07T05:32:59.637Z",
+    "updated": "2026-12-07T05:34:04.081Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6049",
@@ -1008,5 +1008,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
