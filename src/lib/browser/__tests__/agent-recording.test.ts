@@ -106,6 +106,15 @@ describe('record', () => {
     expect(await readdir(path.join(home, 'tmp', 'browser-captures', 'agent-pan-1')).catch(() => [])).toEqual([]);
   });
 
+  it('discards the recording when the recorded page closes', async () => {
+    const h = harness();
+    await record(h.rt, agentCaller(), { action: 'start' });
+    h.page.emit('close');
+    await vi.waitFor(() => expect(h.encoder.close).toHaveBeenCalled());
+    expect(recordingOf(h.tab)).toBeNull();
+    expect(h.session.detach).toHaveBeenCalled();
+  });
+
   it('forwards the agent pointer to the encoder, and endRecording discards without a file', async () => {
     const h = harness();
     await record(h.rt, agentCaller(), { action: 'start' });

@@ -336,6 +336,12 @@ export async function record(
         throw new BrowserAgentError('browser_recording_active', 'This tab is already being recorded. Stop it with browser_record action=stop.');
       }
       recordings.set(tab, recording);
+      // A closed tab or a crash-replaced page ends no claim, yet the encoder page must not outlive it.
+      tab.page.once('close', () => {
+        if (recordings.get(tab) !== recording) return;
+        recordings.delete(tab);
+        void discard(recording);
+      });
       return { action: 'start', startedAt: recording.startedAt };
     });
   }
