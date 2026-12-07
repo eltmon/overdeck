@@ -1278,5 +1278,7 @@ Checkpoints (`apps/mobile/ACCEPTANCE.md`):
 - **CP-15B** (Android): t3code's override (`*` bypass plus `removeImplicitRules`) would send the
   stand-in direct too, so the plugin uses `setReverseBypassEnabled(true)` with the single rule
   `ovdk.test`; the Capacitor WebView's own traffic stayed direct while the preview was open.
-- **CP-15C** (iOS Simulator): see `apps/mobile/ACCEPTANCE.md`.
+- **CP-15C** (iOS Simulator, iOS 26.5): presented `.overFullScreen`, the native screen covered the
+  Capacitor WebView for 60 s while its timer (59 of 59 ticks) and a WebRTC data channel (59 of 59
+  messages) kept running, and the byte pump in it carried the page. No fallback was needed.
 

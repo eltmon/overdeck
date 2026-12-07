@@ -762,3 +762,38 @@ Found and fixed during the run (follow-up commit):
 The Android preview screen from the WI-19 run:
 
 ![Open on this device on the Android emulator](acceptance/pan-6051-android-open-on-device.png)
+
+## PAN-6051 Open on this device in the iOS Simulator (WI-20, CP-15C)
+
+**Result: PASS after one fix.** Run on 2026-12-07, 13:08–13:11 UTC, with the operator's go-ahead to
+use the Mac rig.
+
+- **Build:** `xcodebuild -project ios/App/App.xcodeproj -scheme App -sdk iphonesimulator
+  -destination "id=<own Simulator>" CODE_SIGN_IDENTITY=- build` on the rig (macOS 26.6.2, Xcode 26.6)
+  ended `** BUILD SUCCEEDED **` on the first try, with no warnings from the new Swift files. The
+  project and its five local Swift packages (`@capacitor/app`, `browser`, `filesystem`,
+  `push-notifications`, `share`) were copied to their own folder on the rig, and the Simulator was a
+  new iPhone 17 Pro (iOS 26.5) made for this run and deleted after it.
+- **Machine side:** the same throwaway harness as the Android run (the branch's real
+  `setupBrowserDeviceTunnelWebSocket` with a stand-in channel and phone credential) on this host,
+  and a Vite 8.3.1 page on this host's `127.0.0.1:5173`. An SSH reverse tunnel carried the rig's
+  `127.0.0.1:18766` to the harness.
+- **Phone side:** a throwaway build of the web bundle started the app's **real byte pump**
+  (`startLocalPreviewPump`, pointed at `ws://127.0.0.1:18766`), opened the plugin at
+  `http://ovdk.test:5173/`, and logged through the app's stdout. The app is unpaired, so the secure
+  channel was not in the path, as in the Android run.
+
+| # | Step | Evidence | Result |
+| --- | --- | --- | --- |
+| 1 | `support()` | `{"supported":true}` on iOS 26.5. Below iOS 17 the `#available(iOS 17.0, *)` gate in `OverdeckLocalPreviewPlugin.support` answers `{"supported":false,"reason":"ios-version"}` and `open` rejects with "Open on this device needs iOS 17 or later." (code inspection; no older runtime is installed). | pass |
+| 2 | Open `http://ovdk.test:5173/` | Three SOCKS connections (`connect c1/c2/c3 ovdk.test:5173`); the page, `/@vite/client` and the HMR socket loaded within 1.1 s; `navigation` reported `http://localhost:5173/` and the page title. The page read `location.host = ovdk.test:5173 · HMR client loaded: true`. | pass |
+| 3 | CP-15C: `.overFullScreen` | With the native screen over the Capacitor WebView for 60 s, that WebView's timer ticked 59 of 59 times and a WebRTC data channel between two peers in it delivered 59 of 59 messages; `document.visibilityState` stayed `visible`. The byte pump, which runs in that covered WebView, carried every page byte. | pass |
+
+![Open on this device in the iOS Simulator](acceptance/pan-6051-ios-open-on-device.png)
+
+**Found and fixed:** the first run loaded the page (its title reached the bar) but showed it with no
+height: the bar's height constraint was only a minimum, so Auto Layout grew the bar and gave the
+WebView none. The bar now has a fixed 52 pt height; the rerun above is with the fix.
+
+**Not exercised on iOS:** Done, Back and the refused-port message (no tap tool in this run). They use
+the same `closed` and `loadError` paths the Android run checked.

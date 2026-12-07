@@ -106,7 +106,8 @@ final class LocalPreviewViewController: UIViewController, WKNavigationDelegate {
             bar.topAnchor.constraint(equalTo: guide.topAnchor),
             bar.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 8),
             bar.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -8),
-            bar.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            // A fixed height: with only a minimum, Auto Layout may grow the bar and give the page none.
+            bar.heightAnchor.constraint(equalToConstant: 52),
             webView.topAnchor.constraint(equalTo: bar.bottomAnchor),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
