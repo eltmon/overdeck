@@ -99,6 +99,23 @@ export function isIsolatedTokenRole(role: AgentTokenRole): boolean {
   return role !== 'conversation' && role !== 'flywheel';
 }
 
+/**
+ * Whether a credential speaks for an isolated agent, independent of whether isolation is
+ * currently switched on: a `token` credential with a non-empty `agentId`, an `agentKind` of
+ * `agent` or `conversation`, and a `role` that is either absent or isolated (`isIsolatedTokenRole`).
+ */
+export function isIsolatedAgentCredential(credential: {
+  kind?: string;
+  agentId?: string;
+  agentKind?: string;
+  role?: string;
+}): boolean {
+  if (credential.kind !== 'token' || !credential.agentId) return false;
+  if (credential.agentKind !== 'agent' && credential.agentKind !== 'conversation') return false;
+  if (credential.role !== undefined && !isIsolatedTokenRole(credential.role as AgentTokenRole)) return false;
+  return true;
+}
+
 /** The config switch AND the role check. */
 export function isAgentIsolationActive(
   role: AgentTokenRole,
