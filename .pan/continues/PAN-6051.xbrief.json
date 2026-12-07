@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6051",
   "created": "2026-12-07T10:49:16.723Z",
-  "updated": "2026-12-07T11:04:01.234Z",
+  "updated": "2026-12-07T11:10:43.064Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -98,6 +98,18 @@
     "tunnel-switch.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T11:04:01.234Z"
+    },
+    "native-spike": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:10:43.063Z"
+    },
+    "native-spike.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:10:43.063Z"
+    },
+    "native-spike.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:10:43.063Z"
     }
   }
 }
