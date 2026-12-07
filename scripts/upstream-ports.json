@@ -1654,5 +1654,41 @@
     "upstream": "orca",
     "path": "src/shared/browser/extensions/browser-extension-webstore.ts",
     "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/manifest.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-manifest.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/permission-warnings.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/extensions/browser-extension-permission-warnings.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/permission-warnings.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/permissions/browser-extension-permission-summary.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/permission-warnings.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/extensions/browser-extension-unsupported-features.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/permission-warnings.ts",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/assemble-chrome/extensions/browser-extension-permission-messages.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/match-pattern.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/extensions/browser-extension-match-pattern.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
   }
 ]
