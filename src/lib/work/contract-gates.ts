@@ -1,7 +1,20 @@
-// Contract-gate table parsing and path matching for `pan done` (PAN-6299).
-// See docs/PIPELINE-GATES.md, "Contract gates in pan done", once that section exists.
+// Contract-gate table parsing, path matching and the pre-push runner for `pan done`
+// (PAN-6299). A failing, invalid or unreachable row refuses `pan done` before it
+// rebases, pushes, opens a PR or requests review, so no verification attempt is
+// spent; rows run through runQualityGates and its admission queue, exactly like
+// any other local gate. See docs/PIPELINE-GATES.md, "Contract gates in pan done",
+// once that section exists.
 
+import { execFile } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+
+import { killAllGateProcessGroups, runQualityGates, type QualityGateResult } from '../cloister/validation.js';
+import type { QualityGateConfig } from '../workspace-config.js';
 import { compileGlob } from '../xbrief/dag.js';
+
+const execFileAsync = promisify(execFile);
 
 export const CONTRACT_GATES_FILE = 'scripts/contract-gates.json';
 export const CONTRACT_GATE_OUTPUT_LINES = 40;
@@ -101,4 +114,130 @@ export function matchContractGates(
     if (matched.length > 0) results.push({ row, matched });
   }
   return results;
+}
+
+export interface ContractGateRoot {
+  repoKey: string;
+  dir: string;
+  targetBranch: string;
+  isPolyrepo?: boolean;
+}
+
+export interface ContractGateDeps {
+  /** null = diff base unresolvable (e.g. no origin/<targetBranch> ref). */
+  changedFiles?: (dir: string, base: string) => Promise<string[] | null>;
+  runGates?: typeof runQualityGates;
+  killGateGroups?: () => number;
+  exit?: (code: number) => never;
+  warn?: (line: string) => void;
+  log?: (line: string) => void;
+}
+
+async function defaultChangedFiles(dir: string, base: string): Promise<string[] | null> {
+  try {
+    const { stdout } = await execFileAsync('git', ['diff', '--name-only', '--no-renames', `${base}...HEAD`], { cwd: dir });
+    return stdout
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+  } catch {
+    return null;
+  }
+}
+
+const ANSI_PATTERN = /\u001b\[[0-9;]*[A-Za-z]/g;
+
+function formatFailureBlock(
+  row: ContractGateRow,
+  matched: string[],
+  result: QualityGateResult | undefined,
+  dir: string,
+  repoKey: string,
+  isPolyrepo: boolean | undefined,
+): string[] {
+  const displayMatched = isPolyrepo ? matched.map((file) => `${repoKey}/${file}`) : matched;
+  const shown = displayMatched.slice(0, 5);
+  const more = displayMatched.length - shown.length;
+  const triggeredBy = more > 0 ? `${shown.join(', ')} (+${more} more)` : shown.join(', ');
+  const rawOutput = result?.output && result.output.length > 0 ? result.output : result?.error ?? 'did not run';
+  const outputLines = rawOutput.replace(ANSI_PATTERN, '').split('\n').slice(-CONTRACT_GATE_OUTPUT_LINES);
+
+  return [
+    `  Contract gate failed: ${row.id} — ${row.description}`,
+    `    Triggered by: ${triggeredBy}`,
+    `    Command: ${row.command}   (in ${dir})`,
+    `    Fix: ${row.hint}`,
+    `    Output (last ${CONTRACT_GATE_OUTPUT_LINES} lines):`,
+    ...outputLines.map((line) => `      ${line}`),
+  ];
+}
+
+/** Returns pan-done failure lines (empty = pass). */
+export async function runContractGateCheck(
+  roots: readonly ContractGateRoot[],
+  issueId: string,
+  deps: ContractGateDeps = {},
+): Promise<string[]> {
+  const changedFiles = deps.changedFiles ?? defaultChangedFiles;
+  const runGates = deps.runGates ?? runQualityGates;
+  const killGateGroups = deps.killGateGroups ?? killAllGateProcessGroups;
+  const exit = deps.exit ?? ((code: number) => process.exit(code));
+  const warn = deps.warn ?? ((line: string) => console.warn(line));
+  const log = deps.log ?? ((line: string) => console.log(line));
+
+  const onSigterm = () => {
+    killGateGroups();
+    exit(143);
+  };
+  const onSigint = () => {
+    killGateGroups();
+    exit(130);
+  };
+  process.on('SIGTERM', onSigterm);
+  process.on('SIGINT', onSigint);
+
+  try {
+    const failures: string[] = [];
+
+    for (const root of roots) {
+      const tablePath = join(root.dir, CONTRACT_GATES_FILE);
+      if (!existsSync(tablePath)) continue;
+
+      const table = parseContractGateTable(readFileSync(tablePath, 'utf8'), CONTRACT_GATES_FILE);
+      if (!table.ok) {
+        failures.push(`  Contract gate table invalid: ${table.error}`);
+        continue;
+      }
+
+      const files = await changedFiles(root.dir, `origin/${root.targetBranch}`);
+      if (files === null) {
+        warn(`  ⚠ Contract gates skipped for ${root.repoKey}: could not diff against origin/${root.targetBranch}`);
+        continue;
+      }
+
+      const matches = matchContractGates(table.rows, files);
+      if (matches.length === 0) continue;
+
+      log(`  Running contract gates for ${root.repoKey}: ${matches.map(({ row }) => row.id).join(', ')}`);
+
+      const gates: Record<string, QualityGateConfig> = {};
+      for (const { row } of matches) {
+        gates[row.id] = { command: row.command, required: false };
+      }
+
+      const results = await runGates(gates, root.dir, 'pre_push', { issueId, projectEnv: {} });
+      const resultByName = new Map(results.map((result) => [result.name, result]));
+
+      for (const { row, matched } of matches) {
+        const result = resultByName.get(row.id);
+        if (result?.passed === true) continue;
+        failures.push(...formatFailureBlock(row, matched, result, root.dir, root.repoKey, root.isPolyrepo));
+      }
+    }
+
+    return failures;
+  } finally {
+    process.removeListener('SIGTERM', onSigterm);
+    process.removeListener('SIGINT', onSigint);
+  }
 }

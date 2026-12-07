@@ -1,7 +1,22 @@
-import { describe, expect, it } from 'vitest';
-import { matchContractGates, parseContractGateTable, type ContractGateRow } from '../contract-gates.js';
+import { execFile } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { runQualityGates, QualityGateResult } from '../../cloister/validation.js';
+import {
+  CONTRACT_GATES_FILE,
+  matchContractGates,
+  parseContractGateTable,
+  runContractGateCheck,
+  type ContractGateRoot,
+  type ContractGateRow,
+} from '../contract-gates.js';
 
 const SOURCE = 'scripts/contract-gates.json';
+
+const execFileAsync = promisify(execFile);
 
 describe('parseContractGateTable', () => {
   it('accepts the D-2 example table', () => {
@@ -104,5 +119,193 @@ describe('matchContractGates', () => {
   it('matches nothing for README.md', () => {
     const result = matchContractGates(rows, ['README.md']);
     expect(result).toEqual([]);
+  });
+});
+
+describe('runContractGateCheck', () => {
+  let repoDir: string;
+
+  async function git(args: string[]): Promise<void> {
+    await execFileAsync('git', args, { cwd: repoDir });
+  }
+
+  function writeTable(rows: Array<Pick<ContractGateRow, 'id' | 'paths'>>): void {
+    mkdirSync(join(repoDir, 'scripts'), { recursive: true });
+    writeFileSync(
+      join(repoDir, CONTRACT_GATES_FILE),
+      JSON.stringify({
+        gates: rows.map((row) => ({
+          id: row.id,
+          description: `${row.id} description`,
+          paths: row.paths,
+          command: `echo ${row.id}`,
+          hint: `${row.id} hint`,
+        })),
+      }),
+    );
+  }
+
+  function roots(): ContractGateRoot[] {
+    return [{ repoKey: 'r', dir: repoDir, targetBranch: 'main' }];
+  }
+
+  beforeEach(async () => {
+    repoDir = mkdtempSync(join(tmpdir(), 'contract-gates-'));
+    await git(['init', '-q', '-b', 'main']);
+    await git(['config', 'user.email', 'test@test.local']);
+    await git(['config', 'user.name', 'Test']);
+    writeFileSync(join(repoDir, 'README.md'), 'init\n');
+    await git(['add', '-A']);
+    await git(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'init']);
+    await git(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+  });
+
+  afterEach(() => {
+    if (existsSync(repoDir)) rmSync(repoDir, { recursive: true, force: true });
+  });
+
+  async function commitContractGatesAnd(fn: () => void): Promise<void> {
+    fn();
+    await git(['add', '-A']);
+    await git(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'work']);
+  }
+
+  it("calls runGates once with the root dir, 'pre_push', { issueId, projectEnv: {} } and gates holding only the matched row (ac1)", async () => {
+    mkdirSync(join(repoDir, 'a'), { recursive: true });
+    await commitContractGatesAnd(() => {
+      writeTable([{ id: 'r1', paths: ['a/**'] }, { id: 'r2', paths: ['b/**'] }]);
+      writeFileSync(join(repoDir, 'a', 'x.ts'), 'export const x = 1;\n');
+    });
+
+    const runGates = vi.fn<typeof runQualityGates>()
+      .mockResolvedValue([]);
+
+    await runContractGateCheck(roots(), 'PAN-6299', { runGates, exit: vi.fn() as never, warn: vi.fn(), log: vi.fn() });
+
+    expect(runGates).toHaveBeenCalledTimes(1);
+    expect(runGates).toHaveBeenCalledWith(
+      { r1: { command: 'echo r1', required: false } },
+      repoDir,
+      'pre_push',
+      { issueId: 'PAN-6299', projectEnv: {} },
+    );
+  });
+
+  it('includes the row id, matched path, command and hint in a failed result block (ac2)', async () => {
+    mkdirSync(join(repoDir, 'a'), { recursive: true });
+    await commitContractGatesAnd(() => {
+      writeTable([{ id: 'r1', paths: ['a/**'] }]);
+      writeFileSync(join(repoDir, 'a', 'x.ts'), 'export const x = 1;\n');
+    });
+
+    const result: QualityGateResult = { name: 'r1', passed: false, required: false, output: 'drift found', durationMs: 1 };
+    const runGates = vi.fn<typeof runQualityGates>()
+      .mockResolvedValue([result]);
+
+    const lines = await runContractGateCheck(roots(), 'PAN-6299', { runGates, exit: vi.fn() as never, warn: vi.fn(), log: vi.fn() });
+
+    expect(lines.join('\n')).toContain('r1');
+    expect(lines.join('\n')).toContain('a/x.ts');
+    expect(lines.join('\n')).toContain('echo r1');
+    expect(lines.join('\n')).toContain('r1 hint');
+    expect(lines.join('\n')).toContain('drift found');
+  });
+
+  it('returns no failures for a passed result (ac2)', async () => {
+    mkdirSync(join(repoDir, 'a'), { recursive: true });
+    await commitContractGatesAnd(() => {
+      writeTable([{ id: 'r1', paths: ['a/**'] }]);
+      writeFileSync(join(repoDir, 'a', 'x.ts'), 'export const x = 1;\n');
+    });
+
+    const result: QualityGateResult = { name: 'r1', passed: true, required: false, output: '', durationMs: 1 };
+    const runGates = vi.fn<typeof runQualityGates>()
+      .mockResolvedValue([result]);
+
+    const lines = await runContractGateCheck(roots(), 'PAN-6299', { runGates, exit: vi.fn() as never, warn: vi.fn(), log: vi.fn() });
+
+    expect(lines).toEqual([]);
+  });
+
+  it("includes the error in a failed result block with empty output (ac2)", async () => {
+    mkdirSync(join(repoDir, 'a'), { recursive: true });
+    await commitContractGatesAnd(() => {
+      writeTable([{ id: 'r1', paths: ['a/**'] }]);
+      writeFileSync(join(repoDir, 'a', 'x.ts'), 'export const x = 1;\n');
+    });
+
+    const result: QualityGateResult = { name: 'r1', passed: false, required: false, output: '', error: 'Command timed out', durationMs: 1 };
+    const runGates = vi.fn<typeof runQualityGates>()
+      .mockResolvedValue([result]);
+
+    const lines = await runContractGateCheck(roots(), 'PAN-6299', { runGates, exit: vi.fn() as never, warn: vi.fn(), log: vi.fn() });
+
+    expect(lines.join('\n')).toContain('Command timed out');
+  });
+
+  it('returns [] without calling runGates, log or warn when there is no table (ac3)', async () => {
+    const runGates = vi.fn<typeof runQualityGates>();
+    const log = vi.fn();
+    const warn = vi.fn();
+
+    const lines = await runContractGateCheck(roots(), 'PAN-6299', { runGates, exit: vi.fn() as never, warn, log });
+
+    expect(lines).toEqual([]);
+    expect(runGates).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('returns a line containing scripts/contract-gates.json for invalid JSON', async () => {
+    await commitContractGatesAnd(() => {
+      mkdirSync(join(repoDir, 'scripts'), { recursive: true });
+      writeFileSync(join(repoDir, CONTRACT_GATES_FILE), '{ not json');
+    });
+
+    const runGates = vi.fn<typeof runQualityGates>();
+
+    const lines = await runContractGateCheck(roots(), 'PAN-6299', { runGates, exit: vi.fn() as never, warn: vi.fn(), log: vi.fn() });
+
+    expect(lines.join('\n')).toContain(CONTRACT_GATES_FILE);
+    expect(runGates).not.toHaveBeenCalled();
+  });
+
+  it("returns [] and warns 'could not diff' when origin/main does not exist, without calling runGates (ac4)", async () => {
+    await git(['update-ref', '-d', 'refs/remotes/origin/main']);
+    await commitContractGatesAnd(() => {
+      writeTable([{ id: 'r1', paths: ['a/**'] }]);
+    });
+
+    const runGates = vi.fn<typeof runQualityGates>();
+    const warn = vi.fn();
+
+    const lines = await runContractGateCheck(roots(), 'PAN-6299', { runGates, exit: vi.fn() as never, warn, log: vi.fn() });
+
+    expect(lines).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('could not diff'));
+    expect(runGates).not.toHaveBeenCalled();
+  });
+
+  it('kills gate process groups and exits 143 on SIGTERM, and restores the prior listener count (ac5)', async () => {
+    mkdirSync(join(repoDir, 'a'), { recursive: true });
+    await commitContractGatesAnd(() => {
+      writeTable([{ id: 'r1', paths: ['a/**'] }]);
+      writeFileSync(join(repoDir, 'a', 'x.ts'), 'export const x = 1;\n');
+    });
+
+    const listenersBefore = process.listenerCount('SIGTERM');
+    const killGateGroups = vi.fn().mockReturnValue(0);
+    const exit = vi.fn() as unknown as (code: number) => never;
+    const runGates = vi.fn<typeof runQualityGates>()
+      .mockImplementation(async () => {
+        process.emit('SIGTERM');
+        return [{ name: 'r1', passed: true, required: false, output: '', durationMs: 1 }];
+      });
+
+    await runContractGateCheck(roots(), 'PAN-6299', { runGates, exit, killGateGroups, warn: vi.fn(), log: vi.fn() });
+
+    expect(killGateGroups).toHaveBeenCalledTimes(1);
+    expect(exit).toHaveBeenCalledWith(143);
+    expect(process.listenerCount('SIGTERM')).toBe(listenersBefore);
   });
 });
