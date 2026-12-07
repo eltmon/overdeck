@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T11:07:29.696Z",
+  "updated": "2026-12-07T11:20:34.476Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -250,9 +250,30 @@
       "doneAt": "2026-12-07T11:07:23.120Z"
     },
     "wi-12-service-routes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6048",
-      "claimedAt": "2026-12-07T11:07:29.696Z"
+      "claimedAt": "2026-12-07T11:07:29.696Z",
+      "doneAt": "2026-12-07T11:20:34.475Z"
+    },
+    "wi-12-service-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:20:34.475Z"
+    },
+    "wi-12-service-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:20:34.475Z"
+    },
+    "wi-12-service-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:20:34.475Z"
+    },
+    "wi-12-service-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:20:34.475Z"
+    },
+    "wi-12-service-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:20:34.475Z"
     }
   }
 }
