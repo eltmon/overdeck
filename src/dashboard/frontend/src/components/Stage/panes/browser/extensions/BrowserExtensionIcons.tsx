@@ -33,6 +33,7 @@ export function BrowserExtensionIcons() {
           <button
             key={item.extensionId}
             type="button"
+            data-extension-anchor={item.extensionId}
             className={`${paneStyles.iconButton} ${item.enabled ? '' : styles.dimmed}`}
             title={item.title}
             aria-label={item.title}

@@ -101,6 +101,7 @@ export function fakeBrowserChrome(
     extensionToolbar: null,
     extensionPrompt: null,
     extensionStoreOffer: null,
+    extensionSurfaces: { popup: null, sidePanel: null },
     dismissExtensionPrompt: vi.fn(),
     stream: () => null,
     ...rest,

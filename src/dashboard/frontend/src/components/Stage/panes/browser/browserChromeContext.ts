@@ -36,6 +36,15 @@ export type BrowserExtensionToolbar = Omit<Extract<BrowserViewerOutput, { type: 
 /** PAN-6048: a prompt only a person answers (a permission request, or an install from the store page). */
 export type BrowserExtensionPrompt = Omit<Extract<BrowserViewerOutput, { type: 'extensionPrompt' }>, 'type'>
 
+/** PAN-6048: an open popup or side panel; stream it from `/ws/browser-extension`. */
+export type BrowserExtensionSurfaceOpen = Omit<Extract<BrowserViewerOutput, { type: 'extensionSurface'; kind: unknown }>, 'type'>
+
+/** PAN-6048: the shown tab's open popup and side panel. */
+export interface BrowserExtensionSurfaces {
+  readonly popup: BrowserExtensionSurfaceOpen | null
+  readonly sidePanel: BrowserExtensionSurfaceOpen | null
+}
+
 /** PAN-6048: the Web Store detail page the shown tab is on, or null. */
 export type BrowserExtensionStoreOffer = { readonly extensionId: string; readonly installed: boolean }
 
@@ -143,6 +152,8 @@ export interface BrowserChromeContextValue {
   readonly extensionPrompt: BrowserExtensionPrompt | null
   /** PAN-6048: the store detail page the tab shows, or null. */
   readonly extensionStoreOffer: BrowserExtensionStoreOffer | null
+  /** PAN-6048: the shown tab's open popup and side panel. */
+  readonly extensionSurfaces: BrowserExtensionSurfaces
   /** PAN-6048: drops the shown prompt (answered here). */
   readonly dismissExtensionPrompt: () => void
   /** Sends an input on the stream; false when it is not connected. */

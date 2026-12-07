@@ -3,7 +3,8 @@
  * extension on in this tab's profile (icon, name, `Pin`/`Unpin`, and `⋯` with `Options`,
  * `Open side panel`, `Keyboard shortcuts` and `Manage extensions`), then `Add from Chrome Web
  * Store…` and `Manage extensions`. A partition where extensions do not run shows its message
- * instead. After the first install a one-time hint points at the button.
+ * instead. After the first install a one-time hint points at the button. The open action popup
+ * floats from this button's root, under its pinned icon or under the button.
  */
 import type { BrowserExtensionToolbarItem } from '@overdeck/contracts'
 import { MoreHorizontal, Pin, PinOff, Puzzle } from 'lucide-react'
@@ -15,6 +16,7 @@ import { useBrowserChromeContext } from '../browserChromeContext'
 import paneStyles from '../BrowserPane.module.css'
 import styles from './BrowserExtensions.module.css'
 import { ExtensionIcon } from './BrowserExtensionIcons'
+import { BrowserExtensionPopup } from './BrowserExtensionPopup'
 import { useExtensionDialogs } from './extensionDialogStore'
 
 export const EXTENSIONS_HINT_KEY = 'overdeck.browser.extensionsHintSeen'
@@ -93,7 +95,7 @@ function ExtensionRow({ item, onClose }: { readonly item: BrowserExtensionToolba
 }
 
 export function BrowserExtensionsButton() {
-  const { extensionToolbar, snapshot } = useBrowserChromeContext()
+  const { extensionToolbar, extensionSurfaces, snapshot, tabId } = useBrowserChromeContext()
   const [open, setOpen] = useState(false)
   // The hint shows once extensions exist, until `Got it` stores that it was seen.
   const [hintDismissed, setHintDismissed] = useState(hintSeen)
@@ -160,6 +162,7 @@ export function BrowserExtensionsButton() {
           </MenuItemButton>
         </MenuSurface>
       ) : null}
+      {extensionSurfaces.popup ? <BrowserExtensionPopup key={extensionSurfaces.popup.surfaceId} tabId={tabId} surface={extensionSurfaces.popup} /> : null}
     </div>
   )
 }

@@ -36,6 +36,7 @@ import type {
   BrowserDocumentPage,
   BrowserExtensionPrompt,
   BrowserExtensionStoreOffer,
+  BrowserExtensionSurfaces,
   BrowserExtensionToolbar,
   BrowserTabRecording,
 } from './browserChromeContext'
@@ -143,6 +144,8 @@ function uiReducer(ui: BrowserChromeUi, action: UiAction): BrowserChromeUi {
 const urlOf = (snapshot: BrowserTabSnapshot | undefined | null): string | null =>
   snapshot && snapshot.navStatus._tag !== 'Idle' ? snapshot.navStatus.url : null
 
+const NO_EXTENSION_SURFACES: BrowserExtensionSurfaces = { popup: null, sidePanel: null }
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 const DEFAULT_SEARCH = { searchEngine: 'duckduckgo', customSearchUrl: '' } as const
@@ -159,6 +162,7 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
   const [extensionToolbar, setExtensionToolbar] = useState<BrowserExtensionToolbar | null>(null)
   const [extensionPrompt, setExtensionPrompt] = useState<BrowserExtensionPrompt | null>(null)
   const [extensionStoreOffer, setExtensionStoreOffer] = useState<BrowserExtensionStoreOffer | null>(null)
+  const [extensionSurfaces, setExtensionSurfaces] = useState<BrowserExtensionSurfaces>(NO_EXTENSION_SURFACES)
   const [closedTabs, setClosedTabs] = useState<readonly { readonly url: string | null; readonly owner: BrowserTabOwner }[]>([])
   const [ui, dispatch] = useReducer(uiReducer, undefined, initialUi)
   // A mute asked for a tab that is not shown: it applies once that tab's stream can take input.
@@ -178,6 +182,7 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
     setExtensionToolbar(null)
     setExtensionPrompt(null)
     setExtensionStoreOffer(null)
+    setExtensionSurfaces(NO_EXTENSION_SURFACES)
     dispatch({ type: 'contextMenu', menu: null })
   }
 
@@ -368,6 +373,17 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
       case 'extensionStoreOffer':
         setExtensionStoreOffer(output.extensionId === null ? null : { extensionId: output.extensionId, installed: output.installed })
         return
+      case 'extensionSurface':
+        if ('closed' in output) {
+          setExtensionSurfaces((current) => ({
+            popup: current.popup?.surfaceId === output.surfaceId ? null : current.popup,
+            sidePanel: current.sidePanel?.surfaceId === output.surfaceId ? null : current.sidePanel,
+          }))
+        } else {
+          const { type: _type, ...surface } = output
+          setExtensionSurfaces((current) => (surface.kind === 'popup' ? { ...current, popup: surface } : { ...current, sidePanel: surface }))
+        }
+        return
       case 'extensionNotice':
         toast(`${output.name}: ${output.text}`)
         return
@@ -410,6 +426,7 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
       extensionToolbar,
       extensionPrompt,
       extensionStoreOffer,
+      extensionSurfaces,
       dismissExtensionPrompt: () => setExtensionPrompt(null),
       send,
       stream: () => streamRef.current,
