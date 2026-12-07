@@ -36,6 +36,7 @@ import { PanOpenLive } from './services/open.js';
 import { layer as ServerBrowserLive } from '../../lib/browser/server-browser.js';
 import { layer as BrowserProfilesBaseLive } from '../../lib/browser/profiles.js';
 import { layer as BrowserCookieImportBaseLive } from '../../lib/browser/cookie-import/service.js';
+import { layer as BrowserPasswordsLive } from '../../lib/browser/passwords/service.js';
 import { setupTerminalWebSocket } from './ws-terminal.js';
 import { setupLinkedWebSocket } from './ws-linked.js';
 import { setupForwardWebSocket } from './ws-forward.js';
@@ -135,6 +136,7 @@ import { browserAgentRouteLayer } from './routes/browser-agent.js'
 import { browserAgentObserveRouteLayer } from './routes/browser-agent-observe.js'
 import { browserProfilesRouteLayer } from './routes/browser-profiles.js'
 import { browserCookieImportRouteLayer } from './routes/browser-cookie-import.js'
+import { browserPasswordsRouteLayer } from './routes/browser-passwords.js'
 import { browserSitesRouteLayer } from './routes/browser-sites.js'
 import { browserHistoryRouteLayer } from './routes/browser-history.js'
 import { browserDownloadsRouteLayer } from './routes/browser-downloads.js'
@@ -504,6 +506,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   browserAgentObserveRouteLayer, // PAN-6043
   browserProfilesRouteLayer, // PAN-6044
   browserCookieImportRouteLayer, // PAN-6045
+  browserPasswordsRouteLayer, // PAN-6046
   browserSitesRouteLayer, // PAN-6044
   browserHistoryRouteLayer, // PAN-6039
   browserDownloadsRouteLayer, // PAN-6039
@@ -692,6 +695,7 @@ const DomainServicesLive = Layer.mergeAll(
   ServerBrowserLive, // PAN-6037: browser host; construction never launches Chromium
   BrowserProfilesLive, // PAN-6044: browser profiles over the host
   BrowserCookieImportLive, // PAN-6045: cookie import from installed browsers and JSON files
+  BrowserPasswordsLive, // PAN-6046: saved passwords; construction touches no key store
 );
 
 // ─── Full server layer ────────────────────────────────────────────────────────
