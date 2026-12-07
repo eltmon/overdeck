@@ -4,17 +4,17 @@
     "created": "2026-12-06T20:06:44Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5602: MCP relay: live Grok Bot and Muse checkpoints over the relay, app-scheme redirects, Grok Bot docs (moved from PAN-5058)",
-    "updated": "2026-12-06T20:11:48.078Z"
+    "updated": "2026-12-06T20:13:04.992Z"
   },
   "plan": {
     "id": "pan-5602",
     "title": "MCP relay: live Grok Bot and Muse checkpoints over the relay, app-scheme redirects, Grok Bot docs (moved from PAN-5058)",
-    "status": "proposed",
+    "status": "running",
     "uid": "a6cb8870-ac90-4a56-baec-f9d4ad3a754c",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T20:06:44Z",
-    "updated": "2026-12-06T20:11:48.078Z",
+    "updated": "2026-12-06T20:13:04.992Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5602",
@@ -899,5 +899,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
