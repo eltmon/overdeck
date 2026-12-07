@@ -40,6 +40,8 @@ interface Item {
 function position(anchor: DOMRect | null): React.CSSProperties {
   if (!anchor) return { left: '50%', top: '20%', transform: 'translateX(-50%)' };
   const left = Math.max(8, Math.min(anchor.right - POPOVER_WIDTH, window.innerWidth - POPOVER_WIDTH - 8));
+  // Above the anchor (the tray's foot), or below it when there is more room there (a diff bar).
+  if (anchor.top < window.innerHeight - anchor.bottom) return { left, top: anchor.bottom + 6 };
   return { left, bottom: Math.max(8, window.innerHeight - anchor.top + 6) };
 }
 

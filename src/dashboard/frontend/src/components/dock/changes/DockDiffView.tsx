@@ -24,6 +24,7 @@ import { fileIconFor } from '../../explorer/tree/fileIcons'
 import { baseName, parentPath } from '../../explorer/tree/explorer-tree-model'
 import { DiffMarkdownPreview } from '../../diff/DiffMarkdownPreview'
 import { DiffViewSwitch, type DiffFileView } from '../../diff/DiffFileBar'
+import { DiffReviewNotesBar, type DiffReviewNotesBarProps } from '../../diff/DiffReviewNotesBar'
 import { PatchFiles } from '../../diff/PatchFiles'
 import { useStageDeck } from '../../Stage/StageDeckContext'
 import type { DockScope } from '../dockScope'
@@ -51,6 +52,22 @@ async function readJson(res: Response): Promise<{ diff?: string; error?: string 
 
 function issueOf(rootId: string | null): string | null {
   return rootId?.startsWith('issue:') ? rootId.slice('issue:'.length) : null
+}
+
+/**
+ * PAN-6041 (ORCA-4): the review scope of a dock diff: the conversation whose changes it shows, or
+ * the issue of an issue header; none for a project or workspace.
+ */
+export function dockReviewScope(scope: DockScope): Omit<DiffReviewNotesBarProps, 'deckKey'> | null {
+  if (scope.changes.kind === 'conversation') {
+    const { name, title } = scope.changes.conversation
+    return { scopeKey: `conversation:${name}`, scopeLabel: title ?? name, owner: { kind: 'conversation', name }, attachTarget: { name, title: title ?? name } }
+  }
+  if (scope.header.kind === 'issue') {
+    const issueId = scope.header.issueId.toUpperCase()
+    return { scopeKey: `issue:${issueId}`, scopeLabel: issueId, owner: { kind: 'issue', issueId }, attachTarget: null }
+  }
+  return null
 }
 
 export function DockDiffView({ deckKey, scope, list, index, onIndex, onBack }: DockDiffViewProps) {
@@ -165,14 +182,16 @@ export function DockDiffView({ deckKey, scope, list, index, onIndex, onBack }: D
       ? 'committed on the branch'
       : 'not committed'
 
+  const review = dockReviewScope(scope)
+  const reviewProp = review ? { review: { scopeKey: review.scopeKey } } : {}
   let body
   if (previewSource && view === 'preview') body = <DiffMarkdownPreview source={previewSource} />
   else if (query.isPending) body = <p className="px-3 py-3 text-xs text-muted-foreground">Loading the diff…</p>
   else if (query.isError) body = <p className="px-3 py-3 text-xs text-destructive">Couldn't load this diff: {explorerErrorMessage(query.error)}</p>
   else if (query.data.kind === 'message') body = <p className="px-3 py-3 text-xs text-muted-foreground">{query.data.text}</p>
   else if (query.data.kind === 'patch') {
-    body = query.data.patch.trim() ? <PatchFiles patch={query.data.patch} cacheScope="dock-diff" /> : <p className="px-3 py-3 text-xs text-muted-foreground">No changes in this file.</p>
-  } else body = <PatchFiles files={query.data.files} cacheScope="dock-diff" />
+    body = query.data.patch.trim() ? <PatchFiles patch={query.data.patch} cacheScope="dock-diff" {...reviewProp} /> : <p className="px-3 py-3 text-xs text-muted-foreground">No changes in this file.</p>
+  } else body = <PatchFiles files={query.data.files} cacheScope="dock-diff" {...reviewProp} />
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="dock-diff-view">
@@ -220,6 +239,7 @@ export function DockDiffView({ deckKey, scope, list, index, onIndex, onBack }: D
           </button>
         </span>
       </div>
+      {review ? <DiffReviewNotesBar {...review} deckKey={deckKey} /> : null}
       <div className="min-h-0 flex-1 overflow-hidden">{body}</div>
     </div>
   )
