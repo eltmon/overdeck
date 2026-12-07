@@ -1,0 +1,148 @@
+/**
+ * MobileBrowserTab — one browser tab full screen on the phone (PAN-6051 D-3, D-15, D-17, FR-2, FR-8,
+ * WI-9). The tab streams through the shared `BrowserStreamView` with the phone's seams: JPEG
+ * quality 50, frames capped at 1280×1280 device px, and `isLinkLive` from the dashboard
+ * connection, so an unreachable machine reconnects instead of ending as a sign-in failure.
+ *
+ * The top line says "Showing on <machine>", or "<machine> is offline…" while the link is down;
+ * when someone else controls the tab, the control strip offers Take control. Load failures, a
+ * closed tab, an engine that cannot run and an ended session use the desktop pane's messages.
+ */
+import { resolveAddressInput, resolveSearchUrlTemplate, type BrowserStreamInput, type BrowserTabSnapshot, type BrowserViewerOutput } from '@overdeck/contracts';
+import { useQuery } from '@tanstack/react-query';
+import { ChevronLeft } from 'lucide-react';
+import { useRef, useState } from 'react';
+
+import { deriveConnectionPhase, useConnectionPhase, useConnectionState } from '../../../lib/connectionState';
+import type { BrowserStreamControl } from '../../../lib/browserStream';
+import { useBrowserSettings } from '../../Settings/browser/browserSettingsApi';
+import { BrowserAgentStrip, BrowserControlStrip } from '../../Stage/panes/browser/BrowserControlStrip';
+import { BrowserPaneMessage, type BrowserPaneMessageState } from '../../Stage/panes/browser/BrowserPaneMessage';
+import { BrowserStreamView, type BrowserStreamHandle } from '../../Stage/panes/browser/BrowserStreamView';
+import { MobileScreenHeader } from '../brand';
+import { machineLabelOf, usePhoneCapabilities } from '../phoneCapabilities';
+import { MobileBrowserBar } from './MobileBrowserBar';
+import { getBrowserTab, tabTitle, tabUrl } from './mobileBrowserApi';
+
+/** D-17: the phone streams at quality 50, frames at most 1280×1280 device px. */
+export const PHONE_STREAM_QUALITY = 50;
+export const PHONE_MAX_FRAME = { width: 1280, height: 1280 } as const;
+
+/** D-15: a dial that fails before open is a refusal only while the dashboard link is live. */
+export const phoneLinkLive = () => deriveConnectionPhase(useConnectionState.getState()) === 'live';
+
+export interface MobileBrowserTabProps {
+  readonly tabId: string;
+  /** Leaves the viewer for the list it came from. */
+  readonly onBack: () => void;
+}
+
+
+export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
+  const capabilities = usePhoneCapabilities();
+  const label = machineLabelOf(capabilities);
+  const phase = useConnectionPhase();
+  const settings = useBrowserSettings();
+  const streamRef = useRef<BrowserStreamHandle | null>(null);
+  const initial = useQuery({ queryKey: ['mobile-browser-tab', tabId], queryFn: () => getBrowserTab(tabId), retry: false });
+  const [live, setLive] = useState<BrowserTabSnapshot | null>(null);
+  const [control, setControl] = useState<BrowserStreamControl | null>(null);
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
+  const [ended, setEnded] = useState<BrowserPaneMessageState | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [streamKey, setStreamKey] = useState(0);
+
+  const snapshot = live ?? initial.data ?? null;
+  const gone = initial.isSuccess && initial.data === null;
+  const send = (input: BrowserStreamInput) => streamRef.current?.send(input) ?? false;
+  const controlling = control?.controller === 'you';
+  const offline = phase === 'unreachable';
+
+  const onOutput = (output: BrowserViewerOutput) => {
+    if (output.type === 'tab') setLive(output.snapshot);
+    if (output.type === 'stats') setLatencyMs(output.latencyMs);
+  };
+
+  const go = (text: string) => {
+    const template = settings.data ? resolveSearchUrlTemplate(settings.data) : undefined;
+    const resolved = resolveAddressInput(text, template);
+    if (resolved.kind === 'document') {
+      setNotice('Open local files from the dashboard on the machine.');
+      return;
+    }
+    setNotice(null);
+    send({ type: 'navigate', url: resolved.url });
+  };
+
+  const status = snapshot?.navStatus;
+  const message: BrowserPaneMessageState | null =
+    ended ?? (gone ? { kind: 'closed' } : status?._tag === 'LoadFailed' ? { kind: 'load-failed', url: status.url, description: status.description } : null);
+
+  return (
+    <div className="flex h-full flex-col bg-background" data-component="mobile-browser-tab">
+      <MobileScreenHeader
+        leading={
+          <button type="button" aria-label="Back to tabs" onClick={onBack} className="-ml-2 flex min-h-11 min-w-11 items-center justify-center">
+            <ChevronLeft className="h-5 w-5" aria-hidden />
+          </button>
+        }
+        title={snapshot ? tabTitle(snapshot) : 'Browser'}
+      />
+      <p role="status" className="shrink-0 truncate px-4 py-1 text-xs text-muted-foreground" data-testid="mobile-browser-machine">
+        {offline ? `${label} is offline. The page comes back when it reconnects.` : `Showing on ${label}`}
+      </p>
+      <BrowserAgentStrip control={control} onTake={() => send({ type: 'takeControl' })} />
+      {control && control.controller !== 'you' && control.controller !== 'agent' ? (
+        <BrowserControlStrip control={control} latencyMs={latencyMs} onTake={() => send({ type: 'takeControl' })} onRelease={() => send({ type: 'releaseControl' })} />
+      ) : null}
+      <div className="relative min-h-0 flex-1">
+        {!gone && (
+          <BrowserStreamView
+            key={streamKey}
+            ref={streamRef}
+            tabId={tabId}
+            quality={PHONE_STREAM_QUALITY}
+            maxFrameSize={PHONE_MAX_FRAME}
+            isLinkLive={phoneLinkLive}
+            onOutput={onOutput}
+            onControl={setControl}
+            onGone={() => setEnded({ kind: 'closed' })}
+            onUnavailable={(unavailable) =>
+              setEnded({ kind: 'unavailable', reason: unavailable.reason, message: unavailable.message, fixCommand: unavailable.fixCommand ?? null })
+            }
+            onUnauthorized={() => setEnded({ kind: 'unauthorized' })}
+          />
+        )}
+        {message && (
+          <div className="absolute inset-0 overflow-y-auto bg-background">
+            <BrowserPaneMessage
+              state={message}
+              tabId={tabId}
+              onRetry={() => {
+                setEnded(null);
+                setStreamKey((key) => key + 1);
+              }}
+              onReloadPage={() => send({ type: 'reload' })}
+              onTabClosed={onBack}
+              {...(snapshot ? { owner: snapshot.owner, executionHost: snapshot.executionHost } : {})}
+            />
+          </div>
+        )}
+      </div>
+      {notice && <p className="shrink-0 px-4 py-1 text-xs text-muted-foreground">{notice}</p>}
+      <MobileBrowserBar
+        url={snapshot ? tabUrl(snapshot) : ''}
+        loading={status?._tag === 'Loading'}
+        canGoBack={snapshot?.canGoBack ?? false}
+        canGoForward={snapshot?.canGoForward ?? false}
+        controlling={controlling}
+        onBack={() => send({ type: 'history', delta: -1 })}
+        onForward={() => send({ type: 'history', delta: 1 })}
+        onReload={() => send({ type: 'reload' })}
+        onStop={() => send({ type: 'stopLoading' })}
+        onGo={go}
+        onTypeOnPage={() => streamRef.current?.focusKeyboard()}
+      />
+    </div>
+  );
+}

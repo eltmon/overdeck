@@ -3,9 +3,8 @@
  * screen when the route names it.
  */
 import type { BrowserTabOwner } from '@overdeck/contracts';
-import { ChevronLeft } from 'lucide-react';
 
-import { MobileScreenHeader } from '../brand';
+import { MobileBrowserTab } from './MobileBrowserTab';
 import { MobileBrowserTabs } from './MobileBrowserTabs';
 
 export interface MobileBrowserScreenProps {
@@ -18,16 +17,5 @@ export interface MobileBrowserScreenProps {
 
 export function MobileBrowserScreen({ tabId, owner, onOpen, onBack }: MobileBrowserScreenProps) {
   if (tabId === null) return <MobileBrowserTabs owner={owner} onOpen={onOpen} />;
-  return (
-    <div className="flex h-full flex-col" data-component="mobile-browser-tab">
-      <MobileScreenHeader
-        leading={
-          <button type="button" aria-label="Back to tabs" onClick={onBack} className="-ml-2 flex min-h-11 min-w-11 items-center justify-center">
-            <ChevronLeft className="h-5 w-5" aria-hidden />
-          </button>
-        }
-        title="Browser"
-      />
-    </div>
-  );
+  return <MobileBrowserTab key={tabId} tabId={tabId} onBack={onBack} />;
 }
