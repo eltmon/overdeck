@@ -14,10 +14,22 @@ vi.mock('../../../../../../lib/browserNotes', async (importOriginal) => ({
 }))
 const toast = vi.hoisted(() => vi.fn())
 vi.mock('sonner', () => ({ toast }))
+const delivery = vi.hoisted(() => ({ inFlight: new Set<string>(), sendNotes: vi.fn(), attachNotes: vi.fn() }))
+vi.mock('../../../../../../lib/noteDelivery', () => ({
+  useNotesInFlight: () => delivery.inFlight,
+  sendNotes: delivery.sendNotes,
+  attachNotes: delivery.attachNotes,
+}))
+vi.mock('../../../../../frame/deck/useCreateConversation', () => ({ useCreateConversation: () => ({ create: vi.fn() }) }))
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+
+import type { Conversation } from '../../../../../CommandDeck/ConversationList'
+import { addContextChip, useContextChipStore } from '../../../../../../lib/composerContextChips'
+import type { WorkspacePane } from '../../../../../../lib/panesStore'
+import { resolveAttachTarget } from '../../browserSendContext'
 import { DesignLayer } from '../DesignLayer'
 import { NOTE_ERASE_UNDO_MS, useDesignMode, type DesignMode } from '../useDesignMode'
-import { SEND_LATER_TITLE } from '../NoteEditor'
 
 // PAN-6040 (WI-19): the notes tray and the page pins.
 
@@ -104,7 +116,13 @@ function Harness() {
 }
 
 async function open(tool: 'select' | 'erase' = 'select') {
-  render(<Harness />)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  client.setQueryData(['conversations'], [])
+  render(
+    <QueryClientProvider client={client}>
+      <Harness />
+    </QueryClientProvider>,
+  )
   act(() => current.start(tool))
   await waitFor(() => expect(current.notes).toHaveLength(3))
   act(() => current.onOutput(state(tool)))
@@ -115,6 +133,8 @@ beforeEach(() => {
   api.deleteBrowserNote.mockReset().mockResolvedValue(undefined)
   api.clearBrowserNotes.mockReset().mockResolvedValue(undefined)
   toast.mockReset()
+  delivery.inFlight = new Set()
+  useContextChipStore.setState({ byConversation: {} })
 })
 
 afterEach(() => {
@@ -148,12 +168,22 @@ describe('NotesTray and NotePins', () => {
     expect(writeText.mock.calls[1]![0]).not.toContain('Computed styles')
   })
 
-  it('renders Send all disabled with the D-8 title', async () => {
+  it('leaves attached and in-flight notes out of Send all and says so (PAN-6041)', async () => {
+    delivery.inFlight = new Set(['n2'])
+    addContextChip('c1', { id: 'chip', kind: 'browser-notes', tabId: 'tab-1', noteIds: ['n1'], notes: [NOTES[0]!], includePageDetails: false, files: [] })
     await open()
     act(() => current.togglePanel('tray'))
-    const sendAll = screen.getByRole('button', { name: 'Send all (3)' })
-    expect(sendAll).toBeDisabled()
-    expect(sendAll).toHaveAttribute('title', SEND_LATER_TITLE)
+    expect(screen.getByText('Attached')).toBeInTheDocument()
+    expect(screen.getByText('Sending…')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Send all (1)' }))
+    expect(screen.getByText('Send 1 note to')).toBeInTheDocument()
+  })
+
+  it('opens the popover for the note Send now asked for (PAN-6041)', async () => {
+    await open()
+    act(() => current.requestSend(['n3']))
+    expect(screen.getByRole('complementary', { name: 'Notes' })).toBeInTheDocument()
+    expect(screen.getByText('Send 1 note to')).toBeInTheDocument()
   })
 
   it('Erase on pin 2 then Undo within 5 s sends no DELETE', async () => {
@@ -179,5 +209,20 @@ describe('NotesTray and NotePins', () => {
     act(() => vi.advanceTimersByTime(1))
     expect(api.deleteBrowserNote).toHaveBeenCalledTimes(1)
     expect(api.deleteBrowserNote).toHaveBeenCalledWith('tab-1', 'n2')
+  })
+})
+
+describe('resolveAttachTarget (PAN-6041, D-10)', () => {
+  const conversation = { name: 'c1', title: 'Fix checkout' } as Conversation
+  const agentPane = { paneId: 'p1', paneType: 'agent', conversationId: 'c1' } as unknown as WorkspacePane
+
+  it('names the owner conversation for a conversation-owned tab', () => {
+    expect(resolveAttachTarget({ kind: 'conversation', name: 'c1' }, [], [conversation])).toEqual({ name: 'c1', title: 'Fix checkout' })
+  })
+
+  it('uses the deck’s first conversation pane, else nothing', () => {
+    expect(resolveAttachTarget({ kind: 'floating' }, [agentPane], [conversation])).toEqual({ name: 'c1', title: 'Fix checkout' })
+    expect(resolveAttachTarget({ kind: 'floating' }, [], [conversation])).toBeNull()
+    expect(resolveAttachTarget({ kind: 'issue', issueId: 'PAN-1' }, [agentPane], [])).toBeNull()
   })
 })

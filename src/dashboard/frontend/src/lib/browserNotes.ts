@@ -64,11 +64,24 @@ export async function createBrowserNote(tabId: string, note: BrowserNoteCreate, 
   return decodeNote(await response.json())
 }
 
+type NotesChangedListener = (tabId: string) => void
+const notesChangedListeners = new Set<NotesChangedListener>()
+
+/**
+ * PAN-6041: tells every open Design Mode that a tab's notes changed elsewhere (a send, or a
+ * composer message carrying attached notes, removed them), so its tray reloads.
+ */
+export function onBrowserNotesChanged(listener: NotesChangedListener): () => void {
+  notesChangedListeners.add(listener)
+  return () => notesChangedListeners.delete(listener)
+}
+
 export async function deleteBrowserNote(tabId: string, noteId: string): Promise<void> {
   await request(`${tabPath(tabId)}/notes/${encodeURIComponent(noteId)}`, {
     method: 'DELETE',
     headers: await dashboardMutationJsonHeaders(),
   })
+  for (const listener of notesChangedListeners) listener(tabId)
 }
 
 /**

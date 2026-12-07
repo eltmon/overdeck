@@ -19,7 +19,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
-import { captureBrowserDesign, deleteBrowserNote, listBrowserNotes } from '../../../../../lib/browserNotes'
+import { captureBrowserDesign, deleteBrowserNote, listBrowserNotes, onBrowserNotesChanged } from '../../../../../lib/browserNotes'
 import type { BrowserStreamControl } from '../../../../../lib/browserStream'
 
 /** The stream's own key field; keys typed there belong to Design Mode, not to a form field. */
@@ -89,6 +89,10 @@ export interface DesignMode extends DesignModeState {
   readonly copyScreenshot: (ids: readonly string[]) => void
   readonly closeMenu: () => void
   readonly refreshNotes: () => void
+  /** PAN-6041: note ids the editor's Send now asked to send; the tray opens its Send-to popover for them. */
+  readonly sendRequest: readonly string[] | null
+  /** Opens the tray and asks it to send these notes. */
+  readonly requestSend: (noteIds: readonly string[]) => void
   /** Feed every stream output; Design Mode reads its own. */
   readonly onOutput: (output: BrowserViewerOutput) => void
   readonly onControl: (control: BrowserStreamControl | null) => void
@@ -156,6 +160,24 @@ export function useDesignMode(options: {
     setMode((current) => ({ ...current, on: true, tool, panels: current.on ? current.panels : [] }))
     rootRef.current?.focus({ preventScroll: true })
     refreshNotes()
+  }
+
+  // PAN-6041: notes removed elsewhere (a send, a composer message with attached notes) reload the tray.
+  useEffect(() => {
+    if (!tabId) return
+    const shownTabId = tabId
+    return onBrowserNotesChanged((changedTabId) => {
+      if (changedTabId !== shownTabId) return
+      listBrowserNotes(shownTabId)
+        .then((notes) => setMode((current) => (current.on ? { ...current, notes } : current)))
+        .catch(() => undefined)
+    })
+  }, [tabId])
+
+  const [sendRequest, setSendRequest] = useState<readonly string[] | null>(null)
+  const requestSend = (noteIds: readonly string[]) => {
+    setSendRequest(noteIds)
+    setMode((current) => (current.panels.includes('tray') ? current : { ...current, panels: [...current.panels, 'tray'] }))
   }
 
   const stop = () => {
@@ -348,5 +370,5 @@ export function useDesignMode(options: {
     if (mode.on) send({ type: 'designStyle', property, value: value === null ? null : value.slice(0, 200) })
   }
 
-  return { ...mode, tabId, start, stop, setTool, togglePanel, deselect, clear, setStyle, eraseNote, copyContext, copyScreenshot, closeMenu, refreshNotes, onOutput, onControl, handleKeyDown, handleKeyUp }
+  return { ...mode, tabId, start, stop, setTool, togglePanel, deselect, clear, setStyle, eraseNote, copyContext, copyScreenshot, closeMenu, refreshNotes, sendRequest, requestSend, onOutput, onControl, handleKeyDown, handleKeyUp }
 }

@@ -15,7 +15,7 @@ vi.mock('sonner', () => ({ toast: vi.fn() }))
 import { toast } from 'sonner'
 
 import { BrowserNotesApiError } from '../../../../../../lib/browserNotes'
-import { NOTES_FULL_MESSAGE, NoteEditor, placeBeside, SCREENSHOT_FAILED_TOAST, SEND_LATER_TITLE } from '../NoteEditor'
+import { NOTES_FULL_MESSAGE, NoteEditor, placeBeside, SCREENSHOT_FAILED_TOAST } from '../NoteEditor'
 import { RegionBar, regionSummary } from '../RegionBar'
 import type { DesignMode } from '../useDesignMode'
 
@@ -58,6 +58,8 @@ const design = (over: Partial<DesignMode> = {}): DesignMode =>
     onControl: vi.fn(),
     handleKeyDown: vi.fn(),
     handleKeyUp: vi.fn(),
+    sendRequest: null,
+    requestSend: vi.fn(),
     ...over,
   }) as DesignMode
 
@@ -139,11 +141,27 @@ describe('NoteEditor', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith(SCREENSHOT_FAILED_TOAST))
   })
 
-  it('renders Send now disabled with the D-8 title', () => {
-    render(<NoteEditor design={design()} anchor={null} />)
-    const send = screen.getByRole('button', { name: 'Send now' })
-    expect(send).toBeDisabled()
-    expect(send).toHaveAttribute('title', SEND_LATER_TITLE)
+  it('Send now adds the note, then asks the tray to send it (PAN-6041)', async () => {
+    api.createBrowserNote.mockResolvedValue({ id: 'note-9', screenshotFailed: false })
+    const mode = design()
+    render(<NoteEditor design={mode} anchor={null} />)
+    fireEvent.change(comment(), { target: { value: 'Make it wider' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send now' }))
+    await waitFor(() => expect(mode.requestSend).toHaveBeenCalledWith(['note-9']))
+    expect(api.createBrowserNote).toHaveBeenCalledTimes(1)
+    expect(api.createBrowserNote.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(mode.requestSend).mock.invocationCallOrder[0]!)
+  })
+
+  it('Ctrl+Enter adds the note and asks to send it, Enter only adds it (PAN-6041)', async () => {
+    api.createBrowserNote.mockResolvedValue({ id: 'note-7', screenshotFailed: false })
+    const mode = design()
+    render(<NoteEditor design={mode} anchor={null} />)
+    fireEvent.keyDown(comment(), { key: 'Enter', code: 'Enter', ctrlKey: true })
+    await waitFor(() => expect(mode.requestSend).toHaveBeenCalledWith(['note-7']))
+    vi.mocked(mode.requestSend).mockClear()
+    fireEvent.keyDown(comment(), { key: 'Enter', code: 'Enter' })
+    await waitFor(() => expect(api.createBrowserNote).toHaveBeenCalledTimes(2))
+    expect(mode.requestSend).not.toHaveBeenCalled()
   })
 
   it('shows the per-page limit for a notes_full refusal', async () => {
