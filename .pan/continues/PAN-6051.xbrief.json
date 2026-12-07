@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6051",
   "created": "2026-12-07T10:49:16.723Z",
-  "updated": "2026-12-07T12:12:35.929Z",
+  "updated": "2026-12-07T12:13:43.551Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -390,9 +390,22 @@
       "doneAt": "2026-12-07T11:59:01.051Z"
     },
     "android-plugin": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6051",
-      "claimedAt": "2026-12-07T12:12:35.929Z"
+      "claimedAt": "2026-12-07T12:12:35.929Z",
+      "doneAt": "2026-12-07T12:13:43.551Z"
+    },
+    "android-plugin.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:13:43.551Z"
+    },
+    "android-plugin.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:13:43.551Z"
+    },
+    "android-plugin.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T12:13:43.551Z"
     }
   }
 }
