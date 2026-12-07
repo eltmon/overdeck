@@ -7,7 +7,15 @@
  * top-level key names from a fixed list, JSON-RPC method names that match a safe pattern, the
  * id's type and the `MCP-Protocol-Version` header only when it is a date. The SDK message itself
  * never reaches the entry, because it can echo a header value.
+ *
+ * PAN-6291 adds the facts that diagnose an unknown refusal and the rule for the one expected
+ * refusal. `mcpHeaderPresence` says whether `Mcp-Session-Id` and `Accept` were sent (never their
+ * values), `rpcErrorCodeOf` reads the JSON-RPC error code from the transport's answer, and
+ * `isVersionProbe` recognises a newer-revision client's `server/discover` probe, which this server
+ * must answer 400 and which the route logs at info.
  */
+import { LATEST_PROTOCOL_VERSION } from '@modelcontextprotocol/sdk/types.js';
+
 export type McpRefusalReason =
   | 'invalid-json'
   | 'invalid-jsonrpc'
@@ -103,4 +111,41 @@ export function mcpRequestShape(body: string, protocolVersionHeader: string | nu
   return Array.isArray(parsed)
     ? { body: 'batch', count: parsed.length, ...common, protocolVersion }
     : { body: 'object', ...common, idType: idTypeOf(messages[0]!), protocolVersion };
+}
+
+export interface McpHeaderPresence {
+  /** The request carried an `Mcp-Session-Id` header (its value is never read). */
+  hasSessionId: boolean;
+  /** The request carried an `Accept` header (its value is never read). */
+  hasAccept: boolean;
+}
+
+/** Which of the diagnostic headers a `POST /mcp` carried: presence only, never a value. */
+export function mcpHeaderPresence(headers: Headers): McpHeaderPresence {
+  return { hasSessionId: headers.has('mcp-session-id'), hasAccept: headers.has('accept') };
+}
+
+/** The integer `error.code` of a single JSON-RPC error response body, else null. */
+export function rpcErrorCodeOf(responseText: string): number | null {
+  try {
+    const parsed: unknown = JSON.parse(responseText);
+    if (!isRecord(parsed) || !isRecord(parsed.error)) return null;
+    return Number.isInteger(parsed.error.code) ? (parsed.error.code as number) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * PAN-6291 FR-2: a 2026-era client's version-negotiation probe. Such a client sends `server/discover`
+ * with a newer `MCP-Protocol-Version`; this server answers 400 as the revision it implements requires,
+ * and the client falls back to `initialize`. Expected, so logged at info.
+ */
+export function isVersionProbe(status: number, reason: McpRefusalReason, shape: McpRequestShape): boolean {
+  return status === 400
+    && reason === 'unsupported-protocol-version'
+    && shape.body === 'object'
+    && shape.methods?.length === 1 && shape.methods[0] === 'server/discover'
+    && shape.protocolVersion !== null && PROTOCOL_VERSION.test(shape.protocolVersion)
+    && shape.protocolVersion > LATEST_PROTOCOL_VERSION;
 }

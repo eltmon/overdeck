@@ -22,6 +22,10 @@
  * A `POST /mcp` entry also carries `authScheme` (`authSchemeOf`), the shape of
  * the authorization header without its value (PAN-5058). Every entry's
  * details carry `ingress` (`funnel`, `relay` or `gateway`; PAN-5492 D-15, PAN-6240).
+ * A `POST /mcp` the transport refused also carries `reason` (and `expected: 'version-probe'`),
+ * read from the route's refusal note (`mcp-refusal-note.ts`); its message reads
+ * `Public MCP POST /mcp 400 (version probe)` or `Public MCP POST /mcp <status> (refused: <reason>)`.
+ * The body is still never read (PAN-6291).
  */
 import { Effect, Exit } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
@@ -30,6 +34,7 @@ import { emitActivityEntry, type EmitActivityOptions } from '../../lib/activity-
 import { CLIENT_ID_PREFIX } from '../../lib/mcp/oauth-flow.js';
 import { isPublicIngressOpen, publicMcpSurface } from '../../lib/mcp/public-mcp.js';
 import { jsonResponse } from './http-helpers.js';
+import { mcpRefusalNoteOf, type McpRefusalNote } from './mcp-refusal-note.js';
 import { publicClientIp, publicIngressOf } from './public-ingress.js';
 import { createFixedWindowLimiter, type FixedWindowLimiter } from './public-mcp-rate-limit.js';
 import { resolveDashboardCredential } from './routes/dashboard-auth.js';
@@ -85,11 +90,16 @@ export function makePublicMcpFunnelLayer(deps: PublicMcpFunnelDeps) {
         const clientId = oauthClientId
           ?? (queryClientId !== null && CLIENT_ID_SHAPE.test(queryClientId) ? queryClientId : null);
         const authScheme = surface === 'POST /mcp' ? authSchemeOf(headers) : undefined;
-        const audit = (status: number) => deps.audit({
+        const audit = (status: number, note: McpRefusalNote | null = null) => deps.audit({
           source: 'dashboard',
           level: status === 429 ? 'warn' : 'info',
-          message: `Public MCP ${surface} ${status}`,
-          details: JSON.stringify({ clientId, authScheme, ingress }),
+          message: `Public MCP ${surface} ${status}${note === null ? '' : note.expectedProbe ? ' (version probe)' : ` (refused: ${note.reason})`}`,
+          details: JSON.stringify({
+            clientId,
+            authScheme,
+            ingress,
+            ...(note === null ? {} : { reason: note.reason, ...(note.expectedProbe ? { expected: 'version-probe' } : {}) }),
+          }),
         });
 
         const decision = deps.limiter.hit(key, limit);
@@ -101,7 +111,7 @@ export function makePublicMcpFunnelLayer(deps: PublicMcpFunnelDeps) {
           });
         }
         return yield* Effect.onExit(httpEffect, (exit) =>
-          Effect.sync(() => audit(Exit.isSuccess(exit) ? exit.value.status : 500)));
+          Effect.sync(() => audit(Exit.isSuccess(exit) ? exit.value.status : 500, surface === 'POST /mcp' ? mcpRefusalNoteOf(request) : null)));
       }),
     { global: true },
   );

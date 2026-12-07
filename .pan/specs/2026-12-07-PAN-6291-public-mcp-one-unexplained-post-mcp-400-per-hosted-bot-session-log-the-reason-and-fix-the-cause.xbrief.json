@@ -1,0 +1,514 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-07T14:33:47Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6291: Public MCP: one unexplained POST /mcp 400 per hosted-bot session; log the reason and fix the cause",
+    "updated": "2026-12-07T14:41:22.123Z"
+  },
+  "plan": {
+    "id": "pan-6291",
+    "title": "Public MCP: one unexplained POST /mcp 400 per hosted-bot session; log the reason and fix the cause",
+    "status": "running",
+    "uid": "67d534a9-7b35-4d92-a786-bba6aefbeaae",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-07T14:33:47Z",
+    "updated": "2026-12-07T14:41:22.123Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6291",
+        "label": "PAN-6291",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6291.md",
+        "label": "PRD",
+        "type": "document"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5082",
+        "label": "PAN-5082 (SDK v2 / 2026-07-28 support)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6293",
+        "label": "PAN-6293 (follow-up: ChatGPT/Grok live refusal entry)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "mcp",
+      "public-mcp",
+      "activity-log",
+      "observability",
+      "dashboard-server"
+    ],
+    "narratives": {
+      "Problem": "Hosted bots connecting to Public MCP sometimes draw one POST /mcp 400 before the session works. The funnel activity entry ('Public MCP POST /mcp 400') carries no reason, so it looks like an error and hides real ones. Live data (overdeck.db events, 2026-12-07 13:27:24) shows the cause for claude.ai: a 2026-07-28 version-negotiation probe, server/discover with MCP-Protocol-Version 2026-07-28, which SDK 1.30.1 (supports up to 2025-11-25) refuses with 400 -32000; the client then falls back to initialize and succeeds. ChatGPT's single 400 predates the refusal entry and is unexplained.",
+      "Proposal": "Keep the spec-mandated 400 (the revision /mcp implements requires 400 for an unsupported MCP-Protocol-Version, and the SDK v2 client treats it as 'fall back to legacy'). Classify that one shape as an expected version probe (narrow predicate: single-object server/discover, reason unsupported-protocol-version, dated header newer than the SDK's LATEST_PROTOCOL_VERSION) and log its refusal entry at info with message 'MCP POST /mcp 400 expected version probe: server/discover <version>'. Add hasSessionId, hasAccept and rpcErrorCode to every refusal entry. Pass the reason from the route to the funnel middleware through a WeakMap keyed by request.source, so the funnel entry reads 'Public MCP POST /mcp 400 (version probe)' or '(refused: <reason>)'. Reproduce the claude.ai sequence end to end in a test. Update configuration/mcp.mdx, docs/DASHBOARD-AUTH.md, docs/MCP-RELAY.md and changelog.d/pan-6291.md.",
+      "NonGoals": "- No upgrade of @modelcontextprotocol/sdk and no support for the 2026-07-28 revision or server/discover (PAN-5082)\n- No change to any /mcp HTTP status, header or response body, the probe included\n- No 200 answer to server/discover\n- No logging of the SDK error message, any header value, a session id value, a token, or any request-body value\n- No client-specific code for ChatGPT, Grok Bot or Claude, and no guessing at ChatGPT's 400\n- No change to rate limits, to funnel entries for requests without a refusal (byte-for-byte unchanged), or to the frontend\n- No new HTTP route and no new dependency\n- No live re-check of ChatGPT or Grok Bot in this issue: that is PAN-6293 (read their refusal entry on the next live connect after this ships)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Take the refusal branch of the issue's step 3: keep the 400 for the server/discover 2026-07-28 probe and log it at info as an expected probe.",
+        "rationale": "MCP 2025-11-25 Streamable HTTP (the newest revision /mcp implements) requires 400 for an unsupported MCP-Protocol-Version; the SDK v2 server answers unknown revisions with 400 too; the SDK v2 client's probe classifier treats any non-401/403 4xx JSON-RPC error as 'legacy' and falls back, which the 13:27:24 live log shows. Serving the probe means adopting the 2026-07-28 revision, which is PAN-5082."
+      },
+      {
+        "summary": "Log fixed reason codes plus the JSON-RPC error code, never the transport's error message.",
+        "rationale": "The issue offers 'error message or JSON-RPC error code'; the SDK message echoes the MCP-Protocol-Version header value, and both the issue and PAN-6236 NFR-1 forbid logging header values."
+      },
+      {
+        "summary": "The expected-probe predicate is narrow: status 400, reason unsupported-protocol-version, single-object body whose only method is server/discover, dated header newer than the SDK's LATEST_PROTOCOL_VERSION.",
+        "rationale": "A 2026-07-28 tools/list without a probe is a client pinned to a revision we do not serve, a real incompatibility that must stay warn. Comparing to the SDK constant makes the classification lapse automatically once PAN-5082 lands."
+      },
+      {
+        "summary": "Put the reason on the funnel entry too, amending PAN-6236 D-8; keep the separate refusal entry.",
+        "rationale": "Issue step 1 asks for the reason on 'the Public MCP activity entry'. The funnel still never reads the body: it reads only a reason code the route leaves. The refusal entry stays because local ingress never passes the funnel middleware."
+      },
+      {
+        "summary": "Pass the reason through a WeakMap keyed by request.source (new leaf module mcp-refusal-note.ts), not a response header.",
+        "rationale": "Effect's HttpServerResponse has no removeHeader, so an internal header would leak to clients; request.modify() keeps source, and public-ingress.ts already uses a WeakMap keyed by request objects."
+      },
+      {
+        "summary": "Record header presence only (hasSessionId, hasAccept); MCP-Protocol-Version presence stays protocolVersion !== null.",
+        "rationale": "The issue names presence of these three headers; a bad Accept already yields reason not-acceptable."
+      },
+      {
+        "summary": "Write no ChatGPT- or Grok-specific handling.",
+        "rationale": "Live data has no refusal entry for ChatGPT (its 400 predates the entry) and none at all for the cursor.com-redirect client; the new fields will name their cause on the next live connect."
+      }
+    ],
+    "items": [
+      {
+        "id": "wi1-refusal-helpers",
+        "title": "Add mcpHeaderPresence, rpcErrorCodeOf and isVersionProbe to mcp-refusal.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T14:33:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6291",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/mcp-refusal.ts",
+            "tests/unit/lib/mcp/mcp-refusal.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/mcp-refusal.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "mcp-refusal.test.ts passes including the 'PAN-6291 helpers' cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. In src/lib/mcp/mcp-refusal.ts import LATEST_PROTOCOL_VERSION from '@modelcontextprotocol/sdk/types.js' (never hardcode '2025-11-25'), and add: McpHeaderPresence + mcpHeaderPresence(headers: Headers) returning { hasSessionId: headers.has('mcp-session-id'), hasAccept: headers.has('accept') }; rpcErrorCodeOf(responseText) returning the integer error.code of a single JSON-RPC error object else null (never throws); isVersionProbe(status, reason, shape) true only when status 400, reason 'unsupported-protocol-version', shape.body 'object', shape.methods exactly ['server/discover'], shape.protocolVersion matches the existing PROTOCOL_VERSION regex and sorts after LATEST_PROTOCOL_VERSION. Update the module header comment. Add the PRD WI-1 tests in a describe('PAN-6291 helpers')."
+        },
+        "items": [
+          {
+            "id": "wi1-refusal-helpers.ac1",
+            "title": "Given the PRD WI-1 PROBE_BODY with header 2026-07-28 and status 400 / reason unsupported-protocol-version, isVersionProbe returns true; it returns false for status 406, reason invalid-json, a tools/list body with header 2026-07-28, a batch of two server/discover, header 2025-11-25, header 'abc' and no header",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-refusal-helpers.ac2",
+            "title": "mcpHeaderPresence returns { hasSessionId: true, hasAccept: true } for headers mcp-session-id 'abc' and accept, { false, false } for empty Headers, and JSON.stringify of its result does not contain 'abc'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-refusal-helpers.ac3",
+            "title": "rpcErrorCodeOf returns -32000 for '{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32000,\"message\":\"x\"},\"id\":null}' and returns null for a non-integer code, '[]', 'nope' and the empty string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-refusal-helpers.ac4",
+            "title": "mcp-refusal.ts imports LATEST_PROTOCOL_VERSION from '@modelcontextprotocol/sdk/types.js' and contains no '2025-11-25' string literal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi2-refusal-note",
+        "title": "Create the mcp-refusal-note leaf module (WeakMap keyed by request.source)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T14:33:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6291",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/mcp-refusal-note.ts",
+            "src/dashboard/server/__tests__/mcp-refusal-note.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/mcp-refusal-note.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "mcp-refusal-note.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/server/mcp-refusal-note.ts with the exact code in PRD WI-2: McpRefusalNote { reason: string; expectedProbe: boolean }, a module-level WeakMap<object, McpRefusalNote>, noteMcpRefusal(request, note) and mcpRefusalNoteOf(request), both keyed by (request as { source?: unknown }).source when it is an object. Only a type import from 'effect/unstable/http'; no relative imports (it must stay a leaf so routes/mcp.ts and public-mcp-funnel.ts can both import it without a cycle). Add the PRD WI-2 tests."
+        },
+        "items": [
+          {
+            "id": "wi2-refusal-note.ac1",
+            "title": "Given a note set with noteMcpRefusal on an HttpServerRequest.fromWeb request, mcpRefusalNoteOf returns the same note for that request's .modify({ remoteAddress: Option.some('127.0.0.1') }) copy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-refusal-note.ac2",
+            "title": "mcpRefusalNoteOf returns null for a request that was never noted and for a different request object",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-refusal-note.ac3",
+            "title": "src/dashboard/server/mcp-refusal-note.ts contains no import whose specifier starts with '.' and npm run lint (including lint:circular) exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi3-route-refusal-entry",
+        "title": "Route: add presence fields and rpcErrorCode to the refusal entry, log the version probe at info, and note the refusal for the funnel",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T14:33:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6291",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/mcp.ts",
+            "src/dashboard/server/__tests__/mcp-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/mcp-route.test.ts src/dashboard/server/__tests__/mcp-sdk-client-session.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "mcp-route.test.ts and mcp-sdk-client-session.test.ts pass, including the new PAN-6291 refusal-entry cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "NFR-1"
+          ],
+          "acJustification": "Four ACs: probe entry, non-probe stays warn, presence without value leaks, response unchanged. The refusal note reaching the funnel is observed end to end in wi5-probe-repro-test.ac3."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3 exactly. In serveMcpRequest (src/dashboard/server/routes/mcp.ts, grep anchor 'const reason = refusalReason(sdkError);'): read `const text = await webResponse.text()` before the refusal check and delete the later duplicate; build shape = mcpRequestShape(...), probe = isVersionProbe(status, reason, shape), details = { reason, ...(probe ? { expected: 'version-probe' } : {}), ...shape, ...mcpHeaderPresence(headers), rpcErrorCode: rpcErrorCodeOf(text), ...origin }; level 'info' and message `MCP POST /mcp 400 expected version probe: server/discover ${shape.protocolVersion}` for the probe, else today's 'warn' and `MCP POST /mcp ${status} refused: ${reason}`; then call a new last parameter onRefusal({ reason, expectedProbe: probe }). The POST handler passes (note) => noteMcpRefusal(request, note). The HTTP answer (status, headers, body text) is unchanged. Update the module header paragraph 'When the transport refuses a request…'. Add the PRD WI-3 tests to describe('/mcp refusal entry (PAN-6236 FR-8)'); the three existing tests stay passing. The refusal note is not asserted in mcp-route.test.ts (its send helper never exposes the request); wi5-probe-repro-test proves it through the funnel entry text."
+        },
+        "items": [
+          {
+            "id": "wi3-route-refusal-entry.ac1",
+            "title": "Given a token POST /mcp with headers mcp-protocol-version 2026-07-28 and mcp-method server/discover and the PROBE_BODY, the route answers 400 and audit is called once with level 'info', message 'MCP POST /mcp 400 expected version probe: server/discover 2026-07-28', and details matching { reason: 'unsupported-protocol-version', expected: 'version-probe', methods: ['server/discover'], protocolVersion: '2026-07-28', hasSessionId: false, hasAccept: true, rpcErrorCode: -32000, ingress: 'local' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-route-refusal-entry.ac2",
+            "title": "Given a tools/list body with header mcp-protocol-version 2026-07-28, audit records level 'warn', message 'MCP POST /mcp 400 refused: unsupported-protocol-version', and details with no 'expected' key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-route-refusal-entry.ac3",
+            "title": "Given a refused request with header mcp-session-id 's-secret-1', the entry details record hasSessionId: true and the details string contains neither 's-secret-1' nor the bearer token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-route-refusal-entry.ac4",
+            "title": "The probe request returns HTTP 400 with a body that parses to a JSON-RPC error whose error.code is -32000, and a request the transport serves records no entry (the existing 'writes nothing' test passes unchanged)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi4-funnel-reason",
+        "title": "Funnel entry names the refusal reason read from the refusal note",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T14:33:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6291",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/public-mcp-funnel.ts",
+            "src/dashboard/server/__tests__/public-mcp-funnel.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/public-mcp-funnel.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "public-mcp-funnel.test.ts passes, including the PAN-6291 refusal-note cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4 exactly. In src/dashboard/server/public-mcp-funnel.ts give `audit` a second parameter note: McpRefusalNote | null = null; message becomes `Public MCP ${surface} ${status}` plus ' (version probe)' when note.expectedProbe, or ` (refused: ${note.reason})` for any other note, nothing when null; details add reason and (for the probe) expected: 'version-probe' only when a note exists, so details for every un-noted request stay byte-identical. In the Effect.onExit callback pass mcpRefusalNoteOf(request) when surface === 'POST /mcp', else null. The 429 path stays audit(429). Never read the request body. Update the module header's D-8 paragraph. Add the PRD WI-4 tests using makeApp(route) with a stub POST /mcp route that calls noteMcpRefusal and answers 400."
+        },
+        "items": [
+          {
+            "id": "wi4-funnel-reason.ac1",
+            "title": "Given a Funnel POST /mcp whose route notes { reason: 'unsupported-protocol-version', expectedProbe: true } and answers 400, the funnel writes one entry with level 'info', message 'Public MCP POST /mcp 400 (version probe)', and details containing \"reason\":\"unsupported-protocol-version\" and \"expected\":\"version-probe\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-funnel-reason.ac2",
+            "title": "Given a route that notes { reason: 'invalid-json', expectedProbe: false } and answers 400, the funnel entry message is 'Public MCP POST /mcp 400 (refused: invalid-json)' and its details have no 'expected' key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-funnel-reason.ac3",
+            "title": "Every pre-existing exact-match assertion in public-mcp-funnel.test.ts (for example details '{\"clientId\":null,\"ingress\":\"funnel\"}' and message 'Public MCP POST /oauth/mcp/register 429') still passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi5-probe-repro-test",
+        "title": "Reproduce the claude.ai probe-then-fallback connect end to end through gate, funnel and route on relay ingress",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:33:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6291",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/__tests__/mcp-version-probe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/mcp-version-probe.test.ts"
+          ],
+          "expected_outputs": [
+            "mcp-version-probe.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/server/__tests__/mcp-version-probe.test.ts per PRD WI-5. Compose Layer.mergeAll(remoteRequestGateLayer, makePublicMcpFunnelLayer({ limiter: createFixedWindowLimiter(), audit }), makeMcpRouteLayer({ makeApi: () => ({ request: async () => ({ status: 200, json: [] }) }), audit })) with one shared vi.fn() audit. Temp OVERDECK_HOME with config.yaml 'mcp.public.enabled: true' and 'mcp.public.relay: { enabled: true, hostname: <host> }' then invalidatePublicMcpConfig(), copying the setup of public-mcp-funnel.test.ts setRelay and mcp-route.test.ts sendRelay (markRelaySocket on a PassThrough, Object.defineProperty(base.source, 'socket', ...)). Use the OAuth access token from PRD WI-5 step 2 (scopes ['read:state', 'read:conversations', 'tell'], oauthClientId 'odc_' + '7'.repeat(32), oauthFamilyId '8'.repeat(32), expiresAt one hour ahead). Send the four requests of PRD WI-5 step 3 in order and assert step 4. Restore env and remove the temp dir in afterAll; reset access tokens as mcp-sdk-client-session.test.ts does."
+        },
+        "items": [
+          {
+            "id": "wi5-probe-repro-test.ac1",
+            "title": "Given the probe, initialize (2025-11-25), notifications/initialized and tools/list sent in order on relay ingress with an OAuth token, the statuses returned are exactly [400, 200, 202, 200]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-probe-repro-test.ac2",
+            "title": "The route records exactly one audited entry whose message starts 'MCP POST /mcp', and that entry has level 'info', message 'MCP POST /mcp 400 expected version probe: server/discover 2026-07-28' and details ingress 'relay'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-probe-repro-test.ac3",
+            "title": "The funnel records entry messages that, in order, equal ['Public MCP POST /mcp 400 (version probe)', 'Public MCP POST /mcp 200', 'Public MCP POST /mcp 202', 'Public MCP POST /mcp 200'] (which proves the route's refusal note reaches the funnel), no audited entry has level 'warn', and no entry's message+details contains the access token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi6-docs",
+        "title": "Document the new refusal fields, the expected version probe and the funnel reason",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:33:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6291",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/mcp.mdx",
+            "docs/DASHBOARD-AUTH.md",
+            "docs/MCP-RELAY.md",
+            "changelog.d/pan-6291.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c 'expected version probe' configuration/mcp.mdx docs/DASHBOARD-AUTH.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "each of configuration/mcp.mdx and docs/DASHBOARD-AUTH.md has at least one match"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ],
+          "acJustification": "Four ACs, one per doc file the change touches."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6 exactly. configuration/mcp.mdx 'Audit.' paragraph: add the presence/rpcErrorCode sentence, the funnel-reason sentence with the example 'Public MCP POST /mcp 400 (refused: invalid-json)', and the version-probe sentence quoting both entry texts. docs/DASHBOARD-AUTH.md '#### Why `/mcp` answers 400 (PAN-6236)': add gateway to the ingress list, name hasSessionId/hasAccept/rpcErrorCode, extend the unsupported-protocol-version table row, add the paragraph '**The 2026-07-28 version probe (PAN-6291).**' with the PRD F-1/F-2/F-3 facts, the FR-2 predicate, both entry texts, the unverified ChatGPT 400, PAN-5082, and the test path src/dashboard/server/__tests__/mcp-version-probe.test.ts; change 'A stock MCP SDK client session draws no 400' to 'A stock MCP SDK 1.x client session draws no 400' and replace the closing 'live 400s unexplained' claim with a pointer to the new paragraph. docs/MCP-RELAY.md live check step 4: append the '(version probe)' sentence. Create changelog.d/pan-6291.md with heading '#### Improved' and the PRD bullet."
+        },
+        "items": [
+          {
+            "id": "wi6-docs.ac1",
+            "title": "configuration/mcp.mdx contains the strings 'expected version probe', 'Public MCP POST /mcp 400 (version probe)' and 'Mcp-Session-Id'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-docs.ac2",
+            "title": "docs/DASHBOARD-AUTH.md contains 'The 2026-07-28 version probe (PAN-6291)', 'hasSessionId', 'rpcErrorCode', 'mcp-version-probe.test.ts', 'PAN-5082' and an ingress list that names gateway, and no longer contains the sentence 'A stock MCP SDK client session draws no 400.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-docs.ac3",
+            "title": "docs/MCP-RELAY.md live check step 4 contains 'Public MCP POST /mcp 400 (version probe)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-docs.ac4",
+            "title": "changelog.d/pan-6291.md exists with the heading '#### Improved' and a bullet linking https://github.com/eltmon/overdeck/issues/6291, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi1-refusal-helpers",
+        "to": "wi3-route-refusal-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-refusal-note",
+        "to": "wi3-route-refusal-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-refusal-note",
+        "to": "wi4-funnel-reason",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-route-refusal-entry",
+        "to": "wi5-probe-repro-test",
+        "type": "blocks"
+      },
+      {
+        "from": "wi4-funnel-reason",
+        "to": "wi5-probe-repro-test",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "13 files, one feature: the 7 'subsystems' are directories of a single change (src/lib/mcp + its tests/unit test, src/dashboard/server + its __tests__, and the three doc homes configuration/, docs/, changelog.d/). The route, funnel and note module share one refusal contract and the end-to-end test needs all three, so no slice ships independently.",
+      "canonicalFilename": "2026-12-07-PAN-6291-public-mcp-one-unexplained-post-mcp-400-per-hosted-bot-session-log-the-reason-and-fix-the-cause.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

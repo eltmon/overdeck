@@ -362,6 +362,66 @@ describe('/mcp refusal entry (PAN-6236 FR-8)', () => {
     expect(response.status).toBe(200);
     expect(audit).not.toHaveBeenCalled();
   });
+
+  // PAN-6291: a 2026-07-28 client's server/discover probe is expected and logged at info.
+  const PROBE_BODY = JSON.stringify({
+    jsonrpc: '2.0',
+    id: 0,
+    method: 'server/discover',
+    params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } },
+  });
+
+  it('logs the 2026-07-28 server/discover version probe at info and still answers 400 (PAN-6291 FR-3, FR-5)', async () => {
+    const { token } = await createAccessToken({ name: 'mcp', scopes: ['read:state'], kind: 'token' });
+    const response = await send('POST', {
+      ...MCP_HEADERS, ...bearer(token), 'mcp-protocol-version': '2026-07-28', 'mcp-method': 'server/discover',
+    }, PROBE_BODY, audited);
+
+    expect(response.status).toBe(400);
+    expect((response.json as { error: { code: number } }).error.code).toBe(-32000);
+    expect(audit).toHaveBeenCalledTimes(1);
+    const entry = audit.mock.calls[0]![0] as { level: string; message: string; details: string };
+    expect(entry.level).toBe('info');
+    expect(entry.message).toBe('MCP POST /mcp 400 expected version probe: server/discover 2026-07-28');
+    expect(JSON.parse(entry.details)).toMatchObject({
+      reason: 'unsupported-protocol-version',
+      expected: 'version-probe',
+      methods: ['server/discover'],
+      protocolVersion: '2026-07-28',
+      hasSessionId: false,
+      hasAccept: true,
+      rpcErrorCode: -32000,
+      ingress: 'local',
+    });
+    expect(entry.details).not.toContain(token);
+  });
+
+  it('keeps a 2026-07-28 tools/list that is not a probe at warn (PAN-6291 D-3)', async () => {
+    const { token } = await createAccessToken({ name: 'mcp', scopes: ['read:state'], kind: 'token' });
+    const response = await send('POST', { ...MCP_HEADERS, ...bearer(token), 'mcp-protocol-version': '2026-07-28' }, TOOLS_LIST, audited);
+
+    expect(response.status).toBe(400);
+    const entry = audit.mock.calls[0]![0] as { level: string; message: string; details: string };
+    expect(entry.level).toBe('warn');
+    expect(entry.message).toBe('MCP POST /mcp 400 refused: unsupported-protocol-version');
+    expect(JSON.parse(entry.details)).not.toHaveProperty('expected');
+  });
+
+  it('records header presence and the JSON-RPC error code, never a header value (PAN-6291 FR-1)', async () => {
+    const { token } = await createAccessToken({ name: 'mcp', scopes: ['read:state'], kind: 'token' });
+    await send('POST', { ...MCP_HEADERS, ...bearer(token), 'mcp-protocol-version': '2026-06-18' }, TOOLS_LIST, audited);
+    const plain = audit.mock.calls[0]![0] as { details: string };
+    expect(JSON.parse(plain.details)).toMatchObject({ hasSessionId: false, hasAccept: true, rpcErrorCode: -32000 });
+
+    audit.mockReset();
+    await send('POST', {
+      ...MCP_HEADERS, ...bearer(token), 'mcp-protocol-version': '2026-06-18', 'mcp-session-id': 's-secret-1',
+    }, TOOLS_LIST, audited);
+    const withSession = audit.mock.calls[0]![0] as { details: string };
+    expect(JSON.parse(withSession.details)).toMatchObject({ hasSessionId: true });
+    expect(withSession.details).not.toContain('s-secret-1');
+    expect(withSession.details).not.toContain(token);
+  });
 });
 
 describe('/mcp usage telemetry (PAN-5083)', () => {
