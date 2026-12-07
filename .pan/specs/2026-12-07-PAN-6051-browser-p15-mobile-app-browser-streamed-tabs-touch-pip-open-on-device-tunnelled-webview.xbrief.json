@@ -1,0 +1,1790 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-07T10:40:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6051: Browser P15: mobile app browser (streamed tabs, touch, PiP, open-on-device tunnelled webview)",
+    "updated": "2026-12-07T10:37:35.486Z"
+  },
+  "plan": {
+    "id": "pan-6051",
+    "title": "Browser P15: mobile app browser (streamed tabs, touch, PiP, open-on-device tunnelled webview)",
+    "status": "proposed",
+    "uid": "e673ec41-c73f-4df7-a803-787bd547546b",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-07T10:40:00Z",
+    "updated": "2026-12-07T10:37:35.486Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6051",
+        "label": "PAN-6051",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6035",
+        "label": "PAN-6035 (epic)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "browser",
+      "mobile",
+      "phone-app",
+      "capacitor",
+      "anywhere",
+      "security"
+    ],
+    "narratives": {
+      "Problem": "The Overdeck phone app and the /m phone screens have no browser. Epic PAN-6035 pillar P15 owns ORCA-41 (mobile browser pane), T3-40 (mobile streamed browser) and T3-41 (mobile Open on this device). Phone credentials never carry admin, and every browser route and the /ws/browser stream require admin, so a phone cannot even view a tab today. The stream view has no touch gestures or keyboard probe, and the phone has no way to load a machine-loopback dev server natively.",
+      "Proposal": "Admit paired phones to an explicit list of browser viewer routes by credential kind (never by lowering scopes); add the editable probe to the stream protocol and touch gestures to the shared BrowserStreamView; build /m/browser screens (tab list, full-screen viewer with a bottom bar and More menu, prompts, keys row, Desktop site, PiP and a mini player) shared by the phone app and the /m PWA, reachable from a Browser tab, the conversation header, the issue sheet and transcript links; and add Open on this device: a loopback-only /ws/browser-device-tunnel for phones plus a Capacitor plugin (iOS 17+, Android WebView proxy override) whose SOCKS listener carries bytes through a JavaScript byte pump over the existing secure channel. Full detail: .pan/drafts/PAN-6051.md.",
+      "NonGoals": "- Pinch zoom on the stream canvas\n- Touch-event emulation inside the page (taps arrive as mouse events)\n- Forwarding the phone's camera, microphone, location or clipboard into the streamed page\n- Design Mode, notes, captures, history editing, cookie import, profile or site-settings editing on the phone\n- Open on this device for non-loopback destinations, a linked machine's network, or the /m PWA\n- Changing PHONE_TOKEN_SCOPES or granting admin or forward to phone tokens\n- Lowering any browser route's scope in ROUTE_SCOPES\n- Changing /ws/browser-tunnel's admission or destination checks\n- A native phone browser for arbitrary sites\n- Tinting the phone bar by page color or hiding it on scroll (T3-40 sub-feature retired, PRD section 7)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep P15 as one issue with plan.metadata.sizeJustification instead of sibling issues.",
+        "rationale": "The issue AC binds ORCA-41, T3-40 and T3-41 to this issue; every sibling browser pillar (P1-P5, P8, P9, P11, P13, P16) shipped as one issue with a size justification; the plan runs as two parallel lanes (phone UI, native)."
+      },
+      {
+        "summary": "Admit phones by credential kind through PHONE_BROWSER_ROUTES and isBrowserViewerCredential, leaving every route at admin and PHONE_TOKEN_SCOPES unchanged.",
+        "rationale": "Lowering routes to operate/tell would also admit connectors, agent-fenced machine links and agent tokens to the operator's logged-in browser; the kind check keeps PAN-4823 NFR-4 (phones never carry admin or forward) literally true while epic FR-2/FR-15 require phone viewing."
+      },
+      {
+        "summary": "Open on this device uses a new /ws/browser-device-tunnel (phone-only, loopback-only, browser.network.phone_tunnel switch default true) rather than admitting phones to /ws/browser-tunnel.",
+        "rationale": "The P11 tunnel's forward/machine checks stay untouched; the server fixes the destination policy to loopback and never trusts the client's privateNetwork, so a phone can reach only the machine's own dev servers. This is a deliberate, recorded exception to PAN-4823 NFR-4's 'no forward' spirit, bounded to loopback."
+      },
+      {
+        "summary": "No separate phone mockup before UI work.",
+        "rationale": "P0 (PAN-6036) explicitly excluded mobile screens and the epic's P0 gate names P2-P5 and P8-P10, not P15; the layout follows Orca's and t3code's mobile browsers inside the existing /m chrome, and UAT screenshots stand in for review."
+      },
+      {
+        "summary": "Native Open on this device is presented as a full-screen native screen (iOS .overFullScreen view controller, Android overlay view in the same activity), not an embedded view.",
+        "rationale": "Capacitor cannot lay out native views inside the web layout as React Native does; keeping the Capacitor WebView live is required because the byte pump and secure channel run in its JavaScript."
+      },
+      {
+        "summary": "Port Android code from Kotlin to Java instead of adding Kotlin to the app.",
+        "rationale": "The Android app is Java-only (no Kotlin plugin in android/build.gradle); a structure-only Java port avoids a toolchain change for three files."
+      },
+      {
+        "summary": "Share downloads with the official @capacitor/share and @capacitor/filesystem plugins.",
+        "rationale": "Both are MIT, maintained by the Capacitor team, and the paved road for writing a file and opening the share sheet; the PWA falls back to navigator.share or an <a download>."
+      },
+      {
+        "summary": "Gate the native lane on spike CP-15A (>= 4 MiB/s bridge throughput and pumping while covered); a failure retires T3-41 in epic section 7 with measured numbers.",
+        "rationale": "t3code tunnels natively, but Overdeck's channel lives in WebView JavaScript, so the byte pump is unproven; the issue AC permits retirement with a reason."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "P15 is one pillar of the already-decomposed browser epic (16 pillar issues), and the issue AC binds three catalog features (ORCA-41, T3-40, T3-41) to it. They share the phone admission seam, the stream protocol, the /m browser screens and one docs set; the native half is useless without the phone screens that offer it and the server tunnel it talks to. Most of the ~93 scoped files are small new modules with their own tests, the native port (three files per platform) and the epic's required doc set; every doc file counts as its own subsystem. Sibling pillars P11 (27 items), P16 (22) and P13 (11) used the same justification. The DAG runs as two lanes (phone UI; device tunnel plus native) joined only by byte-pump and docs.",
+      "prd": ".pan/drafts/PAN-6051.md",
+      "canonicalFilename": "2026-12-07-PAN-6051-browser-p15-mobile-app-browser-streamed-tabs-touch-pip-open-on-device-tunnelled-webview.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "phone-admission",
+        "title": "Admit paired phones to the browser viewer routes by credential kind",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6051",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/phone-browser-access.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/remote-request-gate.ts",
+            "src/dashboard/server/routes/dashboard-auth.ts",
+            "src/dashboard/server/ws-auth.ts",
+            "src/dashboard/server/routes/browser-stream.ts",
+            "src/dashboard/server/routes/browser.ts",
+            "src/dashboard/server/routes/browser-dev-servers.ts",
+            "src/dashboard/server/route-auth-policy.ts",
+            "src/dashboard/server/__tests__/phone-browser-access.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/phone-browser-access.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "phone-browser-access.test.ts and route-auth-policy.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "tab-viewer",
+            "new-tab-sheet",
+            "prompts-downloads"
+          ],
+          "parallelSafeReason": "Touches only server auth files no other item edits except route-auth-policy.ts, which device-tunnel takes after it through a blocks edge."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6051.md D-1 and WI-1. Tests build real records with createAccessToken and channel-socket request stand-ins as routes/__tests__/dashboard-auth-phone.test.ts does, and drive the real remoteGateRejection, rejectUnsafeDashboardMutationRequest/rejectUnauthorizedDashboardRequest and authorizeBrowserViewerUpgrade for every listed row. Keep every browser route at scope 'admin' in ROUTE_SCOPES. Add PHONE_BROWSER_ROUTES (the exact ten rows of the D-1 table minus the /ws/browser upgrade) and isPhoneBrowserRoute(method, pathname) to route-scopes.ts, reusing its pathMatches. Create src/dashboard/server/phone-browser-access.ts with phoneMayUseBrowserRoute(credential, method, pathname) (kind === 'phone' AND scopes satisfy 'operate' AND list match) and isBrowserViewerCredential(credential) (admin, or a phone with operate) exactly as the PRD snippet. Call phoneMayUseBrowserRoute after the failed scope check in remote-request-gate.ts (line ~238) and in rejectUnauthorizedDashboardRequest in routes/dashboard-auth.ts (lines ~603-607). Add authorizeBrowserViewerUpgrade(headers, method, channel) to ws-auth.ts (authorizeDashboardUpgrade with 'operate', then 403 'Forbidden: missing scope admin' unless isBrowserViewerCredential) and use it at browser-stream.ts line 301. In routes/browser.ts open-tab handler, a phone credential with body.executionHost gets 403 {error:'phone_execution_host', message:'Choose the machine a tab browses through from the desktop.'}. In routes/browser-dev-servers.ts a phone credential takes the operator branch (read only). Update the GET /ws/browser reason in route-auth-policy.ts to 'admin, or a paired phone with operate (PAN-6051)'. Never lower any route's table scope; never change PHONE_TOKEN_SCOPES."
+        },
+        "items": [
+          {
+            "id": "phone-admission.ac1",
+            "title": "Given a phone credential with PHONE_TOKEN_SCOPES, when it calls each HTTP row of PHONE_BROWSER_ROUTES through the remote request gate and rejectUnauthorizedDashboardRequest, then both gates return no rejection (phone-browser-access.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-admission.ac2",
+            "title": "Given connector, machine (operator access) and agent token credentials that hold operate, when they call any PHONE_BROWSER_ROUTES row or open the /ws/browser upgrade, then each returns 403 (phone-browser-access.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-admission.ac3",
+            "title": "Given a phone credential, when it calls GET /api/browser/history or POST /api/browser/tabs/:tabId/screenshot (admin routes outside the list), then the gate returns 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-admission.ac4",
+            "title": "Given a phone credential, when it POSTs /api/browser/tabs with an executionHost, then the route rejects it with 403 phone_execution_host",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-admission.ac5",
+            "title": "route-auth-policy.test.ts passes with the updated GET /ws/browser row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stream-seams",
+        "title": "Add the phone seams to the stream client and stream view (quality, frame cap, link liveness, resize override)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/browserStream.ts",
+            "src/dashboard/frontend/src/lib/browserStream.test.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserStreamView.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserStreamView.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/browserStream.test.ts src/components/Stage/panes/browser/BrowserStreamView.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browserStream.test.ts and BrowserStreamView.test.tsx pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD D-7, D-15, D-17 and WI-2. browserStream.ts: BrowserStreamTarget gains quality?: number and browserStreamUrl adds quality to the query when set; createBrowserStreamClient options gain isLinkLive?: () => boolean (default () => true) and the close handler's refusal condition becomes (!opened && event.code === 1006 && isLinkLive()). BrowserStreamView.tsx props gain quality?: number (into the target), maxFrameSize?: {width,height} (growCap never exceeds it), isLinkLive?: () => boolean (into the client options) and resizeFor?: (size) => size (applied to every resize the view sends, at the measure and take-control sites). Absent props keep today's behaviour exactly. Tests use vi.useFakeTimers()."
+        },
+        "items": [
+          {
+            "id": "stream-seams.ac1",
+            "title": "Given isLinkLive returns false, when the socket closes with 1006 before open three times, then onUnauthorized is never called and the client schedules another reconnect; without the option, three such closes call onUnauthorized once (browserStream.test.ts, fake timers)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-seams.ac2",
+            "title": "Given quality 50, then browserStreamUrl returns a URL whose query contains quality=50",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-seams.ac3",
+            "title": "Given a view rendered with resizeFor returning {width: 1280, height: 2770}, when it takes control, then it sends a resize input of 1280 x 2770 (BrowserStreamView.test.tsx)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-seams.ac4",
+            "title": "Given maxFrameSize 1280 x 1280 on a large container, then the stream is opened with maxWidth and maxHeight no larger than 1280",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "probe-server",
+        "title": "Add the editable probe stream input and output and answer it on the host",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/browser-stream.ts",
+            "packages/contracts/src/__tests__/browser-stream.test.ts",
+            "src/lib/browser/editable-probe.ts",
+            "src/lib/browser/viewer-input.ts",
+            "src/lib/browser/__tests__/editable-probe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/editable-probe.test.ts packages/contracts/src/__tests__/browser-stream.test.ts",
+            "npm run build:contracts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "editable-probe.test.ts and browser-stream.test.ts pass",
+            "build:contracts completes without errors",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD D-6 and WI-3. Contracts: add ProbeInput {type:'probe', x: Finite, y: Finite} to BrowserStreamInput and ProbeOutput {type:'probe', x, y, editable: Boolean} to BrowserViewerOutput; update the header note at line 15. Create src/lib/browser/editable-probe.ts (port header: t3code apps/server/src/preview/ServerBrowser.ts @ a86e3007ef) with EDITABLE_AT_POINT_SCRIPT as a template string in the style of select-menu.ts GUARD_SELECT_AT_POINT_SCRIPT (true for text-accepting input types, textarea, contenteditable, role=textbox, descending open shadow roots) and answerProbe(...) that runs Runtime.evaluate with returnByValue on the viewer's CDP session and pushes {type:'probe', x, y, editable} to the asking viewer only, editable:false on any error. In viewer-input.ts handle 'probe' before the human-lane queue, only from the controlling viewer (drop others); update the header note at line 13."
+        },
+        "items": [
+          {
+            "id": "probe-server.ac1",
+            "title": "Given the fixture page, when EDITABLE_AT_POINT_SCRIPT runs at a text input, textarea, contenteditable div, role=textbox element and an input inside an open shadow root, then it returns true, and at a checkbox input and a plain div it returns false (editable-probe.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "probe-server.ac2",
+            "title": "Given a controlling viewer sends probe, when the evaluation succeeds, then only that viewer receives the probe output with the evaluated editable value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "probe-server.ac3",
+            "title": "Given a watching (non-controller) viewer sends probe, then no evaluation runs and no output is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "probe-server.ac4",
+            "title": "Given the CDP evaluation throws, when a probe arrives, then the viewer receives editable false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "probe-server.ac5",
+            "title": "Given the message {\"type\":\"probe\",\"x\":1,\"y\":2}, when browser-stream.test.ts decodes it, then BrowserStreamInput accepts it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "touch-input",
+        "title": "Map touch gestures and the keyboard probe in the shared stream view",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/browserTouchInput.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/browserTouchInput.test.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserStreamView.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserStreamView.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/panes/browser/browserTouchInput.test.ts src/components/Stage/panes/browser/BrowserStreamView.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browserTouchInput.test.ts and BrowserStreamView.test.tsx pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-4",
+            "NFR-5"
+          ],
+          "parallelSafeReason": "Owns browserTouchInput.ts; its BrowserStreamView.tsx edit runs after stream-seams through a blocks edge, and no later item edits that file."
+        },
+        "narrative": {
+          "Action": "PRD D-5 and WI-4. Create browserTouchInput.ts (port header: t3code apps/mobile/src/features/browser/preview-stream.browser.ts @ a86e3007ef), a pure controller taking send, pagePoint, focusKeyboard and timer seams: tap -> mouse move/down/up clickCount 1; second tap within MULTI_CLICK_MS (500) and 16 CSS px -> clickCount 2; long press 500 ms within 8 px -> right button down/up; drag past 8 px -> wheel deltas = finger movement x scale, coalesced per animation frame; each touch start sends probe {x,y} while this viewer controls the tab; on touch end focus the keyboard sentinel when the probe (or a cached answer within 24 px and 1 s) says editable. In BrowserStreamView.tsx route pointerType 'touch' to it (mouse and pen path unchanged), handle the probe output, add focusKeyboard() and blurKeyboard() to BrowserStreamHandle and an onKeyboardChange?: (focused) => void prop fired on the sentinel's focus and blur, and set touch-action: none on the canvas. Tests use vi.useFakeTimers()."
+        },
+        "items": [
+          {
+            "id": "touch-input.ac1",
+            "title": "Given a controlling viewer, when a touch taps the canvas, then it sends mouse move, down and up with clickCount 1, and a second tap 300 ms later sends clickCount 2 (browserTouchInput.test.ts, fake timers)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "touch-input.ac2",
+            "title": "Given a touch held 500 ms without moving, then it sends a right-button down and up at that point",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "touch-input.ac3",
+            "title": "Given a one-finger drag of 40 CSS px, then it sends wheel events whose summed deltaY equals 40 times the page scale and no mouse down",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "touch-input.ac4",
+            "title": "Given the probe output answered editable true, when the touch ends, then focusKeyboard is called inside the touch-end handler",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "touch-input.ac5",
+            "title": "Given a mouse pointer, then BrowserStreamView.test.tsx still produces the same mouse inputs as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mobile-route-tabs",
+        "title": "Add the /m/browser route, the Browser tab and the phone tab list",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobileApp.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserTabs.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/mobileBrowserApi.ts",
+            "src/dashboard/frontend/src/components/mobile/phoneCapabilities.ts",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileBrowserTabs.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileApp.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/mobile/__tests__/MobileBrowserTabs.test.tsx src/components/mobile/__tests__/MobileApp.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "MobileBrowserTabs.test.tsx and MobileApp.test.tsx pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD D-2, D-3, D-4(1), D-13 (types only) and WI-5. In MobileApp.tsx extend MobileTab with 'browser', MobileRoute with browserTabId and browserOwner, readMobileRoute and mobilePath for /m/browser (?tab=, ?conversation=, ?issue=), TABS with {tab:'browser', label:'Browser', icon: Globe} before Usage, the full-screen rule for an open tab, the render branch, and an optional capabilities?: PhoneCapabilities prop provided through PhoneCapabilitiesContext. Create phoneCapabilities.ts exactly per PRD D-13 (PhoneCapabilities {machineLabel; openLocalPreview?({url}); shareFile?; openExternal?}, LocalPreviewResult, PhoneCapabilitiesContext, usePhoneCapabilities). Create MobileBrowserTabs.tsx: tabs grouped Conversations / Issues / Floating, newest first, row = title or URL, host, control line; tap opens /m/browser?tab=<id>; long-press row offers Close tab; empty state 'No browser tabs. Open one.'; a 503 browser_unavailable shows its message and fix command. mobileBrowserApi.ts wraps lib/browserTabsApi.ts. Extend the existing MobileApp.test.tsx (it holds the readMobileRoute tests). Follow /pan-style-guide; tap targets min-h-11 min-w-11."
+        },
+        "items": [
+          {
+            "id": "mobile-route-tabs.ac1",
+            "title": "Given /m/browser?tab=t1, when readMobileRoute runs, then it returns tab 'browser' and browserTabId 't1'; given ?conversation=abc it returns a conversation owner filter",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mobile-route-tabs.ac2",
+            "title": "Given the phone shell renders, then the tab bar shows Needs you, Conversations, Pipeline, Browser, Usage in that order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mobile-route-tabs.ac3",
+            "title": "Given a mocked GET /api/browser/tabs with one conversation tab and one floating tab, then MobileBrowserTabs renders them under Conversations and Floating and a tap navigates to /m/browser?tab=<id>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mobile-route-tabs.ac4",
+            "title": "Given GET /api/browser/tabs answers 503 browser_unavailable, then the list renders the message and fix command text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conv-entry",
+        "title": "Add the Browser button to the phone conversation header",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileConversations.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/mobile/__tests__/MobileConversations.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "MobileConversations.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD D-4(2) and WI-6. In ConversationView (MobileConversations.tsx lines ~199-208) add a Browser button (lucide Globe, 44 px target) after the title; it shows the count of GET /api/browser/tabs?conversation=<name> when non-zero and navigates to /m/browser?conversation=<name>; hide it for a linked conversation key (@<env>/<name>). Extend MobileConversations.test.tsx if it exists, else create it."
+        },
+        "items": [
+          {
+            "id": "conv-entry.ac1",
+            "title": "Given two mocked tabs for the conversation, then the header renders a Browser button showing 2 and a click navigates to /m/browser?conversation=<name>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conv-entry.ac2",
+            "title": "Given a linked conversation key, then no Browser button renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-entry",
+        "title": "Add the Browser section to the phone issue sheet",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/IssueSheetSections.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileIssueSheet.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileIssueSheet.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/mobile/__tests__/MobileIssueSheet.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "MobileIssueSheet.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD D-4(3) and WI-7. Add BrowserSection to IssueSheetSections.tsx and render it after the Agent row in MobileIssueSheet.tsx (update the D-11 order comment): N tabs -> /m/browser?issue=<id>; zero -> 'No tabs. Open one' which opens an issue-owned tab (POST /api/browser/tabs) and navigates to its viewer."
+        },
+        "items": [
+          {
+            "id": "issue-entry.ac1",
+            "title": "Given three mocked issue tabs, then the sheet renders '3 tabs' and a tap navigates to /m/browser?issue=<id>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-entry.ac2",
+            "title": "Given no tabs, when 'Open one' is tapped, then it POSTs /api/browser/tabs with the issue owner and navigates to the new tab's viewer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "new-tab-sheet",
+        "title": "Add the phone new-tab sheet with address, profile picker and dev servers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserNewTab.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserTabs.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileBrowserNewTab.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/mobile/__tests__/MobileBrowserNewTab.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "MobileBrowserNewTab.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD D-9 and WI-8. MobileBrowserNewTab.tsx is a bottom sheet opened by New tab in MobileBrowserTabs.tsx: address input resolved with resolveAddressInput + resolveSearchUrlTemplate from @overdeck/contracts using GET /api/browser/settings; profile select from GET /api/browser/profiles (default preselected); for a conversation or issue owner, that owner's dev servers from GET /api/browser/dev-servers (floating: all=1), each with Open (opens a tab at the row URL). The 'On this device' row button is added later by byte-pump. Opening navigates to the new tab's viewer."
+        },
+        "items": [
+          {
+            "id": "new-tab-sheet.ac1",
+            "title": "Given 'example.com' typed, when Go is tapped, then POST /api/browser/tabs is sent with url https://example.com/ and the screen navigates to the new tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-tab-sheet.ac2",
+            "title": "Given 'two words' typed, then the opened URL is the configured search engine's URL for that text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-tab-sheet.ac3",
+            "title": "Given a non-default profile is chosen, then POST /api/browser/tabs carries that profileId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-tab-sheet.ac4",
+            "title": "Given a mocked dev-server list for the conversation, then each row renders with an Open button that opens a tab at its URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tab-viewer",
+        "title": "Show a tab full screen on the phone with the bottom bar and connection states",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserTab.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserBar.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileApp.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileBrowserTab.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/mobile/__tests__/MobileBrowserTab.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "MobileBrowserTab.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-8"
+          ],
+          "parallelSafeReason": "Creates MobileBrowserTab.tsx and MobileBrowserBar.tsx; every later editor of those files and of MobileApp.tsx is ordered after it by blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD D-3, D-15, D-17 and WI-9. MobileBrowserTab.tsx renders full screen: a top line 'Showing on <machine label>' (machineLabel from PhoneCapabilities, else location.host), or '<machine label> is offline. The page comes back when it reconnects.' while deriveConnectionPhase(...) is not 'live', or BrowserControlStrip (Take control); the BrowserStreamView with the stream-seams props quality={50}, maxFrameSize={{width:1280,height:1280}} and isLinkLive (false while deriveConnectionPhase is not 'live'); MobileBrowserBar.tsx at the bottom with Back, Forward, Reload/Stop, an address field (shows host; edit + Go sends the stream navigate input after resolveAddressInput) and a More button (menu added by more-menu). BrowserPaneMessage covers load failure (Retry), tab gone (back to the list) and engine unavailable. Wire the viewer into the MobileApp render branch for route.browserTabId."
+        },
+        "items": [
+          {
+            "id": "tab-viewer.ac1",
+            "title": "Given /m/browser?tab=t1, then MobileBrowserTab renders a BrowserStreamView bound to t1 with quality 50 and the line 'Showing on <machine label>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-viewer.ac2",
+            "title": "Given the mocked connection phase is unreachable, then the isLinkLive prop returns false and the viewer renders '<machine label> is offline. The page comes back when it reconnects.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-viewer.ac3",
+            "title": "Given 'example.org' entered in the address field, when Go is tapped, then the stream receives a navigate input with https://example.org/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-viewer.ac4",
+            "title": "Given a tab output whose navigation failed, then the viewer renders the failure message with a Retry button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "more-menu",
+        "title": "Add the phone More menu with Desktop site, Copy link, system browser, control and close",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserMenu.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/desktopSite.ts",
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserTab.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserBar.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileBrowserMenu.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/mobile/__tests__/MobileBrowserMenu.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "MobileBrowserMenu.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD D-7 and WI-10. MobileBrowserMenu.tsx is a bottom sheet from the bar's More button: Desktop site (checkmark), Copy link, Open in system browser, Take/Release control, Close tab. desktopSite.ts stores localStorage 'overdeck.phoneBrowser.desktopSite' and computes the resizeFor function passed to BrowserStreamView: off = viewer CSS size; on = {width:1280, height: round(1280 x h / w)} clamped to the contract bounds; never send 'adjust'. Open in system browser calls PhoneCapabilities.openExternal (fallback window.open noopener); for a loopback URL it shows \"Your phone's browser cannot reach <machine>'s localhost. Use Open on this device.\" instead."
+        },
+        "items": [
+          {
+            "id": "more-menu.ac1",
+            "title": "Given Desktop site is turned on, then localStorage holds the key and the next controller resize input is 1280 CSS px wide",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "more-menu.ac2",
+            "title": "Given Copy link is tapped, then navigator.clipboard.writeText receives the tab URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "more-menu.ac3",
+            "title": "Given a loopback tab URL, when Open in system browser is tapped, then the loopback message renders and openExternal is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "more-menu.ac4",
+            "title": "Given Close tab is tapped, then DELETE /api/browser/tabs/:tabId is sent and the screen returns to the tab list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "prompts-downloads",
+        "title": "Show page prompts, select sheets, file choosing, permissions and download sharing on the phone",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserPrompts.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserDownloads.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserTab.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileBrowserPrompts.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileBrowserDownloads.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/mobile/__tests__/MobileBrowserPrompts.test.tsx src/components/mobile/__tests__/MobileBrowserDownloads.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "MobileBrowserPrompts.test.tsx and MobileBrowserDownloads.test.tsx pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Its only shared file, MobileBrowserTab.tsx, is ordered by blocks edges (tab-viewer, more-menu before; keyboard-tools after); the two components it adds are its own."
+        },
+        "narrative": {
+          "Action": "PRD FR-5, FR-7, D-14 and WI-12. MobileBrowserPrompts.tsx wraps BrowserPagePrompt and BrowserSelectMenu in a bottom sheet; the external-app text on the phone is 'Open this <scheme> link on this device?'; the file chooser uses a hidden <input type=file> with the offer's accept/multiple and uploadBrowserFiles (lib/browserStream.ts); while the tab snapshot's permissionRequest (BrowserPermissionRequest, contracts browser.ts line 245) is set, a sheet offers Allow/Block posting POST /api/browser/tabs/:tabId/permission with its requestId, the decision and remember true; certificate errors show the desktop's 'not available yet' text. MobileBrowserDownloads.tsx shows the latest downloads row with Share: fetch GET /api/browser/tabs/:tabId/downloads/:downloadId as a Blob, then PhoneCapabilities.shareFile, else navigator.share({files}) when navigator.canShare({files}), else an <a download> save. Mount both in MobileBrowserTab.tsx."
+        },
+        "items": [
+          {
+            "id": "prompts-downloads.ac1",
+            "title": "Given a control output with a confirm dialog, then the sheet renders '<origin> says' and OK sends a dialog input with accept true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prompts-downloads.ac2",
+            "title": "Given a selectMenu output, when an option is tapped, then a selectMenu input with that index is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prompts-downloads.ac3",
+            "title": "Given a snapshot with a pending permissionRequest, when Allow is tapped, then POST /api/browser/tabs/:tabId/permission is sent with that requestId, decision allow and remember true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prompts-downloads.ac4",
+            "title": "Given a finished download and a shareFile capability, when Share is tapped, then shareFile receives the fetched Blob with the file name; without the capability navigator.share is called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "keyboard-tools",
+        "title": "Add Type on page, the page-keys row and Hide keyboard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserKeys.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserTab.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserBar.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileBrowserKeys.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/mobile/__tests__/MobileBrowserKeys.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "MobileBrowserKeys.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD FR-4 and WI-13. A Type on page bar button calls the stream handle's focusKeyboard(). While the sentinel is focused, MobileBrowserKeys.tsx shows Esc, Tab, arrows, Enter, Backspace and sticky Ctrl/Alt/Shift/Cmd toggles (modifier bits 2, 1, 8, 4 as browserStreamModifiers uses); each key sends key down and up with its keyCode; a toggle clears after one key; a Paste key reads navigator.clipboard.readText() and sends {type:'paste', text}; Hide keyboard calls blurKeyboard(); show the row while onKeyboardChange reports focus. Position with the visual viewport vars MobileApp already sets."
+        },
+        "items": [
+          {
+            "id": "keyboard-tools.ac1",
+            "title": "Given Ctrl is toggled, when Tab is tapped, then key down and key up are sent with modifiers 2 and the toggle clears",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keyboard-tools.ac2",
+            "title": "Given Enter is tapped, then key inputs carry keyCode 13",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keyboard-tools.ac3",
+            "title": "Given the mocked clipboard holds 'abc', when Paste is tapped, then a paste input with text abc is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keyboard-tools.ac4",
+            "title": "Given Hide keyboard is tapped, then blurKeyboard is called and the keys row unmounts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "link-actions",
+        "title": "Route phone transcript links into the phone browser with a long-press action sheet",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/TranscriptPullRequestLink.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/mobileLinkActions.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileApp.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/mobileLinkActions.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/mobile/__tests__/mobileLinkActions.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "mobileLinkActions.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD D-10 and WI-14. mobileLinkActions.tsx exports MobileBrowserLinkContext, its provider (rendered by MobileApp), isLoopbackUrl (localhost, *.localhost, 127.0.0.0/8, [::1], 0.0.0.0 read as localhost) and the action sheet (Open in Overdeck browser, Open in system browser, Copy link; byte-pump adds Open on this device). TranscriptLink reads the context first: a tap on a loopback http(s) link opens or reuses the conversation's tab for that URL and navigates to /m/browser?tab=<id>; other taps keep today's behaviour; a 500 ms press on any http(s) link opens the sheet; anchors get -webkit-touch-callout: none. Without the context (desktop) the existing routeBrowserLink path runs unchanged. Tests use vi.useFakeTimers()."
+        },
+        "items": [
+          {
+            "id": "link-actions.ac1",
+            "title": "Given the context and a conversation transcript, when http://localhost:5173/ is tapped, then the conversation's tab for that URL is opened or reused and the route becomes /m/browser?tab=<id>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-actions.ac2",
+            "title": "Given the context, when https://example.com is tapped, then no tab is opened",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-actions.ac3",
+            "title": "Given the context, when a link is pressed for 500 ms, then the action sheet renders Open in Overdeck browser, Open in system browser and Copy link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-actions.ac4",
+            "title": "Given no context, then a click calls routeBrowserLink as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pip-float",
+        "title": "Add phone picture in picture and the in-app mini player",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserFloat.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/mobileBrowserFloatStore.ts",
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserMenu.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileApp.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileBrowserFloat.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/mobile/__tests__/MobileBrowserFloat.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "MobileBrowserFloat.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD D-8 and WI-11. Menu items Picture in picture (calls startPictureInPicture on the stream canvas; its unavailable toast shows where it throws) and Float. mobileBrowserFloatStore.ts (zustand, not persisted) holds one floating tab. MobileBrowserFloat.tsx, rendered by MobileApp above every /m screen, is a ~200 px wide BrowserStreamView of the tab (like Stage/BrowserFloatingPlayer.tsx) with a transparent layer over the canvas: a tap opens /m/browser?tab=<id>, a drag moves it; Close removes it. The float sends no page input."
+        },
+        "items": [
+          {
+            "id": "pip-float.ac1",
+            "title": "Given Float is chosen and the viewer is left, then the mini player renders over the tab list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pip-float.ac2",
+            "title": "Given the mini player, when it is tapped, then the route becomes /m/browser?tab=<id>; when Close is tapped, then it unmounts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pip-float.ac3",
+            "title": "Given document.pictureInPictureEnabled is false, when Picture in picture is tapped, then the toast 'Picture in picture is not available in this browser' is shown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tunnel-switch",
+        "title": "Add the browser.network.phone_tunnel switch and its Settings toggle",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/browser-network.ts",
+            "src/lib/config-yaml/browser-network.ts",
+            "src/lib/config-yaml/__tests__/browser-config.test.ts",
+            "src/dashboard/frontend/src/components/Settings/browser/NetworkPanel.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/config-yaml/__tests__/browser-config.test.ts",
+            "npm run build:contracts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-config.test.ts passes",
+            "build:contracts completes without errors",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD D-11(3) and WI-15. Add phoneTunnel: Schema.Boolean to BrowserNetworkSettings in contracts; YAML key phone_tunnel (default true) in config-yaml/browser-network.ts (YamlBrowserNetworkConfig, DEFAULT_BROWSER_NETWORK, BROWSER_NETWORK_YAML_KEYS, header comment, lenient load and strict validateBrowserNetworkInput like the other booleans); a NetworkPanel switch 'Let paired phones open dev servers natively'."
+        },
+        "items": [
+          {
+            "id": "tunnel-switch.ac1",
+            "title": "Given no phone_tunnel key, then the normalized network config has phoneTunnel true; given phone_tunnel: false it is false (browser-config.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tunnel-switch.ac2",
+            "title": "Given phone_tunnel: 'maybe', then the load warns once and falls back to the current value, and validateBrowserNetworkInput rejects it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tunnel-switch.ac3",
+            "title": "Given the NetworkPanel switch is turned off, then the settings PUT carries phoneTunnel false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "device-tunnel",
+        "title": "Serve /ws/browser-device-tunnel for phones, loopback only",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6051",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/ws-browser-device-tunnel.ts",
+            "src/lib/browser/network/device-tunnel-policy.ts",
+            "src/lib/browser/network/tunnel-protocol.ts",
+            "packages/contracts/src/browser-network.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-auth-policy.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/ws-browser-device-tunnel.test.ts",
+            "src/lib/browser/network/__tests__/device-tunnel-policy.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/ws-browser-device-tunnel.test.ts src/lib/browser/network/__tests__/device-tunnel-policy.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "byte-pump"
+          ],
+          "parallelSafeReason": "New server files of its own; the shared route-auth-policy.ts and contracts browser-network.ts are ordered after phone-admission and tunnel-switch by blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD D-11 and WI-16. New raw listener setupBrowserDeviceTunnelWebSocket in ws-browser-device-tunnel.ts (copy the upgrade wrapping of setupBrowserTunnelWebSocket) for BROWSER_DEVICE_TUNNEL_PATH '/ws/browser-device-tunnel' (constant in tunnel-protocol.ts and exported from contracts browser-network.ts for the phone). Admission: secure channel required (else 403 'Open on this device needs the Overdeck app's secure link.'), authorizeDashboardUpgrade(..., 'operate', channel), credential.kind must be 'phone' (else 403 phone_only), readBrowserConfig().network.phoneTunnel must be true (else 403 phone_tunnel_off with the PRD message); trackDeviceSocket. Serve with the exported serveTunnel and deps overrides: resolve = resolveDeviceTunnelDestination (device-tunnel-policy.ts: resolveTunnelDestination with privateNetwork 'all', then keep only 127.0.0.0/8, ::1 and ::ffff:127.0.0.0/104 addresses; none -> destination_blocked with the PRD sentence), selectProxy always direct; the frame's privateNetwork is ignored. Leave ws-browser-tunnel.ts checks untouched. Wire it in server.ts beside setupBrowserTunnelWebSocket; add a RAW_NODE_HANDLERS row and a no-loss-matrix row 'GET /ws/browser-device-tunnel'."
+        },
+        "items": [
+          {
+            "id": "device-tunnel.ac1",
+            "title": "Given a phone credential on a secure channel, when it asks for localhost:<p> where a test server listens on 127.0.0.1, then the tunnel answers {\"ok\":true} and bytes pass both ways (ws-browser-device-tunnel.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "device-tunnel.ac2",
+            "title": "Given destinations 10.0.0.5, a name resolving to a public address and 169.254.169.254, then each is answered destination_blocked, also when the frame says privateNetwork all (device-tunnel-policy.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "device-tunnel.ac3",
+            "title": "Given the dashboard's own port on localhost, then the tunnel answers destination_blocked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "device-tunnel.ac4",
+            "title": "Given a machine credential with forward, then the upgrade is refused 403 phone_only; given phone_tunnel false, then a phone is refused 403 phone_tunnel_off",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "device-tunnel.ac5",
+            "title": "route-auth-policy.test.ts passes and no-loss-matrix.test.ts passes with the new GET /ws/browser-device-tunnel rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "native-spike",
+        "title": "Checkpoint CP-15A: measure the native byte bridge and covered-WebView pumping",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "spike",
+          "issueLabel": "pan-6051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/ACCEPTANCE.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "grep -n 'PAN-6051 CP-15A' apps/mobile/ACCEPTANCE.md"
+          ],
+          "expected_outputs": [
+            "the grep prints the CP-15A heading line"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-17. On the Android emulator (apps/mobile/README.md 'Run on the Android emulator', JDK 21), build a debug app with a temporary, uncommitted plugin method that echoes base64 chunks; measure 64 KiB JS->native->JS round trips for 10 s; then cover the Capacitor WebView with a full-screen native view (D-12 presentation) and confirm a JS setInterval and an open channel WebSocket keep delivering for 60 s. Repeat on the iOS Simulator on the Mac rig when reachable. Record numbers and the decision in a new 'PAN-6051 CP-15A' section of apps/mobile/ACCEPTANCE.md. Decision rule: proceed when throughput >= 4 MiB/s and pumping continues while covered; otherwise cancel android-plugin and ios-plugin (byte-pump still ships; its openOnDevice answers 'Open on this device is not available in this version.' while support() reports unsupported), retire T3-41 in .pan/drafts/pan-6035.md section 7 with the measured numbers (edit the row in place), and keep the 'Open on this device is not available in this version.' message path in byte-pump. Raise the outcome with pan ask if the rule says stop."
+        },
+        "items": [
+          {
+            "id": "native-spike.ac1",
+            "title": "apps/mobile/ACCEPTANCE.md contains a 'PAN-6051 CP-15A' section that records the measured MiB/s, the covered-WebView result for 60 s and the platform it ran on",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "native-spike.ac2",
+            "title": "The section records 'proceed' or 'retire T3-41' according to the decision rule; when the outcome is retire, the T3-41 row of pan-6035.md section 7 contains the measured numbers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "byte-pump",
+        "title": "Add the OverdeckLocalPreview bridge, the byte pump and the Open on this device entry points",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "frontend",
+          "issueLabel": "pan-6051",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/native/localPreview.ts",
+            "apps/mobile/src/shell/localPreviewTunnel.ts",
+            "apps/mobile/src/shell/phoneCapabilities.ts",
+            "apps/mobile/src/shell/MachineView.tsx",
+            "apps/mobile/package.json",
+            "apps/mobile/src/shell/__tests__/localPreviewTunnel.test.ts",
+            "src/dashboard/frontend/src/components/mobile/browser/openOnDevice.ts",
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserMenu.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserNewTab.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/mobileLinkActions.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/openOnDevice.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix apps/mobile test -- src/shell/__tests__/localPreviewTunnel.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/mobile/__tests__/openOnDevice.test.ts",
+            "npm --prefix apps/mobile run typecheck",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "localPreviewTunnel.test.ts and openOnDevice.test.ts pass",
+            "both typechecks complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "android-plugin",
+            "ios-plugin"
+          ],
+          "parallelSafeReason": "Its apps/mobile files are its own; the three phone UI files it extends are ordered before it by blocks edges (new-tab-sheet, more-menu, pip-float, link-actions)."
+        },
+        "narrative": {
+          "Action": "PRD D-12, D-13, D-14 and WI-18. localPreview.ts registers OverdeckLocalPreview with a WebPlugin stand-in (support() -> unsupported) and the exact events/methods of WI-18. localPreviewTunnel.ts: Map<connectionId, WebSocket>; on connect refuse any host but 'ovdk.test' (connectResult ok false destination_blocked) without opening a socket; else new WebSocket(BROWSER_DEVICE_TUNNEL_PATH) (the shim routes it), send {v:1, host:'localhost', port, privateNetwork:'loopback'} on open, map the first text answer to connectResult, forward binary frames as write calls (base64, <=64 KiB slices, one outstanding call per connection) and data events as binary sends; any close or end closes both. phoneCapabilities.ts implements machineLabel and openLocalPreview({url}) (reads the current machine's environmentId from src/shell/session.ts, support check, then open), shareFile (@capacitor/filesystem Cache write + @capacitor/share), openExternal and machineLabel; MachineView.tsx passes capabilities to MobileApp; add both @capacitor packages to apps/mobile/package.json. openOnDevice.ts returns {kind:'open'} or {kind:'message', text} with the D-11/D-12 messages (not loopback, linked executionHost, no capability, ios-version, webview-features, server refusal codes). Add the Open on this device item to MobileBrowserMenu, the On this device button to MobileBrowserNewTab dev-server rows, and the sheet item to mobileLinkActions (loopback links only). Tests use fake timers, a fake plugin and a fake WebSocket."
+        },
+        "items": [
+          {
+            "id": "byte-pump.ac1",
+            "title": "Given a fake plugin connect for ovdk.test:5173, then the pump opens /ws/browser-device-tunnel and sends {\"v\":1,\"host\":\"localhost\",\"port\":5173,\"privateNetwork\":\"loopback\"} (localPreviewTunnel.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "byte-pump.ac2",
+            "title": "Given the server answers {\"ok\":true}, then connectResult ok true is called and bytes relay in order both ways; given {\"ok\":false,\"code\":\"connect_refused\"}, then connectResult carries ok false and that code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "byte-pump.ac3",
+            "title": "Given a connect for a host other than ovdk.test, then connectResult ok false is called and no WebSocket is created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "byte-pump.ac4",
+            "title": "Given each unsupported case (no capability, ios-version, webview-features, linked tab, non-loopback URL), then openOnDevice returns the PRD message text for that case (openOnDevice.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "byte-pump.ac5",
+            "title": "Given the new modules, when npm --prefix apps/mobile run typecheck runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "android-plugin",
+        "title": "Implement OverdeckLocalPreview on Android (SOCKS listener, proxied WebView screen)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "frontend",
+          "issueLabel": "pan-6051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/android/app/src/main/java/ai/overdeck/app/OverdeckLocalPreviewPlugin.java",
+            "apps/mobile/android/app/src/main/java/ai/overdeck/app/LocalPreviewSocksListener.java",
+            "apps/mobile/android/app/src/main/java/ai/overdeck/app/LocalPreviewView.java",
+            "apps/mobile/android/app/src/main/java/ai/overdeck/app/MainActivity.java",
+            "apps/mobile/android/app/build.gradle",
+            "apps/mobile/ACCEPTANCE.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd apps/mobile/android && JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew assembleDebug"
+          ],
+          "expected_outputs": [
+            "BUILD SUCCESSFUL"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Native Android files only it edits; ACCEPTANCE.md is ordered after native-spike and before ios-plugin and docs by blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD D-12, WI-19 and CP-15B. Port (structure only, Kotlin to Java, provenance header) t3code SocksListener.kt, T3TunnelWebView.kt and T3PreviewTunnelModule.kt @ a86e3007ef. The listener binds 127.0.0.1 on an ephemeral port, speaks SOCKS5 (domain, IPv4, IPv6 CONNECT) and SOCKS4/4a, caps 64 connections, reports each CONNECT as the plugin 'connect' event and relays bytes through 'data'/'write'/'end' instead of okhttp; swaps ovdk.test <-> localhost in the first plain-HTTP request head. LocalPreviewView is a full-screen view added over the BridgeActivity content (never a new Activity) with a native bar (Done, Back, Forward, Reload, title, localhost:<port>), a WebView with WebViewCompat.setProfile('overdeck-local-preview-<environmentId>'), and ProxyController.setProxyOverride (bypass '*', removeImplicitRules, socks5 then socks) set while shown and cleared on close. support() answers webview-features when PROXY_OVERRIDE or MULTI_PROFILE is missing. Register in MainActivity; add androidx.webkit to build.gradle. CP-15B: confirm the Capacitor WebView still loads its assets and wss://connect.overdeck.ai while the override is set; fallback: setReverseBypassEnabled(true) with the single rule ovdk.test."
+        },
+        "items": [
+          {
+            "id": "android-plugin.ac1",
+            "title": "cd apps/mobile/android && ./gradlew assembleDebug exits 0 with JDK 21",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "android-plugin.ac2",
+            "title": "apps/mobile/ACCEPTANCE.md records an emulator run where Open on this device loads a dev server on the machine's localhost:5173 and states the CP-15B result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "android-plugin.ac3",
+            "title": "Given a WebView without PROXY_OVERRIDE or MULTI_PROFILE, then support() returns supported false with reason webview-features (recorded in the same run or by code inspection in the PR)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ios-plugin",
+        "title": "Implement OverdeckLocalPreview on iOS (SOCKS listener, proxied WKWebView screen)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "frontend",
+          "issueLabel": "pan-6051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/ios/App/App/OverdeckLocalPreviewPlugin.swift",
+            "apps/mobile/ios/App/App/LocalPreviewSocksListener.swift",
+            "apps/mobile/ios/App/App/LocalPreviewViewController.swift",
+            "apps/mobile/ios/App/App/MainViewController.swift",
+            "apps/mobile/ios/App/App.xcodeproj/project.pbxproj",
+            "apps/mobile/ACCEPTANCE.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "grep -n 'OverdeckLocalPreviewPlugin.swift' apps/mobile/ios/App/App.xcodeproj/project.pbxproj"
+          ],
+          "expected_outputs": [
+            "four matching lines for each new Swift file"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Native iOS files only it edits; ACCEPTANCE.md is ordered after android-plugin and before docs by blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD D-12, WI-20 and CP-15C. Port (provenance header) t3code T3SocksListener.swift, T3TunnelWebView.swift and T3PreviewTunnelModule.swift @ a86e3007ef into a CAPPlugin plus a view controller presented .overFullScreen with a native bar; the listener's transport is the plugin connect/data/write/end events instead of URLSessionWebSocketTask. One non-persistent WKWebsiteDataStore per environmentId with proxyConfigurations = [ProxyConfiguration(socksv5Proxy:)] and matchDomains ['ovdk.test'] inside if #available(iOS 17.0, *); below 17 support() answers ios-version. Restart the listener on willEnterForeground. Register in MainViewController; add each new file to project.pbxproj in the four places OverdeckAppearancePlugin.swift appears (PBXBuildFile, PBXFileReference, group children, Sources phase) with fresh 24-hex ids. CP-15C: the Capacitor WebView's JS and WebRTC keep running for 60 s under the presented screen; fallback: add the screen as a child view controller over the root view."
+        },
+        "items": [
+          {
+            "id": "ios-plugin.ac1",
+            "title": "Given the Mac rig, when xcodebuild builds the App scheme for the iOS Simulator with CODE_SIGN_IDENTITY=-, then it exits 0 and the PR description contains the build log tail",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ios-plugin.ac2",
+            "title": "apps/mobile/ACCEPTANCE.md records a Simulator run where Open on this device loads a dev server on the machine's localhost and states the CP-15C result; if the rig is unreachable the agent raises it with pan ask and leaves the item open instead of closing it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ios-plugin.ac3",
+            "title": "Given iOS below 17, then support() returns supported false with reason ios-version (code inspection of the #available gate in the PR)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the phone browser, the device tunnel and the P15 adaptations",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T10:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6051",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/browser.mdx",
+            "configuration/phone.mdx",
+            "configuration/browser.mdx",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "apps/mobile/README.md",
+            "apps/mobile/ACCEPTANCE.md",
+            "docs/research/browser/UPSTREAM.md",
+            "scripts/upstream-ports.json",
+            ".pan/drafts/pan-6035.md",
+            "changelog.d/pan-6051.md",
+            "CLAUDE.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:upstream-ports",
+            "npm run lint:docs",
+            "grep -oE '^\\| (ORCA|T3)-[0-9]+ ' .pan/drafts/pan-6035.md | wc -l"
+          ],
+          "expected_outputs": [
+            "lint:upstream-ports passes",
+            "lint:docs passes",
+            "the count is 105"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-21 and section 7. features/browser.mdx: new '## On your phone' section (entry points: Browser tab, conversation Browser button, issue-sheet Browser section, transcript links; touch gestures; Type on page and the keys row; Desktop site; Picture in picture and Float; prompts; sharing downloads; Open on this device with iOS 17 / Android WebView requirements; relay usage note). configuration/phone.mdx: '## Browse on the phone' linking there, plus a row in 'What the phone can and cannot do'. configuration/browser.mdx '## Network': phone_tunnel key, default true, effect when off. docs/BROWSER-ARCHITECTURE.md: '## Phone (P15)' (phone route list and helper, probe rows in the Stream protocol tables, device tunnel admission and loopback policy, byte pump, CP-15A/B/C results) and the GET /ws/browser Routes row says admin or a paired phone. apps/mobile/README.md Layout rows for the plugin files and src/shell/localPreviewTunnel.ts. UPSTREAM.md and scripts/upstream-ports.json: one row per ported file. pan-6035.md section 7: edit the ORCA-41, T3-40, T3-41 rows in place per PRD section 7 (never add rows). changelog.d/pan-6051.md '#### New' entry in the style of pan-6264.md. CLAUDE.md Topic Index browser row mentions the phone browser (P15); .overdeck/context/codebase/architecture.md browser and apps/mobile rows mention P15 (keep its last-verified line unchanged)."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/browser.mdx contains a '## On your phone' section that names the Browser tab, the conversation Browser button, Desktop site, Type on page and Open on this device with its iOS 17 requirement",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "configuration/browser.mdx documents phone_tunnel with default true, and docs/BROWSER-ARCHITECTURE.md contains a '## Phone (P15)' section listing /ws/browser-device-tunnel and the probe input and output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "grep -oE '^\\| (ORCA|T3)-[0-9]+ ' .pan/drafts/pan-6035.md | wc -l prints 105 and the ORCA-41, T3-40 and T3-41 rows name the PRD section 7 adaptations",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "npm run lint:upstream-ports exits 0, npm run lint:docs exits 0, and changelog.d/pan-6051.md contains a '#### New' heading",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "probe-server",
+        "to": "touch-input",
+        "type": "blocks"
+      },
+      {
+        "from": "touch-input",
+        "to": "keyboard-tools",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-seams",
+        "to": "tab-viewer",
+        "type": "blocks"
+      },
+      {
+        "from": "stream-seams",
+        "to": "touch-input",
+        "type": "blocks"
+      },
+      {
+        "from": "mobile-route-tabs",
+        "to": "conv-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "mobile-route-tabs",
+        "to": "issue-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "mobile-route-tabs",
+        "to": "new-tab-sheet",
+        "type": "blocks"
+      },
+      {
+        "from": "mobile-route-tabs",
+        "to": "tab-viewer",
+        "type": "blocks"
+      },
+      {
+        "from": "mobile-route-tabs",
+        "to": "link-actions",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-viewer",
+        "to": "more-menu",
+        "type": "blocks"
+      },
+      {
+        "from": "more-menu",
+        "to": "prompts-downloads",
+        "type": "blocks"
+      },
+      {
+        "from": "prompts-downloads",
+        "to": "keyboard-tools",
+        "type": "blocks"
+      },
+      {
+        "from": "more-menu",
+        "to": "pip-float",
+        "type": "blocks"
+      },
+      {
+        "from": "link-actions",
+        "to": "pip-float",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-viewer",
+        "to": "link-actions",
+        "type": "blocks"
+      },
+      {
+        "from": "mobile-route-tabs",
+        "to": "pip-float",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-viewer",
+        "to": "pip-float",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-viewer",
+        "to": "prompts-downloads",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-viewer",
+        "to": "keyboard-tools",
+        "type": "blocks"
+      },
+      {
+        "from": "more-menu",
+        "to": "keyboard-tools",
+        "type": "blocks"
+      },
+      {
+        "from": "more-menu",
+        "to": "byte-pump",
+        "type": "blocks"
+      },
+      {
+        "from": "link-actions",
+        "to": "byte-pump",
+        "type": "blocks"
+      },
+      {
+        "from": "native-spike",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "tunnel-switch",
+        "to": "device-tunnel",
+        "type": "blocks"
+      },
+      {
+        "from": "device-tunnel",
+        "to": "byte-pump",
+        "type": "blocks"
+      },
+      {
+        "from": "native-spike",
+        "to": "byte-pump",
+        "type": "blocks"
+      },
+      {
+        "from": "pip-float",
+        "to": "byte-pump",
+        "type": "blocks"
+      },
+      {
+        "from": "new-tab-sheet",
+        "to": "byte-pump",
+        "type": "blocks"
+      },
+      {
+        "from": "byte-pump",
+        "to": "android-plugin",
+        "type": "blocks"
+      },
+      {
+        "from": "byte-pump",
+        "to": "ios-plugin",
+        "type": "blocks"
+      },
+      {
+        "from": "native-spike",
+        "to": "android-plugin",
+        "type": "blocks"
+      },
+      {
+        "from": "native-spike",
+        "to": "ios-plugin",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-admission",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-admission",
+        "to": "device-tunnel",
+        "type": "blocks"
+      },
+      {
+        "from": "android-plugin",
+        "to": "ios-plugin",
+        "type": "blocks"
+      },
+      {
+        "from": "conv-entry",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-entry",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "keyboard-tools",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "android-plugin",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "ios-plugin",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
