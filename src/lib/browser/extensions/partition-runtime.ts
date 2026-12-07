@@ -99,6 +99,8 @@ export interface PartitionRuntimeDeps {
   readonly writeManager: (root: string) => Promise<string>;
   readonly warn: (message: string, error?: unknown) => void;
   readonly workerWaitMs?: number;
+  /** D-18: links the host manifests of the extensions on in this profile into the partition. */
+  readonly linkNativeHosts?: (profileId: string, enabledIds: readonly string[]) => Promise<unknown>;
 }
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -247,6 +249,9 @@ export async function openPartitionRuntime(
   }
   if (state !== 'unsupported') {
     const decision = await deps.decide().catch((error: unknown) => ({ enabled: false, locked: false, message: message(error) }));
+    await deps
+      .linkNativeHosts?.(profileId, decision.enabled ? await enabledInProfile().catch(() => []) : [])
+      .catch((error: unknown) => deps.warn(`[browser] could not link native messaging hosts for ${profileId}:`, error));
     if (decision.enabled) {
       await withLock(loadProfileSet);
     } else {

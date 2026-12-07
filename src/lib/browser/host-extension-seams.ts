@@ -7,6 +7,8 @@
  * contexts get no runtime; Incognito and Agents get an `ineligible` one (D-5) so the pane can say
  * why. A runtime is dropped when its context closes, on purpose or not; nothing is uninstalled (D-3).
  */
+import { homedir } from 'node:os';
+
 import { Effect } from 'effect';
 import type { BrowserContext } from 'playwright-core';
 
@@ -18,8 +20,11 @@ import {
   type PartitionExtensionRuntime,
   type PartitionRuntimeDeps,
 } from './extensions/partition-runtime.js';
+import { linkNativeHosts } from './extensions/native-hosts.js';
 import { readExtensionsPolicy } from './extensions/policy.js';
 import { prepareExtension } from './extensions/prepare.js';
+import { browserProfilesDir } from './host-lock.js';
+import { LOCAL_EXECUTION_HOST, partitionDirectory } from './partitions.js';
 import { isExtensionEligibleProfile } from './server-browser-contexts.js';
 
 export interface ServerBrowserExtensionSeams {
@@ -50,6 +55,13 @@ export function makeExtensionSeams(ctx: ExtensionSeamsContext): ExtensionSeams {
     prepare: prepareExtension,
     writeManager: writeManagerExtension,
     warn: ctx.warn,
+    linkNativeHosts: (profileId, enabledIds) =>
+      linkNativeHosts(partitionDirectory(browserProfilesDir(), profileId, LOCAL_EXECUTION_HOST), enabledIds, {
+        platform: process.platform,
+        homeDir: homedir(),
+        extensionsDir: browserExtensionsDir(),
+        xdgConfigHome: process.env.XDG_CONFIG_HOME,
+      }),
     ...ctx.runtimeDeps,
   };
 

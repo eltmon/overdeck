@@ -127,6 +127,8 @@ export const BrowserExtensionView = Schema.Struct({
   profiles: Schema.Array(BrowserExtensionProfileState),
   heldUpdate: Schema.NullOr(BrowserExtensionHeldUpdate),
   nativeHosts: Schema.Array(BrowserExtensionNativeHost),
+  /** Why native messaging is unavailable on this platform (Windows, CP-12B), or null. */
+  nativeHostsMessage: Schema.NullOr(Schema.String),
 })
 export type BrowserExtensionView = typeof BrowserExtensionView.Type
 

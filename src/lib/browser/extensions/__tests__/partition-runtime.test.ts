@@ -90,6 +90,7 @@ function deps(rows: StoredProfileExtension[], overrides: Partial<PartitionRuntim
     writeManager: async () => MANAGER_DIR,
     warn: () => undefined,
     workerWaitMs: 50,
+    linkNativeHosts: vi.fn(async () => undefined),
     ...overrides,
   };
 }
@@ -189,6 +190,15 @@ describe('openPartitionRuntime (PAN-6048 §5.4)', () => {
     expect(loads(partition.sent)).toEqual([MANAGER_DIR]);
     expect(runtime.status()).toEqual({ profileId: 'default', state: 'off', message: 'Acme IT turned off browser extensions on this machine.' });
     await expect(runtime.enable(A)).rejects.toMatchObject({ code: 'extensions_off' });
+  });
+
+  it('links the native hosts of the extensions on in the profile, and none when the switch is off (D-18)', async () => {
+    const on = deps([row(A), row(B, false)]);
+    await openPartitionRuntime(fakePartition().context, 'default', on);
+    expect(on.linkNativeHosts).toHaveBeenCalledWith('default', [A]);
+    const off = deps([row(A)], { decide: async () => ({ enabled: false, locked: false, message: null }) });
+    await openPartitionRuntime(fakePartition().context, 'default', off);
+    expect(off.linkNativeHosts).toHaveBeenCalledWith('default', []);
   });
 
   it('runs live operations one at a time', async () => {
