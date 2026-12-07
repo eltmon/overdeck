@@ -1,6 +1,6 @@
 /** PAN-6239 WI-10/WI-11: the Skills panel renders the effective set and changes it. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const toastMock = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }));
@@ -56,9 +56,16 @@ function effectiveSet(overrides: Partial<EffectiveSkillSet> = {}): EffectiveSkil
 }
 
 let effective: EffectiveSkillSet;
+let answers: Array<{ status: number; body: unknown }>;
+let writes: Array<{ url: string; method: string; body: unknown }>;
 
 function stubFetch() {
-  const fetchMock = vi.fn(async (url: string) => {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST' || init?.method === 'PUT') {
+      writes.push({ url, method: init.method, body: JSON.parse(String(init.body)) });
+      const answer = answers.shift() ?? { status: 200, body: { outcome: 'hot', added: [], warnings: [] } };
+      return { ok: answer.status < 300, status: answer.status, json: async () => answer.body };
+    }
     if (url.endsWith('/skills')) {
       return { ok: true, status: 200, json: async () => ({ harness: effective.harness, running: effective.running, effective }) };
     }
@@ -81,6 +88,8 @@ function renderPanel(target: SkillsTarget = { kind: 'conversation', name: 'lead'
 
 beforeEach(() => {
   effective = effectiveSet();
+  answers = [];
+  writes = [];
   stubFetch();
 });
 
@@ -139,5 +148,88 @@ describe('SkillsPanel read view', () => {
     renderPanel();
     expect(await screen.findByText('opencode does not take Overdeck skill settings, so changes here do nothing.')).toBeTruthy();
     expect(screen.queryByText(NO_RECORD_BANNER)).toBeNull();
+  });
+});
+
+describe('SkillsPanel changes', () => {
+  it('posts every on skill of a pack as off when the pack switch turns off', async () => {
+    renderPanel();
+    fireEvent.click(await screen.findByRole('switch', { name: 'pstack pack' }));
+    await waitFor(() => expect(writes).toEqual([
+      { url: '/api/conversations/lead/skills', method: 'POST', body: { off: ['pstack/unslop', 'pstack/grill-me'] } },
+    ]));
+    expect(await screen.findByText('Turned off 2 skills in lead. They are unloaded now.')).toBeTruthy();
+  });
+
+  it('posts one skill on or off per click', async () => {
+    effective = effectiveSet({ skills: [skill('code-review', { on: false, live: 'off' }), skill('pstack/unslop')] });
+    renderPanel();
+    answers = [{ status: 200, body: { outcome: 'needs-restart', added: ['code-review'], warnings: ['Native skills load at launch.'] } }];
+    fireEvent.click(await screen.findByRole('switch', { name: 'code-review' }));
+    await waitFor(() => expect(writes[0]?.body).toEqual({ skills: ['code-review'] }));
+    expect(await screen.findByText('Native skills load at launch.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('switch', { name: 'pstack/unslop' }));
+    await waitFor(() => expect(writes[1]?.body).toEqual({ off: ['pstack/unslop'] }));
+  });
+
+  it('offers Restart and load after needs-restart and re-posts the same body with restart: true', async () => {
+    effective = effectiveSet({ skills: [skill('code-review', { on: false, live: 'off' })] });
+    renderPanel();
+    answers = [
+      { status: 200, body: { outcome: 'needs-restart', added: ['code-review'], warnings: [] } },
+      { status: 200, body: { outcome: 'restarted', added: ['code-review'], warnings: [] } },
+    ];
+    fireEvent.click(await screen.findByRole('switch', { name: 'code-review' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Restart and load' }));
+    await waitFor(() => expect(writes[1]?.body).toEqual({ skills: ['code-review'], restart: true }));
+    expect(await screen.findByText('Added 1 skill to lead and resumed it.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Restart and load' })).toBeNull();
+  });
+
+  it('offers Apply now only while a skill waits on a reload, and posts a refresh', async () => {
+    renderPanel();
+    await screen.findByText('Native skills');
+    expect(screen.queryByRole('button', { name: 'Apply now' })).toBeNull();
+    cleanup();
+    effective = effectiveSet({ skills: [skill('pstack/unslop', { live: 'loads-on-reload' })] });
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply now' }));
+    await waitFor(() => expect(writes[0]?.body).toEqual({ refresh: true }));
+    expect(await screen.findByText('Reloaded 1 skill in lead. They match its settings now.')).toBeTruthy();
+  });
+
+  it('writes the issue level for an agent, clearing it when the new value equals the inherited one', async () => {
+    effective = effectiveSet({
+      changeTarget: { kind: 'issue', issueId: 'PAN-1' },
+      skills: [skill('code-review', { on: false, live: 'off', source: 'issue', inheritedOn: true }), skill('pstack/unslop', { inheritedOn: true })],
+      packs: [{ id: 'pstack', name: 'pstack', cached: true, on: true, source: 'global', skillCount: 1, onCount: 1, inheritedOn: true }],
+    });
+    renderPanel({ kind: 'agent', id: 'agent-pan-1', label: 'work agent' });
+    fireEvent.click(await screen.findByRole('switch', { name: 'code-review' }));
+    await waitFor(() => expect(writes[0]).toEqual({
+      url: '/api/skills/overrides', method: 'PUT', body: { level: 'issue', issueId: 'PAN-1', skill: 'code-review', enabled: null },
+    }));
+    expect(await screen.findByText('Saved for every agent on PAN-1. The work agent loads it at its next launch.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('switch', { name: 'pstack/unslop' }));
+    await waitFor(() => expect(writes[1]?.body).toEqual({ level: 'issue', issueId: 'PAN-1', skill: 'pstack/unslop', enabled: false }));
+    fireEvent.click(screen.getByRole('switch', { name: 'pstack pack' }));
+    await waitFor(() => expect(writes[2]?.body).toEqual({ level: 'issue', issueId: 'PAN-1', pack: 'pstack', enabled: false }));
+    expect(screen.queryByRole('button', { name: 'Apply now' })).toBeNull();
+  });
+
+  it('shows an error answer in the outcome line and stays open', async () => {
+    const onClose = renderPanel();
+    answers = [{ status: 409, body: { error: 'Another skill change is being applied to this conversation' } }];
+    fireEvent.click(await screen.findByRole('switch', { name: 'code-review' }));
+    expect(await screen.findByText('Another skill change is being applied to this conversation')).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('disables every switch when the harness takes no skill settings', async () => {
+    effective = effectiveSet({ harness: 'opencode', appliesSkills: false, liveKnown: false, changeTarget: null });
+    renderPanel();
+    await screen.findByText('opencode does not take Overdeck skill settings, so changes here do nothing.');
+    for (const toggle of screen.getAllByRole('switch')) expect(toggle).toHaveProperty('disabled', true);
   });
 });

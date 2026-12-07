@@ -5,17 +5,29 @@
  * running session has it loaded, and who can run it. Layout and wording follow
  * the approved docs/design/skills-panel-mockup.html.
  *
+ * Changes (FR-4, FR-5): a conversation change is one POST to
+ * /api/conversations/:name/skills per click, through the existing apply path;
+ * an agent change writes the issue level with PUT /api/skills/overrides, and
+ * every agent on the issue loads it at its next launch. Every answer refetches
+ * the set; an error stays in the outcome line with the panel open.
+ *
  * `SkillsPanelHost` is mounted once in main.tsx and renders the panel for
  * `useSkillsPanelStore`'s target, so a header button or a menu item opens it.
  */
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { Modal } from '../shared/Modal';
 import formStyles from '../shared/ModalForm.module.css';
 import { SkillSwitch } from './SkillControls';
 import {
+  agentSavedSentence,
   liveLabel,
   originLabel,
+  outcomeSentence,
+  sessionSkillsPath,
+  sessionSkillsQueryKey,
   sourceLabel,
   useSessionSkills,
   useSkillsPanelStore,
@@ -23,6 +35,7 @@ import {
   type EffectivePack,
   type EffectiveSkill,
   type EffectiveSkillSet,
+  type SkillApplyOutcome,
   type SkillsTarget,
 } from './sessionSkills';
 import styles from './SkillsPanel.module.css';
@@ -58,7 +71,7 @@ function copyInvocation(invocation: string): void {
     .catch(() => toast.error(`Could not copy ${invocation}`));
 }
 
-function SkillRow({ skill }: { skill: EffectiveSkill }) {
+function SkillRow({ skill, disabled, onToggle }: { skill: EffectiveSkill; disabled: boolean; onToggle: () => void }) {
   return (
     <div className={styles.row} data-testid="skills-panel-row">
       <div className={styles.rowMain}>
@@ -89,8 +102,8 @@ function SkillRow({ skill }: { skill: EffectiveSkill }) {
           label={skill.id}
           locked={skill.core}
           title={skill.core ? 'Core skill: always on' : undefined}
-          disabled
-          onToggle={() => undefined}
+          disabled={disabled}
+          onToggle={onToggle}
         />
       </div>
     </div>
@@ -115,7 +128,7 @@ function groupsOf(effective: EffectiveSkillSet, query: string): SkillGroup[] {
   return groups.filter((group) => group.skills.length > 0);
 }
 
-function GroupHead({ group }: { group: SkillGroup }) {
+function GroupHead({ group, disabled, onToggle }: { group: SkillGroup; disabled: boolean; onToggle: () => void }) {
   if (!group.pack) {
     return (
       <div className={styles.groupHead}>
@@ -130,16 +143,103 @@ function GroupHead({ group }: { group: SkillGroup }) {
         {group.pack.onCount} of {group.pack.skillCount} on
       </span>
       <span className={styles.spacer} />
-      <SkillSwitch checked={group.pack.onCount > 0} label={`${group.name} pack`} disabled onToggle={() => undefined} />
+      <SkillSwitch checked={group.pack.onCount > 0} label={`${group.name} pack`} disabled={disabled} onToggle={onToggle} />
     </div>
   );
 }
 
+/** A conversation request body (PRD Section 5.3 table). */
+type ConversationBody = { skills?: string[]; packs?: string[]; off?: string[]; refresh?: true; restart?: true };
+type ChangeKind = 'add' | 'off' | 'refresh';
+
+interface Outcome {
+  text: string;
+  hints: string[];
+}
+
+/** The last conversation request, so Restart and load can re-post it with `restart: true`. */
+interface LastRequest {
+  body: ConversationBody;
+  change: ChangeKind;
+  count: number;
+}
+
+const RELOAD_STATES = new Set(['loads-on-reload', 'unloads-on-reload']);
+
+async function sendJson(path: string, method: 'POST' | 'PUT', body: unknown): Promise<Record<string, unknown>> {
+  const res = await fetch(path, { method, headers: await dashboardMutationJsonHeaders(path), body: JSON.stringify(body) });
+  const result = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) throw new Error(typeof result['error'] === 'string' ? result['error'] : `HTTP ${res.status}`);
+  return result;
+}
+
 export function SkillsPanel({ target, onClose }: { target: SkillsTarget; onClose: () => void }) {
+  const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [last, setLast] = useState<LastRequest | null>(null);
+  const [restartOffered, setRestartOffered] = useState(false);
+  const [busy, setBusy] = useState(false);
   const { data, error, isLoading } = useSessionSkills(target);
   const effective = data?.effective;
   const groups = effective ? groupsOf(effective, query.trim().toLowerCase()) : [];
+  const changeTarget = effective?.changeTarget ?? null;
+  const locked = changeTarget === null || busy;
+  const reloadable = effective && target.kind === 'conversation' ? effective.skills.filter((skill) => RELOAD_STATES.has(skill.live)) : [];
+
+  const run = async (request: () => Promise<Outcome>) => {
+    setBusy(true);
+    try {
+      setOutcome(await request());
+    } catch (err) {
+      setOutcome({ text: err instanceof Error ? err.message : String(err), hints: [] });
+      setRestartOffered(false);
+    } finally {
+      setBusy(false);
+      void queryClient.invalidateQueries({ queryKey: sessionSkillsQueryKey(target) });
+    }
+  };
+
+  const postConversation = (request: LastRequest) =>
+    run(async () => {
+      const result = await sendJson(sessionSkillsPath(target), 'POST', request.body);
+      const answer = result['outcome'] as SkillApplyOutcome;
+      const added = Array.isArray(result['added']) ? result['added'].length : 0;
+      const warnings = Array.isArray(result['warnings']) ? result['warnings'].map(String) : [];
+      setLast(request);
+      setRestartOffered(answer === 'needs-restart');
+      const count = request.change === 'add' ? added : request.count;
+      return { text: outcomeSentence(answer, count, target.label, request.change), hints: warnings };
+    });
+
+  const putIssue = (issueId: string, change: { skill: string } | { pack: string }, enabled: boolean | null) =>
+    run(async () => {
+      await sendJson('/api/skills/overrides', 'PUT', { level: 'issue', issueId, ...change, enabled });
+      return { text: agentSavedSentence(issueId, target.label), hints: [] };
+    });
+
+  const toggleSkill = (skill: EffectiveSkill) => {
+    const next = !skill.on;
+    if (changeTarget?.kind === 'issue') {
+      void putIssue(changeTarget.issueId, { skill: skill.id }, next === skill.inheritedOn ? null : next);
+    } else if (changeTarget?.kind === 'conversation') {
+      void postConversation(next ? { body: { skills: [skill.id] }, change: 'add', count: 1 } : { body: { off: [skill.id] }, change: 'off', count: 1 });
+    }
+  };
+
+  const togglePack = (pack: EffectivePack) => {
+    const next = pack.onCount === 0;
+    if (changeTarget?.kind === 'issue') {
+      void putIssue(changeTarget.issueId, { pack: pack.id }, next === pack.inheritedOn ? null : next);
+    } else if (changeTarget?.kind === 'conversation' && effective) {
+      if (next) {
+        void postConversation({ body: { packs: [pack.id] }, change: 'add', count: 0 });
+      } else {
+        const off = effective.skills.filter((skill) => skill.packId === pack.id && skill.on).map((skill) => skill.id);
+        void postConversation({ body: { off }, change: 'off', count: off.length });
+      }
+    }
+  };
 
   return (
     <Modal
@@ -148,7 +248,34 @@ export function SkillsPanel({ target, onClose }: { target: SkillsTarget; onClose
       size="wide"
       footer={
         <div className={styles.footer}>
-          <p className={styles.outcome} role="status" />
+          <p className={styles.outcome} role="status">
+            {outcome?.text}
+            {outcome?.hints.map((hint) => (
+              <span key={hint} className={styles.outcomeHint}>
+                {hint}
+              </span>
+            ))}
+          </p>
+          {reloadable.length > 0 && (
+            <button
+              type="button"
+              className={formStyles.button}
+              disabled={busy}
+              onClick={() => void postConversation({ body: { refresh: true }, change: 'refresh', count: reloadable.length })}
+            >
+              Apply now
+            </button>
+          )}
+          {restartOffered && last && (
+            <button
+              type="button"
+              className={formStyles.button}
+              disabled={busy}
+              onClick={() => void postConversation({ ...last, body: { ...last.body, restart: true } })}
+            >
+              Restart and load
+            </button>
+          )}
           <button type="button" className={formStyles.button} onClick={onClose}>
             Close
           </button>
@@ -177,9 +304,9 @@ export function SkillsPanel({ target, onClose }: { target: SkillsTarget; onClose
             ) : (
               groups.map((group) => (
                 <div key={group.key} className={styles.group} role="group" aria-label={group.name}>
-                  <GroupHead group={group} />
+                  <GroupHead group={group} disabled={locked} onToggle={() => group.pack && togglePack(group.pack)} />
                   {group.skills.map((skill) => (
-                    <SkillRow key={skill.id} skill={skill} />
+                    <SkillRow key={skill.id} skill={skill} disabled={locked} onToggle={() => toggleSkill(skill)} />
                   ))}
                 </div>
               ))
