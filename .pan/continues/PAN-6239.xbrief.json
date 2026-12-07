@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6239",
   "created": "2026-12-06T23:26:02.316Z",
-  "updated": "2026-12-07T00:12:21.360Z",
+  "updated": "2026-12-07T00:15:36.348Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -127,6 +127,11 @@
     "effective-skill-set.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T00:12:21.360Z"
+    },
+    "conversation-skills-read-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6239",
+      "claimedAt": "2026-12-07T00:15:36.348Z"
     }
   }
 }
