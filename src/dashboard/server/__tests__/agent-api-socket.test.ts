@@ -52,6 +52,9 @@ beforeAll(async () => {
   const routes = Layer.mergeAll(
     remoteRequestGateLayer,
     HttpRouter.add('GET', '/api/agents', Effect.succeed(jsonResponse({ agents: [] }))),
+    // An allowlisted stub (PAN-6231): used to prove an agent token is served, since /api/agents is
+    // now fenced off an isolated token by deny-by-default.
+    HttpRouter.add('GET', '/api/plan-usage', Effect.succeed(jsonResponse({ ok: true }))),
   );
   const serverLayer = (await import('@effect/platform-node/NodeHttpServer')).layer(() => {
     const nodeServer: Server = createServer();
@@ -97,10 +100,13 @@ describe('agent socket (PAN-5754 D-6)', () => {
   });
 
   it('serves a request that carries an agent token', async () => {
+    // Uses an allowlisted GET as a stand-in for "an agent token authenticates over the socket".
+    // /api/agents is no longer the right stand-in: an isolated agent token is fenced off it by
+    // deny-by-default (PAN-6231), which the dedicated fence tests cover.
     const { token } = await createAccessToken({ name: 'agent:work:agent-pan-1', kind: 'token', scopes: ['read:state'], agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' });
-    const response = await get({ socketPath }, '/api/agents', { authorization: `Bearer ${token}` });
+    const response = await get({ socketPath }, '/api/plan-usage', { authorization: `Bearer ${token}` });
     expect(response.status).toBe(200);
-    expect(JSON.parse(response.body)).toEqual({ agents: [] });
+    expect(JSON.parse(response.body)).toEqual({ ok: true });
   });
 
   it('does not take over a socket another process already serves', async () => {
