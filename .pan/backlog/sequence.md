@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-07T05:47:58Z · model: claude-opus-5-5 · open: 785_
+_Last sequenced: 2026-12-07T06:30:04Z · model: claude-opus-5-5 · open: 784_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
-| 1 | PAN-6264 | M | medium | ok |  |  | One-click pause for all notifications (push, browser, TTS, pipeline/PR notices) from a home-page bell icon, one server-side state. |
 | 6 | PAN-6230 | L | high | ok |  |  | Finish the panopticon rename: live text, tests, tool output show Overdeck; add pan project rename-key; CI guard against new uses. |
 | 6 | PAN-6236 | L | high | ok |  |  | Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -797,10 +796,6 @@ _Last sequenced: 2026-12-07T05:47:58Z · model: claude-opus-5-5 · open: 785_
 
 New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.
 
-### PAN-6264 (rank 1)
-
-New in-pipeline operator request; pinned at rank 1 per the in-pipeline rule. Body names every channel and the shared isNotificationsPaused() check, so it is well defined and has no cross-referenced dependencies.
-
 ### PAN-6230 (rank 6)
 
 New in-pipeline issue from a direct operator instruction (2026-12-06) after a bot showed the old project key to a user; it also owns friction-log item 6, so it is placed with the other new in-pipeline items.
@@ -1113,6 +1108,10 @@ New substrate issue: small change that removes an admission wait from about 17% 
 
 New substrate issue: typecheck lanes are the largest local CPU and memory consumer, and reruns are common, so a small change has broad effect.
 
+### PAN-6128 (rank 19)
+
+New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-5970): large conversations show "Couldn't load history" under load, and the fix is self-contained with clear acceptance.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1120,10 +1119,10 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-07T05:47:58Z",
+  "generatedAt": "2026-12-07T06:30:04Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 785,
+  "openCount": 784,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1135,19 +1134,6 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "dependsOn": [],
       "why": "Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design.",
       "rationale": "New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6264",
-      "rank": 1,
-      "size": "M",
-      "importance": "medium",
-      "score": 55,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "One-click pause for all notifications (push, browser, TTS, pipeline/PR notices) from a home-page bell icon, one server-side state.",
-      "rationale": "New in-pipeline operator request; pinned at rank 1 per the in-pipeline rule. Body names every channel and the shared isNotificationsPaused() check, so it is well defined and has no cross-referenced dependencies.",
       "gate": "auto",
       "planning": "auto"
     },
