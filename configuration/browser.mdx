@@ -142,6 +142,8 @@ browser:
     projects:                     # per-project overrides, by project key
       acme: false
     private_network: loopback     # loopback | all | none
+  cookie_import: true             # copy sign-ins from installed browsers and JSON files
+  keep_session_cookies: true      # keep sign-ins that end when the browser closes
 ```
 
 | Key | Default | Range | What it does |
@@ -166,6 +168,8 @@ browser:
 | `agent_access.enabled` | `true` | `true`, `false` | Whether agents may read and drive the browser. See [Agent browser access](#agent-browser-access). |
 | `agent_access.projects` | empty | project key → `true` or `false` | Per-project overrides of `enabled`. |
 | `agent_access.private_network` | `loopback` | `loopback`, `all`, `none` | Which private addresses agents may load. |
+| `cookie_import` | `true` | `true`, `false` | Whether cookies can be imported from installed browsers and JSON files. See [Cookie import](#cookie-import). |
+| `keep_session_cookies` | `true` | `true`, `false` | Keep session cookies across engine restarts. Turning it off deletes every saved snapshot. |
 
 An invalid value stops the config from loading with a message such as
 `config.yaml: browser.engine must be one of auto, bundled, external`.
@@ -249,7 +253,7 @@ A profile is a separate cookie jar with its own storage, cache and site settings
 | --- | --- |
 | Persistent | A profile you create. `Default` is the built-in persistent profile. |
 | Ephemeral | The built-in `Incognito` profile. Nothing is written to disk, its tabs never come back after a restart, and its cookies are cleared when its last tab closes. |
-| Imported | A profile filled from a desktop browser (the cookie import, coming in a later release). |
+| Imported | A profile created by a [cookie import](#cookie-import). It records the browser and profile (or file) it came from. |
 | Managed | A profile Overdeck makes for a project or an issue workspace when "New tabs use" asks for one. Overdeck deletes it when its project or workspace goes away and it has no tabs left. |
 
 You can keep up to 24 persistent and imported profiles (built-in and managed profiles do not
@@ -326,6 +330,38 @@ undone. Use **Settings → Browser** (the Profiles table's "Clear data", or "Ses
 `pan browser profile clear <id>`. "Clear Google cookies" (`--google`) removes only `google.com`
 cookies, which ends Google and YouTube sign-ins on Google's own pages. Clearing `Incognito` closes
 its browser.
+
+## Cookie import
+
+[Import cookies](/features/browser#import-cookies) copies sign-ins from a browser on the
+dashboard's machine, or from a JSON file, into a profile. Cookies stay in the server's memory for
+at most 10 minutes between the check and the import, and no cookie value appears in any response,
+log line or CLI output. Every finished import is recorded (profile, source, counts and time) in
+`overdeck.db`; Settings shows the newest.
+
+**Turning it off.** Set `browser.cookie_import: false` in `~/.overdeck/config.yaml`. An
+administrator can also set `browser.cookieImport` in the machine's managed policy file (see
+[Agent browser access](#agent-browser-access) for its location and format). A locked policy value
+wins over config; an unlocked one is a default that config overrides; a policy file that cannot be
+read turns cookie import off. Settings then shows the refusal in place of the button.
+
+**Where each browser keeps its cookie key, and what to do when it fails.**
+
+| System | Browsers | Key | When it fails |
+| --- | --- | --- | --- |
+| macOS | Chromium family | Keychain item `<Browser> Safe Storage`, read with `security` | Choose **Allow** when macOS asks, then **Try again**. |
+| macOS | Safari | none (a file in a protected folder) | Turn on Full Disk Access for Overdeck (or the terminal that started `pan up`) in System Settings → Privacy & Security. |
+| Linux | Chromium family | Secret Service (GNOME Keyring or KWallet) for newer cookies; a fixed key for older ones | Unlock your keyring when your desktop asks. If no keyring runs, older cookies still import; use a JSON file for the rest. |
+| Windows | Chromium family | `Local State`, unwrapped with DPAPI | Chrome 127 and later lock cookies with an app-bound key that no other program can read; import from Firefox or a JSON file. |
+| All | Firefox, Zen | none | Close the browser first. |
+
+A running browser locks its cookie file, so close it before importing (Safari can stay open).
+
+**Session cookies.** With `browser.keep_session_cookies` on, each profile's session cookies are
+saved every 30 seconds while it is open and before a planned close, in
+`overdeck-session-cookies.json` inside the profile's directory (mode 0600), and restored when the
+profile opens again. A crash loses the last 30 seconds. Clearing a profile's cookies rewrites the
+file. Incognito is never saved.
 
 ## Notes storage
 

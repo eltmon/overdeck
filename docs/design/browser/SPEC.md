@@ -314,6 +314,12 @@ A few controls change local UI instead of moving to another catalog state:
 - The sample bug is "the Checkout button touches the summary card and sits
   12px left of its edge", so the style panel's `margin-top: 0 → 12px` change
   matches it.
+- `import.fda` (PAN-6045 D-18): under the three steps the wizard adds one muted
+  line, "If you started Overdeck from a terminal with pan up, turn on that
+  terminal app instead.", because a server started with `pan up` runs under the
+  terminal, which is the app macOS must allow.
+- `import.progress` (PAN-6045): the progress line reads "{written} of {total} ·
+  importing {domain}", not "reading": the step writes into the profile.
 - The cookie wizard returns to the state that opened it, through `ctx.opener`
   (the last state of another scene), which stays fixed while the user moves
   between `import.*` steps.

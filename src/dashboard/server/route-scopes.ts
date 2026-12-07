@@ -356,6 +356,12 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'PUT', path: '/api/browser/profile-bindings', scope: 'admin' },
   { method: 'GET', path: '/api/browser/settings', scope: 'admin' },
   { method: 'PUT', path: '/api/browser/settings', scope: 'admin' },
+  // PAN-6045: cookie import (P9). Cookies are operator secrets: never an agent's.
+  { method: 'GET', path: '/api/browser/cookie-import/sources', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/cookie-import/check', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/cookie-import/open-full-disk-access', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/cookie-import/:checkId/run', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/cookie-import/:checkId', scope: 'admin' },
   // PAN-6196: agents.isolation is the operator's switch; never an agent's.
   { method: 'GET', path: '/api/agent-isolation/settings', scope: 'admin' },
   { method: 'PUT', path: '/api/agent-isolation/settings', scope: 'admin' },

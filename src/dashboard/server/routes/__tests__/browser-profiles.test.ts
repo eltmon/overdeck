@@ -119,6 +119,7 @@ beforeEach(() => {
     defaultViewport: { _tag: 'Fill' },
     downloadsDir: DEFAULT_NORMALIZED_BROWSER.downloadsDir,
     executable: null,
+    keepSessionCookies: true,
   };
   harness = hostHarness({ deps: { profileExists: async (id) => ['default', 'incognito'].includes(id) || id.startsWith('p-') } });
   service = null;
@@ -218,6 +219,14 @@ describe('browser profile routes (PAN-6044, §5.13)', () => {
     const bad = await callRoute('PUT', '/api/browser/settings', { defaultZoom: 33.3 });
     expect(bad).toMatchObject({ status: 400, body: { error: 'invalid_settings' } });
     expect(String(bad.body.message)).toMatch(/^defaultZoom /);
+  });
+
+  it('reads and writes keepSessionCookies (PAN-6045)', async () => {
+    expect(await callRoute('PUT', '/api/browser/settings', { keepSessionCookies: false })).toMatchObject({
+      status: 200,
+      body: { keepSessionCookies: false },
+    });
+    expect(await callRoute('GET', '/api/browser/settings')).toMatchObject({ status: 200, body: { keepSessionCookies: false } });
   });
 
   it.each(Object.entries(AGENT_TOKEN_SCOPES))('refuses a %s agent token PUT with 403 and leaves config.yaml alone', async (role, scopes) => {
