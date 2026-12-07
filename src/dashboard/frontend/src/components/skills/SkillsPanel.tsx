@@ -9,7 +9,8 @@
  * /api/conversations/:name/skills per click, through the existing apply path;
  * an agent change writes the issue level with PUT /api/skills/overrides, and
  * every agent on the issue loads it at its next launch. Every answer refetches
- * the set; an error stays in the outcome line with the panel open.
+ * the set; an error stays in the outcome line with the panel open. A single
+ * switch's outcome line names the skill (PAN-6300).
  *
  * `SkillsPanelHost` is mounted once in main.tsx and renders the panel for
  * `useSkillsPanelStore`'s target, so a header button or a menu item opens it.
@@ -23,11 +24,13 @@ import formStyles from '../shared/ModalForm.module.css';
 import { SkillSwitch } from './SkillControls';
 import {
   agentSavedSentence,
+  agentSkillSavedSentence,
   liveLabel,
   originLabel,
   outcomeSentence,
   sessionSkillsPath,
   sessionSkillsQueryKey,
+  skillOutcomeSentence,
   sourceLabel,
   useSessionSkills,
   useSkillsPanelStore,
@@ -170,6 +173,8 @@ interface LastRequest {
   body: ConversationBody;
   change: ChangeKind;
   count: number;
+  /** PAN-6300: the one skill a row switch changed, so the outcome names it. */
+  skill?: string;
 }
 
 const RELOAD_STATES = new Set(['loads-on-reload', 'unloads-on-reload']);
@@ -221,24 +226,36 @@ export function SkillsPanel({ target, onClose }: { target: SkillsTarget; onClose
       setLast(request);
       setRestartOffered(answer === 'needs-restart');
       const count = request.change === 'add' ? added : request.count;
-      return { text: outcomeSentence(answer, count, target.label, request.change), hints: warnings };
+      const text =
+        request.skill && request.change !== 'refresh'
+          ? skillOutcomeSentence(answer, request.skill, target.label, request.change)
+          : outcomeSentence(answer, count, target.label, request.change);
+      return { text, hints: warnings };
     });
 
   /** Issue-level writes, one PUT each, in order (each commits the issue file). */
-  const putIssue = (issueId: string, changes: Array<{ change: { skill: string } | { pack: string }; enabled: boolean | null }>) =>
+  const putIssue = (issueId: string, changes: Array<{ change: { skill: string } | { pack: string }; enabled: boolean | null }>, text: string) =>
     run(async () => {
       for (const { change, enabled } of changes) {
         await sendJson('/api/skills/overrides', 'PUT', { level: 'issue', issueId, ...change, enabled });
       }
-      return { text: agentSavedSentence(issueId, target.label), hints: [] };
+      return { text, hints: [] };
     });
 
   const toggleSkill = (skill: EffectiveSkill) => {
     const next = !skill.on;
     if (changeTarget?.kind === 'issue') {
-      void putIssue(changeTarget.issueId, [{ change: { skill: skill.id }, enabled: next === skill.inheritedOn ? null : next }]);
+      void putIssue(
+        changeTarget.issueId,
+        [{ change: { skill: skill.id }, enabled: next === skill.inheritedOn ? null : next }],
+        agentSkillSavedSentence(skill.id, next, changeTarget.issueId, target.label),
+      );
     } else if (changeTarget?.kind === 'conversation') {
-      void postConversation(next ? { body: { skills: [skill.id] }, change: 'add', count: 1 } : { body: { off: [skill.id] }, change: 'off', count: 1 });
+      void postConversation(
+        next
+          ? { body: { skills: [skill.id] }, change: 'add', count: 1, skill: skill.id }
+          : { body: { off: [skill.id] }, change: 'off', count: 1, skill: skill.id },
+      );
     }
   };
 
@@ -255,7 +272,7 @@ export function SkillsPanel({ target, onClose }: { target: SkillsTarget; onClose
           changes.push({ change: { skill: skill.id }, enabled: skill.inheritedOn === false ? null : false });
         }
       }
-      void putIssue(changeTarget.issueId, changes);
+      void putIssue(changeTarget.issueId, changes, agentSavedSentence(changeTarget.issueId, target.label));
     } else if (changeTarget?.kind === 'conversation' && effective) {
       if (next) {
         void postConversation({ body: { packs: [pack.id] }, change: 'add', count: 0 });
