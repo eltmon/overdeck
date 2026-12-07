@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6051",
   "created": "2026-12-07T10:49:16.723Z",
-  "updated": "2026-12-07T11:38:13.361Z",
+  "updated": "2026-12-07T11:39:40.085Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -256,6 +256,11 @@
     "new-tab-sheet.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T11:38:13.361Z"
+    },
+    "more-menu": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6051",
+      "claimedAt": "2026-12-07T11:39:40.085Z"
     }
   }
 }
