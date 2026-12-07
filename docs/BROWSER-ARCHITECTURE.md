@@ -135,6 +135,23 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/dashboard/frontend/src/lib/browserCapturesApi.ts`, `browserDocuments.ts`, `components/Stage/panes/browser/BrowserCaptureButton.tsx`, `BrowserCaptureToast.tsx`, `BrowserShareArtifactDialog.tsx`, `components/Settings/browser/CapturesSection.tsx` | The pane's capture button, toast and share dialog, Open in browser from the explorer, and Settings → Browser → Agents & memory → Captures. |
 | `src/dashboard/server/routes/browser-agent-observe.ts`, `src/lib/mcp/tools-browser-observe.ts`, `src/cli/commands/browser-observe.ts` | The eleven observe routes, the `browser_*` observe tools, the `pan browser` observe verbs. |
 | `src/dashboard/frontend/src/components/Stage/panes/browser/AgentBrowserCursor.tsx`, `BrowserAgentBadge.tsx`, `src/dashboard/frontend/src/lib/uiCommands/revealBrowserTab.ts`, `Settings/browser/AgentsPanel.tsx` | The agent cursor (t3code port), the badge, reveal, and Settings → Browser → Agents & memory. |
+| `packages/contracts/src/browser-dev-servers.ts`, `browser-network.ts` | P11 wire schemas: `BrowserDevServer`, `BrowserDevServerList`, the stop input and errors; `BrowserNetworkSettings` and the upstream proxy schemes. `BrowserExecutionHost` lives in `browser.ts`. |
+| `src/lib/browser/dev-servers/listeners.ts` | Listening TCP sockets: `/proc/net/tcp{,6}` (Linux), `lsof` (macOS), `netstat` + `tasklist` (Windows). Port of t3code `PortScanner.ts` / `windowsTcpListeners.ts`. |
+| `src/lib/browser/dev-servers/attribution.ts`, `configured-ports.ts`, `web-probe.ts` | Which issue or conversation owns a listener (environment, then cwd), configured preview ports and stopped rows, the HTTP probe that keeps only web servers. |
+| `src/lib/browser/dev-servers/dev-servers.ts` | `DevServers.list`: one scan cached 3 s, refused and own ports dropped, labels registered, linked machines' rows merged within 2.5 s. |
+| `src/lib/browser/dev-servers/stop-server.ts` | Stopping a dev server's process group, with the shared-group refusals (t3code port). |
+| `src/lib/browser/dev-servers/label-proxy.ts` | The `*.preview.localhost` label proxy (Orca port). |
+| `src/lib/config-yaml/browser-network.ts` | `browser.network`: lenient load (one warning per invalid key), strict settings-door validation. |
+| `src/lib/browser/execution-host.ts`, `host-errors.ts`, `stored-tabs.ts` | The owner's default execution host (D-10), explicit-host validation (D-12) and its errors, the stored `execution_environment_id`. |
+| `src/lib/browser/partition-contexts.ts`, `network/webrtc-preference.ts` | Partitions keyed by (profile, execution host); the WebRTC preference written before each linked launch. |
+| `src/lib/browser/network/tunnel-protocol.ts`, `tunnel-destination-policy.ts`, `upstream-proxy.ts`, `proxy-bypass-rules.ts` | The tunnel's frames and limits; the owner's destination policy and upstream proxy (Orca ports). |
+| `src/lib/browser/network/linked-socks.ts`, `socks-request.ts`, `linked-failures.ts` | Home's loopback SOCKS5 servers, warm tunnels and recent failures (Orca ports), and the failure texts a linked tab shows. |
+| `src/dashboard/server/ws-browser-tunnel.ts` | The owner's `/ws/browser-tunnel` door. |
+| `src/lib/browser/bridge/bridge-protocol.ts`, `bridge-registry.ts`, `src/dashboard/server/ws-browser-bridge.ts` | The bridge's frames, the owner's registry of home bridges and the bridge rule (D-18), the owner's `/ws/browser-bridge` door. |
+| `src/lib/browser/bridge/bridged-caller.ts`, `src/dashboard/server/services/browser-bridge-client.ts` | Home's bridged caller from its own records (D-19, D-25); opening bridges (D-20) and running bridged frames. |
+| `src/dashboard/server/services/linked-browser-sync.ts` | Linked tabs follow their links: reload tunnel failures on reconnect, close partitions on unlink, keep the bridge. |
+| `src/dashboard/server/routes/browser-dev-servers.ts`, `machines-dev-servers.ts`, `src/cli/commands/browser-dev-servers.ts` | The dev-server routes (local and machine doors), `pan browser ports` and `open-url`. |
+| `src/dashboard/frontend/src/lib/browserDevServers.ts`, `Stage/panes/browser/BrowserEgressChip.tsx`, `Settings/browser/NetworkPanel.tsx` | Dev-server rows and `openDevServer` (D-24), the egress chip, Settings → Browser → Network. |
 
 ## Engine order and start
 
@@ -241,6 +258,18 @@ P16: `POST /api/browser/tabs` and `POST /api/browser/tabs/:tabId/navigate` also 
 `document` together is 400. `GET`/`PUT /api/browser/settings` also carry `captureRetentionDays`,
 `recordingFrameRate` and `recordingShowInput`.
 
+P11 (PAN-6047) routes:
+
+| Method and path | Scope | Answer |
+| --- | --- | --- |
+| `GET /api/browser/dev-servers?issue=&conversation=&all=1` | `read:state` | `BrowserDevServerList`. The operator may ask for any owner (no filter = all); an agent only for owners in its scopes (`all` is 403 `browser_no_scope`). At most one filter (400). |
+| `POST /api/browser/dev-servers/stop` | `admin` | 204; 400 `bad_request`, 404 `not-found`, 409 `shared-group`, 501 `unsupported`, 502 `signal-failed`; with `environmentId` it forwards to that machine (503 `machine-offline`) |
+| `GET /api/machines/dev-servers` | `read:state` | Machine credential only (403 `machine-only`): this machine's rows with `machine: null` |
+| `POST /api/machines/dev-servers/stop` | `operate` | Machine credential with operator access only (403 `machine-access-insufficient`); same answers as the local stop |
+| `GET /ws/browser-tunnel`, `GET /ws/browser-bridge` | (upgrade) | See [Tunnel protocol](#tunnel-protocol) and [Bridge protocol](#bridge-protocol) |
+
+`POST /api/browser/tabs` and `POST /api/browser/tabs/:tabId/reopen` take `executionHost` (operator only, D-12): 404 `machine_not_found`, 409 `machine_access_insufficient`, 400 `execution_host_unsupported` (incognito), 400 `same_partition` (reopen to the tab's own partition). `GET /api/browser/tabs` with an owner filter adds `defaultExecutionHost`. Loading a tab whose machine was unlinked answers 409 `execution_host_gone`.
+
 Every mutation calls the dashboard mutation guard. The tab routes above stay `admin`: they are the operator's and the pane's. Agents use the agent routes below.
 
 ## Seams for later pillars
@@ -290,7 +319,7 @@ A partition is one Chromium user-data directory: the pair (profile, execution ho
 
 - **P8b (in-pane UI, #6071):** snapshot fields `certificateError` and `permissionRequest`, the `siteState` tab event, `POST …/permission`, `POST …/certificate/trust` (409 until #6138), `POST …/reopen`, and `NewProfileDialog`'s `extraUseFor` prop.
 - **P9 (cookie import):** the `imported` kind and `source_json` (`ProfileStore.updateProfile` sets kind and source), `GOOGLE_COOKIE_DOMAINS` / `isGoogleCookieDomain`, `ServerBrowser.partitionContext(profileId)`, and the Session & cookies panel for its rows.
-- **P11 (network):** `ExecutionHost`, `partitionKey` and `partitionDirectory` for linked-machine partitions.
+- **P11 (network, done in PAN-6047):** partitions are keyed by (profile, execution host); see [Linked partitions](#linked-partitions).
 - **P6 (agent control):** `BrowserProfiles.resolveProfile(owner)` for agents' tabs, and the `admin` rows to lower.
 
 ## CP-1 result
@@ -645,8 +674,9 @@ The table is kept in `src/lib/browser/__tests__/agent-browser.slow.test.ts`.
 - **P3 (tab strip):** `BrowserAgentBadge` and the snapshot `agent` field (tab event `agent`).
 - **P7 (observe, done in PAN-6043):** see [Agent observe and environment](#agent-observe-and-environment-p7).
 - **P10 (vault):** withheld page text and the `passkeyRequest` effect are not reported yet.
-- **P11 (network):** remote agents and dev-server discovery (`environment-port` targets) can narrow
-  the loopback rule to known dev-server ports.
+- **P11 (network, done in PAN-6047):** agents on linked machines reach this browser through the
+  [bridge](#bridge-protocol), and `browser_open` takes an `environment-port` target. The loopback
+  rule was not narrowed to discovered dev-server ports; it stays as P6 shipped it.
 
 ## Cookie import (P9)
 
@@ -900,6 +930,148 @@ draft and saved-note annotations with a stubbed renderer. The in-browser check (
 note, see it under the line) is part of the PAN-6041 UAT (AC-16). If that check fails, use the
 fallback from the PRD: `enableLineSelection` with `onLineSelectionEnd(range)` opening the draft
 editor in a panel above the file list.
+
+## Dev servers and linked machines (P11)
+
+PAN-6047. User-facing behaviour: [features/browser.mdx](../features/browser.mdx) "Dev servers",
+"Browsing through a linked machine" and "Agents on linked machines"; config:
+[configuration/browser.mdx](../configuration/browser.mdx) "Network".
+
+### Dev-server discovery
+
+`DevServers.list` scans on request and caches one scan for 3 s; the frontend polls every 10 s
+while the new-tab page or the address bar is open (D-13). A listener is kept when the web probe
+answers any HTTP status within 1 s (D-15), and dropped when its port is refused (Overdeck's own ports, D-9) or its pid is the
+dashboard's own. Attribution reads `OVERDECK_AGENT_ID`/`OVERDECK_CONVERSATION` from the process
+environment, then its cwd against workspace and conversation folders (D-14). Configured preview
+ports that nothing listens on are `stopped` rows. The frontend (`browserDevServers.ts`) adds an
+issue's Docker workspace services from `GET /api/workspaces/:issueId` (`stopped` when the stack is
+down) and drops a workspace row whose port a discovered row on the same machine has. Linked machines'
+rows come from `GET /api/machines/dev-servers`; a machine that does not answer within 2.5 s is
+listed in `unreachable`; their rows drop the linked machine's `labelUrl`, so they open
+`localhost:<port>` on that machine (labels are local only). `port_discovery: false` answers
+`discovery: 'off'` with the settings sentence. The remote-agent list that issue defaults, linked
+dev-server machines and bridged callers read is cached for 2 s (`linked-remote-agents.ts`), because
+reading it scans every agent directory synchronously.
+
+### Linked partitions
+
+A tab's `executionHost` is `{ kind: 'local' }` or `{ kind: 'linked', environmentId, label }`,
+stored as `execution_environment_id` and fixed when the tab opens; a popup inherits its opener's.
+The default (D-10) is local, except a linked conversation `@<env>/<name>` and an issue whose newest
+active remote agent runs on a linked machine, both only while `linked_routing` is `linked`, the
+machine is not an exception and its link has operator access (D-26). Incognito is always local
+(D-4).
+
+A linked partition is its own persistent context (directory `profiles/<enc(profileId)>@<hash>`),
+launched with `--proxy-server=socks5://127.0.0.1:<port>` and `--proxy-bypass-list=<-loopback>`
+and without the navigation-policy PAC (D-2), with `webrtc.ip_handling_policy:
+disable_non_proxied_udp` written into its `Default/Preferences` before every launch (D-3). Its SOCKS
+server is one per (environment, policy class: operator or agents) (D-5). Planning probes (Chromium
+153, Linux, headless):
+
+| Launch arguments | `localhost:P`, `127.0.0.1:P`, `x.preview.localhost:P` | `only-on-remote.invalid:P` | WebRTC host candidates |
+| --- | --- | --- | --- |
+| `--proxy-pac-url` (PAC answers `SOCKS5 …`) + `--proxy-bypass-list=<-loopback>` | direct (never reach the proxy) | through SOCKS, as a name | 2 mDNS `.local` UDP |
+| `--proxy-server=socks5://127.0.0.1:S` + `--proxy-bypass-list=<-loopback>` | through SOCKS, as names | through SOCKS, as a name | 2 mDNS `.local` UDP |
+| same + `--force-webrtc-ip-handling-policy=disable_non_proxied_udp` | through SOCKS | through SOCKS | 2 (the flag has no effect) |
+| same, flag removed, `Default/Preferences` `webrtc.ip_handling_policy` set before launch | through SOCKS | through SOCKS | 0 |
+| PAC (answers a dead proxy) and `--proxy-server` together | direct | `ERR_PROXY_CONNECTION_FAILED` (the PAC wins) | — |
+
+Dropping the PAC is safe because P6's layers 2 and 3 block every request path without it, and the
+owner's destination policy adds the checks only the owner can make. Session-cookie snapshots and
+live site-permission changes apply to local partitions only.
+
+### Tunnel protocol
+
+Each SOCKS `CONNECT` on home rides one WebSocket `ws://link.invalid/ws/browser-tunnel` over a fresh
+secure channel to the owner (the linked machine), as the operator (`authorization: Bearer
+<link token>`, `x-overdeck-link-actor: operator`, no compression). Each SOCKS server keeps up to 2
+warm tunnels, opened after the first use and closed after 30 s idle (D-6).
+
+1. The owner's upgrade needs a secure channel, a machine credential with the `forward` scope and an
+   operator actor; an agent actor is refused `agent-fenced`. Refusals are JSON.
+2. Home sends one text frame within 60 s (else close 4408):
+   `{"v":1,"host":"<1..253>","port":<1..65535>,"privateNetwork":"all"|"loopback"|"none"}`.
+3. The owner runs its destination policy: it resolves the name itself, refuses link-local and cloud
+   metadata addresses (also in mapped and `inet_aton` forms), Overdeck's own listeners on its own
+   addresses, and private addresses for the agents class. It then connects (10 s timeout), directly
+   (trying the lookup's next allowed address when one fails, so `localhost` resolving to `::1`
+   first still reaches a server bound to `127.0.0.1`) or through its upstream proxy for a
+   non-loopback destination, and answers one text frame:
+   `{"ok":true}`, or `{"ok":false,"code":…,"message":…}` with code `bad_request`,
+   `destination_blocked`, `dns_failed`, `connect_refused`, `connect_failed`, `proxy_failed` or
+   `proxy_unsupported`, then close 1000.
+4. After `ok`, binary frames carry the bytes both ways; either end closing closes both.
+
+Home maps the answer to a SOCKS reply (`ok` 0x00, `destination_blocked` 0x02, `dns_failed` 0x04,
+`connect_refused` 0x05, link offline 0x03, else 0x01) and records each failure for 30 s, so a
+failed page (`-130`, `-120`, `-121`, `-111`) shows the owner's sentence and names the machine. A
+404 upgrade is an older Overdeck (`peer-unsupported`).
+
+### Bridge protocol
+
+The bridge lets agents on a linked machine drive home's browser (ORCA-24). Home opens
+`ws://link.invalid/ws/browser-bridge` to every online link with operator access while
+`remote_agents` is on and the machine is not excepted (D-20); the owner registers it under home's
+environment id, and a second bridge from the same home replaces the first (close 4409). A 404 is
+not retried until the peer's next descriptor; a dropped bridge reopens on the next heartbeat.
+
+On the linked machine, `agentRoute` resolves the caller and runs the local access gate, then asks
+`bridgeFor` (D-18): a conversation started by a connected home goes to that home; on a Fly machine
+(`OVERDECK_PUBLIC_LINK_ONLY=1`) a caller without provenance goes down the one bridge, and runs
+locally when two or more are connected; the operator never goes. The request frame:
+
+```json
+{"v":1,"id":"<uuid>","method":"POST","path":"/api/browser/agent/act","query":"","body":{},
+ "caller":{"agentId":"conv-abc","conversation":"abc","issueId":"PAN-1","label":"Fix login"},
+ "uploads":[{"index":0,"name":"a.png","base64":"…"}]}
+```
+
+An upload's files are read on the linked machine with the P6 checks and sent as bytes with `paths`
+blanked. Only the `OPERATIONS` paths of `routes/browser-agent.ts` go down the bridge; any other,
+including P7's observe routes (`routes/browser-agent-observe.ts`), answers 501
+`browser_bridge_unsupported`. A call home does not answer within 70 s is 504
+`browser_bridge_timeout`; a closed bridge fails pending calls with 503 `browser_bridge_lost`. With
+no bridge and no local engine, the 503 message adds "No home machine has connected its browser to
+this machine."
+
+Home answers `{"v":1,"id","status","body"}`. It refuses every call with 403
+`browser_bridge_routing_local` when it browses that machine locally (D-25), builds the caller from
+its own records (D-19: conversation scope `@<env>/<name>` from an unreleased cached linked
+conversation, issue scope from a linked remote agent state or that row, else 403
+`browser_no_scope`; `agentId` `remote:<env 8>:<agentId>`; label "<title ≤60> on <machine>"), stages
+upload bytes as 0600 files under `~/.overdeck/tmp/browser-bridge/<uuid>/` (removed after the call),
+runs the access gate and the operation, and emits one activity entry per POST ("Browser: agent on
+<machine> <path> → <status>", no URL or page text). The bridged caller carries `requiredHost`: it
+reaches only tabs that browse through its own machine, and its tabs open there. Frames over 32 MiB
+answer 413 `browser_bridge_too_large`.
+
+### P11 checkpoint results
+
+- **CP-1 (WebRTC preference survives relaunch): passed.** `linked-partition.slow.test.ts` launches a
+  linked partition through a stand-in SOCKS server, sends `localhost:<p>` through it as a name and
+  gathers zero WebRTC candidates, on first launch and after a close and relaunch.
+- **CP-2 (loopback through SOCKS in the real host): passed.** `linked-tunnel.slow.test.ts` loads a
+  page with 30 subresources through a linked partition whose tunnels reach the real
+  `/ws/browser-tunnel` handler. Deviation: the handler runs on an in-process HTTP server instead of
+  a duplex pair.
+- **CP-3 (tunnel latency): passed, no follow-up needed.** The same 30-subresource load with an
+  injected channel-open delay (Linux, loopback):
+
+  | Channel-open delay | Cold (no warm tunnels) | Warm |
+  | --- | --- | --- |
+  | none | 120 ms | — |
+  | 300 ms | 342 ms | 337 ms |
+  | 1 s | 1031 ms | 1039 ms |
+
+  The warm load at 1 s stays under the 3 s bound. Cold and warm are close because Chromium opens
+  about six connections per host at once, so the first round pays one channel-open delay either way
+  (this explanation is not measured). A live Fly measurement belongs to the operator's UAT.
+- **CP-4 (macOS and Windows parsers):** fixture-tested only, from t3code's fixtures; only Linux runs
+  live in CI.
+- **CP-5 (label proxy with a dev server's WebSocket): passed.** `label-proxy.slow.test.ts` loads an
+  HTTP + WebSocket echo server through its label URL in the real host.
 
 ## DevTools (P13)
 

@@ -223,6 +223,7 @@ const FENCED_ROUTES: ReadonlySet<string> = new Set([
   'DELETE /api/versions/self/update',
   'POST /api/ui/open',
   'POST /api/notifications/pause', // PAN-6264: a machine-wide pause is operator-wide state
+  'POST /api/machines/dev-servers/stop', // PAN-6047: a linked machine's operator stops a dev server here
 ]);
 
 /**

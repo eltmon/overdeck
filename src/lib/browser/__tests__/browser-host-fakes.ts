@@ -13,6 +13,7 @@ import { vi } from 'vitest';
 import { DEFAULT_NORMALIZED_BROWSER, type NormalizedBrowserConfig } from '../../config-yaml/browser.js';
 import type { BrowserEngineDeps } from '../engine.js';
 import type { HostLockDeps } from '../host-lock.js';
+import type { ExecutionHost } from '../partitions.js';
 import {
   make,
   ServerBrowser,
@@ -329,24 +330,29 @@ export function hostHarness(
   const contextOpens = new Map<string, number>();
   const createContexts = vi.fn((contextOptions: BrowserContextsOptions) => {
     contextsOptions = contextOptions;
-    const contextFor = async (profileId: string) => {
-      if (profileId === 'default') return context;
-      let current = contexts.get(profileId);
+    // PAN-6047: a linked partition is keyed `<profile>@<environment>`.
+    const keyOf = (profileId: string, host?: ExecutionHost) => (host?.kind === 'linked' ? `${profileId}@${host.environmentId}` : profileId);
+    const contextFor = async (profileId: string, host?: ExecutionHost) => {
+      const key = keyOf(profileId, host);
+      if (key === 'default') return context;
+      let current = contexts.get(key);
       if (!current || current.closed) {
         current = new FakeContext();
-        contexts.set(profileId, current);
-        contextOpens.set(profileId, (contextOpens.get(profileId) ?? 0) + 1);
+        contexts.set(key, current);
+        contextOpens.set(key, (contextOpens.get(key) ?? 0) + 1);
       }
       return current;
     };
     return {
-      contextFor: async (profileId: string) => (await contextFor(profileId)) as unknown as BrowserContext,
-      closeContext: async (profileId: string) => {
-        const current = profileId === 'default' ? context : contexts.get(profileId);
+      contextFor: async (profileId: string, _isolationKey?: string, host?: ExecutionHost) =>
+        (await contextFor(profileId, host)) as unknown as BrowserContext,
+      closeContext: async (profileId: string, host?: ExecutionHost) => {
+        const key = keyOf(profileId, host);
+        const current = key === 'default' ? context : contexts.get(key);
         if (!current || current.closed) return false;
         await current.close();
         contextOptions.onContextClose?.(current as unknown as BrowserContext);
-        if (profileId === 'default') context.closed = false;
+        if (key === 'default') context.closed = false;
         return true;
       },
       scratchPage: async () => {

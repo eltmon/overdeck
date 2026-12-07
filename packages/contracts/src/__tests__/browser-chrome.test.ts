@@ -164,6 +164,7 @@ const BASE_SNAPSHOT = {
   tabId: "tab-1",
   owner: { kind: "issue", issueId: "PAN-6039" },
   profileId: "default",
+  executionHost: { kind: "local" },
   navStatus: { _tag: "Success", url: "https://example.com/", title: "Example" },
   lifecycle: { _tag: "Live" },
   canGoBack: false,

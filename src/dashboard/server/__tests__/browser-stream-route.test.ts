@@ -46,6 +46,7 @@ const CRASHED: BrowserTabSnapshot = {
   viewport: { width: 1280, height: 800 },
   hidden: false,
   agent: null,
+  executionHost: { kind: 'local' },
   createdAt: '2026-12-05T00:00:00.000Z',
   updatedAt: '2026-12-05T00:00:01.000Z',
 };

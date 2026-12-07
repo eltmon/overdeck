@@ -10,6 +10,7 @@ import { EnginePanel } from './EnginePanel';
 import { GeneralPanel } from './GeneralPanel';
 import { IdentityPanel } from './IdentityPanel';
 import { PasswordsPanel } from './PasswordsPanel';
+import { NetworkPanel } from './NetworkPanel';
 import { ProfilesPanel } from './ProfilesPanel';
 import { SiteSettingsPanel } from './SiteSettingsPanel';
 
@@ -22,6 +23,8 @@ export interface BrowserSettingsSubsection {
 export const BROWSER_SETTINGS_SUBSECTIONS: readonly BrowserSettingsSubsection[] = [
   { id: 'browser-engine', label: 'Engine', Component: EnginePanel },
   { id: 'browser-general', label: 'General', Component: GeneralPanel },
+  // PAN-6047: dev-server discovery, localhost labels, linked machines, the upstream proxy.
+  { id: 'browser-network', label: 'Network', Component: NetworkPanel },
   { id: 'browser-profiles', label: 'Profiles', Component: ProfilesPanel },
   { id: 'browser-cookies', label: 'Session & cookies', Component: CookiesPanel },
   { id: 'browser-sites', label: 'Site settings', Component: SiteSettingsPanel },

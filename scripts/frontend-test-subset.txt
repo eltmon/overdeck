@@ -82,6 +82,8 @@ src/components/CommandPalette.test.tsx
 src/components/DeaconPauseToggle.test.tsx
 src/components/Pipeline/PipelineView.test.tsx
 src/components/Settings/browser/__tests__/AgentsPanel.test.tsx
+src/components/Settings/browser/__tests__/NetworkPanel.test.tsx
+src/components/Stage/panes/browser/BrowserEgressChip.test.tsx
 src/components/Settings/browser/__tests__/CapturesSection.test.tsx
 src/components/Settings/browser/__tests__/PasswordEntryDialog.test.tsx
 src/components/Settings/browser/__tests__/PasswordImportMenu.test.tsx

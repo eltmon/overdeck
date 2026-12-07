@@ -2,9 +2,10 @@
  * A browser tab owner's project (PAN-6039 WI-12, D-7), for history: an issue owner's project from
  * the issue; a conversation owner's assigned project, else the project containing its cwd; a
  * floating owner has none. Answers are cached per owner for 60 s, so a burst of page loads asks
- * once.
+ * once. PAN-6047 (D-11): a linked conversation `@<env>/<name>` reads its project from its cached
+ * row, else none.
  */
-import type { BrowserTabOwner } from '@overdeck/contracts';
+import { parseLinkedConversationName, type BrowserTabOwner } from '@overdeck/contracts';
 
 export const OWNER_PROJECT_CACHE_MS = 60_000;
 
@@ -20,6 +21,11 @@ const defaultDeps = (): OwnerProjectDeps => ({
     return (await projectForIssue(issueId))?.projectKey ?? null;
   },
   forConversation: async (name) => {
+    const linked = parseLinkedConversationName(name);
+    if (linked) {
+      const { getLinkedConversation } = await import('../overdeck/linked-conversations.js');
+      return getLinkedConversation(linked.target, linked.name)?.row.projectKey ?? null;
+    }
     const { getConversationByName } = await import('../overdeck/conversations.js');
     const conversation = getConversationByName(name);
     if (!conversation) return null;

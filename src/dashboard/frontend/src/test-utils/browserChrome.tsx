@@ -20,6 +20,7 @@ export const browserTestSnapshot = (over: Partial<BrowserTabSnapshot> = {}): Bro
   tabId: 'tab-1',
   owner: { kind: 'issue', issueId: 'PAN-1' },
   profileId: 'default',
+  executionHost: { kind: 'local' },
   navStatus: { _tag: 'Success', url: 'https://shop.test/orders', title: 'Orders' },
   lifecycle: { _tag: 'Live' },
   canGoBack: true,

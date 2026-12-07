@@ -90,6 +90,18 @@ async function post(
   console.log(json ? JSON.stringify(value, null, 2) : describe(value));
 }
 
+/** PAN-6047 WI-22: `pan browser open --port <n> [--path <p>] [--https]` opens a port of your environment. */
+export function openEnvironmentPort(flags: { readonly port: string; readonly path?: string; readonly https?: boolean; readonly json?: boolean }) {
+  const port = Number(flags.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    console.error('--port must be a whole number from 1 to 65535.');
+    process.exitCode = 1;
+    return Promise.resolve();
+  }
+  const target = { kind: 'environment-port', port, ...(flags.https ? { protocol: 'https' } : {}), ...(flags.path ? { path: flags.path } : {}) };
+  return post('open', { target }, flags.json, statusSummary);
+}
+
 /** One `browser_act` action. */
 export function act(action: string, fields: Json, flags: StepFlags) {
   return post('act', { action, ...stepFields(flags), ...fields }, flags.json);

@@ -20,6 +20,13 @@ import {
   type BrowserViewportSetting,
 } from '@overdeck/contracts';
 
+import {
+  DEFAULT_BROWSER_NETWORK,
+  normalizeBrowserNetwork,
+  type NormalizedBrowserNetwork,
+  type YamlBrowserNetworkConfig,
+} from './browser-network.js';
+
 /**
  * Raw `browser:` block in ~/.overdeck/config.yaml (PAN-6037). Global layer only:
  * `stripProjectSecurity` drops it from project files, so a committed file can never
@@ -65,6 +72,8 @@ export interface YamlBrowserConfig {
   offer_to_save_passwords?: boolean;
   /** Ask for the system password before every saved-password fill (PAN-6046 D-9, D-18). */
   password_fill_reauth?: boolean;
+  /** Dev-server discovery, localhost labels, linked routing, the bridge and the upstream proxy (PAN-6047). */
+  network?: YamlBrowserNetworkConfig;
   /** Days user and agent captures are kept (PAN-6052 D-3). */
   capture_retention_days?: number;
   /** Encoder frame rate of user recordings, 30 or 60 (PAN-6052 D-5). */
@@ -115,6 +124,7 @@ export interface NormalizedBrowserConfig {
   // PAN-6046 (P10) Passwords.
   offerToSavePasswords: boolean;
   passwordFillReauth: boolean;
+  network: NormalizedBrowserNetwork;
   // PAN-6052 (P16) Captures.
   captureRetentionDays: number;
   recordingFrameRate: BrowserRecordingFrameRate;
@@ -205,6 +215,7 @@ export const DEFAULT_NORMALIZED_BROWSER: NormalizedBrowserConfig = {
   keepSessionCookies: true,
   offerToSavePasswords: true,
   passwordFillReauth: false,
+  network: DEFAULT_BROWSER_NETWORK,
   captureRetentionDays: BROWSER_CAPTURE_RETENTION_DAYS.default,
   recordingFrameRate: 30,
   recordingShowInput: true,
@@ -321,6 +332,8 @@ export function normalizeBrowserConfig(
     next.cookieImport = cookieImport;
     next.cookieImportSet = true;
   }
+  // PAN-6047: an invalid network value falls back with a warning instead of failing the load.
+  next.network = normalizeBrowserNetwork(block.network, current.network);
   return normalizeGeneralSettings(block, next);
 }
 

@@ -228,10 +228,30 @@ export const BrowserAutomationDialogInput = Schema.Struct({
 })
 export type BrowserAutomationDialogInput = typeof BrowserAutomationDialogInput.Type
 
+/**
+ * PAN-6047 WI-22 (T3-30): a port of the owner's environment. It resolves to
+ * `<protocol>://localhost:<port><path>` on the owner's default execution host, so on a linked owner
+ * it reaches that machine's port.
+ */
+export const BrowserAutomationEnvironmentPortTarget = Schema.Struct({
+  kind: Schema.Literal("environment-port"),
+  port: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 })).annotate({
+    description: "The dev server's port, as browser_dev_servers lists it.",
+  }),
+  protocol: Schema.optional(Schema.Literals(["http", "https"])).annotate({ description: "Default http." }),
+  path: Schema.optional(
+    TrimmedNonEmptyString.check(Schema.isMaxLength(BROWSER_URL_MAX_LENGTH), Schema.isStartsWith("/")),
+  ).annotate({ description: "Starts with /. Default /." }),
+})
+export type BrowserAutomationEnvironmentPortTarget = typeof BrowserAutomationEnvironmentPortTarget.Type
+
 export const BrowserAutomationOpenInput = Schema.Struct({
   ...BrowserAutomationTabTargetFields,
   url: Schema.optional(BoundedUrl).annotate({
     description: `First page URL. ${URL_GUIDANCE} Omit to open a blank tab.`,
+  }),
+  target: Schema.optional(BrowserAutomationEnvironmentPortTarget).annotate({
+    description: "Open a port of your environment instead of a url (not with url).",
   }),
   show: Schema.optional(
     Schema.Boolean.annotate({
@@ -254,6 +274,11 @@ export const BrowserAutomationOpenInput = Schema.Struct({
       "tabId cannot be combined with reuse=false.",
   ),
 )
+  .check(
+    Schema.makeFilter(
+      (input) => !(input.url !== undefined && input.target !== undefined) || "Give url or target, not both.",
+    ),
+  )
 export type BrowserAutomationOpenInput = typeof BrowserAutomationOpenInput.Type
 
 export const BrowserAutomationCloseInput = Schema.Struct(BrowserAutomationTabTargetFields)

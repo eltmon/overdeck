@@ -390,6 +390,12 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/tabs/:tabId/permission', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/certificate/trust', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/file-chooser/:chooserId', scope: 'admin' },
+  // PAN-6047: dev-server discovery; the handler resolves the caller and checks its scopes.
+  { method: 'GET', path: '/api/browser/dev-servers', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/dev-servers/stop', scope: 'admin' },
+  // PAN-6047 WI-17: the machine door; the handlers take only a machine credential.
+  { method: 'GET', path: '/api/machines/dev-servers', scope: 'read:state' },
+  { method: 'POST', path: '/api/machines/dev-servers/stop', scope: 'operate' },
   // PAN-6049: docked DevTools. GET /api/browser/devtools/:revision/* (frontend files) cannot be
   // listed: a :param matches one segment and the table has no wildcard, so it falls to the admin
   // default below, which is its intended scope. /ws/browser-devtools needs admin like every /ws/*.

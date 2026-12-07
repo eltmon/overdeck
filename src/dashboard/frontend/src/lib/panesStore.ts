@@ -500,13 +500,18 @@ export function sameOwnedBrowser(left: BrowserTabOwner | undefined, right: Brows
  * Opens a browser pane for an owner in a deck, or focuses the one already open for that
  * conversation or issue (PAN-6038 D-11). Returns the pane id.
  */
-export function openBrowserPane(deckKey: WorkspaceId, owner: BrowserTabOwner, url?: string): PaneId {
-  return usePanesStore.getState().addPane(deckKey, {
+/** PAN-6047: `tabId` shows that tab of the owner (one opened on its machine, D-24), in the owner's pane when one is open. */
+export function openBrowserPane(deckKey: WorkspaceId, owner: BrowserTabOwner, url?: string, tabId?: string): PaneId {
+  const store = usePanesStore.getState()
+  const paneId = store.addPane(deckKey, {
     paneType: 'browser',
     label: 'Browser',
     browserOwner: owner,
     ...(url ? { browserInitialUrl: url } : {}),
+    ...(tabId ? { browserTabId: tabId } : {}),
   })
+  if (tabId) store.updatePane(deckKey, paneId, { browserTabId: tabId })
+  return paneId
 }
 
 // ─── Selectors ──────────────────────────────────────────────────────────────────

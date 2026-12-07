@@ -9,13 +9,31 @@ import { usePanesStore } from '../lib/panesStore'
 import { useActiveDock } from './dock/activeDock'
 import { useBrowserPaletteActions } from './palette-browser-actions'
 
-const mocks = vi.hoisted(() => ({ servers: [{ label: 'web', url: 'http://localhost:5173', port: 5173 }] }))
-vi.mock('../lib/browserDevServers', () => ({ useBrowserDevServers: () => ({ servers: mocks.servers, loading: false }) }))
+const row = (over: Record<string, unknown> = {}) => ({
+  label: 'web',
+  url: 'http://localhost:5173',
+  port: 5173,
+  status: 'running',
+  source: 'discovered',
+  owner: { kind: 'conversation', name: 'conv-1' },
+  machine: null,
+  pid: 1,
+  stoppable: true,
+  ...over,
+})
+const mocks = vi.hoisted(() => ({ servers: [] as unknown[], openBrowserTab: vi.fn() }))
+vi.mock('../lib/browserDevServers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/browserDevServers')>()),
+  useBrowserDevServers: () => ({ servers: mocks.servers, loading: false, discovery: 'on', unreachable: [] }),
+}))
+vi.mock('../lib/browserTabsApi', () => ({ openBrowserTab: mocks.openBrowserTab }))
 
 const DECK = 'overdeck'
 let conversationPaneId: string
 
 beforeEach(() => {
+  mocks.servers = [row()]
+  mocks.openBrowserTab.mockReset().mockResolvedValue({ tabId: 'tab-9' })
   localStorage.clear()
   usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} })
   resetDeckLayoutStore()
@@ -65,17 +83,29 @@ describe('useBrowserPaletteActions', () => {
     expect(heard).toEqual(['captures'])
   })
 
-  it('opens a dev server beside the active conversation', () => {
+  it('opens a dev server beside the active conversation, in a tab on its machine', async () => {
     const onNavigate = vi.fn()
     const { result } = renderHook(() => useBrowserPaletteActions(onNavigate))
     act(() => result.current[1]!.onSelect())
 
     expect(onNavigate).toHaveBeenCalledWith('command-deck')
-    const browser = usePanesStore.getState().panesByWorkspace[DECK].find((pane) => pane.paneType === 'browser')
-    expect(browser).toMatchObject({
-      browserOwner: { kind: 'conversation', name: 'conv-1' },
-      browserInitialUrl: 'http://localhost:5173',
+    await vi.waitFor(() => expect(usePanesStore.getState().panesByWorkspace[DECK].some((pane) => pane.paneType === 'browser')).toBe(true))
+    expect(mocks.openBrowserTab).toHaveBeenCalledWith({
+      owner: { kind: 'conversation', name: 'conv-1' },
+      url: 'http://localhost:5173',
+      executionHost: { kind: 'local' },
     })
+    const browser = usePanesStore.getState().panesByWorkspace[DECK].find((pane) => pane.paneType === 'browser')
+    expect(browser).toMatchObject({ browserOwner: { kind: 'conversation', name: 'conv-1' }, browserTabId: 'tab-9' })
     expect(collectLeafIds(useDeckLayoutStore.getState().getLayout(DECK)!)).toEqual([conversationPaneId, browser?.paneId])
+  })
+
+  it('lists running servers only and names a linked machine (PAN-6047)', () => {
+    mocks.servers = [
+      row({ label: 'api', port: 8090, url: 'http://localhost:8090', status: 'stopped' }),
+      row({ label: 'docs', port: 3000, url: 'http://localhost:3000', machine: { environmentId: 'env-lap', label: 'laptop' } }),
+    ]
+    const { result } = renderHook(() => useBrowserPaletteActions(vi.fn()))
+    expect(result.current.map((action) => action.label)).toEqual(['Open browser', 'Open laptop docs (:3000)', 'Import cookies…', 'Browser captures'])
   })
 })
