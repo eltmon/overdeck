@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6304",
   "created": "2026-12-07T21:43:24.351Z",
-  "updated": "2026-12-07T22:14:55.067Z",
+  "updated": "2026-12-07T22:15:01.916Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,6 +92,11 @@
     "fence-drift-guard-test.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T22:14:55.066Z"
+    },
+    "agent-instruction-sentence": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6304",
+      "claimedAt": "2026-12-07T22:15:01.916Z"
     }
   }
 }
