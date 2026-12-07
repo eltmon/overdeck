@@ -30,6 +30,7 @@ import {
   type BrowserProfileBindingScope,
   type BrowserProfileList,
   type BrowserProfileScope,
+  type BrowserProfileSource,
   type BrowserProfileView,
   type BrowserAppearance,
   type BrowserGeneralSettings,
@@ -42,6 +43,7 @@ import { Context, Effect, Layer, Schema } from 'effect';
 import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
 import { readBrowserConfig } from './config.js';
 import { clearProfileCookies } from './cookie-clear.js';
+import { withCookieMutationLock } from './cookie-import/mutation-lock.js';
 import { browserProfilesDir } from './host-lock.js';
 import { isPartitionOfProfile, sweepUnlinkedPartitions } from './partitions.js';
 import {
@@ -160,6 +162,7 @@ export const BROWSER_GENERAL_SETTING_KEYS = [
   'defaultViewport',
   'downloadsDir',
   'executable',
+  'keepSessionCookies',
 ] as const satisfies ReadonlyArray<keyof BrowserProfileSettingsView>;
 
 export interface BrowserProfilesDeps {
@@ -258,6 +261,8 @@ export class BrowserProfiles extends Context.Service<
     readonly create: (input: {
       readonly name: string;
       readonly bindTo?: BrowserProfileBindingScope;
+      /** PAN-6045: where an imported profile's cookies came from; with it the kind is `imported`. */
+      readonly source?: BrowserProfileSource;
     }) => Effect.Effect<BrowserProfileView, BrowserProfilesError>;
     readonly rename: (profileId: string, name: string) => Effect.Effect<BrowserProfileView, BrowserProfilesError>;
     /** Closes the profile's tabs and partitions, deletes its directories and rows. */
@@ -421,6 +426,7 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     defaultViewport: settings.defaultViewport,
     downloadsDir: settings.downloadsDir,
     executable: settings.executable,
+    keepSessionCookies: settings.keepSessionCookies,
   });
 
   /** Deletes a profile: tabs, partition, directories, rows, and the default setting naming it. */
@@ -504,7 +510,9 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
       let profileId = deps.newProfileId();
       while (stored.some((profile) => profile.profileId === profileId)) profileId = deps.newProfileId();
       const now = deps.now();
-      await deps.profiles.insertProfile({ profileId, name, kind: 'persistent', owner: null, source: null, createdAt: now, updatedAt: now });
+      const source = input.source ?? null;
+      const kind = source === null ? 'persistent' : 'imported';
+      await deps.profiles.insertProfile({ profileId, name, kind, owner: null, source, createdAt: now, updatedAt: now });
       if (input.bindTo !== undefined) await deps.profiles.setBinding(input.bindTo, profileId);
       return viewOf(profileId);
     });
@@ -550,6 +558,8 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
         ...(input.identity === undefined ? {} : { identity: input.identity }),
         ...Object.fromEntries(BROWSER_GENERAL_SETTING_KEYS.filter((key) => input[key] !== undefined).map((key) => [key, input[key]])),
       });
+      // PAN-6045: turning it off deletes every snapshot; turning it on snapshots the open partitions.
+      if (input.keepSessionCookies !== undefined) await run(browser.setSessionCookiesEnabled(saved.keepSessionCookies));
       return settingsView(saved);
     });
 
@@ -567,7 +577,10 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
         const removed = (await countCookies(profileId)) ?? 0;
         return { removed, reloadedTabs: await run(browser.restartPartition(profileId)) };
       }
-      const { removed } = await clearProfileCookies(await run(browser.partitionContext(profileId)), scope);
+      const context = await run(browser.partitionContext(profileId));
+      // PAN-6045 H-4: under the cookie lock, then the session snapshot is rewritten so a stale one cannot resurrect them.
+      const { removed } = await withCookieMutationLock(profileId, () => clearProfileCookies(context, scope));
+      await run(browser.saveSessionCookies(profileId));
       if (scope === 'google' || (await deps.sites.deleteTrustForProfile(profileId)) === 0) return { removed, reloadedTabs: 0 };
       return { removed, reloadedTabs: await run(browser.restartPartition(profileId)) };
     });

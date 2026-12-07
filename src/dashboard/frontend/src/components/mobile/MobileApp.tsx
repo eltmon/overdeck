@@ -30,6 +30,7 @@ import { EventRouter } from '../EventRouter';
 import { NewBuildBanner } from '../NewBuildBanner';
 import { useConnectionState } from '../../lib/connectionState';
 import { isNativeShell } from '../../lib/nativeShell';
+import { useNotificationPauseSync } from '../../lib/notificationPause';
 import { useVisualViewportVars } from '../../lib/visualViewport';
 import { MobileNeedsYou } from './MobileNeedsYou';
 import { MobileConversations } from './MobileConversations';
@@ -130,6 +131,7 @@ export default function MobileApp({ headerSlot }: { headerSlot?: ReactNode } = {
   const [initialDeepLink] = useState(() => route.subjectId !== null || route.conversationId !== null || route.issueId !== null);
   useServiceWorkerRegistration();
   useVisualViewportVars();
+  useNotificationPauseSync(); // PAN-6264 D-11
   // The /m web shell's System/Light/Dark (PAN-5208 D-6); a no-op in the phone app.
   useMobileAppearance();
   // Once, from the first render: the install event fires only near page load.

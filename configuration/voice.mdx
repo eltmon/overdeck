@@ -131,6 +131,13 @@ These settings are in **Settings → TTS** and in the `tts` block of `~/.overdec
 | (config file only) | `tts.mutedIssues` | none | Silences announcements about the listed issues, for example `[PAN-123]`. |
 | (config file only) | `tts.lifecycle` | `true` | Set `false` to silence the planning and work agent start and finish announcements. |
 
+While notifications are paused ([Pause all
+notifications](/configuration/push-notifications#pause-all-notifications)), automatic
+announcements are dropped, not saved for later: nothing missed during the pause plays on resume.
+Voice previews in Settings and **Speak** in the Activity panel still play, because they are your
+own check, not an automatic announcement. `say.sh` and the optional external `pan-tts` SSE
+subscriber talk to the TTS daemon directly and are not paused either.
+
 ### Voices and wording per event type
 
 Every announcement carries an event type. Map an event type to a saved voice with `tts.voiceMap`, or replace its words with `tts.utteranceTemplates`. A template can include `{issueId}`, which becomes the issue ID.

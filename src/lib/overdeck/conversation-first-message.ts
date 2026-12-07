@@ -9,7 +9,8 @@
  *
  * `moveDraft` renames `conversation-attachments/draft-<draftId>/` to the new
  * conversation's folder, so every path the agent sees is inside its own
- * conversation's folder (D-2). The caller runs it after validation and before
+ * conversation's folder (D-2); draft paths named in the text are rewritten to
+ * match (PAN-6041). The caller runs it after validation and before
  * `createConversation`.
  *
  * The attachment stage comes from its leaf module, never the message module,
@@ -80,13 +81,16 @@ export async function prepareFirstMessage(input: FirstMessageInput): Promise<Fir
   // Uploads are flat files in the draft folder, so each keeps its basename after the move.
   const conversationDir = getConversationAttachmentDir(conversationName);
   const movedPaths = attachments.map((path) => join(conversationDir, basename(path)));
+  // PAN-6041: text that names a draft file by path (the browser notes envelope lists each
+  // screenshot) must point where the move puts it, so a model without image input can read it.
+  const movedText = text.split(`${getConversationAttachmentDir(draftDirName)}/`).join(`${conversationDir}/`);
   const moveDraft = async (): Promise<string[]> => {
     await rename(getConversationAttachmentDir(draftDirName), conversationDir);
     return movedPaths;
   };
   if (!deliverFirstMessage) return { ok: true, message: '', titleText: '', moveDraft };
 
-  const composed = [movedPaths.map((path) => `@${path}`).join('\n'), text].filter(Boolean).join('\n');
+  const composed = [movedPaths.map((path) => `@${path}`).join('\n'), movedText].filter(Boolean).join('\n');
   const partition = partitionAttachmentsForModel(composed, movedPaths, modelSupportsImages(model ?? ''));
   if (partition.droppedImageCount > 0 && !partition.outboundMessage && partition.effectiveAttachmentPaths.length === 0) {
     return refuse(422, `${model ?? 'This model'} can't read images. Switch to a vision-capable model to send images.`);

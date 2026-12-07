@@ -238,6 +238,11 @@ browser must not become a way around isolation:
   once, checks where the open file is (not what the path resolved to earlier), reads the bytes
   from that handle and gives the page the bytes, never a path (`agent-upload.ts`). Only regular
   files are read, and one upload takes less than 50 MiB.
+- **Write roots (PAN-6043 D-16).** The browser writes agent files as the dashboard user only to
+  `~/.overdeck/tmp/browser-captures/<agent>`, `~/.overdeck/tmp/browser-downloads/<agent>` and a
+  `browser_download path` whose real folder lies inside the caller's roots (an existing file is
+  refused); anything else is `browser_write_path_denied`. A sign-in `passwordFile` must resolve
+  inside the caller's roots or its request_secret folder (`browser_secret_path_denied`).
 - **Scope and cookies.** An agent reaches only its own issue's or conversation's tabs, opens tabs
   in the Agents profile (not the operator's cookie jar), and cannot run scripts in another
   profile's tab. The fence classifies the `/api/browser/agent/*` writes as `handler`: the route

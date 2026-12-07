@@ -35,6 +35,9 @@ describe('config-yaml browser block (PAN-6037)', () => {
       defaultViewport: { _tag: 'Fill' },
       downloadsDir: join(homedir(), 'Downloads'),
       agentAccess: { enabled: true, enabledSet: false, projects: {}, privateNetwork: 'loopback' },
+      cookieImport: true,
+      cookieImportSet: false,
+      keepSessionCookies: true,
     });
     expect(readBrowserConfig()).toEqual(DEFAULT_NORMALIZED_BROWSER);
   });

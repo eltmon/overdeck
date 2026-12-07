@@ -48,7 +48,14 @@ export function useCreateConversation(deckKey: string | null, onCreated?: (conv:
   const { openInDeck } = useDeckNavigation();
 
   const create = useCallback(
-    async (projectKey?: string, harnessOverride?: Harness, message?: string, viewMode?: ViewMode): Promise<CreateConversationResult> => {
+    async (
+      projectKey?: string,
+      harnessOverride?: Harness,
+      message?: string,
+      viewMode?: ViewMode,
+      /** PAN-6041: first-message attachments from a draft folder, and the issue to link. */
+      extras?: { attachments?: readonly string[]; draftId?: string; issueId?: string | null },
+    ): Promise<CreateConversationResult> => {
       try {
         const { model: defaultModel, harness: defaultHarness, effort } = useNewConversationDefaults.getState();
         const harness = harnessOverride ?? defaultHarness;
@@ -73,6 +80,9 @@ export function useCreateConversation(deckKey: string | null, onCreated?: (conv:
         if (projectKey) payload.projectKey = projectKey;
         const trimmedMessage = message?.trim();
         if (trimmedMessage) payload.message = trimmedMessage;
+        if (extras?.attachments?.length) payload.attachments = extras.attachments;
+        if (extras?.draftId) payload.draftId = extras.draftId;
+        if (extras?.issueId) payload.issueId = extras.issueId;
         const res = await fetch('/api/conversations', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

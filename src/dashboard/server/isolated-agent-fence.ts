@@ -7,7 +7,8 @@
  * is isolated (`isIsolatedTokenRole`; a token with no role counts as isolated) is refused:
  * - on `/ws/terminal` and `/ws/forward` (attaching to or typing into a pane);
  * - on every route that starts an unisolated conversation (`FENCED_ROUTES`), and on operator-wide
- *   writes: order books, shared skill packs and overrides, recovery holds, self-update, UI open;
+ *   writes: order books, shared skill packs and overrides, recovery holds, self-update, UI open,
+ *   the machine-wide notification pause;
  * - on a write to a conversation, a message to an agent, or a worker or lane stop, that is not an
  *   allowed target.
  *
@@ -221,6 +222,7 @@ const FENCED_ROUTES: ReadonlySet<string> = new Set([
   'POST /api/versions/self/update',
   'DELETE /api/versions/self/update',
   'POST /api/ui/open',
+  'POST /api/notifications/pause', // PAN-6264: a machine-wide pause is operator-wide state
 ]);
 
 /**

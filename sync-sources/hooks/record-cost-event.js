@@ -17730,7 +17730,7 @@ function isEffortLevel(value) {
 }
 //#endregion
 //#region ../../packages/contracts/src/browser-profile.ts
-const NonEmptyString$3 = String$1.check(isMinLength(1));
+const NonEmptyString$5 = String$1.check(isMinLength(1));
 const trim = (value) => {
 	const trimmed = value.trim();
 	return trimmed.length === value.length ? value : trimmed;
@@ -17740,10 +17740,10 @@ const TrimmedString = String$1.pipe(decodeTo(String$1, transform({
 	encode: trim
 })));
 const isNonBlank = makeFilter((value) => value.trim().length > 0, { expected: "a non-blank string" });
-const TrimmedNonEmptyString$1 = TrimmedString.check(isNonBlank);
+const TrimmedNonEmptyString$2 = TrimmedString.check(isNonBlank);
 /** Control characters could collide with client cache-key delimiters and select another partition. */
-const BrowserProfileId = TrimmedNonEmptyString$1.check(isMaxLength(64), isPattern(/^[^\p{Cc}]+$/u));
-TrimmedNonEmptyString$1.check(isMaxLength(48));
+const BrowserProfileId = TrimmedNonEmptyString$2.check(isMaxLength(64), isPattern(/^[^\p{Cc}]+$/u));
+TrimmedNonEmptyString$2.check(isMaxLength(48));
 const BrowserProfileKind = Literals([
 	"persistent",
 	"ephemeral",
@@ -17762,15 +17762,15 @@ const BrowserIdentityMode = Literals(["standard", "chrome"]);
 const BrowserProfileBindingScope = Union([
 	Struct({
 		kind: Literal("project"),
-		projectKey: NonEmptyString$3
+		projectKey: NonEmptyString$5
 	}),
 	Struct({
 		kind: Literal("issue"),
-		issueId: NonEmptyString$3
+		issueId: NonEmptyString$5
 	}),
 	Struct({
 		kind: Literal("conversation"),
-		name: NonEmptyString$3
+		name: NonEmptyString$5
 	})
 ]);
 Struct({
@@ -17896,13 +17896,13 @@ const BrowserPermissionRequest = Struct({
 });
 //#endregion
 //#region ../../packages/contracts/src/browser.ts
-const NonEmptyString$2 = String$1.check(isMinLength(1));
-const NonNegativeInt$3 = Int.check(isGreaterThanOrEqualTo(0));
+const NonEmptyString$4 = String$1.check(isMinLength(1));
+const NonNegativeInt$4 = Int.check(isGreaterThanOrEqualTo(0));
 const PositiveInt$3 = Int.check(isGreaterThanOrEqualTo(1));
 const BROWSER_URL_MAX_LENGTH = 2048;
-const Url$1 = NonEmptyString$2.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const Url$1 = NonEmptyString$4.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 const Title = String$1.check(isMaxLength(512));
-const BrowserTabId = NonEmptyString$2.check(isMaxLength(128));
+const BrowserTabId = NonEmptyString$4.check(isMaxLength(128));
 const BROWSER_VIEWPORT_MAX_DIMENSION = 3840;
 const BROWSER_VIEWPORT_MAX_AREA = 3840 * 2160;
 const BrowserViewportDimension = Int.check(isBetween({
@@ -17960,7 +17960,7 @@ const FaviconDataUrl = String$1.check(isMaxLength(8192), isStartsWith("data:imag
 /** The PDF a tab shows (CP-P): the document URL and the file name to save it under. */
 const BrowserTabPdf = Struct({
 	url: Url$1,
-	fileName: NonEmptyString$2.check(isMaxLength(255))
+	fileName: NonEmptyString$4.check(isMaxLength(255))
 });
 const BrowserNavStatus = Union([
 	TaggedStruct("Idle", {}),
@@ -18003,20 +18003,20 @@ const BrowserEngineFailureReason = Literals([
 const BrowserTabOwner = Union([
 	Struct({
 		kind: Literal("conversation"),
-		name: NonEmptyString$2
+		name: NonEmptyString$4
 	}),
 	Struct({
 		kind: Literal("issue"),
-		issueId: NonEmptyString$2
+		issueId: NonEmptyString$4
 	}),
 	Struct({
 		kind: Literal("floating"),
-		group: optional(NonEmptyString$2.check(isMaxLength(128)))
+		group: optional(NonEmptyString$4.check(isMaxLength(128)))
 	})
 ]);
 /** The agent assigned to drive a tab (PAN-6042 D-17); `label` is "<ISSUE-ID> · <role>" or a conversation title. */
 const BrowserTabAgent = Struct({
-	id: NonEmptyString$2,
+	id: NonEmptyString$4,
 	label: String$1
 });
 const BrowserTabLifecycle = Union([
@@ -18036,7 +18036,7 @@ const BrowserTabSnapshot = Struct({
 	tabId: BrowserTabId,
 	owner: BrowserTabOwner,
 	/** Fixed at open. */
-	profileId: NonEmptyString$2,
+	profileId: NonEmptyString$4,
 	navStatus: BrowserNavStatus,
 	lifecycle: BrowserTabLifecycle,
 	canGoBack: Boolean$1,
@@ -18075,13 +18075,13 @@ const BrowserTabSnapshot = Struct({
 Struct({
 	tabs: ArraySchema(BrowserTabSnapshot),
 	/** Identifies the current server process so revision resets are safe. */
-	serverEpoch: NonEmptyString$2,
-	revision: NonNegativeInt$3
+	serverEpoch: NonEmptyString$4,
+	revision: NonNegativeInt$4
 });
 const BrowserTabEventBaseSchema = Struct({
 	tabId: BrowserTabId,
 	createdAt: String$1,
-	serverEpoch: NonEmptyString$2,
+	serverEpoch: NonEmptyString$4,
 	/** Monotonic server state revision shared with BrowserTabListResult. */
 	revision: PositiveInt$3
 });
@@ -18143,7 +18143,7 @@ Union([
 	})
 ]);
 Struct({
-	serverEpoch: NonEmptyString$2,
+	serverEpoch: NonEmptyString$4,
 	engine: Union([Struct({
 		ok: Literal(true),
 		provider: Literals(["bundled", "external"]),
@@ -18160,8 +18160,8 @@ Struct({
 	})]),
 	warnings: ArraySchema(Literals(["no_fonts"])),
 	tabs: Struct({
-		total: NonNegativeInt$3,
-		live: NonNegativeInt$3,
+		total: NonNegativeInt$4,
+		live: NonNegativeInt$4,
 		maxTabs: PositiveInt$3
 	}),
 	memorySaver: Struct({
@@ -20765,10 +20765,10 @@ Struct({
 "•".repeat(8);
 //#endregion
 //#region ../../packages/contracts/src/browser-chrome.ts
-const NonEmptyString$1 = String$1.check(isMinLength(1));
-const NonNegativeInt$2 = Int.check(isGreaterThanOrEqualTo(0));
+const NonEmptyString$3 = String$1.check(isMinLength(1));
+const NonNegativeInt$3 = Int.check(isGreaterThanOrEqualTo(0));
 const PositiveInt$2 = Int.check(isGreaterThanOrEqualTo(1));
-const Url = NonEmptyString$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const Url = NonEmptyString$3.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 const BROWSER_FIND_MAX_MATCHES = 1e3;
 /** Longest find query. */
 const BROWSER_FIND_MAX_TEXT = 1e3;
@@ -20952,12 +20952,12 @@ function isValidSearchUrlTemplate(template) {
 }
 Struct({
 	entries: ArraySchema(Struct({
-		entryId: NonEmptyString$1,
+		entryId: NonEmptyString$3,
 		url: Url,
 		title: String$1,
 		/** null: a floating tab's visit, or a visit no project claimed. */
 		projectKey: NullOr(String$1),
-		profileId: NonEmptyString$1,
+		profileId: NonEmptyString$3,
 		visitCount: PositiveInt$2,
 		/** ISO timestamp. */
 		lastVisitedAt: String$1,
@@ -20965,18 +20965,19 @@ Struct({
 	})),
 	nextCursor: NullOr(String$1)
 });
+const BrowserDownloadState = Literals([
+	"inProgress",
+	"completed",
+	"cancelled",
+	"failed"
+]);
 const BrowserDownloadItem = Struct({
-	id: NonEmptyString$1,
-	fileName: NonEmptyString$1,
+	id: NonEmptyString$3,
+	fileName: NonEmptyString$3,
 	url: Url,
-	state: Literals([
-		"inProgress",
-		"completed",
-		"cancelled",
-		"failed"
-	]),
+	state: BrowserDownloadState,
 	/** Known once the file is saved. */
-	sizeBytes: NullOr(NonNegativeInt$2),
+	sizeBytes: NullOr(NonNegativeInt$3),
 	/** ISO timestamps. */
 	startedAt: String$1,
 	completedAt: NullOr(String$1),
@@ -21007,7 +21008,150 @@ Struct({
 	defaultAppearance: BrowserAppearance,
 	defaultViewport: BrowserViewportSetting,
 	/** Absolute path on the server. */
-	downloadsDir: NonEmptyString$1
+	downloadsDir: NonEmptyString$3,
+	/** Keep session cookies across engine restarts (PAN-6045 ORCA-12). */
+	keepSessionCookies: Boolean$1
+});
+//#endregion
+//#region ../../packages/contracts/src/browser-cookie-import.ts
+const NonEmptyString$2 = String$1.check(isMinLength(1));
+const BrowserCookieImportSourceId = Literals([
+	"chrome",
+	"chromium",
+	"edge",
+	"brave",
+	"vivaldi",
+	"opera",
+	"arc",
+	"helium",
+	"comet",
+	"firefox",
+	"zen",
+	"safari"
+]);
+const BrowserCookieImportEngine = Literals([
+	"chromium",
+	"firefox",
+	"safari"
+]);
+/** A source row that cannot be selected. */
+const BrowserCookieImportBlockReason = Literals(["appBoundEncryption", "unsupportedPlatform"]);
+const BrowserCookieImportFailureReason = Literals([
+	"browserRunning",
+	"needsKeychainApproval",
+	"keychainItemMissing",
+	"keychainUnavailable",
+	"needsFullDiskAccess",
+	"appBoundEncryption",
+	"unsupportedPlatform",
+	"notInstalled",
+	"unknownSource",
+	"unknownSourceProfile",
+	"readFailed",
+	"noCookies",
+	"fileTooLarge",
+	"fileInvalidJson",
+	"fileNotArray",
+	"fileEmpty",
+	"fileNoValidCookies",
+	"policyDenied",
+	"checkExpired",
+	"invalidTarget",
+	"profileLimitReached",
+	"invalidProfileName",
+	"sessionUnavailable",
+	"importBusy"
+]);
+const BrowserCookieImportSource = Struct({
+	id: BrowserCookieImportSourceId,
+	name: NonEmptyString$2,
+	engine: BrowserCookieImportEngine,
+	profiles: ArraySchema(Struct({
+		directory: NonEmptyString$2,
+		name: NonEmptyString$2,
+		cookieCount: NullOr(Int)
+	})),
+	blocked: NullOr(BrowserCookieImportBlockReason)
+});
+const BrowserCookieImportPolicy = Struct({
+	allowed: Boolean$1,
+	message: NullOr(String$1),
+	organization: NullOr(String$1),
+	supportUrl: NullOr(String$1)
+});
+const BrowserCookieImportRecord = Struct({
+	profileId: NonEmptyString$2,
+	profileName: String$1,
+	sourceLabel: String$1,
+	imported: Int,
+	skipped: Int,
+	/** ISO 8601. */
+	importedAt: String$1
+});
+Struct({
+	machine: String$1,
+	platform: String$1,
+	sources: ArraySchema(BrowserCookieImportSource),
+	policy: BrowserCookieImportPolicy,
+	lastImport: NullOr(BrowserCookieImportRecord),
+	/** Distinct profile ids that have at least one import in history (the new-tab hint hides for them). */
+	importedProfileIds: ArraySchema(NonEmptyString$2)
+});
+Union([Struct({
+	kind: Literal("browser"),
+	sourceId: BrowserCookieImportSourceId,
+	profileDirectory: NonEmptyString$2
+}), Struct({
+	kind: Literal("file"),
+	fileName: NonEmptyString$2,
+	text: String$1
+})]);
+Struct({
+	checkId: NonEmptyString$2,
+	/** "Chrome · Default" or the file name. */
+	sourceLabel: String$1,
+	/** "Chrome" or "JSON file": the new profile's recorded source. */
+	sourceName: String$1,
+	total: Int,
+	importable: Int,
+	skippedGoogle: Int,
+	skippedInvalid: Int,
+	/** At most `BROWSER_COOKIE_IMPORT_PREVIEW_DOMAINS`, most cookies first. */
+	domains: ArraySchema(String$1),
+	moreDomains: Int
+});
+Union([Struct({
+	kind: Literal("existing"),
+	profileId: NonEmptyString$2
+}), Struct({
+	kind: Literal("new"),
+	name: NonEmptyString$2
+})]);
+const BrowserCookieImportResult = Struct({
+	profileId: NonEmptyString$2,
+	profileName: String$1,
+	imported: Int,
+	skipped: Int,
+	skippedGoogle: Int,
+	skippedInvalid: Int,
+	/** At most `BROWSER_COOKIE_IMPORT_SKIPPED_DOMAINS`, Google domains first. */
+	skippedDomains: ArraySchema(String$1)
+});
+Struct({
+	checkId: NonEmptyString$2,
+	state: Literals([
+		"running",
+		"done",
+		"failed"
+	]),
+	total: Int,
+	written: Int,
+	currentDomain: NullOr(String$1),
+	result: NullOr(BrowserCookieImportResult),
+	failure: NullOr(Struct({
+		reason: BrowserCookieImportFailureReason,
+		message: String$1
+	}))
 });
 //#endregion
 //#region ../../packages/contracts/src/dashboard-handoff.ts
@@ -21052,7 +21196,7 @@ const maxString = (n) => String$1.check(isMaxLength(n));
 const DesignId = String$1.check(isMinLength(1), isMaxLength(DESIGN_ID_MAX_LENGTH));
 const Label = maxString(BROWSER_DESIGN_LIMITS.labelMaxLength);
 const StyleValue = maxString(STYLE_VALUE_MAX_LENGTH);
-const NonNegativeInt$1 = Int.check(isGreaterThanOrEqualTo(0));
+const NonNegativeInt$2 = Int.check(isGreaterThanOrEqualTo(0));
 const PositiveInt$1 = Int.check(isGreaterThanOrEqualTo(1));
 const maxItems = (item, n) => ArraySchema(item).check(isMaxLength(n));
 const BrowserDesignTool = Literals([
@@ -21318,7 +21462,7 @@ const BrowserNoteScreenshot = Struct({
 	path: String$1,
 	width: PositiveInt$1,
 	height: PositiveInt$1,
-	bytes: NonNegativeInt$1
+	bytes: NonNegativeInt$2
 });
 const BrowserNoteImage = Struct({
 	id: String$1,
@@ -21327,7 +21471,7 @@ const BrowserNoteImage = Struct({
 	mimeType: String$1
 });
 const Comment = maxString(BROWSER_DESIGN_LIMITS.commentMaxLength);
-Struct({
+const BrowserNote = Struct({
 	id: String$1,
 	tabId: BrowserTabId,
 	kind: BrowserNoteKind,
@@ -21361,8 +21505,8 @@ const BROWSER_STREAM_DIALOG_TEXT_LIMIT = 4e3;
 const BROWSER_SELECT_MENU_OPTION_LIMIT = 1e4;
 /** Most characters of a file chooser `accept` list. */
 const BROWSER_FILE_CHOOSER_ACCEPT_LIMIT = 1024;
-const NonEmptyString = String$1.check(isMinLength(1));
-const NonNegativeInt = Int.check(isGreaterThanOrEqualTo(0));
+const NonEmptyString$1 = String$1.check(isMinLength(1));
+const NonNegativeInt$1 = Int.check(isGreaterThanOrEqualTo(0));
 const PositiveInt = Int.check(isGreaterThanOrEqualTo(1));
 const Modifiers = Int.check(isBetween({
 	minimum: 0,
@@ -21405,7 +21549,7 @@ Union([
 		y: Finite,
 		button: BrowserStreamMouseButton,
 		/** Pressed buttons: left 1, right 2, middle 4, back 8, forward 16. */
-		buttons: NonNegativeInt,
+		buttons: NonNegativeInt$1,
 		clickCount: Int.check(isBetween({
 			minimum: 0,
 			maximum: 3
@@ -21426,7 +21570,7 @@ Union([
 		key: String$1,
 		code: String$1,
 		/** Windows virtual key code (DOM `keyCode`); Enter, Backspace and arrows need it. */
-		keyCode: optional(NonNegativeInt),
+		keyCode: optional(NonNegativeInt$1),
 		/** Only for printable keys without Ctrl or Meta. */
 		text: optional(String$1),
 		modifiers: Modifiers
@@ -21442,7 +21586,7 @@ Union([
 	}),
 	Struct({
 		type: Literal("navigate"),
-		url: NonEmptyString.check(isMaxLength(BROWSER_URL_MAX_LENGTH))
+		url: NonEmptyString$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH))
 	}),
 	Struct({
 		type: Literal("history"),
@@ -21456,7 +21600,7 @@ Union([
 	Struct({
 		type: Literal("selectMenu"),
 		id: String$1,
-		index: NonNegativeInt
+		index: NonNegativeInt$1
 	}),
 	Struct({
 		type: Literal("externalApp"),
@@ -21558,7 +21702,7 @@ const ControlOutput = Struct({
 	canOperate: Boolean$1,
 	controller: BrowserStreamController,
 	agent: NullOr(BrowserStreamAgent),
-	generation: NonNegativeInt,
+	generation: NonNegativeInt$1,
 	dialog: NullOr(BrowserStreamDialog)
 });
 const FileChooserOutput = Struct({
@@ -21625,14 +21769,14 @@ Union([
 	}),
 	Struct({
 		type: Literal("stats"),
-		latencyMs: NonNegativeInt
+		latencyMs: NonNegativeInt$1
 	}),
 	Struct({
 		type: Literal("pointer"),
 		phase: Literals(["move", "click"]),
 		x: Finite,
 		y: Finite,
-		sequence: NonNegativeInt
+		sequence: NonNegativeInt$1
 	}),
 	Struct({
 		type: Literal("unavailable"),
@@ -21697,11 +21841,11 @@ Union([
 const BROWSER_AUTOMATION_MAX_TIMEOUT_MS = 5e4;
 /** Longest `browser_evaluate` expression and largest evaluate answer (t3code `MAX_EVALUATION_BYTES`). */
 const BROWSER_AUTOMATION_MAX_EVALUATION_BYTES = 64e3;
-const TrimmedNonEmptyString = String$1.check(isTrimmed()).check(isNonEmpty());
+const TrimmedNonEmptyString$1 = String$1.check(isTrimmed()).check(isNonEmpty());
 const NonBlankString = String$1.check(makeFilter((value) => value.trim().length > 0 || "Expected a non-blank string."));
-const BoundedUrl = TrimmedNonEmptyString.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const BoundedUrl = TrimmedNonEmptyString$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 const URL_GUIDANCE = "Absolute http(s) URL, or about:blank.";
-const OptionalTimeoutMs = optional(Int.check(isGreaterThan(0)).check(isLessThanOrEqualTo(BROWSER_AUTOMATION_MAX_TIMEOUT_MS))).annotate({ description: "Default 15000. At most 50000." });
+const OptionalTimeoutMs$1 = optional(Int.check(isGreaterThan(0)).check(isLessThanOrEqualTo(BROWSER_AUTOMATION_MAX_TIMEOUT_MS))).annotate({ description: "Default 15000. At most 50000." });
 const OptionalExpectUrl = optional(BoundedUrl).annotate({ description: "Refuse the step when the tab's URL is not exactly this." });
 /** A measured viewport; Fill can measure below the selectable minimum (t3code `PreviewRenderedViewportSize`). */
 const BrowserRenderedViewportSize = Struct({
@@ -21718,7 +21862,7 @@ const BrowserAutomationTabOwner = Literals([
 ]);
 /** The agent assigned to a tab (PRD D-15 label). */
 const BrowserAutomationAgent = Struct({
-	id: TrimmedNonEmptyString,
+	id: TrimmedNonEmptyString$1,
 	label: String$1
 });
 const VISIBLE_DESCRIPTION = "True while a person has this tab open in a dashboard browser pane.";
@@ -21741,6 +21885,14 @@ const BrowserAutomationTabSummary = Struct({
 	openerTabId: optional(BrowserTabId),
 	openedByCaller: Boolean$1
 });
+Struct({ tabs: ArraySchema(Struct({
+	tabId: BrowserTabId,
+	url: String$1,
+	title: String$1,
+	notes: ArraySchema(BrowserNote),
+	/** The notes as Design Feedback markdown, page details included. */
+	markdown: String$1
+})) });
 const BrowserAutomationDialogState = Struct({
 	type: String$1,
 	message: String$1,
@@ -21750,6 +21902,48 @@ const BrowserAutomationDialogState = Struct({
 const BrowserAutomationFileChooserState = Struct({
 	multiple: Boolean$1,
 	accept: String$1
+});
+/** Agent media features of one tab; null clears a feature. `prefers-color-scheme` stays with browser_set_appearance. */
+const BrowserAgentMedia = Struct({
+	reducedMotion: optional(NullOr(Literals(["reduce", "no-preference"]))),
+	forcedColors: optional(NullOr(Literals(["active", "none"]))),
+	contrast: optional(NullOr(Literals([
+		"more",
+		"less",
+		"no-preference"
+	]))),
+	type: optional(NullOr(Literals(["screen", "print"])))
+});
+const BrowserAgentGeolocation = Struct({
+	latitude: Finite.check(isBetween({
+		minimum: -90,
+		maximum: 90
+	})),
+	longitude: Finite.check(isBetween({
+		minimum: -180,
+		maximum: 180
+	})),
+	accuracy: optional(Finite.check(isGreaterThanOrEqualTo(0)))
+});
+/** What an agent changed or started on a tab, as `browser_status` reports it (PRD D-18). */
+const BrowserAgentEnvironment = Struct({
+	offline: Boolean$1,
+	/** Header names only; values are never echoed. */
+	headers: ArraySchema(String$1),
+	geolocation: NullOr(Struct({
+		latitude: Finite,
+		longitude: Finite,
+		accuracy: Finite
+	})),
+	/** Only the origin the credentials answer; the username and password are never echoed. */
+	credentials: NullOr(Struct({ origin: String$1 })),
+	media: NullOr(BrowserAgentMedia),
+	interceptRules: Int,
+	capture: NullOr(Struct({
+		startedAt: String$1,
+		entries: Int
+	})),
+	recording: NullOr(Struct({ startedAt: String$1 }))
 });
 Struct({
 	tabId: NullOr(BrowserTabId),
@@ -21769,6 +21963,9 @@ Struct({
 	viewportSetting: optional(BrowserViewportSetting),
 	viewport: optional(BrowserRenderedViewportSize),
 	profileId: optional(String$1),
+	/** The tab's downloads. Omitted for an agent on a tab of another profile (PRD D-13). */
+	downloads: optional(ArraySchema(BrowserDownloadItem)),
+	environment: optional(BrowserAgentEnvironment),
 	tabs: ArraySchema(BrowserAutomationTabSummary)
 });
 Struct({
@@ -21802,7 +21999,7 @@ Struct({
 	action: optional(BrowserAutomationNavigateAction).annotate({ description: "Default 'goto'." }),
 	url: optional(BoundedUrl).annotate({ description: `Website URL for 'goto'. ${URL_GUIDANCE}` }),
 	readiness: optional(BrowserAutomationReadiness).annotate({ description: "Default 'load'. 'none': return at once." }),
-	timeoutMs: OptionalTimeoutMs,
+	timeoutMs: OptionalTimeoutMs$1,
 	expectUrl: OptionalExpectUrl
 }).check(makeFilter((input) => {
 	const action = input.action ?? "goto";
@@ -21824,7 +22021,7 @@ Struct({
 	width: optional(ResizeDimension),
 	height: optional(ResizeDimension),
 	orientation: optional(BrowserViewportOrientation),
-	timeoutMs: OptionalTimeoutMs
+	timeoutMs: OptionalTimeoutMs$1
 }).check(makeFilter((input) => {
 	const hasPreset = input.preset !== void 0;
 	const hasWidth = input.width !== void 0;
@@ -21865,13 +22062,13 @@ const BrowserAutomationFindBy = Literals([
 	"testid"
 ]);
 /** A snapshot ref (`aria-ref=<generation>-<native>`); dies on navigation, a dialog, a new snapshot or a handoff. */
-const BrowserAutomationRefTarget = Struct({ ref: TrimmedNonEmptyString });
+const BrowserAutomationRefTarget = Struct({ ref: TrimmedNonEmptyString$1 });
 /** A CSS selector, or an XPath written `xpath=//…`. */
-const BrowserAutomationSelectorTarget = Struct({ selector: TrimmedNonEmptyString });
+const BrowserAutomationSelectorTarget = Struct({ selector: TrimmedNonEmptyString$1 });
 /** A semantic locator: `role` takes `name` and `exact`; the others match their attribute or text. */
 const BrowserAutomationFindTarget = Struct({ find: Struct({
 	by: BrowserAutomationFindBy,
-	value: TrimmedNonEmptyString,
+	value: TrimmedNonEmptyString$1,
 	name: optional(String$1),
 	exact: optional(Boolean$1)
 }) });
@@ -21930,7 +22127,7 @@ const KeyModifiers = ArraySchema(Literals([
 const UploadPaths = ArraySchema(String$1.check(isNonEmpty())).check(isMaxLength(20));
 const StepFields = {
 	...BrowserAutomationTabTargetFields,
-	timeoutMs: OptionalTimeoutMs,
+	timeoutMs: OptionalTimeoutMs$1,
 	expectUrl: OptionalExpectUrl
 };
 const TargetedFields = {
@@ -21993,7 +22190,7 @@ Struct({
 });
 Struct({
 	...StepFields,
-	key: Union([Literal(" "), TrimmedNonEmptyString]),
+	key: Union([Literal(" "), TrimmedNonEmptyString$1]),
 	modifiers: optional(KeyModifiers)
 });
 Struct({
@@ -22056,7 +22253,9 @@ const BrowserAutomationEffects = Struct({
 		removed: ArraySchema(String$1)
 	})])),
 	loading: Boolean$1,
-	settled: Boolean$1
+	settled: Boolean$1,
+	/** `window.print()` calls refused during the action on an agent-led tab (PRD D-12). */
+	blockedPrints: optional(Int)
 });
 Struct({
 	result: optional(Unknown),
@@ -22088,7 +22287,7 @@ Struct({
 });
 Struct({
 	...BrowserAutomationTabTargetFields,
-	expression: TrimmedNonEmptyString.check(isMaxLength(BROWSER_AUTOMATION_MAX_EVALUATION_BYTES)),
+	expression: TrimmedNonEmptyString$1.check(isMaxLength(BROWSER_AUTOMATION_MAX_EVALUATION_BYTES)),
 	awaitPromise: optional(Boolean$1.annotate({ description: "Default true." }))
 });
 Struct({
@@ -22096,14 +22295,14 @@ Struct({
 	target: optional(BrowserAutomationElementTarget),
 	state: optional(Literals(["visible", "hidden"])).annotate({ description: "Wait for the target to be visible or hidden. Default visible." }),
 	text: optional(NonBlankString).annotate({ description: "Case counts." }),
-	url: optional(TrimmedNonEmptyString).annotate({ description: "A glob with * matches the whole URL; anything else matches a substring." }),
+	url: optional(TrimmedNonEmptyString$1).annotate({ description: "A glob with * matches the whole URL; anything else matches a substring." }),
 	load: optional(Literals([
 		"load",
 		"domcontentloaded",
 		"networkidle"
 	])),
-	fn: optional(TrimmedNonEmptyString.check(isMaxLength(BROWSER_AUTOMATION_MAX_EVALUATION_BYTES))).annotate({ description: "A JavaScript expression to wait on until it is truthy." }),
-	timeoutMs: OptionalTimeoutMs
+	fn: optional(TrimmedNonEmptyString$1.check(isMaxLength(BROWSER_AUTOMATION_MAX_EVALUATION_BYTES))).annotate({ description: "A JavaScript expression to wait on until it is truthy." }),
+	timeoutMs: OptionalTimeoutMs$1
 }).check(makeFilter((input) => {
 	if (input.state !== void 0 && input.target === void 0) return "state needs a target.";
 	return input.target !== void 0 || input.text !== void 0 || input.url !== void 0 || input.load !== void 0 || input.fn !== void 0 || "Provide at least one wait condition.";
@@ -22120,7 +22319,9 @@ const BrowserAutomationNetworkEntry = Struct({
 	status: NullOr(Number$1),
 	failed: Boolean$1,
 	errorText: optional(String$1),
-	timestamp: String$1
+	timestamp: String$1,
+	/** Playwright's resource type (`document`, `xhr`, `fetch`, `script`, …) when known. */
+	resourceType: optional(String$1)
 });
 const BrowserAutomationActionEvent = Struct({
 	id: String$1,
@@ -22140,7 +22341,7 @@ const BrowserAutomationSnapshotFlags = Struct({
 	interactive: optional(Boolean$1.annotate({ description: "Keep only interactive elements." })),
 	compact: optional(Boolean$1.annotate({ description: "Drop unnamed structural lines." })),
 	depth: optional(Int.check(isGreaterThanOrEqualTo(1))),
-	selector: optional(TrimmedNonEmptyString).annotate({ description: "Snapshot only the subtree of this CSS or xpath=… selector." }),
+	selector: optional(TrimmedNonEmptyString$1).annotate({ description: "Snapshot only the subtree of this CSS or xpath=… selector." }),
 	urls: optional(Boolean$1.annotate({ description: "Keep link URLs. Default false." })),
 	delta: optional(Boolean$1.annotate({ description: "Answer only the lines added and removed since your last delta." })),
 	includeImage: optional(Boolean$1.annotate({ description: "Return a screenshot. Default false." })),
@@ -22187,7 +22388,8 @@ Struct({
 	format: optional(Literals(["png", "jpeg"])),
 	annotate: optional(Boolean$1.annotate({ description: "Draw each snapshot ref's label at its element." })),
 	ifChanged: optional(Boolean$1.annotate({ description: "Answer { unchanged: true } when the page looks the same as last time." })),
-	save: optional(Boolean$1.annotate({ description: "Save the image and return its path." }))
+	save: optional(Boolean$1.annotate({ description: "Save the image and return its path." })),
+	fullPage: optional(Boolean$1.annotate({ description: "Capture the whole page, not only the viewport. Not with annotate or ifChanged." }))
 });
 Struct({
 	mimeType: Literals(["image/png", "image/jpeg"]),
@@ -22195,7 +22397,8 @@ Struct({
 	width: Int,
 	height: Int,
 	unchanged: optional(Boolean$1),
-	screenshotPath: optional(String$1)
+	screenshotPath: optional(String$1),
+	fullPage: optional(Boolean$1)
 });
 /** Which private addresses agents may load: `loopback` keeps dev servers on this machine reachable. */
 const BrowserAgentPrivateNetwork = Literals([
@@ -22247,8 +22450,328 @@ Literals(Object.keys({
 	browser_timeout: 408,
 	browser_result_too_large: 413,
 	browser_unavailable: 503,
-	bad_request: 400
+	bad_request: 400,
+	browser_profile_data_denied: 403,
+	browser_write_path_denied: 403,
+	browser_secret_path_denied: 403,
+	browser_capture_active: 409,
+	browser_capture_not_active: 409,
+	browser_recording_active: 409,
+	browser_recording_not_active: 409,
+	browser_intercept_limit: 409
 }));
+/** Longest stored web-storage value (equals the evaluate answer limit). */
+const BROWSER_STORAGE_VALUE_MAX = BROWSER_AUTOMATION_MAX_EVALUATION_BYTES;
+const UNTRUSTED_DESCRIPTION = "Always true: the text comes from the page and is untrusted.";
+const TrimmedNonEmptyString = String$1.check(isTrimmed()).check(isNonEmpty());
+const Untrusted = Literal(true).annotate({ description: UNTRUSTED_DESCRIPTION });
+const NonNegativeInt = Int.check(isGreaterThanOrEqualTo(0));
+const utf8Bytes = (value) => new TextEncoder().encode(value).length;
+const OptionalLimit = optional(Int.check(isBetween({
+	minimum: 1,
+	maximum: 200
+}))).annotate({ description: `Default 50. At most 200.` });
+const OptionalSince = optional(String$1).annotate({ description: "ISO timestamp: only entries after it. Pass the previous answer's `now`." });
+const OptionalTimeoutMs = optional(Int.check(isGreaterThan(0)).check(isLessThanOrEqualTo(BROWSER_AUTOMATION_MAX_TIMEOUT_MS))).annotate({ description: "Default 15000. At most 50000." });
+/** Header map: at most 20 names, each value at most 8 KiB. The server refuses denied names (PRD D-8). */
+const HeaderMap = Record(TrimmedNonEmptyString, String$1.check(makeFilter((value) => utf8Bytes(value) <= 8192 || `A header value is at most 8192 bytes.`))).check(makeFilter((headers) => Object.keys(headers).length <= 20 || `At most 20 headers.`));
+Struct({
+	...BrowserAutomationTabTargetFields,
+	limit: OptionalLimit,
+	level: optional(Union([String$1, ArraySchema(String$1)])).annotate({ description: "Only these levels (log, info, warning, error, debug)." }),
+	since: OptionalSince
+});
+Struct({
+	entries: ArraySchema(BrowserAutomationConsoleEntry),
+	total: NonNegativeInt,
+	truncated: Boolean$1,
+	now: String$1,
+	untrusted: Untrusted
+});
+Struct({
+	...BrowserAutomationTabTargetFields,
+	limit: OptionalLimit,
+	since: OptionalSince,
+	failedOnly: optional(Boolean$1),
+	urlIncludes: optional(String$1).annotate({ description: "Only URLs containing this text." }),
+	resourceType: optional(String$1).annotate({ description: "Only this resource type: document, xhr, fetch, script, stylesheet, image, …" })
+});
+Struct({
+	entries: ArraySchema(BrowserAutomationNetworkEntry),
+	total: NonNegativeInt,
+	truncated: Boolean$1,
+	now: String$1,
+	untrusted: Untrusted
+});
+const BrowserStartStop = Literals(["start", "stop"]);
+Struct({
+	...BrowserAutomationTabTargetFields,
+	action: BrowserStartStop,
+	includeBodies: optional(Boolean$1.annotate({ description: "Keep text response bodies (each ≤ 1 MiB). Default false." }))
+});
+Struct({
+	action: BrowserStartStop,
+	startedAt: String$1,
+	/** The HAR file, on stop. It holds untrusted page data. */
+	path: optional(String$1),
+	entries: optional(NonNegativeInt),
+	sizeBytes: optional(NonNegativeInt),
+	truncated: optional(Boolean$1)
+});
+const BrowserInterceptAction = Literals([
+	"continue",
+	"abort",
+	"fulfill"
+]);
+const InterceptStatus = Int.check(isBetween({
+	minimum: 100,
+	maximum: 599
+}));
+const InterceptBody = String$1.check(makeFilter((body) => utf8Bytes(body) <= 1048576 || `An intercept body is at most 1048576 bytes.`));
+/** What a rule does with a matching request; default `continue`. */
+const BrowserInterceptRuleSpec = Struct({
+	action: optional(BrowserInterceptAction),
+	headers: optional(HeaderMap),
+	status: optional(InterceptStatus),
+	contentType: optional(String$1),
+	body: optional(InterceptBody)
+});
+/** One live rule, as `list` answers it: the body is replaced by its size. */
+const BrowserInterceptRule = Struct({
+	id: TrimmedNonEmptyString,
+	pattern: TrimmedNonEmptyString,
+	action: BrowserInterceptAction,
+	headers: optional(Record(String$1, String$1)),
+	status: optional(InterceptStatus),
+	contentType: optional(String$1),
+	bodyBytes: optional(NonNegativeInt)
+});
+Struct({
+	...BrowserAutomationTabTargetFields,
+	action: Literals([
+		"enable",
+		"disable",
+		"list"
+	]),
+	patterns: optional(ArraySchema(TrimmedNonEmptyString).check(isMaxLength(20))).annotate({ description: "URL globs for enable (Playwright route patterns), one rule each. Default **/*." }),
+	rule: optional(BrowserInterceptRuleSpec),
+	ruleId: optional(TrimmedNonEmptyString).annotate({ description: "disable: remove only this rule. Omit to remove every rule." })
+}).check(makeFilter((input) => {
+	if (input.action === "enable") return input.ruleId === void 0 || "enable does not take a ruleId.";
+	if (input.patterns !== void 0 || input.rule !== void 0) return `${input.action} does not take patterns or a rule.`;
+	return input.action === "disable" || input.ruleId === void 0 || "list does not take a ruleId.";
+}));
+const BrowserInterceptHit = Struct({
+	ruleId: String$1,
+	url: String$1,
+	method: String$1,
+	action: BrowserInterceptAction,
+	timestamp: String$1
+});
+Struct({
+	rules: ArraySchema(BrowserInterceptRule),
+	hits: ArraySchema(BrowserInterceptHit),
+	untrusted: Untrusted
+});
+const BrowserAgentCredentialsInput = Struct({
+	username: String$1,
+	password: optional(String$1),
+	passwordFile: optional(TrimmedNonEmptyString).annotate({ description: "Absolute path of a file request_secret delivered to you." }),
+	origin: optional(TrimmedNonEmptyString).annotate({ description: "The origin to answer. Default: the tab's current page origin." })
+}).check(makeFilter((input) => input.password === void 0 !== (input.passwordFile === void 0) || "Give exactly one of password and passwordFile."));
+/** Media input: `colorScheme` is refused because browser_set_appearance owns it. */
+const BrowserAgentMediaInput = Struct({
+	...BrowserAgentMedia.fields,
+	colorScheme: optional(Unknown)
+}).check(makeFilter((media) => media.colorScheme === void 0 || "Use browser_set_appearance for the color scheme."));
+Struct({
+	...BrowserAutomationTabTargetFields,
+	offline: optional(Boolean$1),
+	headers: optional(HeaderMap).annotate({ description: "Extra request headers. {} clears them." }),
+	geolocation: optional(NullOr(BrowserAgentGeolocation)).annotate({ description: "null clears the override." }),
+	media: optional(BrowserAgentMediaInput),
+	credentials: optional(NullOr(BrowserAgentCredentialsInput)).annotate({ description: "HTTP sign-in for one origin. null clears it." }),
+	reset: optional(Boolean$1.annotate({ description: "Clear every override on this tab." }))
+});
+Struct({
+	environment: BrowserAgentEnvironment,
+	geolocationPermission: optional(Literals([
+		"granted",
+		"prompt",
+		"denied",
+		"unknown"
+	])),
+	message: optional(String$1)
+});
+const BrowserCookieSameSite = Literals([
+	"Strict",
+	"Lax",
+	"None"
+]);
+/** One cookie as Playwright reports it; `expires` is epoch seconds, -1 for a session cookie. */
+const BrowserCookie = Struct({
+	name: String$1,
+	value: String$1,
+	domain: String$1,
+	path: String$1,
+	expires: Number$1,
+	httpOnly: Boolean$1,
+	secure: Boolean$1,
+	sameSite: BrowserCookieSameSite
+});
+Struct({
+	...BrowserAutomationTabTargetFields,
+	action: Literals([
+		"get",
+		"set",
+		"delete"
+	]),
+	url: optional(TrimmedNonEmptyString),
+	name: optional(TrimmedNonEmptyString),
+	value: optional(String$1),
+	domain: optional(TrimmedNonEmptyString),
+	path: optional(TrimmedNonEmptyString),
+	secure: optional(Boolean$1),
+	httpOnly: optional(Boolean$1),
+	sameSite: optional(BrowserCookieSameSite),
+	expires: optional(Number$1).annotate({ description: "Epoch seconds. Omit for a session cookie." })
+}).check(makeFilter((input) => {
+	if (input.action === "set") {
+		if (input.name === void 0 || input.value === void 0) return "set needs a name and a value.";
+		if (input.url !== void 0 && input.domain !== void 0) return "Give url or domain, not both.";
+		return true;
+	}
+	if (input.action === "delete") return input.name !== void 0 || "delete needs a name.";
+	return true;
+}));
+Struct({
+	cookies: optional(ArraySchema(BrowserCookie)),
+	deleted: optional(NonNegativeInt),
+	untrusted: Untrusted
+});
+Struct({
+	...BrowserAutomationTabTargetFields,
+	area: Literals(["local", "session"]),
+	action: Literals([
+		"get",
+		"set",
+		"clear"
+	]),
+	key: optional(String$1),
+	value: optional(String$1.check(isMaxLength(BROWSER_STORAGE_VALUE_MAX)))
+}).check(makeFilter((input) => {
+	if (input.action === "set") return input.key !== void 0 && input.value !== void 0 || "set needs a key and a value.";
+	if (input.value !== void 0) return `${input.action} does not take a value.`;
+	return input.action === "get" || input.key === void 0 || "clear does not take a key.";
+}));
+Struct({
+	value: optional(NullOr(String$1)),
+	entries: optional(Record(String$1, String$1)),
+	untrusted: Untrusted
+});
+Struct({
+	...BrowserAutomationTabTargetFields,
+	action: Literals(["read", "write"]),
+	text: optional(String$1.check(isMaxLength(BROWSER_CLIPBOARD_MAX_TEXT)))
+}).check(makeFilter((input) => input.action === "write" ? input.text !== void 0 || "write needs text." : input.text === void 0 || "read does not take text."));
+Struct({
+	text: optional(String$1),
+	/** `browser`: the browser's own clipboard; `tab`: the last text this tab copied or an agent wrote. */
+	source: optional(Literals(["browser", "tab"])),
+	note: optional(String$1),
+	untrusted: optional(Untrusted)
+});
+Struct({
+	...BrowserAutomationTabTargetFields,
+	landscape: optional(Boolean$1),
+	format: optional(Literals([
+		"Letter",
+		"A4",
+		"Legal"
+	])),
+	printBackground: optional(Boolean$1.annotate({ description: "Default true." }))
+});
+Struct({
+	path: String$1,
+	sizeBytes: NonNegativeInt
+});
+Struct({
+	...BrowserAutomationTabTargetFields,
+	target: optional(BrowserAutomationElementTarget).annotate({ description: "Click this element and wait for the download it starts." }),
+	downloadId: optional(TrimmedNonEmptyString).annotate({ description: "Wait for this download (from an earlier inProgress answer)." }),
+	path: optional(TrimmedNonEmptyString).annotate({ description: "Absolute path inside your workspace or ~/.overdeck/tmp to copy the finished file to." }),
+	timeoutMs: OptionalTimeoutMs,
+	expectUrl: optional(TrimmedNonEmptyString).annotate({ description: "Refuse the click when the tab's URL is not exactly this." })
+}).check(makeFilter((input) => input.target === void 0 !== (input.downloadId === void 0) || "Give exactly one of target and downloadId."));
+Struct({
+	downloadId: String$1,
+	fileName: optional(String$1),
+	state: BrowserDownloadState,
+	sizeBytes: optional(NullOr(NonNegativeInt)),
+	url: optional(String$1),
+	/** The saved file of your own agent download, else null. */
+	path: NullOr(String$1),
+	error: optional(NullOr(String$1))
+});
+Struct({
+	...BrowserAutomationTabTargetFields,
+	action: BrowserStartStop
+});
+Struct({
+	action: BrowserStartStop,
+	startedAt: String$1,
+	path: optional(String$1),
+	mimeType: optional(Literals(["video/webm", "video/mp4"])),
+	sizeBytes: optional(NonNegativeInt),
+	truncated: optional(Boolean$1)
+});
+//#endregion
+//#region ../../packages/contracts/src/context-envelope.ts
+const CONTEXT_ENVELOPE_TAG = "overdeck_context";
+const CONTEXT_ENTRY_TAG = "context";
+`${CONTEXT_ENVELOPE_TAG}`;
+`${CONTEXT_ENVELOPE_TAG}`;
+`${CONTEXT_ENTRY_TAG}`;
+new RegExp(String.raw`<(?=/?(?:${CONTEXT_ENVELOPE_TAG}|${CONTEXT_ENTRY_TAG})\b)`, "gi");
+new RegExp(String.raw`&lt;(?=/?(?:${CONTEXT_ENVELOPE_TAG}|${CONTEXT_ENTRY_TAG})\b)`, "gi");
+new RegExp(String.raw`^<${CONTEXT_ENTRY_TAG} kind="([^"]*)"((?: [a-z][a-z0-9_-]*="[^"]*")*)>$`);
+//#endregion
+//#region ../../packages/contracts/src/browser-note-delivery.ts
+/**
+* PAN-6041 (browser P5, PRD §5.2): the notes prepare route's request and answer.
+*
+* `POST /api/browser/tabs/:tabId/notes/prepare` copies a set of notes' screenshots and pasted
+* images into the send target's durable folder and returns the notes with the copied paths, so a
+* delivered message never points at `browser/notes/<tabId>/`, which deleting a note empties.
+*/
+const NonEmptyString = String$1.check(isMinLength(1));
+const BrowserNotesPrepareTarget = Union([
+	Struct({
+		kind: Literal("conversation"),
+		name: NonEmptyString
+	}),
+	Struct({
+		kind: Literal("draft"),
+		draftId: NonEmptyString
+	}),
+	Struct({
+		kind: Literal("agent"),
+		agentId: NonEmptyString
+	})
+]);
+Struct({
+	noteIds: ArraySchema(String$1).check(isMinLength(1), isMaxLength(400)),
+	target: BrowserNotesPrepareTarget
+});
+Struct({
+	/** The found notes in request order, with screenshot and image paths rewritten to the copies. */
+	notes: ArraySchema(BrowserNote),
+	/** Requested ids that no longer exist on the tab. */
+	missingNoteIds: ArraySchema(String$1),
+	/** Every copied path, in note order, for conversation and draft targets; `[]` for agents. */
+	attachmentPaths: ArraySchema(String$1),
+	warnings: ArraySchema(String$1)
+});
 //#endregion
 //#region ../../node_modules/.bun/js-yaml@4.3.2/node_modules/js-yaml/dist/js-yaml.mjs
 function getDefaultExportFromCjs(x) {
@@ -35192,7 +35715,10 @@ const DEFAULT_NORMALIZED_BROWSER = {
 		enabledSet: false,
 		projects: {},
 		privateNetwork: "loopback"
-	}
+	},
+	cookieImport: true,
+	cookieImportSet: false,
+	keepSessionCookies: true
 };
 function isMapping(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -35272,6 +35798,12 @@ function normalizeBrowserConfig(raw, current) {
 	}
 	const access = block.agent_access;
 	if (access !== void 0) normalizeAgentAccess(access, next.agentAccess);
+	const cookieImport = block.cookie_import;
+	if (cookieImport !== void 0) {
+		if (typeof cookieImport !== "boolean") throw new Error(`config.yaml: browser.cookie_import must be true or false (got: ${String(cookieImport)})`);
+		next.cookieImport = cookieImport;
+		next.cookieImportSet = true;
+	}
 	return normalizeGeneralSettings(block, next);
 }
 function normalizeAgentAccess(access, next) {
@@ -35324,6 +35856,11 @@ function normalizeGeneralSettings(block, next) {
 	if (downloads !== void 0) {
 		if (typeof downloads !== "string" || !isAbsolute(downloads)) throw new Error(`config.yaml: browser.downloads_dir must be an absolute path (got: ${String(downloads)})`);
 		next.downloadsDir = downloads;
+	}
+	const keepSession = block.keep_session_cookies;
+	if (keepSession !== void 0) {
+		if (typeof keepSession !== "boolean") throw new Error(`config.yaml: browser.keep_session_cookies must be true or false (got: ${String(keepSession)})`);
+		next.keepSessionCookies = keepSession;
 	}
 	return next;
 }

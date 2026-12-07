@@ -20,6 +20,7 @@
 // agent-access settings and the error codes of PRD D-24.
 import { Schema } from "effect"
 
+import { BrowserNote } from "./browser-design"
 import {
   BROWSER_URL_MAX_LENGTH,
   BROWSER_VIEWPORT_MAX_AREA,
@@ -31,6 +32,7 @@ import {
   BrowserViewportPresetId,
   BrowserViewportSetting,
 } from "./browser"
+import { BrowserDownloadItem } from "./browser-chrome"
 
 // ── Constants ─────────────────────────────────────────────────────────────
 
@@ -68,7 +70,7 @@ export type BrowserRenderedViewportSize = typeof BrowserRenderedViewportSize.Typ
 
 // ── Tab target ────────────────────────────────────────────────────────────
 
-const BrowserAutomationTabTargetFields = {
+export const BrowserAutomationTabTargetFields = {
   tabId: Schema.optional(BrowserTabId),
 }
 
@@ -111,6 +113,22 @@ export const BrowserAutomationTabSummary = Schema.Struct({
 })
 export type BrowserAutomationTabSummary = typeof BrowserAutomationTabSummary.Type
 
+/** One in-scope tab's unsent Design Mode notes (PAN-6041), as `browser_annotations` reads them. */
+export const BrowserAutomationTabNotes = Schema.Struct({
+  tabId: BrowserTabId,
+  url: Schema.String,
+  title: Schema.String,
+  notes: Schema.Array(BrowserNote),
+  /** The notes as Design Feedback markdown, page details included. */
+  markdown: Schema.String,
+})
+export type BrowserAutomationTabNotes = typeof BrowserAutomationTabNotes.Type
+
+export const BrowserAutomationNotes = Schema.Struct({
+  tabs: Schema.Array(BrowserAutomationTabNotes),
+})
+export type BrowserAutomationNotes = typeof BrowserAutomationNotes.Type
+
 export const BrowserAutomationDialogState = Schema.Struct({
   type: Schema.String,
   message: Schema.String,
@@ -124,6 +142,43 @@ export const BrowserAutomationFileChooserState = Schema.Struct({
   accept: Schema.String,
 })
 export type BrowserAutomationFileChooserState = typeof BrowserAutomationFileChooserState.Type
+
+// ── Agent environment (PAN-6043 P7, PRD D-7, D-18) ────────────────────────
+// Defined here, not in browser-observe.ts, so the status below can carry it
+// without an import cycle (browser-observe.ts imports this module).
+
+/** Agent media features of one tab; null clears a feature. `prefers-color-scheme` stays with browser_set_appearance. */
+export const BrowserAgentMedia = Schema.Struct({
+  reducedMotion: Schema.optional(Schema.NullOr(Schema.Literals(["reduce", "no-preference"]))),
+  forcedColors: Schema.optional(Schema.NullOr(Schema.Literals(["active", "none"]))),
+  contrast: Schema.optional(Schema.NullOr(Schema.Literals(["more", "less", "no-preference"]))),
+  type: Schema.optional(Schema.NullOr(Schema.Literals(["screen", "print"]))),
+})
+export type BrowserAgentMedia = typeof BrowserAgentMedia.Type
+
+export const BrowserAgentGeolocation = Schema.Struct({
+  latitude: Schema.Finite.check(Schema.isBetween({ minimum: -90, maximum: 90 })),
+  longitude: Schema.Finite.check(Schema.isBetween({ minimum: -180, maximum: 180 })),
+  accuracy: Schema.optional(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
+})
+export type BrowserAgentGeolocation = typeof BrowserAgentGeolocation.Type
+
+/** What an agent changed or started on a tab, as `browser_status` reports it (PRD D-18). */
+export const BrowserAgentEnvironment = Schema.Struct({
+  offline: Schema.Boolean,
+  /** Header names only; values are never echoed. */
+  headers: Schema.Array(Schema.String),
+  geolocation: Schema.NullOr(
+    Schema.Struct({ latitude: Schema.Finite, longitude: Schema.Finite, accuracy: Schema.Finite }),
+  ),
+  /** Only the origin the credentials answer; the username and password are never echoed. */
+  credentials: Schema.NullOr(Schema.Struct({ origin: Schema.String })),
+  media: Schema.NullOr(BrowserAgentMedia),
+  interceptRules: Schema.Int,
+  capture: Schema.NullOr(Schema.Struct({ startedAt: Schema.String, entries: Schema.Int })),
+  recording: Schema.NullOr(Schema.Struct({ startedAt: Schema.String })),
+})
+export type BrowserAgentEnvironment = typeof BrowserAgentEnvironment.Type
 
 export const BrowserAutomationStatus = Schema.Struct({
   tabId: Schema.NullOr(BrowserTabId),
@@ -145,6 +200,9 @@ export const BrowserAutomationStatus = Schema.Struct({
   viewportSetting: Schema.optional(BrowserViewportSetting),
   viewport: Schema.optional(BrowserRenderedViewportSize),
   profileId: Schema.optional(Schema.String),
+  /** The tab's downloads. Omitted for an agent on a tab of another profile (PRD D-13). */
+  downloads: Schema.optional(Schema.Array(BrowserDownloadItem)),
+  environment: Schema.optional(BrowserAgentEnvironment),
   tabs: Schema.Array(BrowserAutomationTabSummary),
 })
 export type BrowserAutomationStatus = typeof BrowserAutomationStatus.Type
@@ -517,6 +575,8 @@ export const BrowserAutomationEffects = Schema.Struct({
   ),
   loading: Schema.Boolean,
   settled: Schema.Boolean,
+  /** `window.print()` calls refused during the action on an agent-led tab (PRD D-12). */
+  blockedPrints: Schema.optional(Schema.Int),
 })
 export type BrowserAutomationEffects = typeof BrowserAutomationEffects.Type
 
@@ -617,6 +677,8 @@ export const BrowserAutomationNetworkEntry = Schema.Struct({
   failed: Schema.Boolean,
   errorText: Schema.optional(Schema.String),
   timestamp: Schema.String,
+  /** Playwright's resource type (`document`, `xhr`, `fetch`, `script`, …) when known. */
+  resourceType: Schema.optional(Schema.String),
 })
 export type BrowserAutomationNetworkEntry = typeof BrowserAutomationNetworkEntry.Type
 
@@ -701,6 +763,11 @@ export const BrowserAutomationScreenshotInput = Schema.Struct({
     Schema.Boolean.annotate({ description: "Answer { unchanged: true } when the page looks the same as last time." }),
   ),
   save: Schema.optional(Schema.Boolean.annotate({ description: "Save the image and return its path." })),
+  fullPage: Schema.optional(
+    Schema.Boolean.annotate({
+      description: "Capture the whole page, not only the viewport. Not with annotate or ifChanged.",
+    }),
+  ),
 })
 export type BrowserAutomationScreenshotInput = typeof BrowserAutomationScreenshotInput.Type
 
@@ -711,6 +778,7 @@ export const BrowserAutomationScreenshotResult = Schema.Struct({
   height: Schema.Int,
   unchanged: Schema.optional(Schema.Boolean),
   screenshotPath: Schema.optional(Schema.String),
+  fullPage: Schema.optional(Schema.Boolean),
 })
 export type BrowserAutomationScreenshotResult = typeof BrowserAutomationScreenshotResult.Type
 
@@ -775,6 +843,15 @@ export const BROWSER_AGENT_ERROR_STATUS = {
   browser_result_too_large: 413,
   browser_unavailable: 503,
   bad_request: 400,
+  // PAN-6043 (P7, PRD D-21)
+  browser_profile_data_denied: 403,
+  browser_write_path_denied: 403,
+  browser_secret_path_denied: 403,
+  browser_capture_active: 409,
+  browser_capture_not_active: 409,
+  browser_recording_active: 409,
+  browser_recording_not_active: 409,
+  browser_intercept_limit: 409,
 } as const
 
 export type BrowserAgentErrorCode = keyof typeof BROWSER_AGENT_ERROR_STATUS

@@ -23,6 +23,7 @@ import { feature as tabFavicon } from './tab-favicon.js';
 import { feature as tabFind } from './tab-find.js';
 import { feature as tabHistory } from './tab-history.js';
 import { feature as tabPdf } from './tab-pdf.js';
+import { feature as tabPrint } from './tab-print.js';
 import { feature as tabViewport } from './tab-viewport.js';
 
 export { pushChromeOutput } from './chrome-output.js';
@@ -39,6 +40,7 @@ export const TAB_CHROME_FEATURES: readonly TabChromeFeature[] = [
   tabFavicon,
   tabDownloads,
   tabPdf,
+  tabPrint,
   tabDrop,
   tabContextMenu,
   tabClipboard,
