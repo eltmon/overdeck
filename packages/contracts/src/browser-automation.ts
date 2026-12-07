@@ -143,6 +143,16 @@ export const BrowserAutomationFileChooserState = Schema.Struct({
 })
 export type BrowserAutomationFileChooserState = typeof BrowserAutomationFileChooserState.Type
 
+/**
+ * A passkey request the page is waiting on (PAN-6046 PRD §5.9). `message` says what to do:
+ * ask the user, or cancel it with `browser_dialog accept:false`.
+ */
+export const BrowserAutomationPasskeyRequest = Schema.Struct({
+  origin: Schema.String,
+  message: Schema.String,
+})
+export type BrowserAutomationPasskeyRequest = typeof BrowserAutomationPasskeyRequest.Type
+
 // ── Agent environment (PAN-6043 P7, PRD D-7, D-18) ────────────────────────
 // Defined here, not in browser-observe.ts, so the status below can carry it
 // without an import cycle (browser-observe.ts imports this module).
@@ -197,6 +207,7 @@ export const BrowserAutomationStatus = Schema.Struct({
   ),
   dialog: Schema.optional(Schema.NullOr(BrowserAutomationDialogState)),
   fileChooser: Schema.optional(Schema.NullOr(BrowserAutomationFileChooserState)),
+  passkeyRequest: Schema.optional(Schema.NullOr(BrowserAutomationPasskeyRequest)),
   viewportSetting: Schema.optional(BrowserViewportSetting),
   viewport: Schema.optional(BrowserRenderedViewportSize),
   profileId: Schema.optional(Schema.String),
@@ -577,6 +588,8 @@ export const BrowserAutomationEffects = Schema.Struct({
   settled: Schema.Boolean,
   /** `window.print()` calls refused during the action on an agent-led tab (PRD D-12). */
   blockedPrints: Schema.optional(Schema.Int),
+  /** A passkey request the page is waiting on after the action (PAN-6046). */
+  passkeyRequest: Schema.optional(Schema.NullOr(BrowserAutomationPasskeyRequest)),
 })
 export type BrowserAutomationEffects = typeof BrowserAutomationEffects.Type
 

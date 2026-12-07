@@ -39,6 +39,7 @@ import {
 import { BrowserAppearance } from "./browser-profile"
 import { BOT_PLATFORM_IDS, DASHBOARD_HANDOFF_ROUTES } from "./dashboard-handoff"
 import { BROWSER_DESIGN_STREAM_INPUTS, BROWSER_DESIGN_VIEWER_OUTPUTS } from "./browser-design"
+import { BROWSER_PASSWORD_STREAM_INPUTS, BROWSER_PASSWORD_VIEWER_OUTPUTS } from "./browser-passwords"
 import { BROWSER_RECORDING_FRAME_RATES, BrowserCapture, BrowserRecordingEndReason } from "./browser-capture"
 
 // ── Constants ─────────────────────────────────────────────────────────────
@@ -268,6 +269,8 @@ export const BrowserStreamInput = Schema.Union([
   PasteInput,
   // PAN-6040: Design Mode commands (browser-design.ts).
   ...BROWSER_DESIGN_STREAM_INPUTS,
+  // PAN-6046: saved-password answers and fills, and passkey cancel (browser-passwords.ts).
+  ...BROWSER_PASSWORD_STREAM_INPUTS,
 ])
 export type BrowserStreamInput = typeof BrowserStreamInput.Type
 
@@ -552,5 +555,7 @@ export const BrowserViewerOutput = Schema.Union([
   DocumentNoticeOutput,
   // PAN-6040: Design Mode state, grab text and Grab clicks (browser-design.ts), controller only.
   ...BROWSER_DESIGN_VIEWER_OUTPUTS,
+  // PAN-6046: save prompt, fill dropdown and result (person viewers), passkey request (every viewer).
+  ...BROWSER_PASSWORD_VIEWER_OUTPUTS,
 ])
 export type BrowserViewerOutput = typeof BrowserViewerOutput.Type

@@ -17730,7 +17730,7 @@ function isEffortLevel(value) {
 }
 //#endregion
 //#region ../../packages/contracts/src/browser-profile.ts
-const NonEmptyString$6 = String$1.check(isMinLength(1));
+const NonEmptyString$7 = String$1.check(isMinLength(1));
 const trim = (value) => {
 	const trimmed = value.trim();
 	return trimmed.length === value.length ? value : trimmed;
@@ -17762,15 +17762,15 @@ const BrowserIdentityMode = Literals(["standard", "chrome"]);
 const BrowserProfileBindingScope = Union([
 	Struct({
 		kind: Literal("project"),
-		projectKey: NonEmptyString$6
+		projectKey: NonEmptyString$7
 	}),
 	Struct({
 		kind: Literal("issue"),
-		issueId: NonEmptyString$6
+		issueId: NonEmptyString$7
 	}),
 	Struct({
 		kind: Literal("conversation"),
-		name: NonEmptyString$6
+		name: NonEmptyString$7
 	})
 ]);
 Struct({
@@ -17896,13 +17896,13 @@ const BrowserPermissionRequest = Struct({
 });
 //#endregion
 //#region ../../packages/contracts/src/browser.ts
-const NonEmptyString$5 = String$1.check(isMinLength(1));
+const NonEmptyString$6 = String$1.check(isMinLength(1));
 const NonNegativeInt$5 = Int.check(isGreaterThanOrEqualTo(0));
 const PositiveInt$3 = Int.check(isGreaterThanOrEqualTo(1));
 const BROWSER_URL_MAX_LENGTH = 2048;
-const Url$1 = NonEmptyString$5.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const Url$1 = NonEmptyString$6.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 const Title = String$1.check(isMaxLength(512));
-const BrowserTabId = NonEmptyString$5.check(isMaxLength(128));
+const BrowserTabId = NonEmptyString$6.check(isMaxLength(128));
 const BROWSER_VIEWPORT_MAX_DIMENSION = 3840;
 const BROWSER_VIEWPORT_MAX_AREA = 3840 * 2160;
 const BrowserViewportDimension = Int.check(isBetween({
@@ -17960,7 +17960,7 @@ const FaviconDataUrl = String$1.check(isMaxLength(8192), isStartsWith("data:imag
 /** The PDF a tab shows (CP-P): the document URL and the file name to save it under. */
 const BrowserTabPdf = Struct({
 	url: Url$1,
-	fileName: NonEmptyString$5.check(isMaxLength(255))
+	fileName: NonEmptyString$6.check(isMaxLength(255))
 });
 const BrowserNavStatus = Union([
 	TaggedStruct("Idle", {}),
@@ -18003,20 +18003,20 @@ const BrowserEngineFailureReason = Literals([
 const BrowserTabOwner = Union([
 	Struct({
 		kind: Literal("conversation"),
-		name: NonEmptyString$5
+		name: NonEmptyString$6
 	}),
 	Struct({
 		kind: Literal("issue"),
-		issueId: NonEmptyString$5
+		issueId: NonEmptyString$6
 	}),
 	Struct({
 		kind: Literal("floating"),
-		group: optional(NonEmptyString$5.check(isMaxLength(128)))
+		group: optional(NonEmptyString$6.check(isMaxLength(128)))
 	})
 ]);
 /** The agent assigned to drive a tab (PAN-6042 D-17); `label` is "<ISSUE-ID> · <role>" or a conversation title. */
 const BrowserTabAgent = Struct({
-	id: NonEmptyString$5,
+	id: NonEmptyString$6,
 	label: String$1
 });
 const BrowserTabLifecycle = Union([
@@ -18036,7 +18036,7 @@ const BrowserTabSnapshot = Struct({
 	tabId: BrowserTabId,
 	owner: BrowserTabOwner,
 	/** Fixed at open. */
-	profileId: NonEmptyString$5,
+	profileId: NonEmptyString$6,
 	navStatus: BrowserNavStatus,
 	lifecycle: BrowserTabLifecycle,
 	canGoBack: Boolean$1,
@@ -18075,13 +18075,13 @@ const BrowserTabSnapshot = Struct({
 Struct({
 	tabs: ArraySchema(BrowserTabSnapshot),
 	/** Identifies the current server process so revision resets are safe. */
-	serverEpoch: NonEmptyString$5,
+	serverEpoch: NonEmptyString$6,
 	revision: NonNegativeInt$5
 });
 const BrowserTabEventBaseSchema = Struct({
 	tabId: BrowserTabId,
 	createdAt: String$1,
-	serverEpoch: NonEmptyString$5,
+	serverEpoch: NonEmptyString$6,
 	/** Monotonic server state revision shared with BrowserTabListResult. */
 	revision: PositiveInt$3
 });
@@ -18143,7 +18143,7 @@ Union([
 	})
 ]);
 Struct({
-	serverEpoch: NonEmptyString$5,
+	serverEpoch: NonEmptyString$6,
 	engine: Union([Struct({
 		ok: Literal(true),
 		provider: Literals(["bundled", "external"]),
@@ -20765,10 +20765,10 @@ Struct({
 "•".repeat(8);
 //#endregion
 //#region ../../packages/contracts/src/browser-chrome.ts
-const NonEmptyString$4 = String$1.check(isMinLength(1));
+const NonEmptyString$5 = String$1.check(isMinLength(1));
 const NonNegativeInt$4 = Int.check(isGreaterThanOrEqualTo(0));
 const PositiveInt$2 = Int.check(isGreaterThanOrEqualTo(1));
-const Url = NonEmptyString$4.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const Url = NonEmptyString$5.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 const BROWSER_FIND_MAX_MATCHES = 1e3;
 /** Longest find query. */
 const BROWSER_FIND_MAX_TEXT = 1e3;
@@ -20952,12 +20952,12 @@ function isValidSearchUrlTemplate(template) {
 }
 Struct({
 	entries: ArraySchema(Struct({
-		entryId: NonEmptyString$4,
+		entryId: NonEmptyString$5,
 		url: Url,
 		title: String$1,
 		/** null: a floating tab's visit, or a visit no project claimed. */
 		projectKey: NullOr(String$1),
-		profileId: NonEmptyString$4,
+		profileId: NonEmptyString$5,
 		visitCount: PositiveInt$2,
 		/** ISO timestamp. */
 		lastVisitedAt: String$1,
@@ -20972,8 +20972,8 @@ const BrowserDownloadState = Literals([
 	"failed"
 ]);
 const BrowserDownloadItem = Struct({
-	id: NonEmptyString$4,
-	fileName: NonEmptyString$4,
+	id: NonEmptyString$5,
+	fileName: NonEmptyString$5,
 	url: Url,
 	state: BrowserDownloadState,
 	/** Known once the file is saved. */
@@ -21008,13 +21008,13 @@ Struct({
 	defaultAppearance: BrowserAppearance,
 	defaultViewport: BrowserViewportSetting,
 	/** Absolute path on the server. */
-	downloadsDir: NonEmptyString$4,
+	downloadsDir: NonEmptyString$5,
 	/** Keep session cookies across engine restarts (PAN-6045 ORCA-12). */
 	keepSessionCookies: Boolean$1
 });
 //#endregion
 //#region ../../packages/contracts/src/browser-cookie-import.ts
-const NonEmptyString$3 = String$1.check(isMinLength(1));
+const NonEmptyString$4 = String$1.check(isMinLength(1));
 const BrowserCookieImportSourceId = Literals([
 	"chrome",
 	"chromium",
@@ -21064,11 +21064,11 @@ const BrowserCookieImportFailureReason = Literals([
 ]);
 const BrowserCookieImportSource = Struct({
 	id: BrowserCookieImportSourceId,
-	name: NonEmptyString$3,
+	name: NonEmptyString$4,
 	engine: BrowserCookieImportEngine,
 	profiles: ArraySchema(Struct({
-		directory: NonEmptyString$3,
-		name: NonEmptyString$3,
+		directory: NonEmptyString$4,
+		name: NonEmptyString$4,
 		cookieCount: NullOr(Int)
 	})),
 	blocked: NullOr(BrowserCookieImportBlockReason)
@@ -21080,7 +21080,7 @@ const BrowserCookieImportPolicy = Struct({
 	supportUrl: NullOr(String$1)
 });
 const BrowserCookieImportRecord = Struct({
-	profileId: NonEmptyString$3,
+	profileId: NonEmptyString$4,
 	profileName: String$1,
 	sourceLabel: String$1,
 	imported: Int,
@@ -21095,19 +21095,19 @@ Struct({
 	policy: BrowserCookieImportPolicy,
 	lastImport: NullOr(BrowserCookieImportRecord),
 	/** Distinct profile ids that have at least one import in history (the new-tab hint hides for them). */
-	importedProfileIds: ArraySchema(NonEmptyString$3)
+	importedProfileIds: ArraySchema(NonEmptyString$4)
 });
 Union([Struct({
 	kind: Literal("browser"),
 	sourceId: BrowserCookieImportSourceId,
-	profileDirectory: NonEmptyString$3
+	profileDirectory: NonEmptyString$4
 }), Struct({
 	kind: Literal("file"),
-	fileName: NonEmptyString$3,
+	fileName: NonEmptyString$4,
 	text: String$1
 })]);
 Struct({
-	checkId: NonEmptyString$3,
+	checkId: NonEmptyString$4,
 	/** "Chrome · Default" or the file name. */
 	sourceLabel: String$1,
 	/** "Chrome" or "JSON file": the new profile's recorded source. */
@@ -21122,13 +21122,13 @@ Struct({
 });
 Union([Struct({
 	kind: Literal("existing"),
-	profileId: NonEmptyString$3
+	profileId: NonEmptyString$4
 }), Struct({
 	kind: Literal("new"),
-	name: NonEmptyString$3
+	name: NonEmptyString$4
 })]);
 const BrowserCookieImportResult = Struct({
-	profileId: NonEmptyString$3,
+	profileId: NonEmptyString$4,
 	profileName: String$1,
 	imported: Int,
 	skipped: Int,
@@ -21138,7 +21138,7 @@ const BrowserCookieImportResult = Struct({
 	skippedDomains: ArraySchema(String$1)
 });
 Struct({
-	checkId: NonEmptyString$3,
+	checkId: NonEmptyString$4,
 	state: Literals([
 		"running",
 		"done",
@@ -21153,6 +21153,171 @@ Struct({
 		message: String$1
 	}))
 });
+//#endregion
+//#region ../../packages/contracts/src/browser-passwords.ts
+const NonEmptyString$3 = String$1.check(isMinLength(1));
+/** Ids the page script or the server mint (field tokens, request ids, prompt ids). */
+const Token = String$1.check(isMinLength(1), isMaxLength(200));
+/** The longest username the save prompt accepts (an edited username, D-17d). */
+const BROWSER_PASSWORD_MAX_USERNAME = 1e3;
+Struct({
+	id: NonEmptyString$3,
+	/** `scheme://host[:port]` of the page the login was saved from. */
+	origin: NonEmptyString$3,
+	username: String$1,
+	createdAt: Int,
+	updatedAt: Int,
+	lastUsedAt: NullOr(Int)
+});
+/** One fill-dropdown row. */
+const BrowserPasswordSuggestion = Struct({
+	entryId: NonEmptyString$3,
+	username: String$1,
+	origin: NonEmptyString$3,
+	/** False when matched by registrable domain only; the dropdown labels these with their origin. */
+	exactOrigin: Boolean$1
+});
+const BrowserPasswordFieldRole = Literals([
+	"username",
+	"password",
+	"new-password"
+]);
+/** A field box in page CSS pixels, relative to the viewport. */
+const BrowserPasswordRect = Struct({
+	x: Finite,
+	y: Finite,
+	width: Finite,
+	height: Finite
+});
+/** A pending save offer. The captured password stays in server memory (PRD D-10, H-4). */
+const BrowserPasswordSavePrompt = Struct({
+	promptId: Token,
+	origin: NonEmptyString$3,
+	username: String$1,
+	mode: Literals(["save", "update"]),
+	/** The Overdeck profile the login would be saved in. */
+	profileName: String$1,
+	/** ISO time after which the key icon can no longer reopen the offer. */
+	expiresAt: String$1
+});
+const BrowserPasswordSavePromptAction = Literals([
+	"save",
+	"never",
+	"dismiss"
+]);
+/** Why a fill did not happen. The first four come from the page script (Orca). */
+const BrowserPasswordFillFailureReason = Literals([
+	"field-gone",
+	"not-visible",
+	"not-editable",
+	"username-mismatch",
+	"unavailable",
+	"reauth-required",
+	"origin-changed"
+]);
+const BrowserPasswordUnavailableReason = Literals([
+	"noKeyStore",
+	"keyStoreLocked",
+	"keyLost",
+	"unreadable",
+	"unsupportedPlatform"
+]);
+const BrowserPasswordsAvailability = Union([Struct({ available: Literal(true) }), Struct({
+	available: Literal(false),
+	reason: BrowserPasswordUnavailableReason,
+	message: String$1
+})]);
+/** How the server confirms the user before a password is shown, copied or (optionally) filled. */
+const BrowserPasswordReauthMethod = Literals(["system-password", "unavailable"]);
+/** The OS that runs the server and its Chromium. */
+const BrowserPasswordsPlatform = Literals([
+	"darwin",
+	"linux",
+	"win32",
+	"other"
+]);
+Struct({
+	availability: BrowserPasswordsAvailability,
+	reauthMethod: BrowserPasswordReauthMethod,
+	platform: BrowserPasswordsPlatform,
+	/** The server machine's name, for copy such as "None is running … on {machine}". */
+	machine: String$1
+});
+Struct({
+	imported: Int,
+	/** Already saved with the same password. */
+	duplicates: Int,
+	/** Same origin and username already saved with a different password; kept as saved. */
+	conflicts: Int,
+	/** Rows without a usable http(s) URL or password. */
+	invalid: Int,
+	/** Chromium rows that cannot be decrypted (app-bound encryption); export a CSV instead. */
+	undecryptable: Int
+});
+/** A passkey request a page is waiting on (PRD D-15). */
+const BrowserPasskeyRequest = Struct({
+	requestId: Token,
+	origin: String$1,
+	requestedAt: String$1,
+	platform: BrowserPasswordsPlatform,
+	/** True while an agent leads the tab and the request was not passed to Chromium (D-13). */
+	held: Boolean$1
+});
+/** The password and passkey members of `BrowserStreamInput`. */
+const BROWSER_PASSWORD_STREAM_INPUTS = [
+	Struct({
+		type: Literal("passwordSaveAnswer"),
+		promptId: Token,
+		action: BrowserPasswordSavePromptAction,
+		/** Edited username from the prompt; ignored unless action is `save`. */
+		username: optional(String$1.check(isMaxLength(BROWSER_PASSWORD_MAX_USERNAME)))
+	}),
+	Struct({
+		type: Literal("passwordFill"),
+		requestId: Token,
+		fieldToken: Token,
+		entryId: Token,
+		/** The one-time ticket a `purpose: 'fill'` re-auth returned, when fills need the password. */
+		fillTicket: optional(Token)
+	}),
+	Struct({
+		type: Literal("passwordFieldDismiss"),
+		fieldToken: Token
+	}),
+	Struct({
+		type: Literal("passkeyCancel"),
+		requestId: Token
+	})
+];
+/** Sent to person viewers on change and on attach; `null` when the offer closed. */
+const BrowserPasswordSavePromptOutput = Struct({
+	type: Literal("passwordSavePrompt"),
+	prompt: NullOr(BrowserPasswordSavePrompt)
+});
+const BrowserPasswordFieldState = Struct({
+	fieldToken: Token,
+	role: BrowserPasswordFieldRole,
+	rect: BrowserPasswordRect,
+	suggestions: ArraySchema(BrowserPasswordSuggestion)
+});
+/** The password and passkey members of `BrowserViewerOutput`. */
+const BROWSER_PASSWORD_VIEWER_OUTPUTS = [
+	BrowserPasswordSavePromptOutput,
+	Struct({
+		type: Literal("passwordField"),
+		field: NullOr(BrowserPasswordFieldState)
+	}),
+	Struct({
+		type: Literal("passwordFillResult"),
+		requestId: Token,
+		ok: Boolean$1,
+		reason: optional(BrowserPasswordFillFailureReason)
+	}),
+	Struct({
+		type: Literal("passkeyRequest"),
+		request: NullOr(BrowserPasskeyRequest)
+	})
+];
 //#endregion
 //#region ../../packages/contracts/src/dashboard-handoff.ts
 /** The bot platform ids of the dashboard's Bots page (`BOT_PLATFORMS` in `botSnippets.ts`, same order). */
@@ -21716,7 +21881,8 @@ Union([
 		text: String$1.check(isMaxLength(BROWSER_CLIPBOARD_MAX_TEXT)),
 		html: optional(String$1.check(isMaxLength(BROWSER_CLIPBOARD_MAX_TEXT)))
 	}),
-	...BROWSER_DESIGN_STREAM_INPUTS
+	...BROWSER_DESIGN_STREAM_INPUTS,
+	...BROWSER_PASSWORD_STREAM_INPUTS
 ]);
 /** The one pending modal page prompt of a tab. */
 const BrowserStreamDialog = Struct({
@@ -21919,7 +22085,8 @@ Union([
 		type: Literal("documentNotice"),
 		message: String$1
 	}),
-	...BROWSER_DESIGN_VIEWER_OUTPUTS
+	...BROWSER_DESIGN_VIEWER_OUTPUTS,
+	...BROWSER_PASSWORD_VIEWER_OUTPUTS
 ]);
 Struct({
 	/** Hex engine revision; keys the frontend cache and the asset URL. */
@@ -22004,6 +22171,14 @@ const BrowserAutomationFileChooserState = Struct({
 	multiple: Boolean$1,
 	accept: String$1
 });
+/**
+* A passkey request the page is waiting on (PAN-6046 PRD §5.9). `message` says what to do:
+* ask the user, or cancel it with `browser_dialog accept:false`.
+*/
+const BrowserAutomationPasskeyRequest = Struct({
+	origin: String$1,
+	message: String$1
+});
 /** Agent media features of one tab; null clears a feature. `prefers-color-scheme` stays with browser_set_appearance. */
 const BrowserAgentMedia = Struct({
 	reducedMotion: optional(NullOr(Literals(["reduce", "no-preference"]))),
@@ -22061,6 +22236,7 @@ Struct({
 	})),
 	dialog: optional(NullOr(BrowserAutomationDialogState)),
 	fileChooser: optional(NullOr(BrowserAutomationFileChooserState)),
+	passkeyRequest: optional(NullOr(BrowserAutomationPasskeyRequest)),
 	viewportSetting: optional(BrowserViewportSetting),
 	viewport: optional(BrowserRenderedViewportSize),
 	profileId: optional(String$1),
@@ -22356,7 +22532,9 @@ const BrowserAutomationEffects = Struct({
 	loading: Boolean$1,
 	settled: Boolean$1,
 	/** `window.print()` calls refused during the action on an agent-led tab (PRD D-12). */
-	blockedPrints: optional(Int)
+	blockedPrints: optional(Int),
+	/** A passkey request the page is waiting on after the action (PAN-6046). */
+	passkeyRequest: optional(NullOr(BrowserAutomationPasskeyRequest))
 });
 Struct({
 	result: optional(Unknown),
