@@ -7,16 +7,29 @@
  * PAN-6045 (P9): below Recent pages, "Sign in faster: import cookies from {browser}" opens the
  * cookie-import wizard for this tab's profile, when import is allowed, a browser on the dashboard's
  * machine has a readable profile, the profile is not Incognito and it has had no import yet.
+ *
+ * PAN-6047 (WI-5, §5.10): dev-server rows come from port discovery. A linked machine's row starts
+ * with the machine's label; a stopped row is muted; a stoppable row has a Stop button that asks
+ * first and shows a refusal under the row. A row opens through `openDevServer` (D-24). Discovery
+ * off, unsupported and unreachable machines each get a quiet line.
  */
 import { INCOGNITO_BROWSER_PROFILE_ID, type BrowserCookieImportSourceList, type BrowserHistoryEntry, type BrowserTabOwner } from '@overdeck/contracts'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Cookie, Globe, Server } from 'lucide-react'
+import { useState } from 'react'
 
-import { useBrowserDevServers } from '../../../../lib/browserDevServers'
+import {
+  browserDevServersQueryKey,
+  openDevServer,
+  stopBrowserDevServer,
+  useBrowserDevServers,
+  type BrowserDevServer,
+} from '../../../../lib/browserDevServers'
 import { listBrowserHistory } from '../../../../lib/browserHistoryApi'
 import { getBrowserHostStatus } from '../../../../lib/browserTabsApi'
 import { useCookieImportSources } from '../../../../lib/cookieImportApi'
 import { useCookieImportWizard } from '../../../../lib/cookieImportWizardStore'
+import { useConfirm } from '../../../DialogProvider'
 import { useBrowserChromeContext } from './browserChromeContext'
 import styles from './BrowserNewTabPage.module.css'
 
@@ -39,6 +52,93 @@ function RecentRow({ entry, onOpen }: { readonly entry: BrowserHistoryEntry; rea
       <span className={styles.rowTitle}>{entry.title || hostOf(entry.url)}</span>
       <span className={styles.rowMeta}>{hostOf(entry.url)}</span>
     </button>
+  )
+}
+
+export const DISCOVERY_OFF_LINE = 'Dev-server discovery is off (Settings → Browser → Network).'
+
+const serverKey = (server: BrowserDevServer) => `${server.machine?.environmentId ?? 'local'}:${server.port ?? server.url}:${server.source}`
+
+function StopButton({ server, onRefused }: { readonly server: BrowserDevServer; readonly onRefused: (message: string | null) => void }) {
+  const confirm = useConfirm()
+  const queryClient = useQueryClient()
+  const { owner } = useBrowserChromeContext()
+  const stop = async () => {
+    const confirmed = await confirm({
+      title: 'Stop dev server',
+      message: `Stop ${server.label} (:${server.port ?? ''})? This ends its process group.`,
+      confirmLabel: 'Stop',
+      variant: 'destructive',
+    })
+    if (!confirmed) return
+    onRefused(null)
+    const result = await stopBrowserDevServer(server).catch((error: unknown) => ({
+      ok: false as const,
+      message: error instanceof Error ? error.message : String(error),
+    }))
+    if (!result.ok) onRefused(result.message)
+    void queryClient.invalidateQueries({ queryKey: browserDevServersQueryKey(owner) })
+  }
+  return (
+    <button type="button" className={styles.stop} onClick={() => void stop()}>
+      Stop
+    </button>
+  )
+}
+
+function DevServerRow({ server }: { readonly server: BrowserDevServer }) {
+  const { owner, snapshot, actions } = useBrowserChromeContext()
+  const [refusal, setRefusal] = useState<string | null>(null)
+  const stopped = server.status === 'stopped'
+  const open = () =>
+    void openDevServer(server, { owner, snapshot, navigate: actions.navigate, activateTab: actions.activateTab }).catch(
+      (error: unknown) => setRefusal(error instanceof Error ? error.message : String(error)),
+    )
+  return (
+    <div className={styles.serverRow} data-dev-server-status={server.status}>
+      <div className={styles.serverLine}>
+        <button type="button" className={`${styles.row} ${stopped ? styles.isStopped : ''}`} onClick={open} title={server.labelUrl ?? server.url}>
+          <Server size={14} className={styles.icon} aria-hidden="true" />
+          <span className={styles.rowTitle}>
+            {server.machine ? <span className={styles.machine}>{server.machine.label} </span> : null}
+            {server.label}
+          </span>
+          <span className={styles.rowMeta}>{server.port === null ? hostOf(server.url) : `:${server.port}`}</span>
+          {stopped ? (
+            <span className={styles.rowState}>stopped</span>
+          ) : server.machine ? (
+            <span className={styles.rowState}>running on {server.machine.label}</span>
+          ) : null}
+        </button>
+        {server.stoppable && !stopped ? <StopButton server={server} onRefused={setRefusal} /> : null}
+      </div>
+      {refusal ? (
+        <p className={styles.refusal} role="alert">
+          {refusal}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+function DevServerSection({ owner }: { readonly owner: BrowserTabOwner }) {
+  const { servers, discovery, message, unreachable } = useBrowserDevServers(owner)
+  return (
+    <section className={styles.section}>
+      <h2 className={styles.eyebrow}>{owner.kind === 'issue' ? 'This workspace' : 'This conversation'}</h2>
+      {servers.length === 0 ? (
+        <p className={styles.empty}>No dev servers are running.</p>
+      ) : (
+        servers.map((server) => <DevServerRow key={serverKey(server)} server={server} />)
+      )}
+      {discovery === 'off' ? <p className={styles.empty}>{DISCOVERY_OFF_LINE}</p> : null}
+      {discovery === 'unsupported' && message ? <p className={styles.empty}>{message}</p> : null}
+      {unreachable.map((machine) => (
+        <p key={machine.environmentId} className={styles.empty}>
+          {machine.label} did not answer.
+        </p>
+      ))}
+    </section>
   )
 }
 
@@ -67,7 +167,6 @@ function ImportHintRow({ profileId, owner }: { readonly profileId: string | unde
 
 export function BrowserNewTabPage() {
   const { owner, actions, snapshot } = useBrowserChromeContext()
-  const { servers } = useBrowserDevServers(owner)
   const recent = useQuery({
     queryKey: ['browser', 'history', 'recent', RECENT_PAGES_SHOWN],
     queryFn: () => listBrowserHistory({ order: 'recent', limit: RECENT_PAGES_SHOWN }),
@@ -78,22 +177,7 @@ export function BrowserNewTabPage() {
   return (
     <div className={styles.page} data-browser-newtab="">
       <div className={styles.column}>
-        {owner.kind !== 'floating' ? (
-          <section className={styles.section}>
-            <h2 className={styles.eyebrow}>{owner.kind === 'issue' ? 'This workspace' : 'This conversation'}</h2>
-            {servers.length === 0 ? (
-              <p className={styles.empty}>No dev servers are running.</p>
-            ) : (
-              servers.map((server) => (
-                <button key={server.url} type="button" className={styles.row} onClick={() => actions.navigate(server.url)} title={server.url}>
-                  <Server size={14} className={styles.icon} aria-hidden="true" />
-                  <span className={styles.rowTitle}>{server.label}</span>
-                  <span className={styles.rowMeta}>{server.port === null ? hostOf(server.url) : `:${server.port}`}</span>
-                </button>
-              ))
-            )}
-          </section>
-        ) : null}
+        {owner.kind !== 'floating' ? <DevServerSection owner={owner} /> : null}
         <section className={styles.section}>
           <h2 className={styles.eyebrow}>Recent pages</h2>
           {entries.length === 0 ? (

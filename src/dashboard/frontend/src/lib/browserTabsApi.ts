@@ -5,7 +5,7 @@
  * can tell a tab limit (409 `tab_limit_reached`) or an engine that cannot run (503
  * `browser_unavailable`) from other failures.
  */
-import type { BrowserHostStatus, BrowserTabListResult, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts'
+import type { BrowserExecutionHost, BrowserHostStatus, BrowserTabListResult, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts'
 
 import { dashboardMutationJsonHeaders } from './wsTransport'
 
@@ -62,11 +62,24 @@ export async function listOwnerTabs(owner: BrowserTabOwner): Promise<readonly Br
   return (await call<BrowserTabListResult>(`/api/browser/tabs?${query}`)).tabs
 }
 
-/** PAN-6045: `profileId` opens the tab in that profile (the cookie-import wizard's "Open a tab with this profile"). */
-export function openBrowserTab(input: { readonly owner: BrowserTabOwner; readonly url?: string; readonly profileId?: string }): Promise<BrowserTabSnapshot> {
+/**
+ * PAN-6045: `profileId` opens the tab in that profile (the cookie-import wizard's "Open a tab with this profile").
+ * PAN-6047: `executionHost` opens it on that machine (D-12, operator only).
+ */
+export function openBrowserTab(input: {
+  readonly owner: BrowserTabOwner
+  readonly url?: string
+  readonly profileId?: string
+  readonly executionHost?: BrowserExecutionHost
+}): Promise<BrowserTabSnapshot> {
   return call<BrowserTabSnapshot>('/api/browser/tabs', {
     method: 'POST',
-    body: JSON.stringify({ owner: input.owner, ...(input.url ? { url: input.url } : {}), ...(input.profileId ? { profileId: input.profileId } : {}) }),
+    body: JSON.stringify({
+      owner: input.owner,
+      ...(input.url ? { url: input.url } : {}),
+      ...(input.profileId ? { profileId: input.profileId } : {}),
+      ...(input.executionHost ? { executionHost: input.executionHost } : {}),
+    }),
   })
 }
 
