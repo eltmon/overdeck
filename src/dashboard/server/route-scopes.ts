@@ -370,6 +370,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-6042: agent browser control (P6). Reads read:state, writes tell; the handler admits only agent tokens and root (D-3).
   { method: 'GET', path: '/api/browser/agent/status', scope: 'read:state' },
   { method: 'GET', path: '/api/browser/agent/tabs', scope: 'read:state' },
+  // PAN-6041: the unsent Design Mode notes of the caller's in-scope tabs.
+  { method: 'GET', path: '/api/browser/agent/notes', scope: 'read:state' },
   { method: 'POST', path: '/api/browser/agent/open', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/close', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/release', scope: 'tell' },
@@ -415,6 +417,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'DELETE', path: '/api/browser/tabs/:tabId/notes/:noteId', scope: 'admin' },
   { method: 'GET', path: '/api/browser/tabs/:tabId/notes/:noteId/screenshot', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/note-images', scope: 'admin' },
+  // PAN-6041: copies notes' files to a send target's folder before delivery.
+  { method: 'POST', path: '/api/browser/tabs/:tabId/notes/prepare', scope: 'admin' },
   // PAN-5321: POST /api/merge-train/policy/:issueId has no row on purpose. It writes the
   // operator grant labels auto-merge / hold-for-uat, so it keeps the admin default, which no
   // agent token holds. Never add a row that gives it an agent scope.
@@ -470,9 +474,8 @@ export function gatePathname(url: string): string | null {
  * conversation or lane name here is the one the handler receives (PAN-5747).
  */
 export function gatePathnameCased(url: string): string | null {
-  if (!url.startsWith('/')) return null;
-  const end = url.slice(1).search(/[?;#]/);
-  const path = end === -1 ? url : url.slice(0, end + 1);
+  const path = routerRawPath(url);
+  if (path === null) return null;
   const raws = path.split('/').slice(1);
   const segments: string[] = [];
   for (const raw of raws) {
@@ -500,6 +503,21 @@ export function gatePathnameCased(url: string): string | null {
   }
   const trailing = path.endsWith('/') && segments.length > 0 ? '/' : '';
   return `/${segments.join('/')}${trailing}`;
+}
+
+/**
+ * The request path exactly as the router reads it, still percent-encoded: an origin-form target
+ * up to the first `?`, `;` or `#`. `null` for any other target.
+ *
+ * Code that acts on a request path outside a route handler (a middleware, a peer-rule exception)
+ * must read the path through this function or `gatePathnameCased`, never through `new URL()`:
+ * a URL parser resolves `.` and `..` segments and does not end the path at `;`, so it can name a
+ * different path from the one the gate judged and the router runs.
+ */
+export function routerRawPath(url: string): string | null {
+  if (!url.startsWith('/')) return null;
+  const end = url.slice(1).search(/[?;#]/);
+  return end === -1 ? url : url.slice(0, end + 1);
 }
 
 /** A decoded segment the router and a handler could read as more than one segment, or as a step up. */

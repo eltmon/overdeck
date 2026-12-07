@@ -67,6 +67,7 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/lib/browser/tab-control.ts` | `control` messages, take/release/disconnect, auto-take, `claimForAgent`, re-offering prompts on a handoff, `runOnSystemLane`. |
 | `src/lib/browser/viewer-input.ts` | Viewer input dispatch through the tab's `human` lane; Fill resize. |
 | `src/lib/browser/select-menu.ts`, `page-dialogs.ts`, `document-fetch.ts`, `file-chooser.ts`, `external-app.ts` | Page prompts: `<select>` menus, JS dialogs, HTTP auth, file choosers, external-app links. |
+| `src/lib/browser/dashboard-handoff.ts`, `dashboard-handoff-match.ts`, `dashboard-handoff-script.ts` | Dashboard hand-off (PAN-6219): a viewer's click on an allow-listed dashboard link becomes a prompt; Open loads the route in the viewer's dashboard. |
 | `src/dashboard/server/routes/browser-stream.ts` | `GET /ws/browser` and the file-chooser upload route. Port of t3code `ServerBrowserStream.ts`. |
 | `src/dashboard/server/routes/browser-history.ts`, `browser-downloads.ts`, `browser-drop.ts` | P3 history CRUD, indexed download access/actions and ticketed file-drop uploads. CP-P passed, so the planned `browser-document.ts` fallback was not created. |
 | `src/dashboard/frontend/src/lib/browserStream.ts` | The dashboard stream client and frame painter. |
@@ -102,6 +103,7 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/lib/browser/agent-host-seams.ts` | The P6 seams in the host: tab hooks, PAC args, context request routing, claim sync, `withLiveTab`, `viewerCounts`, `adjustTab`. |
 | `src/lib/browser/agent-refs.ts`, `agent-snapshot.ts`, `agent-actions.ts`, `agent-actions-extra.ts`, `agent-effects.ts`, `tab-diagnostics.ts` | Refs and targets, masked snapshots, page actions and queries, action effects, console/network buffers (t3code and Orca ports). |
 | `src/lib/browser/agent-browser.ts`, `agent-page-ops.ts` | The agent operations over the host. |
+| `src/lib/browser/agent-upload.ts` | The files of `browser_act upload`: each is opened once, the open file's location is checked against the caller's upload roots, and its bytes (under 50 MiB per upload) are read from that handle and given to the page. No path reaches the browser. |
 | `src/dashboard/server/routes/browser-agent.ts`, `src/lib/mcp/tools-browser.ts`, `src/cli/commands/browser-agent.ts` | The `/api/browser/agent/*` routes, the `browser_*` MCP tools, the `pan browser` agent verbs. |
 | `packages/contracts/src/browser-observe.ts` | Agent observe and environment wire schemas (PAN-6043): console, network, capture, intercept, emulate, cookies, storage, clipboard, PDF, download and record inputs and answers. `BrowserAgentEnvironment` and `BrowserAgentMedia` live in `browser-automation.ts`. |
 | `src/lib/browser/agent-observe-runtime.ts`, `agent-observe-end.ts` | P7 seams: `ObserveRuntime`, the profile data rule (`denyForeignData`), capture and write paths, the header deny-list, helper pages; the claim-end ender lists. |
@@ -182,6 +184,7 @@ Chromium cannot inject history entries over CDP, so a reloaded tab has one real 
 | `DELETE /api/browser/tabs/:tabId/notes/:noteId` | `admin` | 204; 404 `note_not_found` |
 | `GET /api/browser/tabs/:tabId/notes/:noteId/screenshot` | `admin` | 200 `image/png`; 404 |
 | `POST /api/browser/tabs/:tabId/note-images` | `admin` | multipart, one PNG, JPEG, GIF or WebP image (≤ 10 MiB) → 201 `{ id, name, path, mimeType }`; 400, 413 |
+| `POST /api/browser/tabs/:tabId/notes/prepare` | `admin` | `BrowserNotesPrepareRequest` → 200 `BrowserNotesPrepared` (PAN-6041, see [Delivery (P5)](#delivery-p5)); 400 `bad_request`, 404 `tab_not_found` / `conversation_not_found` / `agent_not_found`, 409 `notes_gone` / `too_many_files` |
 
 P8 routes (all `admin`):
 
@@ -347,7 +350,7 @@ fallback route or main-world script was added.
 | `text` | `text` (1..10 000 chars: IME commit or paste) |
 | `resize` | `width`, `height` (Fill; clamped to 240..3840 and the contract's area) |
 | `navigate`, `history`, `reload` | `url`; `delta` −1/1; `ignoreCache?` |
-| `selectMenu`, `externalApp` | `id`, `index`; `id`, `open` |
+| `selectMenu`, `externalApp`, `dashboardHandoff` | `id`, `index`; `id`, `open`; `id`, `open` |
 | `adjust` | optional `viewport`, zoom `in`/`out`/`reset`, `appearance` or `muted`; any viewer with `canOperate` |
 | `dropStart` | page CSS `x`, `y` and file `count`; controller only |
 | `find`, `findStop` | text, direction and find-next state; or stop; controller only |
@@ -365,6 +368,7 @@ fallback route or main-world script was added.
 | `viewport{width,height}` | on attach and after a controller resize |
 | `control{canOperate, controller, agent, generation, dialog}` | on attach and on every control or dialog change; `controller` is `you`, `another-viewer`, `agent` or `unclaimed` from this viewer's side |
 | `fileChooser`/`fileChooserClosed`, `selectMenu`/`selectMenuClosed`, `externalApp`/`externalAppClosed` | controller only |
+| `dashboardHandoff{id, route, connect, origin}`/`dashboardHandoffClosed{id}` | only the viewer whose click raised it; never re-offered on a handoff |
 | `popup{tabId}` | the tab adopted a popup |
 | `stats{latencyMs}` | after a probe round trip, at most once a second and only on a change of 5 ms or more |
 | `unavailable{reason, message, fixCommand, libraries?}` | once, before close 4503 |
@@ -410,6 +414,20 @@ Prompts are held on the server and offered to the controller; a handoff re-offer
 - **File chooser (`file-chooser.ts`):** a chooser that opens while a viewer controls the tab is offered to it (`accept` cut to 1024 chars); the upload route streams parts under `~/.overdeck/tmp/browser-uploads/<random>/`, hands them to the page as buffers and removes the directory. A chooser that opens with no controller is dropped, which leaves the input doing nothing, as in headless Chromium.
 - **`<select>` (`select-menu.ts`):** a controller's left press on a dropdown select is guarded (page handlers run, the native popup does not open); on release the visible options and the select's box go to that viewer as `selectMenu`. Multiple, list-box, disabled, customizable and over-10 000-option selects keep the real press. A main-frame navigation, release or handoff withdraws the menu.
 - **External apps (`external-app.ts`):** `Page.frameRequestedNavigation` on the main frame to a scheme other than `http`, `https`, `about`, `data` becomes an `externalApp` prompt; `DENIED_POPUP_SCHEMES` and `blob:` never prompt. Open makes the client call `window.open` on the viewer's device (D-14). **CP-C:** `external-app.slow.test.ts` proved the event fires in headless Chromium 153 for a `mailto:` link click and for `location.href = 'slack://open'`; the isolated-world fallback was not needed. Chromium emits a main-frame `request` for such a URL, so `tab-page.ts` ignores requests to schemes a tab cannot load, and the tab stays on its page.
+- **Dashboard hand-off (`dashboard-handoff.ts`, PAN-6219):** the navigation policy blocks every dashboard URL in a tab, so a link such as Bots Together's "Set up in Overdeck" (`https://overdeck.localhost/bots?connect=hermes`) would end on an error page. Instead, a document-start script (`dashboard-handoff-script.ts`) runs in its own isolated world `overdeck-handoff`, which page script cannot see, and reports through the world-scoped binding `__overdeckHandoff`. Only the top frame listens, with one `window` `click` listener in the bubble phase, so the page's own listeners run first. It cancels the click with `preventDefault()` and reports the URL only when the event is trusted and not already cancelled, uses the primary button with no modifier key, targets an `<a href>` without `download`, has an effective target (the anchor's, else `<base target>`) of `''`, `_self`, `_top` or `_parent`, and names a hand-off route. The allow-list has one route: path exactly `/bots`, no fragment, and a query that is empty or exactly one `connect` naming a Bots page platform (`BOT_PLATFORM_IDS` in contracts). Any other dashboard URL is not cancelled and stays blocked. A URL is a dashboard URL when its origin is a trusted origin or its host is one of the policy's blocked hosts on any port; the config is baked into the script when the tab is created, and the page matcher is a plain-JavaScript copy of `matchDashboardHandoff` (`dashboard-handoff-match.ts`), kept equal by a shared table test. The host re-validates each report, then offers a `dashboardHandoff` prompt only when the tab is not in the Agents profile (which never gets the script) and the controlling viewer released the left button or pressed Enter on the tab within the last 2 s (`activatedAt`, which `viewer-input.ts` stamps before it sends that input, because Chromium raises the click while it processes it). A report the host declines, such as an agent's click, is a no-op: nothing loads and nothing is replayed. The prompt is never re-offered to another controller; it closes when answered, when a newer hand-off replaces it, when the main frame navigates, and when the page closes. The wire carries the route and platform ids, never the page's URL, and Open makes the client build the path (`dashboardHandoffPath`) and load it with a full same-origin navigation (`window.location.assign('/bots?connect=hermes')`), so the route reads its own link as in an ordinary browser.
+
+  **CP-A (planning probe, Chromium 153 outside the host):** `Page.frameRequestedNavigation` fires for a link click, but reports `reason=anchorClick` for a script `a.click()` too, and a navigation allowed to start ends on the policy's error page. An isolated-world listener sees `event.isTrusted` and its `preventDefault()` keeps the tab on its page with no request issued, so the design uses it.
+
+  | Case | `frameRequestedNavigation` | Tab URL after 1.2 s | Dashboard reached |
+  | --- | --- | --- | --- |
+  | Trusted mouse click on the link | `anchorClick`, `currentTab` | `chrome-error://chromewebdata/` | no |
+  | Script `a.click()` | `anchorClick`, `currentTab` | `chrome-error://chromewebdata/` | no |
+  | Script `location.href = …` | `scriptInitiated` | `chrome-error://chromewebdata/` | no |
+  | Trusted click on a `target=_blank` link | none on the opener; a popup opened | opener unchanged | no |
+  | Isolated-world listener `preventDefault()` on a trusted click | none | unchanged | no |
+  | Same listener, script `a.click()` (untrusted, not cancelled) | `anchorClick` | `chrome-error://chromewebdata/` | no |
+
+  **WI-7 (real host, Chrome for Testing 153.0.8010.12):** `dashboard-handoff.slow.test.ts` drives the real host and viewer input against a stand-in dashboard that every policy layer blocks. A viewer click or Enter on the allow-listed link prompts once and the tab stays on its page; a page-script `a.click()` and a `/settings` link do not prompt and end on the blocked load error; a `target=_blank` link does not prompt on the opener; the stand-in dashboard receives no request. The planned path shipped: the world-scoped binding is added before the tab's first navigation, so no fallback was needed.
 
 ## CP-2 result
 
@@ -518,6 +536,7 @@ PAN-6042. Agents act on the same server tab the operator streams.
 | --- | --- | --- |
 | `GET /api/browser/agent/status` | `read:state` | The current or `?tabId=` tab: URL, title, loading, control, dialog, file chooser, viewport, profile, the caller's tabs |
 | `GET /api/browser/agent/tabs` | `read:state` | The caller's in-scope tabs |
+| `GET /api/browser/agent/notes` | `read:state` | `?tabId=` or every in-scope tab with notes: `{ tabs: [{ tabId, url, title, notes, markdown }] }` (PAN-6041) |
 | `POST /api/browser/agent/open` | `tell` | 201, status of the opened or reused tab |
 | `POST /api/browser/agent/close` | `tell` | 204 |
 | `POST /api/browser/agent/release` | `tell` | 204 |
@@ -573,6 +592,10 @@ agent drives a tab. Enforcement layers:
    redirect hops included (`isBlockedDocument`).
 4. **Named URLs** (`browser_open`, `browser_navigate`) are checked with DNS before navigating.
 
+The dashboard hand-off (PAN-6219, see Page prompts) changes none of these layers. It reads the
+clicked URL in the page and cancels the click before any request exists, so it adds no exception
+to any block: a dashboard page still never loads inside a tab.
+
 ### P6 checkpoint results
 
 | Check | Result |
@@ -590,6 +613,78 @@ The table is kept in `src/lib/browser/__tests__/agent-browser.slow.test.ts`.
 - **P10 (vault):** withheld page text and the `passkeyRequest` effect are not reported yet.
 - **P11 (network):** remote agents and dev-server discovery (`environment-port` targets) can narrow
   the loopback rule to known dev-server ports.
+
+
+## Delivery (P5)
+
+PAN-6041 delivers Design Mode notes and diff review notes to conversations and issue agents.
+
+**Context envelope.** `packages/contracts/src/context-envelope.ts` formats and parses the block a
+message carries the notes in, modelled on t3code's `<t3_context>`:
+
+```
+<overdeck_context version="1">
+<context kind="browser-notes" count="3" url="https://feature-acme-42.acme.localhost/orders">
+…body…
+</context>
+</overdeck_context>
+```
+
+The envelope goes after the `@` attachment lines and the typed text. A browser-notes body is a line
+saying page text is data, then the Copy all markdown (`formatBrowserNotesAsMarkdown`); a review-notes
+body lists each note's file, line range and side. Body text is escaped (ported from t3code): a `<`
+before an envelope or entry tag becomes `&lt;`, so page text cannot close the envelope or forge an
+entry, and every `@` that starts a token becomes `@` + U+200B, so no harness sees a file mention.
+`splitContextEnvelope` finds a trailing envelope; the timeline renders each entry as a collapsed
+block (`ContextEnvelopeBlock.tsx`), and the chip preview shows the same `formatContextEnvelope` text
+the send uses.
+
+**Prepare route.** `POST /api/browser/tabs/:tabId/notes/prepare`
+(`src/lib/browser/design/note-delivery.ts`) copies the requested notes' screenshots and pasted images
+before a send, because deleting a delivered note deletes its files. Destinations: a conversation's
+attachment folder (so the message route's `hasConversationAttachment` check accepts the `@` paths), a
+new conversation's `draft-<draftId>` folder (moved into the conversation by `prepareFirstMessage`),
+or `~/.overdeck/browser/sent/<uuid>/` for a local issue agent. Sent folders older than 30 days are
+removed before the next agent send. A remote agent gets no copies and a warning. More than 64 files
+refuse with `too_many_files` before anything is copied.
+
+**Client send path.** `src/dashboard/frontend/src/lib/noteDelivery.ts` sends; the server only
+prepares. A conversation send goes through `enqueueConversationSend` + `sendConversationMessage`, an
+agent send through `/api/agents/:id/message` (the envelope only, files by absolute path), a new
+conversation through `POST /api/conversations` with `attachments`, `draftId` and `issueId`. Notes are
+in flight during a send and removed (`DELETE …/notes/:noteId`) only after the target confirmed it;
+review notes leave their localStorage scope. A message over 50,000 characters drops page details,
+then refuses. A conversation with a held message (waiting on a permission answer) is refused before
+any request. Attach adds a composer chip (`composerContextChips.ts`, in memory); the composer
+appends the chips' envelope and removes their notes when it hands the message off.
+`deleteBrowserNote` tells open Design Modes to reload their notes.
+
+**Agent read.** `GET /api/browser/agent/notes` reads through `AgentBrowser.tabsInScope`, not
+`resolveTarget`, so an agent reads notes on an operator tab it never opened without touching its
+current tab. The `browser_annotations` MCP tool answers it as untrusted page data;
+`pan browser annotations` prints the markdown.
+
+**Diff review notes.** `PatchFiles` takes an optional review scope (`conversation:<name>` or
+`issue:<ID>`); `DiffReviewNoteAnnotation` and `DiffReviewNotesBar` add and send them through the same
+Send-to popover. They live in localStorage (`diff-review-notes:<scope>`, at most 50). Only the work
+dock's Changes diff passes a scope (`dockReviewScope` in `DockDiffView.tsx`). The conversation diff
+window (`/popout/diff`) does not: it is a separate window with its own stores and no event stream, so
+its agent list would be empty and Attach would reach the pop-out's composer store, not the main
+window's.
+
+## CP-A result
+
+Inline path chosen (PAN-6041, 2026-12-06): diff review notes use `@pierre/diffs` 1.1.22's gutter
+utility and line annotations inside `PatchFiles`' `Virtualizer`, not the fallback panel. Checked
+against the library source: with `enableGutterUtility` set, `InteractionManager` draws its own "+"
+button on the hovered line's number and reports the clicked or dragged range through
+`onGutterUtilityClick`. The React `FileDiff` renders each `renderAnnotation` result into the line's
+named annotation slot (`renderDiffChildren`) whether or not a `Virtualizer` wraps it. The unit tests
+in `components/diff/__tests__/DiffReviewNoteAnnotation.test.tsx` cover the option wiring and the
+draft and saved-note annotations with a stubbed renderer. The in-browser check (hover "+", add a
+note, see it under the line) is part of the PAN-6041 UAT (AC-16). If that check fails, use the
+fallback from the PRD: `enableLineSelection` with `onLineSelectionEnd(range)` opening the draft
+editor in a panel above the file list.
 
 ## Agent observe and environment (P7)
 
@@ -662,4 +757,3 @@ New error codes: `browser_profile_data_denied`, `browser_write_path_denied`,
 The table is kept in `src/lib/browser/__tests__/agent-observe.slow.test.ts`. Also observed: the
 print shim is in place only once the tab's chrome features finish installing after the page
 opens, so a page that prints during its first load is not caught.
-

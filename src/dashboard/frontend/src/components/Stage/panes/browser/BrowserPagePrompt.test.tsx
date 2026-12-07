@@ -48,9 +48,11 @@ const renderPrompt = (props: Partial<BrowserPagePromptProps>) =>
       control={control(null)}
       fileChooser={null}
       externalApp={null}
+      dashboardHandoff={null}
       send={(input) => (sent.push(input), true)}
       onFileChooserDone={vi.fn()}
       onExternalAppDone={vi.fn()}
+      onDashboardHandoffDone={vi.fn()}
       {...props}
     />,
   )
@@ -91,9 +93,11 @@ describe('BrowserPagePrompt', () => {
         control={control({ type: 'beforeunload', message: '', defaultValue: '', origin: 'https://shop.test' })}
         fileChooser={null}
         externalApp={null}
+        dashboardHandoff={null}
         send={(input) => (sent.push(input), true)}
         onFileChooserDone={vi.fn()}
         onExternalAppDone={vi.fn()}
+        onDashboardHandoffDone={vi.fn()}
       />,
     )
     expect(screen.getByText('Changes you made may not be saved.')).toBeTruthy()
@@ -137,9 +141,11 @@ describe('BrowserPagePrompt', () => {
         control={control(null)}
         fileChooser={{ id: 'chooser-2', multiple: true, accept: '' }}
         externalApp={null}
+        dashboardHandoff={null}
         send={(item) => (sent.push(item), true)}
         onFileChooserDone={vi.fn()}
         onExternalAppDone={vi.fn()}
+        onDashboardHandoffDone={vi.fn()}
       />,
     )
     expect(screen.getByRole('button', { name: 'Choose files…' })).toBeTruthy()
@@ -161,5 +167,46 @@ describe('BrowserPagePrompt', () => {
     renderPrompt({ control: control({ type: 'confirm', message: 'Delete?', defaultValue: '', origin: 'https://shop.test' }, 'another-viewer') })
     expect(screen.getByRole('status')).toHaveTextContent('The page is waiting for the controlling viewer.')
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+describe('dashboard hand-off (PAN-6219)', () => {
+  const offer = { id: 'h1', route: 'bots', connect: 'hermes', origin: 'https://botstogether.overdeck.ai' } as const
+
+  it('shows the Bots page path and opens it in the dashboard', () => {
+    const openDashboardPath = vi.fn()
+    const onDashboardHandoffDone = vi.fn()
+    renderPrompt({ dashboardHandoff: offer, openDashboardPath, onDashboardHandoffDone })
+    expect(screen.getByRole('dialog', { name: "This page links to Overdeck's Bots page" })).toBeTruthy()
+    expect(screen.getByText('/bots?connect=hermes')).toBeTruthy()
+    expect(screen.getByText('It opens in your dashboard, not in this tab.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }))
+    expect(sent).toEqual([{ type: 'dashboardHandoff', id: 'h1', open: true }])
+    expect(onDashboardHandoffDone).toHaveBeenCalled()
+    expect(openDashboardPath).toHaveBeenCalledWith('/bots?connect=hermes')
+  })
+
+  it('Cancel and Escape decline without navigating', () => {
+    const openDashboardPath = vi.fn()
+    const { unmount } = renderPrompt({ dashboardHandoff: offer, openDashboardPath })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    unmount()
+    renderPrompt({ dashboardHandoff: { ...offer, id: 'h2' }, openDashboardPath })
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(sent).toEqual([
+      { type: 'dashboardHandoff', id: 'h1', open: false },
+      { type: 'dashboardHandoff', id: 'h2', open: false },
+    ])
+    expect(openDashboardPath).not.toHaveBeenCalled()
+  })
+
+  it('shows nothing to a viewer that does not control the tab', () => {
+    renderPrompt({ control: control(null, 'another-viewer'), dashboardHandoff: offer })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('shows /bots when the link names no platform', () => {
+    renderPrompt({ dashboardHandoff: { ...offer, connect: null } })
+    expect(screen.getByText('/bots')).toBeTruthy()
   })
 })

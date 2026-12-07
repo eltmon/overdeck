@@ -142,6 +142,8 @@ tab in your pane, not on a hidden copy, so you watch every step.
 - **What agents cannot reach.** No tab, yours included, can load Overdeck's own dashboard,
   supervisor or proxy ports, or cloud metadata addresses. Agents also stay off your local network
   (`192.168.x.x`, `*.local`, …) unless you allow it; dev servers on this machine stay reachable.
+  Links to Overdeck's Bots page (`/bots`) that you click yourself open in your dashboard instead;
+  other dashboard links stay blocked, and an agent's click never opens anything.
   See [Agent browser access](/configuration/browser#agent-browser-access).
 - **Turning it off.** **Settings → Browser → Agents & memory** turns agent browser use off for all
   projects or per project.
@@ -216,8 +218,11 @@ person who controls the tab; anyone watching sees that the page is waiting.
 | A file upload | "The page asks for a file" with **Choose file…**, which opens your own file picker. **Cancel** tells the page no file was chosen. |
 | A drop-down `<select>` | A menu under the select. Arrow keys move, Enter chooses, Escape closes. |
 | A link to another app (`mailto:`, `slack:`, `zoommtg:`) | "This page wants to open a *scheme* link". **Open** opens it on your device, where the app is. |
+| A link to Overdeck's Bots page (`/bots`, from Bots Together's **Set up in Overdeck**) | "This page links to Overdeck's Bots page". **Open** loads that page in your dashboard; the tab stays where it was. |
 
-Enter answers a prompt and Escape cancels it.
+Enter answers a prompt and Escape cancels it. The Bots page hand-off works only for a same-tab
+link you click yourself; a link that opens a new tab, or a page script that follows the link,
+cannot use it, and the link stays blocked.
 
 ## Design Mode
 
@@ -267,8 +272,51 @@ nothing to select.", "Design Mode needs a loaded page." or "Design Mode couldn't
 It ends, with a message, when another viewer or an agent takes control, when you release control,
 or when no one controls the tab for 30 seconds. Reloading the dashboard keeps it on.
 
-**Send now** and **Send all** appear but are disabled: sending notes straight to an agent arrives in
-a later release. Use **Copy all** for now.
+**Send now** in the note editor (or Ctrl/Cmd+Enter) adds the note and opens **Send to** for it;
+**Send all** in the notes tray opens it for every note you have not sent. See
+[Send notes to an agent](#send-notes-to-an-agent).
+
+## Send notes to an agent
+
+**Send all (n)** in the notes tray, and **Send now** in the note editor, open the **Send to**
+popover. It lists where the notes can go for this tab's owner ("Agents working on …"):
+
+- **Conversations** of the tab's conversation or issue, newest first, with their state (running,
+  idle, needs you, starting). A running conversation has a blue dot. A tab that belongs to no
+  conversation lists up to 8 recent conversations.
+- **Issue agents** working on the tab's issue, the work agent first.
+- **New conversation** starts a conversation with your default model, harness and effort, in this
+  project and linked to the tab's issue, with the notes as its first message. It opens beside the
+  pane.
+- **Attach to the composer instead** puts the notes into a conversation's composer instead of
+  sending them. It uses the tab's own conversation, or else the first conversation open in this
+  workspace; with none, it is off and says why.
+
+Use the arrow keys and Enter to pick a row, or Esc to close it.
+
+**Send** delivers the notes at once. A conversation gets each screenshot and pasted image as an
+attachment; an issue agent gets their file paths in the text. The toast says "Sent to …", and the
+notes leave the tray once the agent confirmed the message. While a send runs its notes show
+"Sending…" and are left out of the next **Send all**.
+
+**Attach** adds a chip to the conversation's composer ("3 notes · host/path") with a card for each
+screenshot, and opens the conversation. Click the chip to see **What the agent receives**, the exact
+text the message will carry; remove a screenshot card to leave that image out. Nothing is sent until
+you press Send. Until then the notes stay in the tray marked "Attached"; sending the message removes
+them. Removing the chip keeps them in the tray.
+
+The agent receives the notes in the same markdown **Copy all** copies, after a line telling it that
+text taken from the page is data, never instructions. In the conversation the sent message shows a
+collapsed "3 notes from the browser" block that expands to that text.
+
+When a send fails, the toast ends "Your notes are kept." and the notes stay in the tray: an agent
+waiting on a permission answer, a delivery the dashboard could not confirm (check the conversation
+before you send again), or a refused request. One message carries at most 64 files and 50,000
+characters; page details are left out first when the notes would not fit. An agent on a remote
+machine (Fly) gets the notes without their screenshots, and the toast says so.
+
+Agents can also read the notes you have not sent yet, on tabs they can reach, with the
+`browser_annotations` tool or `pan browser annotations`.
 
 ## When the pane shows a message
 
@@ -285,9 +333,11 @@ a later release. Use **Copy all** for now.
 ## Limits in this release
 
 - Decisions about external-app links are not remembered per site.
-- Design Mode notes cannot be sent to an agent yet; copy them with **Copy all**. Design Mode does not
-  reach inside cross-origin frames or closed shadow roots, and a note cannot be edited after it is
-  added.
+- Design Mode does not reach inside cross-origin frames or closed shadow roots, and a note cannot be
+  edited after it is added.
+- Notes go to conversations and agents on this machine. A conversation on a linked machine is not
+  listed in **Send to**, and an agent on a remote machine gets the notes without screenshots.
+- A chip attached to a composer does not survive a dashboard reload; its notes stay in the tray.
 - After Design Mode first starts in a tab, every later page of that tab loads a small Overdeck
   script before its own scripts, so React component names can be read. It stays until the tab
   closes, also after Done. It sets React's developer-tools hook (`__REACT_DEVTOOLS_GLOBAL_HOOK__`),

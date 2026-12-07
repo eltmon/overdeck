@@ -15,7 +15,7 @@ const EXPECTED_HOOK_INVENTORY = [
   { name: "PermissionRequest", wired: true, color: "#ffb800" },
   { name: "SessionEnd", wired: false },
   { name: "SubagentStart", wired: false },
-  { name: "SubagentStop", wired: false },
+  { name: "SubagentStop", wired: true, color: "#ff2d7c" },
   { name: "StopFailure", wired: false },
   { name: "PermissionDenied", wired: false },
   { name: "TaskCreated", wired: false },

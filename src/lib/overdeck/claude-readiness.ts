@@ -1,5 +1,8 @@
+import { stripVTControlCharacters } from 'node:util';
+
 import { CONVERSATION_SESSION_ENDED_MARKER } from '../launcher-generator.js';
 import { LEGACY_TMUX_PROBE_TIMEOUT_MS, queryTmuxSession } from '../agents/tmux-session-query.js';
+import { parsePaneChoiceMenu } from '../pane-choice-menu.js';
 import { readAgentPaneText } from '../terminal-backends/agent-pane-io.js';
 import { hostTerminalBackendName } from '../terminal-backends/select.js';
 import { exactPaneTarget, tmuxExecAsync } from '../tmux.js';
@@ -51,7 +54,7 @@ function harnessEarlyExitError(paneText: string, sessionGone = false): Error {
  * (a server hiccup, a socket race during a reload), which says nothing about
  * the harness, so it must never become a spawn error (review of #4137).
  */
-type HarnessExitProbe = 'alive' | 'session-gone' | 'harness-gone' | 'unknown';
+export type HarnessExitProbe = 'alive' | 'session-gone' | 'harness-gone' | 'unknown';
 
 /**
  * The deadline probe on the host's backend. On Herdr (PAN-3921) the
@@ -141,4 +144,152 @@ export async function waitForClaudeReady(tmuxSession: string): Promise<void> {
     );
   }
   console.warn(`[conversations] Timed out waiting for Claude Code prompt in ${tmuxSession} (harness probe: ${probe})`);
+}
+
+export const RESUME_SURFACE_TIMEOUT_MS = 20_000;
+export const RESUME_SURFACE_POLL_MS = 250;
+export const POST_DELIVERY_SURVIVAL_MS = 2_000;
+const SURVIVAL_POLL_MS = 500;
+const PROBE_EVERY_N_READS = 4;
+
+export type ClaudeResumeSurface =
+  | { readonly kind: 'composer' }
+  | { readonly kind: 'blocking-menu'; readonly title: string }
+  | { readonly kind: 'unsettled'; readonly lastOutput: string };
+
+/** The harness exited during a resume; the message carries its last pane lines. */
+export class ClaudeResumeExitError extends Error {
+  override readonly name = 'ClaudeResumeExitError';
+}
+
+export interface ClaudeResumeSurfaceDeps {
+  read: (session: string) => Promise<string>;
+  probe: (session: string) => Promise<HarnessExitProbe>;
+  sleep: (ms: number) => Promise<void>;
+  now: () => number;
+}
+
+const defaultResumeSurfaceDeps: ClaudeResumeSurfaceDeps = {
+  read: (session) => readAgentPaneText(session, 200, undefined, 'visible'),
+  probe: probeHarnessExit,
+  sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+  now: () => Date.now(),
+};
+
+/** Mirrors harnessEarlyExitError, worded for a resume rather than a spawn. */
+function resumeExitError(paneText: string): ClaudeResumeExitError {
+  const markerAt = paneText.lastIndexOf(SESSION_ENDED_PREFIX);
+  const lines = (markerAt === -1 ? paneText : paneText.slice(0, markerAt))
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const tail = lines.slice(-5).join(' | ').slice(-500);
+  return new ClaudeResumeExitError(
+    tail
+      ? `Claude Code exited while the conversation was resuming, so the resume failed. Last output: ${tail}`
+      : 'Claude Code exited while the conversation was resuming, so the resume failed, with no output in its pane.',
+  );
+}
+
+/**
+ * Is a Claude Code composer visible on screen (D-4): at least two rule rows,
+ * the first non-blank row strictly between the last two starts with a cursor
+ * (❯ or ›), and at most 8 non-blank rows follow the last rule — a live Herdr
+ * pane's status line is 4. A blocking menu is checked first on every read, so
+ * a dialog's own ❯ row never reaches here.
+ */
+export function claudeComposerVisible(screen: string): boolean {
+  const lines = stripVTControlCharacters(screen).split('\n');
+  const ruleIndices: number[] = [];
+  lines.forEach((line, i) => { if (/^\s*[─━═]{6,}/.test(line)) ruleIndices.push(i); });
+  if (ruleIndices.length < 2) return false;
+  const bottom = ruleIndices[ruleIndices.length - 1]!;
+  const top = ruleIndices[ruleIndices.length - 2]!;
+  let i = top + 1;
+  while (i < bottom && lines[i]!.trim() === '') i += 1;
+  if (i >= bottom || !/^\s*[❯›](?:\s|$)/.test(lines[i]!)) return false;
+  const trailing = lines.slice(bottom + 1).filter((line) => line.trim() !== '');
+  return trailing.length <= 8;
+}
+
+/**
+ * Wait for the resumed conversation's composer or a known dialog to settle
+ * (D-5, D-6, FR-4, FR-6): a blocking menu wins outright, a composer must hold
+ * for two consecutive reads, a confirmed harness exit throws, and 20 s with
+ * neither returns 'unsettled' — nothing is typed into an unsettled pane.
+ */
+export async function waitForClaudeResumeSurface(
+  tmuxSession: string,
+  deps: Partial<ClaudeResumeSurfaceDeps> = {},
+): Promise<ClaudeResumeSurface> {
+  const { read, probe, sleep, now } = { ...defaultResumeSurfaceDeps, ...deps };
+  const start = now();
+  let lastOutput = '';
+  let composerStreak = 0;
+  let goneStreak = 0;
+  let reads = 0;
+
+  while (now() < start + RESUME_SURFACE_TIMEOUT_MS) {
+    reads += 1;
+    let screen = '';
+    let readFailed = false;
+    try {
+      screen = await read(tmuxSession);
+    } catch {
+      readFailed = true;
+    }
+    if (screen.trim()) lastOutput = screen;
+
+    if (screen.includes(SESSION_ENDED_PREFIX)) throw resumeExitError(screen);
+
+    const menu = parsePaneChoiceMenu(screen, { mode: 'guard' });
+    if (menu) return { kind: 'blocking-menu', title: menu.title };
+
+    if (claudeComposerVisible(screen)) {
+      composerStreak += 1;
+      if (composerStreak >= 2) return { kind: 'composer' };
+    } else {
+      composerStreak = 0;
+    }
+
+    if (readFailed || reads % PROBE_EVERY_N_READS === 0) {
+      const p = await probe(tmuxSession);
+      if (p === 'session-gone' || p === 'harness-gone') {
+        goneStreak += 1;
+        if (goneStreak >= 2) throw resumeExitError(lastOutput);
+      } else {
+        goneStreak = 0;
+      }
+    }
+
+    await sleep(RESUME_SURFACE_POLL_MS);
+  }
+  return { kind: 'unsettled', lastOutput };
+}
+
+/**
+ * Confirm the harness is still alive after a resume delivery settled (D-5):
+ * poll the probe every 500 ms for POST_DELIVERY_SURVIVAL_MS and throw on two
+ * consecutive gone answers; one bad probe never fails a healthy resume.
+ */
+export async function confirmClaudeSurvivedResume(
+  tmuxSession: string,
+  deps: Partial<ClaudeResumeSurfaceDeps> = {},
+): Promise<void> {
+  const { read, probe, sleep } = { ...defaultResumeSurfaceDeps, ...deps };
+  let goneStreak = 0;
+  const rounds = POST_DELIVERY_SURVIVAL_MS / SURVIVAL_POLL_MS;
+  for (let round = 0; round < rounds; round += 1) {
+    await sleep(SURVIVAL_POLL_MS);
+    const p = await probe(tmuxSession);
+    if (p === 'session-gone' || p === 'harness-gone') {
+      goneStreak += 1;
+      if (goneStreak >= 2) {
+        const screen = await read(tmuxSession).catch(() => '');
+        throw resumeExitError(screen);
+      }
+    } else {
+      goneStreak = 0;
+    }
+  }
 }

@@ -138,7 +138,8 @@ out** on the page to sign this browser out of overdeck.ai.
 - Every prompt waits its turn: the agent finishes the current turn first, and the line
   **Agent is working · N queued** shows the wait.
 - Prompts cannot start with `/`, `!` or `#`, so nobody can run a slash command, a shell
-  command or a memory note through a shared session.
+  command or a memory note through a shared session. A prompt that contains control
+  characters (other than tabs and line breaks) is refused too.
 - The conversation shows who sent each shared prompt.
 
 **Only make someone a contributor if you trust them to prompt your agent as you.** Their

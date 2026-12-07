@@ -11,8 +11,8 @@ import { callTool, connectClient, fakeApi, resultText } from './harness.js';
 const PNG = 'iVBORw0KGgo=';
 
 describe('browser tools', () => {
-  it('lists 15 agent-only tools, and browser_screenshot takes fullPage (PAN-6043)', () => {
-    expect(BROWSER_TOOLS).toHaveLength(15);
+  it('lists 16 agent-only tools, and browser_screenshot takes fullPage (PAN-6043)', () => {
+    expect(BROWSER_TOOLS).toHaveLength(16);
     const screenshot = BROWSER_TOOLS.find((tool) => tool.name === 'browser_screenshot')!;
     expect((screenshot.inputSchema.properties as Record<string, { type: string }>)['fullPage']).toMatchObject({ type: 'boolean' });
     expect(new Set(BROWSER_TOOLS.map((tool) => tool.audience))).toEqual(new Set(['agent']));
@@ -79,5 +79,21 @@ describe('browser tools', () => {
     const result = await callTool(client, 'browser_act', { action: 'click', target: { selector: '#x' } });
     expect(result.isError).toBe(true);
     expect(resultText(result)).toBe('HTTP 409 browser_human_control: A person controls this tab.');
+  });
+});
+
+describe('browser_annotations (PAN-6041)', () => {
+  it('reads the unsent notes as untrusted page data, for one tab or all', async () => {
+    const notes = { tabs: [{ tabId: 't1', url: 'https://a.test/', title: 'A', notes: [], markdown: '## Design Feedback: A' }] };
+    const api = fakeApi({
+      'GET /api/browser/agent/notes': { status: 200, json: notes },
+      'GET /api/browser/agent/notes?tabId=t%201': { status: 200, json: notes },
+    });
+    const client = await connectClient(api, ['read:state'], true);
+    const all = await callTool(client, 'browser_annotations', {});
+    expect(resultText(all).startsWith(UNTRUSTED_PAGE_SENTENCE)).toBe(true);
+    expect(resultText(all)).toContain('## Design Feedback: A');
+    await callTool(client, 'browser_annotations', { tabId: 't 1' });
+    expect(api.calls.map((call) => call.path)).toEqual(['/api/browser/agent/notes', '/api/browser/agent/notes?tabId=t%201']);
   });
 });

@@ -4,7 +4,7 @@
  * proxies one `/api/browser/agent/*` route, which resolves the caller from the agent token,
  * applies the access gate, scope and control rules, and answers the PRD D-24 error codes.
  * Agent-only; the route decides reach. Snapshot, query and evaluate text starts with the
- * untrusted-page sentence (D-13); snapshot and screenshot images return as MCP image content.
+ * untrusted-page sentence (D-13), as does `browser_annotations` (PAN-6041: unsent Design Mode notes); snapshot and screenshot images return as MCP image content.
  */
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
@@ -58,8 +58,9 @@ export const untrusted = (response: DashboardApiResponse): CallToolResult => {
   return { content: [{ type: 'text', text: `${UNTRUSTED_PAGE_SENTENCE}\n${JSON.stringify(response.json, null, 2)}` }] };
 };
 
-export const post = (name: string, path: string, description: string, scope: OverdeckTool['scope'], properties: Record<string, unknown>, required: string[] = [], shape: (response: DashboardApiResponse) => CallToolResult = answer): OverdeckTool => ({
+export const post = (name: string, title: string, path: string, description: string, scope: OverdeckTool['scope'], properties: Record<string, unknown>, required: string[] = [], shape: (response: DashboardApiResponse) => CallToolResult = answer): OverdeckTool => ({
   name,
+  title,
   description,
   scope,
   audience: 'agent',
@@ -71,6 +72,7 @@ export const post = (name: string, path: string, description: string, scope: Ove
 
 const browserStatus: OverdeckTool = {
   name: 'browser_status',
+  title: 'Browser status',
   description:
     'Report the tab you would act on: URL, title, loading, who controls it, a pending dialog or file picker, viewport, and your tabs. No tab: call browser_open.',
   scope: 'read:state',
@@ -84,6 +86,7 @@ const browserStatus: OverdeckTool = {
 
 const browserTabs: OverdeckTool = {
   name: 'browser_tabs',
+  title: 'List browser tabs',
   description: 'List the browser tabs you can reach (your issue or conversation): URL, title, whether a person has it open, and who drives it.',
   scope: 'read:state',
   audience: 'agent',
@@ -93,8 +96,24 @@ const browserTabs: OverdeckTool = {
   },
 };
 
+const browserAnnotations: OverdeckTool = {
+  name: 'browser_annotations',
+  title: 'Read unsent browser notes',
+  description:
+    'Read the notes the operator wrote in Design Mode on a tab and has not sent yet: comment, intent, priority, targets, selector, source and screenshot path, plus the same notes as markdown.',
+  scope: 'read:state',
+  audience: 'agent',
+  inputSchema: { type: 'object', properties: { tabId: { type: 'string', description: 'The tab to read. Omit to read every tab you can reach that has notes.' } } },
+  async run(args, ctx) {
+    const tabId = typeof args['tabId'] === 'string' ? `?tabId=${encodeURIComponent(args['tabId'])}` : '';
+    // Notes hold page text (selectors, snippets, HTML), so the answer is untrusted data.
+    return untrusted(await ctx.api.request('GET', `/api/browser/agent/notes${tabId}`));
+  },
+};
+
 const browserOpen = post(
   'browser_open',
+  'Open browser page',
   '/api/browser/agent/open',
   "Open a page in the server browser the operator sees in the dashboard. Reuses your current tab unless reuse=false or tabId says otherwise. Parallel subagents must pass reuse=false and keep their own tabId. show=false keeps it out of the operator's view.",
   'tell',
@@ -105,11 +124,12 @@ const browserOpen = post(
   },
 );
 
-const browserClose = post('browser_close', '/api/browser/agent/close', 'Close a tab you opened or drive.', 'tell', {});
-const browserRelease = post('browser_release', '/api/browser/agent/release', 'Give the tab back so a person or another agent can drive it.', 'tell', {});
+const browserClose = post('browser_close', 'Close browser tab', '/api/browser/agent/close', 'Close a tab you opened or drive.', 'tell', {});
+const browserRelease = post('browser_release', 'Release browser tab', '/api/browser/agent/release', 'Give the tab back so a person or another agent can drive it.', 'tell', {});
 
 const browserNavigate = post(
   'browser_navigate',
+  'Navigate browser',
   '/api/browser/agent/navigate',
   'Go to a URL, or back, forward or reload, and report what changed (effects).',
   'tell',
@@ -138,6 +158,7 @@ const snapshotResult = (response: DashboardApiResponse): CallToolResult => {
 
 const browserSnapshot = post(
   'browser_snapshot',
+  'Read browser page',
   '/api/browser/agent/snapshot',
   'Read the page: an accessibility tree with refs you can act on, the visible text (passwords masked), recent console and network entries, and your action timeline. Use it only when the request needs browser work. Refs die on navigation, a dialog, a new snapshot or a control handoff. Flags: interactive (only controls), compact, depth, selector (a subtree), urls (keep link URLs), delta (only what changed since your last delta), includeImage, save.',
   'read:state',
@@ -157,6 +178,7 @@ const browserSnapshot = post(
 
 const browserScreenshot = post(
   'browser_screenshot',
+  'Screenshot browser page',
   '/api/browser/agent/screenshot',
   'Capture the visible page as an image (at most 1280 px wide). annotate draws snapshot refs on it; ifChanged answers unchanged when the page looks the same as last time; save writes the file and returns its path.',
   'read:state',
@@ -179,6 +201,7 @@ const browserScreenshot = post(
 
 const browserAct = post(
   'browser_act',
+  'Act on browser page',
   '/api/browser/agent/act',
   'Do one thing on the page and report what it caused (url/title change, new tabs, dialog, file picker, console errors, page change). Actions: click, dblclick, type, fill, insertText, clear, selectAll, hover, focus, check, uncheck, select (values), drag (source to target), upload (paths; without target it answers the open file picker), press (key, modifiers), scroll (deltaX/deltaY), scrollIntoView, highlight, mouseMove, mouseDown, mouseUp, wheel (point targets). The first action claims the tab; a person in control blocks it.',
   'tell',
@@ -208,6 +231,7 @@ const browserAct = post(
 
 const browserQuery = post(
   'browser_query',
+  'Query browser page',
   '/api/browser/agent/query',
   'Ask one thing: text, html, value, count, box, visible, enabled or checked of a target, or the page url or title.',
   'read:state',
@@ -218,6 +242,7 @@ const browserQuery = post(
 
 const browserEvaluate = post(
   'browser_evaluate',
+  'Run JavaScript in page',
   '/api/browser/agent/evaluate',
   'Runs JavaScript in the page; it can change the page. Needs your own tab or an unclaimed one; refused on tabs in another profile. The answer is at most 64 000 bytes.',
   'tell',
@@ -228,6 +253,7 @@ const browserEvaluate = post(
 
 const browserWait = post(
   'browser_wait',
+  'Wait for browser condition',
   '/api/browser/agent/wait',
   'Wait until every condition holds: a target (state visible or hidden), text on the page, the URL (a glob with * or a substring), a load state, or a JavaScript fn (needs your own tab).',
   'read:state',
@@ -244,6 +270,7 @@ const browserWait = post(
 
 const browserDialog = post(
   'browser_dialog',
+  'Answer browser dialog',
   '/api/browser/agent/dialog',
   'Accept or dismiss the pending alert, confirm, prompt or sign-in dialog.',
   'tell',
@@ -253,6 +280,7 @@ const browserDialog = post(
 
 const browserResize = post(
   'browser_resize',
+  'Resize browser viewport',
   '/api/browser/agent/resize',
   'Size the viewport: fill (the pane), freeform width and height (240-3840 px), or a device preset with portrait or landscape. People watching follow the new size.',
   'tell',
@@ -268,6 +296,7 @@ const browserResize = post(
 
 const browserSetAppearance = post(
   'browser_set_appearance',
+  'Set browser color scheme',
   '/api/browser/agent/appearance',
   'Emulate prefers-color-scheme dark or light; system clears it.',
   'tell',
@@ -278,6 +307,7 @@ const browserSetAppearance = post(
 export const BROWSER_TOOLS: readonly OverdeckTool[] = [
   browserStatus,
   browserTabs,
+  browserAnnotations,
   browserOpen,
   browserClose,
   browserRelease,

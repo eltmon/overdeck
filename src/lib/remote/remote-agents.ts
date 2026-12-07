@@ -39,6 +39,7 @@ import { determineModel } from '../agents/provider-env.js';
 import { resolveEffort } from '../agents/resolve-effort.js';
 
 import { deliverRemoteKeyed } from './remote-keyed-delivery.js';
+import { sanitizePanePasteText } from '../terminal-backends/pane-paste-text.js';
 import type { RemoteKeyedDeliveryOutcome, RemoteKeyedExec } from './remote-keyed-delivery.js';
 export type { RemoteKeyedDeliveryOutcome, RemoteKeyedExec } from './remote-keyed-delivery.js';
 
@@ -786,7 +787,8 @@ export async function sendToRemoteAgent(
 
   const target = remoteTmuxTarget(agentId);
   const promptFile = `${REMOTE_PAN_DIR}/prompts/${agentId}-message.txt`;
-  const messageBase64 = Buffer.from(message).toString('base64');
+  // PAN-6231: the remote pane receives the sanitized text.
+  const messageBase64 = Buffer.from(sanitizePanePasteText(message)).toString('base64');
   // Every delivery step runs over SSH and can fail at the remote tmux layer
   // with a nonzero exit code even when the SSH transport itself succeeds.
   // Check each one — a failed write/load/paste/send must not report success.

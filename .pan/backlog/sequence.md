@@ -1,17 +1,19 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T21:43:20Z · model: claude-opus-5-5 · open: 775_
+_Last sequenced: 2026-12-07T02:02:43Z · model: claude-opus-5-5 · open: 787_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
-| 2 | PAN-6220 | M | high | ok |  |  | Phone app shows 'already answered' and a false identity error while still loading; operator hit it on TestFlight build 7. |
-| 3 | PAN-6219 | M | medium | ok |  | PAN-6218 | Browser pane: a clicked dashboard link (/bots?connect=) hands off to the dashboard instead of being blocked. Needs PAN-6218's /bots route. |
-| 4 | PAN-6221 | M | high | ok |  |  | Live cost hook never reads subagent transcripts, so subagent spend reaches the cost log only via pan cost backfill. |
-| 5 | PAN-6223 | S | medium | ok |  |  | Composer toolbar clips the plan-limits readout (gauge icon, wk %) at the bottom; fix the clipping ancestor, not the font. |
-| 6 | PAN-6224 | M | high | ok |  |  | Resume of a conversation from another Claude account types into the account dialog and confirms Exit; pin as in-pipeline. |
+| 1 | PAN-6264 | M | medium | ok |  |  | One-click pause for all notifications (push, browser, TTS, pipeline/PR notices) from a home-page bell icon, one server-side state. |
+| 6 | PAN-6230 | L | high | ok |  |  | Finish the panopticon rename: live text, tests, tool output show Overdeck; add pan project rename-key; CI guard against new uses. |
+| 6 | PAN-6236 | L | high | ok |  |  | Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
+| 7 | PAN-6235 | L | medium | ok |  |  | Overdeck plugins for local assistants (Claude Code, Codex, Grok Build, Gemini CLI) using the stdio connector; no relay needed. |
+| 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
+| 7 | PAN-6239 | L | medium | ok |  |  | Skills button on conversation and issue-agent views: effective skill set, source, who can run it, add/remove; mockup first. |
+| 7 | PAN-6240 | XL | high | ok |  |  | Shared mcp.overdeck.ai gateway (OAuth, machine pick, opt-in, no body logging) plus the ChatGPT/Codex directory plugin. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 8 | PAN-6162 | S | critical | ok |  |  | Sandbox mount-point placeholders (.bashrc, .gitconfig, .vscode...) show as untracked files and block pan done; exclude them at launch. |
@@ -64,11 +66,17 @@ _Last sequenced: 2026-12-06T21:43:20Z · model: claude-opus-5-5 · open: 775_
 | 16 | PAN-6123 | XS | high | ok |  |  | Isolation read-deny names old browser-profiles path; real profiles dir (cookies) is readable by isolated agents. One-line fix + test. |
 | 16 | PAN-6125 | M | high | ok |  |  | Follow-ups to closed PAN-6110: hook install follows symlinks, transient git-dir names leave placeholders (MERGE_HEAD). Overlaps PAN-6002. |
 | 16 | PAN-6176 | M | high | ok |  |  | Cap concurrent background child processes so spawn bursts queue instead of starving the event loop; critical spawns exempt. |
+| 16 | PAN-6255 | S | high | ok |  |  | CLIProxy client key is a source constant and CORS is *, so a web page could reach the model OAuth sidecar; mint a per-install key. |
+| 16 | PAN-6256 | S | high | ok |  |  | OpenCode ACP control server on loopback has no password or Host check; any local page or agent can list and create sessions. |
+| 16 | PAN-6257 | S | high | ok |  |  | File-chooser staging and drop routes still check a path then read it (symlink race); apply the #6245 open-handle fix to both. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
 | 18 | PAN-5913 | S | high | needs-refinement |  |  | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
 | 18 | PAN-6009 | S | high | ok |  |  | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
+| 18 | PAN-6242 | M | high | ok |  | PAN-6240 | S-A of shared MCP address: overdeck.ai sign-in for mcp.overdeck.ai without a device, verified email, single-use code. |
+| 18 | PAN-6243 | L | high | ok |  | PAN-6240 | S-B of shared MCP address: gateway in the MCP relay (TLS, OAuth server, forwarding over the machine tunnel, no body logs). |
+| 18 | PAN-6244 | M | high | ok |  | PAN-6240, PAN-6237 | S-C of shared MCP address: ChatGPT/Codex directory plugin, submission kit, openWorldHint on every MCP tool. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 19 | PAN-5969 | S | high | ok |  |  | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
 | 19 | PAN-5971 | S | high | ok |  |  | heartbeat-hook appends a sessions.json line per tool call (files up to 9 MB); dedupe while keeping the restart-recovery signal. |
@@ -84,6 +92,8 @@ _Last sequenced: 2026-12-06T21:43:20Z · model: claude-opus-5-5 · open: 775_
 | 20 | PAN-6016 | S | high | ok |  |  | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
 | 20 | PAN-6088 | M | high | ok |  |  | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
 | 20 | PAN-6210 | S | high | ok |  |  | 8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores. |
+| 20 | PAN-6231 | L | high | ok |  |  | Second security audit: re-check PAN-5687 fixes for bypasses and audit changes since 2026-11-29, incl. agent isolation (#5754). |
+| 20 | PAN-6258 | XS | high | ok |  |  | Lane stop checks provenance on one name but acts on the conv-stripped name, so lane conv-foo could stop lane foo; low severity. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 23 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
 | 24 | PAN-6093 | S | high | needs-refinement |  |  | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
@@ -254,6 +264,7 @@ _Last sequenced: 2026-12-06T21:43:20Z · model: claude-opus-5-5 · open: 775_
 | 205 | PAN-6089 | S | medium | needs-refinement |  |  | 4 minor CodeRabbit findings on merged PR #6085; items 1 and 2 overlap PAN-6088 (slot reset race, Docker-read docs). Dedupe first. |
 | 205 | PAN-6175 | S | medium | ok |  |  | 9 CodeRabbit findings on merged PAN-6151 PR #6167; 1 Major: a failed checkpoint batch diff makes every retained turn look unchanged. |
 | 205 | PAN-6184 | M | medium | ok |  |  | 10 minor CodeRabbit findings on merged PAN-6174 PR #6183; failed bulk pane read reports live agents exited, git errors fail agent list. |
+| 205 | PAN-6234 | S | medium | ok |  |  | CodeRabbit follow-up for merged PAN-6219 (PR #6229): 5 Minor findings in the browser dashboard hand-off; fix or close each. |
 | 206 | PAN-4365 | S | medium | ok |  |  | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
 | 207 | PAN-5922 | M | medium | ok |  |  | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
 | 208 | PAN-5897 | M | medium | ok |  |  | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
@@ -383,7 +394,8 @@ _Last sequenced: 2026-12-06T21:43:20Z · model: claude-opus-5-5 · open: 775_
 | 341 | PAN-1984 | XS | high | ok |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
 | 341 | PAN-5602 | M | medium | ok |  |  | Live Grok Bot, Muse, ChatGPT and Claude checks over the relay; relay deployed and CP-3 passed 2026-12-05. Needs operator sign-ins. |
 | 342 | PAN-1913 | XS | high | ok |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
-| 342 | PAN-6227 | M | medium | needs-refinement |  |  | Running friction log for connecting hosted bots; own fixes: rewrite Claude connector steps, show project name not key to bots. |
+| 342 | PAN-6227 | M | medium | needs-refinement |  |  | Tracking log for bot-connection snags; its own fixes moved to PAN-6236 and PAN-6230, so nothing is left to implement here. |
+| 343 | PAN-6238 | M | medium | needs-refinement |  | PAN-6235 | Antigravity CLI plugin replacing the dropped Gemini CLI extension; scope says 'to be planned'; waits on PAN-6235's shared packaging. |
 | 345 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 347 | PAN-630 | M | high | ok |  |  | Multi-tenant workspace isolation with ACLs |
@@ -787,29 +799,37 @@ _Last sequenced: 2026-12-06T21:43:20Z · model: claude-opus-5-5 · open: 775_
 
 New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.
 
-### PAN-6220 (rank 2)
+### PAN-6264 (rank 1)
 
-New in-pipeline bug the operator hit on the shipped phone build: a pending question reads as answered while decisions load, and a retried channel shows a false identity failure. Pinned near the top as in-pipeline.
+New in-pipeline operator request; pinned at rank 1 per the in-pipeline rule. Body names every channel and the shared isNotificationsPaused() check, so it is well defined and has no cross-referenced dependencies.
 
-### PAN-6219 (rank 3)
+### PAN-6230 (rank 6)
 
-New in-pipeline child of the browser epic PAN-6035. It needs the /bots route from PAN-6218, so it sits just behind it; the navigation-policy block stays and only an allow-listed user click hands off.
+New in-pipeline issue from a direct operator instruction (2026-12-06) after a bot showed the old project key to a user; it also owns friction-log item 6, so it is placed with the other new in-pipeline items.
 
-### PAN-6221 (rank 4)
+### PAN-6236 (rank 6)
 
-New in-pipeline substrate bug found after PAN-6212 merged: the PostToolUse cost recorder reads only the parent transcript, so every cost view undercounts subagent spend until a manual backfill. Substrate label sets the floor at high; placed just behind the other new in-pipeline items.
-
-### PAN-6223 (rank 5)
-
-New in-pipeline operator-reported UI bug with clear acceptance criteria; placed in the free slot right after the other new in-pipeline items, at medium importance since it is cosmetic.
-
-### PAN-6224 (rank 6)
-
-New issue already in the pipeline, so it is pinned near the other in-pipeline work rather than ranked. It breaks every resume of a conversation started under a previous login, silently, and the body names four concrete defects with Given/When/Then acceptance criteria.
+New in-pipeline issue that takes the unowned fixes from friction log PAN-6227; it is the next step of the bot-connection work the operator is driving, so it sits with the other new in-pipeline items near the top.
 
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
+
+### PAN-6235 (rank 7)
+
+New in-pipeline catalog work for Bots Together; self-contained packaging, so medium importance, pinned just behind the bot-connection fixes.
+
+### PAN-6237 (rank 7)
+
+New in-pipeline catalog work; Phase 1 is mostly submission material and benefits from the live connector checks in PAN-5602, so it is pinned beside PAN-6235.
+
+### PAN-6239 (rank 7)
+
+New in-pipeline issue (planning); pinned with the other in-pipeline planning items at rank 7. It closes an operator-reported discoverability gap: the effective skill set is invisible today and only conversation overrides are editable via the hidden Add skills dialog.
+
+### PAN-6240 (rank 7)
+
+New in-pipeline issue (planning), split out of PAN-6237 to own the shared-address design and build; pinned at rank 7 next to PAN-6237. Operator approved it on 2026-12-06 to get Overdeck and MYN into the ChatGPT marketplace; deploys and submission stay with the lead conversation.
 
 ### PAN-6131 (rank 8)
 
@@ -1019,6 +1039,18 @@ New issue from the PAN-6110 hotfix review: a symlink-following hook install and 
 
 New split from PAN-6174 (item 4). Substrate hardening that bounds spawn bursts the PAN-6151/6174 count reductions leave unbounded; not pipeline-blocking, so it sits with the other high-importance dashboard performance work at 16.
 
+### PAN-6255 (rank 16)
+
+New from the PAN-6231 audit: the sidecar holds the operator's model credentials and answers any origin, so a per-install key ranks with the high substrate security fixes.
+
+### PAN-6256 (rank 16)
+
+New from the PAN-6231 audit: a confirmed unauthenticated control surface, so it ranks with the other high substrate security fixes; a per-agent password is a small, well-scoped change.
+
+### PAN-6257 (rank 16)
+
+New from the PAN-6231 audit: same TOCTOU shape #6245 fixed for upload, with a known fix pattern, so it is small and ranks with the substrate security work.
+
 ### PAN-5833 (rank 17)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
@@ -1038,6 +1070,18 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
 ### PAN-6009 (rank 18)
 
 New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.
+
+### PAN-6242 (rank 18)
+
+Sibling slice of PAN-6240 (shared mcp.overdeck.ai address, operator-approved 2026-12-06 for the ChatGPT marketplace); new issue ranked just behind the in-pipeline parent's tier. It is blocked until PAN-6240's PRD lands on main, and the gateway slice S-B (PAN-6243) uses its identity route at deploy time.
+
+### PAN-6243 (rank 18)
+
+Sibling slice of PAN-6240 (shared mcp.overdeck.ai address, operator-approved 2026-12-06 for the ChatGPT marketplace); new issue and the core of the build. It needs PAN-6240's wire contract and PRD on main; tests use a fake of S-A's identity route, so it can run beside PAN-6242.
+
+### PAN-6244 (rank 18)
+
+Sibling slice of PAN-6240 (shared mcp.overdeck.ai address, operator-approved 2026-12-06 for the ChatGPT marketplace); new issue blocked by PAN-6240 (PRD) and PAN-6237 (tool titles and hints). It is the slice that produces the marketplace submission, so it scores slightly below the gateway it points at.
 
 ### PAN-4544 (rank 19)
 
@@ -1071,38 +1115,6 @@ New substrate issue: small change that removes an admission wait from about 17% 
 
 New substrate issue: typecheck lanes are the largest local CPU and memory consumer, and reruns are common, so a small change has broad effect.
 
-### PAN-6128 (rank 19)
-
-New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-5970): large conversations show "Couldn't load history" under load, and the fix is self-contained with clear acceptance.
-
-### PAN-6185 (rank 19)
-
-New spawn-storm follow-up to PAN-6174, split out of in-pipeline PAN-6022. Dashboard child-process storms starve the event loop, so it ranks with PAN-5972 and PAN-6176; the target and acceptance test are measurable.
-
-### PAN-4551 (rank 20)
-
-Moves 705 importing files off a four-month-old beta onto the supported line, which is substrate hardening. PAN-4527, PAN-4531 and PAN-4540 closed on 2026-10-24, so it now waits only on PAN-4534 (in pipeline); rank holds at 14.
-
-### PAN-5970 (rank 20)
-
-New substrate issue split out of PAN-5812: the first conversation-list request after a reload waits 3-29 s on a busy host. Well-scoped caching with call-count tests.
-
-### PAN-6016 (rank 20)
-
-New substrate-improvement follow-up to merged PAN-5805; it is a self-contained list-refresh cost fix with clear tests, so it sits beside the related PAN-5970 list-rebuild cache work at the high tier.
-
-### PAN-6088 (rank 20)
-
-New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.
-
-### PAN-6210 (rank 20)
-
-New follow-up to the just-merged PAN-6196 isolation docs and Settings section. Three Major findings are real defects (a settings save that can drop sibling config values, a UI that reports merged values the launcher does not use, and a docs claim that does not hold for Codex), so it ranks with the other isolation hardening items rather than with routine CodeRabbit tails.
-
-### PAN-4675 (rank 22)
-
-New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1110,10 +1122,10 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T21:43:20Z",
+  "generatedAt": "2026-12-07T02:02:43Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 775,
+  "openCount": 787,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1129,69 +1141,41 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "planning": "auto"
     },
     {
-      "issue": "PAN-6220",
-      "rank": 2,
-      "size": "M",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Phone app shows 'already answered' and a false identity error while still loading; operator hit it on TestFlight build 7.",
-      "rationale": "New in-pipeline bug the operator hit on the shipped phone build: a pending question reads as answered while decisions load, and a retried channel shows a false identity failure. Pinned near the top as in-pipeline.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6219",
-      "rank": 3,
+      "issue": "PAN-6264",
+      "rank": 1,
       "size": "M",
       "importance": "medium",
-      "score": 62,
+      "score": 55,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6218"
-      ],
-      "why": "Browser pane: a clicked dashboard link (/bots?connect=) hands off to the dashboard instead of being blocked. Needs PAN-6218's /bots route.",
-      "rationale": "New in-pipeline child of the browser epic PAN-6035. It needs the /bots route from PAN-6218, so it sits just behind it; the navigation-policy block stays and only an allow-listed user click hands off.",
+      "dependsOn": [],
+      "why": "One-click pause for all notifications (push, browser, TTS, pipeline/PR notices) from a home-page bell icon, one server-side state.",
+      "rationale": "New in-pipeline operator request; pinned at rank 1 per the in-pipeline rule. Body names every channel and the shared isNotificationsPaused() check, so it is well defined and has no cross-referenced dependencies.",
       "gate": "auto",
       "planning": "auto"
     },
     {
-      "issue": "PAN-6221",
-      "rank": 4,
-      "size": "M",
+      "issue": "PAN-6230",
+      "rank": 6,
+      "size": "L",
+      "importance": "high",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Finish the panopticon rename: live text, tests, tool output show Overdeck; add pan project rename-key; CI guard against new uses.",
+      "rationale": "New in-pipeline issue from a direct operator instruction (2026-12-06) after a bot showed the old project key to a user; it also owns friction-log item 6, so it is placed with the other new in-pipeline items.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6236",
+      "rank": 6,
+      "size": "L",
       "importance": "high",
       "score": 66,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Live cost hook never reads subagent transcripts, so subagent spend reaches the cost log only via pan cost backfill.",
-      "rationale": "New in-pipeline substrate bug found after PAN-6212 merged: the PostToolUse cost recorder reads only the parent transcript, so every cost view undercounts subagent spend until a manual backfill. Substrate label sets the floor at high; placed just behind the other new in-pipeline items.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6223",
-      "rank": 5,
-      "size": "S",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Composer toolbar clips the plan-limits readout (gauge icon, wk %) at the bottom; fix the clipping ancestor, not the font.",
-      "rationale": "New in-pipeline operator-reported UI bug with clear acceptance criteria; placed in the free slot right after the other new in-pipeline items, at medium importance since it is cosmetic.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6224",
-      "rank": 6,
-      "size": "M",
-      "importance": "high",
-      "score": 68,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Resume of a conversation from another Claude account types into the account dialog and confirms Exit; pin as in-pipeline.",
-      "rationale": "New issue already in the pipeline, so it is pinned near the other in-pipeline work rather than ranked. It breaks every resume of a conversation started under a previous login, silently, and the body names four concrete defects with Given/When/Then acceptance criteria.",
+      "why": "Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s.",
+      "rationale": "New in-pipeline issue that takes the unowned fixes from friction log PAN-6227; it is the next step of the bot-connection work the operator is driving, so it sits with the other new in-pipeline items near the top.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1205,6 +1189,58 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "dependsOn": [],
       "why": "UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode.",
       "rationale": "New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6235",
+      "rank": 7,
+      "size": "L",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Overdeck plugins for local assistants (Claude Code, Codex, Grok Build, Gemini CLI) using the stdio connector; no relay needed.",
+      "rationale": "New in-pipeline catalog work for Bots Together; self-contained packaging, so medium importance, pinned just behind the bot-connection fixes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6237",
+      "rank": 7,
+      "size": "M",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design.",
+      "rationale": "New in-pipeline catalog work; Phase 1 is mostly submission material and benefits from the live connector checks in PAN-5602, so it is pinned beside PAN-6235.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6239",
+      "rank": 7,
+      "size": "L",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Skills button on conversation and issue-agent views: effective skill set, source, who can run it, add/remove; mockup first.",
+      "rationale": "New in-pipeline issue (planning); pinned with the other in-pipeline planning items at rank 7. It closes an operator-reported discoverability gap: the effective skill set is invisible today and only conversation overrides are editable via the hidden Add skills dialog.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6240",
+      "rank": 7,
+      "size": "XL",
+      "importance": "high",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Shared mcp.overdeck.ai gateway (OAuth, machine pick, opt-in, no body logging) plus the ChatGPT/Codex directory plugin.",
+      "rationale": "New in-pipeline issue (planning), split out of PAN-6237 to own the shared-address design and build; pinned at rank 7 next to PAN-6237. Operator approved it on 2026-12-06 to get Overdeck and MYN into the ChatGPT marketplace; deploys and submission stay with the lead conversation.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1885,6 +1921,45 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "planning": "auto"
     },
     {
+      "issue": "PAN-6255",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "CLIProxy client key is a source constant and CORS is *, so a web page could reach the model OAuth sidecar; mint a per-install key.",
+      "rationale": "New from the PAN-6231 audit: the sidecar holds the operator's model credentials and answers any origin, so a per-install key ranks with the high substrate security fixes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6256",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "OpenCode ACP control server on loopback has no password or Host check; any local page or agent can list and create sessions.",
+      "rationale": "New from the PAN-6231 audit: a confirmed unauthenticated control surface, so it ranks with the other high substrate security fixes; a per-agent password is a small, well-scoped change.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6257",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "File-chooser staging and drop routes still check a path then read it (symlink race); apply the #6245 open-handle fix to both.",
+      "rationale": "New from the PAN-6231 audit: same TOCTOU shape #6245 fixed for upload, with a known fix pattern, so it is small and ranks with the substrate security work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5833",
       "rank": 17,
       "size": "M",
@@ -1946,6 +2021,52 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "dependsOn": [],
       "why": "UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches.",
       "rationale": "New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6242",
+      "rank": 18,
+      "size": "M",
+      "importance": "high",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6240"
+      ],
+      "why": "S-A of shared MCP address: overdeck.ai sign-in for mcp.overdeck.ai without a device, verified email, single-use code.",
+      "rationale": "Sibling slice of PAN-6240 (shared mcp.overdeck.ai address, operator-approved 2026-12-06 for the ChatGPT marketplace); new issue ranked just behind the in-pipeline parent's tier. It is blocked until PAN-6240's PRD lands on main, and the gateway slice S-B (PAN-6243) uses its identity route at deploy time.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6243",
+      "rank": 18,
+      "size": "L",
+      "importance": "high",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6240"
+      ],
+      "why": "S-B of shared MCP address: gateway in the MCP relay (TLS, OAuth server, forwarding over the machine tunnel, no body logs).",
+      "rationale": "Sibling slice of PAN-6240 (shared mcp.overdeck.ai address, operator-approved 2026-12-06 for the ChatGPT marketplace); new issue and the core of the build. It needs PAN-6240's wire contract and PRD on main; tests use a fake of S-A's identity route, so it can run beside PAN-6242.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6244",
+      "rank": 18,
+      "size": "M",
+      "importance": "high",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6240",
+        "PAN-6237"
+      ],
+      "why": "S-C of shared MCP address: ChatGPT/Codex directory plugin, submission kit, openWorldHint on every MCP tool.",
+      "rationale": "Sibling slice of PAN-6240 (shared mcp.overdeck.ai address, operator-approved 2026-12-06 for the ChatGPT marketplace); new issue blocked by PAN-6240 (PRD) and PAN-6237 (tool titles and hints). It is the slice that produces the marketplace submission, so it scores slightly below the gateway it points at.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2141,6 +2262,32 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "dependsOn": [],
       "why": "8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores.",
       "rationale": "New follow-up to the just-merged PAN-6196 isolation docs and Settings section. Three Major findings are real defects (a settings save that can drop sibling config values, a UI that reports merged values the launcher does not use, and a docs claim that does not hold for Codex), so it ranks with the other isolation hardening items rather than with routine CodeRabbit tails.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6231",
+      "rank": 20,
+      "size": "L",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Second security audit: re-check PAN-5687 fixes for bypasses and audit changes since 2026-11-29, incl. agent isolation (#5754).",
+      "rationale": "New substrate-labelled security audit; the label sets a high floor and the isolation and desktop changes since the first audit are fresh attack surface, so it ranks in the high band beside other follow-ups.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6258",
+      "rank": 20,
+      "size": "XS",
+      "importance": "high",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Lane stop checks provenance on one name but acts on the conv-stripped name, so lane conv-foo could stop lane foo; low severity.",
+      "rationale": "New from the PAN-6231 audit, rated low by the audit itself; the substrate label sets a high floor but it ranks after the medium findings, beside PAN-6231.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4338,6 +4485,19 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "planning": "auto"
     },
     {
+      "issue": "PAN-6234",
+      "rank": 205,
+      "size": "S",
+      "importance": "medium",
+      "score": 48,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "CodeRabbit follow-up for merged PAN-6219 (PR #6229): 5 Minor findings in the browser dashboard hand-off; fix or close each.",
+      "rationale": "New advisory CodeRabbit follow-up with five Minor findings; placed in the medium band with the other recent CodeRabbit follow-ups.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4365",
       "rank": 206,
       "size": "S",
@@ -5991,8 +6151,23 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "score": 48,
       "condition": "needs-refinement",
       "dependsOn": [],
-      "why": "Running friction log for connecting hosted bots; own fixes: rewrite Claude connector steps, show project name not key to bots.",
-      "rationale": "New tracking issue from the live bot-connection runs. Most rows point at other issues (#5602, #6218, #6035); only two fixes are its own, so it sits beside PAN-5602 and stays needs-refinement until those are split out.",
+      "why": "Tracking log for bot-connection snags; its own fixes moved to PAN-6236 and PAN-6230, so nothing is left to implement here.",
+      "rationale": "Rank held: the log's two own fixes now live in PAN-6236 and PAN-6230, so it stays needs-refinement as a tracking record, not workable alone.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6238",
+      "rank": 343,
+      "size": "M",
+      "importance": "medium",
+      "score": 50,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6235"
+      ],
+      "why": "Antigravity CLI plugin replacing the dropped Gemini CLI extension; scope says 'to be planned'; waits on PAN-6235's shared packaging.",
+      "rationale": "New issue placed with the bot-connection cluster; it depends on PAN-6235 (shared logo, manifest stamping, Claude Code package) and its scope is still open (own package vs agy import of the Claude Code plugin), so needs-refinement.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11642,6 +11817,13 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "confidence": 0.4
     },
     {
+      "from": "PAN-5497",
+      "to": "PAN-6239",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-5532",
       "to": "PAN-2344",
       "type": "informs",
@@ -11682,6 +11864,27 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.7
+    },
+    {
+      "from": "PAN-5602",
+      "to": "PAN-6236",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-5602",
+      "to": "PAN-6237",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-5602",
+      "to": "PAN-6240",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-5632",
@@ -11992,13 +12195,6 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "confidence": 1
     },
     {
-      "from": "PAN-6035",
-      "to": "PAN-6219",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-6089",
       "to": "PAN-6088",
       "type": "informs",
@@ -12217,17 +12413,143 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
     },
     {
       "from": "PAN-6218",
-      "to": "PAN-6219",
+      "to": "PAN-6227",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6218",
+      "to": "PAN-6236",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6218",
+      "to": "PAN-6240",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6227",
+      "to": "PAN-6230",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6227",
+      "to": "PAN-6236",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6227",
+      "to": "PAN-6239",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6230",
+      "to": "PAN-6236",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6231",
+      "to": "PAN-6255",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6231",
+      "to": "PAN-6256",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6231",
+      "to": "PAN-6257",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6231",
+      "to": "PAN-6258",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6235",
+      "to": "PAN-6237",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-6235",
+      "to": "PAN-6238",
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
     },
     {
-      "from": "PAN-6218",
-      "to": "PAN-6227",
+      "from": "PAN-6237",
+      "to": "PAN-6240",
       "type": "informs",
       "source": "github-ref",
-      "confidence": 0.6
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6237",
+      "to": "PAN-6244",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6240",
+      "to": "PAN-6242",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6240",
+      "to": "PAN-6243",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6240",
+      "to": "PAN-6244",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6242",
+      "to": "PAN-6243",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-6243",
+      "to": "PAN-6244",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-750",

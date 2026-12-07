@@ -1,5 +1,9 @@
 import { EventEmitter } from 'node:events';
-import { describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import { realpath as fsRealpath } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts';
 
@@ -76,7 +80,7 @@ function fakeTab(tabId: string) {
   return { tab: tab as unknown as ServerTab, page, cdp, locator };
 }
 
-function setup() {
+function setup(options: { readonly realpath?: (path: string) => Promise<string>; readonly beforeTabWork?: () => void } = {}) {
   const snapshots = new Map<string, BrowserTabSnapshot>();
   const live = new Map<string, ReturnType<typeof fakeTab>>();
   const viewers = new Map<string, number>();
@@ -110,7 +114,10 @@ function setup() {
     viewerCounts: async () => viewers,
     openTab: vi.fn(),
     closeTab: vi.fn(async () => undefined),
-    withLiveTab: async (tabId, work) => work(live.get(tabId)!.tab),
+    withLiveTab: async (tabId, work) => {
+      options.beforeTabWork?.();
+      return work(live.get(tabId)!.tab);
+    },
     adjust: vi.fn(async () => undefined),
     observeTabEvents: () => () => undefined,
   };
@@ -132,7 +139,7 @@ function setup() {
     privateNetwork: 'loopback',
   });
   const browser = new AgentBrowser({ host, sessions, policy: async () => policy, publishReveal: vi.fn(), agentProfile: async () => 'agents' });
-  const ops = new AgentPageOps({ browser, sessions, overdeckHome: () => '/home/me/.overdeck', realpath: async (path) => path });
+  const ops = new AgentPageOps({ browser, sessions, overdeckHome: () => '/home/me/.overdeck', realpath: options.realpath });
   return { ops, live, viewers, add };
 }
 
@@ -166,16 +173,127 @@ describe('act', () => {
     fake.add();
     await expect(fake.ops.act(agent, { action: 'fill', target: go })).rejects.toMatchObject({ code: 'bad_request' });
   });
+});
 
-  it('refuses an upload outside the caller roots and sets files from ~/.overdeck/tmp', async () => {
+describe('upload files (D-10, PAN-6231)', () => {
+  const trees: string[] = [];
+  afterEach(() => {
+    for (const tree of trees.splice(0)) rmSync(tree, { recursive: true, force: true });
+  });
+
+  /** A real tree: `root` is the caller's only upload root, `outside` is beside it. */
+  function tree() {
+    const base = mkdtempSync(join(realpathSync(tmpdir()), 'overdeck-upload-'));
+    trees.push(base);
+    const root = join(base, 'root');
+    const outside = join(base, 'outside');
+    mkdirSync(join(root, 'd'), { recursive: true });
+    mkdirSync(outside);
+    writeFileSync(join(root, 'd', 'secret.txt'), 'inside the root');
+    writeFileSync(join(outside, 'secret.txt'), 'outside the root');
+    const caller: BrowserCaller = { ...agent, uploadRoots: [root] };
+    return { root, outside, caller };
+  }
+
+  /** The bytes each `setInputFiles` call gives the page; a path is read the way the browser reads it. */
+  const received = (locator: { setInputFiles: { mock: { calls: unknown[][] } } }) =>
+    locator.setInputFiles.mock.calls.flatMap((call) =>
+      (call[0] as Array<string | { buffer: Buffer }>).map((file) => (typeof file === 'string' ? readFileSync(file) : file.buffer).toString()),
+    );
+
+  it("hands the page a file's bytes and base name", async () => {
+    const { root, caller } = tree();
+    writeFileSync(join(root, 'a.png'), PNG_1x1, 'base64');
     const fake = setup();
     const tabId = fake.add();
-    await expect(fake.ops.act(agent, { action: 'upload', target: go, paths: ['/etc/passwd'] })).rejects.toMatchObject({
+    await fake.ops.act(caller, { action: 'upload', target: go, paths: [join(root, 'a.png')] });
+    expect(fake.live.get(tabId)!.locator.setInputFiles).toHaveBeenCalledWith(
+      [{ name: 'a.png', mimeType: '', buffer: Buffer.from(PNG_1x1, 'base64') }],
+      expect.any(Object),
+    );
+  });
+
+  it('refuses a path outside the caller roots', async () => {
+    const { outside, caller } = tree();
+    const fake = setup();
+    const tabId = fake.add();
+    await expect(fake.ops.act(caller, { action: 'upload', target: go, paths: [join(outside, 'secret.txt')] })).rejects.toMatchObject({
       code: 'browser_upload_path_denied',
     });
     expect(fake.live.get(tabId)!.locator.setInputFiles).not.toHaveBeenCalled();
-    await fake.ops.act(agent, { action: 'upload', target: go, paths: ['/home/me/.overdeck/tmp/a.png'] });
-    expect(fake.live.get(tabId)!.locator.setInputFiles).toHaveBeenCalledWith(['/home/me/.overdeck/tmp/a.png'], expect.any(Object));
+  });
+
+  it('refuses a link inside a root that points at a file outside the roots', async () => {
+    const { root, outside, caller } = tree();
+    symlinkSync(join(outside, 'secret.txt'), join(root, 'link.txt'));
+    const fake = setup();
+    const tabId = fake.add();
+    await expect(fake.ops.act(caller, { action: 'upload', target: go, paths: [join(root, 'link.txt')] })).rejects.toMatchObject({
+      code: 'browser_upload_path_denied',
+    });
+    expect(fake.live.get(tabId)!.locator.setInputFiles).not.toHaveBeenCalled();
+  });
+
+  it('checks the opened file, not only the resolved path', async () => {
+    const { root, outside, caller } = tree();
+    symlinkSync(join(outside, 'secret.txt'), join(root, 'link.txt'));
+    // The path resolves to itself here, so only the check of the open file can refuse it.
+    const fake = setup({ realpath: async (path) => path });
+    const tabId = fake.add();
+    const outcome = await fake.ops.act(caller, { action: 'upload', target: go, paths: [join(root, 'link.txt')] }).catch((error: unknown) => error);
+    expect(received(fake.live.get(tabId)!.locator)).toEqual([]);
+    expect(outcome).toMatchObject({ code: 'browser_upload_path_denied' });
+  });
+
+  it('refuses a file whose folder becomes a link out of the roots after the path was resolved', async () => {
+    const { root, outside, caller } = tree();
+    const file = join(root, 'd', 'secret.txt');
+    let swapped = false;
+    const fake = setup({
+      realpath: async (path) => {
+        const resolved = await fsRealpath(path);
+        if (path === file && !swapped) {
+          swapped = true;
+          renameSync(join(root, 'd'), join(root, 'd.real'));
+          symlinkSync(outside, join(root, 'd'));
+        }
+        return resolved;
+      },
+    });
+    const tabId = fake.add();
+    const outcome = await fake.ops.act(caller, { action: 'upload', target: go, paths: [file] }).catch((error: unknown) => error);
+    expect(swapped).toBe(true);
+    expect(received(fake.live.get(tabId)!.locator)).toEqual([]);
+    expect(outcome).toMatchObject({ code: 'browser_upload_path_denied' });
+  });
+
+  it('gives the page the bytes it read, whatever the path names when the action runs', async () => {
+    const { root, outside, caller } = tree();
+    const file = join(root, 'd', 'secret.txt');
+    let swapped = false;
+    const fake = setup({
+      beforeTabWork: () => {
+        if (swapped) return;
+        swapped = true;
+        renameSync(join(root, 'd'), join(root, 'd.real'));
+        symlinkSync(outside, join(root, 'd'));
+      },
+    });
+    const tabId = fake.add();
+    await fake.ops.act(caller, { action: 'upload', target: go, paths: [file] });
+    expect(swapped).toBe(true);
+    expect(received(fake.live.get(tabId)!.locator)).toEqual(['inside the root']);
+  });
+
+  it('refuses a folder, a missing file and an upload of 50 MiB or more', async () => {
+    const { root, caller } = tree();
+    truncateSync(join(root, 'd', 'secret.txt'), 50 * 1024 * 1024);
+    const fake = setup();
+    const tabId = fake.add();
+    for (const path of [join(root, 'd'), join(root, 'missing.txt'), join(root, 'd', 'secret.txt')]) {
+      await expect(fake.ops.act(caller, { action: 'upload', target: go, paths: [path] })).rejects.toMatchObject({ code: 'bad_request' });
+    }
+    expect(fake.live.get(tabId)!.locator.setInputFiles).not.toHaveBeenCalled();
   });
 });
 

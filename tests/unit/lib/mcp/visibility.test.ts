@@ -10,6 +10,7 @@ import { callTool, connectClient, fakeApi, resultJson, resultText } from './harn
 
 const agentProbe: OverdeckTool = {
   name: 'agent_probe',
+  title: 'Agent probe',
   description: 'probe',
   inputSchema: { type: 'object', properties: {} },
   scope: 'read:state',

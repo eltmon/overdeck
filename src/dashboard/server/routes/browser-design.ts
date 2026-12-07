@@ -9,6 +9,8 @@
  *   DELETE /api/browser/tabs/:tabId/notes/:noteId            deletes one note
  *   GET    /api/browser/tabs/:tabId/notes/:noteId/screenshot the note's PNG
  *   POST   /api/browser/tabs/:tabId/note-images              multipart: one pasted image
+ *   POST   /api/browser/tabs/:tabId/notes/prepare            JSON BrowserNotesPrepareRequest: copies the notes' files to the
+ *                                                            send target's folder (PAN-6041, PRD §5.2)
  *
  * Captures and note creation run on the tab's `system` lane (after queued viewer input). Crops are
  * taken only of overlay selection ids, never of a rect the client sends. Note reads and deletes
@@ -16,12 +18,21 @@
  */
 import { readFile } from 'node:fs/promises';
 
-import { BROWSER_DESIGN_LIMITS, BrowserNoteCreate } from '@overdeck/contracts';
+import { BROWSER_DESIGN_LIMITS, BrowserNoteCreate, BrowserNotesPrepareRequest } from '@overdeck/contracts';
 import { Data, Effect, Layer, Option, Schema, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 import * as Multipart from 'effect/unstable/http/Multipart';
 
+import { getAgentState } from '../../../lib/agents/agent-state-read.js';
 import { DesignSelectionGoneError } from '../../../lib/browser/design/element-capture.js';
+import {
+  DeliveryTargetNotFoundError,
+  isRemoteAgent,
+  type NoteDeliveryDeps,
+  NotesGoneError,
+  prepareNotesForDelivery,
+  TooManyNoteFilesError,
+} from '../../../lib/browser/design/note-delivery.js';
 import { listNotes, NOTE_IMAGE_EXTENSIONS } from '../../../lib/browser/design/note-store.js';
 import { addNoteImage, clearTabNotes, createNote, deleteTabNote, DesignInactiveError, NotesFullError } from '../../../lib/browser/design/notes.js';
 import { captureViewport, cropSelection, DesignScreenshotError } from '../../../lib/browser/design/screenshot.js';
@@ -33,12 +44,16 @@ import {
   BrowserUnavailableError,
   ServerBrowser,
 } from '../../../lib/browser/server-browser.js';
+import { draftAttachmentDirName } from '../../../lib/overdeck/conversation-drafts.js';
+import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { jsonResponse } from '../http-helpers.js';
+import { ensureConversationAttachmentDir } from '../services/conversation-attachments.js';
 import { browserErrorResponse } from './browser.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
 const decodeNoteCreate = Schema.decodeUnknownOption(Schema.fromJsonString(BrowserNoteCreate));
+const decodePrepareRequest = Schema.decodeUnknownOption(Schema.fromJsonString(BrowserNotesPrepareRequest));
 
 const MULTIPART_ALLOWANCE_BYTES = 1024 * 1024;
 const NOTE_FIELD_MAX_BYTES = 256 * 1024;
@@ -56,6 +71,11 @@ function designErrorResponse(failure: unknown, tabId: string) {
   if (error instanceof DesignInactiveError) return jsonResponse({ error: 'design_inactive', message: error.message }, { status: 409 });
   if (error instanceof DesignSelectionGoneError) return jsonResponse({ error: 'selection_gone', message: error.message }, { status: 409 });
   if (error instanceof NotesFullError) return jsonResponse({ error: 'notes_full', message: error.message }, { status: 409 });
+  if (error instanceof NotesGoneError) return jsonResponse({ error: 'notes_gone', message: error.message }, { status: 409 });
+  if (error instanceof TooManyNoteFilesError) return jsonResponse({ error: 'too_many_files', message: error.message }, { status: 409 });
+  if (error instanceof DeliveryTargetNotFoundError) {
+    return jsonResponse({ error: error.code, message: error.message }, { status: error.code === 'bad_request' ? 400 : 404 });
+  }
   if (error instanceof DesignScreenshotError) return jsonResponse({ error: 'capture_failed', message: error.message }, { status: 503 });
   if (error instanceof BrowserTabNotLiveError) return jsonResponse({ error: 'tab_not_live', message: error.message }, { status: 409 });
   if (error instanceof BrowserTabNotFoundError) return jsonResponse({ error: 'tab_not_found', tabId }, { status: 404 });
@@ -282,6 +302,41 @@ const noteImageRoute = HttpRouter.add(
   })),
 );
 
+const noteDeliveryDeps: NoteDeliveryDeps = {
+  listNotes: (tabId) => listNotes(tabId),
+  conversationExists: (name) => getConversationByName(name) !== null,
+  agentExists: (agentId) => getAgentState(agentId) !== null,
+  conversationAttachmentDir: (name) => ensureConversationAttachmentDir(name),
+  draftAttachmentDir: (draftId) => ensureConversationAttachmentDir(draftAttachmentDirName(draftId)),
+  isRemoteAgent,
+  now: () => Date.now(),
+};
+
+const prepareNotesRoute = HttpRouter.add(
+  'POST',
+  '/api/browser/tabs/:tabId/notes/prepare',
+  httpHandler(Effect.gen(function* () {
+    const rejection = yield* guard();
+    if (rejection) return rejection;
+    const { tabId } = yield* params;
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const input = decodePrepareRequest(yield* request.text);
+    if (Option.isNone(input)) {
+      return badRequest('The body must be { noteIds: string[] (1–400), target: conversation | draft | agent }.');
+    }
+    return yield* optionalLiveTab(tabId).pipe(
+      Effect.flatMap(() =>
+        Effect.tryPromise({
+          try: () => prepareNotesForDelivery(tabId, input.value, noteDeliveryDeps),
+          catch: (cause) => new DesignRouteFailure({ cause }),
+        }),
+      ),
+      Effect.map((prepared) => jsonResponse(prepared)),
+      Effect.catch((error: unknown) => Effect.succeed(designErrorResponse(error, tabId))),
+    );
+  })),
+);
+
 export const browserDesignRouteLayer = Layer.mergeAll(
   captureRoute,
   listNotesRoute,
@@ -290,4 +345,5 @@ export const browserDesignRouteLayer = Layer.mergeAll(
   deleteNoteRoute,
   screenshotRoute,
   noteImageRoute,
+  prepareNotesRoute,
 );

@@ -7,9 +7,13 @@
  * agent, a pi conversation, any other conversation and a Codex approval each
  * reach their own endpoint. Every other kind is read-only here: a conversation
  * gets **Open**, an agent says to answer on the desktop.
+ *
+ * PAN-6220 FR-3–FR-5: until the decision feeds have answered after the subject
+ * opened, a missing subject or an empty list shows a skeleton, never "This
+ * question was already answered." or "Nothing needs you."
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useDecisions, type Decision } from '../../lib/useDecisions';
+import { useDecisions, useDecisionsFreshness, type Decision } from '../../lib/useDecisions';
 import { AgentRequestAnswer } from '../AgentRequestCard';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { PendingQuestionForm, type PendingQuestion } from '../needsYou/PendingQuestionForm';
@@ -83,8 +87,32 @@ function ReadOnlyAction({ decision }: { decision: Decision }) {
   return <p className="px-4 pb-3 text-xs text-muted-foreground">Answer on the desktop</p>;
 }
 
+/** PAN-6220 FR-4: one row-height placeholder for a subject whose row has not arrived yet. */
+function MobileNeedsYouSubjectSkeleton() {
+  return (
+    <div aria-busy="true" data-component="mobile-needs-you-subject-skeleton" className="border-b border-border px-4 py-3">
+      <span className="sr-only">Loading this question…</span>
+      <div className="h-14 animate-pulse rounded-sm bg-muted" />
+    </div>
+  );
+}
+
+/** PAN-6220 FR-5: the list placeholder while the decision feeds have not answered. */
+function MobileNeedsYouSkeleton() {
+  return (
+    <div aria-label="Needs you" aria-busy="true" data-component="mobile-needs-you-skeleton" className="space-y-2 px-4 py-3">
+      <span className="sr-only">Loading…</span>
+      {[0, 1, 2].map((row) => (
+        <div key={row} className="h-14 animate-pulse rounded-sm bg-muted" />
+      ))}
+    </div>
+  );
+}
+
 export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
   const decisions = useDecisions();
+  const freshness = useDecisionsFreshness();
+  const { refresh } = freshness;
   const answeredToolUseIds = useAskUserQuestionUiStore((s) => s.answeredToolUseIds);
   // undefined: follow the default (subject or first question); null: the operator collapsed every card.
   const [expandedId, setExpandedId] = useState<string | null | undefined>(undefined);
@@ -104,8 +132,23 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
     const toolUseId = d.pendingAskUserQuestion?.toolUseId;
     return !(toolUseId && answeredToolUseIds.has(toolUseId));
   });
+  // PAN-6220 D-1: when this subject first rendered; reset when the subject changes.
+  const [opened, setOpened] = useState(() => ({ id: subjectId, at: Date.now() }));
+  if (opened.id !== subjectId) setOpened(() => ({ id: subjectId, at: Date.now() }));
+  // Until the reset above lands, the previous subject's time must not pass the check.
+  const subjectOpenedAt = opened.id === subjectId ? opened.at : Number.POSITIVE_INFINITY;
   const subjectRow = subjectId === null ? undefined : rows.find((d) => d.id === subjectId);
-  const subjectGone = subjectId !== null && subjectRow === undefined;
+  const subjectChecked = freshness.loaded && freshness.live && freshness.conversationsAt >= subjectOpenedAt;
+  const subjectMissing = subjectId !== null && subjectRow === undefined;
+  const subjectGone = subjectMissing && subjectChecked;
+  const subjectPending = subjectMissing && !subjectChecked;
+  const refreshedFor = useRef<number | null>(null);
+  useEffect(() => {
+    // FR-4: one refetch per opened subject, so a stale cache is not trusted.
+    if (!subjectPending || refreshedFor.current === subjectOpenedAt) return;
+    refreshedFor.current = subjectOpenedAt;
+    refresh();
+  }, [subjectPending, subjectOpenedAt, refresh]);
   const chosen = expandedId ? rows.find((d) => d.id === expandedId) : undefined;
   const openId = expandedId === null ? null : chosen?.id
     ?? (subjectRow && answerableQuestion(subjectRow) ? subjectRow.id : undefined)
@@ -126,7 +169,10 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
       {subjectGone ? (
         <p className="border-b border-border px-4 py-3 text-sm text-muted-foreground">This question was already answered.</p>
       ) : null}
-      {rows.length === 0 ? (
+      {subjectPending && rows.length > 0 ? <MobileNeedsYouSubjectSkeleton /> : null}
+      {rows.length === 0 && (!freshness.loaded || subjectPending) ? (
+        <MobileNeedsYouSkeleton />
+      ) : rows.length === 0 ? (
         <MobileEmptyState title="Nothing needs you." detail="Agent questions and approvals show up here." />
       ) : (
         <ul className="divide-y divide-border">

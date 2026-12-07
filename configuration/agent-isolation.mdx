@@ -119,13 +119,28 @@ writable paths.
   `machine-links.json`, `ssh-machines.json`, Overdeck's databases (`overdeck.db`, `panopticon.db`, `cache.db`
   and their `-wal` and `-shm` files), and the `credentials/`, `github-app/`, `cliproxy/`, `kimi-cliproxy-home/`,
   `secrets/`, `vault/`, `certs/`, `browser-profiles/` and `agent-tokens/` directories under `~/.overdeck`. The
-  agent sees only its own token directory. In your home directory: `~/.ssh` (except `known_hosts` and
+  agent sees only its own token directory. Also under `~/.overdeck`, when they exist at launch: `mcp-relay/`
+  (the relay certificate key and the ACME account keys), `push/vapid.json` (the web-push private key),
+  `browser/profiles/` (the Overdeck browser's profiles), `bridge-tokens/`, `shared-sessions.json`,
+  `sprite-token.json`, `triggers.json`, `voice-settings.json`, `tailscale/state/` and
+  `transcript-preservation/password`. In your home directory: `~/.ssh` (except `known_hosts` and
   `config`), `~/.fly`, `~/.docker/config.json`, `~/.aws`, `~/.kube`, `~/.config/gcloud`, `~/.npmrc`,
   `~/.config/doctl`, `~/.config/glab-cli`, `~/.wrangler` and `~/.config/.wrangler`, `~/.config/restic`,
-  `~/.config/rclone`, `~/.sentryclirc` and `~/.config/sentry`, `~/.gnupg`, `~/.codex`, and the Chrome, Chromium
-  and Firefox profiles. Inside the sandbox npm therefore reads no `~/.npmrc` (a private registry token there is
-  out of reach), and commit signing with gpg does not work. The Read tool follows a symlink to its target, so a link in the workspace does not get
-  past these rules.
+  `~/.config/rclone`, `~/.sentryclirc` and `~/.config/sentry`, `~/.gnupg`, `~/.codex`, `~/.netrc`, `~/.pgpass`,
+  `~/.pypirc`, `~/.vault-token`, `~/.password-store`, `~/.azure`, `~/.cargo/credentials*`, `~/.gem/credentials`,
+  `~/.terraform.d/credentials.tfrc.json`, `~/.config/op`, `~/.config/hub`, `~/.config/hcloud`,
+  `~/.config/netlify`, `~/.config/stripe`, `~/.config/sops`, `~/.config/configstore` and
+  `~/.local/share/com.vercel.cli`. Inside the sandbox npm therefore reads no `~/.npmrc` (a private registry
+  token there is out of reach), and commit signing with gpg does not work. The Read tool follows a symlink to
+  its target, so a link in the workspace does not get past these rules.
+- **Hidden browser profiles.** A browser profile is a credential store (cookies and saved logins), so every
+  known profile location is hidden: Chrome, Chromium, Firefox, Brave, Edge, Vivaldi, Opera, Thorium, LibreWolf and Zen under
+  `~/.config` and your home directory, the Firefox, Chromium and Brave snaps under `~/snap`, the flatpak
+  browsers under `~/.var/app` (Firefox, Chrome, Chromium, ungoogled Chromium, Brave, Edge, Vivaldi, Opera,
+  LibreWolf, Zen), the macOS profiles under `~/Library/Application Support` plus `~/Library/Cookies`,
+  `~/Library/Safari` and Safari's container, the Overdeck desktop app's own profile (`~/.config/Overdeck`,
+  `~/Library/Application Support/Overdeck`), and the desktop keyrings that hold the browsers' cookie keys
+  (`~/.local/share/keyrings`, `~/.local/share/kwalletd`).
 - **Blocked sockets.** Every Unix socket, unless you allow Docker. Then the Herdr and tmux sockets,
   `~/.overdeck/sockets`, your user runtime directory (D-Bus) and X11 stay blocked.
 - **Read-only places.** Everything except the workspace, `/tmp`, `logs/` and `tmp/` and the gate admission queue
@@ -284,8 +299,10 @@ Agent isolation does not cover these. Each needs its own fix.
   runs outside the sandbox and does what the agent asks of it.
 - **R-6. macOS.** The dashboard's process-tree check needs `/proc`, so on macOS it is off and `pan doctor` says so.
 - **R-7. Harness logins.** Credentials the agent itself needs, such as `~/.claude/.credentials.json` and the `gh`
-  token (agents push through the gh helper), stay readable. A repo-scoped push credential is tracked in
-  [#5996](https://github.com/eltmon/overdeck/issues/5996).
+  token (agents push through the gh helper), stay readable, as does `~/.git-credentials` (a git `store` helper
+  reads it to push). A repo-scoped push credential is tracked in
+  [#5996](https://github.com/eltmon/overdeck/issues/5996). The home-directory list names known credential
+  stores; a credential in a location the list does not name stays readable.
 - **R-8. config.yaml.** `~/.overdeck/config.yaml` stays readable, because the CLI reads it on every call. It can
   hold provider API keys and tracker tokens.
 - **R-9. Other agents' files.** Files under `~/.overdeck/agents/<id>/` of other agents (the PTY supervisor token,

@@ -14,8 +14,9 @@
 // Adaptations: `Preview` renamed to `Browser`; `viewport{setting}` (P3),
 // `probe` (P15), `clipboard` (P3) and `download` (P3/P7) are not part of P2;
 // `pointer` arrived with P6 (PAN-6042). Overdeck additions: the `tab`, `stats`, `unavailable` and
-// `externalApp(Closed)` outputs, the `externalApp` input, `back`/`forward`
-// mouse buttons, the agent identity on `control` and the dialog `origin`.
+// `externalApp(Closed)` and `dashboardHandoff(Closed)` outputs, the
+// `externalApp` and `dashboardHandoff` inputs, `back`/`forward` mouse buttons,
+// the agent identity on `control` and the dialog `origin`.
 import { Schema } from "effect"
 import {
   BROWSER_URL_MAX_LENGTH,
@@ -35,6 +36,7 @@ import {
   BrowserFindResult,
 } from "./browser-chrome"
 import { BrowserAppearance } from "./browser-profile"
+import { BOT_PLATFORM_IDS, DASHBOARD_HANDOFF_ROUTES } from "./dashboard-handoff"
 import { BROWSER_DESIGN_STREAM_INPUTS, BROWSER_DESIGN_VIEWER_OUTPUTS } from "./browser-design"
 
 // ── Constants ─────────────────────────────────────────────────────────────
@@ -182,6 +184,13 @@ const ExternalAppInput = Schema.Struct({
   open: Schema.Boolean,
 })
 
+/** PAN-6219: answers the dashboard hand-off prompt `id`; `open` means the viewer opened the route itself. */
+const DashboardHandoffInput = Schema.Struct({
+  type: Schema.Literal("dashboardHandoff"),
+  id: Schema.String,
+  open: Schema.Boolean,
+})
+
 // ── PAN-6039 (P3) chrome inputs ───────────────────────────────────────────
 
 /** Changes the tab's viewport, its site's zoom or appearance, or its mute; any viewer that can operate. */
@@ -247,6 +256,7 @@ export const BrowserStreamInput = Schema.Union([
   StopLoadingInput,
   SelectMenuInput,
   ExternalAppInput,
+  DashboardHandoffInput,
   AdjustInput,
   DropStartInput,
   FindInput,
@@ -357,6 +367,21 @@ const ExternalAppClosedOutput = Schema.Struct({
   id: Schema.String,
 })
 
+/** PAN-6219: a viewer's click on an allow-listed dashboard link; the client builds the path from the ids (D-9). */
+const DashboardHandoffOutput = Schema.Struct({
+  type: Schema.Literal("dashboardHandoff"),
+  id: Schema.String,
+  route: Schema.Literals(DASHBOARD_HANDOFF_ROUTES),
+  connect: Schema.NullOr(Schema.Literals(BOT_PLATFORM_IDS)),
+  /** The page that holds the link, for display. */
+  origin: Schema.String,
+})
+
+const DashboardHandoffClosedOutput = Schema.Struct({
+  type: Schema.Literal("dashboardHandoffClosed"),
+  id: Schema.String,
+})
+
 /** The shown tab adopted a popup as tab `tabId`. */
 const PopupOutput = Schema.Struct({
   type: Schema.Literal("popup"),
@@ -458,6 +483,8 @@ export const BrowserViewerOutput = Schema.Union([
   SelectMenuClosedOutput,
   ExternalAppOutput,
   ExternalAppClosedOutput,
+  DashboardHandoffOutput,
+  DashboardHandoffClosedOutput,
   PopupOutput,
   StatsOutput,
   PointerOutput,

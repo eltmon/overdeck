@@ -196,14 +196,15 @@ describe('agent file chooser (PAN-6042 §5.6)', () => {
     return { tab, page, chooser };
   }
 
-  it('holds a chooser for the assigned agent and lets it answer with paths', async () => {
+  it('holds a chooser for the assigned agent and lets it answer with files', async () => {
     vi.useRealTimers();
     const { tab, page, chooser } = chooserTab({ controller: null, agentId: 'agent-1' });
     page.emit('filechooser', chooser);
     await vi.waitFor(() => expect(tab.fileChooser).not.toBeNull());
-    expect(await answerAgentFileChooser(tab as never, 'agent-2', ['/a'])).toBe(false);
-    expect(await answerAgentFileChooser(tab as never, 'agent-1', ['/w/a.png', '/w/b.png'])).toBe(true);
-    expect(chooser.setFiles).toHaveBeenCalledWith(['/w/a.png']);
+    const file = (name: string) => ({ name, mimeType: '', buffer: Buffer.from(name) });
+    expect(await answerAgentFileChooser(tab as never, 'agent-2', [file('a.png')])).toBe(false);
+    expect(await answerAgentFileChooser(tab as never, 'agent-1', [file('a.png'), file('b.png')])).toBe(true);
+    expect(chooser.setFiles).toHaveBeenCalledWith([file('a.png')]);
     expect(tab.fileChooser).toBeNull();
   });
 

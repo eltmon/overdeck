@@ -4,7 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { listClaudeSubagentTranscripts } from '../claude-code.js';
+import {
+  claudeSessionDirForTranscript,
+  listClaudeSessionSubagentTranscripts,
+  listClaudeSubagentTranscripts,
+} from '../claude-code.js';
 
 const UUID = '12345678-90ab-cdef-1234-567890abcdef';
 
@@ -101,5 +105,67 @@ describe('listClaudeSubagentTranscripts (PAN-6212 WI-3)', () => {
 
     expect(transcripts).toEqual([]);
     expect(errors).toEqual([]);
+  });
+});
+
+describe('listClaudeSessionSubagentTranscripts (PAN-6221 WI-1)', () => {
+  let sessionDir: string;
+
+  beforeEach(async () => {
+    sessionDir = join(await mkdtemp(join(tmpdir(), 'claude-session-subagents-')), UUID);
+    await mkdir(sessionDir, { recursive: true });
+  });
+
+  afterEach(async () => {
+    await rm(join(sessionDir, '..'), { recursive: true, force: true });
+  });
+
+  it('returns both layouts sorted and ignores meta files and journals', async () => {
+    await mkdir(join(sessionDir, 'subagents', 'workflows', 'wf_1'), { recursive: true });
+    await writeFile(join(sessionDir, 'subagents', 'agent-a.jsonl'), '{}\n');
+    await writeFile(join(sessionDir, 'subagents', 'agent-a.meta.json'), '{}');
+    await writeFile(join(sessionDir, 'subagents', 'workflows', 'wf_1', 'agent-b.jsonl'), '{}\n');
+    await writeFile(join(sessionDir, 'subagents', 'workflows', 'wf_1', 'journal.jsonl'), '{}\n');
+
+    const result = listClaudeSessionSubagentTranscripts(sessionDir);
+
+    expect(result).toEqual({
+      transcripts: [
+        join(sessionDir, 'subagents', 'agent-a.jsonl'),
+        join(sessionDir, 'subagents', 'workflows', 'wf_1', 'agent-b.jsonl'),
+      ],
+      errors: [],
+    });
+  });
+
+  it('returns empty transcripts and errors when subagents/ is missing', () => {
+    expect(listClaudeSessionSubagentTranscripts(sessionDir)).toEqual({ transcripts: [], errors: [] });
+  });
+
+  it('returns a non-ENOENT read failure in errors', () => {
+    const readDir = (path: string): Dirent[] => {
+      const err = new Error('permission denied') as NodeJS.ErrnoException;
+      err.code = 'EACCES';
+      throw Object.assign(err, { path });
+    };
+
+    const result = listClaudeSessionSubagentTranscripts(sessionDir, readDir);
+
+    expect(result.transcripts).toEqual([]);
+    expect(result.errors).toEqual([{ path: join(sessionDir, 'subagents'), error: 'permission denied' }]);
+  });
+});
+
+describe('claudeSessionDirForTranscript (PAN-6221 WI-1)', () => {
+  it('returns <p>/<uuid> for the main transcript <p>/<uuid>.jsonl', () => {
+    expect(claudeSessionDirForTranscript(join('/p', `${UUID}.jsonl`), UUID)).toBe(join('/p', UUID));
+  });
+
+  it('returns null for a subagent transcript path', () => {
+    expect(claudeSessionDirForTranscript(join('/p', UUID, 'subagents', 'agent-x.jsonl'), UUID)).toBeNull();
+  });
+
+  it('returns null for a non-UUID session id', () => {
+    expect(claudeSessionDirForTranscript(join('/p', 'not-a-uuid.jsonl'), 'not-a-uuid')).toBeNull();
   });
 });

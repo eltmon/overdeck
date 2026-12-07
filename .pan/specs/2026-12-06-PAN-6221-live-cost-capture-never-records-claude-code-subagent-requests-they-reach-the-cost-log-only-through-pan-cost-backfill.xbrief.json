@@ -1,0 +1,482 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T20:35:37Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6221: Live cost capture never records Claude Code subagent requests: they reach the cost log only through pan cost backfill",
+    "updated": "2026-12-06T20:52:27.422Z"
+  },
+  "plan": {
+    "id": "pan-6221",
+    "title": "Live cost capture never records Claude Code subagent requests: they reach the cost log only through pan cost backfill",
+    "status": "running",
+    "uid": "5e97dd8a-2d67-4862-9e37-7c4997969651",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-06T20:35:37Z",
+    "updated": "2026-12-06T20:52:27.422Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6221",
+        "label": "PAN-6221",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6221.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "costs",
+      "hooks",
+      "claude-code",
+      "subagents"
+    ],
+    "narratives": {
+      "Problem": "The Claude Code cost hook (sync-sources/hooks/record-cost-event.ts) reads only the event's transcript_path, which a live probe showed is always the parent's main transcript, even for PostToolUse events fired inside a subagent. It exits as soon as that file has no new bytes, so subagent transcripts under <session>/subagents/**/agent-*.jsonl are never read live. Subagent spend reaches ~/.overdeck/costs/events.jsonl only through pan cost backfill --write, so every cost view undercounts until someone runs it. Also, the hook's archive append has no cross-process dedup, so a naive fix would re-append every backfilled subagent request and double count it in /api/costs/summary.",
+      "Proposal": "Hook side (issue option 1). Add a budgeted, failure-safe subagent pass to the cost hook: after the existing main-transcript pass, list the session's subagent and workflow-agent transcripts (new per-session lister in runtimes/storage/claude-code.ts) and tail each transcript that grew since its saved offset, using a bounded 64 KiB chunk reader with a 4 MiB / 400 ms budget checked per chunk, a resumable skip for lines over 2 MiB, and one per-session offset map that advances only past recorded lines (new module src/lib/costs/claude-subagent-tail.ts). On SubagentStop, drain the named transcript first with a 64 MiB / 5 s budget. Parse lines with the backfill's extractCostEventFromLine (messageIdFallback, parent session id), stamp accountKey from env, skip keys already in the session .seen set or cost_events, and write cost_events before the archive. Register a thin subagent-stop-hook on SubagentStop through a pan_record_cost_event function extracted from heartbeat-hook, which now runs the cost hook only after it acquires the per-session flock. Rebuild the committed bundle and update the cost docs and changelog.",
+      "NonGoals": "- No server-side timer sweeping Claude subagent transcripts (issue option 2)\n- No change to how the main transcript is read, deduplicated, timestamped or attributed\n- No dedup on archive reads (readEventsSince, /api/costs/summary) and no repair of duplicate lines already in events.jsonl\n- No fix for CostArchiveLive's once-per-process seen set in the dashboard process\n- No recording of the parent's own final reply at Stop\n- No cost capture for sessions where pan_resolve_agent_id fails (no OVERDECK_AGENT_ID and no TMUX)\n- No pruning of ~/.overdeck/costs/state files\n- No change to pan cost backfill or the reconciler's logic (header comment only)\n- No archive scan from the hook: an archive-only key left by an interrupted backfill chunk (at most 1,000 events) can be appended once more if the hook first meets its transcript before the backfill is rerun\n- No background continuation process for a SubagentStop remainder over the 64 MiB drain budget"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Hook side (issue option 1), not a dashboard timer (option 2).",
+        "rationale": "The hook stamps the real accountKey from the session environment while a transcript sweep can only stamp 'unknown'; it works with the dashboard down, captures per tool call instead of every 5 minutes, and adds no server load next to /api/health. The issue lists the hook option first, with the detailed test plan written for it."
+      },
+      {
+        "summary": "Register SubagentStop in addition to tailing on PostToolUse.",
+        "rationale": "The live probe showed a subagent's final reply is written after its last PostToolUse; only SubagentStop (payload carries agent_transcript_path) records it promptly, which matters for background subagents."
+      },
+      {
+        "summary": "Check cost_events by request_id before appending a subagent event to the archive.",
+        "rationale": "appendCostEvent appends to events.jsonl unconditionally and /api/costs/summary does not dedup, so a subagent transcript first tailed after the backfill would double count. cost_events has a UNIQUE partial index on request_id, so an indexed SELECT is a cheap cross-process check."
+      },
+      {
+        "summary": "Budget the subagent pass at 4 MiB and 400 ms per hook run.",
+        "rationale": "The hook runs synchronously on every tool call. Steady state reads a few KB; the budget only bounds a first-contact read of an existing large transcript, which then continues over later runs without loss."
+      },
+      {
+        "summary": "Write cost_events before the archive for subagent events, and advance offsets and .seen only past recorded lines.",
+        "rationale": "Plan critique round 1: a database-first write means the hook never leaves an archive-only key a later first contact could re-append, and a failed write is retried instead of skipped."
+      },
+      {
+        "summary": "Replace scanJsonlLinesSync with a bounded chunk reader and a resumable skip for lines over 2 MiB; drain the SubagentStop transcript first with a 64 MiB / 5 s budget.",
+        "rationale": "Plan critique round 1: scanJsonlLinesSync buffers an unterminated line without limit, and a finished background subagent may get no later hook run."
+      },
+      {
+        "summary": "pan_record_cost_event runs the cost hook only after flock succeeds.",
+        "rationale": "Plan critique round 1: the old block ran Node unlocked after a 30 s flock timeout, letting two runs race on the offset map and .seen file."
+      }
+    ],
+    "items": [
+      {
+        "id": "wi-1-session-subagent-lister",
+        "title": "Add a per-session subagent transcript lister and session-dir helper to the Claude storage module",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T20:35:37Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6221",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/runtimes/storage/claude-code.ts",
+            "src/lib/runtimes/storage/__tests__/claude-code-subagents.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/runtimes/storage/__tests__/claude-code-subagents.test.ts src/lib/costs/__tests__/reconciler-subagents.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "claude-code-subagents.test.ts and reconciler-subagents.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. In src/lib/runtimes/storage/claude-code.ts add claudeSessionDirForTranscript(transcriptPath, sessionId) (returns join(dirname(transcriptPath), sessionId) only when sessionId matches SESSION_DIR_NAME_RE and basename(transcriptPath) === `${sessionId}.jsonl`, else null) and listClaudeSessionSubagentTranscripts(sessionDir, readDir?) returning { transcripts: string[] (sorted), errors } for <sessionDir>/subagents/agent-*.jsonl and <sessionDir>/subagents/workflows/<run>/agent-*.jsonl, with the existing tryRead ENOENT/ENOTDIR rules. Rewrite listClaudeSubagentTranscripts to call the new function per session directory; its output must not change. Add the tests listed in the PRD."
+        },
+        "items": [
+          {
+            "id": "wi-1-session-subagent-lister.ac1",
+            "title": "Given a session dir with subagents/agent-a.jsonl, subagents/workflows/wf_1/agent-b.jsonl, agent-a.meta.json and workflows/wf_1/journal.jsonl, listClaudeSessionSubagentTranscripts returns exactly the two agent-*.jsonl paths sorted, and returns { transcripts: [], errors: [] } when subagents/ is missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1-session-subagent-lister.ac2",
+            "title": "claudeSessionDirForTranscript returns <p>/<uuid> for <p>/<uuid>.jsonl and returns null for <p>/<uuid>/subagents/agent-x.jsonl and for a non-UUID session id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1-session-subagent-lister.ac3",
+            "title": "For the existing fixtures in claude-code-subagents.test.ts and reconciler-subagents.test.ts, listClaudeSubagentTranscripts returns the same { path, parentSessionId } entries in the same order as before the refactor, with no expectation edited",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-2-subagent-tail-module",
+        "title": "Create the budgeted, failure-safe subagent tail module with offset map and cost_events lookup",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T20:35:37Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6221",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "wi-3-hook-subagent-pass"
+          ],
+          "files_scope": [
+            "src/lib/costs/claude-subagent-tail.ts",
+            "src/lib/costs/__tests__/claude-subagent-tail.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/claude-subagent-tail.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "claude-subagent-tail.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "New files only (claude-subagent-tail.ts and its test); no other item touches them."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2 exactly. New leaf module src/lib/costs/claude-subagent-tail.ts (imports only node:fs, node:path, ../runtimes/storage/claude-code.js and the SqliteDatabase type; never reconciler.ts, overdeck/cost.ts or jsonl-line-scan.ts). Export the six constants (chunk 64 KiB, line max 2 MiB, normal budget 4 MiB / 400 ms, drain budget 64 MiB / 5000 ms), the offset map helpers (format {version:1, files:{key:{offset, skipping?}}}, missing/corrupt -> empty, write via temp + renameSync), tailSubagentTranscripts, drainSubagentTranscript and isRequestRecorded. Implement the PRD per-transcript read: stat, skip unchanged files without opening, restart at 0 when the file shrank, read 64 KiB chunks with the byte cap and deadline checked before every read, pass complete lines to a handler that returns true (recorded or duplicate) or false (failed), advance the safe offset only past accepted lines, stop the transcript on a handler failure or read error without moving the offset, buffer at most 2 MiB of one line then switch to a resumable skip saved in the map, and return listing/stat/open/read/handler errors in result.errors while logging each on stderr. Tests use injected now, openRead, chunk size and budgets; no real delays."
+        },
+        "items": [
+          {
+            "id": "wi-2-subagent-tail-module.ac1",
+            "title": "Given 200 transcripts at their saved offset and one that grew, tailSubagentTranscripts calls the openRead seam exactly once and passes only the grown transcript's new lines to the handler",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2-subagent-tail-module.ac2",
+            "title": "When the byte budget or an injected now() deadline runs out, the call returns budgetExhausted: true having read no more than maxBytes plus one chunk, and repeated calls deliver every remaining line with none delivered twice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2-subagent-tail-module.ac3",
+            "title": "When the handler returns false for the second line, the stored offset stays at the end of the first line, and the next call delivers the second line again; a throwing openRead leaves the entry unchanged and returns one errors item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2-subagent-tail-module.ac4",
+            "title": "Given a line longer than lineMaxBytes with no newline yet, the entry is saved with skipping: true, none of its bytes reach the handler, and after the line ends the next call resumes with the following line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2-subagent-tail-module.ac5",
+            "title": "drainSubagentTranscript delivers every line of a transcript larger than the normal budget in one call, and isRequestRecorded returns true only for a request id stored in a temp db built from drizzle/overdeck/0000_overdeck_init.sql",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-3-hook-subagent-pass",
+        "title": "Run the subagent pass in the cost hook and rebuild the committed bundle",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T20:35:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6221",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/hooks/record-cost-event.ts",
+            "sync-sources/hooks/record-cost-event.js",
+            "sync-sources/hooks/record-cost-event.d.ts",
+            "src/lib/costs/__tests__/record-cost-event-subagents.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/record-cost-event-subagents.test.ts src/lib/costs/__tests__/record-cost-event-hook.test.ts",
+            "npm run lint:hook-bundles",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both hook test files pass",
+            "lint:hook-bundles exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "acJustification": "The hook wiring is one file and one commit (the bundle must be rebuilt with it); its six ACs are separate observable behaviors of that single entry point and cannot be split into separately mergeable items."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. In sync-sources/hooks/record-cost-event.ts: add hook_event_name and agent_transcript_path to the event type; replace the early process.exit at the 'if (stat.size <= lastOffset)' block with a branch so the main-transcript loop (unchanged) runs only when there are new bytes and the offset file is still written as String(stat.size); then run the subagent pass exactly as the PRD snippet shows: the onLine handler skips lines without \"usage\", parses with extractCostEventFromLine (messageIdFallback: true, sessionId = parent session id), drops warnings, stamps accountKey from accountKeyFromEnv and cavemanVariant, then for keyed events checks .seen, then isRequestRecorded, then insertCostEvent (insert failure logged, archive still written), then appendCostEvent(record, { db: null }) returning false on an archive failure, and adds the key to .seen only after success. For SubagentStop, drainSubagentTranscript on agent_transcript_path first, then tailSubagentTranscripts with that path in skipTranscripts; write the offset map only when changed. Wrap the pass in try/catch that logs to stderr, then close the db and write .seen as today. Update the header comment. Run npm run build:scripts and commit the regenerated record-cost-event.js and record-cost-event.d.ts in the same commit. Add src/lib/costs/__tests__/record-cost-event-subagents.test.ts with the PRD spawn-based cases."
+        },
+        "items": [
+          {
+            "id": "wi-3-hook-subagent-pass.ac1",
+            "title": "Given a session with subagents/agent-x.jsonl holding a priced line with requestId req-sub-1 and one with only message.id msg-sub-2, one PostToolUse run appends two archive lines with sessionId equal to the parent session id, agentId agent-test-1 and accountKey claude:native, and a second run appends none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3-hook-subagent-pass.ac2",
+            "title": "When the main transcript's .offset state already equals its size and a third priced line is appended to agent-x.jsonl, the next run appends exactly that one line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3-hook-subagent-pass.ac3",
+            "title": "Given overdeck.db built from the init migration with a cost_events row for req-sub-1, a first hook run appends only the msg-sub-2 line to events.jsonl and stores a cost_events row for msg-sub-2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3-hook-subagent-pass.ac4",
+            "title": "When events.jsonl cannot be written, a run appends nothing and stores no advanced offset in <session>.subagents.json, and after the archive is writable again the next run records both subagent lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3-hook-subagent-pass.ac5",
+            "title": "When a SubagentStop event names agent_transcript_path <session>/subagents/workflows/wf_1/agent-y.jsonl that is larger than SUBAGENT_TAIL_MAX_BYTES and another changed transcript sorts before it, that one run records every priced line of agent-y.jsonl",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3-hook-subagent-pass.ac6",
+            "title": "npm run lint:hook-bundles exits 0 and the existing record-cost-event-hook.test.ts cases still pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-4-subagent-stop-hook",
+        "title": "Add subagent-stop-hook and register it on Claude Code SubagentStop",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:35:37Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6221",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/hooks/pan-hook-lib.sh",
+            "sync-sources/hooks/heartbeat-hook*",
+            "sync-sources/hooks/subagent-stop-hook*",
+            "src/lib/claude-hooks-registration.ts",
+            "src/cli/commands/__tests__/setup-hooks.test.ts",
+            "tests/scripts/subagent-stop-hook.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/scripts/subagent-stop-hook.test.ts src/cli/commands/__tests__/setup-hooks.test.ts src/lib/__tests__/claude-hooks-provision.test.ts src/lib/__tests__/claude-hooks-registration.test.ts",
+            "npm run typecheck",
+            "git ls-files -s sync-sources/hooks/subagent-stop-hook"
+          ],
+          "expected_outputs": [
+            "all four test files pass",
+            "typecheck completes without errors",
+            "git ls-files shows mode 100755 for subagent-stop-hook"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Move heartbeat-hook's cost-recording block (the '# ── Cost-event recording' section, script lookup through the flock call) into pan_record_cost_event <session_id> <payload> in pan-hook-lib.sh, returning 0 with no work when session_id is empty or no script is found; heartbeat-hook calls it with \"$CLAUDE_SESSION_ID\" \"$TOOL_INFO\" and is otherwise unchanged. Create sync-sources/hooks/subagent-stop-hook (mode 100755) from the PRD snippet: it sources pan-hook-lib.sh, exits 0 when pan_resolve_agent_id fails, reads session_id with jq, calls pan_record_cost_event, and emits no activity event. In src/lib/claude-hooks-registration.ts add SubagentStop?: HookConfig[] to ClaudeSettings.hooks, 'subagent-stop-hook' to HOOK_SCRIPT_NAMES and { hookType: 'SubagentStop', scriptName: 'subagent-stop-hook' } to OVERDECK_HOOK_REGISTRATIONS. Add the setup-hooks it.each row and the tests/scripts/subagent-stop-hook.test.ts spawn test (stub record-cost-event.js, no delays). The spawn test also runs heartbeat-hook with OVERDECK_DASHBOARD_URL=http://127.0.0.1:9 (a closed port, so pan_emit_event never reaches the live dashboard) and asserts the stub receives the PostToolUse payload. Assert behavior only; never read hook source text in a test (lint:source-introspection rejects source-reading tests). D15: inside pan_record_cost_event, run node only inside `if flock -x -w \"${OVERDECK_COST_LOCK_WAIT_SECONDS:-30}\" 200; then ... fi`, so a timed-out run records nothing. Test it with a holder process `flock <lock> -c 'echo locked; cat'` (wait for the \"locked\" line, not a timer) and OVERDECK_COST_LOCK_WAIT_SECONDS=0."
+        },
+        "items": [
+          {
+            "id": "wi-4-subagent-stop-hook.ac1",
+            "title": "Running subagent-stop-hook with OVERDECK_AGENT_ID=agent-test and a SubagentStop payload passes that exact payload to a stub $HOME/.overdeck/bin/record-cost-event.js and creates no sessions.json, activity.jsonl or pending-events.jsonl under agents/agent-test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-4-subagent-stop-hook.ac2",
+            "title": "With OVERDECK_AGENT_ID and TMUX unset, subagent-stop-hook exits 0 and the stub record-cost-event.js is never invoked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-4-subagent-stop-hook.ac3",
+            "title": "provisionClaudeHooks on empty settings adds a SubagentStop entry whose command ends with /bin/subagent-stop-hook, and addOverdeckHookIfMissing for SubagentStop:subagent-stop-hook returns true then false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-4-subagent-stop-hook.ac5",
+            "title": "Running heartbeat-hook with OVERDECK_AGENT_ID=agent-test, OVERDECK_DASHBOARD_URL=http://127.0.0.1:9 and a PostToolUse payload on stdin passes that exact payload to the stub record-cost-event.js, proving the extracted pan_record_cost_event still records cost on the PostToolUse path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-4-subagent-stop-hook.ac6",
+            "title": "When another process holds <state>/<session>.lock and OVERDECK_COST_LOCK_WAIT_SECONDS=0, subagent-stop-hook exits 0 without invoking the stub record-cost-event.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-5-docs-changelog",
+        "title": "Document live subagent cost capture and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:35:37Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6221",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/costs.mdx",
+            "changelog.d/pan-6221.md",
+            "src/lib/costs/reconciler.ts",
+            "docs/CONTEXT-LAYERS.md",
+            "reference/architecture.mdx",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'subagent-stop-hook' features/costs.mdx docs/CONTEXT-LAYERS.md reference/architecture.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints one match in each of the three files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5 with its exact text: features/costs.mdx 'How Overdeck counts cost' gains the subagent live-capture sentences and the backfill paragraph gains the recovery sentence; create changelog.d/pan-6221.md with the PRD's #### Fixed bullet; rewrite the first paragraph of the src/lib/costs/reconciler.ts header comment (comment-only); add subagent-stop-hook after stop-hook in the observing-hooks list of docs/CONTEXT-LAYERS.md; add the subagent-stop-hook line to the bin/ listing in reference/architecture.mdx; update the 'Live triggers' line in .overdeck/context/codebase/architecture.md as the PRD states, leaving its last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "wi-5-docs-changelog.ac1",
+            "title": "features/costs.mdx section 'How Overdeck counts cost' contains the sentence that subagent and workflow-agent requests are recorded as they run under the session that started them, and contains the name subagent-stop-hook",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-5-docs-changelog.ac2",
+            "title": "changelog.d/pan-6221.md exists with a single #### Fixed section linking issue #6221, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-5-docs-changelog.ac3",
+            "title": "docs/CONTEXT-LAYERS.md and reference/architecture.mdx each contain subagent-stop-hook, and the reconciler.ts header comment contains the statement that the live hook records subagent transcripts while the reconciler is the catch-up path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi-1-session-subagent-lister",
+        "to": "wi-2-subagent-tail-module",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2-subagent-tail-module",
+        "to": "wi-3-hook-subagent-pass",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "20 files, well under the 25-file limit. The lint counts 9 subsystems because it keys on the first two path segments, so each of the five documentation files (features/costs.mdx, changelog.d/pan-6221.md, docs/CONTEXT-LAYERS.md, reference/architecture.mdx, .overdeck/context/codebase/architecture.md) counts as its own subsystem. The code touches four areas (src/lib, src/cli tests, sync-sources/hooks, tests/scripts) for one fix to one hook path. It cannot ship as sibling issues: the subagent pass without the cost_events check would double count every backfilled subagent request, and the docs must ship with the behavior they describe.",
+      "canonicalFilename": "2026-12-06-PAN-6221-live-cost-capture-never-records-claude-code-subagent-requests-they-reach-the-cost-log-only-through-pan-cost-backfill.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

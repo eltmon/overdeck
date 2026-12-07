@@ -1,20 +1,26 @@
 /**
  * PAN-4927 W-MCP1: every tool's `scope` and `audience`, and the structural
- * `hasAgentId` check both transports use to set `isAgent`.
+ * `hasAgentId` check both transports use to set `isAgent`. PAN-6237: the
+ * titles and scope-derived hints tools/list carries.
  */
 import { describe, expect, it } from 'vitest';
 
 import { requiredScopeFor } from '../../../../src/dashboard/server/route-scopes.js';
 import { ALL_TOOLS, hasAgentId } from '../../../../src/lib/mcp/server.js';
+import { toolHints } from '../../../../src/lib/mcp/tool.js';
 import { APPROVE_TOOLS } from '../../../../src/lib/mcp/tools-approve.js';
 import { BROWSER_TOOLS } from '../../../../src/lib/mcp/tools-browser.js';
 import { BROWSER_OBSERVE_TOOLS } from '../../../../src/lib/mcp/tools-browser-observe.js';
+import { DELEGATE_TOOLS } from '../../../../src/lib/mcp/tools-delegate.js';
+import { LANE_TOOLS } from '../../../../src/lib/mcp/tools-lanes.js';
+import { ORDER_TOOLS } from '../../../../src/lib/mcp/tools-orders.js';
 import { PR_LINK_TOOLS, PR_WATCH_TOOLS } from '../../../../src/lib/mcp/tools-pr.js';
 import { READ_TOOLS } from '../../../../src/lib/mcp/tools-read.js';
 import { SCHEDULE_TOOLS } from '../../../../src/lib/mcp/tools-schedule.js';
 import { SELF_TOOLS } from '../../../../src/lib/mcp/tools-self.js';
 import { SKILL_PACK_TOOLS } from '../../../../src/lib/mcp/tools-skill-packs.js';
 import { WRITE_TOOLS } from '../../../../src/lib/mcp/tools-write.js';
+import { connectClient, fakeApi } from './harness.js';
 
 const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   // PAN-6042: agent browser tools.
@@ -27,6 +33,7 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   browser_snapshot: { method: 'POST', path: '/api/browser/agent/snapshot' },
   browser_screenshot: { method: 'POST', path: '/api/browser/agent/screenshot' },
   browser_act: { method: 'POST', path: '/api/browser/agent/act' },
+  browser_annotations: { method: 'GET', path: '/api/browser/agent/notes' },
   browser_query: { method: 'POST', path: '/api/browser/agent/query' },
   browser_evaluate: { method: 'POST', path: '/api/browser/agent/evaluate' },
   browser_wait: { method: 'POST', path: '/api/browser/agent/wait' },
@@ -138,5 +145,205 @@ describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
     expect(hasAgentId({ kind: 'token' })).toBe(false);
     expect(hasAgentId({ agentId: '' })).toBe(false);
     expect(hasAgentId({ agentId: 42 })).toBe(false);
+  });
+});
+
+/** PAN-6237 PRD "Tool title table": the exact title each tool carries. */
+const EXPECTED_TITLES: Record<string, string> = {
+  list_machines: 'List machines',
+  list_conversations: 'List conversations',
+  search_conversations: 'Search conversations',
+  read_conversation: 'Read conversation',
+  get_plan_usage: 'Get plan usage',
+  send_message: 'Send message to conversation',
+  start_conversation: 'Start conversation',
+  start_worker: 'Start worker agent',
+  start_issue: 'Start issue work',
+  stop_conversation: 'Stop conversation',
+  resume_conversation: 'Resume conversation',
+  interrupt_conversation: 'Interrupt conversation turn',
+  archive_conversation: 'Archive conversation',
+  unarchive_conversation: 'Unarchive conversation',
+  add_skills: 'Add skills to conversation',
+  schedule_message: 'Schedule message after limit reset',
+  schedule_recurring: 'Create recurring schedule',
+  list_scheduled: 'List scheduled messages',
+  update_scheduled: 'Update scheduled item',
+  delete_scheduled: 'Delete scheduled item',
+  link_pull_request: 'Link pull request',
+  watch_pull_request: 'Watch pull request',
+  list_pull_request_watches: 'List pull request watches',
+  unwatch_pull_request: 'Stop watching pull request',
+  list_pending_input: 'List pending input',
+  answer_question: 'Answer question',
+  answer_permission: 'Answer permission prompt',
+  answer_pane_choice: 'Choose menu option',
+  answer_codex_approval: 'Answer Codex approval',
+  answer_pi_ask: 'Answer Pi question',
+  answer_plan: 'Approve or reject plan',
+  answer_agent_plan: 'Approve or reject agent plan',
+  answer_agent_permission: 'Answer agent permission request',
+  list_order_books: 'List order books',
+  get_order_book: 'Get order book',
+  list_order_book_candidates: 'List order book candidates',
+  preview_order_book_brief: 'Preview order book brief',
+  create_order_book: 'Create order book',
+  update_order_book: 'Update order book',
+  add_order_book_issues: 'Add issues to order book',
+  update_order_book_issue: 'Update order book issue',
+  remove_order_book_issue: 'Remove issue from order book',
+  start_order_book: 'Start order book',
+  list_skill_packs: 'List skill packs',
+  preview_skill_pack: 'Preview skill pack',
+  add_skill_pack: 'Add skill pack',
+  set_skill_pack: 'Set skill pack state',
+  wait_job: 'Wait for job',
+  task_claim: 'Claim checklist item',
+  task_done: 'Mark checklist items done',
+  task_block: 'Mark checklist item blocked',
+  done: 'Signal work complete',
+  handoff: 'Hand off conversation',
+  worker_report: 'Record worker report',
+  request_secret: 'Request secret',
+  secret_wait: 'Wait for secret',
+  link_machine: 'Request machine link',
+  link_machine_wait: 'Wait for machine link',
+  memory_add: 'Add memory fact',
+  memory_search: 'Search memory',
+  delegate_task: 'Delegate task to worker',
+  task_wait: 'Wait for worker report',
+  list_workers: 'List workers',
+  task_status: 'Get worker status',
+  task_cancel: 'Cancel worker',
+  lane_start: 'Start lane',
+  lane_status: 'Get lane status',
+  lane_stop: 'Stop lane',
+  lane_wait: 'Wait for lane report',
+  lane_report: 'File lane report',
+  browser_status: 'Browser status',
+  browser_tabs: 'List browser tabs',
+  browser_annotations: 'Read unsent browser notes',
+  browser_open: 'Open browser page',
+  browser_close: 'Close browser tab',
+  browser_release: 'Release browser tab',
+  browser_navigate: 'Navigate browser',
+  browser_snapshot: 'Read browser page',
+  browser_screenshot: 'Screenshot browser page',
+  browser_act: 'Act on browser page',
+  browser_query: 'Query browser page',
+  browser_evaluate: 'Run JavaScript in page',
+  browser_wait: 'Wait for browser condition',
+  browser_dialog: 'Answer browser dialog',
+  browser_resize: 'Resize browser viewport',
+  browser_set_appearance: 'Set browser color scheme',
+  // PAN-6043: agent browser observe and environment tools.
+  browser_console: 'Read browser console',
+  browser_network: 'Read browser network requests',
+  browser_capture: 'Capture browser network traffic',
+  browser_intercept: 'Change browser request handling',
+  browser_emulate: 'Emulate browser environment',
+  browser_cookies: 'Read or change browser cookies',
+  browser_storage: 'Read or change page storage',
+  browser_clipboard: 'Use browser clipboard',
+  browser_pdf: 'Save page as PDF',
+  browser_download: 'Download file from page',
+  browser_record: 'Record browser tab',
+};
+
+describe('tools/list titles and hints (PAN-6237)', () => {
+  const ALL_SCOPES = ['read:state', 'read:conversations', 'tell', 'operate', 'approve'];
+
+  async function listAll() {
+    const client = await connectClient(fakeApi({}), ALL_SCOPES, true);
+    return (await client.listTools()).tools;
+  }
+
+  it('list_conversations is read-only and send_message may modify data', async () => {
+    const tools = await listAll();
+    const list = tools.find((t) => t.name === 'list_conversations');
+    expect(list?.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+    const send = tools.find((t) => t.name === 'send_message');
+    expect(send?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+  });
+
+  it('lists every tool, each with hints that follow its scope', async () => {
+    const tools = await listAll();
+    expect(tools).toHaveLength(ALL_TOOLS.length);
+    for (const listed of tools) {
+      const tool = ALL_TOOLS.find((t) => t.name === listed.name);
+      expect(tool, listed.name).toBeDefined();
+      expect(listed.annotations?.readOnlyHint, listed.name).toBe(tool!.scope.startsWith('read:'));
+      expect(listed.annotations?.destructiveHint, listed.name).toBe(!listed.annotations?.readOnlyHint);
+    }
+  });
+
+  it('emits a set title both top-level and in annotations.title', async () => {
+    const titled = [{ ...ALL_TOOLS.find((t) => t.name === 'list_machines')!, title: 'List machines' }];
+    const client = await connectClient(fakeApi({}), ALL_SCOPES, true, titled);
+    const [listed] = (await client.listTools()).tools;
+    expect(listed?.title).toBe('List machines');
+    expect(listed?.annotations?.title).toBe('List machines');
+  });
+
+  it('toolHints marks read scopes read-only and every other scope destructive', () => {
+    expect(toolHints('read:state')).toEqual({ readOnlyHint: true, destructiveHint: false });
+    expect(toolHints('read:conversations')).toEqual({ readOnlyHint: true, destructiveHint: false });
+    expect(toolHints('tell')).toEqual({ readOnlyHint: false, destructiveHint: true });
+    expect(toolHints('operate')).toEqual({ readOnlyHint: false, destructiveHint: true });
+    expect(toolHints('approve')).toEqual({ readOnlyHint: false, destructiveHint: true });
+  });
+
+  it('list_conversations, send_message and stop_conversation carry their titles through listTools', async () => {
+    const tools = await listAll();
+    expect(tools.find((t) => t.name === 'send_message')?.title).toBe('Send message to conversation');
+    expect(tools.find((t) => t.name === 'list_conversations')?.title).toBe('List conversations');
+    expect(tools.find((t) => t.name === 'stop_conversation')?.title).toBe('Stop conversation');
+  });
+
+  it.each([
+    ['READ_TOOLS', READ_TOOLS],
+    ['WRITE_TOOLS', WRITE_TOOLS],
+    ['SCHEDULE_TOOLS', SCHEDULE_TOOLS],
+    ['PR_LINK_TOOLS', PR_LINK_TOOLS],
+    ['PR_WATCH_TOOLS', PR_WATCH_TOOLS],
+    ['APPROVE_TOOLS', APPROVE_TOOLS],
+    ['ORDER_TOOLS', ORDER_TOOLS],
+    ['SKILL_PACK_TOOLS', SKILL_PACK_TOOLS],
+    ['SELF_TOOLS', SELF_TOOLS],
+    ['DELEGATE_TOOLS', DELEGATE_TOOLS],
+    ['LANE_TOOLS', LANE_TOOLS],
+    ['BROWSER_TOOLS', BROWSER_TOOLS],
+    ['BROWSER_OBSERVE_TOOLS', BROWSER_OBSERVE_TOOLS],
+  ] as const)('every tool in %s has its PRD-table title', async (_group, group) => {
+    const listed = new Map((await listAll()).map((t) => [t.name, t]));
+    expect(group.length).toBeGreaterThan(0);
+    for (const tool of group) {
+      expect(EXPECTED_TITLES[tool.name], tool.name).toBeDefined();
+      expect(tool.title, tool.name).toBe(EXPECTED_TITLES[tool.name]);
+      expect(listed.get(tool.name)?.title, tool.name).toBe(EXPECTED_TITLES[tool.name]);
+      expect(listed.get(tool.name)?.annotations?.title, tool.name).toBe(EXPECTED_TITLES[tool.name]);
+    }
+  });
+
+  it('every tool has a unique, non-empty title of at most 40 characters and a name of at most 64', () => {
+    const titles = new Set<string>();
+    for (const tool of ALL_TOOLS) {
+      expect(tool.title.trim().length, tool.name).toBeGreaterThan(0);
+      expect(tool.title.length, tool.name).toBeLessThanOrEqual(40);
+      expect(titles.has(tool.title), `${tool.name}: duplicate title ${tool.title}`).toBe(false);
+      titles.add(tool.title);
+      expect(tool.name.length, tool.name).toBeLessThanOrEqual(64);
+    }
+  });
+
+  it('every listed tool carries title equal to annotations.title and boolean hints', async () => {
+    const tools = await listAll();
+    expect(tools).toHaveLength(ALL_TOOLS.length);
+    for (const tool of tools) {
+      expect(tool.title, tool.name).toBeTruthy();
+      expect(tool.annotations?.title, tool.name).toBe(tool.title);
+      expect(typeof tool.annotations?.readOnlyHint, tool.name).toBe('boolean');
+      expect(typeof tool.annotations?.destructiveHint, tool.name).toBe('boolean');
+    }
   });
 });

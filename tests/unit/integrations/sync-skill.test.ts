@@ -4,11 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-// PAN-4927 W-INT0 (AC-24): the shared Overdeck skill and its four plugin copies stay byte-identical.
+// PAN-4927 W-INT0 (AC-24): the shared Overdeck skill and its plugin copies stay byte-identical.
+// PAN-6235 (FR-3): the shared Overdeck logo and its plugin copies stay byte-identical too.
 const SCRIPT = new URL('../../../integrations/shared/sync-skill.mjs', import.meta.url).pathname;
-const PLATFORMS = ['hermes', 'openclaw', 'grok-build', 'grok-bot'] as const;
+const PLATFORMS = ['hermes', 'openclaw', 'grok-build', 'grok-bot', 'claude-code', 'codex'] as const;
+const LOGO_PLATFORMS = ['claude-code', 'codex', 'grok-build'] as const;
 const copyPath = (root: string, platform: string) =>
   join(root, 'integrations', platform, 'skills', 'overdeck', 'SKILL.md');
+const logoPath = (root: string, platform: string) => join(root, 'integrations', platform, 'assets', 'logo.svg');
 
 function run(args: string[]) {
   const result = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf-8' });
@@ -29,20 +32,25 @@ function makeRoot(): string {
     join(root, 'integrations', 'shared', 'SKILL.md'),
     '---\nname: fixture\ndescription: fixture skill\n---\n\nbody\n'
   );
+  writeFileSync(join(root, 'integrations', 'shared', 'logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>\n');
   return root;
 }
 
 describe('sync-skill.mjs (fixture root)', () => {
-  it('writes all four copies byte-identical to the shared skill', () => {
+  it('writes every skill and logo copy byte-identical to its shared source', () => {
     const root = makeRoot();
     const source = readFileSync(join(root, 'integrations', 'shared', 'SKILL.md'));
+    const logo = readFileSync(join(root, 'integrations', 'shared', 'logo.svg'));
 
     const result = run(['--root', root]);
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('skill copies: 4 updated, 0 unchanged');
+    expect(result.stdout).toContain('shared copies: 9 updated, 0 unchanged');
     for (const platform of PLATFORMS) {
       expect(readFileSync(copyPath(root, platform))).toEqual(source);
+    }
+    for (const platform of LOGO_PLATFORMS) {
+      expect(readFileSync(logoPath(root, platform))).toEqual(logo);
     }
   });
 
@@ -53,7 +61,7 @@ describe('sync-skill.mjs (fixture root)', () => {
     const result = run(['--check', '--root', root]);
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('✓ 4 skill copies match');
+    expect(result.stdout).toContain('✓ 9 shared copies match');
   });
 
   it('check fails and names the one edited copy', () => {
@@ -79,6 +87,33 @@ describe('sync-skill.mjs (fixture root)', () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('integrations/grok-bot/skills/overdeck/SKILL.md is missing');
+  });
+
+  it('exits 1 when the shared logo is missing', () => {
+    const root = makeRoot();
+    unlinkSync(join(root, 'integrations', 'shared', 'logo.svg'));
+
+    const result = run(['--root', root]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('✗ missing integrations/shared/logo.svg');
+  });
+
+  it('check fails and names an edited logo copy while the skill copies stay byte-identical', () => {
+    const root = makeRoot();
+    run(['--root', root]);
+    const path = logoPath(root, 'codex');
+    writeFileSync(path, readFileSync(path).toString() + '<!-- edited -->\n');
+
+    const result = run(['--check', '--root', root]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('integrations/codex/assets/logo.svg differs from integrations/shared/logo.svg');
+    expect(result.stderr).not.toContain('SKILL.md');
+    const source = readFileSync(join(root, 'integrations', 'shared', 'SKILL.md'));
+    for (const platform of ['hermes', 'openclaw', 'grok-build', 'grok-bot']) {
+      expect(readFileSync(copyPath(root, platform))).toEqual(source);
+    }
   });
 
   it('rejects an unknown flag', () => {

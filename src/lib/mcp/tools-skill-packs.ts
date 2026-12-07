@@ -27,6 +27,7 @@ export function skillPackRouteResult(response: DashboardApiResponse, project: (j
 
 const listSkillPacks: OverdeckTool = {
   name: 'list_skill_packs',
+  title: 'List skill packs',
   description: 'List the skill packs and pack groups: every known pack and every pack added on this machine (known: false marks a custom pack added from any git url), which are added, which you can add (dashboardAddable), and the CLI command for the rest. Pass query to find packs by name, author or alias (for example poteto finds pstack) or by skill name; each returned pack then lists its matching skill ids. Use it before preview_skill_pack, and before you tell the operator a named skill is unavailable.',
   scope: 'read:state',
   audience: 'any',
@@ -56,6 +57,7 @@ const ADDED_PACK_ID_PROPERTY = {
 
 const previewSkillPack: OverdeckTool = {
   name: 'preview_skill_pack',
+  title: 'Preview skill pack',
   description: 'Fetch a known skill pack and show what adding it would trust: commit, license, skills, executables, MCP servers and disclosure. Registers nothing; pass the returned commit to add_skill_pack.',
   scope: 'operate',
   audience: 'any',
@@ -69,6 +71,7 @@ const previewSkillPack: OverdeckTool = {
 
 const addSkillPack: OverdeckTool = {
   name: 'add_skill_pack',
+  title: 'Add skill pack',
   description: 'Add a known skill pack at the commit preview_skill_pack returned. Adding trusts that commit and turns nothing on; use set_skill_pack or add_skills next.',
   scope: 'operate',
   audience: 'any',
@@ -98,6 +101,7 @@ function trimOverrides(json: unknown): unknown {
 
 const setSkillPack: OverdeckTool = {
   name: 'set_skill_pack',
+  title: 'Set skill pack state',
   description: 'Turn an added skill pack, or every pack of a pack group, on, off or back to inherit: for this machine (omit project and issue), one project, or one issue. Applies at each agent\'s next launch; to load skills into a running conversation now, use add_skills.',
   scope: 'operate',
   audience: 'any',

@@ -16,10 +16,13 @@ vi.mock('../../explorer/explorer-rpc', async (importOriginal) => ({
 // The shadow-DOM renderer is out of scope; PatchFiles' list structure is enough here.
 vi.mock('@pierre/diffs/react', () => ({
   Virtualizer: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  FileDiff: ({ fileDiff }: { fileDiff: { name: string } }) => <div data-testid="file-diff">{fileDiff.name}</div>,
+  FileDiff: ({ fileDiff, options }: { fileDiff: { name: string }; options?: { enableGutterUtility?: boolean } }) => (
+    <div data-testid="file-diff" data-gutter={options?.enableGutterUtility ? 'on' : 'off'}>{fileDiff.name}</div>
+  ),
 }))
 
 import { DockDiffView, NO_WORKSPACE_COMMIT_DIFF, TOO_LARGE_SENTENCE } from '../changes/DockDiffView'
+import { addReviewNote, useDiffReviewNotesStore } from '../../../lib/diffReviewNotes'
 import { useExplorerStore } from '../../explorer/explorerStore'
 import { useDashboardStore } from '../../../lib/store'
 import { installShortcutListener, resetShortcutsForTests } from '../../../lib/shortcuts/registry'
@@ -302,5 +305,25 @@ describe('DockDiffView', () => {
     )
     expect(await screen.findByTestId('file-diff')).toBeInTheDocument()
     expect(screen.queryByTestId('diff-markdown-preview')).toBeNull()
+  })
+})
+
+describe('DockDiffView review notes (PAN-6041)', () => {
+  const target: DockDiffTarget = { path: 'src/a.ts', sha: 'abc', repoRoot: '/r', repoPath: 'src/a.ts', pushed: true }
+
+  beforeEach(() => useDiffReviewNotesStore.getState().reset())
+
+  it('takes review notes in the issue scope for an issue header', async () => {
+    addReviewNote('issue:PAN-1', { path: 'src/a.ts', side: 'new', startLine: 1, endLine: 1, comment: 'x' })
+    renderView({ scope: { ...scopeFor('project:p'), header: { kind: 'issue', issueId: 'pan-1' } }, list: [target] })
+    expect(await screen.findByTestId('file-diff')).toHaveAttribute('data-gutter', 'on')
+    expect(screen.getByText('Review notes (1)')).toBeInTheDocument()
+  })
+
+  it('takes no review notes for a project header', async () => {
+    addReviewNote('issue:PAN-1', { path: 'src/a.ts', side: 'new', startLine: 1, endLine: 1, comment: 'x' })
+    renderView({ scope: { ...scopeFor('project:p'), header: { kind: 'project' } }, list: [target] })
+    expect(await screen.findByTestId('file-diff')).toHaveAttribute('data-gutter', 'off')
+    expect(screen.queryByTestId('diff-review-notes-bar')).toBeNull()
   })
 })

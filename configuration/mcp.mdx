@@ -340,13 +340,20 @@ names it.
 
 1. Your app opens a sign-in page in your browser. The page shows the app's
    name, where it will send you back, and an approval code such as `KQZT-MWRB`.
+   If the app registered under another product's name, the page says so: Grok
+   Bot registers as Cursor, so its page reads "Cursor (Grok Bot registers as
+   Cursor) wants access to this Overdeck."
 2. The dashboard's Needs you panel shows a card with the app's name, the
    redirect host, and the same approval code, or run `pan mcp oauth pending`
    from a terminal on this machine. Only this machine's own session can see
    it: on its desktop layout that's the full card below; on its mobile
    layout, which has no room for the card, it's "Approve on the desktop"
    instead. A paired device never receives the pending sign-in at all: there
-   is nothing to approve from someone else's phone.
+   is nothing to approve from someone else's phone. The card, the Bots page
+   and `pan mcp oauth pending` name the app the same way as the sign-in page.
+   A waiting sign-in also raises a notification (a toast, and a desktop
+   notification when the browser allows them); clicking it opens the Bots
+   page, where the sign-in has an Approve button.
 3. You check that the card's code matches the page you opened, pick an access
    level (the select starts at the level the app asked for), and click
    Approve or Deny.
@@ -371,8 +378,10 @@ Each sign-in gets an access token that lasts 30 days and a refresh token that
 lasts 90 days. Each refresh replaces both. A refresh token is single use: if an
 old one is presented again, Overdeck treats it as stolen and ends the sign-in.
 After 90 days the app must sign in again. A sign-in waiting for approval expires
-after 10 minutes, and every waiting sign-in is lost when the dashboard restarts;
-start it again from the app.
+after 10 minutes and leaves an activity entry such as "MCP sign-in from Cursor
+(Grok Bot registers as Cursor) expired unapproved (code XKWS-YKCA)". Every
+waiting sign-in is lost when the dashboard restarts, and a restart writes no
+expiry entry; start the sign-in again from the app.
 
 Manage sign-ins from the terminal:
 
@@ -407,6 +416,11 @@ machine, and only OAuth sign-ins you approve can use it.
 Tailscale Funnel is one of two ways to publish it. The other, for accounts with
 the relay add-on, is [Public MCP through overdeck.ai](#public-mcp-through-overdeckai),
 which needs no Tailscale.
+
+The [Bots page](/configuration/bots#the-bots-page) does this for you: when you
+connect a hosted bot, it asks for consent, then turns on Public MCP and the
+overdeck.ai address. Its status line shows the address while it is on, and its
+**Turn off** turns both off.
 
 Public MCP is **off** by default. Turn it on in Settings → Anywhere → "Public MCP
 for hosted bots", or with `PUT /api/mcp/public` and the body `{ "enabled": true }`
@@ -445,8 +459,8 @@ Give the bot the public URL `https://<machine>.<tailnet>.ts.net:8443/mcp`.
 
 **Grok Bot and the xAI API.** The Grok Bot plugin and runnable xAI API
 examples live in [`integrations/grok-bot/`](https://github.com/eltmon/overdeck/tree/main/integrations/grok-bot).
-Its `mcp.json` runs the connector over stdio; for Public MCP, replace it
-with the public URL. Use Public MCP for Grok Bot: the connector route fails
+The plugin's `mcp.json` reads the public URL from the `OVERDECK_MCP_URL`
+plugin variable, which you set in Grok Bot's plugin settings. Use Public MCP for Grok Bot: the connector route fails
 from Grok Bot's sandbox, which has no WebRTC egress
 ([PAN-5242](https://github.com/eltmon/overdeck/issues/5242)).
 Public MCP with Grok Bot has not been verified live yet. Grok Bot signs in with OAuth on first use. The xAI API
@@ -461,7 +475,8 @@ register themselves (dynamic client registration), and you approve the sign-in
 and pick its access level. Claude connects only on port 443, so it needs the
 overdeck.ai relay URL rather than the Funnel URL on port 8443. Only Streamable
 HTTP (`POST /mcp`) is served. The steps for each app are in
-[Connect a bot](/configuration/bots#chatgpt). These apps have not been verified live with Overdeck yet
+[Connect a bot](/configuration/bots#chatgpt). ChatGPT and Claude were verified live over the
+overdeck.ai relay on 2026-12-06; other apps have not been
 ([#5602](https://github.com/eltmon/overdeck/issues/5602)).
 
 **What is reachable.** While the switch is on, a Funnel request reaches only
@@ -500,10 +515,18 @@ which replaces the access token, starts a new count.
 best-effort basis: the write never delays or fails the request, so an entry can
 be missing if the activity store is unavailable at that moment. Each entry reads
 `Public MCP <METHOD> <path> <status>`, with the OAuth client id when there is
-one (a `client_id` that is not an Overdeck client id is recorded as none). No
-entry carries a token, a code or a request body. The sign-in page checks its
-status every 2 seconds, so a sign-in that waits for you writes one entry each
-time.
+one (a `client_id` that is not an Overdeck client id is recorded as none). When
+the MCP transport refuses a `POST /mcp` (a 4xx answer such as 400), Overdeck
+writes a second entry, `MCP POST /mcp <status> refused: <reason>`, whose
+details give the reason code and the request's shape: the JSON-RPC method
+names, the top-level key names, the id type and the `MCP-Protocol-Version`
+header when it is a date. No entry carries a token, a code or a request body.
+The refusal entry keeps only the JSON-RPC method names that match a safe pattern
+from the body; parameter values, ids and every other body value are left out.
+See
+[docs/DASHBOARD-AUTH.md](https://github.com/eltmon/overdeck/blob/main/docs/DASHBOARD-AUTH.md)
+for what each reason means. The sign-in page checks its status every 2 seconds,
+so a sign-in that waits for you writes one entry each time.
 
 **Turning it off** makes Funnel requests to these nine surfaces get 404 again;
 `POST /hooks/*` keeps working for triggers. It does not end any
@@ -517,6 +540,10 @@ The overdeck.ai relay gives this machine a fixed public address for hosted bots,
 `https://<label>.mcp.overdeck.ai/mcp`, with no Tailscale. overdeck.ai chooses
 `<label>`, 12 random characters, and it stays the same when you turn the relay
 off and on again.
+
+You do not have to turn it on here: connecting a hosted bot on the
+[Bots page](/configuration/bots#the-bots-page) turns on Public MCP and the relay
+after a consent dialog, and the page's status line turns both off again.
 
 overdeck.ai forwards the encrypted bytes and cannot read MCP traffic without a
 detectable attack. TLS ends on this machine, which holds the only key for the

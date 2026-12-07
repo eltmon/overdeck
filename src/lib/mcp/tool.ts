@@ -20,6 +20,8 @@ export interface McpToolContext {
 
 export interface OverdeckTool {
   name: string;
+  /** Display name for catalogs and clients (PAN-6237 D-2); emitted as Tool.title and annotations.title. */
+  title: string;
   description: string;
   inputSchema: Tool['inputSchema'];
   /** The scope of the route this tool calls; tools/list hides the tool from tokens without it (PAN-4927 D-14). */
@@ -27,6 +29,12 @@ export interface OverdeckTool {
   /** `'agent'`: listed only to agent tokens. */
   audience: 'any' | 'agent';
   run(args: Record<string, unknown>, ctx: McpToolContext): Promise<CallToolResult>;
+}
+
+/** PAN-6237 D-1: read scopes are read-only; every other scope may modify or delete data. */
+export function toolHints(scope: AccessTokenScope): { readOnlyHint: boolean; destructiveHint: boolean } {
+  const readOnly = scope.startsWith('read:');
+  return { readOnlyHint: readOnly, destructiveHint: !readOnly };
 }
 
 /** PAN-4927 D-12: no wait route or wait tool blocks longer than this. */

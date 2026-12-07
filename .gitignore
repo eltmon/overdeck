@@ -226,7 +226,11 @@ __pycache__/
 /site/install
 
 # Installed skill sync target (e.g. the `impeccable` skill) — generated, not source
-/.agents/
+# PAN-6235: the Codex plugin catalog is source.
+/.agents/*
+!/.agents/plugins/
+/.agents/plugins/*
+!/.agents/plugins/marketplace.json
 # Test-run output logs (e2e/unit/playwright/dashboard) — generated per run
 /reports/
 .vercel

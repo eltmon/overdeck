@@ -27,8 +27,25 @@ once the relay is online.
 
 ## Grok Bot over Public MCP
 
-**1. Replace `mcp.json` with your public URL.** For this route the file
-holds the URL instead of the connector:
+**1. Install the plugin and set `OVERDECK_MCP_URL`.** Install the plugin
+from this folder. Then, in Grok Bot, open Plugins → Configure and set
+`OVERDECK_MCP_URL` to your public URL. The plugin's `mcp.json` reads the
+address from that variable:
+
+```json
+{
+  "mcpServers": {
+    "overdeck": {
+      "url": "${OVERDECK_MCP_URL}"
+    }
+  }
+}
+```
+
+With the relay, the value is `https://<label>.mcp.overdeck.ai/mcp`.
+
+**2. Or add the URL as a custom MCP server** in Grok Bot instead of
+installing the plugin:
 
 ```json
 {
@@ -39,11 +56,6 @@ holds the URL instead of the connector:
   }
 }
 ```
-
-With the relay, use `https://<label>.mcp.overdeck.ai/mcp` as the `url`.
-
-**2. Install the plugin** from this folder, or add the URL above as a custom
-MCP server in Grok Bot.
 
 **3. Approve the sign-in.** On first use, Grok Bot opens a sign-in page with
 an approval code. Approve it in the dashboard's Needs you card (or run
@@ -121,8 +133,8 @@ On 2026-11-14 Grok Bot ran the one-paste connect command three times and
 failed each time, because its sandbox has no WebRTC egress
 ([PAN-5242](https://github.com/eltmon/overdeck/issues/5242)). Since 0.85.0
 the command reports this as `no-webrtc-egress`. The steps below stay for a
-Grok Bot environment that does have WebRTC egress, and this package's
-`mcp.json` still holds the connector registration.
+Grok Bot environment that does have WebRTC egress. This package's `mcp.json`
+points at the public URL instead; the connector registration is shown below.
 
 ### Connect in one paste
 
@@ -150,8 +162,8 @@ The pairing code in the command works once and expires soon. Do not save it anyw
 
 Grok Bot runs the command and shows you one link. Open it, click
 **Authorize**, and tell Grok Bot you did. It runs the command again, pairs
-with your machine, and registers the connector. This package's `mcp.json`
-already holds that registration:
+with your machine, and registers the connector. The registration the command
+prints looks like this:
 
 ```json
 {
@@ -160,7 +172,7 @@ already holds that registration:
       "command": "npx",
       "args": [
         "-y",
-        "@overdeck/core@0.94.0",
+        "@overdeck/core@0.94.1",
         "mcp",
         "connector",
         "serve",
@@ -182,12 +194,16 @@ the new message.
 Version 0.1.0. Not published or listed in any catalog. What was checked
 before this release is recorded in [`docs/verification.md`](docs/verification.md).
 The connector route failed live from Grok Bot on 2026-11-14 (PAN-5242).
-Public MCP with Grok Bot has not been verified live yet.
+Public MCP with Grok Bot has not been verified live yet. Grok's docs show
+`${VAR}` plugin variables only in `headers` and `env`, so whether Grok Bot
+expands `${OVERDECK_MCP_URL}` in `url` is not yet known; the live test is
+pending (see [`docs/url-variable-checkpoint.md`](docs/url-variable-checkpoint.md)).
 
 ## What it includes
 
-- The plugin manifest (`.cursor-plugin/plugin.json`) and `mcp.json`, which
-  runs the Overdeck connector over stdio.
+- The plugin manifest (`.cursor-plugin/plugin.json`), which declares the
+  `OVERDECK_MCP_URL` plugin variable, and `mcp.json`, which points at your
+  public MCP URL through that variable.
 - The shared `overdeck` skill (`skills/overdeck/SKILL.md`), a copy of
   `integrations/shared/SKILL.md` — edit only the shared file, never this copy.
 - Runnable xAI API examples in `examples/`.

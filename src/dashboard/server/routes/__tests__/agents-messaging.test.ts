@@ -10,10 +10,20 @@ const agentMocks = vi.hoisted(() => ({
     output: 'captured output',
     truncated: false,
   })),
+  runDetachedCommand: vi.fn(async (argv: readonly string[]) => ({
+    kind: 'activity' as const,
+    status: 'accepted' as const,
+    command: `/pan ${argv.join(' ')}`,
+    activityId: 'activity-42',
+    message: 'Started command. Watch activity activity-42 for progress.',
+  })),
 }));
 
 vi.mock('../../../../lib/composer-commands/executors.js', () => ({
   runCapturedCommand: agentMocks.runCapturedCommand,
+}));
+vi.mock('../../../../lib/composer-commands/detached.js', () => ({
+  runDetachedCommand: agentMocks.runDetachedCommand,
 }));
 vi.mock('../../../../lib/agents.js', () => ({
   getAgentState: agentMocks.getAgentState,
@@ -35,6 +45,9 @@ function decodeJsonResponse(response: { body: unknown }) {
   return JSON.parse(text) as Record<string, unknown>;
 }
 
+/** PAN-6231: the options a route passes for a caller it has authorized. */
+const AUTHORIZED = { authorizeComposerCommand: () => true };
+
 beforeEach(() => {
   vi.clearAllMocks();
   agentMocks.getAgentState.mockReturnValue({
@@ -47,7 +60,7 @@ beforeEach(() => {
 
 describe('agent message composer routing', () => {
   it('intercepts /pan with the shared structured result and skips messageAgent', async () => {
-    const response = await handleAgentMessage('agent-pan-42', '/pan status');
+    const response = await handleAgentMessage('agent-pan-42', '/pan status', undefined, AUTHORIZED);
 
     expect(response.status).toBe(200);
     expect(decodeJsonResponse(response)).toEqual({
@@ -62,7 +75,7 @@ describe('agent message composer routing', () => {
   });
 
   it('answers bare /pan with the command list and skips messageAgent', async () => {
-    const response = await handleAgentMessage('agent-pan-42', '/pan');
+    const response = await handleAgentMessage('agent-pan-42', '/pan', undefined, AUTHORIZED);
     const body = decodeJsonResponse(response);
 
     expect(response.status).toBe(200);
@@ -76,7 +89,7 @@ describe('agent message composer routing', () => {
   });
 
   it('returns shared parser errors without messaging the agent', async () => {
-    const response = await handleAgentMessage('agent-pan-42', '/pan bogus');
+    const response = await handleAgentMessage('agent-pan-42', '/pan bogus', undefined, AUTHORIZED);
 
     expect(response.status).toBe(404);
     expect(decodeJsonResponse(response)).toMatchObject({
@@ -167,6 +180,65 @@ describe('agent message composer routing', () => {
       retryable: true,
     });
   });
+});
+
+describe('agent message composer command authorization (PAN-6231)', () => {
+  const REFUSED = {
+    error: 'This command needs an operator at the dashboard',
+    code: 'composer-command-refused',
+  };
+
+  function expectNothingRan() {
+    expect(agentMocks.runCapturedCommand).not.toHaveBeenCalled();
+    expect(agentMocks.runDetachedCommand).not.toHaveBeenCalled();
+    expect(agentMocks.messageAgent).not.toHaveBeenCalled();
+  }
+
+  it.each(['/pan tell conv-x hi', '/pan start PAN-1', '/pan', '/pan bogus', '/handoff make it fast'])(
+    'answers 403 to %s from a caller that passes no authorization, and runs and delivers nothing',
+    async message => {
+      const response = await handleAgentMessage('agent-pan-42', message);
+
+      expect(response.status).toBe(403);
+      expect(decodeJsonResponse(response)).toEqual(REFUSED);
+      expectNothingRan();
+    },
+  );
+
+  it.each([
+    ['/pan tell conv-x hi', ['tell']],
+    ['/pan start PAN-1', ['start']],
+  ])('answers 403 to %s when the route\'s decision refuses its manifest path', async (message, path) => {
+    const authorizeComposerCommand = vi.fn(() => false);
+    const response = await handleAgentMessage('agent-pan-42', message, undefined, { authorizeComposerCommand });
+
+    expect(response.status).toBe(403);
+    expect(decodeJsonResponse(response)).toEqual(REFUSED);
+    expect(authorizeComposerCommand).toHaveBeenCalledWith(path);
+    expectNothingRan();
+  });
+
+  it('runs /pan tell and /pan start for a caller the route has authorized', async () => {
+    const tell = await handleAgentMessage('agent-pan-42', '/pan tell conv-x hi', undefined, AUTHORIZED);
+    const start = await handleAgentMessage('agent-pan-42', '/pan start PAN-1', undefined, AUTHORIZED);
+
+    expect(tell.status).toBe(200);
+    expect(start.status).toBe(200);
+    expect(agentMocks.runCapturedCommand).toHaveBeenCalledWith(['tell', 'conv-x', 'hi']);
+    expect(agentMocks.runDetachedCommand).toHaveBeenCalledWith(['start', 'PAN-1']);
+    expect(agentMocks.messageAgent).not.toHaveBeenCalled();
+  });
+
+  it.each(['please continue', '/panel is ordinary text'])(
+    'still delivers ordinary text from a caller that passes no authorization: %s',
+    async message => {
+      const response = await handleAgentMessage('agent-pan-42', message);
+
+      expect(response.status).toBe(200);
+      expect(agentMocks.messageAgent).toHaveBeenCalledWith('agent-pan-42', message, 'dashboard:user-message');
+      expect(agentMocks.runCapturedCommand).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('handleAgentMessage steer (PAN-4292)', () => {

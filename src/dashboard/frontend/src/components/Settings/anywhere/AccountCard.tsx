@@ -36,7 +36,7 @@ function relayText(account: AccountView): string {
   return 'Shows when this machine is connected to the directory';
 }
 
-function SignInArea({ account }: { account: AccountView }) {
+export function SignInArea({ account }: { account: AccountView }) {
   const queryClient = useQueryClient();
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);

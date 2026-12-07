@@ -49,6 +49,7 @@ function projectConversation(row: unknown): Record<string, unknown> {
 
 const listMachines: OverdeckTool = {
   name: 'list_machines',
+  title: 'List machines',
   description: 'List this machine and its linked machines with their state, load and capability tags.',
   scope: 'read:state',
   audience: 'any',
@@ -60,6 +61,7 @@ const listMachines: OverdeckTool = {
 
 const listConversations: OverdeckTool = {
   name: 'list_conversations',
+  title: 'List conversations',
   description: 'List recent Overdeck conversations on this machine and its linked machines (named @<machine>/<name>) with their status, harness, model and pending input.',
   scope: 'read:conversations',
   audience: 'any',
@@ -77,6 +79,7 @@ const listConversations: OverdeckTool = {
 
 const searchConversations: OverdeckTool = {
   name: 'search_conversations',
+  title: 'Search conversations',
   description: 'Search conversations on this machine and every online linked machine by title and content.',
   scope: 'read:conversations',
   audience: 'any',
@@ -114,6 +117,7 @@ const searchConversations: OverdeckTool = {
 
 const readConversation: OverdeckTool = {
   name: 'read_conversation',
+  title: 'Read conversation',
   description: 'Read the messages of one conversation. Pass the cursor from a previous page as `before` to read older messages.',
   scope: 'read:conversations',
   audience: 'any',
@@ -145,6 +149,7 @@ const readConversation: OverdeckTool = {
 /** PAN-6054 (D-6): plan usage is quota state, so read:state; the route redacts account emails (D-16). */
 const getPlanUsage: OverdeckTool = {
   name: 'get_plan_usage',
+  title: 'Get plan usage',
   description: 'Read plan usage: 5-hour, weekly and model-scoped limits, resets and credits for Claude and Codex accounts. Read-only; makes no model call.',
   scope: 'read:state',
   audience: 'any',

@@ -10,6 +10,7 @@
  *
  *   GET  /api/browser/agent/status       ?tabId=               read:state
  *   GET  /api/browser/agent/tabs                               read:state
+ *   GET  /api/browser/agent/notes        ?tabId=               read:state (PAN-6041: unsent Design Mode notes)
  *   POST /api/browser/agent/open         → 201                 tell
  *   POST /api/browser/agent/close        → 204                 tell
  *   POST /api/browser/agent/release      → 204                 tell
@@ -307,6 +308,7 @@ const tabIdQuery = (query: URLSearchParams) => query.get('tabId') ?? undefined;
 const OPERATIONS: ReadonlyArray<readonly ['GET' | 'POST', HttpRouter.PathInput, Operation]> = [
   ['GET', '/api/browser/agent/status', async ({ caller, runtime, query }) => json(await runtime.browser.status(caller, tabIdQuery(query)))],
   ['GET', '/api/browser/agent/tabs', async ({ caller, runtime }) => json(await runtime.browser.tabs(caller))],
+  ['GET', '/api/browser/agent/notes', async ({ caller, runtime, query }) => json(await runtime.browser.notes(caller, tabIdQuery(query)))],
   ['POST', '/api/browser/agent/open', async ({ caller, runtime, body }) => json(await runtime.browser.open(caller, decode(BrowserAutomationOpenInput, body)), 201)],
   [
     'POST',

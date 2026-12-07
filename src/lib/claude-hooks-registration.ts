@@ -37,6 +37,7 @@ export interface ClaudeSettings {
     PostToolUse?: HookConfig[];
     PostToolUseFailure?: HookConfig[];
     Stop?: HookConfig[];
+    SubagentStop?: HookConfig[];
     SessionStart?: HookConfig[];
     Notification?: HookConfig[];
     PreCompact?: HookConfig[];
@@ -64,6 +65,7 @@ export const HOOK_SCRIPT_NAMES: readonly string[] = [
   'auto-approve-hook',
   'heartbeat-hook',
   'stop-hook',
+  'subagent-stop-hook',     // PAN-6221: SubagentStop — records the subagent's cost events
   'notification-hook',      // PAN-800: Notification — emits agent.waiting_started
   'session-start-hook',          // PAN-800: SessionStart — emits agent.activity_changed(idle) + agent.model_set
   'user-prompt-submit-hook',     // UserPromptSubmit — clears waiting state, records message_received, restarts spinner
@@ -105,6 +107,7 @@ export const OVERDECK_HOOK_REGISTRATIONS: readonly HookRegistration[] = [
   { hookType: 'PostToolUse', scriptName: 'permission-event-hook' },
   { hookType: 'Stop', scriptName: 'stop-hook' },
   { hookType: 'Stop', scriptName: 'permission-event-hook' },
+  { hookType: 'SubagentStop', scriptName: 'subagent-stop-hook' },
   { hookType: 'SessionStart', scriptName: 'session-start-hook' },
   { hookType: 'Notification', scriptName: 'notification-hook' },
   { hookType: 'UserPromptSubmit', scriptName: 'user-prompt-submit-hook' },

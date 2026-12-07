@@ -10,6 +10,7 @@ import {
   bucketRecoveryMs,
   type PhoneChannelOpenProperties,
   type PhoneLinkStateProperties,
+  type TelemetryChannelIdentityDetail,
   type TelemetryChannelOpenResult,
   type TelemetryLinkReason,
   type TelemetryLinkRoute,
@@ -48,7 +49,13 @@ export interface LinkTelemetry {
   /** PAN-6156 FR-1: reports a secure-open outcome for one `openLink` attempt, current machine only. */
   channelOpened(
     environmentId: string,
-    outcome: { result: TelemetryChannelOpenResult; route: 'direct' | 'relay' | 'unknown'; attempt: 'first' | 'retry' },
+    outcome: {
+      result: TelemetryChannelOpenResult;
+      route: 'direct' | 'relay' | 'unknown';
+      attempt: 'first' | 'retry';
+      /** PAN-6220 FR-7: what a message-2 failure's frame was; `none` for every other result. */
+      identityDetail: TelemetryChannelIdentityDetail;
+    },
   ): void;
   /** PAN-6156 D-7: page-relative ms of the first successful link open on this page, or null before one happens. */
   firstLinkOpenedAt(): number | null;
@@ -123,7 +130,7 @@ export function installLinkTelemetry(deps: LinkTelemetryDeps): LinkTelemetry {
 
   function channelOpened(
     environmentId: string,
-    outcome: { result: TelemetryChannelOpenResult; route: 'direct' | 'relay' | 'unknown'; attempt: 'first' | 'retry' },
+    outcome: { result: TelemetryChannelOpenResult; route: 'direct' | 'relay' | 'unknown'; attempt: 'first' | 'retry'; identityDetail: TelemetryChannelIdentityDetail },
   ): void {
     if (environmentId !== deps.currentEnvironmentId()) return;
     if (outcome.result === 'ok') {
@@ -136,7 +143,7 @@ export function installLinkTelemetry(deps: LinkTelemetryDeps): LinkTelemetry {
       if (lastSentAt !== undefined && timestamp - lastSentAt < LINK_FAILURE_THROTTLE_MS) return;
       channelFailureLastSentAt.set(key, timestamp);
     }
-    sendChannelOpen({ result: outcome.result, route: outcome.route, attempt: outcome.attempt });
+    sendChannelOpen({ result: outcome.result, route: outcome.route, attempt: outcome.attempt, identity_detail: outcome.identityDetail });
   }
 
   function firstLinkOpenedAt(): number | null {

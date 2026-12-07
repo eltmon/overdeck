@@ -1420,5 +1420,11 @@
     "upstream": "t3code",
     "path": "apps/server/src/preview/ServerBrowserPage.ts",
     "commit": "f778e0ee62"
+  },
+  {
+    "local": "packages/contracts/src/context-envelope.ts",
+    "upstream": "t3code",
+    "path": "packages/shared/src/composerContextReferences.ts",
+    "commit": "2a722b2446"
   }
 ]

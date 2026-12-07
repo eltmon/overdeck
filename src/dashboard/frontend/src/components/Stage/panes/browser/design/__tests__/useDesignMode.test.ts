@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const toast = vi.fn()
 vi.mock('sonner', () => ({ toast: (message: string) => toast(message) }))
-vi.mock('../../../../../../lib/browserNotes', () => ({ listBrowserNotes: vi.fn(async () => []) }))
+vi.mock('../../../../../../lib/browserNotes', () => ({ listBrowserNotes: vi.fn(async () => []), onBrowserNotesChanged: () => () => undefined }))
 
 import type { BrowserStreamControl } from '../../../../../../lib/browserStream'
 import { useDesignMode } from '../useDesignMode'

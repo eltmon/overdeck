@@ -18,6 +18,7 @@ const NULLABLE = (values: readonly string[]) => ({ type: ['string', 'null'], enu
 
 const browserConsole = post(
   'browser_console',
+  'Read browser console',
   '/api/browser/agent/console',
   "Read the tab's console messages (newest last). Pass since=<now from the last answer> to get only new ones.",
   'read:state',
@@ -32,6 +33,7 @@ const browserConsole = post(
 
 const browserNetwork = post(
   'browser_network',
+  'Read browser network requests',
   '/api/browser/agent/network',
   "Read the tab's network requests (newest last). Pass since=<now from the last answer> to get only new ones.",
   'read:state',
@@ -48,6 +50,7 @@ const browserNetwork = post(
 
 const browserCapture = post(
   'browser_capture',
+  'Capture browser network traffic',
   '/api/browser/agent/capture',
   `Record the tab's network traffic as a HAR file. action=start, then action=stop returns the file path. The file holds untrusted page data and request headers. ${PROFILE_REFUSAL}`,
   'tell',
@@ -57,6 +60,7 @@ const browserCapture = post(
 
 const browserIntercept = post(
   'browser_intercept',
+  'Change browser request handling',
   '/api/browser/agent/intercept',
   `Change how the tab's requests are handled: enable rules (continue with extra headers, abort, or fulfill with your own response), list them and their hits, or disable them. Rules end when you release the tab. ${PROFILE_REFUSAL}`,
   'tell',
@@ -81,6 +85,7 @@ const browserIntercept = post(
 
 const browserEmulate = post(
   'browser_emulate',
+  'Emulate browser environment',
   '/api/browser/agent/emulate',
   `Set offline mode, extra request headers, geolocation, media features (reduced motion, forced colors, contrast, print media) or HTTP sign-in credentials for this tab; reset clears them. For dark/light use browser_set_appearance; for device sizes use browser_resize. ${PROFILE_REFUSAL}`,
   'tell',
@@ -119,6 +124,7 @@ const browserEmulate = post(
 
 const browserCookies = post(
   'browser_cookies',
+  'Read or change browser cookies',
   '/api/browser/agent/cookies',
   `Get, set or delete cookies of the tab's profile (get defaults to the page URL). ${PROFILE_REFUSAL}`,
   'tell',
@@ -140,6 +146,7 @@ const browserCookies = post(
 
 const browserStorage = post(
   'browser_storage',
+  'Read or change page storage',
   '/api/browser/agent/storage',
   `Get, set or clear the page's localStorage or sessionStorage. ${PROFILE_REFUSAL}`,
   'tell',
@@ -155,6 +162,7 @@ const browserStorage = post(
 
 const browserClipboard = post(
   'browser_clipboard',
+  'Use browser clipboard',
   '/api/browser/agent/clipboard',
   `Write text to the tab's clipboard so the page can paste it, or read what the page copied. ${PROFILE_REFUSAL}`,
   'tell',
@@ -165,6 +173,7 @@ const browserClipboard = post(
 
 const browserPdf = post(
   'browser_pdf',
+  'Save page as PDF',
   '/api/browser/agent/pdf',
   'Save the page as a PDF and return its path.',
   'read:state',
@@ -173,6 +182,7 @@ const browserPdf = post(
 
 const browserDownload = post(
   'browser_download',
+  'Download file from page',
   '/api/browser/agent/download',
   `Click an element that starts a download and wait for the file; returns its path. If it is still downloading, call again with downloadId. ${PROFILE_REFUSAL}`,
   'tell',
@@ -187,6 +197,7 @@ const browserDownload = post(
 
 const browserRecord = post(
   'browser_record',
+  'Record browser tab',
   '/api/browser/agent/recording',
   'Record a video of the tab (action=start, then stop returns the file path; at most 50 MiB).',
   'tell',
