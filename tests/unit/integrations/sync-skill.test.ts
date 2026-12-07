@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 // PAN-6235 (FR-3): the shared Overdeck logo and its plugin copies stay byte-identical too.
 const SCRIPT = new URL('../../../integrations/shared/sync-skill.mjs', import.meta.url).pathname;
 const PLATFORMS = ['hermes', 'openclaw', 'grok-build', 'grok-bot', 'claude-code', 'codex'] as const;
-const LOGO_PLATFORMS = ['claude-code', 'codex', 'grok-build', 'grok-bot'] as const;
+const LOGO_PLATFORMS = ['claude-code', 'codex', 'grok-build'] as const;
 const copyPath = (root: string, platform: string) =>
   join(root, 'integrations', platform, 'skills', 'overdeck', 'SKILL.md');
 const logoPath = (root: string, platform: string) => join(root, 'integrations', platform, 'assets', 'logo.svg');
@@ -45,7 +45,7 @@ describe('sync-skill.mjs (fixture root)', () => {
     const result = run(['--root', root]);
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('shared copies: 10 updated, 0 unchanged');
+    expect(result.stdout).toContain('shared copies: 9 updated, 0 unchanged');
     for (const platform of PLATFORMS) {
       expect(readFileSync(copyPath(root, platform))).toEqual(source);
     }
@@ -61,7 +61,7 @@ describe('sync-skill.mjs (fixture root)', () => {
     const result = run(['--check', '--root', root]);
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('✓ 10 shared copies match');
+    expect(result.stdout).toContain('✓ 9 shared copies match');
   });
 
   it('check fails and names the one edited copy', () => {

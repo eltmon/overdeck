@@ -1,18 +1,21 @@
 # Overdeck integrations
 
 Plugins that connect outside chat agents and bots to Overdeck through the
-Overdeck MCP server. Each platform directory is its own package with its
-own README, version, changelog and tests. All of them are MIT licensed
-(see [LICENSE](LICENSE)).
+Overdeck MCP server. Each plugin directory is its own package with its
+own README, version, changelog and tests. `claude/` and `chatgpt/` are not
+plugins: they hold catalog submission material only. All of it is MIT
+licensed (see [LICENSE](LICENSE)).
 
 | Directory | Platform | Plugin format |
 | --- | --- | --- |
 | `hermes/` | Hermes Agent | Python package with `plugin.yaml` |
 | `openclaw/` | OpenClaw | npm package with `openclaw.plugin.json` |
 | `grok-build/` | Grok Build, xAI's local coding agent | `.grok-plugin/plugin.json` and `.mcp.json` |
-| `grok-bot/` | Grok Bot and the xAI API | `.cursor-plugin/plugin.json` and an `mcp.json` that runs the connector over stdio |
+| `grok-bot/` | Grok Bot and the xAI API | `.cursor-plugin/plugin.json` (with an `OVERDECK_MCP_URL` variable and a logo) and an `mcp.json` that points at the public MCP URL |
 | `claude-code/` | Claude Code | `.claude-plugin/plugin.json` and `.mcp.json`; listed by the root `.claude-plugin/marketplace.json` |
 | `codex/` | Codex | Agent Plugins `plugin.json` and `mcp.json`; listed by the root `.agents/plugins/marketplace.json` |
+| `claude/` | Claude directory (claude.ai) | submission material, not a plugin: [`SUBMISSION.md`](claude/SUBMISSION.md) |
+| `chatgpt/` | ChatGPT | not a plugin: the [plugin-template request](chatgpt/PLUGIN-TEMPLATE-REQUEST.md) |
 | `shared/` | all of them | the shared skill, the logo and the sync scripts |
 
 ## The shared skill and logo
@@ -29,8 +32,9 @@ node integrations/shared/sync-skill.mjs
 It writes the copy at `<platform>/skills/overdeck/SKILL.md` for six
 packages: `hermes`, `openclaw`, `grok-build`, `grok-bot`, `claude-code` and
 `codex`. It also copies the Overdeck logo, [`shared/logo.svg`](shared/logo.svg),
-to `<package>/assets/logo.svg` for `claude-code`, `codex`, `grok-build` and
-`grok-bot`. Never edit a copy by hand. `node integrations/shared/sync-skill.mjs --check`
+to `<package>/assets/logo.svg` for `claude-code`, `codex` and `grok-build`.
+`grok-bot/assets/logo.svg` is its own file, the mark on a white plate, because
+the grok.com form asks for a logo on a background plate. Never edit a copy by hand. `node integrations/shared/sync-skill.mjs --check`
 covers the skill and the logo: it writes nothing and exits 1 when a copy
 differs from its source or is missing; the `integrations` CI job runs that check on every pull request,
 and `tests/unit/integrations/sync-skill.test.ts` tests the script against

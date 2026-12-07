@@ -18,10 +18,12 @@ Recorded 2026-11-22 (PAN-5486). Only a dated live run counts as a result.
 
 | Change | Check | Result |
 | --- | --- | --- |
-| `mcp.json` runs the connector over stdio, not one https server (PAN-5072, v0.78.0) | Package structure | The 2026-11-04 "one https server" row is out of date. `tests/unit/integrations/grok-bot.test.ts` now checks that `mcp.json` equals the connector registration for the root package version. |
+| `mcp.json` runs the connector over stdio, not one https server (PAN-5072, v0.78.0) | Package structure | The 2026-11-04 "one https server" row is out of date. Since PAN-6237, `tests/unit/integrations/grok-bot.test.ts` checks that `mcp.json` holds the remote URL through `${OVERDECK_MCP_URL}` and that `plugin.json` declares that variable. |
 | One-paste connect: **Copy for Grok Bot** (PAN-5070, v0.78.0) running `mcp connector connect` (v0.75.0) | Grok Bot runs the copied command and pairs | Failed 2026-11-14: three runs, each `retry` / `machine-unreachable`; the recorded cause is no WebRTC egress from Grok Bot's sandbox (PAN-5242). |
 | `no-webrtc-egress` connect error (PAN-5242, v0.85.0) | Grok Bot gets `no-webrtc-egress` and switches to Public MCP | Not run. |
 | Grok Bot defaults to Public MCP in Connect a bot (PAN-5486) | CP-8a Grok Bot over Public MCP, OAuth sign-in, list_conversations | Not run: the live run is PAN-5058 checkpoint CP-1. |
+| `mcp.json` uses the remote address through `${OVERDECK_MCP_URL}` (PAN-6237, variant A) | Grok Bot install, Configure shows OVERDECK_MCP_URL, sign-in, list_conversations | Not run: the lead conversation runs it ([url-variable-checkpoint.md](url-variable-checkpoint.md); request: https://github.com/eltmon/overdeck/issues/6237#issuecomment-7467450662). |
+| `mcp.json` uses the relay label through `${OVERDECK_LABEL}` (PAN-6237, variant B in `variants/label/`) | Grok Bot install, Configure shows OVERDECK_LABEL, sign-in, list_conversations | Not run: the lead conversation runs it ([url-variable-checkpoint.md](url-variable-checkpoint.md)). |
 
 ## Running the live checks
 
