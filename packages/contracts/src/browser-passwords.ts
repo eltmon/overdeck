@@ -1,6 +1,6 @@
 // Ported from Orca (MIT, Copyright (c) 2026 Lovecast Inc.)
-// upstream: src/shared/browser/passwords/browser-passwords-types.ts @ 4fca6c96e54
-// upstream: src/shared/browser/prompts/browser-passkey-request.ts @ 4fca6c96e54
+// upstream: src/shared/browser/passwords/browser-passwords-types.ts @ 4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7
+// upstream: src/shared/browser/prompts/browser-passkey-request.ts @ 4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7
 //
 // PAN-6046 adaptations (PRD §5.2, D-8, D-9, D-12, D-15): Orca's TypeScript types become Effect
 // schemas, because these shapes cross `/ws/browser` and the REST routes. Orca's renderer ↔ main IPC

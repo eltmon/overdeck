@@ -14,6 +14,10 @@
  *
  * It never logs, and its results and errors never carry the secret: callers derive key bytes
  * from it and drop it. The bus is disconnected on every path.
+ *
+ * PAN-6046 (D-3) adds `readLinuxSecretByAttributes` and `writeLinuxSecret`, which keep the saved-
+ * password master key: `ReadAlias('default')`, an unlock of that collection when it is locked,
+ * then `Collection.CreateItem(properties, secret, replace = true)`.
  */
 import { access } from 'node:fs/promises';
 
@@ -130,50 +134,60 @@ const secretBytes = (value: unknown): string | null => {
   return Buffer.from(bytes).toString('utf8');
 };
 
-async function readFromBus(bus: DbusBus, dbus: DbusModule, application: string): Promise<LinuxSecretResult> {
-  const service = (await bus.getProxyObject(SECRETS_NAME, SECRETS_PATH)).getInterface(SERVICE_INTERFACE);
+/** One lookup's outcome before a caller maps it to its own reasons. */
+type Lookup =
+  | { readonly ok: true; readonly secret: string }
+  | { readonly ok: false; readonly reason: 'absent' | 'locked' | 'empty' | 'unavailable' };
+
+async function openSession(service: DbusInterface, dbus: DbusModule): Promise<string | null> {
   const opened = await method(service, 'OpenSession')('plain', new dbus.Variant('s', ''));
   const session = Array.isArray(opened) ? opened[1] : undefined;
-  if (typeof session !== 'string') return { ok: false, reason: 'keychainUnavailable' };
+  return typeof session === 'string' ? session : null;
+}
 
-  const found = await method(service, 'SearchItems')({ application });
+async function lookupOnBus(bus: DbusBus, dbus: DbusModule, attributes: Readonly<Record<string, string>>): Promise<Lookup> {
+  const service = (await bus.getProxyObject(SECRETS_NAME, SECRETS_PATH)).getInterface(SERVICE_INTERFACE);
+  const session = await openSession(service, dbus);
+  if (session === null) return { ok: false, reason: 'unavailable' };
+
+  const found = await method(service, 'SearchItems')({ ...attributes });
   const unlocked = stringArray(Array.isArray(found) ? found[0] : undefined);
   const locked = stringArray(Array.isArray(found) ? found[1] : undefined);
   let items = unlocked;
   if (items.length === 0) {
-    if (locked.length === 0) return { ok: false, reason: 'keychainItemMissing' };
+    if (locked.length === 0) return { ok: false, reason: 'absent' };
     const unlockResult = await method(service, 'Unlock')(locked);
     items = stringArray(Array.isArray(unlockResult) ? unlockResult[0] : undefined);
     const promptPath = Array.isArray(unlockResult) ? unlockResult[1] : undefined;
     if (items.length === 0) {
-      if (typeof promptPath !== 'string' || promptPath === '/') return { ok: false, reason: 'needsKeychainApproval' };
-      if (!(await completePrompt(bus, promptPath))) return { ok: false, reason: 'needsKeychainApproval' };
+      if (typeof promptPath !== 'string' || promptPath === '/') return { ok: false, reason: 'locked' };
+      if (!(await completePrompt(bus, promptPath))) return { ok: false, reason: 'locked' };
       items = locked;
     }
   }
 
   const secrets = await method(service, 'GetSecrets')(items, session);
-  if (typeof secrets !== 'object' || secrets === null) return { ok: false, reason: 'keychainItemMissing' };
+  if (typeof secrets !== 'object' || secrets === null) return { ok: false, reason: 'empty' };
   for (const item of items) {
     const secret = secretBytes((secrets as Record<string, unknown>)[item]);
     if (secret !== null) return { ok: true, secret };
   }
   // Unlocking succeeded but the items still came back locked or empty.
-  return { ok: false, reason: locked.length > 0 && unlocked.length === 0 ? 'needsKeychainApproval' : 'keychainItemMissing' };
+  return { ok: false, reason: locked.length > 0 && unlocked.length === 0 ? 'locked' : 'empty' };
 }
 
 /**
- * Reads the Secret Service secret Chromium stored for `application` (e.g. `chrome`).
- * Never rejects: a missing bus, a refused connection or any D-Bus error is `keychainUnavailable`.
+ * Opens the session bus, runs `work` on it and disconnects. Rejects with `SecretServiceFailure`
+ * when there is no bus, `dbus-next` cannot load, or the connection fails.
  */
-export async function readLinuxSecret(application: string, deps: LinuxSecretDeps = {}): Promise<LinuxSecretResult> {
+async function withSessionBus<A>(deps: LinuxSecretDeps, work: (bus: DbusBus, dbus: DbusModule) => Promise<A>): Promise<A> {
   const busAddress = await sessionBusAddress(deps);
-  if (busAddress === null) return { ok: false, reason: 'keychainUnavailable' };
+  if (busAddress === null) throw new SecretServiceFailure('keychainUnavailable');
   let dbus: DbusModule;
   try {
     dbus = await (deps.loadDbus ?? defaultLoadDbus)();
   } catch {
-    return { ok: false, reason: 'keychainUnavailable' };
+    throw new SecretServiceFailure('keychainUnavailable');
   }
   let bus: DbusBus | null = null;
   try {
@@ -183,14 +197,115 @@ export async function readLinuxSecret(application: string, deps: LinuxSecretDeps
     const failed = new Promise<never>((_resolve, reject) => {
       opened.on?.('error', () => reject(new SecretServiceFailure('keychainUnavailable')));
     });
-    return await Promise.race([readFromBus(opened, dbus, application), failed]);
-  } catch (cause) {
-    return { ok: false, reason: cause instanceof SecretServiceFailure ? cause.reason : 'keychainUnavailable' };
+    return await Promise.race([work(opened, dbus), failed]);
   } finally {
     try {
       bus?.disconnect();
     } catch {
       // Already closed.
     }
+  }
+}
+
+/**
+ * Reads the Secret Service secret Chromium stored for `application` (e.g. `chrome`).
+ * Never rejects: a missing bus, a refused connection or any D-Bus error is `keychainUnavailable`.
+ */
+export async function readLinuxSecret(application: string, deps: LinuxSecretDeps = {}): Promise<LinuxSecretResult> {
+  try {
+    const found = await withSessionBus(deps, (bus, dbus) => lookupOnBus(bus, dbus, { application }));
+    if (found.ok) return found;
+    if (found.reason === 'locked') return { ok: false, reason: 'needsKeychainApproval' };
+    if (found.reason === 'unavailable') return { ok: false, reason: 'keychainUnavailable' };
+    return { ok: false, reason: 'keychainItemMissing' };
+  } catch (cause) {
+    return { ok: false, reason: cause instanceof SecretServiceFailure ? cause.reason : 'keychainUnavailable' };
+  }
+}
+
+// ── Overdeck's own secrets (PAN-6046 PRD D-3) ─────────────────────────────
+
+/**
+ * A lookup by attributes, for a secret Overdeck stores itself. Only `absent` means no item
+ * matched: a locked keyring is `locked`, and a matched item that gave no secret is `unavailable`,
+ * so a caller never mistakes either for a missing key.
+ */
+export type LinuxSecretLookup =
+  | { readonly ok: true; readonly secret: string }
+  | { readonly ok: false; readonly reason: 'absent' | 'locked' | 'unavailable' };
+
+/** Reads the first secret whose item has every attribute in `attributes`. Never rejects. */
+export async function readLinuxSecretByAttributes(
+  attributes: Readonly<Record<string, string>>,
+  deps: LinuxSecretDeps = {},
+): Promise<LinuxSecretLookup> {
+  try {
+    const found = await withSessionBus(deps, (bus, dbus) => lookupOnBus(bus, dbus, attributes));
+    if (found.ok) return found;
+    return { ok: false, reason: found.reason === 'empty' ? 'unavailable' : found.reason };
+  } catch {
+    return { ok: false, reason: 'unavailable' };
+  }
+}
+
+const COLLECTION_INTERFACE = 'org.freedesktop.Secret.Collection';
+const ITEM_LABEL = 'org.freedesktop.Secret.Item.Label';
+const ITEM_ATTRIBUTES = 'org.freedesktop.Secret.Item.Attributes';
+
+async function createOnBus(
+  bus: DbusBus,
+  dbus: DbusModule,
+  attributes: Readonly<Record<string, string>>,
+  label: string,
+  secret: string,
+): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: 'locked' | 'unavailable' }> {
+  const service = (await bus.getProxyObject(SECRETS_NAME, SECRETS_PATH)).getInterface(SERVICE_INTERFACE);
+  const session = await openSession(service, dbus);
+  if (session === null) return { ok: false, reason: 'unavailable' };
+  const collectionPath = await method(service, 'ReadAlias')('default');
+  if (typeof collectionPath !== 'string' || collectionPath === '/') return { ok: false, reason: 'unavailable' };
+
+  // A locked default collection asks the user first (the prompt shows on the server's screen).
+  const unlockResult = await method(service, 'Unlock')([collectionPath]);
+  const unlocked = stringArray(Array.isArray(unlockResult) ? unlockResult[0] : undefined);
+  const unlockPrompt = Array.isArray(unlockResult) ? unlockResult[1] : undefined;
+  if (!unlocked.includes(collectionPath)) {
+    if (typeof unlockPrompt !== 'string' || unlockPrompt === '/') return { ok: false, reason: 'locked' };
+    if (!(await completePrompt(bus, unlockPrompt))) return { ok: false, reason: 'locked' };
+  }
+
+  const collection = (await bus.getProxyObject(SECRETS_NAME, collectionPath)).getInterface(COLLECTION_INTERFACE);
+  const properties = {
+    [ITEM_LABEL]: new dbus.Variant('s', label),
+    [ITEM_ATTRIBUTES]: new dbus.Variant('a{ss}', { ...attributes }),
+  };
+  // Secret struct (oayays): session, parameters, value, content type.
+  const created = await method(collection, 'CreateItem')(
+    properties,
+    [session, Buffer.alloc(0), Buffer.from(secret, 'utf8'), 'text/plain'],
+    true,
+  );
+  const createPrompt = Array.isArray(created) ? created[1] : undefined;
+  if (typeof createPrompt === 'string' && createPrompt !== '/' && !(await completePrompt(bus, createPrompt))) {
+    return { ok: false, reason: 'locked' };
+  }
+  return { ok: true };
+}
+
+/**
+ * Stores `secret` in the default collection under `attributes`, replacing an item with the same
+ * attributes. Never rejects; a dismissed unlock prompt is `locked`, anything else that fails is
+ * `unavailable`. Callers read the secret back to confirm it.
+ */
+export async function writeLinuxSecret(
+  attributes: Readonly<Record<string, string>>,
+  label: string,
+  secret: string,
+  deps: LinuxSecretDeps = {},
+): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: 'locked' | 'unavailable' }> {
+  try {
+    return await withSessionBus(deps, (bus, dbus) => createOnBus(bus, dbus, attributes, label, secret));
+  } catch {
+    return { ok: false, reason: 'unavailable' };
   }
 }

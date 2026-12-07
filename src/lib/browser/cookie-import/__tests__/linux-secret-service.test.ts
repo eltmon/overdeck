@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   SECRET_SERVICE_PROMPT_TIMEOUT_MS,
   readLinuxSecret,
+  readLinuxSecretByAttributes,
   sessionBusAddress,
+  writeLinuxSecret,
   type DbusModule,
 } from '../linux-secret-service.js';
 
@@ -12,6 +14,7 @@ import {
 // Built at runtime so no secret-looking literal sits in the source.
 const SECRET = ['fixture', 'secret', 'service'].join('-');
 const ITEM = '/org/freedesktop/secrets/collection/login/7';
+const COLLECTION = '/org/freedesktop/secrets/collection/login';
 
 interface FakeOptions {
   readonly unlocked?: string[];
@@ -20,6 +23,12 @@ interface FakeOptions {
   readonly prompt?: { readonly dismissed: boolean } | 'never';
   readonly openSession?: () => Promise<unknown>;
   readonly emitBusError?: boolean;
+  /** PAN-6046: what `ReadAlias('default')` answers (default: the login collection). */
+  readonly alias?: string;
+  /** PAN-6046: whether the default collection is already unlocked (default true). */
+  readonly collectionUnlocked?: boolean;
+  /** PAN-6046: GetSecrets answers an empty value. */
+  readonly emptySecret?: boolean;
 }
 
 function fakeDbus(options: FakeOptions) {
@@ -34,11 +43,25 @@ function fakeDbus(options: FakeOptions) {
     },
     Unlock: async (paths: string[]) => {
       calls.push(`Unlock ${paths.join(',')}`);
+      if (paths[0] === COLLECTION && options.collectionUnlocked !== false) return [paths, '/'];
       return [[], '/org/freedesktop/secrets/prompt/u1'];
     },
     GetSecrets: async (items: string[]) => {
       calls.push(`GetSecrets ${items.join(',')}`);
-      return Object.fromEntries(items.map((item) => [item, ['/s', new Uint8Array(), Buffer.from(SECRET), 'text/plain']]));
+      const value = options.emptySecret ? new Uint8Array() : Buffer.from(SECRET);
+      return Object.fromEntries(items.map((item) => [item, ['/s', new Uint8Array(), value, 'text/plain']]));
+    },
+    ReadAlias: async (name: string) => {
+      calls.push(`ReadAlias ${name}`);
+      return options.alias ?? COLLECTION;
+    },
+  };
+  const created: unknown[][] = [];
+  const collection = {
+    CreateItem: async (...args: unknown[]) => {
+      calls.push('CreateItem');
+      created.push(args);
+      return [`${COLLECTION}/9`, '/'];
     },
   };
   const prompt = {
@@ -60,7 +83,12 @@ function fakeDbus(options: FakeOptions) {
         return new Promise<never>(() => undefined);
       }
       return {
-        getInterface: (name: string) => (name === 'org.freedesktop.Secret.Prompt' && path.includes('/prompt/') ? prompt : service),
+        getInterface: (name: string) =>
+          name === 'org.freedesktop.Secret.Prompt' && path.includes('/prompt/')
+            ? prompt
+            : name === 'org.freedesktop.Secret.Collection'
+              ? collection
+              : service,
       };
     },
     disconnect,
@@ -77,7 +105,7 @@ function fakeDbus(options: FakeOptions) {
       ) {}
     },
   };
-  return { dbus, disconnect, calls };
+  return { dbus, disconnect, calls, created };
 }
 
 const withBus = (dbus: DbusModule) => ({
@@ -169,6 +197,71 @@ describe('readLinuxSecret', () => {
     expect(await readLinuxSecret('chrome', { ...withBus(fakeDbus({}).dbus), loadDbus })).toEqual({
       ok: false,
       reason: 'keychainUnavailable',
+    });
+  });
+});
+
+// PAN-6046 D-3: the saved-password master key lives under Overdeck's own attributes.
+const ATTRIBUTES = { application: 'overdeck', purpose: 'browser-passwords', home: 'abc123' };
+
+describe('readLinuxSecretByAttributes', () => {
+  it('reads by every attribute', async () => {
+    const { dbus, calls } = fakeDbus({ unlocked: [ITEM] });
+    expect(await readLinuxSecretByAttributes(ATTRIBUTES, withBus(dbus))).toEqual({ ok: true, secret: SECRET });
+    expect(calls[0]).toBe(`SearchItems ${JSON.stringify(ATTRIBUTES)}`);
+  });
+
+  it('answers absent only when no item matches', async () => {
+    expect(await readLinuxSecretByAttributes(ATTRIBUTES, withBus(fakeDbus({}).dbus))).toEqual({ ok: false, reason: 'absent' });
+  });
+
+  it('answers locked for a dismissed prompt and unavailable for an empty secret or no bus', async () => {
+    const locked = fakeDbus({ locked: [ITEM], prompt: { dismissed: true } });
+    expect(await readLinuxSecretByAttributes(ATTRIBUTES, withBus(locked.dbus))).toEqual({ ok: false, reason: 'locked' });
+    const empty = fakeDbus({ unlocked: [ITEM], emptySecret: true });
+    expect(await readLinuxSecretByAttributes(ATTRIBUTES, withBus(empty.dbus))).toEqual({ ok: false, reason: 'unavailable' });
+    expect(await readLinuxSecretByAttributes(ATTRIBUTES, { env: {}, uid: 1000, exists: async () => false })).toEqual({
+      ok: false,
+      reason: 'unavailable',
+    });
+  });
+});
+
+describe('writeLinuxSecret', () => {
+  it('creates an item in the default collection with the label, attributes and secret, replacing', async () => {
+    const { dbus, calls, created, disconnect } = fakeDbus({});
+    expect(await writeLinuxSecret(ATTRIBUTES, 'Overdeck browser passwords', SECRET, withBus(dbus))).toEqual({ ok: true });
+    expect(calls).toEqual(['ReadAlias default', `Unlock ${COLLECTION}`, 'CreateItem']);
+    const [properties, secret, replace] = created[0]! as [Record<string, { signature: string; value: unknown }>, unknown[], boolean];
+    expect(properties['org.freedesktop.Secret.Item.Label']).toMatchObject({ signature: 's', value: 'Overdeck browser passwords' });
+    expect(properties['org.freedesktop.Secret.Item.Attributes']).toMatchObject({ signature: 'a{ss}', value: ATTRIBUTES });
+    expect(secret[0]).toBe('/org/freedesktop/secrets/session/1');
+    expect(Buffer.from(secret[2] as Buffer).toString('utf8')).toBe(SECRET);
+    expect(secret[3]).toBe('text/plain');
+    expect(replace).toBe(true);
+    expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers locked when the collection unlock prompt is dismissed', async () => {
+    const { dbus, calls } = fakeDbus({ collectionUnlocked: false, prompt: { dismissed: true } });
+    expect(await writeLinuxSecret(ATTRIBUTES, 'l', SECRET, withBus(dbus))).toEqual({ ok: false, reason: 'locked' });
+    expect(calls).not.toContain('CreateItem');
+  });
+
+  it('creates after the collection unlock prompt completes', async () => {
+    const { dbus, calls } = fakeDbus({ collectionUnlocked: false, prompt: { dismissed: false } });
+    expect(await writeLinuxSecret(ATTRIBUTES, 'l', SECRET, withBus(dbus))).toEqual({ ok: true });
+    expect(calls).toContain('CreateItem');
+  });
+
+  it('answers unavailable with no default collection or no bus', async () => {
+    expect(await writeLinuxSecret(ATTRIBUTES, 'l', SECRET, withBus(fakeDbus({ alias: '/' }).dbus))).toEqual({
+      ok: false,
+      reason: 'unavailable',
+    });
+    expect(await writeLinuxSecret(ATTRIBUTES, 'l', SECRET, { env: {}, uid: 1000, exists: async () => false })).toEqual({
+      ok: false,
+      reason: 'unavailable',
     });
   });
 });
