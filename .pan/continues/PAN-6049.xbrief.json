@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6049",
   "created": "2026-12-07T05:34:19.706Z",
-  "updated": "2026-12-07T06:17:05.261Z",
+  "updated": "2026-12-07T06:17:56.298Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -225,6 +225,11 @@
     "wi-10-slow-cp7.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T06:17:05.260Z"
+    },
+    "wi-11-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6049",
+      "claimedAt": "2026-12-07T06:17:56.298Z"
     }
   }
 }
