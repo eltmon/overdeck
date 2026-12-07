@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T07:44:41.140Z",
+  "updated": "2026-12-07T07:45:00.978Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -614,9 +614,22 @@
       "doneAt": "2026-12-07T07:44:12.537Z"
     },
     "epic-matrix": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6047",
-      "claimedAt": "2026-12-07T07:44:41.140Z"
+      "claimedAt": "2026-12-07T07:44:41.140Z",
+      "doneAt": "2026-12-07T07:45:00.977Z"
+    },
+    "epic-matrix.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:45:00.977Z"
+    },
+    "epic-matrix.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:45:00.977Z"
+    },
+    "epic-matrix.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:45:00.977Z"
     }
   }
 }
