@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T12:40:20.190Z",
+  "updated": "2026-12-07T12:40:28.438Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -402,6 +402,11 @@
     "wi-17-store-bridge.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T12:40:20.190Z"
+    },
+    "wi-23-context-menu-ui": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T12:40:28.438Z"
     }
   }
 }
