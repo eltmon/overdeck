@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6242",
+  "created": "2026-12-07T17:24:03.623Z",
+  "updated": "2026-12-07T17:24:03.623Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wi-1-migration": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6242",
+      "claimedAt": "2026-12-07T17:24:03.623Z"
+    }
+  }
+}
