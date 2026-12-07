@@ -8,6 +8,10 @@ import { registrationFor, registrationLines } from '../../../src/lib/mcp/connect
 
 // PAN-4956 W-INT4 WI-2 (AC-2), WI-5 (AC-5): the Grok Bot plugin manifest, mcp.json, LICENSE,
 // README, and a package-wide secret scan.
+// PAN-6237's manifest shape. PAN-6236 removed `grokBotMcpJson` from the dashboard's botSnippets, so the
+// manifest tests keep their own copy of the expected JSON.
+const grokBotMcpJson = ({ url }: { url: string }) => JSON.stringify({ mcpServers: { overdeck: { url } } }, null, 2);
+
 const pluginJsonPath = new URL('../../../integrations/grok-bot/.cursor-plugin/plugin.json', import.meta.url);
 const mcpJsonPath = new URL('../../../integrations/grok-bot/mcp.json', import.meta.url);
 const licensePath = new URL('../../../integrations/grok-bot/LICENSE', import.meta.url);
@@ -16,6 +20,8 @@ const labelVariablesPath = new URL('../../../integrations/grok-bot/variants/labe
 const skillPath = new URL('../../../integrations/grok-bot/skills/overdeck/SKILL.md', import.meta.url);
 const rootLicensePath = new URL('../../../integrations/LICENSE', import.meta.url);
 const readmePath = new URL('../../../integrations/grok-bot/README.md', import.meta.url);
+// The committed mcp.json text: one overdeck server at `url`, two-space JSON, trailing newline.
+const mcpJsonText = (url: string): string => `${JSON.stringify({ mcpServers: { overdeck: { url } } }, null, 2)}\n`;
 const grokBotDir = fileURLToPath(new URL('../../../integrations/grok-bot/', import.meta.url));
 // PAN-5486: the release flow stamps the pin from the root package.json version.
 const ROOT_VERSION = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf-8')).version as string;
@@ -48,7 +54,7 @@ describe('integrations/grok-bot manifest', () => {
 
   it('mcp.json points at the public MCP URL through the OVERDECK_MCP_URL variable (PAN-6237)', () => {
     const text = readFileSync(mcpJsonPath, 'utf-8');
-    expect(text).toBe(grokBotMcpJson({ url: '${OVERDECK_MCP_URL}' }) + '\n');
+    expect(text).toBe(mcpJsonText('${OVERDECK_MCP_URL}'));
   });
 
   it('plugin.json declares OVERDECK_MCP_URL as a required string variable (PAN-6237)', () => {
@@ -82,7 +88,7 @@ describe('integrations/grok-bot manifest', () => {
 
   it('the label variant mcp.json builds the relay URL from OVERDECK_LABEL (PAN-6237)', () => {
     const text = readFileSync(labelMcpJsonPath, 'utf-8');
-    expect(text).toBe(grokBotMcpJson({ url: 'https://${OVERDECK_LABEL}.mcp.overdeck.ai/mcp' }) + '\n');
+    expect(text).toBe(mcpJsonText('https://${OVERDECK_LABEL}.mcp.overdeck.ai/mcp'));
   });
 
   it('every ${NAME} placeholder in the label variant names a variable in variables.json', () => {

@@ -78,12 +78,14 @@ src/components/CommandDeck/__tests__/useDefaultDeckSelection.test.ts
 src/components/CommandPalette.test.tsx
 src/components/DeaconPauseToggle.test.tsx
 src/components/Pipeline/PipelineView.test.tsx
+src/components/Settings/browser/__tests__/AgentsPanel.test.tsx
 src/components/Stage/panes/browser/design/__tests__/DesignPalette.test.tsx
 src/components/Stage/panes/browser/design/__tests__/GrabUi.test.tsx
 src/components/Stage/panes/browser/design/__tests__/MarkupEditor.test.tsx
 src/components/Stage/panes/browser/design/__tests__/NoteDictation.test.tsx
 src/components/Stage/panes/browser/design/__tests__/NoteEditor.test.tsx
 src/components/Stage/panes/browser/design/__tests__/NotesTray.test.tsx
+src/components/Stage/panes/browser/design/__tests__/SendToPopover.test.tsx
 src/components/Stage/panes/browser/design/__tests__/StylePanel.test.tsx
 src/components/Stage/panes/browser/design/__tests__/useDesignMode.test.ts
 src/components/Settings/browser/__tests__/ClearCookiesDialog.test.tsx
@@ -101,8 +103,13 @@ src/components/browser-import/__tests__/ProgressStep.test.tsx
 src/components/browser-import/__tests__/SourceStep.test.tsx
 src/components/browser-import/__tests__/WaitStep.test.tsx
 src/components/browser-import/__tests__/cookieImportWizardLogic.test.ts
+src/components/chat/__tests__/ComposerFooter.chips.test.tsx
+src/components/chat/citations/__tests__/ContextChips.test.tsx
+src/components/chat/messagesTimeline/__tests__/ContextEnvelopeBlock.test.tsx
 src/components/diff/__tests__/DiffFileBar.test.tsx
 src/components/diff/__tests__/DiffMarkdownPreview.test.tsx
+src/components/diff/__tests__/DiffReviewNoteAnnotation.test.tsx
+src/components/diff/__tests__/DiffReviewNotesBar.test.tsx
 src/components/diff/__tests__/PatchFiles.test.tsx
 src/components/diff/__tests__/markdownPreviewSource.test.ts
 src/components/flywheel/__tests__/FlywheelOrderBookCard.test.tsx
@@ -715,6 +722,7 @@ src/lib/__tests__/commandDeckSelection.test.ts
 src/lib/__tests__/composerCancel.test.ts
 src/lib/__tests__/composerCitations.test.ts
 src/lib/__tests__/composerCommandText.test.ts
+src/lib/__tests__/composerContextChips.test.ts
 src/lib/__tests__/composerDraft.test.ts
 src/lib/__tests__/composerEchoes.test.ts
 src/lib/__tests__/composerSendQueue.test.ts
@@ -725,6 +733,7 @@ src/lib/__tests__/conversationRewind.test.ts
 src/lib/__tests__/conversationViewRequest.test.ts
 src/lib/__tests__/deckLayoutStore.test.ts
 src/lib/__tests__/deliveredToast.test.ts
+src/lib/__tests__/diffReviewNotes.test.ts
 src/lib/__tests__/displayCurrency.test.ts
 src/lib/__tests__/explorer-drag-paths.test.ts
 src/lib/__tests__/flywheelNeedsYou.test.ts
@@ -746,6 +755,8 @@ src/lib/__tests__/monaco-setup.test.ts
 src/lib/__tests__/nativeQuietReads.test.tsx
 src/lib/__tests__/navigateToDecision.test.ts
 src/lib/__tests__/needsYouTarget.test.ts
+src/lib/__tests__/noteDelivery.test.ts
+src/lib/__tests__/noteSendTargets.test.ts
 src/lib/__tests__/paneLayout.preset.test.ts
 src/lib/__tests__/panesStore.code.test.ts
 src/lib/__tests__/panesStore.explorer.test.ts

@@ -8,15 +8,18 @@
  * lane; the operator runs on the system lane without claiming), the foreign-profile rule (D-9),
  * named-URL checks (D-8), reveal (D-16), resize with viewport follow (D-18) and the 50 s cap
  * on every wait (D-19). Resize and appearance go through P3's `adjust` (PAN-6039), so the setting
- * is stored, survives navigation and reaches every viewer.
+ * is stored, survives navigation and reaches every viewer. `notes` (PAN-6041, D-9) reads the
+ * unsent Design Mode notes of in-scope tabs.
  */
 import {
   BROWSER_AUTOMATION_DEFAULT_TIMEOUT_MS,
   BROWSER_AUTOMATION_MAX_TIMEOUT_MS,
+  formatBrowserNotesAsMarkdown,
   resolveBrowserViewport,
   type BrowserAutomationDialogInput,
   type BrowserAutomationEffects,
   type BrowserAutomationNavigateInput,
+  type BrowserAutomationNotes,
   type BrowserAutomationOpenInput,
   type BrowserAutomationResizeInput,
   type BrowserAutomationResizeResult,
@@ -29,11 +32,13 @@ import {
   type BrowserTabSnapshot,
   type BrowserViewportSetting,
   type BrowserAppearance,
+  type BrowserNote,
 } from '@overdeck/contracts';
 
 import { callerReaches, type BrowserCaller } from './agent-caller.js';
 import { runWithActionEffects, type ActionEffectsHost, type StepCheck } from './agent-effects.js';
 import { isForeignProfileTab, type ResolveOwnerProfile } from './agent-profile.js';
+import { listNotes as listStoredNotes } from './design/note-store.js';
 import { BrowserAgentError } from './agent-refs.js';
 import type { AgentSessions, SessionTab } from './agent-sessions.js';
 import type { ServerTab } from './host-types.js';
@@ -70,6 +75,8 @@ export interface AgentBrowserDeps {
   readonly publishReveal: (request: RevealRequest) => void;
   /** The profile agents of an owner use (`agentProfileFor`, D-9); injected so tests need no profile store. */
   readonly agentProfile: ResolveOwnerProfile;
+  /** A tab's unsent Design Mode notes; defaults to the note store (PAN-6041). */
+  readonly listNotes?: (tabId: string) => Promise<BrowserNote[]>;
 }
 
 /** A resolved target tab. */
@@ -205,6 +212,32 @@ export class AgentBrowser {
 
   async tabs(caller: BrowserCaller): Promise<BrowserAutomationTabSummary[]> {
     return (await this.tabsInScope(caller)).map((tab) => this.summary(caller, tab));
+  }
+
+  /**
+   * The unsent notes of the caller's in-scope tabs (D-9): the named tab, else every in-scope tab
+   * that has notes. Reads through `tabsInScope`, not `resolveTarget`: the operator's notes usually
+   * sit on a tab the agent never opened (maybe a foreign-profile tab nobody views), and reading
+   * notes drives nothing, so it neither touches the session nor needs a live page.
+   */
+  async notes(caller: BrowserCaller, tabId?: string): Promise<BrowserAutomationNotes> {
+    const inScope = await this.tabsInScope(caller);
+    const chosen = tabId === undefined ? inScope : inScope.filter((tab) => tab.snapshot.tabId === tabId);
+    if (tabId !== undefined && chosen.length === 0) throw notFound(tabId);
+    const read = this.deps.listNotes ?? ((id: string) => listStoredNotes(id));
+    const tabs = await Promise.all(
+      chosen.map(async ({ snapshot }) => {
+        const notes = await read(snapshot.tabId);
+        return {
+          tabId: snapshot.tabId,
+          url: urlOf(snapshot) ?? notes[0]?.page.sanitizedUrl ?? '',
+          title: titleOf(snapshot) ?? notes[0]?.page.title ?? '',
+          notes,
+          markdown: formatBrowserNotesAsMarkdown(notes, { includePageDetails: true }),
+        };
+      }),
+    );
+    return { tabs: tabId === undefined ? tabs.filter((tab) => tab.notes.length > 0) : tabs };
   }
 
   /** The tab an operation would act on, who controls it, and the caller's tabs. */

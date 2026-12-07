@@ -1,7 +1,14 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 
-import { fixedViewportSize, type BrowserAppearance, type BrowserTabOwner, type BrowserTabSnapshot, type BrowserViewportSetting } from '@overdeck/contracts';
+import {
+  fixedViewportSize,
+  type BrowserAppearance,
+  type BrowserNote,
+  type BrowserTabOwner,
+  type BrowserTabSnapshot,
+  type BrowserViewportSetting,
+} from '@overdeck/contracts';
 
 import { AgentBrowser, type AgentBrowserHost } from '../agent-browser.js';
 import type { BrowserCaller } from '../agent-caller.js';
@@ -67,6 +74,7 @@ function fakeTab(tabId: string) {
 }
 
 function fakeHost() {
+  const notesByTab = new Map<string, BrowserNote[]>();
   const snapshots = new Map<string, BrowserTabSnapshot>();
   const live = new Map<string, ReturnType<typeof fakeTab>>();
   const viewers = new Map<string, number>();
@@ -119,8 +127,8 @@ function fakeHost() {
     atTabLimit: async () => false,
   });
   const publishReveal = vi.fn();
-  const browser = new AgentBrowser({ host, sessions, policy: async () => POLICY, lookup: async () => ['93.184.215.14'], publishReveal, agentProfile: async () => 'agents' });
-  return { browser, host, sessions, live, viewers, add, publishReveal };
+  const browser = new AgentBrowser({ host, sessions, policy: async () => POLICY, lookup: async () => ['93.184.215.14'], publishReveal, agentProfile: async () => 'agents', listNotes: async (tabId) => notesByTab.get(tabId) ?? [] });
+  return { browser, host, sessions, live, viewers, add, publishReveal, notesByTab };
 }
 
 describe('open', () => {
@@ -254,5 +262,60 @@ describe('close and release', () => {
   it('reports no tab in status instead of failing', async () => {
     const fake = fakeHost();
     await expect(fake.browser.status(agentA)).resolves.toEqual({ tabId: null, url: null, title: null, loading: false, tabs: [] });
+  });
+});
+
+describe('notes (PAN-6041)', () => {
+  const note = (id: string, tabId: string): BrowserNote => ({
+    id,
+    tabId,
+    kind: 'region',
+    page: {
+      sanitizedUrl: 'https://operator.example/orders',
+      title: 'Orders',
+      viewportWidth: 1280,
+      viewportHeight: 800,
+      scrollX: 0,
+      scrollY: 0,
+      devicePixelRatio: 1,
+      capturedAt: '2026-12-06T12:00:00.000Z',
+    },
+    comment: `fix ${id}`,
+    intent: 'change',
+    priority: 'suggestion',
+    elements: [],
+    regions: [{ x: 0, y: 0, width: 10, height: 10 }],
+    styleChanges: [],
+    screenshot: null,
+    screenshotFailed: false,
+    images: [],
+    createdAt: '2026-12-06T12:00:00.000Z',
+  });
+
+  it("reads an unattended foreign-profile tab's notes without changing the current tab", async () => {
+    const fake = fakeHost();
+    const mine = fake.add({ kind: 'issue', issueId: 'PAN-1' });
+    await fake.browser.status(agentA, mine);
+    const operatorTab = fake.add({ kind: 'issue', issueId: 'PAN-1' }, 'default', 'https://operator.example/orders');
+    fake.notesByTab.set(operatorTab, [note('n1', operatorTab), note('n2', operatorTab)]);
+    fake.add({ kind: 'issue', issueId: 'PAN-2' });
+
+    const read = await fake.browser.notes(agentA);
+    expect(read.tabs.map((tab) => tab.tabId)).toEqual([operatorTab]);
+    expect(read.tabs[0]).toMatchObject({ url: 'https://operator.example/orders', title: 'Example' });
+    expect(read.tabs[0]!.notes.map((entry) => entry.id)).toEqual(['n1', 'n2']);
+    expect(read.tabs[0]!.markdown.startsWith('## Design Feedback:')).toBe(true);
+    expect(read.tabs[0]!.markdown).toContain(`**Browser tab id:** ${operatorTab}`);
+    await expect(fake.browser.status(agentA)).resolves.toMatchObject({ tabId: mine });
+  });
+
+  it('returns a named tab even without notes, and refuses an out-of-scope tab as resolveTarget does', async () => {
+    const fake = fakeHost();
+    const mine = fake.add({ kind: 'issue', issueId: 'PAN-1' });
+    expect(await fake.browser.notes(agentA, mine)).toMatchObject({ tabs: [{ tabId: mine, notes: [] }] });
+    const other = fake.add({ kind: 'issue', issueId: 'PAN-2' });
+    fake.notesByTab.set(other, [note('n1', other)]);
+    await expect(fake.browser.notes(agentA, other)).rejects.toMatchObject({ code: 'tab_not_found' });
+    await expect(fake.browser.status(agentA, other)).rejects.toMatchObject({ code: 'tab_not_found' });
   });
 });

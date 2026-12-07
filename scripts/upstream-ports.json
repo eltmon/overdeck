@@ -1404,6 +1404,12 @@
     "commit": "3001ddd865"
   },
   {
+    "local": "packages/contracts/src/context-envelope.ts",
+    "upstream": "t3code",
+    "path": "packages/shared/src/composerContextReferences.ts",
+    "commit": "2a722b2446"
+  },
+  {
     "local": "packages/contracts/src/browser-cookie-import.ts",
     "upstream": "t3code",
     "path": "packages/contracts/src/browserImport.ts",

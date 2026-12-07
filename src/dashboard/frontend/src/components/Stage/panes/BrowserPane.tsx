@@ -24,6 +24,7 @@ import type { BrowserStreamControl } from '../../../lib/browserStream'
 import { usePanesStore } from '../../../lib/panesStore'
 import type { PaneWrapperProps } from '../types'
 import { BrowserChromeContext } from './browser/browserChromeContext'
+import { BrowserSendContext, useBrowserSendContextValue } from './browser/browserSendContext'
 import { BrowserContextMenu } from './browser/BrowserContextMenu'
 import { BrowserAgentStrip, BrowserControlStrip } from './browser/BrowserControlStrip'
 import { BrowserDeviceToolbar } from './browser/BrowserDeviceToolbar'
@@ -144,6 +145,8 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   const { actions, ui } = chrome.value
   const send = chrome.value.send
   const design = useDesignMode({ tabId: shownTabId, send, canOperate: chrome.value.canOperate, rootRef })
+  // PAN-6041: where this pane's notes can be sent or attached (D-10).
+  const sendContext = useBrowserSendContextValue(owner, ctx.workspaceId, design.on)
   useEffect(() => {
     beforeTabChangeRef.current = design.stop
   }, [design.stop])
@@ -311,11 +314,13 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                         onClose={() => setSelectMenu(null)}
                       />
                     ) : null}
-                    <DesignLayer
-                      design={design}
-                      toLocal={(box) => streamRef.current?.pageBoxToLocal(box) ?? null}
-                      viewport={snapshot?.viewport ?? null}
-                    />
+                    <BrowserSendContext.Provider value={sendContext}>
+                      <DesignLayer
+                        design={design}
+                        toLocal={(box) => streamRef.current?.pageBoxToLocal(box) ?? null}
+                        viewport={snapshot?.viewport ?? null}
+                      />
+                    </BrowserSendContext.Provider>
                     <BrowserPagePrompt
                       tabId={shownTabId}
                       control={control}

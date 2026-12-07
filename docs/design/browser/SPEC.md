@@ -339,9 +339,14 @@ A few controls change local UI instead of moving to another catalog state:
   Blocking.
 - `design.draw` (PAN-6040): "Add as note" opens the note editor with the
   composed PNG instead of adding a comment-less note straight to the tray.
-- `design.selected`, `design.tray` (PAN-6040): "Send now" and "Send all" ship
-  disabled, titled "Sending notes to an agent arrives with browser P5
-  (PAN-6041). Use Copy all for now.", until P5 adds the Send-to popover.
+- `design.selected`, `design.tray` (PAN-6041): "Send all (n)" opens the
+  Send-to popover for the notes not in flight and not attached; "Send now" (and
+  Ctrl/Cmd+Enter) adds the note the way Enter does, then opens the popover for
+  that one note.
+- `send.composer-chip`, `send.sent` (PAN-6041): the envelope body is the Copy
+  all markdown (`formatBrowserNotesAsMarkdown`) after a sentence marking page
+  text as data, not the mockup's short form.
+- `send.sent` (PAN-6041): the sent block has no "Open the browser" link.
 
 ## Conformance deltas from pan-style-guide
 

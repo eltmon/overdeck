@@ -10,14 +10,16 @@
 // gets a plain label row above its diff: `<short sha> <subject>`, or
 // `Uncommitted` for the all-zero sha. Files from a plain patch get no label.
 
-import { useMemo } from 'react'
-import { parsePatchFiles } from '@pierre/diffs'
+import { useMemo, useState } from 'react'
+import { parsePatchFiles, type DiffLineAnnotation } from '@pierre/diffs'
 import { FileDiff, type FileDiffMetadata, Virtualizer } from '@pierre/diffs/react'
 
 import { cn } from '../../lib/utils'
 import { useTheme } from '../../hooks/useTheme'
 import { useDiffPreferences } from '../../hooks/useDiffPreferences'
 import { buildPatchCacheKey, resolveDiffThemeName } from '../../lib/diffRendering'
+import { useReviewNotes } from '../../lib/diffReviewNotes'
+import { DiffReviewNoteAnnotation, type ReviewAnnotation, type ReviewDraft } from './DiffReviewNoteAnnotation'
 
 type DiffThemeType = 'light' | 'dark'
 
@@ -193,11 +195,21 @@ export interface PatchFilesProps {
   /** Already-parsed files; wins over `patch`. */
   files?: FileDiffMetadata[]
   cacheScope: string
+  /**
+   * PAN-6041 (ORCA-4): review notes for this diff's scope. When set, a hovered line shows the
+   * gutter "+", which opens a comment box under the line or the dragged range, and saved notes
+   * show under their lines. Without it the diff renders as before.
+   */
+  review?: { readonly scopeKey: string }
 }
 
-export function PatchFiles({ patch, files, cacheScope }: PatchFilesProps) {
+const sideOf = (side: 'old' | 'new'): 'deletions' | 'additions' => (side === 'old' ? 'deletions' : 'additions')
+
+export function PatchFiles({ patch, files, cacheScope, review }: PatchFilesProps) {
   const { resolvedTheme } = useTheme()
   const { prefs: diffPrefs } = useDiffPreferences()
+  const reviewNotes = useReviewNotes(review?.scopeKey ?? '')
+  const [draft, setDraft] = useState<ReviewDraft | null>(null)
   const diffWordWrap = diffPrefs.diffWordWrap
 
   const renderablePatch = useMemo<RenderablePatch | null>(
@@ -231,6 +243,16 @@ export function PatchFiles({ patch, files, cacheScope }: PatchFilesProps) {
           const fileKey = buildFileDiffRenderKey(fileDiff)
           const themedFileKey = `${fileKey}:${resolvedTheme}`
           const label = renderablePatch.labels?.get(fileDiff)
+          const annotations: DiffLineAnnotation<ReviewAnnotation>[] = review
+            ? [
+                ...reviewNotes
+                  .filter((note) => note.path === filePath)
+                  .map((note) => ({ side: sideOf(note.side), lineNumber: note.endLine, metadata: { kind: 'note' as const, note } })),
+                ...(draft && draft.path === filePath
+                  ? [{ side: sideOf(draft.side), lineNumber: draft.endLine, metadata: { kind: 'draft' as const, draft } }]
+                  : []),
+              ]
+            : []
           return (
             <div
               key={themedFileKey}
@@ -258,7 +280,27 @@ export function PatchFiles({ patch, files, cacheScope }: PatchFilesProps) {
                   theme: resolveDiffThemeName(resolvedTheme),
                   themeType: resolvedTheme as DiffThemeType,
                   unsafeCSS: DIFF_PANEL_UNSAFE_CSS,
+                  ...(review
+                    ? {
+                        enableGutterUtility: true,
+                        onGutterUtilityClick: (range: { start: number; end: number; side?: 'deletions' | 'additions' }) =>
+                          setDraft({
+                            path: filePath,
+                            side: range.side === 'deletions' ? 'old' : 'new',
+                            startLine: Math.min(range.start, range.end),
+                            endLine: Math.max(range.start, range.end),
+                          }),
+                      }
+                    : {}),
                 }}
+                {...(review
+                  ? {
+                      lineAnnotations: annotations,
+                      renderAnnotation: (annotation: DiffLineAnnotation<ReviewAnnotation>) => (
+                        <DiffReviewNoteAnnotation scopeKey={review.scopeKey} annotation={annotation.metadata} onCloseDraft={() => setDraft(null)} />
+                      ),
+                    }
+                  : {})}
               />
             </div>
           )
