@@ -27,6 +27,7 @@ import { guardNavigation, installDashboardCsp, installPermissionHandlers, isTrus
 import { createBrowserSessions, nativePartitionName, useChromeUserAgentForGuests } from "./browser/browser-sessions.js";
 import { createDesktopBrowserHost } from "./browser/desktop-browser-host.js";
 import { createGuestCookies } from "./browser/guest-cookies.js";
+import { handleGuestDownload } from "./browser/guest-downloads.js";
 import { installNativeBrowserIpc, nativeRendererPort, watchHostLayer } from "./browser/native-browser-ipc.js";
 import { installWebviewGuard } from "./browser/webview-guard.js";
 import { servedFileEtag } from "./csp-policy.js";
@@ -423,6 +424,17 @@ export const browserSessions = createBrowserSessions({
   chromeVersion: process.versions.chrome ?? "0",
   platform: process.platform,
   askServer: (requester, origin, permission) => askServerPermission(requester, origin, permission),
+  onWillDownload: (item, source) =>
+    handleGuestDownload(
+      {
+        placeForPlaywright: desktopBrowserHost.placeForPlaywright,
+        tabIdOf: desktopBrowserHost.tabIdOf,
+        downloadsDirOf: desktopBrowserHost.downloadsDirOf,
+        emit: desktopBrowserHost.emit,
+      },
+      item,
+      source,
+    ),
 });
 
 /** Lets the desktop host answer guests' permission requests through the server (D-10). */

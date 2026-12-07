@@ -23,11 +23,14 @@ import {
   type DesktopBrowserEvent,
   type DesktopBrowserPartition,
 } from "@overdeck/contracts";
-import type { Debugger, Event as ElectronEvent, WebContents } from "electron";
+import * as Path from "node:path";
+
+import type { Debugger, DownloadItem, Event as ElectronEvent, WebContents } from "electron";
 
 import { createCdpRelayConnection, type CdpRelayConnection } from "./cdp-relay.js";
 import type { GuestCookies } from "./guest-cookies.js";
 import { routeKeysToFrame, routeMouseToFrame, sendPageCommand, type FrameDetachWatch, type PointerRoute } from "./guest-input.js";
+import { installGuestWindows } from "./guest-windows.js";
 
 const AGENT_INPUT_COMMAND = /"method":"(?:Input\.|Page\.navigate"|Runtime\.(?:evaluate|callFunctionOn)")/;
 /** The same commands as above, by method, for the relay's sends. */
@@ -103,6 +106,10 @@ export interface DesktopBrowserHost {
   /** Whether what the page does now follows the agent's input, not a viewer's. */
   readonly agentLedPage: (source: WebContents) => boolean;
   readonly tabIdOf: (source: WebContents) => string | undefined;
+  /** D-11: places a download in Playwright's folder under its guid; false when Playwright set none. */
+  readonly placeForPlaywright: (source: WebContents, item: DownloadItem) => boolean;
+  /** The downloads folder the server named in the tab's createTab. */
+  readonly downloadsDirOf: (tabId: string) => string | undefined;
 }
 
 interface AttachedTab {
@@ -113,6 +120,8 @@ interface AttachedTab {
   screenshotTurn: object | null;
   readonly waitingScreenshots: Array<{ readonly start: () => void; readonly live: () => boolean; held: boolean }>;
   downloadDirectory: string | null;
+  /** The guid of the download Chromium just announced (`Page.downloadWillBegin`). */
+  pendingDownloadGuid: string | null;
   agentInputAt: number;
   agentLedAt: number;
   focusEmulated: boolean;
@@ -181,7 +190,7 @@ export function createDesktopBrowserHost(deps: DesktopBrowserHostDeps): DesktopB
   const emit = (event: DesktopBrowserEvent) => write?.(event);
   const tabs = new Map<string, AttachedTab>();
   /** createTab commands by tab, kept so a reattach finds the partition. */
-  const created = new Map<string, { readonly partitionName: string; readonly partition: DesktopBrowserPartition }>();
+  const created = new Map<string, { readonly partitionName: string; readonly partition: DesktopBrowserPartition; readonly downloadsDir: string }>();
   /** D-12: each tab's zoom factor and mute, applied when its guest attaches and kept current. */
   const display = new Map<string, { zoomFactor: number; audioMuted: boolean }>();
   const applyDisplay = (tab: AttachedTab) => {
@@ -604,6 +613,7 @@ export function createDesktopBrowserHost(deps: DesktopBrowserHostDeps): DesktopB
       screenshotTurn: null,
       waitingScreenshots: [],
       downloadDirectory: null,
+      pendingDownloadGuid: null,
       agentInputAt: Number.NEGATIVE_INFINITY,
       agentLedAt: Number.NEGATIVE_INFINITY,
       focusEmulated: false,
@@ -632,6 +642,10 @@ export function createDesktopBrowserHost(deps: DesktopBrowserHostDeps): DesktopB
       tab.cleanup.push(() => (webContents.off as (name: string, listener: (...args: never[]) => void) => void)(name, listener));
     };
     const onMessage = (_event: unknown, method: string, params: unknown, sessionId: string) => {
+      if (method === "Page.downloadWillBegin") {
+        const guid = (params as { guid?: unknown } | undefined)?.guid;
+        tab.pendingDownloadGuid = typeof guid === "string" ? guid : null;
+      }
       trackFrameSession(tab, method, params);
       tab.relay?.event(method, params, sessionId);
     };
@@ -657,6 +671,12 @@ export function createDesktopBrowserHost(deps: DesktopBrowserHostDeps): DesktopB
     applyDisplay(tab);
     listen("destroyed", () => detach(tabId, "closed"));
     listen("devtools-opened", () => detach(tabId, "devtools"));
+    // D-11: popups, new tabs and the schemes a guest may not open.
+    installGuestWindows(webContents, {
+      tabId,
+      openTab: (url, background) => emit({ type: "openTab", openerTabId: tabId, url: url.slice(0, 2048), background }),
+      agentLedPage: () => now() - tab.agentLedAt <= AGENT_INPUT_WINDOW_MS,
+    });
 
     const announce = () => {
       emit({ type: "attached", tabId });
@@ -715,6 +735,7 @@ export function createDesktopBrowserHost(deps: DesktopBrowserHostDeps): DesktopB
         );
         if (!display.has(command.tabId)) display.set(command.tabId, { zoomFactor: command.zoomFactor, audioMuted: command.audioMuted });
         created.set(command.tabId, {
+          downloadsDir: command.downloadsDir,
           partitionName,
           partition: { profileId: command.partition.profileId, environmentId: command.partition.environmentId, incognito: command.partition.incognito },
         });
@@ -856,5 +877,14 @@ export function createDesktopBrowserHost(deps: DesktopBrowserHostDeps): DesktopB
       return tab !== undefined && now() - tab.agentLedAt <= AGENT_INPUT_WINDOW_MS;
     },
     tabIdOf: (source) => [...tabs.values()].find((candidate) => candidate.guest.webContents === source)?.tabId,
+    placeForPlaywright: (source, item) => {
+      const tab = [...tabs.values()].find((candidate) => candidate.guest.webContents === source && candidate.downloadDirectory);
+      const guid = tab?.pendingDownloadGuid;
+      if (!tab?.downloadDirectory || !guid) return false;
+      item.setSavePath(Path.join(tab.downloadDirectory, guid));
+      tab.pendingDownloadGuid = null;
+      return true;
+    },
+    downloadsDirOf: (tabId) => created.get(tabId)?.downloadsDir,
   };
 }

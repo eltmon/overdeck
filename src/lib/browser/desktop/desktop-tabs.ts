@@ -26,7 +26,7 @@
  */
 import { join as joinPath } from 'node:path';
 
-import { BROWSER_NATIVE_UNSUPPORTED_COPY, type BrowserTabRender, type BrowserTabSnapshot } from '@overdeck/contracts';
+import { BROWSER_NATIVE_UNSUPPORTED_COPY, type BrowserExecutionHost, type BrowserTabOwner, type BrowserTabRender, type BrowserTabSnapshot } from '@overdeck/contracts';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
@@ -44,6 +44,7 @@ import { connectDesktopPage, INCOGNITO_BROWSER_PROFILE_ID } from '../server-brow
 import { getOverdeckHome } from '../../paths.js';
 import { createCookieMirror, setActiveCookieMirror, type MirrorContext } from './cookie-mirror.js';
 import { setNativeChromePort } from './native-chrome.js';
+import { recordNativeDownload } from '../tab-downloads.js';
 import { agentLeads, onAgentLeadChanged, takeControl } from '../tab-control.js';
 import { unavailableDesktopBrowserChannel, type DesktopBrowserChannelShape } from './desktop-channel.js';
 
@@ -113,6 +114,8 @@ export interface DesktopTabsDeps {
   };
   /** P1's crash replacement (recovery.ts `onCrash`), which reopens a native tab natively. */
   readonly onCrash: (tab: ServerTab) => void;
+  /** D-11: opens a host tab (the host's `openTab`), for a guest's new-tab request. */
+  readonly openTab: (input: { readonly owner: BrowserTabOwner; readonly profileId: string; readonly executionHost: BrowserExecutionHost; readonly url: string; readonly hidden: boolean }) => Promise<unknown>;
   /** CP-14.6; defaults to {@link AGENT_TABS_RENDER_NATIVELY}. */
   readonly agentTabsNative?: boolean;
   /** D-6: where the cookie mirror keeps its base files (hashes only). */
@@ -324,6 +327,15 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
     if (!viewer || tab.control.controller === viewer.id) return;
     void takeControl(tab, viewer).catch(() => undefined);
   };
+  /** D-11: a guest asked for a new tab; it opens with the opener's owner, profile and execution host. */
+  const onOpenTab = (openerTabId: string, url: string) => {
+    const opener = internals.tabs.get(openerTabId);
+    if (!opener || opener.render !== 'desktop') return;
+    void deps
+      .openTab({ owner: opener.owner, profileId: opener.profileId, executionHost: opener.executionHost, url, hidden: opener.hidden })
+      .catch((error: unknown) => internals.warn('[browser] could not open a tab the page asked for:', error));
+  };
+
   /** D-12: the guest started or stopped playing sound. */
   const onAudible = (tabId: string, audible: boolean) => {
     const tab = internals.tabs.get(tabId);
@@ -337,6 +349,8 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
           Effect.sync(() => {
             if (event.type === 'humanInput') onHumanInput(event.tabId);
             else if (event.type === 'audible') onAudible(event.tabId, event.audible);
+            else if (event.type === 'openTab') onOpenTab(event.openerTabId, event.url);
+            else if (event.type === 'download') recordNativeDownload(internals, event.tabId, event);
           }),
         ),
       )
@@ -396,13 +410,17 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
 }
 
 /** The host's desktop seam from its own dependencies (keeps server-browser.ts small, NFR-3). */
-export function desktopTabsOf(internals: BrowserHostInternals, deps: ServerBrowserDeps, onCrash: (tab: ServerTab) => void): DesktopTabs {
+export function desktopTabsOf(
+  internals: BrowserHostInternals,
+  deps: ServerBrowserDeps,
+  hooks: Pick<DesktopTabsDeps, 'onCrash' | 'openTab'>,
+): DesktopTabs {
   return createDesktopTabs(internals, {
     channel: deps.desktopChannel ?? unavailableDesktopBrowserChannel,
     readConfig: deps.readConfig,
     connect: deps.connectDesktopPage ?? connectDesktopPage,
     ...(deps.linkedProxy ? { linkedProxy: deps.linkedProxy } : {}),
-    onCrash,
+    ...hooks,
     ...(deps.agentTabsNative === undefined ? {} : { agentTabsNative: deps.agentTabsNative }),
     cookieMirrorDir: deps.cookieMirrorDir ?? (() => joinPath(getOverdeckHome(), 'browser', 'cookie-mirror')),
   });

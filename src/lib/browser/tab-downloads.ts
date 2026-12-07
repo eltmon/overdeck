@@ -138,6 +138,46 @@ async function onDownload(state: TabDownloads, internals: BrowserHostInternals, 
   }
 }
 
+/** PAN-6050 (D-11): desktop-saved downloads of native tabs, by `<tabId>\0<desktop id>`. */
+const nativeEntries = new Map<string, TabDownload>();
+
+/**
+ * PAN-6050 (D-11): a download the desktop app saved for a native tab without Playwright (its
+ * `download` events). It joins the tab's shelf like any other; the desktop chose the name.
+ */
+export function recordNativeDownload(
+  internals: BrowserHostInternals,
+  tabId: string,
+  event: { readonly id: string; readonly state: 'progressing' | 'completed' | 'cancelled' | 'interrupted'; readonly receivedBytes: number; readonly totalBytes: number; readonly path: string | null },
+): void {
+  const state = byTab.get(tabId);
+  if (!state) return;
+  const key = `${tabId}\u0000${event.id}`;
+  let entry = nativeEntries.get(key);
+  if (!entry) {
+    let url = 'about:blank';
+    try {
+      url = state.tab.page.url() || url;
+    } catch {
+      // A closed page keeps the placeholder.
+    }
+    entry = addEntry(state, internals, null, event.path ? basename(event.path) : 'download', url);
+    entry.path = event.path;
+    nativeEntries.set(key, entry);
+  }
+  if (event.state === 'progressing') {
+    update(state, entry, { sizeBytes: event.totalBytes > 0 ? event.totalBytes : null });
+    return;
+  }
+  nativeEntries.delete(key);
+  update(state, entry, {
+    state: event.state === 'completed' ? 'completed' : event.state === 'cancelled' ? 'cancelled' : 'failed',
+    sizeBytes: event.state === 'completed' ? event.receivedBytes : entry.item.sizeBytes,
+    completedAt: new Date(internals.now()).toISOString(),
+    error: event.state === 'interrupted' ? 'The download was interrupted.' : null,
+  });
+}
+
 export const AGENT_DOWNLOAD_TOO_LARGE = 'Agent downloads are limited to 1 GiB.';
 
 /**

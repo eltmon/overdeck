@@ -29,6 +29,8 @@ function fakeGuest(options: { loading?: boolean; answer?: (method: string, param
     capturePage: vi.fn(async () => ({})),
     setZoomFactor: vi.fn(),
     setAudioMuted: vi.fn(),
+    setWindowOpenHandler: vi.fn(),
+    loadURL: vi.fn(async () => undefined),
     getURL: () => "https://example.com/",
     getTitle: () => "Example",
     getUserAgent: () => "Chrome",
@@ -355,5 +357,29 @@ describe("zoom, sound and the audible indicator (WI-12, D-12)", () => {
     host.attach("t1", guest as never);
     guest.webContents.emit("audio-state-changed", { audible: true });
     expect(events.at(-1)).toEqual({ type: "audible", tabId: "t1", audible: true });
+  });
+});
+
+describe("downloads and new tabs (WI-13, D-11)", () => {
+  it("places a guest download in Playwright's folder under the announced guid", async () => {
+    const { host, send } = setup();
+    const guest = fakeGuest();
+    host.attach("t1", guest as never);
+    send({ type: "cdp", tabId: "t1", message: JSON.stringify({ id: 1, method: "Browser.setDownloadBehavior", params: { behavior: "allowAndName", downloadPath: "/srv/pw", eventsEnabled: true } }) });
+    await vi.advanceTimersByTimeAsync(0);
+    guest.debugger.emit("message", {}, "Page.downloadWillBegin", { guid: "g-1" }, "");
+    const item = { setSavePath: vi.fn() };
+    expect(host.placeForPlaywright(guest.webContents as never, item as never)).toBe(true);
+    expect(item.setSavePath).toHaveBeenCalledWith("/srv/pw/g-1");
+    expect(host.placeForPlaywright(guest.webContents as never, item as never)).toBe(false);
+  });
+
+  it("sends a guest's new-tab request to the server as openTab", () => {
+    const { host, events } = setup();
+    const guest = fakeGuest();
+    host.attach("t1", guest as never);
+    const handler = guest.webContents.setWindowOpenHandler.mock.calls[0]![0] as (details: Record<string, unknown>) => unknown;
+    expect(handler({ url: "https://example.com/next", disposition: "foreground-tab" })).toEqual({ action: "deny" });
+    expect(events.at(-1)).toEqual({ type: "openTab", openerTabId: "t1", url: "https://example.com/next", background: false });
   });
 });

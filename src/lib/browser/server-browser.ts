@@ -520,7 +520,7 @@ export const make = (deps: ServerBrowserDeps) =>
     };
 
     const adoptPopup = createPopupAdopter(internals);
-    const desktopTabs = desktopTabsOf(internals, deps, (tab) => hooks.onCrash(tab));
+    const desktopTabs = desktopTabsOf(internals, deps, { onCrash: (tab) => hooks.onCrash(tab), openTab: (input) => openTab(input) });
     const recovery = createRecovery(internals, { ...deps.recovery, isStopping: () => stopping });
     const memorySaver = createMemorySaver(internals, {
       ...defaultMemorySaverOptions(() => memorySaverPolicyFrom(deps.readConfig().memorySaver)),

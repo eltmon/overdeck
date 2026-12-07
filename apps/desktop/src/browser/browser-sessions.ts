@@ -11,7 +11,7 @@
 // a linked execution host's partition proxies through this machine's P11 SOCKS port.
 import { createHash } from "node:crypto";
 
-import type { Session, WebContents } from "electron";
+import type { DownloadItem, Session, WebContents } from "electron";
 
 const PARTITION_PREFIX = "persist:overdeck-browser-";
 /** Ephemeral partitions omit persist: but keep a product prefix so the webview guard recognizes them. */
@@ -94,7 +94,7 @@ const originOf = (rawUrl: string | undefined): string | null => {
 };
 
 /** The session parts this module configures; a fake in tests. */
-export type NativeSession = Pick<Session, "setPermissionRequestHandler" | "setPermissionCheckHandler" | "setProxy"> & {
+export type NativeSession = Pick<Session, "setPermissionRequestHandler" | "setPermissionCheckHandler" | "setProxy" | "on"> & {
   readonly webRequest: Pick<Session["webRequest"], "onBeforeSendHeaders">;
 };
 
@@ -104,6 +104,8 @@ export interface BrowserSessionsDeps {
   readonly platform: NodeJS.Platform;
   /** Asks the server (`permissionRequest`); resolves with its decision. */
   readonly askServer: (requester: WebContents, origin: string, permission: string) => Promise<boolean>;
+  /** D-11: a native tab's download (guest-downloads.ts). */
+  readonly onWillDownload?: (item: DownloadItem, source: WebContents) => void;
 }
 
 export interface BrowserSessions {
@@ -185,6 +187,8 @@ export function createBrowserSessions(deps: BrowserSessionsDeps): BrowserSession
           : {},
       );
     });
+    const onWillDownload = deps.onWillDownload;
+    if (onWillDownload) session.on("will-download", (_event, item, source) => onWillDownload(item, source));
     if (options.proxy !== null) {
       void session.setProxy({ proxyRules: `socks5://127.0.0.1:${options.proxy.socksPort}`, proxyBypassRules: "<-loopback>" });
     }
