@@ -314,6 +314,12 @@ A few controls change local UI instead of moving to another catalog state:
 - The sample bug is "the Checkout button touches the summary card and sits
   12px left of its edge", so the style panel's `margin-top: 0 → 12px` change
   matches it.
+- `import.fda` (PAN-6045 D-18): under the three steps the wizard adds one muted
+  line, "If you started Overdeck from a terminal with pan up, turn on that
+  terminal app instead.", because a server started with `pan up` runs under the
+  terminal, which is the app macOS must allow.
+- `import.progress` (PAN-6045): the progress line reads "{written} of {total} ·
+  importing {domain}", not "reading": the step writes into the profile.
 - The cookie wizard returns to the state that opened it, through `ctx.opener`
   (the last state of another scene), which stays fixed while the user moves
   between `import.*` steps.
@@ -333,9 +339,14 @@ A few controls change local UI instead of moving to another catalog state:
   Blocking.
 - `design.draw` (PAN-6040): "Add as note" opens the note editor with the
   composed PNG instead of adding a comment-less note straight to the tray.
-- `design.selected`, `design.tray` (PAN-6040): "Send now" and "Send all" ship
-  disabled, titled "Sending notes to an agent arrives with browser P5
-  (PAN-6041). Use Copy all for now.", until P5 adds the Send-to popover.
+- `design.selected`, `design.tray` (PAN-6041): "Send all (n)" opens the
+  Send-to popover for the notes not in flight and not attached; "Send now" (and
+  Ctrl/Cmd+Enter) adds the note the way Enter does, then opens the popover for
+  that one note.
+- `send.composer-chip`, `send.sent` (PAN-6041): the envelope body is the Copy
+  all markdown (`formatBrowserNotesAsMarkdown`) after a sentence marking page
+  text as data, not the mockup's short form.
+- `send.sent` (PAN-6041): the sent block has no "Open the browser" link.
 
 ## Conformance deltas from pan-style-guide
 

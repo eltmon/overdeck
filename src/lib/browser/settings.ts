@@ -8,6 +8,8 @@
  * PAN-6039 (D-11, §6.5) adds the General keys (search engine, links, home page,
  * default zoom, appearance and viewport, downloads folder) and `executable`. Each
  * is validated by the config normalizer itself, and an error names the field.
+ *
+ * PAN-6045 adds `keep_session_cookies` as one more General key.
  */
 import { readFile } from 'node:fs/promises';
 import {
@@ -52,6 +54,8 @@ export interface BrowserProfileSettings {
   readonly defaultViewport: BrowserViewportSetting;
   readonly downloadsDir: string;
   readonly executable: string | null;
+  // PAN-6045 Session & cookies.
+  readonly keepSessionCookies: boolean;
 }
 
 export type BrowserProfileSettingsInput = Partial<BrowserProfileSettings>;
@@ -85,6 +89,7 @@ const KEY_PATHS = {
   defaultViewport: 'default_viewport',
   downloadsDir: 'downloads_dir',
   executable: 'executable',
+  keepSessionCookies: 'keep_session_cookies',
 } as const satisfies Record<keyof BrowserProfileSettings, keyof YamlBrowserConfig>;
 
 /** PAN-6039: keys the config normalizer validates; their view reads the normalized value. */
@@ -98,6 +103,7 @@ const GENERAL_KEYS = [
   'defaultViewport',
   'downloadsDir',
   'executable',
+  'keepSessionCookies',
 ] as const satisfies ReadonlyArray<keyof BrowserProfileSettings & keyof NormalizedBrowserConfig>;
 type GeneralKey = (typeof GENERAL_KEYS)[number];
 
@@ -181,6 +187,7 @@ function viewFromDocument(doc: Document): BrowserProfileSettings {
     defaultViewport: normalizedKey('defaultViewport', raw),
     downloadsDir: normalizedKey('downloadsDir', raw),
     executable: normalizedKey('executable', raw),
+    keepSessionCookies: normalizedKey('keepSessionCookies', raw),
   };
 }
 

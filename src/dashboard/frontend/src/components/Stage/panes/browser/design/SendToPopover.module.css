@@ -1,0 +1,123 @@
+/* The Send-to popover (PAN-6041, SPEC send.popover). One colored signal: the live dot and state in --state-live. */
+.popover {
+  position: fixed;
+  z-index: 60;
+  width: 320px;
+  max-height: min(480px, 80vh);
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--border-overlay, var(--border));
+  border-radius: var(--radius);
+  background: var(--surface-overlay, var(--popover));
+  box-shadow: var(--shadow-overlay, var(--shadow-floating));
+  color: var(--foreground);
+  outline: none;
+}
+
+.title {
+  margin: 0;
+  padding: 6px 8px 2px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sub {
+  margin: 0;
+  padding: 0 8px 6px;
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+
+.eyebrow {
+  margin: 0;
+  padding: 8px 8px 2px;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.empty {
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--foreground);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover,
+.active {
+  background: var(--accent);
+}
+
+.dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+}
+
+.live {
+  background: var(--state-live);
+}
+
+.label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.state {
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+
+.stateLive {
+  color: var(--state-live-foreground, var(--state-live));
+}
+
+.separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--border);
+}
+
+.foot {
+  margin-top: 4px;
+  padding: 8px 8px 4px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link:disabled {
+  color: var(--muted-foreground);
+  cursor: not-allowed;
+}

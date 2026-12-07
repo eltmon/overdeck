@@ -20,6 +20,7 @@
 // agent-access settings and the error codes of PRD D-24.
 import { Schema } from "effect"
 
+import { BrowserNote } from "./browser-design"
 import {
   BROWSER_URL_MAX_LENGTH,
   BROWSER_VIEWPORT_MAX_AREA,
@@ -110,6 +111,22 @@ export const BrowserAutomationTabSummary = Schema.Struct({
   openedByCaller: Schema.Boolean,
 })
 export type BrowserAutomationTabSummary = typeof BrowserAutomationTabSummary.Type
+
+/** One in-scope tab's unsent Design Mode notes (PAN-6041), as `browser_annotations` reads them. */
+export const BrowserAutomationTabNotes = Schema.Struct({
+  tabId: BrowserTabId,
+  url: Schema.String,
+  title: Schema.String,
+  notes: Schema.Array(BrowserNote),
+  /** The notes as Design Feedback markdown, page details included. */
+  markdown: Schema.String,
+})
+export type BrowserAutomationTabNotes = typeof BrowserAutomationTabNotes.Type
+
+export const BrowserAutomationNotes = Schema.Struct({
+  tabs: Schema.Array(BrowserAutomationTabNotes),
+})
+export type BrowserAutomationNotes = typeof BrowserAutomationNotes.Type
 
 export const BrowserAutomationDialogState = Schema.Struct({
   type: Schema.String,

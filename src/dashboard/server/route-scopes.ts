@@ -359,6 +359,12 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'PUT', path: '/api/browser/profile-bindings', scope: 'admin' },
   { method: 'GET', path: '/api/browser/settings', scope: 'admin' },
   { method: 'PUT', path: '/api/browser/settings', scope: 'admin' },
+  // PAN-6045: cookie import (P9). Cookies are operator secrets: never an agent's.
+  { method: 'GET', path: '/api/browser/cookie-import/sources', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/cookie-import/check', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/cookie-import/open-full-disk-access', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/cookie-import/:checkId/run', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/cookie-import/:checkId', scope: 'admin' },
   // PAN-6196: agents.isolation is the operator's switch; never an agent's.
   { method: 'GET', path: '/api/agent-isolation/settings', scope: 'admin' },
   { method: 'PUT', path: '/api/agent-isolation/settings', scope: 'admin' },
@@ -373,6 +379,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-6042: agent browser control (P6). Reads read:state, writes tell; the handler admits only agent tokens and root (D-3).
   { method: 'GET', path: '/api/browser/agent/status', scope: 'read:state' },
   { method: 'GET', path: '/api/browser/agent/tabs', scope: 'read:state' },
+  // PAN-6041: the unsent Design Mode notes of the caller's in-scope tabs.
+  { method: 'GET', path: '/api/browser/agent/notes', scope: 'read:state' },
   { method: 'POST', path: '/api/browser/agent/open', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/close', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/release', scope: 'tell' },
@@ -406,6 +414,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'DELETE', path: '/api/browser/tabs/:tabId/notes/:noteId', scope: 'admin' },
   { method: 'GET', path: '/api/browser/tabs/:tabId/notes/:noteId/screenshot', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/note-images', scope: 'admin' },
+  // PAN-6041: copies notes' files to a send target's folder before delivery.
+  { method: 'POST', path: '/api/browser/tabs/:tabId/notes/prepare', scope: 'admin' },
   // PAN-5321: POST /api/merge-train/policy/:issueId has no row on purpose. It writes the
   // operator grant labels auto-merge / hold-for-uat, so it keeps the admin default, which no
   // agent token holds. Never add a row that gives it an agent scope.

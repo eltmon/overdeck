@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useCommandDeckSelection } from '../lib/commandDeckSelection'
 import { resetDeckLayoutStore, useDeckLayoutStore } from '../lib/deckLayoutStore'
+import { useCookieImportWizard } from '../lib/cookieImportWizardStore'
 import { collectLeafIds } from '../lib/paneLayout'
 import { usePanesStore } from '../lib/panesStore'
 import { useActiveDock } from './dock/activeDock'
@@ -40,7 +41,17 @@ afterEach(() => {
 describe('useBrowserPaletteActions', () => {
   it('lists Open browser and the active conversation dev server', () => {
     const { result } = renderHook(() => useBrowserPaletteActions(vi.fn()))
-    expect(result.current.map((action) => action.label)).toEqual(['Open browser', 'Open web (:5173)'])
+    expect(result.current.map((action) => action.label)).toEqual(['Open browser', 'Open web (:5173)', 'Import cookies…'])
+  })
+
+  it('opens the cookie-import wizard with no target (PAN-6045)', () => {
+    useCookieImportWizard.getState().close()
+    const { result } = renderHook(() => useBrowserPaletteActions(vi.fn()))
+    const action = result.current.find((candidate) => candidate.id === 'browser-import-cookies')
+    expect(action).toMatchObject({ label: 'Import cookies…', group: 'Navigation' })
+    act(() => action!.onSelect())
+    expect(useCookieImportWizard.getState()).toMatchObject({ isOpen: true, targetProfileId: null })
+    useCookieImportWizard.getState().close()
   })
 
   it('opens a dev server beside the active conversation', () => {
