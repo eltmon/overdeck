@@ -267,6 +267,11 @@ export const BrowserAutomationOpenInput = Schema.Struct({
   owner: Schema.optional(BrowserTabOwner).annotate({
     description: "Operator only. Agents' tabs belong to their issue or conversation.",
   }),
+  // PAN-6050 (P14 D-2 rule 5): only "server" can be asked for; the host decides native render.
+  render: Schema.optional(Schema.Literal("server")).annotate({
+    description:
+      "Open as a streamed tab even in the desktop app; use it for tools that answer browser_native_unsupported.",
+  }),
 }).check(
   Schema.makeFilter(
     (input) =>
@@ -890,6 +895,8 @@ export const BROWSER_AGENT_ERROR_STATUS = {
   browser_recording_active: 409,
   browser_recording_not_active: 409,
   browser_intercept_limit: 409,
+  // PAN-6050 (P14 D-8): the feature needs a streamed tab.
+  browser_native_unsupported: 409,
 } as const
 
 export type BrowserAgentErrorCode = keyof typeof BROWSER_AGENT_ERROR_STATUS
