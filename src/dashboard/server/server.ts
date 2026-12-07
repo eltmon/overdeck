@@ -44,6 +44,7 @@ import { setupAutoPresoWebSocket } from './ws-autopreso.js';
 import { installChannelListener } from './channel-listener.js';
 import { installAgentApiSocket } from './agent-api-socket.js';
 import { plainHttpNavigationGuard } from './plain-http-guard.js';
+import { formerProjectKeyRedirectResponse } from './former-project-key-redirect.js';
 import { recordPairingExchangeFailure, takePairingById } from './pairing-credentials.js';
 import { currentApprovalService } from './services/directory-approval.js';
 import { getOverdeckVersion } from './routes/misc/shared.js';
@@ -401,6 +402,10 @@ const staticRouteLayer = HttpRouter.add(
       if (pathService.extname(urlPath)) {
         return HttpServerResponse.text('Not Found', { status: 404 });
       }
+
+      // PAN-6230: a page load under a former project key redirects to the current key.
+      const formerKey = yield* formerProjectKeyRedirectResponse(url.value.pathname, url.value.search);
+      if (formerKey) return formerKey;
 
       // SPA fallback: serve index.html for client-side routes
       const indexPath = pathService.resolve(staticRoot, 'index.html');
