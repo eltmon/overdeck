@@ -5,9 +5,10 @@
  * Open in system browser, Copy link address), an image (Save image, Copy image, Copy image
  * address) — then Back, Forward, Reload, Open page in system browser, Copy page URL and Inspect
  * (PAN-6049: opens DevTools on the right-clicked element). Paste reads this viewer's clipboard; a
- * refusal says so.
+ * refusal says so. PAN-6048 §5.12: items extensions added come after a separator; an extension
+ * with more than one item gets one submenu named after it.
  */
-import { BROWSER_STREAM_TEXT_LIMIT } from '@overdeck/contracts'
+import { BROWSER_STREAM_TEXT_LIMIT, type BrowserExtensionMenuItem } from '@overdeck/contracts'
 import { useEffect, useState, type ReactNode } from 'react'
 
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../../../shared/ContextMenu'
@@ -17,8 +18,73 @@ import styles from './BrowserContextMenu.module.css'
 export const CLIPBOARD_BLOCKED = 'Your browser blocked clipboard access'
 const NOTICE_MS = 5_000
 
+/** A row that opens its items to the right (an extension, or an item with children). */
+function ExtensionSubmenu({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className={styles.submenuRow} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+      <MenuItemButton aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {label} ›
+      </MenuItemButton>
+      {open ? (
+        <MenuSurface className={styles.submenu} aria-label={label} autoFocus={false} onClose={() => setOpen(false)}>
+          {children}
+        </MenuSurface>
+      ) : null}
+    </div>
+  )
+}
+
+/** The extension section: per extension, its items (a submenu when it has more than one). */
+function extensionSection(
+  items: readonly BrowserExtensionMenuItem[],
+  nameOf: (extensionId: string) => string,
+  run: (item: BrowserExtensionMenuItem) => void,
+): ReactNode[] {
+  const byExtension = new Map<string, BrowserExtensionMenuItem[]>()
+  for (const item of items) byExtension.set(item.extensionId, [...(byExtension.get(item.extensionId) ?? []), item])
+  const render = (group: readonly BrowserExtensionMenuItem[], parentId: string | null): ReactNode[] =>
+    group
+      .filter((item) => item.parentId === parentId)
+      .map((item) => {
+        const key = `${item.extensionId}:${item.itemId}`
+        if (item.type === 'separator') return <MenuSeparator key={key} />
+        const children = render(group, item.itemId)
+        if (children.length > 0) {
+          return (
+            <ExtensionSubmenu key={key} label={item.title}>
+              {children}
+            </ExtensionSubmenu>
+          )
+        }
+        const role = item.type === 'checkbox' ? 'menuitemcheckbox' : item.type === 'radio' ? 'menuitemradio' : 'menuitem'
+        return (
+          <MenuItemButton
+            key={key}
+            role={role}
+            aria-checked={role === 'menuitem' ? undefined : item.checked}
+            disabled={!item.enabled}
+            onClick={() => run(item)}
+          >
+            {role === 'menuitem' ? null : <span className={styles.check}>{item.checked ? '✓' : ''}</span>}
+            {item.title}
+          </MenuItemButton>
+        )
+      })
+  return [...byExtension.entries()].map(([extensionId, group]) => {
+    const rows = render(group, null)
+    return rows.length > 1 ? (
+      <ExtensionSubmenu key={extensionId} label={nameOf(extensionId)}>
+        {rows}
+      </ExtensionSubmenu>
+    ) : (
+      rows
+    )
+  })
+}
+
 export function BrowserContextMenu() {
-  const { ui, snapshot, send, actions } = useBrowserChromeContext()
+  const { ui, snapshot, send, actions, extensionToolbar } = useBrowserChromeContext()
   const [notice, setNotice] = useState<string | null>(null)
   useEffect(() => {
     if (notice === null) return
@@ -89,6 +155,15 @@ export function BrowserContextMenu() {
       item('Forward', actions.forward, { disabled: !snapshot?.canGoForward }),
       item('Reload', () => actions.reload()),
     ])
+    if (menu.extensionItems && menu.extensionItems.length > 0) {
+      const nameOf = (extensionId: string) => extensionToolbar?.items.find((entry) => entry.extensionId === extensionId)?.name ?? extensionId
+      sections.push(
+        extensionSection(menu.extensionItems, nameOf, (entry) => {
+          send({ type: 'extensionMenuAction', menuId: menu.id, extensionId: entry.extensionId, itemId: entry.itemId })
+          close()
+        }),
+      )
+    }
     sections.push([
       item('Open page in system browser', () => actions.openInSystemBrowser(), { disabled: pageUrl === null }),
       item('Copy page URL', () => pageUrl && copy(pageUrl), { disabled: pageUrl === null }),

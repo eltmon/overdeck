@@ -155,6 +155,15 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/dashboard/server/services/linked-browser-sync.ts` | Linked tabs follow their links: reload tunnel failures on reconnect, close partitions on unlink, keep the bridge. |
 | `src/dashboard/server/routes/browser-dev-servers.ts`, `machines-dev-servers.ts`, `src/cli/commands/browser-dev-servers.ts` | The dev-server routes (local and machine doors), `pan browser ports` and `open-url`. |
 | `src/dashboard/frontend/src/lib/browserDevServers.ts`, `Stage/panes/browser/BrowserEgressChip.tsx`, `Settings/browser/NetworkPanel.tsx` | Dev-server rows and `openDevServer` (D-24), the egress chip, Settings → Browser → Network. |
+| `packages/contracts/src/browser-extension.ts` | P12 extension schemas (PAN-6048): ids, installs, per-profile state, views, status, previews, toolbar and menu items, failure codes and copy, limits, surface close codes, the Web Store link parser (Orca port). |
+| `src/lib/browser/extensions/install-store.ts`, `policy.ts`, `errors.ts` | The `browser_extensions` and `browser_profile_extensions` tables and folders; the `browser.extensions` switch (config and managed policy); `BrowserExtensionError`. |
+| `src/lib/browser/extensions/manifest.ts`, `permission-warnings.ts`, `match-pattern.ts`, `crx.ts`, `archive.ts`, `web-store.ts` | MV3 manifest reading, Chrome's permission wording, URL match patterns, CRX3 verification, archive extraction, Web Store download and update checks (Orca ports). |
+| `src/lib/browser/extensions/prepare.ts`, `worker-shim-source.ts`, `page-shim-source.ts`, `manager-extension.ts` | Prepared folders (hard links plus the two shims), promoted grants, and the manager extension (`chrome.management.setEnabled`). |
+| `src/lib/browser/extensions/partition-runtime.ts`, `browser-session.ts`, `extension-workers.ts`, `tab-identity.ts`, `page-adoption.ts`, `native-hosts.ts`, `runtime-registry.ts` | One partition's runtime: load, enable, disable, remove, reload under the partition lock; the limited browser session; worker change notices; `chrome.tabs` ids; extension-opened tabs; native host manifests. |
+| `src/lib/browser/extensions/tab-extensions.ts`, `surfaces.ts`, `surface-input.ts`, `context-menu-items.ts`, `grants.ts`, `extension-pages.ts` | The extensions chrome feature: toolbar, actions, popups and side panels through the page session, context-menu items, permission prompts, the store bridge, extension pages in restore and history. |
+| `src/lib/browser/extensions/service.ts`, `updater.ts`, `src/lib/browser/host-extension-seams.ts` | The `BrowserExtensions` service, the 5-hour updater with held updates, and the host seams (`extensionRuntime`, `openExtensionPage`). |
+| `src/dashboard/server/routes/browser-extensions.ts`, `browser-agent-extensions.ts`, `browser-extension-surface.ts`, `src/lib/mcp/tools-browser-extensions.ts`, `src/cli/commands/browser-extensions.ts` | The admin routes, the agent routes, `/ws/browser-extension`, `browser_extensions`, `pan browser extensions` and `pan browser extension`. |
+| `src/dashboard/frontend/src/components/Settings/browser/ExtensionsPanel.tsx`, `ExtensionDialogs.tsx`, `extensionsApi.ts`, `components/Stage/panes/browser/extensions/*` | Settings → Browser → Extensions, the install and update dialogs, and the pane's Extensions button, pinned icons, prompts, store bar, popup panel, side-panel dock and command shortcuts. |
 
 ## Engine order and start
 
@@ -1397,3 +1406,109 @@ Checkpoints (`apps/mobile/ACCEPTANCE.md`):
   Capacitor WebView for 60 s while its timer (59 of 59 ticks) and a WebRTC data channel (59 of 59
   messages) kept running, and the byte pump in it carried the page. No fallback was needed.
 
+## Extensions (P12)
+
+PAN-6048 (ORCA-31). Manifest V3 extensions run in the bundled Chromium, in every partition except
+Incognito and the Agents profile. Chromium implements the `chrome.*` APIs itself; Overdeck adds
+installing, per-profile loading, the toolbar, popups, side panels, prompts and Settings.
+
+### Routes
+
+| Method and path | Scope | Answer |
+| --- | --- | --- |
+| `GET /api/browser/extensions` | `admin` | `BrowserExtensionList` (status and every install with its profiles) |
+| `PUT /api/browser/extensions/settings` | `admin` | The switch; 409 `policy_denied` when a policy locks it |
+| `POST /api/browser/extensions/preview` | `admin` | `{ webstore }` or `{ folder }` → `BrowserExtensionInstallPreview` with a 10-minute `previewId` |
+| `POST /api/browser/extensions` | `admin` | `{ previewId, profileId }` → 201 view; 409 `already_installed`, `limit_reached`, `profile_ineligible` |
+| `DELETE /api/browser/extensions/:extensionId` | `admin` | 204; uninstalls it in every open partition and deletes its folders |
+| `POST /api/browser/extensions/:extensionId/reload` | `admin` | `{ fromFolder }`; from the folder only for unpacked installs |
+| `PUT /api/browser/extensions/:extensionId/profiles/:profileId` | `admin` | `{ enabled?, pinned? }` |
+| `POST /api/browser/extensions/:extensionId/update` | `admin` | Applies a held update |
+| `POST /api/browser/extensions/check-updates` | `admin` | Checks the Web Store now |
+| `POST /api/browser/extensions/:extensionId/options` | `admin` | Opens the options page in a new tab of the same owner and profile |
+| `GET /api/browser/extensions/:extensionId/icon` | `admin` | A raster icon inside the install; refuses SVG and paths outside it |
+| `GET /api/browser/agent/extensions` | `read:state` | The extensions on in the agent's tab's profile |
+| `POST /api/browser/agent/extensions/:extensionId/reload` | `tell` | Restarts it from its prepared folder; never copies the source again |
+| `GET /ws/browser-extension?tabId=&surfaceId=` | `admin` (upgrade gate) | One popup or side panel: JPEG frames (acked), `size`, `closed`; input, `resize`, `close` |
+
+The install, enable, switch, update and reload-from-folder routes answer 403 `agent_refused` to a
+request that carries `x-overdeck-browser-agent` or an agent token. Agent page actions refuse a tab
+whose main frame is `chrome-extension://` with `extension_page`.
+
+### Open sequence
+
+1. An eligible partition launches with `--enable-unsafe-extension-debugging` and without
+   `--disable-extensions` (`server-browser-contexts.ts`).
+2. After the cookie keeper attaches, `openPartitionRuntime` opens a browser CDP session
+   (`context.browser().newBrowserCDPSession()`), limited to `Extensions.*`, `Target.getTargets` and
+   `Target.closeTarget`.
+3. It links native host manifests into `<user-data-dir>/NativeMessagingHosts`, loads the manager
+   extension with `Extensions.loadUnpacked`, then prepares and loads every extension on in the
+   profile. A manager that does not load makes the partition `unsupported` (D-25); one extension
+   that fails never fails the others.
+4. Chromium forgets runtime-loaded extensions on relaunch, so every open loads the set again.
+   Off and on go through the manager's `chrome.management.setEnabled`, which keeps data; Remove is
+   `Extensions.uninstall`, which deletes it. Live operations run one at a time under the partition
+   lock.
+
+### Shim protocol
+
+`prepare.ts` hard-links the pristine install into `prepared/<profile>/<id>/` and adds two files. The
+worker shim wraps the service worker: it records context-menu items and action state, normalizes
+`onInstalled` (D-9: the last loaded version in the origin's IndexedDB `overdeck-extension-state`
+decides install, update or startup), turns `notifications` into toasts, captures `commands.onCommand`,
+and relays permission requests from the page shim (over the `overdeck-extension-bridge`
+BroadcastChannel), posting the person's answer back. Each change is a `console.debug("__overdeck_extension_event__" +
+JSON)` notice; the host then reads `self.__overdeckExtension.snapshot()` with `worker.evaluate`.
+Nothing uses `eval`, which extension pages forbid. The page shim intercepts
+`chrome.permissions.request`, which never settles in headless Chromium; a request nobody answers
+resolves `false` after 120 s.
+
+### Root-session rule
+
+Nothing sends on Playwright's root session: `Target.attachToTarget` there crashed Node in probe P3.
+A popup or side panel is attached through the tab's page session (`newCDPSession(page)`, then
+`resolveRawSession`, `Target.attachToTarget { flatten: true }` and `createChildSession`). Its
+screencast acks are spaced at least 33 ms apart. DevTools cannot reach `Extensions.*`:
+`devtools-relay.ts` blocks the seven methods that install, uninstall, trigger or touch storage.
+
+### CP-6 result
+
+The probes run during planning (Linux x64, Chromium 153.0.8010.12, `chromium-1243`,
+`playwright-core` 1.63.0, new headless, persistent contexts):
+
+| Probe | Question | Result |
+| --- | --- | --- |
+| P1 | `--load-extension` loads an unpacked MV3 extension; content scripts run | Pass. |
+| P1/P5 | `Extensions.loadUnpacked` at runtime | Pass with `--enable-unsafe-extension-debugging`; returns `{ id }`. |
+| P2 | `chrome.action.openPopup()` from the worker | Resolves, but the popup is not a Playwright page. |
+| P3 | `Extensions.triggerAction` | Needs a `type: "tab"` target. `Target.attachToTarget` on the root session crashed Node. |
+| P4 | Attach a popup through a page session | Pass: content, frames, input, `Target.closeTarget`; native messaging through `<user-data-dir>/NativeMessagingHosts` echoed. |
+| P5 | CRX3 + key; active tab; side panel | The key hash matched the store id; `bringToFront` then `triggerAction` gave the right active tab; `sidePanel.open` from an extension page with a gesture opened the panel. Runtime-loaded extensions are gone after relaunch. |
+| P6 | Worker evaluate; tab visibility | `self.chrome` is undefined before resume; after `bringToFront` background tabs still stream. |
+| P7 | File-injected worker shim | Menus recorded, console events received, `onClicked` dispatched with the right tab. |
+| P8 | Storage across relaunch | Kept; `onInstalled` fires `install` on every launch (hence D-9). |
+| P9 | Web Store page in headless | Clicking **Add to Chrome** installs nothing (hence the store bridge). |
+| P10 | `chrome.permissions.request` | Never settles (hence the page shim). |
+| P11 | Advisor set | Browser CDP sessions send `Extensions.*`; reload keeps data; promoted optional permissions work; two tabs on one URL map to two ids; popup click and typing work. |
+| P12 | Manager extension | `management.setEnabled` stops and restarts the worker; storage kept. |
+| P13 | PDFs with extension flags | Unchanged: inline viewer, nothing downloads. |
+
+The implementation checkpoints, in the real host:
+
+| Check | Result |
+| --- | --- |
+| CP-12A popup surface | Pass: `extensions.slow.test.ts` opens the popup with `extensionAction`, receives frames, and a click and typing change its DOM. Every client `Target.attachToTarget` went through a page session. The tab fallback was not needed. |
+| CP-12B native messaging on Windows | Not run; the fallback ships: no host linking on Windows, and Details say `Native messaging is not available on Windows in this release.` |
+| CP-12C native messaging on macOS | Not run; the fallback ships: manifests are also copied into `~/Library/Application Support/Chromium/NativeMessagingHosts`, never over a file Overdeck did not write. |
+| CP-12D install normalization | Pass: a second host start fired `onStartup`, not `onInstalled`. |
+| CP-12E store click intercept | Pass (2026-12-07, browser UAT in the real host, Overdeck's default identity, English): clicking the detail page's **Add to Chrome** through the stream opened Overdeck's `Add "<name>"?` prompt and installed nothing by itself. The probe's exact match leaves the page's "Install Chrome" promo alone. The fallback bar text was not needed. |
+| CP-12F options page | Pass: an options page opened through the real host reaches `Success` with its `chrome-extension://` URL. |
+
+`src/lib/browser/__tests__/extensions.slow.test.ts` keeps these pins, plus manager off/on keeping
+`chrome.storage.local`, the side-panel helper, the Linux native-messaging echo and
+`newBrowserCDPSession` availability. The browser UAT (`.pan/uat/PAN-6048/`) also installed a real
+Web Store extension (uBlock Origin Lite): download, CRX3 verification, install, its icon on the
+toolbar and its popup streaming. The `server-browser-contexts`, `server-browser`,
+`site-guards`, `agent-browser`, `devtools` and `tab-pdf` slow suites pass with the extension launch
+flags.

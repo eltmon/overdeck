@@ -133,7 +133,8 @@ async function runChecked(
     if (!runtime) return { status: 503, body: { error: 'browser_unavailable', message: "This machine's browser is not running yet." } };
     const body = await stageUploads(directory, request);
     try {
-      const result = await operation({ caller, runtime, body, query: new URLSearchParams(request.query) });
+      // Bridged routes are matched by exact path, so none has path parameters (PAN-6048 added `params`).
+      const result = await operation({ caller, runtime, body, query: new URLSearchParams(request.query), params: {} });
       return { ...result, ...(issueId ? { issueId } : {}) };
     } catch (error) {
       return { ...agentErrorAnswer(error), ...(issueId ? { issueId } : {}) };

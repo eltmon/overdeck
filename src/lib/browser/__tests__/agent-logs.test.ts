@@ -42,7 +42,14 @@ function harness(options: { profileId?: string; viewers?: number } = {}) {
   };
   const consoleEntries: BrowserAutomationConsoleEntry[] = [];
   const networkEntries: BrowserAutomationNetworkEntry[] = [];
-  const tab = { tabId: 'tab-1', control: new SessionControl(null), viewerSet: new Set(), consoleEntries, networkEntries } as unknown as ServerTab;
+  const tab = {
+    tabId: 'tab-1',
+    page: { url: () => 'https://example.com/' },
+    control: new SessionControl(null),
+    viewerSet: new Set(),
+    consoleEntries,
+    networkEntries,
+  } as unknown as ServerTab;
   const viewers = new Map([['tab-1', options.viewers ?? 0]]);
   const sessions = new AgentSessions({
     tabs: async () => [{ snapshot, viewers: viewers.get('tab-1')! }],

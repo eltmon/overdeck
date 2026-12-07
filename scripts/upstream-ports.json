@@ -1650,6 +1650,120 @@
     "commit": "3a8da6b4e4c"
   },
   {
+    "local": "packages/contracts/src/browser-extension.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/extensions/browser-extension-webstore.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/manifest.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-manifest.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/permission-warnings.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/extensions/browser-extension-permission-warnings.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/permission-warnings.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/permissions/browser-extension-permission-summary.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/permission-warnings.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/extensions/browser-extension-unsupported-features.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/permission-warnings.ts",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/assemble-chrome/extensions/browser-extension-permission-messages.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/match-pattern.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/extensions/browser-extension-match-pattern.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/crx.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-crx.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/archive.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-archive.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/__tests__/crx-fixture.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-crx-fixture.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/web-store.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/web-store/browser-extension-webstore-download.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/web-store.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/web-store/browser-extension-webstore-updater.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/prepare.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-load-directory.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/prepare.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-worker-shim-injection.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/prepare.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-web-accessible-resources.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/native-hosts.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/native-messaging/browser-extension-native-host-locations.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/native-hosts.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/native-messaging/browser-extension-native-host-lookup.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/updater.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/web-store/browser-extension-webstore-updater.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/updater.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/web-store/browser-extension-held-updates.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
     "local": "src/lib/browser/dev-servers/label-proxy.ts",
     "upstream": "orca",
     "path": "src/main/ports/workspace-labels/localhost-worktree-label-proxy.ts",

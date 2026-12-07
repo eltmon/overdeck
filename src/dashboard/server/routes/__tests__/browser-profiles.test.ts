@@ -64,6 +64,8 @@ const profilesService = async () => {
       return settings;
     },
     profilesDir: () => '/test/browser/profiles',
+    extensions: { deleteProfileRows: async () => undefined },
+    extensionsDir: () => '/test/browser/extensions',
     linkedEnvironmentIds: async () => [],
     readdir: async () => [],
     rm: async () => undefined,
@@ -128,6 +130,7 @@ beforeEach(() => {
     captureRetentionDays: 30,
     recordingFrameRate: 30,
     recordingShowInput: true,
+    extensions: true,
     network: DEFAULT_BROWSER_NETWORK,
   };
   harness = hostHarness({

@@ -53,6 +53,7 @@ import {
 } from './memory-saver.js';
 import { makeSiteSeams, type ServerBrowserSiteSeams } from './host-site-seams.js';
 import { makeDevToolsSeams, type ServerBrowserDevToolsSeams } from './host-devtools-seams.js';
+import { makeExtensionSeams, type ServerBrowserExtensionSeams } from './host-extension-seams.js';
 import { createSessionCookieKeeper } from './session-cookies.js';
 import { readHostStatus } from './host-status.js';
 import { createPartitionContexts } from './partition-contexts.js';
@@ -176,7 +177,7 @@ export class ServerBrowser extends Context.Service<
     /** P6 (D-18): P3's `adjust` (viewport setting, appearance) on behalf of an agent. */
     readonly adjustTab: (tabId: string, adjustment: TabAdjustment) => Effect.Effect<void, ServerBrowserError>;
     readonly events: Stream.Stream<BrowserTabEvent>;
-  } & ServerBrowserSiteSeams & ServerBrowserDevToolsSeams
+  } & ServerBrowserSiteSeams & ServerBrowserDevToolsSeams & ServerBrowserExtensionSeams
 >()('overdeck/browser/ServerBrowser') {}
 
 /** Runs host Promise code as an Effect with the host's typed errors. */
@@ -230,6 +231,8 @@ export const make = (deps: ServerBrowserDeps) =>
     let lockHeld = false;
     let pendingOpens = 0;
     const sessionCookies = createSessionCookieKeeper({ profilesDir: deps.profilesDir, initialEnabled: () => deps.readConfig().keepSessionCookies, warn: deps.warn });
+    // PAN-6048: each partition's extension runtime opens after the cookie keeper attaches (host-extension-seams.ts).
+    const extensionSeams = makeExtensionSeams({ warn: deps.warn, adoption: { internals: () => internals, hostCreationsSettled: (profileId) => partitions.settled(profileId) } });
     /**
      * In-flight page creation per tab (upstream `pendingTabs`): a load, a crash replacement or an
      * open. A second load of the same tab waits for it instead of opening a second page.
@@ -295,8 +298,14 @@ export const make = (deps: ServerBrowserDeps) =>
             await makeContextBlocks(deps, tabs)(context, profileId);
             await installDocumentRoute(context, tabs, internals);
           },
-          onContextOpen: (context, profileId, isolationKey) => sessionCookies.attach(context, profileId, isolationKey),
-          onContextClosing: (context, profileId) => sessionCookies.detach(context, profileId),
+          onContextOpen: (context, profileId, isolationKey) =>
+            sessionCookies
+              .attach(context, profileId, isolationKey)
+              .catch((error: unknown) => deps.warn('[browser] could not restore session cookies:', error))
+              .then(() => extensionSeams.onContextOpen(context, profileId, isolationKey)),
+          onContextClosing: async (context, profileId) => {
+            await Promise.all([sessionCookies.detach(context, profileId), extensionSeams.onContextClosing(context, profileId)]);
+          },
           // PAN-6047 D-2, D-5: linked partitions launch through home's SOCKS servers.
           ...(deps.linkedProxy ? { linkedProxy: deps.linkedProxy.portFor, releaseLinkedProxy: deps.linkedProxy.release } : {}),
         });
@@ -955,6 +964,7 @@ export const make = (deps: ServerBrowserDeps) =>
         loadTab: (tabId) => loadTab(tabId, false),
         sessionCookies,
       }),
+      ...extensionSeams.service,
     });
   });
 

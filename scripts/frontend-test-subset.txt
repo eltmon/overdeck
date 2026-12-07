@@ -101,11 +101,15 @@ src/components/Stage/panes/browser/design/__tests__/useDesignMode.test.ts
 src/components/Settings/browser/__tests__/ClearCookiesDialog.test.tsx
 src/components/Settings/browser/__tests__/CookiesPanel.test.tsx
 src/components/Settings/browser/__tests__/EnginePanel.test.tsx
+src/components/Settings/browser/__tests__/ExtensionsPanel.test.tsx
 src/components/Settings/browser/__tests__/GeneralPanel.test.tsx
 src/components/Settings/browser/__tests__/IdentityPanel.test.tsx
 src/components/Settings/browser/__tests__/NewProfileDialog.test.tsx
 src/components/Settings/browser/__tests__/ProfilesPanel.test.tsx
 src/components/Settings/browser/__tests__/SiteSettingsPanel.test.tsx
+src/components/Stage/panes/browser/extensions/__tests__/BrowserExtensionSurfaces.test.tsx
+src/components/Stage/panes/browser/extensions/__tests__/BrowserExtensions.test.tsx
+src/components/Stage/panes/browser/extensions/__tests__/extensionShortcuts.test.ts
 src/components/Stage/panes/browser/passwords/__tests__/BrowserPasskeyBanner.test.tsx
 src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordFillDropdown.test.tsx
 src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordSavePrompt.test.tsx

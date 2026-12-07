@@ -35,6 +35,7 @@ export const UNGATED_ROUTE_POLICIES: ReadonlyArray<UngatedRoutePolicy> = [
   { surface: 'GET /ws/rpc', guard: 'route', reason: 'authorizeRpcUpgrade: trusted Origin, then a credential with a read scope' },
   { surface: 'GET /ws/browser', guard: 'route', reason: 'authorizeBrowserViewerUpgrade: trusted Origin, then admin, or a paired phone with operate (PAN-6051)' },
   { surface: 'GET /ws/browser-devtools', guard: 'route', reason: 'authorizeDashboardUpgrade: trusted Origin, then a credential with the admin scope (PAN-6049)' },
+  { surface: 'GET /ws/browser-extension', guard: 'route', reason: 'authorizeDashboardUpgrade: trusted Origin, then a credential with the admin scope; input only from the viewer that opened the surface while it controls the tab (PAN-6048)' },
   {
     surface: 'GET /oauth/account/callback',
     guard: 'route',

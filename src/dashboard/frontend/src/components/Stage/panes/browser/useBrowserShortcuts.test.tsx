@@ -65,4 +65,35 @@ describe('useBrowserShortcuts', () => {
     pressCtrlAlt('Inside browser', 'n')
     expect(chrome.actions.newTab).toHaveBeenCalledOnce()
   })
+
+  it('sends extensionCommand for an extension shortcut pressed inside the pane (PAN-6048 D-23)', () => {
+    chrome = fakeBrowserChrome({
+      deckKey: DECK,
+      paneId: 'browser-pane',
+      tabId: 'tab-7',
+      extensionToolbar: {
+        state: 'loaded',
+        message: null,
+        items: [
+          {
+            extensionId: 'cjpalhdlnbpafiamejdnhcphjbkeiagm',
+            name: 'Blocker',
+            iconUrl: null,
+            title: 'Blocker',
+            badgeText: '',
+            badgeColor: null,
+            enabled: true,
+            hasPopup: true,
+            pinned: false,
+            sidePanel: false,
+            options: false,
+            commands: [{ name: 'toggle', shortcut: 'Ctrl+Shift+Y', description: 'Toggle' }],
+          },
+        ],
+      },
+    })
+    render(<Host />)
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Inside browser' }), { key: 'Y', code: 'KeyY', ctrlKey: true, shiftKey: true })
+    expect(chrome.send).toHaveBeenCalledWith({ type: 'extensionCommand', extensionId: 'cjpalhdlnbpafiamejdnhcphjbkeiagm', command: 'toggle' })
+  })
 })

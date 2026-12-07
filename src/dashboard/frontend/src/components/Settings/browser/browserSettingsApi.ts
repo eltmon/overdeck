@@ -59,17 +59,19 @@ export class BrowserRouteError extends Error {
 }
 
 async function answer<T>(res: Response, fallback: string): Promise<T> {
-  if (res.ok) return res.json() as Promise<T>;
+  if (res.ok) return (res.status === 204 ? Promise.resolve(undefined) : res.json()) as Promise<T>;
   const body = (await res.json().catch(() => null)) as { error?: string; message?: string } | null;
   throw new BrowserRouteError(body?.error ?? 'error', body?.message ?? body?.error ?? `${fallback} (HTTP ${res.status})`);
 }
 
-async function read<T>(path: string, fallback: string): Promise<T> {
+/** A browser route read; PAN-6048 extensionsApi.ts shares it. */
+export async function read<T>(path: string, fallback: string): Promise<T> {
   await ensureDashboardSession();
   return answer<T>(await fetchWithTimeout(path, { credentials: 'include' }), fallback);
 }
 
-async function write<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body: unknown, fallback: string): Promise<T> {
+/** A browser route write; PAN-6048 extensionsApi.ts shares it. */
+export async function write<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body: unknown, fallback: string): Promise<T> {
   await ensureDashboardSession();
   const res = await fetchWithTimeout(path, {
     method,

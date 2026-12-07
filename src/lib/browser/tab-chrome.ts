@@ -29,6 +29,7 @@ import { feature as tabPasswords } from './tab-passwords.js';
 import { feature as tabPdf } from './tab-pdf.js';
 import { feature as tabPrint } from './tab-print.js';
 import { feature as tabViewport } from './tab-viewport.js';
+import { feature as tabExtensions } from './extensions/tab-extensions.js';
 
 export { pushChromeOutput } from './chrome-output.js';
 export type { ChromeInput, ChromeInputType, TabChromeFeature, TabChromeState } from './host-types.js';
@@ -55,6 +56,8 @@ export const TAB_CHROME_FEATURES: readonly TabChromeFeature[] = [
   // PAN-6052 (P16): which local document the tab shows and what it was refused; the tab's recording.
   tabDocument,
   recordingState,
+  // PAN-6048 (P12): the extension toolbar, its inputs and the extension notices.
+  tabExtensions,
 ];
 
 /** A new page's chrome state: the snapshot's persisted values; history continues across a crash replacement. */

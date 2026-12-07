@@ -144,6 +144,7 @@ browser:
     private_network: loopback     # loopback | all | none
   cookie_import: true             # copy sign-ins from installed browsers and JSON files
   keep_session_cookies: true      # keep sign-ins that end when the browser closes
+  extensions: true                # Manifest V3 extensions in eligible profiles
   offer_to_save_passwords: true   # offer to save logins you type
   password_fill_reauth: false     # ask for your system password before every fill
   network:
@@ -182,6 +183,7 @@ browser:
 | `agent_access.private_network` | `loopback` | `loopback`, `all`, `none` | Which private addresses agents may load. |
 | `cookie_import` | `true` | `true`, `false` | Whether cookies can be imported from installed browsers and JSON files. See [Cookie import](#cookie-import). |
 | `keep_session_cookies` | `true` | `true`, `false` | Keep session cookies across engine restarts. Turning it off deletes every saved snapshot. |
+| `extensions` | `true` | `true`, `false` | Run installed Manifest V3 extensions in eligible profiles. Off keeps their data. See [Extensions](#extensions). |
 | `offer_to_save_passwords` | `true` | `true`, `false` | Offer to save a login a person typed. See [Passwords and passkeys](#passwords-and-passkeys). |
 | `password_fill_reauth` | `false` | `true`, `false` | Ask for the system password before every saved-password fill. |
 | `network.port_discovery` | `true` | `true`, `false` | Find dev servers that listen on this machine and on linked machines. See [Network](#network). |
@@ -552,6 +554,66 @@ the dashboard starts, so a recording running when Overdeck stops is lost.
 The browser opens `.html`, `.htm`, `.pdf` and `.svg` files that lie inside a registered project or
 its workspaces folder, and nothing else. A local page reads only files in its own folder and below.
 
+## Extensions
+
+Manifest V3 extensions run in every profile except Incognito and the Agents profile. Installs are
+for the whole machine; each profile has its own on/off state, pins, granted access and data. Manage
+them in **Settings → Browser → Extensions**, from the pane's **Extensions** menu, or with
+`pan browser extensions` (see [pan browser](/cli/core-commands#pan-browser)). How they work in the
+pane: [Extensions](/features/browser#extensions).
+
+**The switch.** `browser.extensions` in `~/.overdeck/config.yaml` (default `true`), or **Browser
+extensions** in Settings, turns every extension on or off at once, without a restart. Off keeps
+their data. The managed policy key `browser.extensions` can set or lock it (see
+[Managed policy](#managed-policy)):
+
+```json
+{
+  "schemaVersion": 1,
+  "organization": "Acme IT",
+  "settings": {
+    "browser.extensions": { "value": false, "locked": true }
+  }
+}
+```
+
+Overdeck decides in this order: a policy file it cannot read turns extensions off; a locked policy
+value wins; then `config.yaml`; then an unlocked policy value; then on. A locked value shows the
+organization's message in Settings and refuses changes there.
+
+**Who can change them.** Only a person installs, turns on, grants access to or updates an extension.
+The `pan browser extensions` verbs that do so refuse to run from an agent's shell, and the routes
+refuse agent requests. Agents can list and restart extensions on in their tab's profile.
+
+**Storage.** Everything lives under `~/.overdeck/browser/extensions/`:
+
+| Path | What it holds |
+| --- | --- |
+| `store/<id>/<version>/` | A Chrome Web Store install, unpacked from its verified package. |
+| `unpacked/<hash>/` | Overdeck's copy of an unpacked folder. **Reload from folder** copies it again. |
+| `prepared/<profile>/<id>/` | What each profile loads: the install with Overdeck's small helper scripts and the access you granted. |
+| `NativeMessagingHosts/` | Native host manifests you add for Overdeck only. |
+
+Each extension's own data (`chrome.storage`, IndexedDB) stays in its profile's folder. **Remove**
+deletes the extension and its data in every profile.
+
+**Native messaging.** An extension that talks to an app on your computer uses that app's host
+manifest. At each profile start Overdeck copies the manifests that name an extension on in that
+profile into the profile, from these folders:
+
+| OS | Folders searched |
+| --- | --- |
+| Linux | `~/.overdeck/browser/extensions/NativeMessagingHosts`, then `NativeMessagingHosts` under `$XDG_CONFIG_HOME` (default `~/.config`) for `google-chrome`, `chromium`, Brave, Edge, Vivaldi, Helium and Opera, then `/etc/opt/chrome/native-messaging-hosts` and `/etc/chromium/native-messaging-hosts` |
+| macOS | `~/.overdeck/browser/extensions/NativeMessagingHosts`, then `NativeMessagingHosts` under `~/Library/Application Support` for Google Chrome, Chromium and the same other browsers, then `/Library/Google/Chrome/NativeMessagingHosts` and `/Library/Application Support/Chromium/NativeMessagingHosts`. Overdeck also copies them into `~/Library/Application Support/Chromium/NativeMessagingHosts`, never over a file it did not write. |
+| Windows | Not available in this release. |
+
+An extension's **Details** in Settings say `Native app: <name> found` or `Native app <name> not
+found`.
+
+**External engines.** With `browser.engine: external`, a browser that refuses to load extensions
+shows `This browser engine cannot load extensions: <error>. Set browser.engine: bundled to use
+extensions.` Tabs keep working.
+
 ## Agent browser access
 
 Agents drive the browser through the `browser_*` tools and the `pan browser` agent verbs (see
@@ -608,8 +670,8 @@ file:
 }
 ```
 
-`settings` may hold `browser.agentAccess`, `browser.cookieImport` and `browser.previewTunnel`, each
-`{ "value": true | false, "locked": true | false }`. A locked value wins over `config.yaml`, and
+`settings` may hold `browser.agentAccess`, `browser.cookieImport`, `browser.previewTunnel` and
+`browser.extensions`, each `{ "value": true | false, "locked": true | false }`. A locked value wins over `config.yaml`, and
 Settings shows "Set by Acme IT" with the support link. An unlocked value is a default that
 `config.yaml` overrides. Overdeck reads the file at most every 30 seconds. A file it cannot read,
 or one with an unknown key, refuses agent browser access until it is fixed, and Settings shows why.

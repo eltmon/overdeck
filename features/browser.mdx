@@ -377,6 +377,59 @@ normally end when the browser engine restarts. With this setting on (the default
 Browser → Session & cookies**), Overdeck keeps them for every profile except Incognito. See
 [Cookie import](/configuration/browser#cookie-import).
 
+## Extensions
+
+Overdeck's browser runs Chrome extensions built for Manifest V3, in every profile except Incognito
+and the Agents profile. Each profile has its own on/off state, pins and data. Turn extensions on or
+off for the whole machine with **Browser extensions** in **Settings → Browser → Extensions** (see
+[Extensions](/configuration/browser#extensions)).
+
+**Add an extension.** Choose one of these:
+
+- **From the Chrome Web Store.** Open a store page in an Overdeck tab and press **Add to Overdeck**
+  in the bar above the page. The store's own **Add to Chrome** button opens the same prompt. You can
+  also use **Add from Chrome Web Store…** in the pane's **Extensions** menu or in Settings, or the
+  command palette's **Add browser extension…**, and paste a store link or the 32-letter extension
+  ID.
+- **From a folder.** In **Settings → Browser → Extensions**, press **Load unpacked…** and give the
+  absolute path of an unpacked extension folder on the machine that runs the dashboard. Overdeck
+  loads a copy; **Reload from folder** copies it again after you change it.
+
+The prompt, `Add "<name>"?`, lists what the extension can do and which sites it can read and change.
+Choose the profile to turn it on in, then press **Add extension**. Manifest V2 extensions are
+refused with "Overdeck supports Manifest V3 extensions only".
+
+**The toolbar.** The pane's **Extensions** button (the puzzle piece) lists the extensions on in the
+tab's profile. **Pin** puts an extension's icon on the toolbar, with its badge. Each row's **⋯**
+menu has **Options**, **Open side panel**, **Keyboard shortcuts** and **Manage extensions**. After
+your first install, a hint points at the button once.
+
+- **Popups** open under the extension's icon, or under the Extensions button when it is not
+  pinned. Escape or a click outside closes them.
+- **Side panels** dock on the right of the pane. Drag the edge to make one 280 to 640 pixels wide;
+  **Close side panel** closes it.
+- **Options pages** open in a new tab with the same profile.
+- **Context menus.** An extension's items appear in the page's right-click menu after a separator.
+  An extension with more than one item gets its own submenu.
+- **Notifications** appear as dashboard toasts; **Open** passes the click to the extension.
+- **Keyboard shortcuts** an extension declares work while the pane has focus. A key Chrome keeps
+  for itself shows "Not available in a browser tab".
+
+**Permission prompts.** When an extension asks for more access while it runs, the pane shows
+`"<name>" wants more access` with **Allow** and **Deny**. Allow restarts the extension with the new
+access; its data stays. A prompt nobody answers in 2 minutes counts as Deny.
+
+**Updates.** Store extensions update by themselves. An update that asks for new access waits: its
+row in Settings says `Update to <version> needs new access`, and **Review access** shows what it
+adds before you press **Update**.
+
+**What agents can do.** Agents can list the extensions on in their tab's profile and restart one
+(`pan browser extension list|reload`, or the `browser_extensions` tool). Only a person can install,
+turn on, approve access or update an extension. Agents cannot act on an extension's own pages.
+
+From a terminal, manage extensions with `pan browser extensions` (see
+[pan browser](/cli/core-commands#pan-browser)).
+
 ## Passwords and passkeys
 
 The browser can save the logins you type and fill them back in. Saved logins stay on the
@@ -665,3 +718,11 @@ relay this counts toward the relay add-on like any other phone traffic.
 - Local files on a linked machine open on that machine once linked-machine browsing arrives.
 - Agents cannot open local files (`browser_navigate` refuses `file:` addresses).
 - A page that prints while it first loads, before the tab is fully set up, is not caught.
+- Extensions never run in Incognito or the Agents profile.
+- Extensions that use Google sign-in (`chrome.identity`) are installed with a note, but that part of
+  them does not work.
+- Only Manifest V3 extensions install. Per-site access controls ("On click", "On specific sites")
+  are not offered: an extension gets the site access it asks for at install.
+- An external browser engine that refuses to load extensions shows "This browser engine cannot load
+  extensions"; set `browser.engine: bundled` to use them.
+- Native messaging is not available on Windows.

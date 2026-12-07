@@ -16,6 +16,9 @@
  * `browser.network.*` paths it sets, validated strictly (a bad value names its field).
  * PAN-6052 (P16) adds the Captures keys `capture_retention_days`, `recording_frame_rate` and
  * `recording_show_input`, validated the same way.
+ *
+ * PAN-6048 (P12) adds `extensions`, the browser-extensions switch. A locked managed policy is
+ * refused by the route before it calls the writer (`decideExtensions(...).locked` → 409 `policy_denied`).
  */
 import { readFile } from 'node:fs/promises';
 import {
@@ -79,6 +82,8 @@ export interface BrowserProfileSettings {
   readonly captureRetentionDays: number;
   readonly recordingFrameRate: BrowserRecordingFrameRate;
   readonly recordingShowInput: boolean;
+  // PAN-6048 Extensions.
+  readonly extensions: boolean;
 }
 
 export type BrowserProfileSettingsInput = Omit<Partial<BrowserProfileSettings>, 'network'> & {
@@ -121,6 +126,7 @@ const KEY_PATHS = {
   captureRetentionDays: 'capture_retention_days',
   recordingFrameRate: 'recording_frame_rate',
   recordingShowInput: 'recording_show_input',
+  extensions: 'extensions',
 } as const satisfies Record<keyof BrowserProfileSettings, keyof YamlBrowserConfig>;
 
 /** PAN-6039: keys the config normalizer validates; their view reads the normalized value. */
@@ -140,6 +146,7 @@ const GENERAL_KEYS = [
   'captureRetentionDays',
   'recordingFrameRate',
   'recordingShowInput',
+  'extensions',
 ] as const satisfies ReadonlyArray<keyof BrowserProfileSettings & keyof NormalizedBrowserConfig>;
 type GeneralKey = (typeof GENERAL_KEYS)[number];
 
@@ -230,6 +237,7 @@ function viewFromDocument(doc: Document): BrowserProfileSettings {
     captureRetentionDays: normalizedKey('captureRetentionDays', raw),
     recordingFrameRate: normalizedKey('recordingFrameRate', raw),
     recordingShowInput: normalizedKey('recordingShowInput', raw),
+    extensions: normalizedKey('extensions', raw),
   };
 }
 

@@ -36,6 +36,8 @@ export interface PartitionLifecycle {
   readonly touch: (profileId: string) => void;
   /** A page is being created in the partition; the returned release ends that. */
   readonly creating: (profileId: string) => () => void;
+  /** PAN-6048: resolves once no page is being created in the partition (D-16 page adoption waits for it). */
+  readonly settled: (profileId: string) => Promise<void>;
   /** The partition closed (on purpose or not); its idle timer is moot. */
   readonly onPartitionClosed: (profileId: string) => void;
   readonly dispose: () => void;
@@ -44,6 +46,7 @@ export interface PartitionLifecycle {
 export function createPartitionLifecycle(options: PartitionLifecycleOptions): PartitionLifecycle {
   const idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const inFlight = new Map<string, number>();
+  const waiters = new Map<string, Array<() => void>>();
   const idleCloses = (profileId: string) => profileId !== DEFAULT_PROFILE_ID && profileId !== INCOGNITO_BROWSER_PROFILE_ID;
 
   const cancel = (profileId: string) => {
@@ -83,10 +86,19 @@ export function createPartitionLifecycle(options: PartitionLifecycleOptions): Pa
         released = true;
         const left = (inFlight.get(profileId) ?? 1) - 1;
         if (left > 0) inFlight.set(profileId, left);
-        else inFlight.delete(profileId);
+        else {
+          inFlight.delete(profileId);
+          for (const wake of waiters.get(profileId)?.splice(0) ?? []) wake();
+        }
         touch(profileId);
       };
     },
+    settled: (profileId) =>
+      (inFlight.get(profileId) ?? 0) === 0
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => {
+            waiters.set(profileId, [...(waiters.get(profileId) ?? []), resolve]);
+          }),
     onTabGone: (tab, closedTab) => {
       const { profileId } = tab;
       if (profileId === DEFAULT_PROFILE_ID || options.liveTabCount(profileId) > 0) return;

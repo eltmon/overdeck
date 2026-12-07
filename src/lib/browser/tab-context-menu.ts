@@ -12,6 +12,11 @@
  * - `contextAction inspect` (PAN-6049, D-11) finds the node under the controller's last right-button
  *   press (top-frame CSS px, so elements in same-process iframes resolve), falling back to the
  *   menu's probe point, and asks the tab's docked DevTools to select it (`inspectSink`).
+ *
+ * PAN-6048 §5.12: the `contextMenu` output also carries `extensionItems`, the `chrome.contextMenus`
+ * items of the extensions running in the tab's partition that the click shows
+ * (context-menu-items.ts); `latestContextMenu` gives tab-extensions.ts the open menu for
+ * `extensionMenuAction`.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -21,6 +26,8 @@ import { Effect } from 'effect';
 import { pushChromeOutput } from './chrome-output.js';
 import { onProbeEvent } from './chrome-probe.js';
 import { inspectSink } from './devtools-tabs.js';
+import { matchingMenuItems, type ContextMenuClick } from './extensions/context-menu-items.js';
+import { extensionRuntimeFor } from './extensions/runtime-registry.js';
 import type { ServerTab, TabChromeFeature } from './host-types.js';
 import { saveUrlAsDownload } from './tab-downloads.js';
 
@@ -57,11 +64,27 @@ export async function runEditCommand(tab: Pick<ServerTab, 'cdp'>, command: EditC
 }
 
 interface MenuState {
-  latest: { readonly id: string; readonly imageUrl: string | null; readonly x: number; readonly y: number } | null;
+  latest: ({ readonly id: string; readonly x: number; readonly y: number } & ContextMenuClick) | null;
   stop: (() => void) | null;
 }
 
 const menus = new WeakMap<ServerTab, MenuState>();
+
+/** PAN-6048: the tab's open context menu (the latest one), or null. */
+export function latestContextMenu(tab: ServerTab): MenuState['latest'] {
+  return menus.get(tab)?.latest ?? null;
+}
+
+/** The extension items of the running extensions of the tab's partition that the click shows. */
+async function extensionItemsFor(tab: ServerTab, click: ContextMenuClick) {
+  const runtime = await extensionRuntimeFor(tab.page.context());
+  const workers = runtime?.status().state === 'loaded' ? runtime.workers() : null;
+  if (!runtime || !workers) return [];
+  return runtime
+    .extensions()
+    .filter((extension) => extension.running)
+    .flatMap((extension) => matchingMenuItems(extension.extensionId, workers.state(extension.extensionId).menus, click));
+}
 
 /** The image as `clipboard{image}` for the controller; nothing when it is too large or not an image. */
 async function copyImage(tab: ServerTab, url: string): Promise<void> {
@@ -95,8 +118,13 @@ export const feature: TabChromeFeature = {
     menus.set(tab, state);
     state.stop = onProbeEvent(tab, 'contextmenu', (event) => {
       const id = randomUUID();
-      state.latest = { id, imageUrl: event.imageUrl, x: event.x, y: event.y };
-      pushChromeOutput(tab, { type: 'contextMenu', id, ...event }, { controllerOnly: true });
+      const click: ContextMenuClick = { pageUrl: tab.page.url(), linkUrl: event.linkUrl, imageUrl: event.imageUrl, selectionText: event.selectionText, editable: event.editable };
+      state.latest = { id, x: event.x, y: event.y, ...click };
+      void extensionItemsFor(tab, click)
+        .catch(() => [])
+        .then((extensionItems) => {
+          pushChromeOutput(tab, { type: 'contextMenu', id, ...event, ...(extensionItems.length > 0 ? { extensionItems } : {}) }, { controllerOnly: true });
+        });
     });
   },
   input: (tab, viewer, message, internals) =>

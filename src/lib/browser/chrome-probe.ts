@@ -31,6 +31,8 @@ export interface ChromeProbeEvents {
   readonly shortcut: { readonly action: ChromeProbeShortcut };
   readonly copy: { readonly text: string };
   readonly media: { readonly audible: boolean };
+  /** PAN-6048: the store's own install button was clicked on a detail page. */
+  readonly storeInstall: { readonly extensionId: string };
 }
 
 export type ChromeProbeKind = keyof ChromeProbeEvents;
@@ -84,6 +86,10 @@ export function parseProbePayload(payload: string): { [K in ChromeProbeKind]: { 
         : null;
     case 'media':
       return typeof value.audible === 'boolean' ? { kind: 'media', event: { audible: value.audible } } : null;
+    case 'storeInstall':
+      return typeof value.extensionId === 'string' && /^[a-p]{32}$/.test(value.extensionId)
+        ? { kind: 'storeInstall', event: { extensionId: value.extensionId } }
+        : null;
     default:
       return null;
   }

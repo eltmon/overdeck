@@ -368,6 +368,18 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/cookie-import/open-full-disk-access', scope: 'admin' },
   { method: 'POST', path: '/api/browser/cookie-import/:checkId/run', scope: 'admin' },
   { method: 'GET', path: '/api/browser/cookie-import/:checkId', scope: 'admin' },
+  // PAN-6048: browser extensions (P12). People install, turn on and approve; agents never do (D-11).
+  { method: 'GET', path: '/api/browser/extensions', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/extensions/settings', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/extensions/preview', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/extensions/check-updates', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/extensions', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/extensions/:extensionId', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/extensions/:extensionId/reload', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/extensions/:extensionId/profiles/:profileId', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/extensions/:extensionId/update', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/extensions/:extensionId/options', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/extensions/:extensionId/icon', scope: 'admin' },
   // PAN-6046: saved passwords (P10). Person-only on top of admin (routes/browser-passwords.ts, D-8).
   { method: 'GET', path: '/api/browser/passwords/status', scope: 'admin' },
   { method: 'GET', path: '/api/browser/passwords/:profileId/entries', scope: 'admin' },
@@ -417,6 +429,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/agent/query', scope: 'read:state' },
   { method: 'POST', path: '/api/browser/agent/evaluate', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/wait', scope: 'read:state' },
+  // PAN-6048 (D-11): agents list and restart extensions; they never install, turn on or grant.
+  { method: 'GET', path: '/api/browser/agent/extensions', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/agent/extensions/:extensionId/reload', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/dialog', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/resize', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/appearance', scope: 'tell' },

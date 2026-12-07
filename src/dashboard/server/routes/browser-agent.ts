@@ -325,6 +325,8 @@ export type Operation = (input: {
   readonly runtime: AgentRuntime;
   readonly body: unknown;
   readonly query: URLSearchParams;
+  /** PAN-6048: the route's path parameters (`:extensionId`). */
+  readonly params: Readonly<Record<string, string | undefined>>;
 }) => Promise<AgentAnswer>;
 
 /** An operation's JSON answer (the observe routes, PAN-6043, use it too). */
@@ -365,6 +367,7 @@ export function agentRoute(method: 'GET' | 'POST', path: HttpRouter.PathInput, o
         }
         const body = method === 'POST' ? yield* readBody : {};
         const service = yield* ServerBrowser;
+        const params = yield* HttpRouter.params;
         const query = new URL(request.url, 'http://localhost').searchParams;
         const headerValue = request.headers[BROWSER_AGENT_HEADER];
         const agentHeader = typeof headerValue === 'string' ? headerValue : undefined;
@@ -384,7 +387,7 @@ export function agentRoute(method: 'GET' | 'POST', path: HttpRouter.PathInput, o
               return answerResponse(await forwardToBridge(bridge, { method, path: String(path), query, body }, caller, deps));
             }
             try {
-              return answerResponse(await operation({ caller, runtime: runtimeFor(service, deps), body, query }));
+              return answerResponse(await operation({ caller, runtime: runtimeFor(service, deps), body, query, params }));
             } catch (error) {
               const answer = agentErrorAnswer(error);
               const failed = answer.body as { error?: unknown; reason?: unknown; message?: unknown } | null;

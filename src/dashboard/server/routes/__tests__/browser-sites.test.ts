@@ -57,6 +57,8 @@ const profilesService = async () => {
       return settings;
     },
     profilesDir: () => '/test/browser/profiles',
+    extensions: { deleteProfileRows: async () => undefined },
+    extensionsDir: () => '/test/browser/extensions',
     linkedEnvironmentIds: async () => [],
     readdir: async () => [],
     rm: async () => undefined,

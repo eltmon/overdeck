@@ -210,6 +210,7 @@
     "drizzle-orm": "^0.45.3",
     "effect": "4.0.0-beta.73",
     "execa": "^8.0.1",
+    "fflate": "0.8.3",
     "inquirer": "^9.3.8",
     "js-yaml": "^4.3.2",
     "jsonc-parser": "^3.3.1",

@@ -66,6 +66,8 @@ export interface YamlBrowserConfig {
   };
   /** Cookie import from installed browsers and JSON files (PAN-6045 D-10). */
   cookie_import?: boolean;
+  /** Manifest V3 extensions in eligible profiles (PAN-6048 D-6). */
+  extensions?: boolean;
   /** Snapshot session cookies so they survive engine restarts (PAN-6045 D-7). */
   keep_session_cookies?: boolean;
   /** Offer to save a login a person typed (PAN-6046 D-18). */
@@ -120,6 +122,9 @@ export interface NormalizedBrowserConfig {
   cookieImport: boolean;
   /** Whether config.yaml sets `cookie_import`; an unlocked managed-policy value applies only when it does not (D-10). */
   cookieImportSet: boolean;
+  extensions: boolean;
+  /** Whether config.yaml sets `extensions`; an unlocked managed-policy value applies only when it does not (PAN-6048 D-6). */
+  extensionsSet: boolean;
   keepSessionCookies: boolean;
   // PAN-6046 (P10) Passwords.
   offerToSavePasswords: boolean;
@@ -212,6 +217,8 @@ export const DEFAULT_NORMALIZED_BROWSER: NormalizedBrowserConfig = {
   agentAccess: { enabled: true, enabledSet: false, projects: {}, privateNetwork: 'loopback' },
   cookieImport: true,
   cookieImportSet: false,
+  extensions: true,
+  extensionsSet: false,
   keepSessionCookies: true,
   offerToSavePasswords: true,
   passwordFillReauth: false,
@@ -331,6 +338,14 @@ export function normalizeBrowserConfig(
     }
     next.cookieImport = cookieImport;
     next.cookieImportSet = true;
+  }
+  const extensions = block.extensions;
+  if (extensions !== undefined) {
+    if (typeof extensions !== 'boolean') {
+      throw new Error(`config.yaml: browser.extensions must be true or false (got: ${String(extensions)})`);
+    }
+    next.extensions = extensions;
+    next.extensionsSet = true;
   }
   // PAN-6047: an invalid network value falls back with a warning instead of failing the load.
   next.network = normalizeBrowserNetwork(block.network, current.network);

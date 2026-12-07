@@ -1,8 +1,13 @@
-/** The browser pane's keyboard shortcuts (PAN-6039, FR-21, D-12). */
+/**
+ * The browser pane's keyboard shortcuts (PAN-6039, FR-21, D-12). PAN-6048 (D-23) adds each
+ * enabled extension's declared command shortcuts, which send `extensionCommand` (hidden from the
+ * ? sheet; the Extensions menu lists them).
+ */
 import { useEffect } from 'react'
 
 import { registerShortcut, type ShortcutDef } from '../../../../lib/shortcuts/registry'
 import type { BrowserChromeContextValue } from './browserChromeContext'
+import { chromeShortcutToSpec } from './extensions/extensionShortcuts'
 
 function browserShortcuts(ctx: BrowserChromeContextValue): readonly ShortcutDef[] {
   const insideThisPane = (event: KeyboardEvent) =>
@@ -26,7 +31,23 @@ function browserShortcuts(ctx: BrowserChromeContextValue): readonly ShortcutDef[
     shortcut('browser.hard-reload', { mac: 'Ctrl+Alt+Shift+R', other: 'Ctrl+Alt+Shift+R' }, 'Hard reload browser page', 'Navigation', () => ctx.actions.reload(true)),
     shortcut('browser.back', { mac: 'Meta+[', other: 'Alt+ArrowLeft' }, 'Browser back', 'Navigation', () => ctx.actions.back()),
     shortcut('browser.forward', { mac: 'Meta+]', other: 'Alt+ArrowRight' }, 'Browser forward', 'Navigation', () => ctx.actions.forward()),
+    ...extensionShortcuts(ctx, shortcut),
   ]
+}
+
+function extensionShortcuts(
+  ctx: BrowserChromeContextValue,
+  shortcut: (id: string, keys: ShortcutDef['keys'], label: string, group: ShortcutDef['group'], run: ShortcutDef['run']) => ShortcutDef,
+): readonly ShortcutDef[] {
+  if (ctx.extensionToolbar?.state !== 'loaded') return []
+  return ctx.extensionToolbar.items.flatMap((item) =>
+    item.commands.flatMap((command) => {
+      const spec = command.shortcut === null ? null : chromeShortcutToSpec(command.shortcut)
+      if (spec === null) return []
+      const run = () => void ctx.send({ type: 'extensionCommand', extensionId: item.extensionId, command: command.name })
+      return [{ ...shortcut(`browser.extension.${item.extensionId}.${command.name}`, { mac: spec, other: spec }, `${item.name}: ${command.description || command.name}`, 'General', run), hidden: true }]
+    }),
+  )
 }
 
 export function useBrowserShortcuts(ctx: BrowserChromeContextValue): void {

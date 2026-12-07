@@ -17730,7 +17730,7 @@ function isEffortLevel(value) {
 }
 //#endregion
 //#region ../../packages/contracts/src/browser-profile.ts
-const NonEmptyString$8 = String$1.check(isMinLength(1));
+const NonEmptyString$9 = String$1.check(isMinLength(1));
 const trim = (value) => {
 	const trimmed = value.trim();
 	return trimmed.length === value.length ? value : trimmed;
@@ -17762,15 +17762,15 @@ const BrowserIdentityMode = Literals(["standard", "chrome"]);
 const BrowserProfileBindingScope = Union([
 	Struct({
 		kind: Literal("project"),
-		projectKey: NonEmptyString$8
+		projectKey: NonEmptyString$9
 	}),
 	Struct({
 		kind: Literal("issue"),
-		issueId: NonEmptyString$8
+		issueId: NonEmptyString$9
 	}),
 	Struct({
 		kind: Literal("conversation"),
-		name: NonEmptyString$8
+		name: NonEmptyString$9
 	})
 ]);
 Struct({
@@ -17896,13 +17896,13 @@ const BrowserPermissionRequest = Struct({
 });
 //#endregion
 //#region ../../packages/contracts/src/browser.ts
-const NonEmptyString$7 = String$1.check(isMinLength(1));
-const NonNegativeInt$5 = Int.check(isGreaterThanOrEqualTo(0));
+const NonEmptyString$8 = String$1.check(isMinLength(1));
+const NonNegativeInt$6 = Int.check(isGreaterThanOrEqualTo(0));
 const PositiveInt$4 = Int.check(isGreaterThanOrEqualTo(1));
 const BROWSER_URL_MAX_LENGTH = 2048;
-const Url$2 = NonEmptyString$7.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const Url$2 = NonEmptyString$8.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 const Title = String$1.check(isMaxLength(512));
-const BrowserTabId = NonEmptyString$7.check(isMaxLength(128));
+const BrowserTabId = NonEmptyString$8.check(isMaxLength(128));
 const BROWSER_VIEWPORT_MAX_DIMENSION = 3840;
 const BROWSER_VIEWPORT_MAX_AREA = 3840 * 2160;
 const BrowserViewportDimension = Int.check(isBetween({
@@ -17960,7 +17960,7 @@ const FaviconDataUrl = String$1.check(isMaxLength(8192), isStartsWith("data:imag
 /** The PDF a tab shows (CP-P): the document URL and the file name to save it under. */
 const BrowserTabPdf = Struct({
 	url: Url$2,
-	fileName: NonEmptyString$7.check(isMaxLength(255))
+	fileName: NonEmptyString$8.check(isMaxLength(255))
 });
 const BrowserNavStatus = Union([
 	TaggedStruct("Idle", {}),
@@ -18003,20 +18003,20 @@ const BrowserEngineFailureReason = Literals([
 const BrowserTabOwner = Union([
 	Struct({
 		kind: Literal("conversation"),
-		name: NonEmptyString$7
+		name: NonEmptyString$8
 	}),
 	Struct({
 		kind: Literal("issue"),
-		issueId: NonEmptyString$7
+		issueId: NonEmptyString$8
 	}),
 	Struct({
 		kind: Literal("floating"),
-		group: optional(NonEmptyString$7.check(isMaxLength(128)))
+		group: optional(NonEmptyString$8.check(isMaxLength(128)))
 	})
 ]);
 /** The agent assigned to drive a tab (PAN-6042 D-17); `label` is "<ISSUE-ID> · <role>" or a conversation title. */
 const BrowserTabAgent = Struct({
-	id: NonEmptyString$7,
+	id: NonEmptyString$8,
 	label: String$1
 });
 const BrowserTabLifecycle = Union([
@@ -18039,14 +18039,14 @@ const BrowserTabLifecycle = Union([
 */
 const BrowserExecutionHost = Union([Struct({ kind: Literal("local") }), Struct({
 	kind: Literal("linked"),
-	environmentId: NonEmptyString$7,
+	environmentId: NonEmptyString$8,
 	label: String$1
 })]);
 const BrowserTabSnapshot = Struct({
 	tabId: BrowserTabId,
 	owner: BrowserTabOwner,
 	/** Fixed at open. */
-	profileId: NonEmptyString$7,
+	profileId: NonEmptyString$8,
 	/** PAN-6047: where the tab's traffic leaves from. Rows written before PAN-6047 decode to local. */
 	executionHost: BrowserExecutionHost.pipe(withDecodingDefaultKey(succeed({ kind: "local" }))),
 	navStatus: BrowserNavStatus,
@@ -18087,15 +18087,15 @@ const BrowserTabSnapshot = Struct({
 Struct({
 	tabs: ArraySchema(BrowserTabSnapshot),
 	/** Identifies the current server process so revision resets are safe. */
-	serverEpoch: NonEmptyString$7,
-	revision: NonNegativeInt$5,
+	serverEpoch: NonEmptyString$8,
+	revision: NonNegativeInt$6,
 	/** PAN-6047: with an issue or conversation filter, where that owner's new tabs browse from by default. */
 	defaultExecutionHost: optional(BrowserExecutionHost)
 });
 const BrowserTabEventBaseSchema = Struct({
 	tabId: BrowserTabId,
 	createdAt: String$1,
-	serverEpoch: NonEmptyString$7,
+	serverEpoch: NonEmptyString$8,
 	/** Monotonic server state revision shared with BrowserTabListResult. */
 	revision: PositiveInt$4
 });
@@ -18157,7 +18157,7 @@ Union([
 	})
 ]);
 Struct({
-	serverEpoch: NonEmptyString$7,
+	serverEpoch: NonEmptyString$8,
 	engine: Union([Struct({
 		ok: Literal(true),
 		provider: Literals(["bundled", "external"]),
@@ -18174,8 +18174,8 @@ Struct({
 	})]),
 	warnings: ArraySchema(Literals(["no_fonts"])),
 	tabs: Struct({
-		total: NonNegativeInt$5,
-		live: NonNegativeInt$5,
+		total: NonNegativeInt$6,
+		live: NonNegativeInt$6,
 		maxTabs: PositiveInt$4
 	}),
 	memorySaver: Struct({
@@ -20779,10 +20779,10 @@ Struct({
 "•".repeat(8);
 //#endregion
 //#region ../../packages/contracts/src/browser-chrome.ts
-const NonEmptyString$6 = String$1.check(isMinLength(1));
-const NonNegativeInt$4 = Int.check(isGreaterThanOrEqualTo(0));
+const NonEmptyString$7 = String$1.check(isMinLength(1));
+const NonNegativeInt$5 = Int.check(isGreaterThanOrEqualTo(0));
 const PositiveInt$3 = Int.check(isGreaterThanOrEqualTo(1));
-const Url$1 = NonEmptyString$6.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const Url$1 = NonEmptyString$7.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 const BROWSER_FIND_MAX_MATCHES = 1e3;
 /** Longest find query. */
 const BROWSER_FIND_MAX_TEXT = 1e3;
@@ -20966,12 +20966,12 @@ function isValidSearchUrlTemplate(template) {
 }
 Struct({
 	entries: ArraySchema(Struct({
-		entryId: NonEmptyString$6,
+		entryId: NonEmptyString$7,
 		url: Url$1,
 		title: String$1,
 		/** null: a floating tab's visit, or a visit no project claimed. */
 		projectKey: NullOr(String$1),
-		profileId: NonEmptyString$6,
+		profileId: NonEmptyString$7,
 		visitCount: PositiveInt$3,
 		/** ISO timestamp. */
 		lastVisitedAt: String$1,
@@ -20986,12 +20986,12 @@ const BrowserDownloadState = Literals([
 	"failed"
 ]);
 const BrowserDownloadItem = Struct({
-	id: NonEmptyString$6,
-	fileName: NonEmptyString$6,
+	id: NonEmptyString$7,
+	fileName: NonEmptyString$7,
 	url: Url$1,
 	state: BrowserDownloadState,
 	/** Known once the file is saved. */
-	sizeBytes: NullOr(NonNegativeInt$4),
+	sizeBytes: NullOr(NonNegativeInt$5),
 	/** ISO timestamps. */
 	startedAt: String$1,
 	completedAt: NullOr(String$1),
@@ -21022,7 +21022,7 @@ Struct({
 	defaultAppearance: BrowserAppearance,
 	defaultViewport: BrowserViewportSetting,
 	/** Absolute path on the server. */
-	downloadsDir: NonEmptyString$6,
+	downloadsDir: NonEmptyString$7,
 	/** Keep session cookies across engine restarts (PAN-6045 ORCA-12). */
 	keepSessionCookies: Boolean$1,
 	/** Offer to save a login a person typed (PAN-6046 D-18, `browser.offer_to_save_passwords`). */
@@ -21075,12 +21075,12 @@ Struct({
 * Dev-server discovery on the wire (PAN-6047, PRD §5.1): the answer of
 * `GET /api/browser/dev-servers` and the input of `POST /api/browser/dev-servers/stop`.
 */
-const NonEmptyString$5 = String$1.check(isMinLength(1));
+const NonEmptyString$6 = String$1.check(isMinLength(1));
 const PositiveInt$2 = Int.check(isGreaterThanOrEqualTo(1));
-const Url = NonEmptyString$5.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const Url = NonEmptyString$6.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 /** A linked machine a dev server runs on. */
 const BrowserDevServerMachine = Struct({
-	environmentId: NonEmptyString$5,
+	environmentId: NonEmptyString$6,
 	label: String$1
 });
 Struct({
@@ -21119,11 +21119,11 @@ Struct({
 Struct({
 	pid: PositiveInt$2,
 	port: Int,
-	environmentId: optional(NonEmptyString$5)
+	environmentId: optional(NonEmptyString$6)
 });
 //#endregion
 //#region ../../packages/contracts/src/browser-cookie-import.ts
-const NonEmptyString$4 = String$1.check(isMinLength(1));
+const NonEmptyString$5 = String$1.check(isMinLength(1));
 const BrowserCookieImportSourceId = Literals([
 	"chrome",
 	"chromium",
@@ -21173,11 +21173,11 @@ const BrowserCookieImportFailureReason = Literals([
 ]);
 const BrowserCookieImportSource = Struct({
 	id: BrowserCookieImportSourceId,
-	name: NonEmptyString$4,
+	name: NonEmptyString$5,
 	engine: BrowserCookieImportEngine,
 	profiles: ArraySchema(Struct({
-		directory: NonEmptyString$4,
-		name: NonEmptyString$4,
+		directory: NonEmptyString$5,
+		name: NonEmptyString$5,
 		cookieCount: NullOr(Int)
 	})),
 	blocked: NullOr(BrowserCookieImportBlockReason)
@@ -21189,7 +21189,7 @@ const BrowserCookieImportPolicy = Struct({
 	supportUrl: NullOr(String$1)
 });
 const BrowserCookieImportRecord = Struct({
-	profileId: NonEmptyString$4,
+	profileId: NonEmptyString$5,
 	profileName: String$1,
 	sourceLabel: String$1,
 	imported: Int,
@@ -21204,19 +21204,19 @@ Struct({
 	policy: BrowserCookieImportPolicy,
 	lastImport: NullOr(BrowserCookieImportRecord),
 	/** Distinct profile ids that have at least one import in history (the new-tab hint hides for them). */
-	importedProfileIds: ArraySchema(NonEmptyString$4)
+	importedProfileIds: ArraySchema(NonEmptyString$5)
 });
 Union([Struct({
 	kind: Literal("browser"),
 	sourceId: BrowserCookieImportSourceId,
-	profileDirectory: NonEmptyString$4
+	profileDirectory: NonEmptyString$5
 }), Struct({
 	kind: Literal("file"),
-	fileName: NonEmptyString$4,
+	fileName: NonEmptyString$5,
 	text: String$1
 })]);
 Struct({
-	checkId: NonEmptyString$4,
+	checkId: NonEmptyString$5,
 	/** "Chrome · Default" or the file name. */
 	sourceLabel: String$1,
 	/** "Chrome" or "JSON file": the new profile's recorded source. */
@@ -21231,13 +21231,13 @@ Struct({
 });
 Union([Struct({
 	kind: Literal("existing"),
-	profileId: NonEmptyString$4
+	profileId: NonEmptyString$5
 }), Struct({
 	kind: Literal("new"),
-	name: NonEmptyString$4
+	name: NonEmptyString$5
 })]);
 const BrowserCookieImportResult = Struct({
-	profileId: NonEmptyString$4,
+	profileId: NonEmptyString$5,
 	profileName: String$1,
 	imported: Int,
 	skipped: Int,
@@ -21247,7 +21247,7 @@ const BrowserCookieImportResult = Struct({
 	skippedDomains: ArraySchema(String$1)
 });
 Struct({
-	checkId: NonEmptyString$4,
+	checkId: NonEmptyString$5,
 	state: Literals([
 		"running",
 		"done",
@@ -21264,15 +21264,15 @@ Struct({
 });
 //#endregion
 //#region ../../packages/contracts/src/browser-passwords.ts
-const NonEmptyString$3 = String$1.check(isMinLength(1));
+const NonEmptyString$4 = String$1.check(isMinLength(1));
 /** Ids the page script or the server mint (field tokens, request ids, prompt ids). */
 const Token = String$1.check(isMinLength(1), isMaxLength(200));
 /** The longest username the save prompt accepts (an edited username, D-17d). */
 const BROWSER_PASSWORD_MAX_USERNAME = 1e3;
 Struct({
-	id: NonEmptyString$3,
+	id: NonEmptyString$4,
 	/** `scheme://host[:port]` of the page the login was saved from. */
-	origin: NonEmptyString$3,
+	origin: NonEmptyString$4,
 	username: String$1,
 	createdAt: Int,
 	updatedAt: Int,
@@ -21280,9 +21280,9 @@ Struct({
 });
 /** One fill-dropdown row. */
 const BrowserPasswordSuggestion = Struct({
-	entryId: NonEmptyString$3,
+	entryId: NonEmptyString$4,
 	username: String$1,
-	origin: NonEmptyString$3,
+	origin: NonEmptyString$4,
 	/** False when matched by registrable domain only; the dropdown labels these with their origin. */
 	exactOrigin: Boolean$1
 });
@@ -21301,7 +21301,7 @@ const BrowserPasswordRect = Struct({
 /** A pending save offer. The captured password stays in server memory (PRD D-10, H-4). */
 const BrowserPasswordSavePrompt = Struct({
 	promptId: Token,
-	origin: NonEmptyString$3,
+	origin: NonEmptyString$4,
 	username: String$1,
 	mode: Literals(["save", "update"]),
 	/** The Overdeck profile the login would be saved in. */
@@ -21470,7 +21470,7 @@ const maxString = (n) => String$1.check(isMaxLength(n));
 const DesignId = String$1.check(isMinLength(1), isMaxLength(DESIGN_ID_MAX_LENGTH));
 const Label = maxString(BROWSER_DESIGN_LIMITS.labelMaxLength);
 const StyleValue = maxString(STYLE_VALUE_MAX_LENGTH);
-const NonNegativeInt$3 = Int.check(isGreaterThanOrEqualTo(0));
+const NonNegativeInt$4 = Int.check(isGreaterThanOrEqualTo(0));
 const PositiveInt$1 = Int.check(isGreaterThanOrEqualTo(1));
 const maxItems = (item, n) => ArraySchema(item).check(isMaxLength(n));
 const BrowserDesignTool = Literals([
@@ -21736,7 +21736,7 @@ const BrowserNoteScreenshot = Struct({
 	path: String$1,
 	width: PositiveInt$1,
 	height: PositiveInt$1,
-	bytes: NonNegativeInt$3
+	bytes: NonNegativeInt$4
 });
 const BrowserNoteImage = Struct({
 	id: String$1,
@@ -21771,8 +21771,8 @@ Struct({
 });
 //#endregion
 //#region ../../packages/contracts/src/browser-capture.ts
-const NonNegativeInt$2 = Int.check(isGreaterThanOrEqualTo(0));
-const NonEmptyString$2 = String$1.check(isMinLength(1));
+const NonNegativeInt$3 = Int.check(isGreaterThanOrEqualTo(0));
+const NonEmptyString$3 = String$1.check(isMinLength(1));
 /** Encoder frame rates `browser.recording_frame_rate` accepts. */
 const BROWSER_RECORDING_FRAME_RATES = [30, 60];
 /** Range and default of `browser.capture_retention_days`. */
@@ -21783,12 +21783,12 @@ const BROWSER_CAPTURE_RETENTION_DAYS = {
 };
 /** One file of the captures folder. */
 const BrowserCapture = Struct({
-	name: NonEmptyString$2,
+	name: NonEmptyString$3,
 	kind: Literals(["screenshot", "recording"]),
 	/** Absolute path on the dashboard host. */
-	path: NonEmptyString$2,
-	mimeType: NonEmptyString$2,
-	sizeBytes: NonNegativeInt$2,
+	path: NonEmptyString$3,
+	mimeType: NonEmptyString$3,
+	sizeBytes: NonNegativeInt$3,
 	/** ISO 8601. */
 	createdAt: String$1,
 	/** The page the capture was taken of, when known (a listed file does not record it). */
@@ -21799,9 +21799,9 @@ const BrowserCapture = Struct({
 Struct({
 	captures: ArraySchema(BrowserCapture),
 	/** Every capture in the folder, not only the listed ones. */
-	count: NonNegativeInt$2,
-	totalBytes: NonNegativeInt$2,
-	directory: NonEmptyString$2
+	count: NonNegativeInt$3,
+	totalBytes: NonNegativeInt$3,
+	directory: NonEmptyString$3
 });
 Union([Struct({
 	action: Literal("start"),
@@ -21817,9 +21817,172 @@ const BrowserRecordingEndReason = Literals([
 	"failed"
 ]);
 Struct({
-	root: NonEmptyString$2,
-	path: NonEmptyString$2
+	root: NonEmptyString$3,
+	path: NonEmptyString$3
 });
+//#endregion
+//#region ../../packages/contracts/src/browser-extension.ts
+const NonNegativeInt$2 = Int.check(isGreaterThanOrEqualTo(0));
+const NonEmptyString$2 = String$1.check(isMinLength(1));
+const BrowserExtensionId = String$1.check(isPattern(/^[a-p]{32}$/));
+const BrowserExtensionSource = Literals(["webstore", "unpacked"]);
+/** Features Overdeck's browser cannot give an extension; flagged at install and in Settings. */
+const BrowserExtensionUnsupportedFeature = Literals(["identity"]);
+/** One installed extension, from its current pristine folder. */
+const BrowserExtensionInstalled = Struct({
+	id: BrowserExtensionId,
+	name: NonEmptyString$2,
+	version: NonEmptyString$2,
+	source: BrowserExtensionSource,
+	/** The folder an unpacked extension was loaded from; null for Web Store installs. */
+	sourcePath: NullOr(String$1),
+	description: String$1,
+	/** Path of the toolbar icon inside the extension folder, relative. */
+	iconPath: NullOr(String$1),
+	permissions: ArraySchema(String$1),
+	hostPermissions: ArraySchema(String$1),
+	optionalPermissions: ArraySchema(String$1),
+	optionalHostPermissions: ArraySchema(String$1),
+	optionsPage: NullOr(String$1),
+	popupPage: NullOr(String$1),
+	sidePanelPage: NullOr(String$1),
+	hasWorker: Boolean$1,
+	nativeMessaging: Boolean$1,
+	unsupported: ArraySchema(BrowserExtensionUnsupportedFeature),
+	/** Epoch ms. */
+	installedAt: NonNegativeInt$2,
+	/** Epoch ms. */
+	updatedAt: NonNegativeInt$2
+});
+/** One extension in one profile. */
+const BrowserExtensionProfileState = Struct({
+	extensionId: BrowserExtensionId,
+	profileId: BrowserProfileId,
+	enabled: Boolean$1,
+	pinned: Boolean$1,
+	granted: Struct({
+		permissions: ArraySchema(String$1),
+		hostPermissions: ArraySchema(String$1)
+	})
+});
+/** A Web Store update that asks for more access; it waits for **Review access**. */
+const BrowserExtensionHeldUpdate = Struct({
+	version: NonEmptyString$2,
+	newWarnings: ArraySchema(String$1)
+});
+const BrowserExtensionNativeHost = Struct({
+	name: NonEmptyString$2,
+	found: Boolean$1
+});
+/** An installed extension as Settings lists it. */
+const BrowserExtensionView = Struct({
+	...BrowserExtensionInstalled.fields,
+	profiles: ArraySchema(BrowserExtensionProfileState),
+	heldUpdate: NullOr(BrowserExtensionHeldUpdate),
+	nativeHosts: ArraySchema(BrowserExtensionNativeHost),
+	/** Why native messaging is unavailable on this platform (Windows, CP-12B), or null. */
+	nativeHostsMessage: NullOr(String$1)
+});
+/**
+* Extension state of one profile's open partition: `loaded` (extensions run), `off` (the switch
+* or the policy turned them off), `ineligible` (Incognito, Agents or a shared context) or
+* `unsupported` (the engine refused the manager extension, D-25).
+*/
+const BrowserExtensionPartitionState = Literals([
+	"loaded",
+	"off",
+	"ineligible",
+	"unsupported"
+]);
+Struct({
+	status: Struct({
+		/** The effective `browser.extensions` switch after the managed policy. */
+		enabled: Boolean$1,
+		policy: Struct({
+			locked: Boolean$1,
+			message: NullOr(String$1)
+		}),
+		partitions: ArraySchema(Struct({
+			profileId: BrowserProfileId,
+			state: BrowserExtensionPartitionState,
+			message: NullOr(String$1)
+		}))
+	}),
+	extensions: ArraySchema(BrowserExtensionView)
+});
+Struct({
+	previewId: NonEmptyString$2,
+	id: BrowserExtensionId,
+	name: NonEmptyString$2,
+	version: NonEmptyString$2,
+	iconDataUrl: NullOr(String$1),
+	/** Plain-language permission warnings, Chrome's wording. */
+	warnings: ArraySchema(String$1),
+	/** Sites the extension can read and change. */
+	hostAccess: ArraySchema(String$1),
+	unsupported: ArraySchema(BrowserExtensionUnsupportedFeature),
+	source: BrowserExtensionSource
+});
+const BrowserExtensionCommand = Struct({
+	name: String$1,
+	/** Null when no shortcut is set. */
+	shortcut: NullOr(String$1),
+	description: String$1
+});
+/** One extension in the pane's toolbar and Extensions menu. */
+const BrowserExtensionToolbarItem = Struct({
+	extensionId: BrowserExtensionId,
+	name: NonEmptyString$2,
+	iconUrl: NullOr(String$1),
+	/** The action title (tooltip). */
+	title: String$1,
+	badgeText: String$1,
+	badgeColor: NullOr(String$1),
+	/** The action is enabled for the shown tab. */
+	enabled: Boolean$1,
+	hasPopup: Boolean$1,
+	pinned: Boolean$1,
+	sidePanel: Boolean$1,
+	options: Boolean$1,
+	commands: ArraySchema(BrowserExtensionCommand)
+});
+/** One `chrome.contextMenus` item an extension added to the page context menu. */
+const BrowserExtensionMenuItem = Struct({
+	extensionId: BrowserExtensionId,
+	itemId: String$1,
+	title: String$1,
+	type: Literals([
+		"normal",
+		"checkbox",
+		"radio",
+		"separator"
+	]),
+	checked: Boolean$1,
+	enabled: Boolean$1,
+	parentId: NullOr(String$1)
+});
+Literals([
+	"invalid_input",
+	"not_found",
+	"manifest_invalid",
+	"mv2_unsupported",
+	"crx_invalid",
+	"crx_signature",
+	"archive_unsafe",
+	"archive_too_large",
+	"download_failed",
+	"store_unavailable",
+	"already_installed",
+	"extensions_off",
+	"policy_denied",
+	"profile_ineligible",
+	"engine_unsupported",
+	"load_failed",
+	"limit_reached",
+	"request_not_pending",
+	"extension_page",
+	"agent_refused"
+]);
 //#endregion
 //#region ../../packages/contracts/src/browser-stream.ts
 /** Most characters one `text` input may carry (IME commit or paste). */
@@ -21851,144 +22014,215 @@ const AckInput = Struct({ type: Literal("ack") });
 const TakeControlInput = Struct({ type: Literal("takeControl") });
 const ReleaseControlInput = Struct({ type: Literal("releaseControl") });
 const StopLoadingInput = Struct({ type: Literal("stopLoading") });
+/** Answers the pending dialog; `auth` answers also carry the challenge id and credentials. */
+const DialogInput = Struct({
+	type: Literal("dialog"),
+	accept: Boolean$1,
+	promptText: optional(DialogText),
+	authChallengeId: optional(String$1),
+	username: optional(String$1),
+	password: optional(String$1)
+});
+/** Coordinates are page CSS px. */
+const MouseInput = Struct({
+	type: Literal("mouse"),
+	action: Literals([
+		"move",
+		"down",
+		"up"
+	]),
+	x: Finite,
+	y: Finite,
+	button: BrowserStreamMouseButton,
+	/** Pressed buttons: left 1, right 2, middle 4, back 8, forward 16. */
+	buttons: NonNegativeInt$1,
+	clickCount: Int.check(isBetween({
+		minimum: 0,
+		maximum: 3
+	})),
+	modifiers: Modifiers
+});
+const WheelInput = Struct({
+	type: Literal("wheel"),
+	x: Finite,
+	y: Finite,
+	deltaX: Finite,
+	deltaY: Finite,
+	modifiers: Modifiers
+});
+const KeyInput = Struct({
+	type: Literal("key"),
+	action: Literals(["down", "up"]),
+	key: String$1,
+	code: String$1,
+	/** Windows virtual key code (DOM `keyCode`); Enter, Backspace and arrows need it. */
+	keyCode: optional(NonNegativeInt$1),
+	/** Only for printable keys without Ctrl or Meta. */
+	text: optional(String$1),
+	modifiers: Modifiers
+});
+/** Inserted text: an IME commit or a paste. */
+const TextInput = Struct({
+	type: Literal("text"),
+	text: String$1.check(isMinLength(1), isMaxLength(BROWSER_STREAM_TEXT_LIMIT))
+});
+/** The pane size in CSS px; only the controller's resize applies, clamped by the server. */
+const ResizeInput = Struct({
+	type: Literal("resize"),
+	width: Int,
+	height: Int
+});
+const NavigateInput = Struct({
+	type: Literal("navigate"),
+	url: NonEmptyString$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH))
+});
+const HistoryInput = Struct({
+	type: Literal("history"),
+	delta: Literals([-1, 1])
+});
+const ReloadInput = Struct({
+	type: Literal("reload"),
+	ignoreCache: optional(Boolean$1)
+});
+/** Chooses option `index` of the open `<select>` menu `id`. */
+const SelectMenuInput = Struct({
+	type: Literal("selectMenu"),
+	id: String$1,
+	index: NonNegativeInt$1
+});
+/** Answers the external-app prompt `id`; `open` means the viewer opened the link itself. */
+const ExternalAppInput = Struct({
+	type: Literal("externalApp"),
+	id: String$1,
+	open: Boolean$1
+});
+/** PAN-6219: answers the dashboard hand-off prompt `id`; `open` means the viewer opened the route itself. */
+const DashboardHandoffInput = Struct({
+	type: Literal("dashboardHandoff"),
+	id: String$1,
+	open: Boolean$1
+});
+/** Changes the tab's viewport, its site's zoom or appearance, or its mute; any viewer that can operate. */
+const AdjustInput = Struct({
+	type: Literal("adjust"),
+	viewport: optional(BrowserViewportSetting),
+	zoom: optional(Literals([
+		"in",
+		"out",
+		"reset"
+	])),
+	appearance: optional(BrowserAppearance),
+	muted: optional(Boolean$1)
+});
+/** Asks for a drop ticket before the files are POSTed (D-19); `x`/`y` in page CSS px. */
+const DropStartInput = Struct({
+	type: Literal("dropStart"),
+	x: Finite,
+	y: Finite,
+	count: Int.check(isBetween({
+		minimum: 1,
+		maximum: 20
+	}))
+});
+const FindInput = Struct({
+	type: Literal("find"),
+	text: String$1.check(isMinLength(1), isMaxLength(BROWSER_FIND_MAX_TEXT)),
+	forward: Boolean$1,
+	/** Move to the next match of the same text instead of starting a new search. */
+	findNext: Boolean$1
+});
+const FindStopInput = Struct({ type: Literal("findStop") });
+/** Runs an edit command in the page as a real keystroke (D-10). */
+const EditCommandInput = Struct({
+	type: Literal("editCommand"),
+	command: Literals([
+		"undo",
+		"redo",
+		"cut",
+		"copy",
+		"paste",
+		"selectAll"
+	])
+});
+/** An image action, or Inspect (PAN-6049), of the context menu `menuId`. */
+const ContextActionInput = Struct({
+	type: Literal("contextAction"),
+	menuId: String$1,
+	action: Literals([
+		"copyImage",
+		"saveImage",
+		"inspect"
+	])
+});
+/** A rich paste from the viewer's clipboard. */
+const PasteInput = Struct({
+	type: Literal("paste"),
+	text: String$1.check(isMaxLength(BROWSER_CLIPBOARD_MAX_TEXT)),
+	html: optional(String$1.check(isMaxLength(BROWSER_CLIPBOARD_MAX_TEXT)))
+});
+const ExtensionToken = String$1.check(isMinLength(1), isMaxLength(256));
 Union([
 	AckInput,
 	TakeControlInput,
 	ReleaseControlInput,
-	Struct({
-		type: Literal("dialog"),
-		accept: Boolean$1,
-		promptText: optional(DialogText),
-		authChallengeId: optional(String$1),
-		username: optional(String$1),
-		password: optional(String$1)
-	}),
-	Struct({
-		type: Literal("mouse"),
-		action: Literals([
-			"move",
-			"down",
-			"up"
-		]),
-		x: Finite,
-		y: Finite,
-		button: BrowserStreamMouseButton,
-		/** Pressed buttons: left 1, right 2, middle 4, back 8, forward 16. */
-		buttons: NonNegativeInt$1,
-		clickCount: Int.check(isBetween({
-			minimum: 0,
-			maximum: 3
-		})),
-		modifiers: Modifiers
-	}),
-	Struct({
-		type: Literal("wheel"),
-		x: Finite,
-		y: Finite,
-		deltaX: Finite,
-		deltaY: Finite,
-		modifiers: Modifiers
-	}),
-	Struct({
-		type: Literal("key"),
-		action: Literals(["down", "up"]),
-		key: String$1,
-		code: String$1,
-		/** Windows virtual key code (DOM `keyCode`); Enter, Backspace and arrows need it. */
-		keyCode: optional(NonNegativeInt$1),
-		/** Only for printable keys without Ctrl or Meta. */
-		text: optional(String$1),
-		modifiers: Modifiers
-	}),
-	Struct({
-		type: Literal("text"),
-		text: String$1.check(isMinLength(1), isMaxLength(BROWSER_STREAM_TEXT_LIMIT))
-	}),
-	Struct({
-		type: Literal("resize"),
-		width: Int,
-		height: Int
-	}),
-	Struct({
-		type: Literal("navigate"),
-		url: NonEmptyString$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH))
-	}),
-	Struct({
-		type: Literal("history"),
-		delta: Literals([-1, 1])
-	}),
-	Struct({
-		type: Literal("reload"),
-		ignoreCache: optional(Boolean$1)
-	}),
+	DialogInput,
+	MouseInput,
+	WheelInput,
+	KeyInput,
+	TextInput,
+	ResizeInput,
+	NavigateInput,
+	HistoryInput,
+	ReloadInput,
 	StopLoadingInput,
+	SelectMenuInput,
+	ExternalAppInput,
+	DashboardHandoffInput,
+	AdjustInput,
+	DropStartInput,
+	FindInput,
+	FindStopInput,
+	EditCommandInput,
+	ContextActionInput,
+	PasteInput,
 	Struct({
-		type: Literal("selectMenu"),
-		id: String$1,
-		index: NonNegativeInt$1
+		type: Literal("extensionAction"),
+		extensionId: BrowserExtensionId
 	}),
 	Struct({
-		type: Literal("externalApp"),
-		id: String$1,
+		type: Literal("extensionSidePanel"),
+		extensionId: BrowserExtensionId,
 		open: Boolean$1
 	}),
 	Struct({
-		type: Literal("dashboardHandoff"),
-		id: String$1,
-		open: Boolean$1
+		type: Literal("extensionOptions"),
+		extensionId: BrowserExtensionId
 	}),
 	Struct({
-		type: Literal("adjust"),
-		viewport: optional(BrowserViewportSetting),
-		zoom: optional(Literals([
-			"in",
-			"out",
-			"reset"
-		])),
-		appearance: optional(BrowserAppearance),
-		muted: optional(Boolean$1)
+		type: Literal("extensionPin"),
+		extensionId: BrowserExtensionId,
+		pinned: Boolean$1
 	}),
 	Struct({
-		type: Literal("dropStart"),
-		x: Finite,
-		y: Finite,
-		count: Int.check(isBetween({
-			minimum: 1,
-			maximum: 20
-		}))
+		type: Literal("extensionMenuAction"),
+		menuId: ExtensionToken,
+		extensionId: BrowserExtensionId,
+		itemId: ExtensionToken
 	}),
 	Struct({
-		type: Literal("find"),
-		text: String$1.check(isMinLength(1), isMaxLength(BROWSER_FIND_MAX_TEXT)),
-		forward: Boolean$1,
-		/** Move to the next match of the same text instead of starting a new search. */
-		findNext: Boolean$1
-	}),
-	Struct({ type: Literal("findStop") }),
-	Struct({
-		type: Literal("editCommand"),
-		command: Literals([
-			"undo",
-			"redo",
-			"cut",
-			"copy",
-			"paste",
-			"selectAll"
-		])
+		type: Literal("extensionCommand"),
+		extensionId: BrowserExtensionId,
+		command: ExtensionToken
 	}),
 	Struct({
-		type: Literal("contextAction"),
-		menuId: String$1,
-		action: Literals([
-			"copyImage",
-			"saveImage",
-			"inspect"
-		])
+		type: Literal("extensionPromptAnswer"),
+		requestId: ExtensionToken,
+		allow: Boolean$1
 	}),
 	Struct({
-		type: Literal("paste"),
-		text: String$1.check(isMaxLength(BROWSER_CLIPBOARD_MAX_TEXT)),
-		html: optional(String$1.check(isMaxLength(BROWSER_CLIPBOARD_MAX_TEXT)))
+		type: Literal("extensionNotificationClick"),
+		extensionId: BrowserExtensionId,
+		notificationId: ExtensionToken
 	}),
 	Struct({
 		type: Literal("probe"),
@@ -22145,7 +22379,9 @@ Union([
 		linkUrl: NullOr(String$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH))),
 		imageUrl: NullOr(String$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH))),
 		selectionText: String$1.check(isMaxLength(BROWSER_CONTEXT_MENU_SELECTION_MAX)),
-		editable: Boolean$1
+		editable: Boolean$1,
+		/** Items extensions added through `chrome.contextMenus`, grouped by extension (PAN-6048). */
+		extensionItems: optional(ArraySchema(BrowserExtensionMenuItem))
 	}),
 	Struct({
 		type: Literal("clipboard"),
@@ -22197,6 +22433,65 @@ Union([
 	}),
 	Struct({
 		type: Literal("documentNotice"),
+		message: String$1
+	}),
+	Struct({
+		type: Literal("extensionToolbar"),
+		items: ArraySchema(BrowserExtensionToolbarItem),
+		state: BrowserExtensionPartitionState,
+		message: NullOr(String$1)
+	}),
+	Struct({
+		type: Literal("extensionSurface"),
+		surfaceId: NonEmptyString$1,
+		kind: Literals(["popup", "sidePanel"]),
+		extensionId: BrowserExtensionId,
+		name: String$1,
+		/** The toolbar icon a popup floats under; null for side panels. */
+		anchorExtensionId: NullOr(BrowserExtensionId),
+		width: NonNegativeInt$1,
+		height: NonNegativeInt$1
+	}),
+	Struct({
+		type: Literal("extensionSurface"),
+		surfaceId: NonEmptyString$1,
+		closed: Literal(true),
+		reason: String$1
+	}),
+	Struct({
+		type: Literal("extensionPrompt"),
+		requestId: NonEmptyString$1,
+		kind: Literals(["permissions", "install"]),
+		extensionId: BrowserExtensionId,
+		name: String$1,
+		warnings: ArraySchema(String$1),
+		hostAccess: ArraySchema(String$1)
+	}),
+	Struct({
+		type: Literal("extensionPromptClosed"),
+		requestId: NonEmptyString$1
+	}),
+	Struct({
+		type: Literal("extensionStoreOffer"),
+		extensionId: BrowserExtensionId,
+		installed: Boolean$1
+	}),
+	Struct({
+		type: Literal("extensionStoreOffer"),
+		extensionId: Null
+	}),
+	Struct({
+		type: Literal("extensionNotice"),
+		extensionId: BrowserExtensionId,
+		name: String$1,
+		text: String$1
+	}),
+	Struct({
+		type: Literal("extensionNotification"),
+		extensionId: BrowserExtensionId,
+		name: String$1,
+		notificationId: String$1,
+		title: String$1,
 		message: String$1
 	}),
 	Struct({
@@ -22872,7 +23167,9 @@ Literals(Object.keys({
 	browser_capture_not_active: 409,
 	browser_recording_active: 409,
 	browser_recording_not_active: 409,
-	browser_intercept_limit: 409
+	browser_intercept_limit: 409,
+	extension_page: 403,
+	extension_not_found: 404
 }));
 /** Longest stored web-storage value (equals the evaluate answer limit). */
 const BROWSER_STORAGE_VALUE_MAX = BROWSER_AUTOMATION_MAX_EVALUATION_BYTES;
@@ -36258,6 +36555,8 @@ const DEFAULT_NORMALIZED_BROWSER = {
 	},
 	cookieImport: true,
 	cookieImportSet: false,
+	extensions: true,
+	extensionsSet: false,
 	keepSessionCookies: true,
 	offerToSavePasswords: true,
 	passwordFillReauth: false,
@@ -36349,6 +36648,12 @@ function normalizeBrowserConfig(raw, current) {
 		if (typeof cookieImport !== "boolean") throw new Error(`config.yaml: browser.cookie_import must be true or false (got: ${String(cookieImport)})`);
 		next.cookieImport = cookieImport;
 		next.cookieImportSet = true;
+	}
+	const extensions = block.extensions;
+	if (extensions !== void 0) {
+		if (typeof extensions !== "boolean") throw new Error(`config.yaml: browser.extensions must be true or false (got: ${String(extensions)})`);
+		next.extensions = extensions;
+		next.extensionsSet = true;
 	}
 	next.network = normalizeBrowserNetwork(block.network, current.network);
 	return normalizeGeneralSettings(block, next);
