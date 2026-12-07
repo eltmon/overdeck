@@ -20,7 +20,7 @@ import type { BrowserContext, Frame, Request, Route } from 'playwright-core';
 
 import type { BrowserHostInternals, ServerTab } from '../host-types.js';
 import { reportLoaded } from '../tab-page.js';
-import { bindGrant, grantFor, isDocumentUrl, parseDocumentUrl } from './document-grants.js';
+import { bindGrant, grantFor, isDocumentOrigin, isDocumentUrl, parseDocumentUrl } from './document-grants.js';
 import { dropDocumentExit, takeDocumentExit } from './document-exit.js';
 import { DOCUMENT_CONTENT_SECURITY_POLICY, readDocumentFile } from './document-reader.js';
 
@@ -116,7 +116,8 @@ export async function handleDocumentRequest(
   const frame = frameOf(request);
   const mainFrameTab = frame && request.isNavigationRequest() && frame.parentFrame() === null ? tabFor(frame.page()) : undefined;
   const documentRequest = isDocumentUrl(request.url());
-  if (mainFrameTab && !documentRequest && isDocumentUrl(frame?.url() ?? '')) {
+  // The page's origin, not its URL scheme: a same-origin `blob:` page of a document is a document page too.
+  if (mainFrameTab && !documentRequest && isDocumentOrigin(frame?.url() ?? '')) {
     if (!takeDocumentExit(mainFrameTab, now())) {
       notice(mainFrameTab, `The page tried to open ${originOf(request.url()) ?? 'another site'}. A document leaves only when you click a link or press Enter.`);
       await route.fulfill({ status: 204, body: '' });

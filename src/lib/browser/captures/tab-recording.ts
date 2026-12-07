@@ -657,7 +657,7 @@ async function finish(tab: Pick<ServerTab, 'page' | 'cdp' | 'closing' | 'dialog'
  * Ends the tab's recording and returns what its part file holds. The final frame, the encoder's
  * stop and the last drain get `deadlineMs`; at the deadline the drained prefix is returned with
  * `truncated: true`. Throws `recording_not_active`, `capture_timeout` when the deadline passed with
- * nothing drained, or `capture_failed` when nothing was recorded.
+ * nothing drained, or `recording_failed` when nothing was recorded.
  * The caller renames or deletes the part file.
  */
 export async function finishRecording(
@@ -695,7 +695,7 @@ export async function finishRecording(
     await unlink(recording.partPath).catch(noop);
     // Nothing was drained before the deadline: the recording is lost, not empty.
     if (timedOut) throw new BrowserCaptureError({ code: 'capture_timeout', detail: 'The recording did not finish in time and was discarded.' });
-    throw BrowserCaptureError.of('capture_failed', { reason: 'the recording captured no frames' });
+    throw BrowserCaptureError.of('recording_failed', { reason: 'the recording captured no frames' });
   }
   return {
     by: recording.by,

@@ -157,6 +157,14 @@ describe('document exits', () => {
     expect((await run(offOrigin(stale), [stale])).fulfill).toHaveBeenCalledWith({ status: 204, body: '' });
   });
 
+  it('blocks an exit from a same-origin blob: page of a document (review finding)', async () => {
+    const tab = fakeTab('tab-1');
+    const blobPage = `blob:https://${grant.id}.doc.overdeck.invalid/8db414bc-0000-4000-8000-000000000000`;
+    const blocked = await run(offOrigin(tab, { frameUrl: blobPage }), [tab]);
+    expect(blocked.fulfill).toHaveBeenCalledWith({ status: 204, body: '' });
+    expect(blocked.fallback).not.toHaveBeenCalled();
+  });
+
   it('uses up a host pass on any main-frame navigation, so the opened document cannot leave with it', async () => {
     const tab = fakeTab('tab-1');
     grantDocumentExit(tab, NOW);

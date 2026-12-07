@@ -89,6 +89,7 @@ const STATUS: Record<string, number> = {
   recording_not_active: 409,
   capture_timeout: 503,
   capture_failed: 503,
+  recording_failed: 503,
 };
 
 const failWith = (code: string, message: string) => jsonResponse({ error: code, message }, { status: STATUS[code] ?? 500 });

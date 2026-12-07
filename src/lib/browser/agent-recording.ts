@@ -90,7 +90,7 @@ async function stop(tab: ServerTab, caller: BrowserCaller, rt: Pick<ObserveRunti
     if (cause instanceof BrowserCaptureError && cause.code === 'capture_timeout') {
       throw new BrowserAgentError('browser_timeout', 'The recording did not finish within 50 s and was discarded.');
     }
-    if (cause instanceof BrowserCaptureError && cause.code === 'capture_failed') {
+    if (cause instanceof BrowserCaptureError && cause.code === 'recording_failed') {
       throw new BrowserAgentError('bad_request', 'The recording captured no frames.');
     }
     throw cause;

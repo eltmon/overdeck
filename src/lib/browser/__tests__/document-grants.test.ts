@@ -60,6 +60,9 @@ describe('document grants', () => {
     expect(grant.tabId).toBe('tab-1');
     revokeTabGrants('tab-1');
     expect(grantFor(grant.id)).toBeNull();
+    // A revoked grant still names its file for Reopen closed tab, and only when asked.
+    expect(documentAddressOf(documentUrlOf(grant))).toBeNull();
+    expect(documentAddressOf(documentUrlOf(grant), { revoked: true })).toBe(pathToFileURL(file).href);
   });
 
   it('evicts the oldest unbound grant at the limit and keeps bound ones', async () => {

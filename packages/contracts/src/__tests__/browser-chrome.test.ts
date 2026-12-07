@@ -74,6 +74,9 @@ describe("resolveAddressInput documents (PAN-6052)", () => {
     expect(resolveAddressInput("localhost:5173").kind).toBe("url")
     expect(resolveAddressInput("//cdn.example.com/x").kind).not.toBe("document")
     expect(resolveAddressInput("? /home/u").kind).toBe("search")
+    // A bare path without a document extension is not a document (review finding).
+    expect(resolveAddressInput("/r/programming").kind).toBe("search")
+    expect(resolveAddressInput("/usr/share/doc").kind).toBe("search")
   })
 })
 

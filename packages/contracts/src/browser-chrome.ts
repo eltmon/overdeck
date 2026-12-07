@@ -358,7 +358,10 @@ export interface BrowserAddressResolution {
   readonly url: string
 }
 
-/** A `file:///` address of a local path: `file://` input, a POSIX absolute path or a Windows drive path; else null. */
+/**
+ * A `file:///` address of a local path: `file://` input, or a POSIX absolute or Windows drive path
+ * ending in .html, .htm, .pdf or .svg; else null.
+ */
 export function documentAddressForInput(text: string): string | null {
   if (/^file:\/\//i.test(text)) {
     try {
@@ -368,6 +371,8 @@ export function documentAddressForInput(text: string): string | null {
       return null
     }
   }
+  // A bare path is a document only with a document extension, so `/r/programming` stays a search.
+  if (!/\.(?:html?|pdf|svg)$/i.test(text)) return null
   const encode = (segments: readonly string[]) => segments.map((segment) => encodeURIComponent(segment)).join("/")
   if (/^\/(?!\/)/.test(text)) return `file://${encode(text.split("/"))}`
   const drive = /^([a-zA-Z]):[\\/](.*)$/.exec(text)

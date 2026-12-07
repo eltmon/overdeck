@@ -22,6 +22,7 @@
  * | Tab status after the blocked exit                  | stayed `Loading` → fallback (c): reportLoaded  |
  * | `window.open` under the CSP sandbox                | returns null; no popup request                 |
  * | Viewer click on a link to the fixture              | navigates                                      |
+ * | Script hop to a same-origin `blob:` page, then out | fixture got no request: P3's external-app guard refuses the top-level blob: navigation; the route's origin check is a second layer |
  * | `<link rel=preconnect>` to the fixture (recorded)  | 0 TCP connections                              |
  * | `RTCPeerConnection` STUN to the fixture (recorded) | 0 UDP packets                                  |
  */
@@ -57,6 +58,8 @@ const documentHtml = (outside: string, stunPort: number) =>
   "addEventListener('load', () => { document.title = 'Doc ' + color(); });" +
   "document.getElementById('open').onclick = () => { document.title = 'open:' + (window.open('" + outside + "/popup') === null); location.hash = 'opened'; };" +
   `if (location.search === '?leave') setTimeout(() => { location.href = '${outside}/script'; }, 500);` +
+  // PAN-6052 review: a same-origin blob: page of the document tries to leave from there.
+  `if (location.search === '?blob') { const page = '<scr' + 'ipt>location.href = "${outside}/blob-leak";</scr' + 'ipt>'; location.href = URL.createObjectURL(new Blob([page], { type: 'text/html' })); }` +
   `if (location.search === '?stun') { try { const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:${stunPort}' }] }); pc.createDataChannel('x'); pc.createOffer().then((o) => pc.setLocalDescription(o)); } catch {} }` +
   '</script>';
 
@@ -168,6 +171,13 @@ describe('document route in the real host (PAN-6052, CP-16A)', () => {
     });
     expect(hits).toContain('GET /clicked');
     await Effect.runPromise(Scope.close(scope, Exit.void));
+
+    // A blob: hop out of the document is blocked too: the fixture gets no request.
+    // In the real host P3's external-app guard already refuses the page's top-level blob: navigation;
+    // the document route's origin check is the second layer (document-route.test.ts proves it alone).
+    await Effect.runPromise(host.openTab({ owner, url: `${documentUrl}?blob`, force: true }));
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    expect(hits.filter((hit) => hit.includes('/blob-leak'))).toEqual([]);
 
     // Recorded, not asserted: preconnect and STUN (PRD D-12 residual risks).
     const before = { connections, stunPackets };

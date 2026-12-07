@@ -76,7 +76,7 @@ export async function resolveDocumentInput(
     }
     if (url !== undefined && /^file:/i.test(url.trim())) return { url: await documentUrlForAddress(url.trim()) };
     // A grant serves only its own tab: another tab (Duplicate tab, Reopen closed tab) gets a fresh grant.
-    const address = url === undefined ? null : documentAddressOf(url);
+    const address = url === undefined ? null : documentAddressOf(url, { revoked: true });
     if (address !== null) return { url: await documentUrlForAddress(address) };
     return url === undefined ? {} : { url };
   } catch (error) {
@@ -118,6 +118,9 @@ async function shareDocument(url: string, issueId: string | null, deps: ShareArt
       );
     }
     throw error;
+  } finally {
+    // The CLI and the index jobs close the index too; an injected repository belongs to its caller.
+    if (!deps.repository) repository.close();
   }
 }
 

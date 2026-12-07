@@ -71,16 +71,25 @@ export function bindGrant(grant: DocumentGrant, tabId: string): boolean {
   return grant.tabId === tabId;
 }
 
+/** Most revoked grants whose file is remembered for Reopen closed tab. */
+const REVOKED_KEPT = 200;
+/** Revoked grants (newest last): their URLs no longer read anything, but name the file to open again. */
+const revokedById = new Map<string, Pick<DocumentGrant, 'root' | 'entry'>>();
+
 /** Deletes every grant bound to `tabId` (the tab closed). */
 export function revokeTabGrants(tabId: string): void {
   for (const [id, grant] of grantsById) {
-    if (grant.tabId === tabId) grantsById.delete(id);
+    if (grant.tabId !== tabId) continue;
+    grantsById.delete(id);
+    revokedById.set(id, { root: grant.root, entry: grant.entry });
+    if (revokedById.size > REVOKED_KEPT) revokedById.delete(revokedById.keys().next().value!);
   }
 }
 
 /** Test seam: forget every grant. */
 export function revokeAllDocumentGrants(): void {
   grantsById.clear();
+  revokedById.clear();
 }
 
 /** The number of live grants. */
@@ -126,6 +135,21 @@ export function parseDocumentUrl(url: string): { readonly grantId: string; reado
   return { grantId, relativePath };
 }
 
+/**
+ * Whether a page at `url` has a document origin. Uses the URL's origin, which unwraps
+ * `blob:https://<grant>.doc.overdeck.invalid/…`, so a document that navigates itself to a
+ * same-origin blob page still counts as a document page (PAN-6052 review).
+ */
+export function isDocumentOrigin(url: string): boolean {
+  let origin: string;
+  try {
+    origin = new URL(url).origin;
+  } catch {
+    return false;
+  }
+  return origin !== 'null' && isDocumentUrl(`${origin}/`);
+}
+
 /** Whether `url` is on a document origin (a grant may or may not exist). */
 export function isDocumentUrl(url: string): boolean {
   return parseDocumentUrl(url) !== null;
@@ -137,10 +161,13 @@ export function documentUrlOf(grant: DocumentGrant): string {
   return `https://${grant.id}${BROWSER_DOCUMENT_HOST_SUFFIX}/${path}`;
 }
 
-/** The `file:///` address of the file a document URL names; null for other URLs and unknown grants. */
-export function documentAddressOf(url: string): string | null {
+/**
+ * The `file:///` address of the file a document URL names; null for other URLs and unknown grants.
+ * `revoked` also answers for a grant revoked when its tab closed (Reopen closed tab mints again).
+ */
+export function documentAddressOf(url: string, options: { readonly revoked?: boolean } = {}): string | null {
   const target = parseDocumentUrl(url);
-  const grant = target ? grantFor(target.grantId) : null;
+  const grant = target ? (grantFor(target.grantId) ?? (options.revoked ? (revokedById.get(target.grantId) ?? null) : null)) : null;
   if (!target || !grant) return null;
   const relative = target.relativePath === '' ? grant.entry : target.relativePath;
   const segments = relative.split('/').filter((segment, index, all) => !(segment === '' && index === all.length - 1));

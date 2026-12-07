@@ -194,7 +194,7 @@ describe('finishRecording and discardRecording', () => {
   it('refuses a recording that captured nothing', async () => {
     const h = harness();
     await h.begin();
-    await expect(finishRecording(h.tab, { deadlineMs: 30_000 })).rejects.toMatchObject({ code: 'capture_failed' });
+    await expect(finishRecording(h.tab, { deadlineMs: 30_000 })).rejects.toMatchObject({ code: 'recording_failed', message: 'The recording failed: the recording captured no frames.' });
   });
 
   it('saves the drained prefix as truncated when the stop passes the deadline', async () => {

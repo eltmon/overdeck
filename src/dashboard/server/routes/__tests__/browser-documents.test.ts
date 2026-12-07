@@ -130,6 +130,16 @@ describe('opening documents', () => {
     expect(second).not.toBe(url)
   })
 
+  it('reopens a closed document tab from its revoked grant URL (Reopen closed tab)', async () => {
+    const { url, tabId } = await openDocumentTab({ root: 'issue:PAN-1', path: 'docs/a.html' })
+    expect((await callRoute('DELETE', `/api/browser/tabs/${tabId}`)).status).toBe(204)
+    const reopened = await callRoute('POST', '/api/browser/tabs', { owner: { kind: 'issue', issueId: 'PAN-1' }, url })
+    expect(reopened.status).toBe(201)
+    const loaded = harness.context.pagesOpened.at(-1)!.gotos.at(-1) ?? ''
+    expect(loaded).toMatch(/\.doc\.overdeck\.invalid\/a\.html$/)
+    expect(loaded).not.toBe(url)
+  })
+
   it('refuses url and document together, other types, outside files and unknown roots', async () => {
     const owner = { kind: 'issue', issueId: 'PAN-1' };
     expect(await callRoute('POST', '/api/browser/tabs', { owner, url: 'https://a.test/', document: { root: 'issue:PAN-1', path: 'docs/a.html' } })).toMatchObject({

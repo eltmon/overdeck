@@ -925,7 +925,9 @@ Local `.html`, `.htm`, `.pdf` and `.svg` files open in a tab (PAN-6052).
   data:; media-src 'self' blob:; connect-src 'self'; frame-src 'self'; object-src 'none';
   form-action 'self'; base-uri 'self'; sandbox allow-scripts allow-same-origin allow-modals`,
   `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`.
-- **Exits.** A main-frame navigation from a document page to another origin is answered 204 unless
+- **Exits.** "A document page" is decided by the frame's origin, which unwraps `blob:` (a
+  document's same-origin blob page is still a document page; P3's external-app guard also refuses
+  a page's own top-level `blob:` navigation). A main-frame navigation from a document page to another origin is answered 204 unless
   `document-exit.ts` gives a pass: a host navigation (`prepare`, `stepTabHistory`, the viewer's
   `navigate`) within 5 s, or the controller's click or Enter within `HANDOFF_CLICK_WINDOW_MS`; each
   pass is used once, and any main-frame navigation uses up a host pass. After a blocked exit the
