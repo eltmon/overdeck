@@ -12,10 +12,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 
 import { MACHINE_TOKEN_SCOPES } from '../../../lib/access-tokens.js';
+import { listPreviewPorts } from '../../../lib/browser/dev-servers/configured-ports.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import type { ChannelMarker } from '../channel-peer.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
-import { listPreviewPorts } from '../routes/conversation-preview-ports.js';
 import { setupForwardWebSocket, type ForwardWebSocketDeps } from '../ws-forward.js';
 
 const LINK: ChannelMarker = { mode: 'link', remoteKeyHex: 'ab'.repeat(32), pairingId: null };
