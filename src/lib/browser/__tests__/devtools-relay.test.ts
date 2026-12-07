@@ -53,6 +53,20 @@ async function open(env: ReturnType<typeof setup>): Promise<DevToolsRelay> {
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 describe('openDevToolsRelay', () => {
+  it('refuses the extension methods (PAN-6048 D-24)', () => {
+    for (const method of [
+      'Extensions.loadUnpacked',
+      'Extensions.uninstall',
+      'Extensions.triggerAction',
+      'Extensions.getStorageItems',
+      'Extensions.setStorageItems',
+      'Extensions.removeStorageItems',
+      'Extensions.clearStorageItems',
+    ]) {
+      expect(BLOCKED_METHODS.has(method), method).toBe(true);
+    }
+  });
+
   it('routes a page command and a child command after Target.attachedToTarget, echoing ids and sessionId', async () => {
     const env = setup();
     const relay = await open(env);

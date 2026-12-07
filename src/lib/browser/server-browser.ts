@@ -46,6 +46,7 @@ import {
 } from './memory-saver.js';
 import { makeSiteSeams, type ServerBrowserSiteSeams } from './host-site-seams.js';
 import { makeDevToolsSeams, type ServerBrowserDevToolsSeams } from './host-devtools-seams.js';
+import { makeExtensionSeams, type ServerBrowserExtensionSeams } from './host-extension-seams.js';
 import { createSessionCookieKeeper } from './session-cookies.js';
 import { readHostStatus } from './host-status.js';
 import { createPartitionLifecycle } from './partition-lifecycle.js';
@@ -166,7 +167,7 @@ export class ServerBrowser extends Context.Service<
     /** P6 (D-18): P3's `adjust` (viewport setting, appearance) on behalf of an agent. */
     readonly adjustTab: (tabId: string, adjustment: TabAdjustment) => Effect.Effect<void, ServerBrowserError>;
     readonly events: Stream.Stream<BrowserTabEvent>;
-  } & ServerBrowserSiteSeams & ServerBrowserDevToolsSeams
+  } & ServerBrowserSiteSeams & ServerBrowserDevToolsSeams & ServerBrowserExtensionSeams
 >()('overdeck/browser/ServerBrowser') {}
 
 /** Runs host Promise code as an Effect with the host's typed errors. */
@@ -215,6 +216,8 @@ export const make = (deps: ServerBrowserDeps) =>
     /** Contexts the host closed on purpose (D-4). */
     const deliberate = new WeakSet<BrowserContext>();
     const sessionCookies = createSessionCookieKeeper({ profilesDir: deps.profilesDir, initialEnabled: () => deps.readConfig().keepSessionCookies, warn: deps.warn });
+    // PAN-6048: each partition's extension runtime opens after the cookie keeper attaches (host-extension-seams.ts).
+    const extensionSeams = makeExtensionSeams({ warn: deps.warn });
     const openContext = async (contexts: BrowserContextsPool, profileId: string) => {
       const context = await contexts.contextFor(profileId);
       // §5.9: a new partition context gets the profile's remembered permission grants.
@@ -297,8 +300,11 @@ export const make = (deps: ServerBrowserDeps) =>
             await makeContextBlocks(deps, tabs)(context, profileId);
             await installDocumentRoute(context, tabs, internals);
           },
-          onContextOpen: (context, profileId, isolationKey) => sessionCookies.attach(context, profileId, isolationKey),
-          onContextClosing: (context, profileId) => sessionCookies.detach(context, profileId),
+          onContextOpen: (context, profileId, isolationKey) =>
+            sessionCookies.attach(context, profileId, isolationKey).catch(() => undefined).then(() => extensionSeams.onContextOpen(context, profileId, isolationKey)),
+          onContextClosing: async (context, profileId) => {
+            await Promise.all([sessionCookies.detach(context, profileId), extensionSeams.onContextClosing(context, profileId)]);
+          },
         });
         try {
           await openContext(contexts, DEFAULT_PROFILE_ID);
@@ -963,6 +969,7 @@ export const make = (deps: ServerBrowserDeps) =>
         loadTab: (tabId) => loadTab(tabId, false),
         sessionCookies,
       }),
+      ...extensionSeams.service,
     });
   });
 

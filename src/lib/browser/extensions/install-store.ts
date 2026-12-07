@@ -12,6 +12,7 @@
  * pristine copies in `store/` and `unpacked/`, per-profile prepared folders in
  * `prepared/<enc(profileId)>/`.
  */
+import { createHash } from 'node:crypto';
 import { chmod, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
@@ -51,6 +52,17 @@ export function browserExtensionsDir(): string {
 /** The folder of one profile's prepared extensions: `prepared/<enc(profileId)>` under `root`. */
 export function preparedProfileDirectory(root: string, profileId: string): string {
   return partitionDirectory(join(root, 'prepared'), profileId, LOCAL_EXECUTION_HOST);
+}
+
+/**
+ * The pristine folder of an install: `store/<id>/<version>` for a Web Store install,
+ * `unpacked/<first 32 hex of sha256(sourcePath)>` for an unpacked one (PRD glossary).
+ */
+export function pristineExtensionDirectory(root: string, install: Pick<StoredExtension, 'extensionId' | 'source' | 'sourcePath' | 'version'>): string {
+  if (install.source === 'unpacked') {
+    return join(root, 'unpacked', createHash('sha256').update(install.sourcePath ?? install.extensionId).digest('hex').slice(0, 32));
+  }
+  return join(root, 'store', install.extensionId, install.version);
 }
 
 /** Creates `browserExtensionsDir()` with mode 0700, as profile directories are. */
