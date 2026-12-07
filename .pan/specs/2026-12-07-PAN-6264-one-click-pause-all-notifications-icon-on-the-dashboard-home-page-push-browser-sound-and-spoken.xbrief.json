@@ -1,0 +1,1033 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-07T02:20:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6264: One-click 'pause all notifications' icon on the dashboard home page (push, browser, sound and spoken)",
+    "updated": "2026-12-07T02:27:38.874Z"
+  },
+  "plan": {
+    "id": "pan-6264",
+    "title": "One-click 'pause all notifications' icon on the dashboard home page (push, browser, sound and spoken)",
+    "status": "proposed",
+    "uid": "7247df22-bb06-4d17-878c-01146e703b7c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-07T02:20:00Z",
+    "updated": "2026-12-07T02:27:38.874Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6264",
+        "label": "PAN-6264",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6264.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "notifications",
+      "push",
+      "tts",
+      "dashboard",
+      "home",
+      "phone",
+      "cli"
+    ],
+    "metadata": {
+      "sizeJustification": "One feature that has no value in part: a pause switch that silences some channels and not others, or that the phone and palette cannot see, is the defect the operator asked to remove. The 12 items are small slices on one shared contract (pause-store) and one client store (client-pause-store); no two items edit the same file (the CI frontend test list is appended by its own final item), so the DAG fans out to parallel slots. The file count (about 46) is mostly the test file beside each source file plus the fixed bookkeeping a new route and CLI verb require (route-scopes, telemetry, TELEMETRY.md, DASHBOARD-AUTH.md, no-loss matrix, slash-command curation and generated manifest). The subsystem count is inflated by the two-segment heuristic counting each root doc page (configuration/*.mdx, cli/*.mdx, changelog.d) as its own subsystem; precedent PAN-6118.",
+      "canonicalFilename": "2026-12-07-PAN-6264-one-click-pause-all-notifications-icon-on-the-dashboard-home-page-push-browser-sound-and-spoken.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck alerts the operator over several separate channels (phone and browser push, the open dashboard's desktop notifications and pending-input pop-ups, and spoken announcements) and none of them has one master off switch. The operator wants one click on the home page to silence all of them for an hour, until tomorrow morning, or until they turn it back on, with the same state visible on every browser, the phone app, the command palette and the CLI.",
+      "Proposal": "Store one machine-wide pause in overdeck.db app_settings (notifications.paused_until: '', 'indefinite' or an ISO instant), read by one function isNotificationsPaused() that evaluates expiry at call time and fails open. GET/POST /api/notifications/pause expose it. Each alerting channel checks it at its single send point: the push dispatcher's dispatch() and summary timer, the TTS playback service's enqueue and drain, and the frontend's showPendingInputNotification and desktop-activity notifier. Alerts suppressed while paused are dropped, never queued. A zustand client store polled every 15 s feeds a bell / bell-slash split button in the Home header, a phone Needs-you banner, a command-palette action and the pan notifications CLI verb. Full design: .pan/drafts/PAN-6264.md.",
+      "NonGoals": "- No gating of src/lib/pipeline-notifier.ts or src/dashboard/server/services/pull-request-watch-notifier.ts; PR-watch wakes keep reaching agents while paused\n- No change to the per-phone pause (PAN-5019), the phone app's Settings screen, or apps/mobile/src/shell/notificationPrefs.ts\n- No queueing or digest of paused alerts; nothing paused is sent on resume\n- No change to the Needs-you list, its counts, or the AskUserQuestion / plan / permission dialogs\n- No pausing of say.sh, the optional external pan-tts SSE subscriber, or operator-clicked speech (Settings voice previews, Activity panel replay via POST /api/tts/speak)\n- No change to the iPhone Live Activity counts\n- No pause propagation to linked machines\n- No new event type, read-model field or WebSocket message for the pause\n- No config.yaml key and no Settings-page control for the pause\n- No fence against agent tokens on the POST route\n- No change to the Electron desktop app's unused notification switches\n- No raise of any scripts/file-size-allowlist.txt cap"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Store the pause in overdeck.db app_settings (key notifications.paused_until), not config.yaml.",
+        "rationale": "The issue says 'operator's config'; the codebase map records that the Settings page's whole-document save drops unmapped config.yaml keys, which would silently clear a pause. The Deacon freeze (deacon.globally_paused) is the precedent for a machine-wide runtime toggle in app_settings, and it survives reloads and restarts the same way."
+      },
+      {
+        "summary": "Do not gate pipeline-notifier.ts or pull-request-watch-notifier.ts as modules.",
+        "rationale": "Read in source: pipeline-notifier feeds the dashboard's live state and the PR-watch notifier messages agents (state written before delivery, so a suppressed wake is lost). Neither alerts the operator; their operator-facing effects already pass through the push, TTS and browser gates."
+      },
+      {
+        "summary": "Treat 'sound' as spoken announcements.",
+        "rationale": "No other frontend or server sound channel exists (searched new Audio, AudioContext, speechSynthesis, .play())."
+      },
+      {
+        "summary": "Test push and operator-clicked speech are exempt from the pause.",
+        "rationale": "The existing per-phone pause already documents 'Send test always arrives'; Settings voice previews and Activity-panel replay are deliberate operator actions, not alerts."
+      },
+      {
+        "summary": "Suppress the pending-input toast together with the desktop notification; keep Needs-you list, counts and dialogs.",
+        "rationale": "The issue says only the alerting stops and Needs-you items still appear; the toast is the in-page half of the same announcement."
+      },
+      {
+        "summary": "Clients poll GET every 15 s plus on focus/visibility instead of adding a read-model event.",
+        "rationale": "Meets 'shows the same on another browser and the phone' with the smallest change; DeaconPauseToggle and useDecisions already poll."
+      },
+      {
+        "summary": "The route takes absolute instants; each client computes 'tomorrow 8:00' in its own local time with the PAN-5019 D-6 rule; until is capped at 31 days.",
+        "rationale": "The person clicking defines 'local'; the server should not guess the phone's time zone."
+      },
+      {
+        "summary": "POST scope is operate with no agent-token fence; GET is read:state.",
+        "rationale": "Phones and linked machines hold operate, never admin; with agent isolation off agents use the internal token, so a fence would not hold."
+      },
+      {
+        "summary": "One plan with sizeJustification instead of sibling issues.",
+        "rationale": "A partial pause switch has no value; items are small, file-disjoint vertical slices that parallelize inside one plan."
+      },
+      {
+        "summary": "Keep CommandPalette.tsx at its 1124-line cap by moving three module palette spreads into a new useModulePaletteActions hook.",
+        "rationale": "The file is at its allowlist cap and agents may not raise caps."
+      },
+      {
+        "summary": "Seed the client pause store from localStorage so a reload during a pause never re-announces pending items before the first GET.",
+        "rationale": "Agent and conversation data can arrive before GET /api/notifications/pause; a fail-open empty store would fire every pending toast mid-pause. The only cost is that a resume from another device takes effect in this tab once the first GET answers."
+      },
+      {
+        "summary": "POST /api/notifications/pause uses rejectUnsafeDashboardMutationRequest, not validateOrigin.",
+        "rationale": "validateOrigin refuses the CLI (internal token, no Origin); the shared mutation gate passes header credentials (CLI, phone channel, tokens) and enforces Origin plus CSRF for browser sessions, matching every other dashboard mutation."
+      }
+    ],
+    "items": [
+      {
+        "id": "pause-store",
+        "title": "Pause contract and fail-open server store",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T02:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6264",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "pause-routes",
+            "push-gate",
+            "tts-gate",
+            "client-pause-store",
+            "cli-notifications"
+          ],
+          "files_scope": [
+            "packages/contracts/src/notification-pause.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/notification-pause.test.ts",
+            "src/lib/notifications/pause.ts",
+            "tests/unit/lib/notifications/pause.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/notification-pause.test.ts tests/unit/lib/notifications/pause.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create packages/contracts/src/notification-pause.ts (NotificationPauseStatus, NotificationPauseChoice, NotificationPauseRequest, NOTIFICATION_PAUSE_MAX_MS = 31 days, notificationPauseUntil(choice, now) with the PAN-5019 D-6 rule, parseNotificationPauseRequest(body, nowMs) with the seven ordered rules and exact error texts from the PRD) and export it from packages/contracts/src/index.ts after the ./phone-notifications line. Create src/lib/notifications/pause.ts with NOTIFICATION_PAUSE_KEY = 'notifications.paused_until', readNotificationPause(nowMs), isNotificationsPaused(nowMs), writeNotificationPause(request, nowMs) using getSetting/setSetting from ../overdeck/control-settings.js; stored values '' | 'indefinite' | ISO; expiry evaluated on read; any read failure or unparseable value logs one console.warn prefixed [notifications] and returns not paused. If lint:circular flags a cycle through control-settings.js, read/write app_settings through getOverdeckDatabase from ../overdeck/infra.js with the same SQL. Tests use fake timers (vi.useFakeTimers / vi.setSystemTime) per the repo rule."
+        },
+        "items": [
+          {
+            "id": "pause-store.ac1",
+            "title": "Given each of the seven request rules, parseNotificationPauseRequest returns the stated ok result or rejects with the stated error text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pause-store.ac2",
+            "title": "notificationPauseUntil returns now + 1 h for 'hour', the next 08:00 local strictly after now for 'morning' (07:59 → same day, 08:00 and 23:00 → next day), and null for 'indefinite'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pause-store.ac3",
+            "title": "Given a write with until = now + 1 h, isNotificationsPaused returns true, then returns false after vi.setSystemTime(now + 1 h) with no timer running",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pause-store.ac4",
+            "title": "readNotificationPause returns { paused: false, until: null } for no row, '', a garbage value, an expired instant, and when getSetting throws, and returns { paused: true, until: null } for 'indefinite'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pause-routes",
+        "title": "GET/POST /api/notifications/pause with scope, telemetry, auth-doc and no-loss rows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T02:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6264",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/notifications.ts",
+            "src/dashboard/server/routes/__tests__/notifications-routes.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "docs/DASHBOARD-AUTH.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/notifications-routes.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all four test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create src/dashboard/server/routes/notifications.ts exporting notificationsRouteLayer with GET /api/notifications/pause (returns readNotificationPause()) and POST /api/notifications/pause (guarded by rejectUnsafeDashboardMutationRequest from ./dashboard-auth.js, NOT validateOrigin, so the CLI's internal token and the phone's channel credential pass while a browser needs a trusted Origin and the CSRF header; JSON parse; parseNotificationPauseRequest(body, Date.now()) → 400 { error }; writeNotificationPause → 200 status; one console.log line), following routes/usage-limit-hold.ts. Register it in src/dashboard/server/server.ts next to usageLimitHoldRouteLayer (import line 187, layer list line 546). Add route-scopes rows (GET read:state, POST operate) after the /api/plan-usage row; add '/api/notifications/pause' to TELEMETRY_CLIENT_ROUTES after '/api/needs-you' and 'notifications' to TELEMETRY_CLIENT_ROUTE_AREAS after 'needs-you' in packages/contracts/src/telemetry.ts; mirror both in docs/TELEMETRY.md lines 195-196; append both routes to the read:state and operate rows of docs/DASHBOARD-AUTH.md (lines 230, 233); add the two no-loss-matrix rows after POST /api/usage-limit-hold/stop. Exact row text is in the PRD."
+        },
+        "items": [
+          {
+            "id": "pause-routes.ac1",
+            "title": "GET /api/notifications/pause returns 200 with the current NotificationPauseStatus",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pause-routes.ac2",
+            "title": "POST { paused: true, until: null } persists the pause through writeNotificationPause and returns 200 with { paused: true, until: null }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pause-routes.ac3",
+            "title": "POST with until 'yesterday' returns 400 with error 'until must be an ISO-8601 time', and when rejectUnsafeDashboardMutationRequest returns a 403 the POST returns that 403 and writeNotificationPause is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pause-routes.ac4",
+            "title": "route-scopes.test.ts, telemetry-docs.test.ts and no-loss-matrix.test.ts pass, and route-scopes.ts contains GET /api/notifications/pause (read:state) and POST /api/notifications/pause (operate)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "push-gate",
+        "title": "Drop push while paused in the needs-you dispatcher",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T02:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6264",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/push/dispatcher.ts",
+            "tests/unit/lib/push/dispatcher.test.ts",
+            "src/dashboard/server/services/needs-you-push-service.ts",
+            "src/dashboard/server/services/__tests__/needs-you-push-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/push/dispatcher.test.ts src/dashboard/server/services/__tests__/needs-you-push-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-11",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In createNeedsYouDispatcher add an optional isPaused?: () => boolean dep (default () => false). In dispatch(), after the cfg.events check and before the rate-limit window code, return null when isPaused() — so a paused push neither counts against the limit nor joins the summary, while observeSubject still registers the key as seen (no burst on resume). In scheduleSummary's timer callback change 'if (count === 0) return;' to 'if (count === 0 || isPaused()) return;'. Leave sendNow (test push) unchanged. In startNeedsYouPushService add isPaused?: () => boolean to deps and pass isPaused: deps.isPaused ?? (() => isNotificationsPaused()) to createNeedsYouDispatcher (import from ../../../lib/notifications/pause.js); sendTestPush is unchanged. Tests use fake timers."
+        },
+        "items": [
+          {
+            "id": "push-gate.ac1",
+            "title": "Given isPaused returns true, observeSubject with a new question and observeEdge with a finished edge produce no provider send",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-gate.ac2",
+            "title": "When the pause ends, an item first seen while paused produces no send and a new item sends exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-gate.ac3",
+            "title": "When the pause starts after the rate limit queued a summary, advancing 60 s with fake timers sends no summary push",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-gate.ac4",
+            "title": "sendNow (test push) still sends while paused, and startNeedsYouPushService with isPaused () => true sends nothing for an agent.enrichment_changed question or a pipeline.journal finished edge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tts-gate",
+        "title": "Drop automatic spoken announcements while paused",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T02:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6264",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/tts-playback.ts",
+            "src/dashboard/server/services/__tests__/tts-playback.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/tts-playback.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tts-playback.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In tts-playback.ts import isNotificationsPaused from ../../../lib/notifications/pause.js. In enqueueActivityTts, after the config.enabled check, return when isNotificationsPaused(). In drainQueue's while loop, before shifting the next event, if isNotificationsPaused() set state.queue = [] and break. Do not change routes/tts.ts or src/lib/tts-speak.ts: operator-clicked speech (Settings voice previews, Activity panel replay) stays audible. Tests mock the pause module with a mutable isNotificationsPaused."
+        },
+        "items": [
+          {
+            "id": "tts-gate.ac1",
+            "title": "Given the pause is active, an activity.tts event never reaches resolveAndSpeak",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tts-gate.ac2",
+            "title": "When the pause starts after the first of three queued events is spoken, the remaining two are never spoken",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tts-gate.ac3",
+            "title": "When the pause ends, the next new activity.tts event is spoken and none of the dropped events are",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "client-pause-store",
+        "title": "Frontend pause store, POST helpers, view hook and 15 s poller",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T02:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6264",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "browser-gates",
+            "home-pause-icon",
+            "phone-paused-banner",
+            "palette-pause-action"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/notificationPause.ts",
+            "src/dashboard/frontend/src/lib/__tests__/notificationPause.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/lib/__tests__/notificationPause.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "notificationPause.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Create src/dashboard/frontend/src/lib/notificationPause.ts with: NOTIFICATION_PAUSE_POLL_MS = 15_000; zustand useNotificationPauseStore { status: NotificationPauseStatus | null; setStatus }; refreshNotificationPause() (GET, writes store on success, swallows errors); pauseNotifications(choice, now?) posting { paused: true, until: notificationPauseUntil(choice, now ?? new Date()) } and resumeNotifications() posting { paused: false } (both: store from response on ok and return null, else the body's error or 'HTTP <status>', or 'Could not reach the dashboard' on a thrown fetch); isNotificationsPausedNow(nowMs?) evaluating until at call time with unknown status = not paused; useNotificationPauseView() returning { paused, until } and setting one setTimeout to until (clamped to [0, 2147483647]) that re-renders and refreshes; formatPausedUntil(until, now?) giving time only when today, else short weekday + time; useNotificationPauseSync() fetching on mount, every 15 s, on window focus and on visibilitychange to visible, cleaning all up on unmount. No React Query (CommandPalette tests have no QueryClientProvider). Tests use fake timers and a stubbed fetch. D-16: setStatus also writes localStorage key 'overdeck.notificationPause.v1' (try/catch) and the store is seeded from it at module load, so a reload during a pause never re-announces pending items before the first GET. POST helpers send headers from await dashboardMutationJsonHeaders() (lib/wsTransport.ts; phone native shell gets only Content-Type). useNotificationPauseView's timer effect depends on [until, tick] so pauses longer than the setTimeout clamp re-arm. useNotificationPauseSync must not subscribe to the store (AppLiveStoreHost render-count test)."
+        },
+        "items": [
+          {
+            "id": "client-pause-store.ac1",
+            "title": "isNotificationsPausedNow returns false for an unknown status, true for { paused: true, until: now + 1 h }, and false after vi.setSystemTime(now + 1 h)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-pause-store.ac2",
+            "title": "pauseNotifications('hour') sends until = now + 1 h and updates the store from the response; a 400 response returns its error text and preserves the previous store value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-pause-store.ac3",
+            "title": "useNotificationPauseSync sends a GET on mount and sends another after vi.advanceTimersByTime(15_000)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-pause-store.ac4",
+            "title": "useNotificationPauseView returns paused before until and returns not paused after advancing fake timers to until, with no store write",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-pause-store.ac5",
+            "title": "Given a cached active pause in localStorage key overdeck.notificationPause.v1, isNotificationsPausedNow returns true at module load before any GET resolves, and POST helpers send the headers from dashboardMutationJsonHeaders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-gates",
+        "title": "Suppress pending-input toasts and desktop notifications while paused",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T02:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6264",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/hooks/usePermissionNotifications.ts",
+            "src/dashboard/frontend/src/App/hooks/useDesktopActivityNotifications.ts",
+            "src/dashboard/frontend/src/App/AppLiveStoreHost.tsx",
+            "src/dashboard/frontend/src/App/hooks/usePermissionNotifications.test.tsx",
+            "src/dashboard/frontend/src/App/hooks/useDesktopActivityNotifications.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/App/hooks/usePermissionNotifications.test.tsx src/dashboard/frontend/src/App/hooks/useDesktopActivityNotifications.test.tsx src/dashboard/frontend/src/App/hooks/usePendingInputAnnouncements.test.tsx src/dashboard/frontend/src/App/hooks/useMcpSignInNotifications.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all four hook test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In showPendingInputNotification (usePermissionNotifications.ts) return first when isNotificationsPausedNow() so neither the sonner toast nor the desktop Notification shows (callers already mark the key announced, so nothing shows on resume; this one gate covers permission prompts incl. the 5/30-minute reminders, AUQ and plan announcements, and MCP sign-ins). In useDesktopActivityNotifications, after announcedRef.current.add(entry.id), 'continue' when isNotificationsPausedNow(). Mount useNotificationPauseSync() in AppLiveStoreHost next to useMcpSignInNotifications(). Needs-you list, counts and dialogs are untouched. New tests mock sonner toast and a granted global Notification and use fake timers."
+        },
+        "items": [
+          {
+            "id": "browser-gates.ac1",
+            "title": "Given the store is paused, showPendingInputNotification calls neither toast.info nor new Notification; given it is not paused, it calls both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-gates.ac2",
+            "title": "Given a desktop: true activity entry arrives while paused, no Notification is created, and re-rendering after resume with the same entries still creates none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-gates.ac3",
+            "title": "When a pending permission row is first seen while paused, no toast shows; after resume a reminder whose time comes later shows once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-gates.ac4",
+            "title": "Given a cached active pause and a GET that never resolves, showPendingInputNotification renders no toast; the existing usePendingInputAnnouncements and useMcpSignInNotifications tests pass with the default not-paused store",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-pause-icon",
+        "title": "Bell / bell-slash split button with duration menu in the Home header",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T02:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6264",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/NotificationPauseButton.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/NotificationPauseButton.test.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/HomeSheetHeader.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/home/__tests__/NotificationPauseButton.test.tsx src/dashboard/frontend/src/components/home/sheet/__tests__/HomeSheetHeader.test.tsx src/dashboard/frontend/src/pages/HomePage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all three test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Create components/home/NotificationPauseButton.tsx following HomeSendButton.tsx (main half, arrow half, role=menu dropdown rendered via createPortal to document.body, positioned with useFloatingPickerPosition from ../chat/useFloatingPickerPosition and styled with styles.pickerDropdown from ../CommandDeck/styles/command-deck.module.css, closed by outside mousedown or Escape). Not paused: main half aria-label 'Pause notifications' with lucide Bell, click pauses 'indefinite'; arrow half aria-label 'Choose how long to pause notifications' (aria-haspopup=menu) opens menu items in order 'Pause for 1 hour', 'Pause until tomorrow 8:00', 'Pause until I turn it back on'; quiet style 'rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground'. Paused: one button aria-label 'Resume notifications' with BellOff and text 'Paused until {formatPausedUntil(until)}' or 'Paused', warning classes from DeaconPauseToggle compact paused, click resumes; no arrow. Disabled while a request is in flight; errors go to toast.error. data-testid='notification-pause-button'. Reads useNotificationPauseView(); never fetches on mount. In HomeSheetHeader wrap <NotificationPauseButton /> and <ModeToggle /> in <div className=\"flex items-center gap-2\"> (Simple and Advanced Home both use it). UAT (test role, isolated Playwright browser and profile): screenshot Home not paused and paused, reload still paused, a second isolated context reads paused within 15 s; attach both screenshots to the PR."
+        },
+        "items": [
+          {
+            "id": "home-pause-icon.ac1",
+            "title": "Given notifications are not paused, Home renders a 'Pause notifications' button and one click sends { paused: true, until: null }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-pause-icon.ac2",
+            "title": "The arrow opens a menu that renders 'Pause for 1 hour', 'Pause until tomorrow 8:00', 'Pause until I turn it back on' in that order, and 'Pause for 1 hour' sends until = now + 1 h",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-pause-icon.ac3",
+            "title": "Given a pause until now + 1 h, the header renders 'Resume notifications' with text starting 'Paused until', and after advancing fake timers 1 h it renders 'Pause notifications' again without a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-pause-icon.ac4",
+            "title": "Given an indefinite pause, the button shows 'Paused' and clicking it sends { paused: false }; a 400 response shows toast.error with the route's text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-pause-icon.ac5",
+            "title": "The PR contains two Playwright screenshots of Home (not paused, paused) from an isolated browser, and the paused state survives a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-paused-banner",
+        "title": "Phone Needs-you 'Notifications paused' banner with Resume",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T02:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6264",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobileNotificationsPaused.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileNotificationsPaused.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileNeedsYou.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileApp.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/mobile/__tests__/MobileNotificationsPaused.test.tsx src/dashboard/frontend/src/components/mobile/__tests__/MobileNeedsYou.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Create components/mobile/MobileNotificationsPaused.tsx reading useNotificationPauseView(): nothing when not paused; when paused a role=status row (data-component='mobile-notifications-paused', 'flex items-center justify-between gap-3 border-b border-border px-4 py-3') with 'Notifications paused until {formatPausedUntil(until)}' or 'Notifications paused until you turn them back on' and a 'Resume' button (min-h-11 rounded-sm border border-border px-3 text-sm text-foreground) calling resumeNotifications(), with any error text below in text-xs text-destructive. Render it as the first child of <section aria-label=\"Needs you\"> in MobileNeedsYou.tsx. Call useNotificationPauseSync() once at the top of MobileApp (the phone shell never mounts AppLiveStoreHost)."
+        },
+        "items": [
+          {
+            "id": "phone-paused-banner.ac1",
+            "title": "Given a pause with until, the phone Needs-you section renders 'Notifications paused until …' and a Resume button; clicking Resume sends { paused: false }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-paused-banner.ac2",
+            "title": "Given notifications are not paused, the banner renders nothing, and at until (fake timers) a showing banner disappears",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-paused-banner.ac3",
+            "title": "The existing MobileNeedsYou.test.tsx passes with the banner mounted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "palette-pause-action",
+        "title": "Command palette Pause/Resume notifications action without growing CommandPalette.tsx",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T02:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6264",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/palette-notification-actions.ts",
+            "src/dashboard/frontend/src/components/palette-notification-actions.test.ts",
+            "src/dashboard/frontend/src/components/palette-module-actions.ts",
+            "src/dashboard/frontend/src/components/CommandPalette.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/palette-notification-actions.test.ts src/dashboard/frontend/src/components/CommandPalette.test.tsx",
+            "wc -l src/dashboard/frontend/src/components/CommandPalette.tsx",
+            "bash scripts/lint-file-size.sh",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "CommandPalette.tsx line count is 1124 or less",
+            "lint-file-size.sh reports no violation",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Create components/palette-notification-actions.ts exporting useNotificationPausePaletteActions() (reads useNotificationPauseView(); no React Query) returning one row: id 'toggle-notification-pause', group 'Actions', label 'Pause notifications' / 'Resume notifications', icon BellOff / Bell, descriptions and keywords from the PRD; onSelect pauses 'indefinite' or resumes, then toast('Notifications paused until you turn them back on') / toast('Notifications resumed') or toast.error(error). Create components/palette-module-actions.ts exporting useModulePaletteActions(onNavigate) returning a useMemo of usagePaletteActions(onNavigate), computerUsePaletteActions(onNavigate), restartRecoveryPaletteActions() and the notification rows. In CommandPalette.tsx remove the three imports (lines 48-50) and three spreads (lines 634, 636, 637), keep anywherePaletteActions, add one import, 'const moduleActions = useModulePaletteActions(onNavigate);' beside useBrowserPaletteActions (line 849), '...moduleActions,' after '...browserActions,' and moduleActions in that useMemo's deps on the same line. Never raise the allowlist cap. If CommandPalette.test.tsx asserts the old order of the moved rows, change only the order expectation."
+        },
+        "items": [
+          {
+            "id": "palette-pause-action.ac1",
+            "title": "Given the store is not paused the palette row renders 'Pause notifications'; given it is paused the row renders 'Resume notifications'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-pause-action.ac2",
+            "title": "Selecting the row sends { paused: true, until: null } when not paused and { paused: false } when paused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-pause-action.ac3",
+            "title": "CommandPalette.tsx is 1124 lines or fewer, lint-file-size.sh passes, and CommandPalette.test.tsx still finds the usage, computer-use and restart-recovery rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-notifications",
+        "title": "pan notifications status|pause|resume CLI verb",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T02:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6264",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/notifications.ts",
+            "tests/cli/commands/notifications.test.ts",
+            "src/cli/index.ts",
+            "scripts/slash-commands-curation.json",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "cli/core-commands.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/cli/commands/notifications.test.ts",
+            "npm run build:cli && bash scripts/lint-slash-commands.sh",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "notifications.test.ts passes",
+            "lint-slash-commands.sh prints '✓ composer-command manifest matches the CLI registry'",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-12",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Create src/cli/commands/notifications.ts modeled on src/cli/commands/usage.ts (callDashboard, errorText, isDashboardUnreachable, injectable deps) exporting notificationsStatusCommand, notificationsPauseCommand, notificationsResumeCommand. --for parses /^(\\d+)(m|h|d)$/ (>=1, <=31 days); --until parses 24-hour HH:MM to the next local occurrence strictly after now; both together prints 'Use --for or --until, not both.' and exits 1; neither pauses until resumed. Output texts, --json passthrough and the unreachable message ('Dashboard is not running. Start it with pan up.', exit 1) are in the PRD. Register the 'notifications' command group with three subcommands in src/cli/index.ts right after the pan usage block. Add \"notifications\": \"Core\" to scripts/slash-commands-curation.json categories next to \"tts\", then run npm run build:cli && npm run generate:slash-commands and commit the regenerated packages/contracts/src/composer-commands.generated.ts (never hand-edit it). Add a '## pan notifications' section after '## pan usage' in cli/core-commands.mdx with the subcommands, options, three examples and a link to /configuration/push-notifications#pause-all-notifications. Tests use fake timers with a fixed local time."
+        },
+        "items": [
+          {
+            "id": "cli-notifications.ac1",
+            "title": "pan notifications pause --for 1h sends until = now + 1 h, and --until 08:00 sends the next day 08:00 at 23:00 and the same day 08:00 at 07:00",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-notifications.ac2",
+            "title": "pause with both --for and --until, --for 0h or --for 40d exits 1 and prints the stated error without calling the dashboard",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-notifications.ac3",
+            "title": "pan notifications resume sends { paused: false } and prints 'Notifications resumed.'; status prints 'Notifications are on.' when not paused; an unreachable dashboard prints the pan up message and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-notifications.ac4",
+            "title": "lint-slash-commands.sh passes after the regenerated manifest is committed, and cli/core-commands.mdx contains a '## pan notifications' section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pause-docs",
+        "title": "Push and voice docs for the machine-wide pause, plus changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T02:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6264",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/push-notifications.mdx",
+            "configuration/voice.mdx",
+            "changelog.d/pan-6264.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n '## Pause all notifications' configuration/push-notifications.mdx",
+            "grep -n 'notifications are paused' configuration/voice.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "the push page contains the new section heading",
+            "the voice page contains the paused-announcements paragraph"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. In configuration/push-notifications.mdx add '## Pause all notifications' directly before '## Optional: ntfy' covering: the bell at the top right of Simple and Advanced Home pauses everything with one click; the arrow offers Pause for 1 hour / Pause until tomorrow 8:00 / Pause until I turn it back on; paused reads 'Paused until <time>' and one click resumes; the same pause shows on the phone's Needs you screen (Resume), the command palette (Pause/Resume notifications) and pan notifications; it silences phone and browser push, desktop notifications and pending-input pop-ups, and spoken announcements; Needs-you items still appear; nothing paused is sent later; Send test still arrives; per machine; a timed pause ends by itself. Add to '### Pause and notification types' the sentence that the phone pause covers only that phone, linking #pause-all-notifications. In configuration/voice.mdx '## Control what is spoken' add a paragraph: while notifications are paused automatic announcements are dropped, not saved; voice previews and Activity-panel Speak still play; say.sh and the external pan-tts subscriber reach the daemon directly and are not paused. Create changelog.d/pan-6264.md with the '#### New' bullet from the PRD."
+        },
+        "items": [
+          {
+            "id": "pause-docs.ac1",
+            "title": "configuration/push-notifications.mdx contains a '## Pause all notifications' section that names the three durations, the four places the pause shows, the silenced channels, that Send test still arrives, and that the pause is per machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pause-docs.ac2",
+            "title": "The '### Pause and notification types' section contains a link to #pause-all-notifications explaining that the phone pause covers only that phone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pause-docs.ac3",
+            "title": "configuration/voice.mdx contains a paragraph stating that paused announcements are dropped, that voice previews still play, and that say.sh and the external pan-tts subscriber are not paused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pause-docs.ac4",
+            "title": "changelog.d/pan-6264.md contains one '#### New' bullet linking #6264 and npm run lint:docs passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-test-subset",
+        "title": "List the new frontend test files in the CI frontend subset",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T02:40:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6264",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/run-frontend-test-subset.mjs --dry-run",
+            "grep -c 'notificationPause\\|NotificationPause\\|NotificationsPaused\\|DesktopActivityNotifications.test\\|usePermissionNotifications.test\\|palette-notification-actions.test' scripts/frontend-test-subset.txt"
+          ],
+          "expected_outputs": [
+            "the dry-run JSON args contain all six new test paths",
+            "grep counts 6 matching lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. CI's frontend job runs only the files listed in scripts/frontend-test-subset.txt (one path per line, relative to src/dashboard/frontend, sorted). Add these six lines in sorted position: src/lib/__tests__/notificationPause.test.ts, src/App/hooks/usePermissionNotifications.test.tsx, src/App/hooks/useDesktopActivityNotifications.test.tsx, src/components/home/__tests__/NotificationPauseButton.test.tsx, src/components/mobile/__tests__/MobileNotificationsPaused.test.tsx, src/components/palette-notification-actions.test.ts. Existing lines start with 'src/' (for example src/App/AppChrome.test.tsx); match that. Do not remove or reorder other lines."
+        },
+        "items": [
+          {
+            "id": "frontend-test-subset.ac1",
+            "title": "scripts/frontend-test-subset.txt contains a line for each new frontend test file created by this plan, in the same path style as its existing lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-test-subset.ac2",
+            "title": "node scripts/run-frontend-test-subset.mjs --dry-run prints args that include every new frontend test path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "pause-store",
+        "to": "pause-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "pause-store",
+        "to": "push-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "pause-store",
+        "to": "tts-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "pause-store",
+        "to": "client-pause-store",
+        "type": "blocks"
+      },
+      {
+        "from": "pause-store",
+        "to": "cli-notifications",
+        "type": "blocks"
+      },
+      {
+        "from": "client-pause-store",
+        "to": "browser-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "client-pause-store",
+        "to": "home-pause-icon",
+        "type": "blocks"
+      },
+      {
+        "from": "client-pause-store",
+        "to": "phone-paused-banner",
+        "type": "blocks"
+      },
+      {
+        "from": "client-pause-store",
+        "to": "palette-pause-action",
+        "type": "blocks"
+      },
+      {
+        "from": "client-pause-store",
+        "to": "frontend-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "browser-gates",
+        "to": "frontend-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "home-pause-icon",
+        "to": "frontend-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-paused-banner",
+        "to": "frontend-test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "palette-pause-action",
+        "to": "frontend-test-subset",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
