@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5602",
   "created": "2026-12-06T20:13:17.098Z",
-  "updated": "2026-12-07T17:02:29.515Z",
+  "updated": "2026-12-07T17:03:27.022Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,9 +50,10 @@
       "doneAt": "2026-12-06T20:15:39.579Z"
     },
     "cp1-record": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-5602",
-      "claimedAt": "2026-12-07T17:02:29.515Z"
+      "claimedAt": "2026-12-07T17:02:29.515Z",
+      "doneAt": "2026-12-07T17:03:27.022Z"
     },
     "cp4-relay-record": {
       "status": "blocked"
@@ -62,6 +63,26 @@
     },
     "hosted-apps-live-record": {
       "status": "blocked"
+    },
+    "cp1-record.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:03:27.022Z"
+    },
+    "cp1-record.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:03:27.022Z"
+    },
+    "cp1-record.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:03:27.022Z"
+    },
+    "cp1-record.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:03:27.022Z"
+    },
+    "cp1-record.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:03:27.022Z"
     }
   }
 }
