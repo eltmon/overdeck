@@ -13,15 +13,29 @@
  *   `extensionAction` is the toolbar click (`Extensions.triggerAction` on the tab target, D-13) and
  *   shows the popup it opens; `extensionSidePanel` opens or closes the side panel (surfaces.ts).
  * - `extensionNotice` and `extensionNotification` go to the controller when the worker reports them.
+ * - Store bridge (§5.13): on a Chrome Web Store detail page the controller gets
+ *   `extensionStoreOffer { extensionId, installed }` (`{ extensionId: null }` elsewhere); the store's
+ *   own install click (probe `storeInstall`) becomes `extensionPrompt { kind: "install" }` for a
+ *   human controller only, never while an agent controls the tab (D-11).
  * - Permission prompts (§5.13b): a worker's `permissionRequest` becomes `extensionPrompt` for the
  *   human controller of every tab of the partition (agent-controlled tabs get nothing). The first
  *   `extensionPromptAnswer` wins: Allow stores the grant and reloads the extension with it, Deny
  *   answers the page `false`; every tab then gets `extensionPromptClosed`, as after 120 s unanswered.
  */
-import { AGENT_BROWSER_PROFILE_ID, type BrowserExtensionPartitionState, type BrowserExtensionToolbarItem, type BrowserViewerOutput } from '@overdeck/contracts';
+import { randomUUID } from 'node:crypto';
+
+import {
+  AGENT_BROWSER_PROFILE_ID,
+  isChromeWebStoreUrl,
+  parseChromeWebStoreExtensionInput,
+  type BrowserExtensionPartitionState,
+  type BrowserExtensionToolbarItem,
+  type BrowserViewerOutput,
+} from '@overdeck/contracts';
 import { Effect } from 'effect';
 
 import { pushChromeOutput } from '../chrome-output.js';
+import { onProbeEvent } from '../chrome-probe.js';
 import { openExtensionPageIn } from '../host-extension-seams.js';
 import type { ServerTab, TabChromeFeature, ViewerHandle } from '../host-types.js';
 import { INCOGNITO_BROWSER_PROFILE_ID } from '../server-browser-contexts.js';
@@ -142,9 +156,19 @@ interface TabState {
   readonly runtime: PartitionExtensionRuntime;
   readonly unsubscribe: () => void;
   readonly refresh: () => void;
+  /** The store offer last pushed (§5.13), for attaching viewers. */
+  offer: Extract<BrowserViewerOutput, { type: 'extensionStoreOffer' }> | null;
+}
+
+/** The store offer for a URL: a detail page's id, else none. */
+async function storeOfferFor(url: string): Promise<Extract<BrowserViewerOutput, { type: 'extensionStoreOffer' }>> {
+  const extensionId = isChromeWebStoreUrl(url) ? parseChromeWebStoreExtensionInput(url) : null;
+  if (extensionId === null) return { type: 'extensionStoreOffer', extensionId: null };
+  return { type: 'extensionStoreOffer', extensionId, installed: (await store.getInstall(extensionId)) !== null };
 }
 
 const tabs = new WeakMap<ServerTab, TabState>();
+const stopStore = new WeakMap<ServerTab, () => void>();
 
 const running = (runtime: PartitionExtensionRuntime, extensionId: string) =>
   runtime.extensions().some((extension) => extension.extensionId === extensionId && extension.running);
@@ -292,14 +316,42 @@ export const feature: TabChromeFeature = {
           );
         }
       }) ?? (() => undefined);
-    tabs.set(tab, { runtime, unsubscribe, refresh });
+    const state: TabState = { runtime, unsubscribe, refresh, offer: null };
+    tabs.set(tab, state);
     tabsOf(runtime).add(tab);
     routePermissionRequests(runtime, nameOf);
+
+    // §5.13 store bridge: the offer follows the main frame; the store's own install click asks a person.
+    const updateOffer = () =>
+      void storeOfferFor(tab.page.url()).then((offer) => {
+        if (offer.extensionId === null && (state.offer === null || state.offer.extensionId === null)) return;
+        state.offer = offer;
+        pushChromeOutput(tab, offer, { controllerOnly: true });
+      });
+    const onNavigated = (frame: unknown) => {
+      if (frame === tab.page.mainFrame()) updateOffer();
+    };
+    tab.page.on('framenavigated', onNavigated);
+    updateOffer();
+    const stopStoreInstall = onProbeEvent(tab, 'storeInstall', ({ extensionId }) => {
+      // D-11: only a person answers an install; an agent-controlled tab has no human controller.
+      if (tab.control.controller === null) return;
+      pushChromeOutput(
+        tab,
+        { type: 'extensionPrompt', requestId: randomUUID(), kind: 'install', extensionId, name: extensionId, warnings: [], hostAccess: [] },
+        { controllerOnly: true },
+      );
+    });
+    stopStore.set(tab, () => {
+      tab.page.off('framenavigated', onNavigated);
+      stopStoreInstall();
+    });
   },
   onAttach: async (tab, viewer) => {
     const state = tabs.get(tab);
     if (!state) return;
     await pushToolbar(tab, state.runtime, viewer);
+    if (state.offer !== null && state.offer.extensionId !== null) viewer.push(state.offer);
     // A request that waited for a person: offer it to a viewer that can operate the tab.
     if (viewer.canOperate) for (const pending of pendingPrompts.values()) if (pending.runtime === state.runtime) viewer.push(pending.output);
   },
@@ -377,6 +429,8 @@ export const feature: TabChromeFeature = {
     const state = tabs.get(tab);
     if (!state) return;
     tabsOf(state.runtime).delete(tab);
+    stopStore.get(tab)?.();
+    stopStore.delete(tab);
     state.unsubscribe();
     refreshers.get(state.runtime)?.delete(state.refresh);
     tabs.delete(tab);

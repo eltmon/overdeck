@@ -201,8 +201,8 @@ export async function attachSurface(input: AttachInput, deps: SurfaceDeps = defa
   };
 
   child = raw.session.createChildSession(attached.sessionId, onEvent);
-  const offNavigation = (frame: { parentFrame(): unknown }) => {
-    if (kind === 'popup' && frame.parentFrame() === null) void surface?.close('navigated');
+  const offNavigation = (frame: unknown) => {
+    if (kind === 'popup' && frame === tab.page.mainFrame()) void surface?.close('navigated');
   };
   const onTabClose = () => void surface?.close('tab_closed');
 
