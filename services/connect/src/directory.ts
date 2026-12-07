@@ -30,7 +30,7 @@ import {
   writeActivityEffect,
 } from './directory-store.ts';
 import type { ConnectIdentity, Deps, Env } from './env.ts';
-import { recheckDevice, recheckIntervalMs } from './device-recheck.ts';
+import { nextRecheckAlarmAt, recheckDevice, recheckIntervalMs } from './device-recheck.ts';
 import { releaseTurnMint, reserveTurnMint } from './turn-mints.ts';
 import { InboxFailureWindow, inboxClientKey } from './inbox-failures.ts';
 import {
@@ -196,6 +196,10 @@ export class DirectoryHost {
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
     this.ctx.acceptWebSocket(server, [MACHINE_TAG]);
     server.serializeAttachment({ identity, environmentId: null, verifiedAt: this.deps.now() } satisfies Attachment);
+    // PAN-6231: schedule the periodic device re-check so an idle socket is re-checked even if it
+    // never sends an application frame (its keepalive `ping` is auto-answered, below, and never
+    // reaches webSocketMessage).
+    await this.rearm();
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -228,6 +232,9 @@ export class DirectoryHost {
    * closed; its webSocketClose does the bookkeeping.
    */
   private async recheckSocket(ws: WebSocket): Promise<void> {
+    // A socket already closing keeps its past-due check time but must never be re-checked or
+    // re-armed for, or a revoked client that ignores the close would spin the alarm (PAN-6231).
+    if (ws.readyState !== WebSocket.OPEN) return;
     const before = attachmentOf(ws);
     if (!before) return;
     const result = await recheckDevice({
@@ -298,7 +305,27 @@ export class DirectoryHost {
     this.sendEvents(due);
     this.inbox.markSent(due.map((e) => e.eventId));
     await integrationAlarm(this.integrationHost(), now);
+    // PAN-6231: re-check every open socket's device on the timer, independent of incoming frames, so
+    // an idle socket whose revocation push was missed is still closed. recheckSocket itself skips a
+    // socket that is not yet due, so this calls the account Worker only for the sockets that are.
+    await this.recheckDueSockets();
     await this.rearm();
+  }
+
+  /** PAN-6231: re-check each open machine socket's device (recheckSocket skips those not yet due). */
+  private async recheckDueSockets(): Promise<void> {
+    for (const ws of this.ctx.getWebSockets(MACHINE_TAG)) {
+      await this.recheckSocket(ws).catch(() => undefined);
+    }
+  }
+
+  /** PAN-6231: the earliest time any open socket's device re-check is due; null when none applies. */
+  private nextRecheckAlarm(): number | null {
+    const sockets = [...this.ctx.getWebSockets(MACHINE_TAG)].map((ws) => {
+      const attachment = attachmentOf(ws);
+      return { open: ws.readyState === WebSocket.OPEN, deviceId: attachment?.identity.deviceId, state: attachment ?? {} };
+    });
+    return nextRecheckAlarmAt(sockets, this.deps.now(), recheckIntervalMs(this.env.DEVICE_RECHECK_MS));
   }
 
   /** The account page's Remove (PAN-4959 WI-2): `{ environmentId }`, with no calling socket. */
@@ -374,7 +401,7 @@ export class DirectoryHost {
   }
 
   private async rearm(): Promise<void> {
-    const times = [this.inbox.nextAlarm(), this.integrations.nextAlarm()].filter((t): t is number => t !== null);
+    const times = [this.inbox.nextAlarm(), this.integrations.nextAlarm(), this.nextRecheckAlarm()].filter((t): t is number => t !== null);
     const at = times.length === 0 ? null : Math.min(...times);
     if (at === null) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(at);
