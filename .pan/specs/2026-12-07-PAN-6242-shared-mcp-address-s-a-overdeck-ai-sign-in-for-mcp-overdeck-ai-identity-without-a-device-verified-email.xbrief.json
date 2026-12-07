@@ -1,0 +1,649 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-07T17:21:44Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6242: Shared MCP address S-A: overdeck.ai sign-in for mcp.overdeck.ai (identity without a device, verified email)",
+    "updated": "2026-12-07T17:22:10.903Z"
+  },
+  "plan": {
+    "id": "pan-6242",
+    "title": "Shared MCP address S-A: overdeck.ai sign-in for mcp.overdeck.ai (identity without a device, verified email)",
+    "status": "proposed",
+    "uid": "9f0d7b4f-a7ea-4358-af9f-cd03c0c380c1",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-07T17:21:44Z",
+    "updated": "2026-12-07T17:22:10.903Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6242",
+        "label": "PAN-6242",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6242.md",
+        "label": "PRD",
+        "type": "document"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6240.md",
+        "label": "Parent PRD (D-9, D-10, Sibling S-A)",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "account-service",
+      "mcp",
+      "oauth",
+      "shared-mcp-address",
+      "security"
+    ],
+    "narratives": {
+      "Problem": "The mcp.overdeck.ai gateway (S-B, merged) sends the browser to GET /auth/mcp-gateway on the account Worker and redeems a code at POST /v1/mcp-gateway/identity to learn the overdeck.ai account and its email. Neither route exists, and every existing account sign-in mints a device token, which is wrong for the gateway.",
+      "Proposal": "Add an mcp-gateway sign-in purpose to services/account: a start route that accepts only the gateway callback and an S256 challenge, a GitHub leg with scope read:user user:email, the existing admission gate, an email read from GET /user/emails (primary verified, else the noreply address), and a single-use 5-minute hashed code in a new gateway_codes table. The gateway redeems it with the shared bearer secret (constant-time) and gets {userId, githubLogin, email, emailVerified: true}; no device row is created. The cron and account deletion purge the rows, /healthz reports mcpGateway, and docs/ACCOUNT-SERVICE.md documents it. The merged client services/mcp-relay/src/gateway/identity.ts is the contract, checked by a contract test.",
+      "NonGoals": "- No change to services/mcp-relay/, the dashboard or packages/contracts\n- No deploy, remote migration apply or secret setting (operator steps)\n- No device row, device token or users.email column; the email is never stored outside a gateway_codes row\n- No rate limit on POST /v1/mcp-gateway/identity\n- No change to the pkce, device, admin or account purposes' GitHub scope or flow\n- No changelog.d entry (changelog.d/pan-6243.md already covers the shared address)\n- No account-page or admin-screen change"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The GitHub access token reaches the mcp-gateway handler only through a GitHubSession closure (4th onIdentity parameter).",
+        "rationale": "handleCallback does not pass the token today; a closure keeps the token inside github-callback.ts/github.ts and leaves existing 3-parameter handlers valid."
+      },
+      {
+        "summary": "The email is read after resolveSignIn allows the identity.",
+        "rationale": "The issue orders it so; a refused person's email is never read."
+      },
+      {
+        "summary": "A failed /user/emails call stops the sign-in with a 502 page; the noreply fallback applies only when GitHub answered with no usable primary verified address.",
+        "rationale": "The email is sealed into gateway tokens for the sign-in's life, so a silent fallback on a transient error would persist a wrong address."
+      },
+      {
+        "summary": "The gateway handler calls resolveSignIn with flow 'pkce'.",
+        "rationale": "SignInFlow and the pending_attempts.last_flow CHECK allow only pkce/device; the gateway leg is a browser PKCE code flow, and recording the attempt lets the operator allow an invited person in one click without a second table rebuild."
+      },
+      {
+        "summary": "code_challenge must match the existing 43-character CODE_CHALLENGE_RE, not the parent PRD's {43,128} pattern.",
+        "rationale": "An S256 challenge is always 43 base64url characters and the merged gateway sends exactly that; {43,128} is a verifier pattern."
+      },
+      {
+        "summary": "The code row is deleted after the bearer check and before every other redemption check.",
+        "rationale": "Single use as the issue requires, while a caller without the secret cannot burn codes."
+      },
+      {
+        "summary": "MCP_GATEWAY_SECRET must decode to 32 bytes (decodeRelayTicketKey) and MCP_GATEWAY_BASE_URL must be an https origin, else the routes answer 503 and /healthz mcpGateway is false.",
+        "rationale": "Matches the relay's own validation of the same secret and keeps a misconfiguration fail-closed."
+      },
+      {
+        "summary": "MCP_GATEWAY_BASE_URL is committed in wrangler.jsonc vars.",
+        "rationale": "A var set only in the Cloudflare dashboard is lost at the next deploy; the secret stays the on/off gate."
+      },
+      {
+        "summary": "One migration 0011 creates gateway_codes and rebuilds auth_requests for the new purpose.",
+        "rationale": "SQLite cannot alter a CHECK constraint; 0002 set the rebuild precedent."
+      },
+      {
+        "summary": "fetchWithTimeout moves from gts-eab.ts to http.ts and is shared.",
+        "rationale": "One AbortController+setTimeout helper (fake-timer safe) instead of a second copy."
+      },
+      {
+        "summary": "No changelog.d entry for this issue.",
+        "rationale": "changelog.d/pan-6243.md already announces the shared address; nothing here is usable alone."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One Cloudflare Worker (services/account/) delivering one two-route contract that the already-merged S-B gateway calls; the 29 files are 14 account-service source/config files, 12 of its unit/integration tests and 3 doc files. Splitting the start route from the identity route would ship a half-contract the gateway cannot use, and the retention and healthz pieces are a few lines each that exist only for this table.",
+      "canonicalFilename": "2026-12-07-PAN-6242-shared-mcp-address-s-a-overdeck-ai-sign-in-for-mcp-overdeck-ai-identity-without-a-device-verified-email.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "wi-1-migration",
+        "title": "Migration 0011: gateway_codes table and mcp-gateway purpose in auth_requests",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T17:21:44Z",
+        "metadata": {
+          "issueLabel": "pan-6242",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "services/account/migrations/0011_gateway_codes.sql",
+            "tests/unit/services/account/schema.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/schema.test.ts"
+          ],
+          "expected_outputs": [
+            "schema.test.ts passes including the new 0011 test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-6"
+          ],
+          "inspectionDepth": "fast"
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6242.md WI-1. Create services/account/migrations/0011_gateway_codes.sql exactly as the PRD's SQL block: CREATE TABLE gateway_codes (code_hash PK, user_id, github_login, email, code_challenge, redirect_uri, expires_at) plus index gateway_codes_user, then rebuild auth_requests (0002 pattern) with purpose CHECK IN ('pkce','device','admin','account','mcp-gateway'). No semicolon inside SQL comments. Update tests/unit/services/account/schema.test.ts: TABLES gains 'gateway_codes' after 'devices', the migration file list gains '0011_gateway_codes.sql', and a new test applies migrations up to 0010, inserts an auth_requests row with purpose 'account', applies 0011, and checks the row survives, purpose 'mcp-gateway' inserts and purpose 'other' throws."
+        },
+        "items": [
+          {
+            "id": "wi-1-migration.ac1",
+            "title": "Given every migration applied, when schema.test.ts lists the files and tables, then it returns 0011_gateway_codes.sql last and includes the gateway_codes table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1-migration.ac2",
+            "title": "Given an auth_requests row with purpose 'account' inserted before 0011, when 0011 is applied, then the row persists unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1-migration.ac3",
+            "title": "Given 0011 applied, when an auth_requests row with purpose 'mcp-gateway' is inserted it is accepted, and one with purpose 'other' is rejected by the CHECK constraint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-2-github-email",
+        "title": "GitHub email read, scope parameter and GitHubSession for purpose handlers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T17:21:44Z",
+        "metadata": {
+          "issueLabel": "pan-6242",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "services/account/src/github.ts",
+            "services/account/src/github-callback.ts",
+            "services/account/src/sign-in.ts",
+            "services/account/src/http.ts",
+            "services/account/src/gts-eab.ts",
+            "tests/unit/services/account/helpers/github-mock.ts",
+            "tests/unit/services/account/github-email.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:account",
+            "npx vitest run tests/unit/services/account/github-email.test.ts tests/unit/services/account/github-callback.test.ts tests/unit/services/account/gts-eab.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:account completes without errors",
+            "github-email, github-callback and gts-eab tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1",
+            "NFR-4",
+            "NFR-5"
+          ],
+          "inspectionDepth": "fast"
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Move fetchWithTimeout from services/account/src/gts-eab.ts to src/http.ts as an export with a required ms argument (gts-eab imports it and passes GTS_REQUEST_TIMEOUT_MS). In src/github.ts add GITHUB_EMAILS_URL, GITHUB_GATEWAY_SCOPE='read:user user:email', GITHUB_EMAILS_TIMEOUT_MS=10_000, EmailResult, isUsableEmail, noreplyEmail and fetchPrimaryVerifiedEmail exactly as the PRD specifies; authorizeUrl(config, state, scope = GITHUB_SCOPE). In src/sign-in.ts startGitHubLeg gains an optional scope argument passed to authorizeUrl (do NOT change Purpose here). In src/github-callback.ts add the GitHubSession interface, a 4th onIdentity parameter, and build { primaryEmail: () => fetchPrimaryVerifiedEmail(rc, token) } in handleCallback; update both module header comments. tests/unit/services/account/helpers/github-mock.ts gains option emails ({status, body} or 'hang'; undefined keeps throwing). New test file tests/unit/services/account/github-email.test.ts with the cases in the PRD; the 10 s hang case uses vi.useFakeTimers() and vi.advanceTimersByTimeAsync(10_000). Never use AbortSignal.timeout."
+        },
+        "items": [
+          {
+            "id": "wi-2-github-email.ac1",
+            "title": "Given authorizeUrl called without a scope it returns a URL with scope=read:user, and with GITHUB_GATEWAY_SCOPE it returns scope=read:user user:email",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2-github-email.ac2",
+            "title": "Given /user/emails lists three addresses with one primary verified, fetchPrimaryVerifiedEmail returns {ok:true, email:<that address>}; given an unverified primary or a 255-character primary it returns {ok:true, email:null}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2-github-email.ac3",
+            "title": "Given /user/emails answers 401, 500, a non-array body, or never answers, fetchPrimaryVerifiedEmail returns {ok:false}, the hang case resolving after 10 s of fake time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2-github-email.ac4",
+            "title": "Given handleCallback reaches a handler, when the handler calls github.primaryEmail(), then exactly one GET /user/emails is sent with Authorization: Bearer <the mocked access token>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2-github-email.ac5",
+            "title": "noreplyEmail({githubId: 42, login: 'octo'}) returns 42+octo@users.noreply.github.com",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-3-gateway-start-callback",
+        "title": "GET /auth/mcp-gateway and the mcp-gateway callback handler that stores a gateway code",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T17:21:44Z",
+        "metadata": {
+          "issueLabel": "pan-6242",
+          "difficulty": "complex",
+          "kind": "api",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-4-identity-route",
+            "wi-5-healthz"
+          ],
+          "files_scope": [
+            "services/account/src/mcp-gateway.ts",
+            "services/account/src/sign-in.ts",
+            "services/account/src/github-callback.ts",
+            "services/account/src/env.ts",
+            "services/account/src/routes.ts",
+            "services/account/src/pkce.ts",
+            "services/account/wrangler.jsonc",
+            "services/account/.dev.vars.example",
+            "tests/unit/services/account/mcp-gateway.test.ts",
+            "tests/unit/services/account/github-callback.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:account",
+            "npx vitest run tests/unit/services/account/mcp-gateway.test.ts tests/unit/services/account/github-callback.test.ts tests/unit/services/account/pkce.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:account completes without errors",
+            "mcp-gateway, github-callback and pkce tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-5",
+            "NFR-3"
+          ],
+          "readinessReason": "Runs in its own slot once wi-1 and wi-2 land; its later file overlaps (routes.ts with wi-4/wi-5) are serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add MCP_GATEWAY_BASE_URL and MCP_GATEWAY_SECRET to Env (src/env.ts); export CODE_CHALLENGE_RE and CODE_VERIFIER_RE from src/pkce.ts; add 'mcp-gateway' to Purpose (src/sign-in.ts); create src/mcp-gateway.ts with GATEWAY_CODE_TTL_MS, parseMcpGatewayConfig (PRD decision A-7), NOT_CONFIGURED, start, onGitHubIdentity, onGitHubDenied exactly as the PRD lists, using resolveSignIn(rc, identity, 'pkce') and github.primaryEmail() AFTER admission; a failed email read returns the 502 page and stores nothing. Register the handler in github-callback.ts defaultHandlers and the route row { GET /auth/mcp-gateway, bucket 'auth-start' } in routes.ts. Add the MCP_GATEWAY_BASE_URL var to wrangler.jsonc and the three lines to .dev.vars.example. Add 'mcp-gateway' to recordingHandlers in github-callback.test.ts. New tests/unit/services/account/mcp-gateway.test.ts with every case the PRD lists. No console.* calls in mcp-gateway.ts."
+        },
+        "items": [
+          {
+            "id": "wi-3-gateway-start-callback.ac1",
+            "title": "Given MCP_GATEWAY_SECRET unset or MCP_GATEWAY_BASE_URL not an https origin, GET /auth/mcp-gateway returns 503 {\"error\":\"mcp_gateway_not_configured\"}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3-gateway-start-callback.ac2",
+            "title": "Given a redirect_uri other than <base>/oauth/account-callback, a missing or 501-character state, a 42-character challenge or method plain, GET /auth/mcp-gateway returns a 400 HTML page with no Location header and writes no auth_requests row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3-gateway-start-callback.ac3",
+            "title": "Given a valid start, the route redirects (302) to GitHub with scope 'read:user user:email' and persists an auth_requests row with purpose mcp-gateway",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3-gateway-start-callback.ac4",
+            "title": "Given an allowed user whose /user/emails lists a primary verified address, the callback redirects to <base>/oauth/account-callback?code=odgw_<64 hex>&state=<state> and persists one gateway_codes row with that email, expiry now+300000 and zero devices rows; an unverified primary produces the noreply address and an emails 500 renders a 502 page with no row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3-gateway-start-callback.ac5",
+            "title": "Given a non-allowlisted user in invite mode, the callback redirects with error=access_denied&error_description=invite_only&state=<state>, creates no gateway_codes row, sends no /user/emails request, and records a pending_attempts row with last_flow pkce",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-4-identity-route",
+        "title": "POST /v1/mcp-gateway/identity redeems a gateway code with the shared secret",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T17:21:44Z",
+        "metadata": {
+          "issueLabel": "pan-6242",
+          "difficulty": "complex",
+          "kind": "api",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi-5-healthz"
+          ],
+          "files_scope": [
+            "services/account/src/mcp-gateway-identity.ts",
+            "services/account/src/crypto.ts",
+            "services/account/src/routes.ts",
+            "tests/unit/services/account/mcp-gateway-identity.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:account",
+            "npx vitest run tests/unit/services/account/mcp-gateway-identity.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:account completes without errors",
+            "mcp-gateway-identity.test.ts passes including the contract test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "readinessReason": "Runs in its own slot once wi-3 lands; its only shared file (routes.ts) is serialized by the wi-3 and wi-5 edges."
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add timingSafeEqualStrings to services/account/src/crypto.ts exactly as the PRD block (compare SHA-256 digests). Create src/mcp-gateway-identity.ts exporting redeem: Handler with the PRD's seven steps in order: config (503), bearer via timingSafeEqualStrings (401 unauthorized + WWW-Authenticate: Bearer, row untouched), readForm and non-empty code (400 invalid_request), DELETE ... RETURNING * on the code hash, expiry/redirect_uri/CODE_VERIFIER_RE/S256 (400 invalid_grant), user deleted or !isAllowed (400 access_denied), then 200 {userId, githubLogin, email, emailVerified: true}. No device row, no console.* calls. Add the route row (no bucket) after /v1/mcp-relay/eab in routes.ts with the PRD comment. New tests/unit/services/account/mcp-gateway-identity.test.ts with every PRD case, including the contract test that drives createIdentityClient from services/mcp-relay/src/gateway/identity.ts through handle()."
+        },
+        "items": [
+          {
+            "id": "wi-4-identity-route.ac1",
+            "title": "Given a code from a real gateway sign-in, its verifier and the right bearer, POST /v1/mcp-gateway/identity returns 200 with exactly {userId, githubLogin, email, emailVerified: true}, deletes the row and creates no devices row; the same code a second time returns 400 invalid_grant",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-4-identity-route.ac2",
+            "title": "Given no Authorization header, Bearer wrong, or a Basic header, the route returns 401 {\"error\":\"unauthorized\"} and the gateway_codes row persists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-4-identity-route.ac3",
+            "title": "Given an expired code, another redirect_uri or a wrong verifier, the route returns 400 invalid_grant and the row no longer exists; given the user deleted or the grant removed, it returns 400 access_denied",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-4-identity-route.ac4",
+            "title": "Given createIdentityClient from services/mcp-relay/src/gateway/identity.ts with a fetch routed into handle(), redeem resolves ok with the identity, then invalid_grant on reuse, access_denied for a deleted user, and unavailable for a wrong secret",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-5-healthz",
+        "title": "/healthz reports mcpGateway",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T17:21:44Z",
+        "metadata": {
+          "issueLabel": "pan-6242",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "services/account/src/routes.ts",
+            "tests/unit/services/account/routes.test.ts",
+            "tests/integration/services/account/miniflare.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:account",
+            "npx vitest run tests/unit/services/account/routes.test.ts tests/integration/services/account/miniflare.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:account completes without errors",
+            "routes.test.ts and miniflare.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ],
+          "inspectionDepth": "fast"
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In services/account/src/routes.ts healthz(env) add mcpGateway: parseMcpGatewayConfig(env) !== null after gtsEab and name it in the doc comment. Add mcpGateway: false to every healthz toEqual in tests/unit/services/account/routes.test.ts (about six places) and tests/integration/services/account/miniflare.test.ts (line ~169). New routes.test.ts case: base URL plus a valid 32-byte secret returns true; a 16-byte secret returns false; base URL https://mcp.overdeck.ai/x returns false; the body never contains the secret."
+        },
+        "items": [
+          {
+            "id": "wi-5-healthz.ac1",
+            "title": "Given MCP_GATEWAY_BASE_URL=https://mcp.overdeck.ai and a 32-byte base64 MCP_GATEWAY_SECRET, GET /healthz returns mcpGateway: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-5-healthz.ac2",
+            "title": "Given a 16-byte secret, an unset secret, or a base URL with a path, GET /healthz returns mcpGateway: false and the response body does not contain the secret value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-5-healthz.ac3",
+            "title": "Given the existing healthz tests in routes.test.ts and miniflare.test.ts, each expected body includes mcpGateway: false and the tests pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-6-retention",
+        "title": "Hourly purge and account deletion remove gateway_codes rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T17:21:44Z",
+        "metadata": {
+          "issueLabel": "pan-6242",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "services/account/src/maintenance.ts",
+            "services/account/src/deletion.ts",
+            "tests/unit/services/account/maintenance.test.ts",
+            "tests/unit/services/account/deletion.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:account",
+            "npx vitest run tests/unit/services/account/maintenance.test.ts tests/unit/services/account/deletion.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:account completes without errors",
+            "maintenance and deletion tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "inspectionDepth": "fast"
+        },
+        "narrative": {
+          "Action": "PRD WI-6. services/account/src/maintenance.ts: MaintenanceReport purged gains 'gateway_codes' and runMaintenance runs DELETE FROM gateway_codes WHERE expires_at < now after auth_codes. services/account/src/deletion.ts requestDeletion batch gains DELETE FROM gateway_codes WHERE user_id = ? after the user_sessions delete; mention gateway codes in the module header. tests/unit/services/account/maintenance.test.ts: insert rows with expires_at now-1 and now+1; first purged object gains gateway_codes: 1, the second (one ms later) gateway_codes: 0. tests/unit/services/account/deletion.test.ts: new case with two rows for the user and one for another user."
+        },
+        "items": [
+          {
+            "id": "wi-6-retention.ac1",
+            "title": "Given gateway_codes rows expiring at now-1 and now+1, runMaintenance purges exactly the first (purged.gateway_codes = 1) and the second survives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-6-retention.ac2",
+            "title": "Given one ms later, a second runMaintenance reports purged.gateway_codes = 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-6-retention.ac3",
+            "title": "Given two gateway_codes rows for a user and one for another user, requestDeletion removes the user's two rows and preserves the other user's row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-7-docs",
+        "title": "Document the gateway sign-in in ACCOUNT-SERVICE.md, mcp.mdx and the codebase map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T17:21:44Z",
+        "metadata": {
+          "issueLabel": "pan-6242",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/ACCOUNT-SERVICE.md",
+            "configuration/mcp.mdx",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'mcp-gateway/identity' docs/ACCOUNT-SERVICE.md",
+            "grep -n '0011_gateway_codes.sql' docs/ACCOUNT-SERVICE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep finds the API row and the deploy step"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ],
+          "inspectionDepth": "fast"
+        },
+        "narrative": {
+          "Action": "PRD WI-7. docs/ACCOUNT-SERVICE.md: the eight edits listed in the PRD (scope sentence, What it stores / never stores, Gateway sign-in paragraph under Sign-in flows, auth-start rate-limit row and the identity-route sentence, two API table rows and the healthz row, deletion and cron paragraphs, two Configuration rows, Deploy steps 4 and 6). configuration/mcp.mdx: the one email sentence after the 'What overdeck.ai can read' paragraph (line ~629). .overdeck/context/codebase/architecture.md: the services/account/ row (line 23) names the identity-only gateway sign-in; keep the last-verified line unchanged. No changelog.d entry (PRD A-11)."
+        },
+        "items": [
+          {
+            "id": "wi-7-docs.ac1",
+            "title": "docs/ACCOUNT-SERVICE.md contains API rows for GET /auth/mcp-gateway and POST /v1/mcp-gateway/identity, and the healthz row names mcpGateway",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-7-docs.ac2",
+            "title": "docs/ACCOUNT-SERVICE.md 'What it stores' states the email is held at most 5 minutes in a gateway code row, and Deploy step 4 names 0011_gateway_codes.sql as apply-before-deploy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-7-docs.ac3",
+            "title": "configuration/mcp.mdx contains the sentence 'GitHub asks you to let overdeck.ai read your email addresses' and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-7-docs.ac4",
+            "title": "Given the edit, the architecture.md services/account/ row contains 'src/mcp-gateway.ts' and the file preserves its existing <!-- last-verified: --> line unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi-1-migration",
+        "to": "wi-3-gateway-start-callback",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-1-migration",
+        "to": "wi-4-identity-route",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-1-migration",
+        "to": "wi-6-retention",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2-github-email",
+        "to": "wi-3-gateway-start-callback",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-3-gateway-start-callback",
+        "to": "wi-4-identity-route",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-4-identity-route",
+        "to": "wi-5-healthz",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-3-gateway-start-callback",
+        "to": "wi-5-healthz",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
