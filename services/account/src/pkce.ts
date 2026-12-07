@@ -18,8 +18,8 @@ import { errorPage } from './pages.ts';
 import { resolveSignIn, startGitHubLeg, type Payload } from './sign-in.ts';
 
 export const AUTH_CODE_TTL_MS = 300_000;
-const CODE_CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/;
-const CODE_VERIFIER_RE = /^[A-Za-z0-9._~-]{43,128}$/;
+export const CODE_CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/;
+export const CODE_VERIFIER_RE = /^[A-Za-z0-9._~-]{43,128}$/;
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 /** D-7: http, loopback host, any port, no userinfo, no fragment. Returns the normalized string or null. */
