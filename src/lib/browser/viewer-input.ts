@@ -38,6 +38,7 @@ import { resolveDialog } from './page-dialogs.js';
 import { resizeToFill } from './tab-viewport.js';
 import { normalizePreviewUrl } from './preview-url.js';
 import { grantDocumentExit } from './documents/document-exit.js';
+import { recordViewerInput } from './captures/tab-recording.js';
 import { chooseSelectOption, guardSelectPress, offerSelectMenu, releaseSelectHandle, stopSelectGuard } from './select-menu.js';
 import { releaseControl, takeControl, withdrawSelectMenu } from './tab-control.js';
 import { NAVIGATION_TIMEOUT_MS, report, reportLoaded } from './tab-page.js';
@@ -163,6 +164,8 @@ export const dispatchViewerInput = async (
       } finally {
         if (guarded) await stopSelectGuard(session, guarded);
       }
+      // PAN-6052 (D-7): the person's cursor and press ring in the tab's recording; never awaited.
+      recordViewerInput(tab, message);
       if (message.button !== 'none') {
         if (message.action === 'down') viewer.pressedButtons.set(message.button, { x: message.x, y: message.y });
         else if (message.action === 'up') viewer.pressedButtons.delete(message.button);
@@ -205,6 +208,7 @@ export const dispatchViewerInput = async (
         ...editingCommand(key, modifiers),
         windowsVirtualKeyCode: message.keyCode ?? (key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0),
       });
+      recordViewerInput(tab, message);
       viewer.pressedKeys.set(code || key, { key, code });
       return;
     }
