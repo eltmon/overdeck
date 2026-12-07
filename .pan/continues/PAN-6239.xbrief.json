@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6239",
   "created": "2026-12-06T23:26:02.316Z",
-  "updated": "2026-12-07T00:15:54.843Z",
+  "updated": "2026-12-07T00:15:56.224Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
       "status": "cancelled",
       "claimedBy": "agent-pan-6239",
       "claimedAt": "2026-12-07T00:15:36.348Z"
+    },
+    "conversation-skills-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6239",
+      "claimedAt": "2026-12-07T00:15:56.224Z"
     }
   }
 }
