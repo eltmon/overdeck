@@ -251,6 +251,56 @@ describe('needs-you push service (PAN-2354)', () => {
   });
 });
 
+describe('needs-you push service pause (PAN-6264)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(pollEnrichmentNow).mockClear();
+  });
+
+  afterEach(() => {
+    stopNeedsYouPushService();
+    vi.useRealTimers();
+  });
+
+  it('sends nothing for a new question or a finished edge while isPaused is true', async () => {
+    const provider = fakeProvider(true);
+    const events = fakeStore();
+    startNeedsYouPushService({
+      readConversationFeed: vi.fn(async () => ({ body: [] })),
+      store: events.store,
+      providers: [provider],
+      isPaused: () => true,
+    });
+    events.emit({
+      type: 'agent.enrichment_changed',
+      payload: { agentId: 'agent-pan-8', issueId: 'PAN-8', pendingAskUserQuestion: { toolUseId: 'toolu_a', askedAt: new Date().toISOString(), questions: [] } },
+    });
+    events.emit({
+      type: 'pipeline.journal',
+      payload: { issueId: 'PAN-7', entry: { type: 'verification.started', issueId: 'PAN-7', at: '2026-11-01T00:00:00.000Z' } },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(provider.sent).toHaveLength(0);
+  });
+
+  it('sends as usual with a fresh service whose isPaused is false', async () => {
+    const provider = fakeProvider(true);
+    const events = fakeStore();
+    startNeedsYouPushService({
+      readConversationFeed: vi.fn(async () => ({ body: [] })),
+      store: events.store,
+      providers: [provider],
+      isPaused: () => false,
+    });
+    events.emit({
+      type: 'agent.enrichment_changed',
+      payload: { agentId: 'agent-pan-8', issueId: 'PAN-8', pendingAskUserQuestion: { toolUseId: 'toolu_a', askedAt: new Date().toISOString(), questions: [] } },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(provider.sent).toHaveLength(1);
+  });
+});
+
 describe('needs-you push service history (PAN-5111)', () => {
   const START = Date.parse('2026-11-10T12:00:00.000Z');
   let dir: string;

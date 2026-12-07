@@ -41,12 +41,13 @@ function item(key: string, overrides: Partial<PendingItem> = {}): PendingItem {
   };
 }
 
-function setup(config: Partial<NormalizedPushConfig> = {}, providers?: PushProvider[]) {
+function setup(config: Partial<NormalizedPushConfig> = {}, providers?: PushProvider[], extra: { isPaused?: () => boolean } = {}) {
   const provider = recordingProvider();
   const dispatcher = createNeedsYouDispatcher({
     providers: providers ?? [provider],
     readConfig: () => ({ ...defaultPushConfig(), ...config }),
     startedAt: START,
+    isPaused: extra.isPaused,
   });
   return { provider, dispatcher };
 }
@@ -392,5 +393,68 @@ describe('needs-you dispatcher push history (PAN-5111)', () => {
     ]);
     expect(history.resolved).toHaveLength(0);
     expect(dispatcher.trackedIds().size).toBe(0);
+  });
+});
+
+describe('notification pause (PAN-6264)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(START);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('sends nothing while paused, registering the key as seen, then sends only a genuinely new item on resume', () => {
+    let paused = true;
+    const { provider, dispatcher } = setup({}, undefined, { isPaused: () => paused });
+
+    dispatcher.observeSubject('agent:a', [item('auq:1')]);
+    expect(provider.sent).toHaveLength(0);
+
+    // Still paused, same item again: registered but still not pushed (no burst on resume).
+    dispatcher.observeSubject('agent:a', [item('auq:1')]);
+    expect(provider.sent).toHaveLength(0);
+
+    paused = false;
+    dispatcher.observeSubject('agent:a', [item('auq:1'), item('auq:2')]);
+    expect(provider.sent.map(n => n.tag)).toEqual(['auq:2']);
+  });
+
+  it('drops an edge notification while paused', () => {
+    const { provider, dispatcher } = setup({}, undefined, { isPaused: () => true });
+    dispatcher.observeEdge({ kind: 'failed', category: 'failed', tag: 'journal:x', title: 't', publicTitle: 'p', body: 'b', url: '/m', issueId: null });
+    expect(provider.sent).toHaveLength(0);
+  });
+
+  it('drops the rate-limit summary when the pause starts before it fires', async () => {
+    let paused = false;
+    const { provider, dispatcher } = setup({}, undefined, { isPaused: () => paused });
+    for (let i = 0; i < 8; i++) {
+      dispatcher.observeSubject(`agent:${i}`, [item(`auq:${i}`, { subject: `agent:${i}` })]);
+      await vi.advanceTimersByTimeAsync(1_250);
+    }
+    expect(provider.sent).toHaveLength(6);
+    paused = true;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(provider.sent).toHaveLength(6);
+    dispatcher.dispose();
+  });
+
+  it('sendNow (test push) still sends while paused', async () => {
+    const { provider, dispatcher } = setup({}, undefined, { isPaused: () => true });
+    await dispatcher.sendNow({
+      kind: 'test',
+      category: 'test',
+      tag: 'test',
+      title: 'Test',
+      publicTitle: 'Test',
+      body: 'x',
+      url: '/m',
+      issueId: null,
+      ts: new Date(START).toISOString(),
+    });
+    expect(provider.sent).toHaveLength(1);
   });
 });
