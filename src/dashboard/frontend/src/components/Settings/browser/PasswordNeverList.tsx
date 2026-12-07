@@ -1,3 +1,7 @@
+// Ported from Orca (MIT, Copyright (c) 2026 Lovecast Inc.)
+// upstream: src/renderer/src/components/settings/browser/passwords/BrowserPasswordNeverList.tsx @ 4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7
+//
+// PAN-6046: structure only.
 /**
  * The never-save list (PAN-6046 PRD WI-20, D-17a, FR-2): sites where "Never" was chosen in the save
  * prompt. Remove lets Overdeck offer to save passwords there again.

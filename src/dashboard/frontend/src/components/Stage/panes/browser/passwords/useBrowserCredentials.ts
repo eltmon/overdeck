@@ -1,3 +1,8 @@
+// Ported from Orca (MIT, Copyright (c) 2026 Lovecast Inc.)
+// upstream: src/renderer/src/components/browser-pane/passwords/browser-password-page-store.ts @ 4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7
+// upstream: src/renderer/src/components/browser-pane/assemble-chrome/feedback/browser-passkey-request-state.ts @ 4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7
+//
+// PAN-6046: structure only: one hook over the stream outputs.
 /**
  * Saved passwords and passkeys in the browser pane (PAN-6046 PRD §5.10, D-10, D-16). One hook holds
  * what the stream says about credentials on the shown tab: the pending save prompt (person viewers

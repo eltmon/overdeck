@@ -1,3 +1,9 @@
+// Ported from Orca (MIT, Copyright (c) 2026 Lovecast Inc.)
+// upstream: src/renderer/src/components/settings/browser/passwords/BrowserPasswordsSection.tsx @ 4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7
+// upstream: src/renderer/src/components/settings/browser/passwords/BrowserPasswordList.tsx @ 4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7
+// upstream: src/renderer/src/components/settings/browser/passwords/BrowserPasswordPreferences.tsx @ 4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7
+//
+// PAN-6046: structure only: Overdeck Settings rows and table.
 /**
  * Settings → Browser → Passwords & passkeys (PAN-6046 PRD WI-19, §5.12, D-17a, SPEC
  * `settings.passwords`). The two toggles, the profile select, a searchable table of saved logins

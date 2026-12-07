@@ -1,3 +1,7 @@
+// Ported from Orca (MIT, Copyright (c) 2026 Lovecast Inc.)
+// upstream: src/renderer/src/components/browser-pane/passwords/BrowserPasswordFillDropdown.tsx @ 4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7
+//
+// PAN-6046: structure only: Overdeck styles; keys through the stream view.
 /**
  * The fill dropdown (PAN-6046 PRD §5.10, D-17c, FR-3): the saved logins that match a focused login
  * field, drawn under the field's mapped box (above it when there is no room below). The keys come

@@ -1,3 +1,7 @@
+// Ported from Orca (MIT, Copyright (c) 2026 Lovecast Inc.)
+// upstream: src/renderer/src/components/settings/browser/passwords/BrowserPasswordEntryDialog.tsx @ 4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7
+//
+// PAN-6046: structure only: shared Modal.
 /**
  * Add or edit a saved password (PAN-6046 PRD WI-20, D-17a): Site, Username, Password and Note. Add
  * posts the four fields; Edit sends only what changed, and its Password field starts empty (a new

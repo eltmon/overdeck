@@ -1,3 +1,7 @@
+// Ported from Orca (MIT, Copyright (c) 2026 Lovecast Inc.)
+// upstream: src/main/browser/webauthn/browser-passkey-requests.ts @ 4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7
+//
+// PAN-6046: structure only: per-context pending state published as a stream output; hold while an agent leads.
 /**
  * Passkey requests on the server tab (PAN-6046 PRD WI-22, D-12, D-13, D-15, §5.8). A port of Orca's
  * passkey guest plumbing onto a `TabChromeFeature`:

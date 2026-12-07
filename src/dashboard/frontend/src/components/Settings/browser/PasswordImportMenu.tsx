@@ -1,3 +1,8 @@
+// Ported from Orca (MIT, Copyright (c) 2026 Lovecast Inc.)
+// upstream: src/renderer/src/components/settings/browser/passwords/BrowserPasswordImportMenu.tsx @ 4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7
+// upstream: src/renderer/src/components/settings/browser/passwords/browser-password-import-toast.ts @ 4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7
+//
+// PAN-6046: structure only: server-side browser list; CSV text upload.
 /**
  * Importing saved passwords (PAN-6046 PRD WI-21, D-11, D-17b, §5.11). "Import from a browser…"
  * opens a menu of the Chromium-family browsers on the server's machine and their profiles that

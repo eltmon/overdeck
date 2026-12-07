@@ -1,3 +1,7 @@
+// Ported from Orca (MIT, Copyright (c) 2026 Lovecast Inc.)
+// upstream: src/renderer/src/components/browser-pane/passwords/BrowserPasswordSaveButton.tsx @ 4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7
+//
+// PAN-6046: structure only: the approved pane.password-save card.
 /**
  * The save-password card (PAN-6046 PRD §5.10, SPEC `pane.password-save`, D-17d): "Save password for
  * <origin>?" (or "Update password for …") anchored top-right over the stream, with an editable

@@ -1,3 +1,8 @@
+// Ported from Orca (MIT, Copyright (c) 2026 Lovecast Inc.)
+// upstream: src/main/browser-passwords/browser-password-guest-service.ts @ 4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7
+// upstream: src/main/browser-passwords/browser-password-save-prompts.ts @ 4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7
+//
+// PAN-6046: adapted onto a TabChromeFeature: CDP binding and isolated world instead of Electron IPC, person-only outputs, prompt kept 5 minutes for the key icon.
 /**
  * Saved passwords on the server tab (PAN-6046 PRD WI-10, D-6, D-7, D-8, D-10, §5.3–§5.5).
  *
