@@ -83,6 +83,15 @@ describe('Linux unix_chkpwd verifier', () => {
     expect(spawns).toHaveLength(before + 1);
   });
 
+  it('counts parallel wrong passwords one at a time, so a burst spawns the verifier only five times', async () => {
+    const { reauth, spawns } = harness({}, () => ({ code: 7, stdout: '' }));
+    const input = { password: PASSWORD, credentialKey: 'root', purpose: 'reveal' as const };
+    const answers = await Promise.all(Array.from({ length: 50 }, () => reauth.verify(input)));
+    expect(spawns).toHaveLength(5);
+    expect(answers.filter((answer) => answer.ok === false && answer.reason === 'wrong')).toHaveLength(5);
+    expect(answers.filter((answer) => answer.ok === false && answer.reason === 'locked')).toHaveLength(45);
+  });
+
   it('answers retryAfterSeconds 60 right after the fifth wrong password', async () => {
     const { reauth } = harness({}, () => ({ code: 7, stdout: '' }));
     const input = { password: PASSWORD, credentialKey: 'root', purpose: 'reveal' as const };

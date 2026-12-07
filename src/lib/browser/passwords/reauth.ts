@@ -197,7 +197,16 @@ export function createReauth(deps: ReauthDeps): Reauth {
     }
   };
 
-  const verify: Reauth['verify'] = async (input) => {
+  // One attempt at a time: a burst of parallel attempts would all pass the lock check before any
+  // wrong answer is recorded, so each attempt waits for the one before it (FR-6).
+  let attempts: Promise<unknown> = Promise.resolve();
+  const verify: Reauth['verify'] = (input) => {
+    const attempt = attempts.then(() => verifyOne(input));
+    attempts = attempt.catch(() => undefined);
+    return attempt;
+  };
+
+  const verifyOne: Reauth['verify'] = async (input) => {
     const check = await getVerifier();
     if (!check) return { ok: false, reason: 'unavailable' };
     const start = deps.now();
