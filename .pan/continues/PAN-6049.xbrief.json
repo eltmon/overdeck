@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6049",
   "created": "2026-12-07T05:34:19.706Z",
-  "updated": "2026-12-07T06:04:49.037Z",
+  "updated": "2026-12-07T06:11:50.094Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -162,9 +162,30 @@
       "doneAt": "2026-12-07T06:04:47.779Z"
     },
     "wi-8-dock": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6049",
-      "claimedAt": "2026-12-07T06:04:49.037Z"
+      "claimedAt": "2026-12-07T06:04:49.037Z",
+      "doneAt": "2026-12-07T06:11:50.094Z"
+    },
+    "wi-8-dock.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:11:50.094Z"
+    },
+    "wi-8-dock.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:11:50.094Z"
+    },
+    "wi-8-dock.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:11:50.094Z"
+    },
+    "wi-8-dock.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:11:50.094Z"
+    },
+    "wi-8-dock.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:11:50.094Z"
     }
   }
 }
