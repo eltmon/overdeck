@@ -13,7 +13,7 @@ Planning writes three files, each on the issue's feature branch, under `.pan/` i
 
 - `.pan/drafts/<issue>.md`: the PRD.
 - `.pan/specs/<YYYY-MM-DD>-<ISSUE>-<slug>.xbrief.json`: the canonical xBRIEF spec.
-- `.pan/continues/<issue>.xbrief.json`: item status, written by `pan task` as work proceeds.
+- `.pan/continues/<ISSUE>.xbrief.json` (uppercase issue id, for example `PAN-123.xbrief.json`): item status, written by `pan task` as work proceeds.
 
 ## Start planning
 
@@ -216,7 +216,7 @@ Finalize dispatches one read only worker to critique the draft and waits up to 9
 | --- | --- |
 | `next <issue>` | List the next unblocked items |
 | `show <issue> <item>` | Show one item |
-| `claim <issue> <item>` | Mark an item running |
+| `claim <issue> <item>` | Claim an item; its status becomes in_progress |
 | `done <issue> <items...>` | Record one or more items done in one commit |
 | `block <issue> <item>` | Record what the item waits on |
 | `unblock <issue> <item>` | Clear a block |
