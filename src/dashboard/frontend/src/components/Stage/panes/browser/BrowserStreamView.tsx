@@ -15,6 +15,10 @@
  *
  * PAN-6039 (P3): optional handlers run before the stream's own handling: Ctrl/⌘+wheel (zoom),
  * Ctrl/⌘+C and X (edit commands), rich paste and dropped files; the handle exposes the canvas.
+ *
+ * PAN-6051 (P15) phone seams, each a no-op when absent: `quality` (JPEG quality), `maxFrameSize`
+ * (the frame cap never grows past it), `isLinkLive` (an unreachable machine is not a refusal) and
+ * `resizeFor` (maps every `resize` this view sends, for the phone's Desktop site).
  */
 import type { BrowserStreamInput, BrowserViewerOutput } from '@overdeck/contracts'
 import {
@@ -104,6 +108,15 @@ export interface BrowserStreamViewProps {
   readonly onDragState?: (over: boolean) => void
   /** PAN-6052: explorer files dropped on the stream, at a page point. */
   readonly onDropExplorer?: (payload: { readonly rootId: string; readonly paths: readonly string[] }, point: { readonly x: number; readonly y: number }) => void
+  // PAN-6051 (P15) phone seams.
+  /** JPEG quality of the stream (1–100); the server's default when absent. */
+  readonly quality?: number
+  /** The largest frame (device px) this view asks for; the cap computed from the stage never exceeds it. */
+  readonly maxFrameSize?: { readonly width: number; readonly height: number }
+  /** False while the link to the machine is down: a dial that fails before open is then not a refusal. */
+  readonly isLinkLive?: () => boolean
+  /** Maps the stage size to the `resize` this view sends as controller (Desktop site). */
+  readonly resizeFor?: (size: { readonly width: number; readonly height: number }) => { readonly width: number; readonly height: number }
 }
 
 const buttonOf = (button: number): MouseButton =>
@@ -129,6 +142,10 @@ export function BrowserStreamView({
   onDropFiles,
   onDragState,
   onDropExplorer,
+  quality,
+  maxFrameSize,
+  isLinkLive,
+  resizeFor,
 }: BrowserStreamViewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   /** The key whose keydown went out as an edit command; its keyup is not sent either. */
@@ -152,6 +169,16 @@ export function BrowserStreamView({
   const [pointer, setPointer] = useState<AgentPointer | null>(null)
 
   const send = (input: BrowserStreamInput) => clientRef.current?.send(input) ?? false
+  const maxFrameWidth = maxFrameSize?.width
+  const maxFrameHeight = maxFrameSize?.height
+  /** The `resize` input for a stage size, through `resizeFor` when given. */
+  const resizeInput = useEffectEvent((size: Viewport): BrowserStreamInput => ({ type: 'resize', ...(resizeFor ? resizeFor(size) : size) }))
+  /** Caps a wanted frame size at `maxFrameSize`. */
+  const capFrame = useEffectEvent((size: Viewport): Viewport => ({
+    width: maxFrameWidth === undefined ? size.width : Math.min(size.width, maxFrameWidth),
+    height: maxFrameHeight === undefined ? size.height : Math.min(size.height, maxFrameHeight),
+  }))
+  const linkLive = useEffectEvent(() => isLinkLive?.() ?? true)
 
   const clearInput = () => {
     if (inputFrameRef.current !== null) cancelAnimationFrame(inputFrameRef.current)
@@ -241,8 +268,7 @@ export function BrowserStreamView({
       const size = sizeRef.current
       if (!size) return
       const ratio = window.devicePixelRatio || 1
-      const width = Math.round(size.width * ratio)
-      const height = Math.round(size.height * ratio)
+      const { width, height } = capFrame({ width: Math.round(size.width * ratio), height: Math.round(size.height * ratio) })
       setCap((current) =>
         current !== null && current.width >= width && current.height >= height
           ? current
@@ -257,7 +283,7 @@ export function BrowserStreamView({
       const previous = sizeRef.current
       if (previous?.width === size.width && previous.height === size.height) return
       sizeRef.current = size
-      if (controlRef.current?.controller === 'you') clientRef.current?.send({ type: 'resize', ...size })
+      if (controlRef.current?.controller === 'you') clientRef.current?.send(resizeInput(size))
       // Growing the cap reconnects the stream; wait until resizing settles.
       if (capTimer !== null) clearTimeout(capTimer)
       capTimer = setTimeout(growCap, previous === null ? 0 : RESIZE_THROTTLE_MS * 2)
@@ -298,7 +324,7 @@ export function BrowserStreamView({
       setControl(next)
       controlEvent(next)
       if (next?.controller !== 'you') clearInput()
-      else if (previous?.controller !== 'you' && sizeRef.current) client.send({ type: 'resize', ...sizeRef.current })
+      else if (previous?.controller !== 'you' && sizeRef.current) client.send(resizeInput(sizeRef.current))
     }
     const painter = createBrowserFramePainter(canvas, () => {
       if (hasFrameRef.current) return
@@ -307,7 +333,7 @@ export function BrowserStreamView({
       setStalled(false)
     })
     const client = createBrowserStreamClient(
-      { tabId, maxWidth: cap.width, maxHeight: cap.height },
+      { tabId, maxWidth: cap.width, maxHeight: cap.height, ...(quality === undefined ? {} : { quality }) },
       {
         onFrame: (jpeg) => painter.paint(jpeg),
         onOutput: (output) => {
@@ -333,6 +359,7 @@ export function BrowserStreamView({
         onUnavailable: (unavailable) => unavailableEvent(unavailable),
         onUnauthorized: () => unauthorizedEvent(),
       },
+      { isLinkLive: () => linkLive() },
     )
     clientRef.current = client
     return () => {
@@ -344,7 +371,7 @@ export function BrowserStreamView({
       setControl(null)
       clearInput()
     }
-  }, [cap, tabId])
+  }, [cap, tabId, quality])
 
   // Registered natively: React's wheel listener is passive and cannot stop the pane scrolling.
   useEffect(() => {
