@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6239",
   "created": "2026-12-06T23:26:02.316Z",
-  "updated": "2026-12-07T00:20:11.100Z",
+  "updated": "2026-12-07T00:23:52.543Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -152,9 +152,30 @@
       "doneAt": "2026-12-07T00:20:09.647Z"
     },
     "agent-skills-route": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6239",
-      "claimedAt": "2026-12-07T00:20:11.100Z"
+      "claimedAt": "2026-12-07T00:20:11.100Z",
+      "doneAt": "2026-12-07T00:23:52.542Z"
+    },
+    "agent-skills-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:52.542Z"
+    },
+    "agent-skills-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:52.542Z"
+    },
+    "agent-skills-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:52.542Z"
+    },
+    "agent-skills-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:52.542Z"
+    },
+    "agent-skills-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:52.542Z"
     }
   }
 }
