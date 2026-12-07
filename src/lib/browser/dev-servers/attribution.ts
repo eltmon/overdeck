@@ -30,6 +30,11 @@ import { canonicalPathAsync } from '../../projects/path-containment.js';
 
 export const PARENT_WALK_LIMIT = 8;
 const DROPPED_PROCESS_NAMES: ReadonlySet<string> = new Set(['docker-proxy']);
+
+/** Processes whose listeners are never dev servers (`docker-proxy` forwards a container's port). */
+export function isDroppedProcessName(name: string | null): boolean {
+  return name !== null && DROPPED_PROCESS_NAMES.has(name);
+}
 const LSOF_TIMEOUT_MS = 5_000;
 const LSOF_MAX_BUFFER = 1024 * 1024;
 const WORKSPACE_FOLDER = /^feature-(.+)$/;

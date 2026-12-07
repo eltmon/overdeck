@@ -1,0 +1,145 @@
+import { BrowserDevServerList, type BrowserTabOwner } from '@overdeck/contracts';
+import { Effect, Schema } from 'effect';
+import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import type { BrowserCallerCredential } from '../../../../lib/browser/agent-caller.js';
+import { DevServers, PORT_DISCOVERY_OFF_MESSAGE } from '../../../../lib/browser/dev-servers/dev-servers.js';
+import type { ListeningSocket } from '../../../../lib/browser/dev-servers/listeners.js';
+import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
+import { readPlatformConfig } from '../../../../lib/platform-lifecycle.js';
+import { requiredScopeFor } from '../../route-scopes.js';
+import { devServerRefusedPorts, makeBrowserDevServersRouteLayer, type BrowserDevServersRouteDeps } from '../browser-dev-servers.js';
+
+// PAN-6047 WI-3: GET /api/browser/dev-servers — caller rules, discovery off, refused ports.
+
+const CREDENTIAL_HEADER = 'x-test-credential';
+const AGENT_1 = JSON.stringify({ kind: 'token', agentId: 'agent-pan-1', agentKind: 'agent' });
+const ROOT = JSON.stringify({ kind: 'internal-token' });
+const DEVICE = JSON.stringify({ kind: 'device' });
+
+const PAN_1: BrowserTabOwner = { kind: 'issue', issueId: 'PAN-1' };
+const PAN_2: BrowserTabOwner = { kind: 'issue', issueId: 'PAN-2' };
+
+let discovery = true;
+let sockets: ListeningSocket[] = [];
+let owners: Record<number, ReadonlyArray<BrowserTabOwner>> = {};
+
+function deps(): BrowserDevServersRouteDeps {
+  const service = new DevServers({
+    collect: async () => ({ supported: true, sockets }),
+    attributionInputs: async () => ({ projectRoots: [], conversations: [], agentIssue: () => null }),
+    attribute: async (pid) => owners[pid] ?? null,
+    webProbe: { isWeb: async () => true },
+    configuredPorts: async (owner) => (owner.kind === 'issue' && owner.issueId === 'PAN-1' ? [{ port: 8090, label: 'api' }] : []),
+    refusedPorts: devServerRefusedPorts,
+    portDiscovery: () => discovery,
+  });
+  return {
+    credential: (request) => {
+      const raw = request.headers[CREDENTIAL_HEADER];
+      return typeof raw === 'string' ? (JSON.parse(raw) as BrowserCallerCredential) : null;
+    },
+    trustedLocal: () => false,
+    callerDeps: {
+      agentState: (id) => (id === 'agent-pan-1' ? { issueId: 'PAN-1', role: 'work', workspace: '/w/feature-pan-1' } : null),
+      conversation: () => null,
+      projectForIssue: () => 'acme',
+      overdeckTmpDir: () => '/tmp/overdeck',
+    },
+    devServers: () => service,
+  };
+}
+
+async function callRoute(path: string, credential: string | null) {
+  const headers: Record<string, string> = { [INTERNAL_TOKEN_HEADER]: 'test-token' };
+  if (credential !== null) headers[CREDENTIAL_HEADER] = credential;
+  const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, { method: 'GET', headers }));
+  const response = await Effect.runPromise(
+    Effect.scoped(
+      Effect.flatMap(HttpRouter.toHttpEffect(makeBrowserDevServersRouteLayer(deps())), (app) =>
+        app.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request)),
+      ),
+    ),
+  );
+  const responseBody = response.body as { body?: Uint8Array } | null;
+  const text = responseBody?.body && responseBody.body.length > 0 ? new TextDecoder().decode(responseBody.body) : '{}';
+  return { status: response.status, body: JSON.parse(text) as Record<string, unknown> };
+}
+
+const decodeList = Schema.decodeUnknownSync(BrowserDevServerList);
+
+beforeEach(() => {
+  process.env.OVERDECK_INTERNAL_TOKEN = 'test-token';
+  _resetInternalTokenCacheForTests();
+  discovery = true;
+  sockets = [
+    { host: '127.0.0.1', port: 5173, pid: 200, processName: 'vite' },
+    { host: '127.0.0.1', port: 5174, pid: 300, processName: 'vite' },
+  ];
+  owners = { 200: [PAN_1], 300: [PAN_2] };
+});
+
+describe('GET /api/browser/dev-servers', () => {
+  it('is a read:state route', () => {
+    expect(requiredScopeFor('GET', '/api/browser/dev-servers')).toBe('read:state');
+  });
+
+  it('lists an issue for the operator as a BrowserDevServerList', async () => {
+    const response = await callRoute('/api/browser/dev-servers?issue=PAN-1', ROOT);
+    expect(response.status).toBe(200);
+    const list = decodeList(response.body);
+    expect(list.discovery).toBe('on');
+    expect(list.servers.map(({ port, status, source }) => ({ port, status, source }))).toEqual([
+      { port: 5173, status: 'running', source: 'discovered' },
+      { port: 8090, status: 'stopped', source: 'configured' },
+    ]);
+  });
+
+  it('lists every server for the operator with all=1 or no filter', async () => {
+    for (const path of ['/api/browser/dev-servers?all=1', '/api/browser/dev-servers']) {
+      const list = decodeList((await callRoute(path, ROOT)).body);
+      expect(list.servers.map((server) => server.port)).toEqual([5173, 5174]);
+    }
+  });
+
+  it('lists an agent its own issue and refuses another issue and all=1 with 403 browser_no_scope', async () => {
+    expect(decodeList((await callRoute('/api/browser/dev-servers', AGENT_1)).body).servers.map((server) => server.port)).toEqual([
+      5173, 8090,
+    ]);
+    expect(await callRoute('/api/browser/dev-servers?issue=PAN-2', AGENT_1)).toMatchObject({
+      status: 403,
+      body: { error: 'browser_no_scope' },
+    });
+    expect(await callRoute('/api/browser/dev-servers?all=1', AGENT_1)).toMatchObject({
+      status: 403,
+      body: { error: 'browser_no_scope' },
+    });
+  });
+
+  it('refuses other credentials with browser_agent_only and two filters with 400', async () => {
+    expect(await callRoute('/api/browser/dev-servers?issue=PAN-1', DEVICE)).toMatchObject({
+      status: 403,
+      body: { error: 'browser_agent_only' },
+    });
+    expect(await callRoute('/api/browser/dev-servers?issue=PAN-1&conversation=foo', ROOT)).toMatchObject({
+      status: 400,
+      body: { error: 'bad_request' },
+    });
+  });
+
+  it('answers discovery off with no rows and the Settings → Browser → Network message', async () => {
+    discovery = false;
+    const list = decodeList((await callRoute('/api/browser/dev-servers?issue=PAN-1', ROOT)).body);
+    expect(list).toEqual({ servers: [], discovery: 'off', message: PORT_DISCOVERY_OFF_MESSAGE, unreachable: [] });
+    expect(list.message).toContain('Settings → Browser → Network');
+  });
+
+  it('never lists a listener on the dashboard API port', async () => {
+    const apiPort = readPlatformConfig().dashboardApiPort;
+    sockets = [{ host: '127.0.0.1', port: apiPort, pid: 200, processName: 'node' }, ...sockets];
+    const list = decodeList((await callRoute('/api/browser/dev-servers?all=1', ROOT)).body);
+    expect(list.servers.map((server) => server.port)).not.toContain(apiPort);
+    expect(list.servers.map((server) => server.port)).toEqual([5173, 5174]);
+  });
+});

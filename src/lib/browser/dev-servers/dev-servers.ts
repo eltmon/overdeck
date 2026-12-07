@@ -1,0 +1,191 @@
+/**
+ * The dev-server list (PAN-6047 WI-3, PRD §5.1, D-13).
+ *
+ * One scan lists this machine's loopback and wildcard listeners, drops Overdeck's own ports and
+ * `docker-proxy`, keeps the ones that answer HTTP (D-15) and attributes each to its owners
+ * (D-14). A scan is cached for {@link DEV_SERVER_SCAN_TTL_MS}; there is no background poll.
+ *
+ * A query for one owner adds that owner's configured ports: one that a listener holds is a
+ * running row, one that no listener holds is a `stopped` row. `{ all: true }` (operator only)
+ * lists every discovered row, unattributed ones with `owner: null`.
+ *
+ * With `browser.network.port_discovery: false` the answer is `discovery: 'off'` with no rows.
+ */
+import type { BrowserDevServer, BrowserDevServerList, BrowserTabOwner } from '@overdeck/contracts';
+
+import type { AttributionInputs } from './attribution.js';
+import { isDroppedProcessName } from './attribution.js';
+import { stoppedConfiguredPorts, type PreviewPort } from './configured-ports.js';
+import type { ListenerScan, ListeningSocket } from './listeners.js';
+import type { WebProbe } from './web-probe.js';
+
+export const DEV_SERVER_SCAN_TTL_MS = 3_000;
+export const PORT_DISCOVERY_OFF_MESSAGE =
+  'Dev-server discovery is off. Turn it on in Settings → Browser → Network.';
+
+export type DevServerQuery = { readonly owner: BrowserTabOwner } | { readonly all: true };
+
+export interface DevServersDeps {
+  readonly collect: () => Promise<ListenerScan>;
+  readonly attributionInputs: () => Promise<AttributionInputs>;
+  readonly attribute: (
+    pid: number,
+    processName: string | null,
+    inputs: AttributionInputs,
+  ) => Promise<ReadonlyArray<BrowserTabOwner> | null>;
+  readonly webProbe: WebProbe;
+  /** The ports configured for an owner's workspace (assigned ports and workspace services). */
+  readonly configuredPorts: (owner: BrowserTabOwner) => Promise<ReadonlyArray<PreviewPort>>;
+  /** Ports never listed: Overdeck's own and its proxies'. */
+  readonly refusedPorts: () => Promise<ReadonlySet<number>>;
+  /** `browser.network.port_discovery`. */
+  readonly portDiscovery: () => boolean;
+  readonly now?: () => number;
+}
+
+/** One port's listener as a scan found it. */
+interface ScannedServer {
+  readonly port: number;
+  /** null when two processes share the port. */
+  readonly pid: number | null;
+  readonly processName: string | null;
+  readonly owners: ReadonlyArray<BrowserTabOwner>;
+}
+
+interface Scan {
+  readonly supported: true;
+  /** Ports a listener holds, refused ports left out. */
+  readonly listening: ReadonlySet<number>;
+  /** Listening ports that answer HTTP, attributed or not. */
+  readonly servers: ReadonlyArray<ScannedServer>;
+}
+
+type ScanResult = Scan | { readonly supported: false; readonly message: string };
+
+const sameOwner = (a: BrowserTabOwner, b: BrowserTabOwner): boolean =>
+  (a.kind === 'issue' && b.kind === 'issue' && a.issueId.toUpperCase() === b.issueId.toUpperCase()) ||
+  (a.kind === 'conversation' && b.kind === 'conversation' && a.name === b.name);
+
+const urlFor = (port: number): string => `http://localhost:${port}/`;
+
+/** Groups sockets by port; a port two processes hold has no single pid. */
+const byPort = (sockets: ReadonlyArray<ListeningSocket>): Map<number, ReadonlyArray<ListeningSocket>> => {
+  const ports = new Map<number, ListeningSocket[]>();
+  for (const socket of sockets) {
+    const group = ports.get(socket.port);
+    if (group) group.push(socket);
+    else ports.set(socket.port, [socket]);
+  }
+  return ports;
+};
+
+export class DevServers {
+  private cached: { readonly at: number; readonly scan: Promise<ScanResult> } | null = null;
+
+  constructor(private readonly deps: DevServersDeps) {}
+
+  private now(): number {
+    return (this.deps.now ?? Date.now)();
+  }
+
+  private scan(): Promise<ScanResult> {
+    const now = this.now();
+    if (this.cached !== null && now - this.cached.at < DEV_SERVER_SCAN_TTL_MS) return this.cached.scan;
+    const scan = this.runScan();
+    this.cached = { at: now, scan };
+    // A failed scan is not cached.
+    scan.catch(() => {
+      if (this.cached?.scan === scan) this.cached = null;
+    });
+    return scan;
+  }
+
+  private async runScan(): Promise<ScanResult> {
+    const result = await this.deps.collect();
+    if (!result.supported) return result;
+    const refused = await this.deps.refusedPorts();
+    const ports = [...byPort(result.sockets)].filter(([port]) => !refused.has(port));
+    const inputs = await this.deps.attributionInputs();
+    const servers = await Promise.all(
+      ports.map(async ([port, sockets]): Promise<ScannedServer | null> => {
+        const pids = new Set(sockets.map((socket) => socket.pid));
+        const first = sockets[0]!;
+        const pid = pids.size === 1 ? first.pid : null;
+        const processName = sockets.find((socket) => socket.processName !== null)?.processName ?? null;
+        if (sockets.some((socket) => isDroppedProcessName(socket.processName))) return null;
+        const host = sockets.find((socket) => socket.host === '127.0.0.1' || socket.host === 'localhost')?.host ?? first.host;
+        if (!(await this.deps.webProbe.isWeb(host, port))) return null;
+        const owners = pid === null ? null : await this.deps.attribute(pid, processName, inputs);
+        return { port, pid, processName, owners: owners ?? [] };
+      }),
+    );
+    return {
+      supported: true,
+      listening: new Set(ports.map(([port]) => port)),
+      servers: servers.filter((server): server is ScannedServer => server !== null).sort((a, b) => a.port - b.port),
+    };
+  }
+
+  async list(query: DevServerQuery): Promise<BrowserDevServerList> {
+    if (!this.deps.portDiscovery()) {
+      return { servers: [], discovery: 'off', message: PORT_DISCOVERY_OFF_MESSAGE, unreachable: [] };
+    }
+    const scan = await this.scan();
+    if (!scan.supported) return { servers: [], discovery: 'unsupported', message: scan.message, unreachable: [] };
+    const servers = 'all' in query ? this.allRows(scan) : await this.ownerRows(scan, query.owner);
+    return { servers, discovery: 'on', unreachable: [] };
+  }
+
+  private allRows(scan: Scan): BrowserDevServer[] {
+    return scan.servers.map((server) => this.discoveredRow(server, server.owners[0] ?? null));
+  }
+
+  private async ownerRows(scan: Scan, owner: BrowserTabOwner): Promise<BrowserDevServer[]> {
+    const rows = new Map<number, BrowserDevServer>();
+    for (const server of scan.servers) {
+      if (server.owners.some((candidate) => sameOwner(candidate, owner))) rows.set(server.port, this.discoveredRow(server, owner));
+    }
+    const refused = await this.deps.refusedPorts();
+    const configured = (await this.deps.configuredPorts(owner)).filter(({ port }) => !refused.has(port));
+    for (const { port, label } of configured) {
+      const row = rows.get(port);
+      if (row) {
+        rows.set(port, { ...row, label });
+        continue;
+      }
+      // Another process (or nobody Overdeck knows) holds the owner's configured port.
+      const server = scan.servers.find((candidate) => candidate.port === port);
+      if (server) rows.set(port, { ...this.discoveredRow(server, owner), label, source: 'configured', stoppable: false });
+    }
+    for (const stopped of stoppedConfiguredPorts(configured, scan.listening)) {
+      rows.set(stopped.port, {
+        label: stopped.label,
+        url: urlFor(stopped.port),
+        port: stopped.port,
+        status: stopped.status,
+        source: stopped.source,
+        owner,
+        machine: null,
+        pid: null,
+        processName: null,
+        stoppable: false,
+      });
+    }
+    return [...rows.values()].sort((a, b) => a.port - b.port);
+  }
+
+  private discoveredRow(server: ScannedServer, owner: BrowserTabOwner | null): BrowserDevServer {
+    return {
+      label: server.processName ?? `Port ${server.port}`,
+      url: urlFor(server.port),
+      port: server.port,
+      status: 'running',
+      source: 'discovered',
+      owner,
+      machine: null,
+      pid: server.pid,
+      processName: server.processName,
+      stoppable: server.pid !== null,
+    };
+  }
+}
