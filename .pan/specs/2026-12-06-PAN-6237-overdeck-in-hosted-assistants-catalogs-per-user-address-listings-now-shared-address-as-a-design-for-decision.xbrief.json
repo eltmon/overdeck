@@ -4,17 +4,17 @@
     "created": "2026-12-06T22:24:50Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6237: Overdeck in hosted assistants' catalogs: per-user address listings now, shared address as a design for decision",
-    "updated": "2026-12-06T22:28:35.427Z"
+    "updated": "2026-12-06T22:32:06.186Z"
   },
   "plan": {
     "id": "pan-6237",
     "title": "Overdeck in hosted assistants' catalogs: per-user address listings now, shared address as a design for decision",
-    "status": "proposed",
+    "status": "running",
     "uid": "97b54096-3e65-45ad-afb4-45747a970a8a",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T22:24:50Z",
-    "updated": "2026-12-06T22:28:35.427Z",
+    "updated": "2026-12-06T22:32:06.186Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6237",
@@ -1114,5 +1114,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
