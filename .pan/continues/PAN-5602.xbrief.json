@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5602",
   "created": "2026-12-06T20:13:17.098Z",
-  "updated": "2026-12-07T17:09:40.156Z",
+  "updated": "2026-12-07T17:11:24.045Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,9 +62,10 @@
       "status": "blocked"
     },
     "hosted-apps-live-record": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-5602",
-      "claimedAt": "2026-12-07T17:09:40.156Z"
+      "claimedAt": "2026-12-07T17:09:40.156Z",
+      "doneAt": "2026-12-07T17:11:24.044Z"
     },
     "cp1-record.ac1": {
       "status": "completed",
@@ -147,6 +148,22 @@
     "grok-docs-copy.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T17:09:09.271Z"
+    },
+    "hosted-apps-live-record.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:11:24.044Z"
+    },
+    "hosted-apps-live-record.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:11:24.044Z"
+    },
+    "hosted-apps-live-record.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:11:24.044Z"
+    },
+    "hosted-apps-live-record.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:11:24.044Z"
     }
   }
 }
