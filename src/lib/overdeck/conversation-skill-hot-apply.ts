@@ -141,6 +141,14 @@ function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   return true;
 }
 
+/**
+ * D-8: a pack that only a launch can wire: Deft and SageOx, a `gstack-runtime` pack, or a pack that
+ * declares MCP servers. Its skills never load with a reload (PAN-6239 shares this rule with the Skills panel).
+ */
+export function isLaunchWiredPack(id: string, opts: { gstackRuntime: boolean; mcp: boolean }): boolean {
+  return LAUNCH_WIRED_PACK_IDS.has(id) || opts.gstackRuntime || opts.mcp;
+}
+
 /** D-8: ids of launch-wired packs whose skill set differs between the new selection and the live mount. */
 export function launchWiredChange(
   selection: MountSelection,
@@ -152,8 +160,7 @@ export function launchWiredChange(
   const selected = new Map(selection.packs.map((pack) => [pack.id, pack]));
   for (const id of new Set([...selected.keys(), ...mounted.keys()])) {
     const pack = selected.get(id);
-    const isWired = LAUNCH_WIRED_PACK_IDS.has(id) || pack?.transform === 'gstack-runtime' || mcpIds.has(id);
-    if (!isWired) continue;
+    if (!isLaunchWiredPack(id, { gstackRuntime: pack?.transform === 'gstack-runtime', mcp: mcpIds.has(id) })) continue;
     const next = new Set((pack?.skills ?? []).map((skill) => skill.name));
     if (!sameSet(next, mounted.get(id) ?? new Set())) wired.add(id);
   }
