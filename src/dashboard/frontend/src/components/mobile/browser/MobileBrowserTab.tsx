@@ -31,6 +31,7 @@ import { machineLabelOf, usePhoneCapabilities } from '../phoneCapabilities';
 import { desktopSiteResize, readDesktopSite, writeDesktopSite } from './desktopSite';
 import { MobileBrowserBar } from './MobileBrowserBar';
 import { MobileBrowserDownloads } from './MobileBrowserDownloads';
+import { MobileBrowserKeys } from './MobileBrowserKeys';
 import { MobileBrowserMenu } from './MobileBrowserMenu';
 import { MobileBrowserPrompts, usePhonePrompts } from './MobileBrowserPrompts';
 import { getBrowserTab, tabTitle, tabUrl } from './mobileBrowserApi';
@@ -66,6 +67,7 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
   const [desktopSite, setDesktopSite] = useState(readDesktopSite);
   const [downloads, setDownloads] = useState<readonly BrowserDownloadItem[]>([]);
   const prompts = usePhonePrompts();
+  const [keyboardUp, setKeyboardUp] = useState(false);
 
   const snapshot = live ?? initial.data ?? null;
   const gone = initial.isSuccess && initial.data === null;
@@ -131,6 +133,7 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
             quality={PHONE_STREAM_QUALITY}
             maxFrameSize={PHONE_MAX_FRAME}
             isLinkLive={phoneLinkLive}
+            onKeyboardChange={setKeyboardUp}
             {...(desktopSite ? { resizeFor: desktopSiteResize } : {})}
             onOutput={onOutput}
             onControl={setControl}
@@ -160,6 +163,7 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
       </div>
       {notice && <p className="shrink-0 px-4 py-1 text-xs text-muted-foreground">{notice}</p>}
       <MobileBrowserDownloads tabId={tabId} items={downloads} />
+      {keyboardUp && controlling && <MobileBrowserKeys send={send} onHide={() => streamRef.current?.blurKeyboard()} />}
       <MobileBrowserBar
         url={snapshot ? tabUrl(snapshot) : ''}
         loading={status?._tag === 'Loading'}
