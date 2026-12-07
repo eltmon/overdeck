@@ -23,6 +23,8 @@ import { registerDesktopProtocol } from "./protocol.js";
 import { initializeAutoUpdater, checkForUpdates, downloadUpdate, quitAndInstall, getUpdateStatus, onUpdateStatusChange } from "./updater.js";
 import { planBoot } from "./boot.js";
 import { guardNavigation, installDashboardCsp, installPermissionHandlers, isTrustedSender } from "./window-security.js";
+import { createBrowserSessions, useChromeUserAgentForGuests } from "./browser/browser-sessions.js";
+import { installWebviewGuard } from "./browser/webview-guard.js";
 import { servedFileEtag } from "./csp-policy.js";
 import {
   type MachineRecord,
@@ -391,6 +393,36 @@ function remotePartitionPreference(): { partition?: string } {
   return active.kind === "remote" ? { partition: active.partition } : {};
 }
 
+// ─── Native browser tabs (PAN-6050 P14) ───────────────────────────────────────
+
+/** The server's answer to a guest's permission request; the desktop host (WI-4) replaces it. */
+let askServerPermission: (requester: Electron.WebContents, origin: string, permission: string) => Promise<boolean> = async () => false;
+let guestUserAgentSet = false;
+
+/** D-5: one session per (profile, execution host); only these back a `<webview>`. */
+export const browserSessions = createBrowserSessions({
+  fromPartition: (name) => {
+    if (!guestUserAgentSet) {
+      guestUserAgentSet = true;
+      useChromeUserAgentForGuests(app, session.defaultSession, process.versions.chrome ?? "0");
+    }
+    return session.fromPartition(name);
+  },
+  chromeVersion: process.versions.chrome ?? "0",
+  platform: process.platform,
+  askServer: (requester, origin, permission) => askServerPermission(requester, origin, permission),
+});
+
+/** Lets the desktop host answer guests' permission requests through the server (D-10). */
+export function setNativePermissionAsker(asker: typeof askServerPermission): void {
+  askServerPermission = asker;
+}
+
+/** NFR-5: only the main window in local mode may host native tabs. */
+export function nativeBrowserPreference(): { webviewTag: boolean } {
+  return { webviewTag: getActiveDashboard().kind !== "remote" };
+}
+
 /**
  * PAN-5756 (D-9 widened to local mode): every dashboard and terminal window stays on the
  * dashboard it shows (other http(s) URLs open in the browser), its session grants only the
@@ -603,11 +635,18 @@ export function createWindow(): BrowserWindow {
       nodeIntegration: false,
       sandbox: true, // PAN-5756: the preload needs only electron's contextBridge and ipcRenderer
       ...remotePartitionPreference(),
+      ...nativeBrowserPreference(),
     },
     show: false,
   });
 
   hardenDashboardWindow(win);
+  if (getActiveDashboard().kind !== "remote") {
+    installWebviewGuard(win.webContents, {
+      isMinted: browserSessions.isMinted,
+      guestPreloadPath: Path.join(__dirname, "guest-preload.js"),
+    });
+  }
   win.once("ready-to-show", () => win.show());
 
   win.on("close", (event) => {

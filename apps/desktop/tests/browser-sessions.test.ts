@@ -1,0 +1,188 @@
+/**
+ * PAN-6050 WI-5 (D-5, D-10): native browser tab sessions.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import {
+  chromeUserAgent,
+  createBrowserSessions,
+  nativePartitionName,
+  PERMISSION_ANSWER_TIMEOUT_MS,
+  permissionPolicy,
+  useChromeUserAgentForGuests,
+  type BrowserSessionsDeps,
+  type NativeSession,
+} from "../src/browser/browser-sessions.js";
+
+type RequestHandler = (
+  webContents: unknown,
+  permission: string,
+  callback: (granted: boolean) => void,
+  details: { requestingUrl?: string },
+) => void;
+type CheckHandler = (webContents: unknown, permission: string, requestingOrigin: string) => boolean;
+type HeadersHandler = (
+  details: { url: string; resourceType: string; requestHeaders: Record<string, string> },
+  callback: (response: { requestHeaders?: Record<string, string> }) => void,
+) => void;
+
+function fakeSession() {
+  const handlers: { request?: RequestHandler; check?: CheckHandler; headers?: HeadersHandler } = {};
+  const session = {
+    setPermissionRequestHandler: vi.fn((handler: RequestHandler) => {
+      handlers.request = handler;
+    }),
+    setPermissionCheckHandler: vi.fn((handler: CheckHandler) => {
+      handlers.check = handler;
+    }),
+    setProxy: vi.fn(async () => undefined),
+    webRequest: {
+      onBeforeSendHeaders: vi.fn((_filter: unknown, handler: HeadersHandler) => {
+        handlers.headers = handler;
+      }),
+    },
+  };
+  return { session, handlers };
+}
+
+function setup(askServer: BrowserSessionsDeps["askServer"] = async () => false) {
+  const sessions = new Map<string, ReturnType<typeof fakeSession>>();
+  const browserSessions = createBrowserSessions({
+    fromPartition: (name) => {
+      const made = fakeSession();
+      sessions.set(name, made);
+      return made.session as unknown as NativeSession;
+    },
+    chromeVersion: "142.0.7444.59",
+    platform: "linux",
+    askServer,
+  });
+  return { browserSessions, sessions };
+}
+
+const LOCAL_DEFAULT = { profileId: "default", environmentId: null, incognito: false } as const;
+const LINKED_P1 = { profileId: "p1", environmentId: "env-1", incognito: false } as const;
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("native partition names (D-5)", () => {
+  it("are persist:overdeck-browser- plus a stable 20-hex suffix; incognito has no persist:", () => {
+    const local = nativePartitionName(LOCAL_DEFAULT);
+    const linked = nativePartitionName(LINKED_P1);
+    expect(local).toMatch(/^persist:overdeck-browser-[0-9a-f]{20}$/);
+    expect(linked).toMatch(/^persist:overdeck-browser-[0-9a-f]{20}$/);
+    expect(local).not.toBe(linked);
+    expect(nativePartitionName({ ...LOCAL_DEFAULT })).toBe(local);
+    expect(nativePartitionName({ ...LINKED_P1, incognito: true })).toMatch(/^overdeck-browser-ephemeral-[0-9a-f]{20}$/);
+  });
+
+  it("mints a name once and knows only minted names", () => {
+    const { browserSessions, sessions } = setup();
+    const name = browserSessions.prepare(LOCAL_DEFAULT, { proxy: null });
+    expect(browserSessions.prepare(LOCAL_DEFAULT, { proxy: null })).toBe(name);
+    expect(sessions.size).toBe(1);
+    expect(browserSessions.isMinted(name)).toBe(true);
+    expect(browserSessions.isMinted(nativePartitionName(LINKED_P1))).toBe(false);
+    expect(browserSessions.partitionOf(name)).toEqual(LOCAL_DEFAULT);
+  });
+
+  it("proxies a linked execution host through this machine's SOCKS port", () => {
+    const { browserSessions, sessions } = setup();
+    const name = browserSessions.prepare(LINKED_P1, { proxy: { socksPort: 41000 } });
+    expect(sessions.get(name)!.session.setProxy).toHaveBeenCalledWith({
+      proxyRules: "socks5://127.0.0.1:41000",
+      proxyBypassRules: "<-loopback>",
+    });
+    const local = browserSessions.prepare(LOCAL_DEFAULT, { proxy: null });
+    expect(sessions.get(local)!.session.setProxy).not.toHaveBeenCalled();
+  });
+});
+
+describe("native permissions (D-10)", () => {
+  const request = (handler: RequestHandler, permission: string, requestingUrl = "https://example.com/page") =>
+    new Promise<boolean>((resolve) => handler({}, permission, resolve, { requestingUrl }));
+
+  it("allows the t3code set, denies notifications and local fonts, asks for the rest", async () => {
+    expect(permissionPolicy("clipboard-sanitized-write")).toBe("allow");
+    expect(permissionPolicy("fullscreen")).toBe("allow");
+    expect(permissionPolicy("pointerLock")).toBe("allow");
+    expect(permissionPolicy("notifications")).toBe("deny");
+    expect(permissionPolicy("local-fonts")).toBe("deny");
+    expect(permissionPolicy("geolocation")).toBe("ask");
+
+    const askServer = vi.fn(async () => true);
+    const { browserSessions, sessions } = setup(askServer);
+    const handler = sessions.get(browserSessions.prepare(LOCAL_DEFAULT, { proxy: null }))!.handlers.request!;
+    expect(await request(handler, "notifications")).toBe(false);
+    expect(await request(handler, "clipboard-sanitized-write")).toBe(true);
+    expect(askServer).not.toHaveBeenCalled();
+    expect(await request(handler, "geolocation")).toBe(true);
+    expect(askServer).toHaveBeenCalledWith({}, "https://example.com", "geolocation");
+  });
+
+  it("denies a request the server does not answer within 30 s", async () => {
+    vi.useFakeTimers();
+    const { browserSessions, sessions } = setup(() => new Promise<boolean>(() => {}));
+    const handler = sessions.get(browserSessions.prepare(LOCAL_DEFAULT, { proxy: null }))!.handlers.request!;
+    let answer: boolean | undefined;
+    void request(handler, "geolocation").then((value) => {
+      answer = value;
+    });
+    await vi.advanceTimersByTimeAsync(PERMISSION_ANSWER_TIMEOUT_MS - 1);
+    expect(answer).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(answer).toBe(false);
+  });
+
+  it("denies an opaque origin without asking", async () => {
+    const askServer = vi.fn(async () => true);
+    const { browserSessions, sessions } = setup(askServer);
+    const handler = sessions.get(browserSessions.prepare(LOCAL_DEFAULT, { proxy: null }))!.handlers.request!;
+    expect(await request(handler, "geolocation", "about:srcdoc")).toBe(false);
+    expect(askServer).not.toHaveBeenCalled();
+  });
+
+  it("honours grants made through the relay until they are reset (D-7)", async () => {
+    const askServer = vi.fn(async () => false);
+    const { browserSessions, sessions } = setup(askServer);
+    const name = browserSessions.prepare(LOCAL_DEFAULT, { proxy: null });
+    const { request: requestHandler, check } = sessions.get(name)!.handlers;
+    browserSessions.permissions(name, "grant", { origin: "https://example.com", permissions: ["geolocation"] });
+    expect(check!({}, "geolocation", "https://example.com")).toBe(true);
+    expect(await request(requestHandler!, "geolocation")).toBe(true);
+    expect(askServer).not.toHaveBeenCalled();
+    browserSessions.permissions(name, "reset", {});
+    expect(check!({}, "geolocation", "https://example.com")).toBe(false);
+  });
+});
+
+describe("user agent and client hints", () => {
+  it("drops the Electron and app tokens from the user agent", () => {
+    const native =
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) overdeck/0.94.1 Chrome/142.0.7444.59 Electron/43.8.13 Safari/537.36";
+    expect(chromeUserAgent(native, "142.0.7444.59")).toBe(
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+    );
+    const app = { userAgentFallback: native };
+    const defaultSession = { setUserAgent: vi.fn() };
+    useChromeUserAgentForGuests(app, defaultSession, "142.0.7444.59");
+    expect(defaultSession.setUserAgent).toHaveBeenCalledWith(native);
+    expect(app.userAgentFallback).toContain("Chrome/142.0.0.0 Safari");
+  });
+
+  it("adds low-entropy client hints to trustworthy navigations only", () => {
+    const { browserSessions, sessions } = setup();
+    const headers = sessions.get(browserSessions.prepare(LOCAL_DEFAULT, { proxy: null }))!.handlers.headers!;
+    const answer = (url: string, resourceType: string) =>
+      new Promise<{ requestHeaders?: Record<string, string> }>((resolve) => headers({ url, resourceType, requestHeaders: {} }, resolve));
+    return Promise.all([
+      answer("https://example.com/", "mainFrame").then((response) =>
+        expect(response.requestHeaders).toMatchObject({ "sec-ch-ua-mobile": "?0", "sec-ch-ua-platform": '"Linux"' }),
+      ),
+      answer("http://example.com/", "mainFrame").then((response) => expect(response).toEqual({})),
+      answer("https://example.com/a.js", "script").then((response) => expect(response).toEqual({})),
+    ]);
+  });
+});

@@ -109,6 +109,15 @@ describe("guardNavigation", () => {
     expect(child.webContents.setWindowOpenHandler).toHaveBeenCalled();
     expect(child.handlers.has("will-navigate")).toBe(true);
   });
+
+  it("PAN-6050: leaves native browser tab guests alone (they are separate webContents)", () => {
+    const win = fakeWindow();
+    guardNavigation(win as never, () => LOCAL, vi.fn());
+    // A guest navigates on its own webContents, so the dashboard's handlers never see it, and
+    // the guard does not reach into attached webviews.
+    expect([...win.handlers.keys()].sort()).toEqual(["did-create-window", "will-navigate", "will-redirect"]);
+    expect(win.handlers.has("did-attach-webview")).toBe(false);
+  });
 });
 
 describe("permissions", () => {

@@ -31,4 +31,12 @@ export default defineConfig([
       neverBundle: ["electron"],
     },
   },
+  // PAN-6050: the preload every native browser tab's guest runs (webview-guard.ts).
+  {
+    ...shared,
+    entry: ["src/browser/guest-preload.ts"],
+    deps: {
+      neverBundle: ["electron"],
+    },
+  },
 ]);
