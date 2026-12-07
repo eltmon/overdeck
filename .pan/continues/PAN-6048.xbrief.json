@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T10:19:42.391Z",
+  "updated": "2026-12-07T10:19:48.637Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -146,6 +146,11 @@
     "wi-7-prepare-shims.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T10:19:42.391Z"
+    },
+    "wi-8-partition-runtime": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T10:19:48.636Z"
     }
   }
 }
