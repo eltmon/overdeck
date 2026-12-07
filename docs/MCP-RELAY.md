@@ -28,7 +28,7 @@ All paths are on `wss://mcp-relay.overdeck.ai`. Frames are JSON text messages of
 
 1. **Tunnel.** The machine opens `wss://mcp-relay.overdeck.ai/v1/tunnel` (`RELAY_TUNNEL_PATH`) and sends `{"type":"hello","v":1,"ticket":"…"}` within 10 s. The ticket is the account service's relay ticket (`docs/ACCOUNT-SERVICE.md`), HMAC-signed with `MCP_RELAY_TICKET_KEY`; the relay verifies it with `verifyRelayTicket`. On success the relay answers `{"type":"ready","hostname":"<label>.mcp.overdeck.ai"}`.
    - **`hello.shared` (PAN-6240).** A machine that opts in to the shared address adds `"shared":{"label":"<display label>"}`. The label is 1 to 64 characters with no C0 or C1 control character and no leading or trailing whitespace (`isSharedLabel`, `MAX_SHARED_LABEL_CHARS`). A `shared` value of any other shape makes the whole frame a bad frame, so a malformed declaration never reads as "not shared". `refresh` does not carry it: changing the switch restarts the tunnel and sends a new `hello`.
-   - **`ready.gateway` (PAN-6240).** The relay adds `"gateway":true` only while it runs the shared-address gateway. Any other value makes the frame a bad frame. The machine reports it as `sharedAvailable`, and the dashboard shows the shared switch only while it holds or the switch is already on.
+   - **`ready.gateway` (PAN-6240).** The relay adds `"gateway":true` only while it runs the shared-address gateway, that is while `MCP_GATEWAY_HOSTNAME` is set (PAN-6243). Any other value makes the frame a bad frame. The machine reports it as `sharedAvailable`, and the dashboard shows the shared switch only while it holds or the switch is already on.
 2. **Refresh.** Before the ticket expires the machine sends `{"type":"refresh","ticket":"…"}` with a new ticket. A refresh must carry the same hostname (hostnames are per device and never reassigned); it re-arms the tunnel's expiry at the new `exp` plus 30 s (`TICKET_GRACE_MS`). Without a valid refresh, the tunnel closes 30 s after its latest ticket's `exp`.
 3. **Open.** For each public connection to the tunnel's hostname, the relay sends `{"type":"open","streamId":"<32 hex>","clientIp":"…","clientPort":…}` on the tunnel. The stream id is 128 random bits, sent only on that tunnel, single use, and valid for 10 s (`STREAM_OPEN_TIMEOUT_MS`).
    - **`open.via` (PAN-6240).** A stream the shared-address gateway opened carries `"via":"gateway"`. Any other value makes the frame a bad frame; a passthrough stream has no `via`.
@@ -226,7 +226,7 @@ Overdeck controls the `mcp.overdeck.ai` DNS zone, so it could obtain a certifica
 
 ## Shared address `mcp.overdeck.ai` (PAN-6240)
 
-Catalogs such as the ChatGPT and Codex directory need one fixed HTTPS endpoint for every user. The shared address `https://mcp.overdeck.ai/mcp` is that endpoint: the relay ends TLS there, runs a gateway with its own OAuth server, and forwards each request to the user's chosen machine over that machine's tunnel. The design is `.pan/drafts/PAN-6240.md`; the gateway itself is built in #6243, which carries its own reference. This issue ships the wire fields and every machine-side rule (see "Shared address on the machine" above).
+Catalogs such as the ChatGPT and Codex directory need one fixed HTTPS endpoint for every user. The shared address `https://mcp.overdeck.ai/mcp` is that endpoint: the relay ends TLS there, runs a gateway with its own OAuth server, and forwards each request to the user's chosen machine over that machine's tunnel. The design is `.pan/drafts/PAN-6240.md`; the gateway is built in #6243 and described in "Gateway (PAN-6243)" below. This issue ships the wire fields and every machine-side rule (see "Shared address on the machine" above).
 
 **Request path.**
 
@@ -264,6 +264,68 @@ machine: gateway ingress admits only Public MCP while the shared switch holds; t
 
 **Chosen labels (not built).** A chosen label such as `mybrand.mcp.overdeck.ai` would need: an allocation rule in the account service (uniqueness across accounts, a reserved-word and trademark list beyond `RESERVED_RELAY_LABELS`, a rename policy that never reuses a released name for another account), a wider `RELAY_HOSTNAME_RE` in contracts and in the relay, and nothing new for certificates because each machine already orders its own exact-name certificate (renaming means a new order and a CT entry under the new name). A chosen name is public in CT logs, so the UI must say so. Operator priority 2026-12-06: very low. Nothing is built.
 
+## Gateway (PAN-6243)
+
+The gateway is `services/mcp-relay/src/gateway/`. It runs only while `MCP_GATEWAY_HOSTNAME` is set; without it the relay is unchanged on the wire. TLS for the gateway host ends in the relay with its own ACME certificate, and `src/gateway/server.ts` (an `http.Server` that never listens, like the control server) routes each request by exact method and raw path. The PRD is `.pan/drafts/PAN-6243.md`. The registry keeps each tunnel's ticket `userId` and its `hello.shared` declaration; a `refresh` whose ticket carries another `userId` closes the tunnel with `bad_ticket`, so a tunnel's account never changes under the gateway.
+
+**Routes.** The limit key is the client IP from the PROXY v2 header, except for `/mcp`.
+
+| Method and path | Route name | Limit bucket |
+| --- | --- | --- |
+| `GET /.well-known/oauth-protected-resource`, `GET /.well-known/oauth-protected-resource/mcp` | `metadata` | none |
+| `GET /.well-known/oauth-authorization-server`, `GET /.well-known/openid-configuration` (the same body) | `metadata` | none |
+| `GET /.well-known/openai-apps-challenge` (`text/plain`, or 404 when unset) | `challenge` | none |
+| `POST /oauth/register` | `register` | `register` |
+| `GET /oauth/authorize` | `authorize` | `sign_in` |
+| `GET /oauth/account-callback` | `account_callback` | `sign_in` |
+| `GET`, `POST /oauth/review-login` (404 unless `MCP_GATEWAY_REVIEW_LOGIN` is set) | `review_login` | `sign_in` for GET; POST counts `review_login` |
+| `GET`, `POST /oauth/pick` | `pick` | `sign_in` |
+| `GET /m/<host label>/oauth/mcp/authorize` | `machine_page` | `sign_in` |
+| `GET /m/<host label>/oauth/mcp/authorize/status` | `machine_status` | `status` |
+| `GET /oauth/machine-callback` | `machine_callback` | `sign_in` |
+| `POST /oauth/token`, `POST /oauth/revoke` | `token`, `revoke` | `token` |
+| `GET /oauth/userinfo` (answered from the sealed token, no machine fetch) | `userinfo` | none |
+| `GET /oauth/jwks` | `jwks` | none |
+| `POST`, `GET`, `DELETE /mcp` (GET and DELETE answer 405) | `mcp` | `mcp`, per machine hostname |
+| anything else (404 `not found`) | `not_found` | none |
+
+A refused limit answers 429 with `Retry-After`: JSON `{"error":"rate_limited"}` on API routes, the page "Too many attempts. Try again later." on HTML routes. A handler that throws answers 500 `{"error":"server_error"}`. The gateway sends no CORS header.
+
+**Sealed values.** The gateway stores no client and no token; it verifies these with `MCP_GATEWAY_KEY` (`src/gateway/seal.ts`). `mac = base64url(HMAC-SHA256(MCP_GATEWAY_KEY, typ + "|" + payload [+ "|" + machine token]))`, compared in constant time.
+
+| Value | Format | Payload (base64url JSON) |
+| --- | --- | --- |
+| Client id | `odgc_<payload>.<mac("client")>`, at most 2,048 characters | `{ v: 1, n: <client name>, r: [<redirect URIs>], t: <issued-at seconds> }` |
+| Access token | `odga_<payload>.<mac("access")>.<machine access token>` | `{ v: 1, label, uid, em, lg, mc: <machine client id>, cid: <22-char SHA-256 of the client id>, oi: 0 or 1 }` |
+| Refresh token | `odgr_<payload>.<mac("refresh")>.<machine refresh token>` | the same as the access token |
+
+A machine token is accepted as 1 to 512 base64url characters, whatever its prefix. A token is refreshed only with the `client_id` it was issued to.
+
+**Flows and codes.** A sign-in in progress is a flow in gateway memory for 15 minutes, bound to the browser by the cookie `__Host-odg_flow=<flow id>.<nonce>` (`Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=900`; the flow keeps only the nonce's SHA-256). A newer sign-in in the same browser replaces the cookie, and the older one fails its next step. A gateway code lives 60 seconds and is used once. At most 10,000 flows and 10,000 codes exist at a time.
+
+**Sign-in sequence.**
+
+1. The client registers: `POST /oauth/register` answers a sealed `odgc_` client id. The machine's registration rules apply; ChatGPT's and Claude's callbacks are https and register as is.
+2. `GET /oauth/authorize` checks the client and its return address (else a 400 page, no redirect), then `response_type`, the S256 challenge, `state`, `resource` (absent or `<gateway origin>/mcp`) and `nonce`; those errors redirect to the client with `iss`. Unknown scope words are ignored. It sets the flow cookie and shows the landing page.
+3. "Continue with overdeck.ai" goes to `<MCP_GATEWAY_ACCOUNT_URL>/auth/mcp-gateway?redirect_uri=<gateway origin>/oauth/account-callback&state=<flow id>&code_challenge=…&code_challenge_method=S256` (#6242). The callback redeems the code at `POST <account>/v1/mcp-gateway/identity` with `Authorization: Bearer <MCP_GATEWAY_SECRET>` and the PKCE verifier. Or "App reviewer sign-in" signs in as the configured identity.
+4. The picker lists the account's machines whose tunnel declared `shared`; "Check again" (`GET /oauth/pick`) re-renders it. `POST /oauth/pick` needs `Origin: <gateway origin>`.
+5. The gateway registers a machine client at the chosen machine (`POST /oauth/mcp/register` over a gateway stream, `redirect_uris: ["<gateway origin>/oauth/machine-callback"]`) and answers 303 to `/m/<host label>/oauth/mcp/authorize?flow=<flow id>`.
+6. That page is the machine's own authorize page. The gateway builds the machine query from the flow (it ignores every other browser parameter), copies only `content-type`, `content-security-policy`, `cache-control`, `referrer-policy` and `x-frame-options`, and never `set-cookie`. The page's relative status poll reaches `/m/<host label>/oauth/mcp/authorize/status`, which forwards only `request`. Every proxied request checks again that the machine is shared and owned by the signed-in account.
+7. After the owner approves, `/oauth/machine-callback` stores a gateway code and redirects to the client with `code`, the client's `state` and `iss`.
+8. `POST /oauth/token` takes the code once, exchanges the machine code at the machine's `POST /oauth/mcp/token` with the client's own `code_verifier`, and answers sealed `odga_`/`odgr_` tokens; with `openid` it adds an ES256 `id_token` (`iss`, `sub` = account id, `aud` = client id, `email`, `email_verified: true`, `preferred_username`, `nonce` when sent; a refresh re-issues it without `nonce`). `POST /oauth/revoke` forwards the wrapped token to its machine and answers 200 `{}`, or 503 `temporarily_unavailable` when the machine cannot be reached.
+
+**`/mcp`.** Checks run in this order: the token seal (missing: 401 with `WWW-Authenticate: Bearer resource_metadata="<gateway origin>/.well-known/oauth-protected-resource/mcp"`; invalid: the same plus `error="invalid_token"`), then the tunnel, then the per-hostname limit, then the 1 MiB body cap (413), then one machine fetch. Only `content-type`, `accept`, `mcp-session-id`, `mcp-protocol-version`, `last-event-id` and `content-length` go to the machine, with `authorization: Bearer <machine token>`. Only `content-type`, `mcp-session-id`, `cache-control` and `retry-after` come back, and the body (SSE included) streams without buffering. A machine 401 becomes 401 with `error="invalid_token"`. No free gateway stream for the machine answers 429 with `Retry-After: 1`. An unreachable machine answers 503 with `Retry-After: 30` and a JSON-RPC error whose message is one of:
+
+- no tunnel, or the machine did not answer: "The Overdeck machine for this sign-in is offline. Try again when it is online."
+- tunnel without `shared`: "The Overdeck machine for this sign-in is not reachable through mcp.overdeck.ai. Turn on Reachable through mcp.overdeck.ai in Settings → Anywhere on that machine."
+- tunnel of another account: "The Overdeck machine for this sign-in belongs to another overdeck.ai account."
+
+**Machine fetch.** Each request to a machine (register, authorize page, status, token, revoke, `/mcp`) is one gateway stream (`open.via: "gateway"`, with the gateway client's address as `clientIp`), one TLS client connection that checks the machine's own certificate against Node's default CA store, and one HTTP/1.1 request with `Connection: close` (`src/gateway/upstream.ts`). The two ends of the stream pair are linked, so a finished fetch frees the machine's stream slot at once.
+
+**Files.** The `id_token` key is `<MCP_RELAY_DATA_DIR>/gateway/id-token-key.pem` (EC P-256, PKCS#8, file 0600 in a 0700 directory), created on first start; its `kid` is the RFC 7638 thumbprint. The gateway host's certificate is under `<MCP_RELAY_DATA_DIR>/gateway-host/` (`key.pem`, `cert.pem`), ordered and renewed like the control host's with the same ACME account key.
+
+**Restarts and keys.** A relay restart loses only the sign-ins in progress (flows and codes). Issued client ids and tokens keep working while `MCP_GATEWAY_KEY` is unchanged; changing it signs every client out.
+
 ## Routing
 
 For each accepted TCP connection:
@@ -272,6 +334,7 @@ For each accepted TCP connection:
 2. **ClientHello.** The relay reads the ClientHello, at most 16 KiB in at most 64 TLS records, within 10 s of the connection.
 3. **Route by SNI.**
    - `mcp-relay.overdeck.ai` → TLS terminates in the relay (below).
+   - The gateway host (`MCP_GATEWAY_HOSTNAME`, PAN-6243), while the gateway runs → TLS terminates in the relay with the gateway host's own certificate (TLS-ALPN-01 as for the control host), and the connection goes to the gateway with the client address.
    - A name matching `RELAY_HOSTNAME_RE` with a live tunnel → a stream on that tunnel.
    - Anything else, no SNI, or no tunnel → the connection is closed without sending a byte (`conn_refused` with `unknown_host`, `no_sni`, `no_tunnel` or `busy`).
 
@@ -296,6 +359,16 @@ For each accepted TCP connection:
 | Data-socket WebSocket message size | 1 MiB | `MAX_DATA_MESSAGE_BYTES` in `src/control-server.ts` |
 | WebSocket close handshake wait | 2 s | `WS_CLOSE_TIMEOUT_MS` in `src/control-server.ts` |
 | WebSocket compression | off on both socket kinds | `perMessageDeflate: false` |
+| Gateway `register` (per client IP) | 20 per 10 min | `GATEWAY_LIMITS` in `src/gateway/limits.ts` |
+| Gateway `sign_in`: authorize, account callback, reviewer form, pick, machine page, machine callback (per client IP) | 30 per 10 min | `GATEWAY_LIMITS` |
+| Gateway `status`: the proxied status poll (per client IP) | 60 per min | `GATEWAY_LIMITS` |
+| Gateway `token`: token and revoke (per client IP) | 120 per 10 min | `GATEWAY_LIMITS` |
+| Gateway `review_login`: reviewer password attempts (per client IP) | 10 per 15 min | `GATEWAY_LIMITS` |
+| Gateway `mcp`: `POST /mcp` (per machine hostname) | 120 per min | `GATEWAY_LIMITS` |
+| Gateway streams in flight per machine hostname (passthrough keeps 16 of the 32) | 16 | `MAX_GATEWAY_STREAMS_PER_HOSTNAME` in `src/gateway/upstream.ts` |
+| Gateway machine connect (the machine dials and the TLS handshake ends) | 10 s | `UPSTREAM_CONNECT_TIMEOUT_MS` in `src/gateway/upstream.ts` |
+| Gateway `/mcp` request body | 1 MiB | `MAX_MCP_BODY_BYTES` in `src/gateway/mcp-forward.ts` |
+| Gateway flows in progress, gateway codes | 10,000 each | `DEFAULT_MAX_FLOWS`, `DEFAULT_MAX_CODES` in `src/gateway/flows.ts` |
 
 ## Configuration
 
@@ -310,16 +383,23 @@ Environment variables only; `main.ts` prints one `mcp-relay: <problem>` line per
 | `MCP_RELAY_DATA_DIR` | `/data` | Volume for the control-host certificate and the ACME account key |
 | `MCP_RELAY_ACME_DIRECTORY` | Let's Encrypt production | An `https:` ACME directory URL; the first deploy uses Let's Encrypt staging |
 | `MCP_RELAY_ACME_EMAIL` | none | Optional contact address for the ACME account |
+| `MCP_GATEWAY_HOSTNAME` | unset (gateway off) | The shared-address gateway host, `mcp.overdeck.ai` in production: a lowercase DNS name other than the control host and the per-machine names. Unset: the gateway is off and no other `MCP_GATEWAY_*` variable is read |
+| `MCP_GATEWAY_KEY` | required with the hostname, secret | 32 random bytes in standard base64; seals client ids and tokens. Changing it signs every client out |
+| `MCP_GATEWAY_SECRET` | required with the hostname, secret | 32 random bytes in standard base64; the bearer the gateway sends to the account service. The same value as the account Worker's `MCP_GATEWAY_SECRET` |
+| `MCP_GATEWAY_ACCOUNT_URL` | `https://account.overdeck.ai` | The account service: an https origin with no path, query or fragment |
+| `MCP_GATEWAY_OPENAI_CHALLENGE` | unset (404) | 1 to 512 visible ASCII characters served at `/.well-known/openai-apps-challenge` |
+| `MCP_GATEWAY_REVIEW_LOGIN` | unset (no reviewer sign-in) | JSON `{"username","passwordSha256","userId","email"}`: username 1 to 64 of `A-Za-z0-9._-`, `passwordSha256` 64 lowercase hex, `userId` 1 to 128 characters, an email. Adds "App reviewer sign-in" to the landing page |
 
 ## Logs
 
 One JSON object per line on stdout: `{"ts":"<ISO time>","event":"…",…}`.
 
 - **Events:** `listening`, `tunnel_open`, `tunnel_close`, `stream_end`, `conn_refused`, `cert_loaded`, `cert_issued`, `cert_failed`, `shutdown`; with the shared-address gateway (#6243), `gateway_request`.
-- **Allowed fields:** `ts`, `event`, `hostname`, `streamId`, `bytesIn`, `bytesOut`, `durationMs`, `outcome`, `tunnels`, `port`, `expiresAt`. The `LogFields` type in `src/log.ts` is the allow-list, so nothing else compiles. `gateway_request` (PAN-6240 D-15) carries `route` (a fixed route name, never the raw path), `status`, `durationMs`, `bytesIn`, `bytesOut`, `outcome`, and when known `hostname` and `accountId`.
+- **Allowed fields:** `ts`, `event`, `hostname`, `streamId`, `bytesIn`, `bytesOut`, `durationMs`, `outcome`, `tunnels`, `port`, `expiresAt`, and on `gateway_request` only `route`, `status` and `accountId`. The `LogFields` type in `src/log.ts` is the allow-list, so nothing else compiles. `gateway_request` (PAN-6240 D-15) carries `route` (a fixed route name, never the raw path), `status`, `durationMs`, `bytesIn`, `bytesOut`, `outcome`, and when known `hostname` and `accountId`.
 - **Never logged:** a ticket, a key, a certificate, a client IP address, a user id (except the account id on `gateway_request`) or a device id. A gateway line also never carries a body, a token, a code, a sealed value, an email, a query string or a header value.
 - **`stream_end`** carries `bytesIn` (public to machine, the ClientHello included), `bytesOut`, `durationMs` and `outcome` (`closed`, `idle_timeout` or `error`). There is no metering beyond this line.
-- **`conn_refused` outcomes:** `bad_proxy`, `bad_hello`, `hello_timeout`, `closed_early`, `no_sni`, `unknown_host`, `no_tunnel`, `busy`, `stream_timeout`, `no_cert`, `no_challenge`.
+- **`conn_refused` outcomes:** `bad_proxy`, `bad_hello`, `hello_timeout`, `closed_early`, `no_sni`, `unknown_host`, `no_tunnel`, `busy`, `stream_timeout`, `no_cert`, `no_challenge`. For the gateway host, `no_cert` and `no_challenge` carry `hostname: <gateway host>`.
+- **`gateway_request` routes:** `metadata`, `challenge`, `register`, `authorize`, `account_callback`, `review_login`, `pick`, `machine_page`, `machine_status`, `machine_callback`, `token`, `revoke`, `userinfo`, `jwks`, `mcp`, `not_found`. `outcome` defaults to `ok` below status 400 and `error` from 400; a route sets a more exact one. On `/mcp`: `ok`, `bad_token`, `no_tunnel`, `not_shared`, `wrong_account`, `rate_limited`, `busy`, `too_large`, `unreachable`, `machine_401`. On the sign-in and token routes, among others: `unknown_client`, `bad_redirect`, `invalid_request`, `expired`, `access_denied`, `account_failed`, `forbidden`, `bad_login`, `machine_refused`, `too_many`, `invalid_grant`, `temporarily_unavailable` causes (`no_tunnel`, `busy`, `unreachable`, `not_shared`).
 
 ## Control-host certificate
 
@@ -360,6 +440,12 @@ Operator-only. **No agent deploys**, and no agent runs any `fly` command that cr
 
 **Shared address DNS (before the gateway-enabled relay deploy, #6243).** In the `overdeck.ai` zone, DNS only, add `A mcp` to the dedicated IPv4 and `AAAA mcp` to the IPv6 (PAN-6240 D-19). `*.mcp.overdeck.ai` does not cover `mcp.overdeck.ai` itself. The records must exist and resolve before the relay that runs the gateway (`MCP_GATEWAY_HOSTNAME` set) starts, because it orders the `mcp.overdeck.ai` certificate at start and a failed order backs off, as for the control host (step 4). Expected, before that deploy: `dig +short mcp.overdeck.ai` prints the IPv4. Until the gateway runs, the relay closes connections for `mcp.overdeck.ai` without sending a byte, like any other unknown name.
 
+**Gateway deploy (after the shared address DNS resolves, #6243).**
+
+1. **Secrets.** Stage `MCP_GATEWAY_KEY` (32 fresh random bytes, `openssl rand -base64 32`) and `MCP_GATEWAY_SECRET` (the same value as the account Worker's `MCP_GATEWAY_SECRET`) through standard input as in step 5: `read -rs KEY && printf 'MCP_GATEWAY_KEY=%s\n' "$KEY" | fly secrets import --app overdeck-mcp-relay --stage; unset KEY`, and the same for `MCP_GATEWAY_SECRET`. Expected: `fly secrets list --app overdeck-mcp-relay` lists both.
+2. **Hostname.** Set `MCP_GATEWAY_HOSTNAME=mcp.overdeck.ai`, and optionally `MCP_GATEWAY_OPENAI_CHALLENGE` and `MCP_GATEWAY_REVIEW_LOGIN` (a secret, staged like step 1), in `[env]` of `services/mcp-relay/fly.toml` or with `--env` on the deploy. The key and the secret are never in `[env]`.
+3. **Deploy** with step 6's command (without the staging override). Expected: `fly logs` shows `"event":"cert_issued","hostname":"mcp.overdeck.ai"`, and `curl -s https://mcp.overdeck.ai/.well-known/oauth-authorization-server` prints `"issuer":"https://mcp.overdeck.ai"`.
+
 ## CP-3: Fly raw TCP on 443 (operator checkpoint)
 
 PAN-5058 CP-3: confirm that a dedicated IPv4 with a handler-less `proxy_proto` v2 service on 443 delivers raw TLS and the PROXY header to the relay. Prerequisites: Deploy steps 1-7 done, ACME on staging. Replace `<ipv4>` with the dedicated IPv4.
@@ -381,6 +467,11 @@ docker run -d --restart unless-stopped --name mcp-relay -p 443:8443 -v /srv/mcp-
 ```
 
 Point the step 4 `A` records at the VPS. For the `AAAA` records, either point them at the VPS's IPv6 address (and publish port 443 on IPv6) or delete them; an `AAAA` record left on Fly sends IPv6 clients to the old relay. Check with `dig +short A mcp-relay.overdeck.ai` and `dig +short AAAA mcp-relay.overdeck.ai` (and the same for `abcdefghijk2.mcp.overdeck.ai`), then repeat checks (a) to (c), reading `docker logs mcp-relay` instead of `fly logs`. The relay code does not change.
+
+## CP-T and CP-L: gateway live checks (operator, after the gateway deploy)
+
+- **CP-T: the image trusts the machines' certificates.** Inside the built image, run `node -e` with `tls.connect` to a machine's `<host label>.mcp.overdeck.ai`, once for a machine with a Let's Encrypt certificate and once for one with a Google Trust Services certificate, using Node's default CA store. Expected: both handshakes verify. Fallback: add the ISRG and GTS roots to the image and set `NODE_EXTRA_CA_CERTS`.
+- **CP-L: real assistants end to end.** Connect ChatGPT (developer mode, custom MCP server `https://mcp.overdeck.ai/mcp`) and Claude (custom connector) through sign-in, the picker, the approval and a tool call. Fallback: record the client's exact error under #6243 and fix the gateway before S-C's submission.
 
 ## CP-4: operator live checks (after S-B, S-C, S-D and S-E ship)
 
