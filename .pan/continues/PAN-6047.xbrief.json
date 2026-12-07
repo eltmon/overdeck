@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T05:32:26.523Z",
+  "updated": "2026-12-07T05:32:53.541Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -256,9 +256,30 @@
       "doneAt": "2026-12-07T05:24:35.837Z"
     },
     "tunnel-owner": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6047",
-      "claimedAt": "2026-12-07T05:32:26.523Z"
+      "claimedAt": "2026-12-07T05:32:26.523Z",
+      "doneAt": "2026-12-07T05:32:53.541Z"
+    },
+    "tunnel-owner.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:32:53.541Z"
+    },
+    "tunnel-owner.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:32:53.541Z"
+    },
+    "tunnel-owner.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:32:53.541Z"
+    },
+    "tunnel-owner.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:32:53.541Z"
+    },
+    "tunnel-owner.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:32:53.541Z"
     }
   }
 }
