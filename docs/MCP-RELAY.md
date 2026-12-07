@@ -295,7 +295,20 @@ Operator only. Agents never run these steps (PAN-5058 NFR-9, D-17). Prerequisite
 6. Turn the switch off. Pass: the panel shows `Off. The relay sends nothing to this machine.`, `fly logs` shows the tunnel closed, the same `openssl` command gets no certificate, and turning it on again shows the same URL.
 7. On an account without the add-on, turn the switch on. Pass: the panel shows the add-on message and the switch stays off.
 
-Record each check with its date and pass or fail here. CP-4 cannot gate `pan done`.
+Results, recorded from the #5602 result comments:
+
+| Step | Date | Result |
+| --- | --- | --- |
+| 0 | 2026-12-07 | Not run: it needs a dashboard restart with a staging ACME override, and only the operator may restart the dashboard. Set at the 2026-12-07 22:00 UTC cutoff ([comment](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7497964752)). |
+| 1 | 2026-12-06 | Passed, about 15:14 UTC: the panel showed `Online.`, the URL and `Certificate expires 3/6/2027`; `fly logs` showed `tunnel_open` for the hostname ([comment](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7464267805)). |
+| 2 | 2026-12-06 | Passed, 20:22 UTC: the issuer is Let's Encrypt `YE2` (production), and `issued.json` holds the same serial with `"ca": "acme-v02.api.letsencrypt.org"` ([comment](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7464267805)). |
+| 3 | 2026-12-06 | Passed, 20:22 UTC: the metadata `issuer` is `https://<label>.mcp.overdeck.ai` and `/api/health` returns `404`, from a machine without Tailscale ([comment](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7464267805)). |
+| 4 | 2026-12-06 | Passed, 20:42 to 20:43 UTC: Grok Bot listed conversations, with `Public MCP POST /mcp 200` and ingress `relay`. This is the CP-1 run ([comment](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7464622805)). |
+| 5 | 2026-12-06 | Passed, 20:22 UTC: `stream_end` lines for the hostname with `"outcome":"closed"`, and no line holds a token ([comment](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7464267805)). |
+| 6 | 2026-12-06 | Passed, 20:47 to 20:49 UTC: off showed `Off. The relay sends nothing to this machine.`, `fly logs` showed `tunnel_close` and `openssl` got no certificate; on again showed the same URL and certificate ([comment](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7464676670)). |
+| 7 | 2026-12-07 | Not run: it needs a second account without the add-on, and creating accounts needs operator approval. Set at the 2026-12-07 22:00 UTC cutoff ([comment](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7497964752)). |
+
+CP-4 cannot gate `pan done`.
 
 ## Troubleshooting
 
