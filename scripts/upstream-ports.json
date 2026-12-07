@@ -1402,5 +1402,23 @@
     "upstream": "t3code",
     "path": "apps/server/src/preview/ServerBrowser.ts",
     "commit": "3001ddd865"
+  },
+  {
+    "local": "src/lib/browser/agent-full-page.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cdp/commands/cdp-full-page-screenshot.ts",
+    "commit": "708c6837453"
+  },
+  {
+    "local": "src/lib/browser/agent-recording.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "f778e0ee62"
+  },
+  {
+    "local": "src/lib/browser/agent-recording.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowserPage.ts",
+    "commit": "f778e0ee62"
   }
 ]
