@@ -29,7 +29,8 @@ hardware you control:
   (`https://<label>.mcp.overdeck.ai/mcp`) publishes from this machine. Grok Bot's sandbox cannot
   run the connector: it has no WebRTC egress
   ([PAN-5242](https://github.com/eltmon/overdeck/issues/5242)). Public MCP
-  with Grok Bot, ChatGPT and Claude has not been verified live yet.
+  with Grok Bot, ChatGPT and Claude was verified live over the overdeck.ai
+  relay on 2026-12-06: all three passed.
 
 Nothing on overdeck.ai ever sees a tool call in plain text.
 
@@ -305,8 +306,8 @@ Sign-in returns to `https://chatgpt.com/connector/oauth/{callback_id}` (or
 `https://chatgpt.com/connector_platform_oauth_redirect` for servers that
 support RFC 9207 issuer identification, which Overdeck does not advertise).
 
-ChatGPT has not been verified live with Overdeck yet; the live check is
-tracked on [#5602](https://github.com/eltmon/overdeck/issues/5602).
+Verified live over the overdeck.ai relay on 2026-12-06
+([result](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7465796863)).
 
 ### Claude
 
@@ -344,8 +345,8 @@ read on 2026-12-03.
 Sign-in returns to `https://claude.ai/api/mcp/auth_callback` (Anthropic says it
 may move to `https://claude.com/api/mcp/auth_callback`; Overdeck accepts both).
 
-Claude has not been verified live with Overdeck yet; the live check is tracked
-on [#5602](https://github.com/eltmon/overdeck/issues/5602).
+Verified live over the overdeck.ai relay on 2026-12-06
+([result](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7465796863)).
 
 ### Other MCP app
 

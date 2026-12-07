@@ -45,13 +45,13 @@ export const HOSTED_APPS: Record<HostedApp, HostedAppInfo> = {
   chatgpt: {
     docsUrl: 'https://help.openai.com/en/articles/12584461',
     docsLabel: 'OpenAI: Connecting custom MCP servers in ChatGPT',
-    liveStatus: 'ChatGPT has not been verified live with Overdeck yet.',
+    liveStatus: 'ChatGPT was verified live with Overdeck over the overdeck.ai relay on 2026-12-06.',
     note: 'Custom MCP servers need a ChatGPT Business, Enterprise or Edu workspace on the web; on Pro they get read and fetch permissions only. On Business only admins and owners can create them. On Enterprise or Edu, an admin may first need to give you the Create plugins with MCPs permission.',
   },
   claude: {
     docsUrl: 'https://claude.com/docs/connectors/custom',
     docsLabel: "Anthropic: Add a connector that isn't in the directory",
-    liveStatus: 'Claude has not been verified live with Overdeck yet.',
+    liveStatus: 'Claude was verified live with Overdeck over the overdeck.ai relay on 2026-12-06.',
     note: 'Claude connects only on the standard HTTPS port 443, so use the overdeck.ai relay URL: a Tailscale Funnel URL on port 8443 does not connect. On a Team or Enterprise plan, an Owner adds the connector under Organization settings > Connectors first; members then select Connect.',
   },
   'other-mcp': {
