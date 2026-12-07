@@ -2,12 +2,23 @@
   "version": "1",
   "issueId": "PAN-6230",
   "created": "2026-12-06T22:16:49.831Z",
-  "updated": "2026-12-07T00:12:11.641Z",
+  "updated": "2026-12-07T00:59:49.696Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T00:59Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-07T00:59:38.037Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T00:59Z] verification-gate → FAILED — seq 2",
+      "timestamp": "2026-12-07T00:59:49.695Z"
+    }
+  ],
   "items": {
     "legacy-names-module": {
       "status": "completed",
@@ -463,5 +474,21 @@
       "status": "completed",
       "doneAt": "2026-12-07T00:12:11.640Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T00:59:38Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6230\n\nPull request: https://github.com/eltmon/overdeck/pull/6261 (head `88206ec8`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146322166784/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47725325352/job/146322166784  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/machines-conversations.test.ts\u001b[2m > \u001b[22mGET /api/machines/conversations (PAN-4650 WI-2)\u001b[2m > \u001b[22mgives a machine credential the FR-1 fields of every local, unarchived row\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/machines-conversations.test.ts\u001b[2m > \u001b[22mGET /api/machines/conversations (PAN-4650 WI-2)\u001b[2m > \u001b[22mgives a machine credential the FR-1 fields of every local, unarchived row\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected { name: 'conv-a', …(19) } to deeply equal { name: 'conv-a', …(18) }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[33m@@ -8,10 +8,11 @@\u001b[39m\n\u001b[2m    \"lastActivityAt\": \"2026-11-01T12:00:00.000Z\",\u001b[22m\n\u001b[2m    \"model\": \"claude-opus-5-5\",\u001b[22m\n\u001b[2m    \"name\": \"conv-a\",\u001b[22m\n\u001b[2m    \"nativeSessionId\": \"session-conv-a\",\u001b[22m\n\u001b[2m    \"projectKey\": \"overdeck\",\u001b[22m\n\u001b[31m+   \"projectName\": \"Overdeck\",\u001b[39m\n\u001b[2m    \"pullable\": true,\u001b[22m\n\u001b[2m    \"pulledFrom\": null,\u001b[22m\n\u001b[2m    \"releasedTo\": null,\u001b[22m\n\u001b[2m    \"sessionAlive\": true,\u001b[22m\n\u001b[2m    \"status\": \"active\",\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/__tests__/machines-conversations.test.ts:\u001b[2m112:26\u001b[22m\u001b[39m\n    \u001b[90m110|\u001b[39m     \u001b[34mexpect\u001b[39m(json\u001b[33m.\u001b[39msharing)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[35mtrue\u001b[39m)\u001b[33m;\u001b[39m\n\n    \u001b[90m111|\u001b[39m     expect(json.rows.map((row) => row.name)).toEqual(['conv-a', 'conv-…\n    \u001b[90m112|\u001b[39m     \u001b[34mexpect\u001b[39m(json\u001b[33m.\u001b[39mrows[\u001b[34m0\u001b[39m])\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m({\n    \u001b[90m   |\u001b[39m                          \u001b[31m^\u001b[39m\n    \u001b[90m113|\u001b[39m       name\u001b[33m:\u001b[39m \u001b[32m'conv-a'\u001b[39m\u001b[33m,\u001b[39m\n    \u001b[90m114|\u001b[39m       title\u001b[33m:\u001b[39m \u001b[32m'Title conv-a'\u001b[39m\u001b[33m,\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m854 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (857)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T00:59:49Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-6230 (attempt 1/3):\n\nFailed check: test\n\nVerification FAILED at test (0ms).\n\nFull gate output: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6230/.overdeck/verification/2026-12-07T00-53-03-869Z-88206ec8.json\n\n## REQUIRED: Fix the failing check, push, and request a new review\n\n1. Read the complete gate output at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-6230/.overdeck/verification/2026-12-07T00-53-03-869Z-88206ec8.json` carefully\n2. Fix the code causing the failure\n3. Run the failing check locally to verify it passes\n4. Commit every change\n5. Invoke the /rebase-and-submit skill for PAN-6230 — this is an atomic task. Because verification already ran once (a PR exists), the skill will push your branch and run `pan review request PAN-6230 -m \"Fixed test\"` for you. NEVER curl `/api/review/...` or any dashboard endpoint — `pan review request` is the only supported re-entry point.\n\n`pan review request` returns as soon as the request is accepted. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals — Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, reconcile the failure and try again."
+    }
+  ]
 }
