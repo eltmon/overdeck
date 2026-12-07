@@ -6,8 +6,7 @@
  *   phone's own browser cannot reach the machine's `localhost`;
  * - a tap on any other link keeps today's behaviour (the system browser);
  * - a long press (500 ms) on any `http(s)` link opens an action sheet: Open in Overdeck browser,
- *   Open on this device (loopback links only; added with the byte pump, WI-18), Open in system
- *   browser and Copy link.
+ *   Open on this device (loopback links only, D-11), Open in system browser and Copy link.
  *
  * A link with no conversation (outside a transcript) opens a floating tab.
  */
@@ -15,10 +14,12 @@ import type { BrowserTabOwner } from '@overdeck/contracts';
 import { useState, type ReactNode } from 'react';
 
 import { mobileBrowserPath, navigateMobilePath } from '../mobileNavigation';
-import { openExternalUrl, usePhoneCapabilities } from '../phoneCapabilities';
+import { machineLabelOf, openExternalUrl, usePhoneCapabilities } from '../phoneCapabilities';
 import { listPhoneTabs, openBrowserTab, tabUrl } from './mobileBrowserApi';
 import { MobileBrowserLinkContext, type MobileBrowserLinkActions } from './mobileLinkContext';
 import { MobileSheet, SheetItem } from './MobileSheet';
+import { isLoopbackUrl } from './loopbackUrl';
+import { runOpenOnDevice } from './openOnDevice';
 
 export { isLoopbackUrl } from './loopbackUrl';
 
@@ -64,6 +65,16 @@ export function MobileBrowserLinkProvider({ children }: { children: ReactNode })
                 open(sheet.url, sheet.conversationName);
               }}
             />
+            {isLoopbackUrl(sheet.url) && (
+              <SheetItem
+                label="Open on this device"
+                onClick={() => {
+                  void runOpenOnDevice({ url: sheet.url }, { capabilities, machineLabel: machineLabelOf(capabilities) }).then((text) =>
+                    text === null ? close() : setMessage(text),
+                  );
+                }}
+              />
+            )}
             <SheetItem
               label="Open in system browser"
               onClick={() => {

@@ -1,10 +1,11 @@
 /**
  * MobileBrowserMenu — the phone tab viewer's More menu (PAN-6051 D-7, FR-2, WI-10): Desktop site,
- * Copy link, Open in system browser, Take or Release control and Close tab. Later items add
- * Picture in picture, Float (WI-11) and Open on this device (WI-18) through `extra`. An action
+ * Copy link, Open in system browser, Open on this device (D-11, D-12), Picture in picture, Float,
+ * Take or Release control and Close tab. An action
  * that cannot run says why in the sheet (NFR-3), never a silent no-op: the phone's system browser
  * cannot reach the machine's `localhost`, so a loopback page points to Open on this device.
  */
+import type { BrowserExecutionHost } from '@overdeck/contracts';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 
@@ -12,6 +13,7 @@ import type { BrowserStreamControl } from '../../../lib/browserStream';
 import { machineLabelOf, openExternalUrl, usePhoneCapabilities } from '../phoneCapabilities';
 import { PICTURE_IN_PICTURE_UNAVAILABLE } from '../../Stage/panes/browser/browserPictureInPicture';
 import { isLoopbackUrl } from './loopbackUrl';
+import { runOpenOnDevice } from './openOnDevice';
 import { MobileSheet, SheetItem } from './MobileSheet';
 import { closeBrowserTab } from './mobileBrowserApi';
 
@@ -31,7 +33,9 @@ export interface MobileBrowserMenuProps {
   readonly onPictureInPicture?: () => Promise<void>;
   /** Floats the tab in the mini player and leaves the viewer (D-8). */
   readonly onFloat?: () => void;
-  /** More items (Open on this device, WI-18). */
+  /** Where the tab browses from: Open on this device works for a local tab only (D-11). */
+  readonly executionHost?: BrowserExecutionHost;
+  /** More items. */
   readonly extra?: ReactNode;
 }
 
@@ -56,6 +60,14 @@ export function MobileBrowserMenu(props: MobileBrowserMenuProps) {
     }
     openExternalUrl(capabilities, url);
     onClose();
+  };
+  const openHere = () => {
+    if (!url) return setMessage('This tab has no page yet.');
+    const context = { capabilities, machineLabel: machineLabelOf(capabilities) };
+    void runOpenOnDevice({ url, ...(props.executionHost ? { executionHost: props.executionHost } : {}) }, context).then((text) => {
+      if (text === null) onClose();
+      else setMessage(text);
+    });
   };
   const closeTab = () => {
     setClosing(true);
@@ -82,6 +94,7 @@ export function MobileBrowserMenu(props: MobileBrowserMenuProps) {
         />
         <SheetItem label="Copy link" onClick={copyLink} />
         <SheetItem label="Open in system browser" onClick={openInSystemBrowser} />
+        <SheetItem label="Open on this device" detail="Loads a dev server on the machine's localhost in this phone's own browser." onClick={openHere} />
         {props.onPictureInPicture && (
           <SheetItem
             label="Picture in picture"

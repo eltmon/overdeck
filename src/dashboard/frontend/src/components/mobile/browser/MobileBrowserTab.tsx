@@ -186,6 +186,7 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
           tabId={tabId}
           url={snapshot ? tabUrl(snapshot) : ''}
           control={control}
+          {...(snapshot ? { executionHost: snapshot.executionHost } : {})}
           desktopSite={desktopSite}
           onDesktopSite={changeDesktopSite}
           onTakeControl={() => send({ type: 'takeControl' })}

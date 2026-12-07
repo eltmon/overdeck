@@ -3,13 +3,16 @@
  * (a URL, or a search with the configured engine, as the desktop omnibox resolves it), the
  * profile picker (the default preselected, Incognito listed) and, for a conversation or issue,
  * that owner's dev servers; a floating new tab lists every dev server. Each dev-server row has
- * Open, which opens a streamed tab at the row's URL. Opening a tab shows it full screen.
+ * Open, which opens a streamed tab at the row's URL, and On this device (D-11, D-12), which loads
+ * it natively on the phone. Opening a tab shows it full screen.
  */
 import { resolveAddressInput, resolveSearchUrlTemplate, type BrowserTabOwner } from '@overdeck/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { useBrowserProfiles, useBrowserSettings } from '../../Settings/browser/browserSettingsApi';
+import { machineLabelOf, usePhoneCapabilities } from '../phoneCapabilities';
+import { runOpenOnDevice } from './openOnDevice';
 import { MobileSheet } from './MobileSheet';
 import { listPhoneDevServers, openBrowserTab } from './mobileBrowserApi';
 
@@ -24,6 +27,7 @@ const FLOATING: BrowserTabOwner = { kind: 'floating' };
 
 export function MobileBrowserNewTab({ owner, onClose, onOpened }: MobileBrowserNewTabProps) {
   const queryClient = useQueryClient();
+  const capabilities = usePhoneCapabilities();
   const settings = useBrowserSettings();
   const profiles = useBrowserProfiles();
   const servers = useQuery({
@@ -121,6 +125,21 @@ export function MobileBrowserNewTab({ owner, onClose, onOpened }: MobileBrowserN
                     {server.status === 'running' ? '' : ' · stopped'}
                   </span>
                 </span>
+                <button
+                  type="button"
+                  aria-label={`Open ${server.label} on this device`}
+                  onClick={() => {
+                    setNotice(null);
+                    const executionHost = server.machine ? { kind: 'linked' as const, environmentId: server.machine.environmentId, label: server.machine.label } : undefined;
+                    void runOpenOnDevice(
+                      { url: server.url, ...(executionHost ? { executionHost } : {}) },
+                      { capabilities, machineLabel: machineLabelOf(capabilities) },
+                    ).then((text) => (text === null ? onClose() : setNotice(text)));
+                  }}
+                  className="min-h-11 shrink-0 rounded-md px-2 text-xs text-foreground"
+                >
+                  On this device
+                </button>
                 <button
                   type="button"
                   aria-label={`Open ${server.label}`}
