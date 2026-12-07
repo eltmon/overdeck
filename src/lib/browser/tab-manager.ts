@@ -22,10 +22,12 @@ import { randomUUID } from 'node:crypto';
 import {
   BROWSER_URL_MAX_LENGTH,
   FILL_BROWSER_VIEWPORT,
+  LOCAL_BROWSER_EXECUTION_HOST,
   sameBrowserTabOwner,
   truncateBrowserTitle,
   type BrowserAppearance,
   type BrowserCertificateError,
+  type BrowserExecutionHost,
   type BrowserNavStatus,
   type BrowserPermissionRequest,
   type BrowserTabEvent,
@@ -112,6 +114,8 @@ export interface BrowserTabOpenInput {
   readonly url?: string;
   readonly hidden?: boolean;
   readonly profileId?: string;
+  /** PAN-6047: where the tab's traffic leaves from; absent: this machine. */
+  readonly executionHost?: BrowserExecutionHost;
   readonly openerTabId?: string;
   readonly viewport?: BrowserViewportSize;
   /** A restored tab keeps its id, lifecycle, status, history flags and creation time. */
@@ -308,6 +312,7 @@ export const make = Effect.gen(function* BrowserTabManagerMake() {
       tabId,
       owner: input.owner,
       profileId: input.profileId ?? DEFAULT_PROFILE_ID,
+      executionHost: input.executionHost ?? LOCAL_BROWSER_EXECUTION_HOST,
       navStatus,
       lifecycle: clampLifecycle(input.lifecycle ?? { _tag: 'Live' }),
       canGoBack: input.canGoBack ?? false,

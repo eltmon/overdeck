@@ -11,6 +11,7 @@ import type { BrowserTabOwner } from '@overdeck/contracts';
 import { Effect } from 'effect';
 import type { BrowserContext } from 'playwright-core';
 
+import { linksSnapshot } from '../anywhere/link-store.js';
 import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
 import { createCertificateProbe, type CertificateDeps } from './certificate-trust.js';
 import { readBrowserConfig } from './config.js';
@@ -48,6 +49,8 @@ export interface ServerBrowserDeps {
   readonly profilesDir: () => string;
   readonly createContexts: (options: BrowserContextsOptions) => BrowserContextsPool;
   readonly store: TabStore;
+  /** PAN-6047: a linked machine's label by environment id; null when it is no longer linked. */
+  readonly linkLabel?: (environmentId: string) => string | null;
   /** D-11: whether a conversation owner exists. */
   readonly conversationExists: (name: string) => boolean | Promise<boolean>;
   /** Whether Fontconfig finds a system font (status warning `no_fonts`). */
@@ -86,6 +89,10 @@ export async function defaultConversationExists(name: string): Promise<boolean> 
   return getConversationByName(name) !== null;
 }
 
+function defaultLinkLabel(environmentId: string): string | null {
+  return linksSnapshot().find((link) => link.environmentId === environmentId && link.revokedAt === null)?.label ?? null;
+}
+
 export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> = {}): ServerBrowserDeps {
   const sites = createSqliteSiteStore();
   return {
@@ -95,6 +102,7 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     profilesDir: browserProfilesDir,
     createContexts: (options) => new ServerBrowserContexts(options),
     store: createSqliteTabStore(),
+    linkLabel: defaultLinkLabel,
     conversationExists: defaultConversationExists,
     sandboxBlocked: (executable) => Effect.runPromise(sandboxBlocked(executable).pipe(Effect.provide(NodeServicesLayer))),
     hasFonts: hostHasFonts,

@@ -6,8 +6,17 @@
  * Rows decode one at a time, so a damaged row is skipped and never fails the host.
  * PAN-6039: `chrome_json` keeps a tab's viewport setting and mute; a damaged value restores the
  * tab with the defaults instead of skipping it.
+ * PAN-6047: `execution_environment_id` is the linked machine a tab browses through (null: this
+ * machine). The link's label is not stored; `storedExecutionHost` reads it when the snapshot is built.
  */
-import { BrowserViewportSetting, FILL_BROWSER_VIEWPORT, type BrowserTabOwner, type BrowserViewportSize } from '@overdeck/contracts';
+import {
+  BrowserViewportSetting,
+  FILL_BROWSER_VIEWPORT,
+  LOCAL_BROWSER_EXECUTION_HOST,
+  type BrowserExecutionHost,
+  type BrowserTabOwner,
+  type BrowserViewportSize,
+} from '@overdeck/contracts';
 import { Option, Schema } from 'effect';
 
 import type { RestoredHistory } from './restored-history.js';
@@ -30,6 +39,8 @@ export interface StoredTabRow {
   readonly updated_at: number;
   /** PAN-6039; absent in rows written before the column existed. */
   readonly chrome_json?: string | null;
+  /** PAN-6047; null or absent: this machine. */
+  readonly execution_environment_id?: string | null;
 }
 
 export interface StoredTabScroll {
@@ -79,6 +90,25 @@ export interface StoredTab {
   readonly updatedAt: number;
   /** PAN-6039: decoded rows always carry it; a new tab's insert may leave it out (defaults). */
   readonly chrome?: StoredTabChrome;
+  /** PAN-6047: the linked machine's environment id; null or absent: this machine. */
+  readonly executionEnvironmentId?: string | null;
+}
+
+/** The label of a tab whose linked machine is no longer linked. */
+export const UNLINKED_MACHINE_LABEL = 'unlinked machine';
+
+/** The execution host of a stored tab; `labelFor` reads the link's label (null when unlinked). */
+export function storedExecutionHost(
+  environmentId: string | null | undefined,
+  labelFor: (environmentId: string) => string | null,
+): BrowserExecutionHost {
+  if (environmentId === null || environmentId === undefined || environmentId === '') return LOCAL_BROWSER_EXECUTION_HOST;
+  return { kind: 'linked', environmentId, label: labelFor(environmentId) ?? UNLINKED_MACHINE_LABEL };
+}
+
+/** The `execution_environment_id` value of an execution host. */
+export function executionEnvironmentIdOf(host: BrowserExecutionHost): string | null {
+  return host.kind === 'linked' ? host.environmentId : null;
 }
 
 export type StoredTabPatch = Partial<Pick<StoredTab, 'url' | 'title' | 'history' | 'scroll' | 'viewport' | 'chrome'>>;
@@ -173,6 +203,7 @@ export function decodeStoredTabRow(row: StoredTabRow, onDamagedChrome?: () => vo
     createdAt,
     updatedAt: finiteNumber(row.updated_at, 'updated_at'),
     chrome: chromeOf(row, onDamagedChrome),
+    executionEnvironmentId: row.execution_environment_id ?? null,
   };
 }
 

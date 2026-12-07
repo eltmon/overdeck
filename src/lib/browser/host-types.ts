@@ -18,6 +18,7 @@ import type {
   BrowserDesignStateOutput,
   BrowserDesignTheme,
   BrowserDesignTool,
+  BrowserExecutionHost,
   BrowserNavStatus,
   BrowserStreamDialog,
   BrowserStreamInput,
@@ -165,6 +166,8 @@ export interface ServerTab {
   readonly tabId: string;
   readonly owner: BrowserTabOwner;
   readonly profileId: string;
+  /** PAN-6047: where the tab's traffic leaves from; fixed at open, like the profile. */
+  readonly executionHost: BrowserExecutionHost;
   readonly hidden: boolean;
   readonly openerTabId: string | undefined;
   readonly page: Page;

@@ -53,7 +53,7 @@ import { createRecovery } from './recovery.js';
 import { normalizePreviewUrl } from './preview-url.js';
 import { stepHistory } from './restored-history.js';
 import { INCOGNITO_BROWSER_PROFILE_ID, presentIdentity } from './server-browser-contexts.js';
-import { readStoredTabs, type StoredTab, type StoredTabPatch } from './stored-tabs.js';
+import { executionEnvironmentIdOf, readStoredTabs, storedExecutionHost, type StoredTab, type StoredTabPatch } from './stored-tabs.js';
 import {
   BrowserInvalidUrlError,
   BrowserTabManager,
@@ -358,6 +358,7 @@ export const make = (deps: ServerBrowserDeps) =>
           tabId: snapshot.tabId,
           owner: snapshot.owner,
           profileId: snapshot.profileId,
+          executionHost: snapshot.executionHost,
           hidden: snapshot.hidden,
           openerTabId: snapshot.openerTabId,
           page,
@@ -451,6 +452,7 @@ export const make = (deps: ServerBrowserDeps) =>
           position: Date.parse(snapshot.createdAt),
           createdAt: Date.parse(snapshot.createdAt),
           updatedAt: deps.now(),
+          executionEnvironmentId: executionEnvironmentIdOf(snapshot.executionHost),
         })
         .catch((error: unknown) => deps.warn('[browser] restore list insert failed:', error));
     };
@@ -754,6 +756,7 @@ export const make = (deps: ServerBrowserDeps) =>
           tabId: saved.tabId,
           owner: saved.owner,
           profileId: saved.profileId,
+          executionHost: storedExecutionHost(saved.executionEnvironmentId, deps.linkLabel ?? (() => null)),
           hidden: saved.hidden,
           ...(saved.openerTabId === null ? {} : { openerTabId: saved.openerTabId }),
           viewport: saved.viewport,
