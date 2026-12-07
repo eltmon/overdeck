@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T09:40:55.068Z",
+  "updated": "2026-12-07T09:48:24.341Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -46,9 +46,22 @@
       "doneAt": "2026-12-07T09:40:44.984Z"
     },
     "wi-3-install-store": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6048",
-      "claimedAt": "2026-12-07T09:40:55.068Z"
+      "claimedAt": "2026-12-07T09:40:55.068Z",
+      "doneAt": "2026-12-07T09:48:24.341Z"
+    },
+    "wi-3-install-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:48:24.341Z"
+    },
+    "wi-3-install-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:48:24.341Z"
+    },
+    "wi-3-install-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:48:24.341Z"
     }
   }
 }
