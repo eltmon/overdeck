@@ -46,6 +46,7 @@ import {
   BrowserAutomationWaitForInput,
   projectDeckKey,
   type BrowserTabEvent,
+  type BrowserExecutionHost,
   type BrowserTabOwner,
   type UiCommand,
 } from '@overdeck/contracts';
@@ -83,6 +84,8 @@ import { readUploadFiles } from '../../../lib/browser/agent-upload.js';
 import { BRIDGE_UNSUPPORTED_MESSAGE, NO_BRIDGE_SENTENCE, type BridgeRequest } from '../../../lib/browser/bridge/bridge-protocol.js';
 import { chooseBridge, sharedBridgeRegistry, type BridgeRegistry } from '../../../lib/browser/bridge/bridge-registry.js';
 import { conversationStartedBy } from '../../../lib/overdeck/conversation-provenance.js';
+import { resolveExecutionHost } from '../../../lib/browser/execution-host.js';
+import { executionHostDeps } from '../../../lib/browser/server-browser-deps.js';
 import { browserErrorAnswer } from './browser.js';
 import { isTrustedLocalCaller, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -97,6 +100,8 @@ export interface BrowserAgentRouteDeps {
   readonly deckKeyFor: (owner: BrowserTabOwner) => Promise<string | null>;
   /** The profile agents of an owner use (D-9); default `agentProfileFor` over P8's resolution. */
   readonly agentProfile?: (owner: BrowserTabOwner) => Promise<string>;
+  /** PAN-6047 D-10: an owner's default execution host; default the link-aware resolver. */
+  readonly defaultExecutionHost?: (owner: BrowserTabOwner, profileId: string) => BrowserExecutionHost;
   /** PAN-6047 D-18: the home environment whose bridge a caller's call goes down, or null. */
   readonly bridgeFor?: (caller: BrowserCaller) => string | null;
   /** PAN-6047: sends a call down a bridge. */
@@ -219,7 +224,15 @@ export function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgent
       () => deps.publish({ id: randomUUID(), type: 'reveal-browser-tab', ...request, deckKey: null }),
     );
   };
-  const browser = new AgentBrowser({ host, sessions, policy: defaultNavigationPolicyInput, publishReveal, agentProfile: deps.agentProfile ?? ((owner) => agentProfileFor(owner)) });
+  const browser = new AgentBrowser({
+    host,
+    sessions,
+    policy: defaultNavigationPolicyInput,
+    publishReveal,
+    agentProfile: deps.agentProfile ?? ((owner) => agentProfileFor(owner)),
+    // PAN-6047 D-10/D-24: new agent tabs run on the owner's default machine.
+    defaultExecutionHost: deps.defaultExecutionHost ?? ((owner, profileId) => resolveExecutionHost(owner, profileId, executionHostDeps)),
+  });
   const pages = new AgentPageOps({ browser, sessions, overdeckHome: getOverdeckHome });
   Effect.runFork(
     Stream.runForEach(service.events, (event) =>

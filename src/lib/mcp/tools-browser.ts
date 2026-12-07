@@ -143,10 +143,21 @@ const browserOpen = post(
   'browser_open',
   'Open browser page',
   '/api/browser/agent/open',
-  "Open a page in the server browser the operator sees in the dashboard. Reuses your current tab unless reuse=false or tabId says otherwise. Parallel subagents must pass reuse=false and keep their own tabId. show=false keeps it out of the operator's view.",
+  "Open a page in the server browser the operator sees in the dashboard. Reuses your current tab unless reuse=false or tabId says otherwise, or your current tab runs on another machine than your issue's default. Parallel subagents must pass reuse=false and keep their own tabId. show=false keeps it out of the operator's view. To open a dev server, pass target { kind: 'environment-port', port } instead of url: it opens localhost:<port> on the machine your issue runs on.",
   'tell',
   {
-    url: { type: 'string', description: 'Absolute http(s) URL, or about:blank. Omit for a blank tab.' },
+    url: { type: 'string', description: 'Absolute http(s) URL, or about:blank. Omit for a blank tab. Not with target.' },
+    target: {
+      type: 'object',
+      description: 'A port of your environment, as browser_dev_servers lists it. Not with url.',
+      properties: {
+        kind: { type: 'string', enum: ['environment-port'] },
+        port: { type: 'integer', minimum: 1, maximum: 65535 },
+        protocol: { type: 'string', enum: ['http', 'https'], description: 'Default http.' },
+        path: { type: 'string', description: 'Starts with /. Default /.' },
+      },
+      required: ['kind', 'port'],
+    },
     reuse: { type: 'boolean', description: 'Default true.' },
     show: { type: 'boolean', description: 'Show the tab in the dashboard. Default true for a new tab, false when reusing.' },
   },

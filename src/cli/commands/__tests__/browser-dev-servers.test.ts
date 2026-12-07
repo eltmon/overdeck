@@ -103,4 +103,14 @@ describe('pan browser ports and open-url (PAN-6047)', () => {
     expect(browserAgentHeaders('/api/browser/dev-servers/stop', { OVERDECK_AGENT_ID: 'agent-pan-1' })).toEqual({});
     expect(browserAgentHeaders('/api/browser/tabs', { OVERDECK_AGENT_ID: 'agent-pan-1' })).toEqual({});
   });
+
+  it('open --port posts an environment-port target to the agent open route (WI-22)', async () => {
+    callDashboard.mockResolvedValueOnce(json(201, { tabId: 'tab-3', url: 'http://localhost:5173/x', control: { owner: 'agent' } }));
+    await run('open', '--port', '5173', '--path', '/x');
+    expect(callDashboard).toHaveBeenCalledWith('/api/browser/agent/open', { method: 'POST', body: { target: { kind: 'environment-port', port: 5173, path: '/x' } } });
+    callDashboard.mockClear();
+    await run('open', 'https://example.test', '--port', '5173');
+    expect(callDashboard).not.toHaveBeenCalled();
+    expect(process.exitCode).toBe(1);
+  });
 });
