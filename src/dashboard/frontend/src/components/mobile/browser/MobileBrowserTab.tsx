@@ -8,7 +8,14 @@
  * when someone else controls the tab, the control strip offers Take control. Load failures, a
  * closed tab, an engine that cannot run and an ended session use the desktop pane's messages.
  */
-import { resolveAddressInput, resolveSearchUrlTemplate, type BrowserStreamInput, type BrowserTabSnapshot, type BrowserViewerOutput } from '@overdeck/contracts';
+import {
+  resolveAddressInput,
+  resolveSearchUrlTemplate,
+  type BrowserDownloadItem,
+  type BrowserStreamInput,
+  type BrowserTabSnapshot,
+  type BrowserViewerOutput,
+} from '@overdeck/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -23,7 +30,9 @@ import { MobileScreenHeader } from '../brand';
 import { machineLabelOf, usePhoneCapabilities } from '../phoneCapabilities';
 import { desktopSiteResize, readDesktopSite, writeDesktopSite } from './desktopSite';
 import { MobileBrowserBar } from './MobileBrowserBar';
+import { MobileBrowserDownloads } from './MobileBrowserDownloads';
 import { MobileBrowserMenu } from './MobileBrowserMenu';
+import { MobileBrowserPrompts, usePhonePrompts } from './MobileBrowserPrompts';
 import { getBrowserTab, tabTitle, tabUrl } from './mobileBrowserApi';
 
 /** D-17: the phone streams at quality 50, frames at most 1280×1280 device px. */
@@ -55,6 +64,8 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
   const [streamKey, setStreamKey] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [desktopSite, setDesktopSite] = useState(readDesktopSite);
+  const [downloads, setDownloads] = useState<readonly BrowserDownloadItem[]>([]);
+  const prompts = usePhonePrompts();
 
   const snapshot = live ?? initial.data ?? null;
   const gone = initial.isSuccess && initial.data === null;
@@ -65,6 +76,8 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
   const onOutput = (output: BrowserViewerOutput) => {
     if (output.type === 'tab') setLive(output.snapshot);
     if (output.type === 'stats') setLatencyMs(output.latencyMs);
+    if (output.type === 'downloads') setDownloads(output.items);
+    prompts.onOutput(output);
   };
 
   /** D-7: stores the toggle and, while this phone controls the tab, resizes the page at once. */
@@ -126,6 +139,7 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
               setEnded({ kind: 'unavailable', reason: unavailable.reason, message: unavailable.message, fixCommand: unavailable.fixCommand ?? null })
             }
             onUnauthorized={() => setEnded({ kind: 'unauthorized' })}
+            overlay={<MobileBrowserPrompts tabId={tabId} control={control} snapshot={snapshot} state={prompts.state} done={prompts.done} send={send} />}
           />
         )}
         {message && (
@@ -145,6 +159,7 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
         )}
       </div>
       {notice && <p className="shrink-0 px-4 py-1 text-xs text-muted-foreground">{notice}</p>}
+      <MobileBrowserDownloads tabId={tabId} items={downloads} />
       <MobileBrowserBar
         url={snapshot ? tabUrl(snapshot) : ''}
         loading={status?._tag === 'Loading'}

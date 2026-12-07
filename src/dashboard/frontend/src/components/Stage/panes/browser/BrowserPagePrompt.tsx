@@ -33,6 +33,8 @@ export interface BrowserPagePromptProps {
   readonly openDashboardPath?: (path: string) => void
   /** Reports an upload the server refused. */
   readonly onError?: (message: string) => void
+  /** PAN-6051: the phone words the external-app prompt as a question about this device. */
+  readonly externalAppTitle?: (scheme: string) => string
 }
 
 const hostOf = (origin: string) => URL.parse(origin)?.host || origin || 'This page'
@@ -174,10 +176,11 @@ function FileChooserPrompt({ tabId, offer, onDone, onError }: {
   )
 }
 
-function ExternalAppPrompt({ offer, send, onDone }: {
+function ExternalAppPrompt({ offer, send, onDone, title }: {
   readonly offer: BrowserExternalAppOffer
   readonly send: BrowserPagePromptProps['send']
   readonly onDone: () => void
+  readonly title?: (scheme: string) => string
 }) {
   const answer = (open: boolean) => {
     // D-14: the person is at this device, so the link opens here, not on the server.
@@ -186,7 +189,7 @@ function ExternalAppPrompt({ offer, send, onDone }: {
     onDone()
   }
   return (
-    <PromptCard title={`This page wants to open a ${offer.scheme} link`} onSubmit={() => answer(true)} onCancel={() => answer(false)}>
+    <PromptCard title={title ? title(offer.scheme) : `This page wants to open a ${offer.scheme} link`} onSubmit={() => answer(true)} onCancel={() => answer(false)}>
       <p className={styles.promptUrl}>{offer.url}</p>
       <div className={styles.promptActions}>
         <button type="button" className={styles.textButton} onClick={() => answer(false)}>
@@ -243,6 +246,7 @@ export function BrowserPagePrompt({
   onDashboardHandoffDone,
   openDashboardPath = assignLocation,
   onError,
+  externalAppTitle,
 }: BrowserPagePromptProps) {
   const dialog = control?.dialog ?? null
   if (control?.controller !== 'you') {
@@ -258,7 +262,9 @@ export function BrowserPagePrompt({
   if (dialog?.type === 'auth') return <AuthPrompt key={dialog.authChallengeId ?? 'auth'} control={control} send={send} />
   if (dialog) return <DialogPrompt key={`${dialog.type}:${dialog.message}:${dialog.defaultValue}`} control={control} send={send} />
   if (fileChooser) return <FileChooserPrompt key={fileChooser.id} tabId={tabId} offer={fileChooser} onDone={onFileChooserDone} {...(onError ? { onError } : {})} />
-  if (externalApp) return <ExternalAppPrompt key={externalApp.id} offer={externalApp} send={send} onDone={onExternalAppDone} />
+  if (externalApp) {
+    return <ExternalAppPrompt key={externalApp.id} offer={externalApp} send={send} onDone={onExternalAppDone} {...(externalAppTitle ? { title: externalAppTitle } : {})} />
+  }
   if (dashboardHandoff) {
     return <DashboardHandoffPrompt key={dashboardHandoff.id} offer={dashboardHandoff} send={send} onDone={onDashboardHandoffDone} openPath={openDashboardPath} />
   }
