@@ -20,6 +20,7 @@ import {
   mergeMcpConfig,
   type McpYamlConfig,
   type NormalizedMcpConfig,
+  type SharedAutoApproveLevel,
 } from '../config-yaml/mcp-config.js';
 import { getOverdeckHome } from '../paths.js';
 import { TRIGGER_FUNNEL_PORT, triggerDashboardPort } from '../triggers/setup.js';
@@ -45,8 +46,11 @@ export function publicMcpSurface(method: string, url: string): string | null {
   return PUBLIC_MCP_SURFACES.has(surface) ? surface : null;
 }
 
-/** How a public request reached the dashboard (PAN-5492 D-4): Tailscale Funnel or the overdeck.ai relay. */
-export type PublicIngress = 'funnel' | 'relay';
+/**
+ * How a public request reached the dashboard (PAN-5492 D-4): Tailscale Funnel, the overdeck.ai
+ * relay at this machine's own address, or the relay's gateway at the shared address (PAN-6240).
+ */
+export type PublicIngress = 'funnel' | 'relay' | 'gateway';
 
 type PublicMcpConfig = NormalizedMcpConfig['public'];
 
@@ -81,15 +85,27 @@ export function publicMcpRelayHostname(): string | null {
   return publicMcpConfig().relay.hostname;
 }
 
+/** PAN-6240: `mcp.public.relay.shared`, the opt-in to the shared address mcp.overdeck.ai. */
+export function isPublicMcpSharedEnabled(): boolean {
+  return publicMcpConfig().relay.shared;
+}
+
+/** PAN-6240 D-16: `mcp.public.relay.shared_auto_approve`, or null when unset or invalid. */
+export function publicMcpSharedAutoApprove(): SharedAutoApproveLevel | null {
+  return publicMcpConfig().relay.sharedAutoApprove;
+}
+
 /**
  * PAN-5492 D-5: the one admission rule. Funnel needs `mcp.public.enabled`; the relay also
  * needs `mcp.public.relay.enabled` and a valid relay hostname. The request gate and the
- * rate-limit and audit middleware both call it.
+ * rate-limit and audit middleware both call it. PAN-6240: a `gateway` request (one the relay's
+ * shared-address gateway opened) also needs `mcp.public.relay.shared`.
  */
 export function isPublicIngressOpen(ingress: PublicIngress): boolean {
   const pub = publicMcpConfig();
   if (ingress === 'funnel') return pub.enabled;
-  return pub.enabled && pub.relay.enabled && pub.relay.hostname !== null;
+  const relayOpen = pub.enabled && pub.relay.enabled && pub.relay.hostname !== null;
+  return ingress === 'gateway' ? relayOpen && pub.relay.shared : relayOpen;
 }
 
 export function invalidatePublicMcpConfig(): void {
