@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6244",
   "created": "2026-12-07T17:29:41.975Z",
-  "updated": "2026-12-07T17:32:02.495Z",
+  "updated": "2026-12-07T17:32:10.653Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "openworld-hint.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T17:32:02.495Z"
+    },
+    "skill-sync-chatgpt": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6244",
+      "claimedAt": "2026-12-07T17:32:10.652Z"
     }
   }
 }
