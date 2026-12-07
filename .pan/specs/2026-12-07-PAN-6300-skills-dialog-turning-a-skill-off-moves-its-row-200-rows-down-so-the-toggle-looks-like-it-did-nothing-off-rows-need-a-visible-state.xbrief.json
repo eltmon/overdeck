@@ -1,0 +1,502 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-07T16:50:16.043Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6300: Skills dialog: turning a skill off moves its row ~200 rows down, so the toggle looks like it did nothing; off rows need a visible state",
+    "updated": "2026-12-07T16:54:44.341Z"
+  },
+  "plan": {
+    "id": "pan-6300",
+    "title": "Skills dialog: turning a skill off moves its row ~200 rows down, so the toggle looks like it did nothing; off rows need a visible state",
+    "status": "proposed",
+    "uid": "1341a2a9-76db-444d-b5dd-1446750494b3",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-07T16:50:16.043Z",
+    "updated": "2026-12-07T16:54:44.341Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6300",
+        "label": "PAN-6300",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6300.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "skills",
+      "frontend",
+      "ux",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "resolveEffectiveSkills (src/lib/skill-overrides/effective-skills.ts line 228) sorts on skills first. After a switch turns a skill off, the Skills panel refetches and the row jumps ~200 rows down, while the next on skill slides under the pointer, so the toggle looks ignored. Off rows differ from on rows only by the switch knob, and the outcome line says '1 skill' without naming it.",
+      "Proposal": "Sort the effective skill set by id only (server). Give an off row a rowOff CSS module class that mutes its id and description with --muted-foreground. Name the skill in the outcome line of a single-skill toggle through two new helpers (skillOutcomeSentence for conversations, agentSkillSavedSentence for issue agents), carried through Restart and load via LastRequest.skill. Update features/skills.mdx, docs/SKILL-PACKS.md and changelog.d/pan-6300.md, and commit a screenshot from the workspace dashboard under .pan/uat/PAN-6300/. Full detail: .pan/drafts/PAN-6300.md.",
+      "NonGoals": "- No client-side sort or grouping change in the Skills panel; it renders the server order.\n- No change to the Skills page, Project settings > Skills, or the issue Skills tab, including their 'changed first' order.\n- No optimistic switch update; the row changes when the refetch answers.\n- No signal color, badge, icon or strike-through for on or off rows; no change to the switch styles in index.css.\n- No change to liveLabel text or the .live span color.\n- No change to the wording of pack-switch, Apply now, or pan skills add outcome sentences (outcomeSentence and agentSavedSentence stay unchanged).\n- No change to the pack group header for a pack with no skills on.\n- No change to the server POST/PUT skill routes or to the fields of EffectiveSkillSet."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Sort EffectiveSkillSet.skills by id only on the server; the panel adds no client-side sort.",
+        "rationale": "The issue names this fix, and every consumer of the order was checked: only the panel renders it, and nothing relied on on-first order."
+      },
+      {
+        "summary": "Off rows get a rowOff class that mutes the skill id and description; the .live span keeps --foreground.",
+        "rationale": "The issue asks for muted name and description and says to keep liveLabel as is; meta lines are already muted, and the style guide forbids a signal color for 'enabled'."
+      },
+      {
+        "summary": "Only single-skill toggles name the skill; pack switches and Apply now keep their count sentences.",
+        "rationale": "Those change several skills at once, so a count is the honest summary, and keeping them leaves existing approved wording and tests untouched."
+      },
+      {
+        "summary": "Issue-agent single-skill toggles also name the skill and its new value via agentSkillSavedSentence.",
+        "rationale": "The same row-jump confusion applies to the agent panel, which reads the same server order; the issue asks the outcome line to name the skill without limiting it to conversations."
+      },
+      {
+        "summary": "Restart and load re-posts a LastRequest that carries the skill id, so its outcome also names the skill.",
+        "rationale": "Otherwise the second outcome line would fall back to '1 skill' and lose the name the first line showed."
+      },
+      {
+        "summary": "No optimistic switch update.",
+        "rationale": "The issue does not ask for it, and the refetch already updates the switch and the muted look in place once rows no longer move."
+      },
+      {
+        "summary": "The screenshot is committed under .pan/uat/PAN-6300/ from the workspace dashboard and embedded in the PR, with a pan ask fallback if the workspace stack cannot show a conversation.",
+        "rationale": "That is the repo's existing UAT evidence convention (.pan/uat/PAN-6219/), and the test role forbids using the host dashboard."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-07-PAN-6300-skills-dialog-turning-a-skill-off-moves-its-row-200-rows-down-so-the-toggle-looks-like-it-did-nothing-off-rows-need-a-visible-state.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "server-id-sort",
+        "title": "Sort the effective skill set by id only in resolveEffectiveSkills",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T16:50:16.043Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6300",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/skill-overrides/effective-skills.ts",
+            "src/lib/skill-overrides/__tests__/effective-skills.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --configLoader runner src/lib/skill-overrides/__tests__/effective-skills.test.ts",
+            "grep -n \"Number(b.on)\" src/lib/skill-overrides/effective-skills.ts || echo no-on-first-sort"
+          ],
+          "expected_outputs": [
+            "effective-skills.test.ts passes with the renamed 'sorts skills by id whatever their value' test",
+            "grep prints no-on-first-sort"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/lib/skill-overrides/effective-skills.ts line 228 replace `skills.sort((a, b) => Number(b.on) - Number(a.on) || a.id.localeCompare(b.id));` with `skills.sort((a, b) => a.id.localeCompare(b.id));` plus a one-line PAN-6300 comment. In effective-skills.test.ts line 240 rename the test to 'sorts skills by id whatever their value, names conversations as the change target, and has none for a harness without skill settings', expect ['a','b','c'], and add a second resolve with the values flipped that also expects ['a','b','c']."
+        },
+        "items": [
+          {
+            "id": "server-id-sort.ac1",
+            "title": "Given natives b (on), a (off), c (on), when resolveEffectiveSkills runs, then it returns skills in the order ['a', 'b', 'c']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-id-sort.ac2",
+            "title": "Given the same natives with each value flipped, when resolveEffectiveSkills runs, then it returns the same order ['a', 'b', 'c']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-id-sort.ac3",
+            "title": "effective-skills.ts sorts skills with `a.id.localeCompare(b.id)` alone (grep for `Number(b.on)` returns no match) and preserves the existing id sort for packs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "panel-muted-off-row",
+        "title": "Mute the id and description of an off row in the Skills panel",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T16:50:16.043Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6300",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/skills/SkillsPanel.tsx",
+            "src/dashboard/frontend/src/components/skills/SkillsPanel.module.css",
+            "src/dashboard/frontend/src/components/skills/SkillsPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/skills/SkillsPanel.test.tsx",
+            "grep -n \"rowOff\" src/dashboard/frontend/src/components/skills/SkillsPanel.module.css",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "SkillsPanel.test.tsx passes, including 'mutes the name and description of an off row only' and 'keeps a row in place and mutes it after its switch turns off'",
+            "grep prints the .rowOff .rowName, .rowOff .rowDescription rule",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In SkillRow (SkillsPanel.tsx line 81) render className `skill.on ? styles.row : `${styles.row} ${styles.rowOff}``. In SkillsPanel.module.css after .rowDescription add `.rowOff .rowName, .rowOff .rowDescription { color: var(--muted-foreground); }` with a PAN-6300 comment, and mention it in the file header. In SkillsPanel.test.tsx import styles from './SkillsPanel.module.css' and add the two tests the PRD describes: an off row has styles.rowOff and a core on row does not; turning code-review off (fetch fixture returns it off at the same index) keeps the row id order and adds styles.rowOff, and turning it back on removes the class at the same index. Wait on the switch's aria-checked. No useMemo/useCallback/memo, no try/finally, no signal color."
+        },
+        "items": [
+          {
+            "id": "panel-muted-off-row.ac1",
+            "title": "Given a set with code-review off and core pan on, when the panel renders, then the code-review row has class styles.rowOff and the pan row does not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-muted-off-row.ac2",
+            "title": "Given rows pan, code-review, pstack/unslop, pstack/grill-me, when the code-review switch turns off and the set refetches, then the row id order is unchanged and the code-review row renders with styles.rowOff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-muted-off-row.ac3",
+            "title": "When code-review is turned back on, then its row stays at the same index and no longer has styles.rowOff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-muted-off-row.ac4",
+            "title": "SkillsPanel.module.css contains a `.rowOff .rowName, .rowOff .rowDescription` rule that sets `color: var(--muted-foreground)` and the diff adds no other color variable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "named-outcome-helpers",
+        "title": "Add skillOutcomeSentence and agentSkillSavedSentence to sessionSkills.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T16:50:16.043Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6300",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/skills/sessionSkills.ts",
+            "src/dashboard/frontend/src/components/skills/sessionSkills.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/skills/sessionSkills.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "sessionSkills.test.ts passes, including 'names the skill for one switch, on or off', with every pre-existing assertion unchanged",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add the two exported functions exactly as the PRD lists them, below agentSavedSentence (sessionSkills.ts line 234), copying every sentence verbatim from the PRD. Leave outcomeSentence and agentSavedSentence unchanged. In sessionSkills.test.ts add it('names the skill for one switch, on or off') with one toBe per switch case (7 add, 7 off) for skill 'acestep', label 'lead', plus both agentSkillSavedSentence strings for PAN-6239 / 'work agent'."
+        },
+        "items": [
+          {
+            "id": "named-outcome-helpers.ac1",
+            "title": "skillOutcomeSentence('needs-restart', 'acestep', 'lead', 'off') returns 'Saved acestep as off on lead. This conversation must restart to unload it; Restart and load resumes it with its history.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "named-outcome-helpers.ac2",
+            "title": "skillOutcomeSentence('hot', 'acestep', 'lead', 'add') returns 'Added acestep to lead. It is available now.', and every one of the 14 outcome/change pairs returns the PRD's exact string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "named-outcome-helpers.ac3",
+            "title": "agentSkillSavedSentence('acestep', false, 'PAN-6239', 'work agent') returns 'Saved acestep as off for every agent on PAN-6239. The work agent starts without it at its next launch.' and the on form returns 'Saved acestep as on for every agent on PAN-6239. The work agent loads it at its next launch.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "named-outcome-helpers.ac4",
+            "title": "sessionSkills.test.ts preserves every pre-existing outcomeSentence and agentSavedSentence assertion, and each still returns its original string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "panel-names-skill",
+        "title": "Show the named outcome sentence after a single-skill switch in the Skills panel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T16:50:16.043Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6300",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/skills/SkillsPanel.tsx",
+            "src/dashboard/frontend/src/components/skills/SkillsPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/skills/SkillsPanel.test.tsx src/components/skills/sessionSkills.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "SkillsPanel.test.tsx and sessionSkills.test.ts pass, including 'names the skill when one switch turns off and the conversation needs a restart'",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In SkillsPanel.tsx: import skillOutcomeSentence and agentSkillSavedSentence; add optional `skill?: string` to LastRequest; in postConversation use skillOutcomeSentence when request.skill is set and change is not 'refresh', else outcomeSentence; make putIssue take the outcome text as a third argument (toggleSkill passes agentSkillSavedSentence(skill.id, next, issueId, target.label), togglePack passes agentSavedSentence(issueId, target.label)); toggleSkill sets `skill: skill.id` on both conversation requests; togglePack and Apply now do not. Restart and load already re-posts `{ ...last, body: { ...last.body, restart: true } }`, which keeps skill. Add one header-comment sentence. Keep run() without try/finally. In SkillsPanel.test.tsx update the Restart and load expectation to 'Added code-review to lead and resumed it.', the agent issue-level first expectation to 'Saved code-review as on for every agent on PAN-1. The work agent loads it at its next launch.', add the 'Turned off pstack/unslop in lead. It is unloaded now.' expectation to 'posts one skill on or off per click', and add the needs-restart off test. Pack-switch tests keep their count sentences."
+        },
+        "items": [
+          {
+            "id": "panel-names-skill.ac1",
+            "title": "Given a conversation target, when the pstack/unslop switch turns off and the answer is hot, then the outcome line renders 'Turned off pstack/unslop in lead. It is unloaded now.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-names-skill.ac2",
+            "title": "Given an add answered needs-restart, when Restart and load is clicked and answered restarted, then the outcome line renders 'Added code-review to lead and resumed it.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-names-skill.ac3",
+            "title": "Given an issue target, when the code-review switch turns on, then the outcome line renders 'Saved code-review as on for every agent on PAN-1. The work agent loads it at its next launch.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-names-skill.ac4",
+            "title": "When a pack switch turns off, then the outcome line still renders the count sentence ('Turned off 2 skills in lead. They are unloaded now.' for a conversation, 'Saved for every agent on PAN-1. …' for an agent)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Describe the stable order, muted off rows and named outcome in skills docs and the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T16:50:16.043Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6300",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/skills.mdx",
+            "docs/SKILL-PACKS.md",
+            "changelog.d/pan-6300.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"never move when a switch changes\" features/skills.mdx",
+            "grep -n \"PAN-6300\" docs/SKILL-PACKS.md"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "each grep prints exactly one line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. features/skills.mdx line 276 (Skills button bullet): replace the example 'Added 1 skill to lead. They are available now.' with '\"Added code-review to lead. It is available now.\"; a pack switch counts the skills it changed', and after 'A search box filters by name and description.' add 'Rows are listed by skill id and never move when a switch changes. An off skill's name and description are shown in muted text.' docs/SKILL-PACKS.md, section 'Skills panel and launch record (PAN-6239)', paragraph starting '`effective` (`EffectiveSkillSet` in `effective-skills.ts`)': add '`skills` is sorted by id only, and `packs` by id, so a skill keeps its row when its value changes (PAN-6300).' Create changelog.d/pan-6300.md with the exact '#### Fixed' entry from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "features/skills.mdx renders the sentence 'Rows are listed by skill id and never move when a switch changes. An off skill's name and description are shown in muted text.' and its outcome example names a skill ('Added code-review to lead. It is available now.')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "docs/SKILL-PACKS.md renders the sentence '`skills` is sorted by id only, and `packs` by id, so a skill keeps its row when its value changes (PAN-6300).' in its Skills panel section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "changelog.d/pan-6300.md exists with one '#### Fixed' bullet linking issue #6300, and npm run lint:docs accepts it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "uat-screenshot",
+        "title": "Commit an isolated-dashboard screenshot of the Skills dialog with one skill off",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T16:50:16.043Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6300",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/PAN-6300/01-skill-off-row.png",
+            ".pan/uat/PAN-6300/README.md",
+            ".pan/uat/PAN-6300/uat.mjs"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build",
+            "test -s .pan/uat/PAN-6300/01-skill-off-row.png && echo png-present",
+            "grep -n \"overdeck.localhost\\|isolated\" .pan/uat/PAN-6300/README.md"
+          ],
+          "expected_outputs": [
+            "build completes without errors",
+            "prints png-present",
+            "README.md names the dashboard URL and the isolated Playwright profile"
+          ],
+          "readiness": "sequential",
+          "acJustification": "Two ACs: one for the screenshot content and one for its isolation and provenance record.",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 (implementation checkpoint). Run npm run build first. Use a Playwright browser with a fresh launchPersistentContext userDataDir under the session scratchpad (ignoreHTTPSErrors, 1600x1000); never use, restart or point at the host dashboard (overdeck.localhost, port 3011); never share another agent's profile; restart workspace containers only via docker compose, never plain docker restart. Try routes in order: (1) the workspace stack https://feature-pan-6300.overdeck.localhost with a real Claude Code conversation; (2) startIsolatedDashboard from src/dashboard/frontend/tests/fixtures/isolated-dashboard.ts with a conversation started in it; (3) page.route on either dashboard (pattern in tests/command-deck-resource-strip.spec.ts) answering one fixture conversation row, GET **/api/conversations/*/skills with >=6 native skills in id order, and the POST with {outcome:'needs-restart',added:[],warnings:[]}, the GET then returning that skill off. Turn one non-core native skill off and screenshot the dialog with the muted off row still among its neighbors and the outcome line naming the skill. Commit .pan/uat/PAN-6300/01-skill-off-row.png, uat.mjs and README.md (format of .pan/uat/PAN-6219/README.md: route, URL, isolated profile, one row per checked point). If all three routes fail, do not close the item: record failures in README.md, commit, pan ask PAN-6300 \"work: screenshot blocked: <reason>. How should this proceed?\", and pan task block the item. After pan done opens the PR, embed the PNG in the PR body with gh pr edit using https://github.com/eltmon/overdeck/blob/feature/pan-6300/.pan/uat/PAN-6300/01-skill-off-row.png?raw=true."
+        },
+        "items": [
+          {
+            "id": "uat-screenshot.ac1",
+            "title": "Given the built workspace and one non-core native skill turned off in a conversation's Skills dialog on an isolated dashboard, when the screenshot is taken, then .pan/uat/PAN-6300/01-skill-off-row.png shows that row with muted text in its original place among its neighbors and the outcome line naming the skill",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-screenshot.ac2",
+            "title": ".pan/uat/PAN-6300/README.md records the route used, the dashboard URL (never overdeck.localhost or port 3011) and the fresh isolated Playwright profile, and uat.mjs reproduces the screenshot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "panel-muted-off-row",
+        "to": "panel-names-skill",
+        "type": "blocks"
+      },
+      {
+        "from": "named-outcome-helpers",
+        "to": "panel-names-skill",
+        "type": "blocks"
+      },
+      {
+        "from": "server-id-sort",
+        "to": "uat-screenshot",
+        "type": "blocks"
+      },
+      {
+        "from": "panel-muted-off-row",
+        "to": "uat-screenshot",
+        "type": "blocks"
+      },
+      {
+        "from": "panel-names-skill",
+        "to": "uat-screenshot",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
