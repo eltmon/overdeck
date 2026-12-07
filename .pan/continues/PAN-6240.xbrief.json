@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6240",
   "created": "2026-12-06T23:56:35.892Z",
-  "updated": "2026-12-07T00:20:38.487Z",
+  "updated": "2026-12-07T00:20:44.709Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "wi4-gateway-ingress.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T00:20:38.486Z"
+    },
+    "wi5-binding": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6240",
+      "claimedAt": "2026-12-07T00:20:44.709Z"
     }
   }
 }
