@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6049",
   "created": "2026-12-07T05:34:19.706Z",
-  "updated": "2026-12-07T05:44:10.171Z",
+  "updated": "2026-12-07T05:44:14.090Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "wi-2-relay.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T05:44:10.171Z"
+    },
+    "wi-3-registry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6049",
+      "claimedAt": "2026-12-07T05:44:14.090Z"
     }
   }
 }
