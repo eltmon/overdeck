@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5602",
   "created": "2026-12-06T20:13:17.098Z",
-  "updated": "2026-12-07T22:20:58.305Z",
+  "updated": "2026-12-07T22:21:33.085Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -184,6 +184,9 @@
     "changelog-entry.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T17:12:21.750Z"
+    },
+    "cp2-muse-record.ac2": {
+      "status": "cancelled"
     }
   }
 }
