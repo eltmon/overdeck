@@ -4,17 +4,17 @@
     "created": "2026-12-07T14:30:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6238: Overdeck plugin for Antigravity CLI (replaces the Gemini CLI extension from PAN-6235)",
-    "updated": "2026-12-07T14:30:10.031Z"
+    "updated": "2026-12-07T14:31:34.424Z"
   },
   "plan": {
     "id": "pan-6238",
     "title": "Overdeck plugin for Antigravity CLI (replaces the Gemini CLI extension from PAN-6235)",
-    "status": "proposed",
+    "status": "running",
     "uid": "d2f975fd-0f7b-4e2e-9e86-2c1c04f9691f",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-07T14:30:00Z",
-    "updated": "2026-12-07T14:30:10.031Z",
+    "updated": "2026-12-07T14:31:34.424Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6238",
@@ -565,5 +565,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
