@@ -52,7 +52,8 @@ final class LocalPreviewSocksListener {
     private final Bridge bridge;
     private final ServerSocket server;
     private final Map<String, Connection> connections = new ConcurrentHashMap<>();
-    private final AtomicLong nextId = new AtomicLong(1);
+    /** Unique for the app process: the JavaScript pump outlives one screen's listener. */
+    private static final AtomicLong NEXT_ID = new AtomicLong(1);
     /** The last refusal JavaScript gave, for the screen's error line. */
     volatile String lastFailure;
 
@@ -114,7 +115,7 @@ final class LocalPreviewSocksListener {
                 closeQuietly(socket);
                 continue;
             }
-            Connection connection = new Connection("c" + nextId.getAndIncrement(), socket);
+            Connection connection = new Connection("c" + NEXT_ID.getAndIncrement(), socket);
             connections.put(connection.id, connection);
             Thread worker = new Thread(connection::serve, "overdeck-local-preview");
             worker.setDaemon(true);

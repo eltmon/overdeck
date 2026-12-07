@@ -675,3 +675,63 @@ page was driven over the WebView's DevTools socket.
 the covered WebView kept its timers, its WebSocket and its WebRTC channel running for the whole 60 s.
 The Android and iOS plugins (WI-19, WI-20) ship. The iOS half of this check is CP-15C (WI-20):
 `.overFullScreen` must keep the WebView's JavaScript and WebRTC running for 60 s on the Simulator.
+
+## PAN-6051 Open on this device on the Android emulator (WI-19, CP-15B)
+
+**Result: PASS.** The `OverdeckLocalPreview` plugin loaded a Vite dev server listening on the
+machine's `localhost:5173` in a native WebView on the phone, through the SOCKS listener, the byte
+pump's frames and the real `/ws/browser-device-tunnel` handler. Run on 2026-12-07, 12:10–12:12 UTC.
+
+- **App:** debug build of `feature/pan-6051` (commit `9db6dccc5eb` plus the connection-id fix in
+  this commit), AVD `galaxyA16d`, Android 16, Android System WebView 133.0.6943.137.
+- **Machine side:** the branch's `setupBrowserDeviceTunnelWebSocket` (the real upgrade handler,
+  `serveTunnel` and `resolveDeviceTunnelDestination`) served on host port 18766 from a throwaway
+  Vitest harness, with a stand-in channel marker and phone credential; `adb reverse tcp:18766`.
+  Vite 8.3.1 served a one-page site on the host's `127.0.0.1:5173`.
+- **Phone side:** the app is not paired, so the run drove the app's WebView over its DevTools socket:
+  it called the plugin and ran a copy of the byte pump's algorithm
+  (`apps/mobile/src/shell/localPreviewTunnel.ts`, which has its own unit tests) against
+  `ws://localhost:18766/ws/browser-device-tunnel`. For that socket only, the throwaway build also
+  allowed cleartext to `localhost`.
+
+### Deviation from the plan
+
+The PRD's run pairs the app with a machine and opens the dev server from the phone browser's
+UI. Pairing an emulator needs a GitHub sign-in or the local overdeck.ai stand-in stack (the
+PAN-5018 run above). Instead, this run replaced only the secure channel and the phone's UI
+entry point, and kept every native part and the machine's tunnel code real. The channel's
+`/ws/` routing is the same shim every other phone WebSocket uses. The UI entry points have
+unit tests (`openOnDevice.test.ts`, `MobileBrowserMenu.test.tsx`, `MobileBrowserNewTab.test.tsx`,
+`mobileLinkActions.test.tsx`).
+
+### Steps
+
+| # | Step | Evidence | Result |
+| --- | --- | --- | --- |
+| 1 | `support()` | `{"supported":true}`: the WebView has `PROXY_OVERRIDE`, `PROXY_OVERRIDE_REVERSE_BYPASS` and `MULTI_PROFILE`. On a WebView without one of them, `LocalPreviewView.supported()` is false and `support()` answers `{"supported":false,"reason":"webview-features"}` (code: `OverdeckLocalPreviewPlugin.support`); `open` rejects with the same message. | pass |
+| 2 | Open `http://ovdk.test:5173/` | Three SOCKS connections (`connect c1/c2/c3 ovdk.test:5173`), each answered `{"ok":true}` by the machine within 50 ms. The page, `/@vite/client` and the HMR WebSocket loaded: 218 300 bytes to the page, 3 077 bytes from it. The page read `location.host = ovdk.test:5173 · HMR client loaded: true`. The native bar showed the title and `http://localhost:5173/`. | pass |
+| 3 | CP-15B: the app while the override is set | With the preview open, the Capacitor WebView fetched its own `/index.html` (200), a `no-cors` fetch to `https://connect.overdeck.ai/healthz` completed (opaque), and its timers kept ticking (10 of 10). The same checks after Done gave the same answers. | pass |
+| 4 | Done | The screen closed, the plugin sent `closed`, and the app showed its sign-in screen again. | pass |
+| 5 | Nothing listening | `http://ovdk.test:5999/`: the machine answered `connect_refused` with "Nothing is listening on localhost:5999.", the SOCKS reply failed, and the screen showed that line. | pass |
+| 6 | System Back | Back on the preview with no page history closed it (`closed` sent). | pass |
+
+### CP-15B result
+
+The PRD's primary proxy override (`addBypassRule("*")` plus `removeImplicitRules()`, from t3code)
+cannot work with the stand-in host: `*` bypasses `ovdk.test` too, so the preview would dial it
+directly and fail. The plugin uses the PRD's fallback instead: `setReverseBypassEnabled(true)` with
+the single rule `ovdk.test`, so only the stand-in goes through the SOCKS listener and every other
+request of the app, the Capacitor WebView's included, stays direct (step 3). `support()` therefore
+also needs `PROXY_OVERRIDE_REVERSE_BYPASS`. There is no SOCKS4 fallback: Android's `socks://`
+resolves names on the phone, and the stand-in does not resolve.
+
+### Notes from the run
+
+- **The host swap also rewrites page text.** The swap runs over the whole plain-HTTP stream, as
+  t3code's `T3HostSwap` does, so the test page's own heading "localhost:5173" was shown as
+  "ovdk.test:5173". Links and redirects to `localhost` keep working because of this. Only text that
+  names `localhost` changes.
+- **Connection ids** restarted at `c1` with each new listener while the JavaScript pump lives for the
+  whole app session. They are now unique for the app process (`LocalPreviewSocksListener.NEXT_ID`).
+- **Cleartext:** the app's network security config allows cleartext for `ovdk.test` only; without
+  it the preview fails `ERR_CLEARTEXT_NOT_PERMITTED` (seen in the CP-15A run for `ws://localhost`).

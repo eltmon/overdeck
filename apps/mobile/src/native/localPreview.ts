@@ -44,7 +44,10 @@ export interface OverdeckLocalPreviewPlugin {
   open(options: { environmentId: string; url: string }): Promise<void>;
   /** Answers a `connect`: the tunnel reached the destination, or why it did not. */
   connectResult(options: { connectionId: string; ok: boolean; code?: string; message?: string }): Promise<void>;
-  /** Bytes from the machine to the page (base64, at most 64 KiB decoded). Resolves once queued natively. */
+  /**
+   * Bytes from the machine to the page (base64, at most 64 KiB decoded). Resolves once they are
+   * written to the page's socket, so one outstanding call per connection gives the pump backpressure.
+   */
   write(options: { connectionId: string; base64: string }): Promise<void>;
   /** The machine side closed: closes the page's socket. */
   end(options: { connectionId: string }): Promise<void>;
