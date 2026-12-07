@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T09:35:46.171Z",
+  "updated": "2026-12-07T09:35:51.361Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "wi-1-contracts.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T09:35:46.171Z"
+    },
+    "wi-2-config-policy": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T09:35:51.361Z"
     }
   }
 }
