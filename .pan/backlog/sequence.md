@@ -1,12 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-07T22:34:29Z · model: claude-opus-5-5 · open: 793_
+_Last sequenced: 2026-12-07T23:05:03Z · model: claude-opus-5-5 · open: 794_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
 | 1 | PAN-6315 | M | medium | ok |  |  | Planning flow defects: finalize says promoted to main, Tasks tab misses v0.8 criteria, PRD case lookup, closed-issue progress, doc drift. |
+| 2 | PAN-6316 | S | high | ok |  |  | Plan dialog shows a fake 'Planning Active' session on unplanned issues, so planning cannot start from the dialog. In-pipeline. |
 | 6 | PAN-6236 | L | high | ok |  |  | Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6235 | L | medium | ok |  |  | Overdeck plugins for local assistants (Claude Code, Codex, Grok Build, Gemini CLI) using the stdio connector; no relay needed. |
@@ -809,6 +810,10 @@ New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). 
 
 New in-pipeline issue pinned at rank 1 per the in-pipeline rule; it fixes user-visible planning and task display bugs found by the Overdeck 101 video research, with confirmed causes and clear acceptance criteria.
 
+### PAN-6316 (rank 2)
+
+New in-pipeline bug, pinned at rank 2 next to PAN-6315 (the other planning-flow defect set). It blocks starting any plan from the Plan dialog when the Herdr liveness probe is indeterminate, so it gates the plan-first paved road; the fix is small and scoped to the status route.
+
 ### PAN-6236 (rank 6)
 
 New in-pipeline issue that takes the unowned fixes from friction log PAN-6227; it is the next step of the bot-connection work the operator is driving, so it sits with the other new in-pipeline items near the top.
@@ -1117,10 +1122,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 
 New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
 
-### PAN-6115 (rank 19)
-
-New substrate issue: small change that removes an admission wait from about 17% of verifications.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1128,10 +1129,10 @@ New substrate issue: small change that removes an admission wait from about 17% 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-07T22:34:29Z",
+  "generatedAt": "2026-12-07T23:05:03Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 793,
+  "openCount": 794,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1156,6 +1157,19 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "dependsOn": [],
       "why": "Planning flow defects: finalize says promoted to main, Tasks tab misses v0.8 criteria, PRD case lookup, closed-issue progress, doc drift.",
       "rationale": "New in-pipeline issue pinned at rank 1 per the in-pipeline rule; it fixes user-visible planning and task display bugs found by the Overdeck 101 video research, with confirmed causes and clear acceptance criteria.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6316",
+      "rank": 2,
+      "size": "S",
+      "importance": "high",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Plan dialog shows a fake 'Planning Active' session on unplanned issues, so planning cannot start from the dialog. In-pipeline.",
+      "rationale": "New in-pipeline bug, pinned at rank 2 next to PAN-6315 (the other planning-flow defect set). It blocks starting any plan from the Plan dialog when the Herdr liveness probe is indeterminate, so it gates the plan-first paved road; the fix is small and scoped to the status route.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12617,6 +12631,13 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6315",
+      "to": "PAN-6316",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
     },
     {
       "from": "PAN-750",
