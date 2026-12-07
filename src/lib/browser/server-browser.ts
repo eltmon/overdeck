@@ -24,7 +24,6 @@
  */
 import type { BrowserHostStatus, BrowserTabEvent, BrowserTabListResult, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts';
 import { Context, Effect, Layer, type Scope, Stream } from 'effect';
-import type { BrowserContext } from 'playwright-core';
 
 import { parseIssueId } from '../issue-id.js';
 import {
@@ -47,7 +46,7 @@ import {
 import { makeSiteSeams, type ServerBrowserSiteSeams } from './host-site-seams.js';
 import { createSessionCookieKeeper } from './session-cookies.js';
 import { readHostStatus } from './host-status.js';
-import { createPartitionLifecycle } from './partition-lifecycle.js';
+import { createPartitionContexts } from './partition-contexts.js';
 import { createPopupAdopter } from './popups.js';
 import { createRecovery } from './recovery.js';
 import { normalizePreviewUrl } from './preview-url.js';
@@ -66,7 +65,6 @@ import {
 import { designOnNavigated, designTabClosed, designTabGone, makeWithTab, type WithTab } from './design/host-seam.js';
 import { createSqliteSiteStore, type SiteDisplayValue } from './site-store.js';
 import { createCertificateProbe, type CertificateDeps } from './certificate-trust.js';
-import { applyPartitionPermissions, clearAllSessionDecisions, clearSessionDecisions } from './site-permissions.js';
 import { installTabGuards } from './tab-guards.js';
 import { installDocumentFetch, settleOnAuth } from './document-fetch.js';
 import { installExternalApp } from './external-app.js';
@@ -205,29 +203,7 @@ export const make = (deps: ServerBrowserDeps) =>
     let lastFailure: BrowserEngineFailure | null = null;
     let lockHeld = false;
     let pendingOpens = 0;
-    /** PAN-6044: the open context of each profile's partition, and the reverse. */
-    const profileContexts = new Map<string, BrowserContext>();
-    const contextProfiles = new WeakMap<BrowserContext, string>();
-    /** Contexts the host closed on purpose (D-4). */
-    const deliberate = new WeakSet<BrowserContext>();
     const sessionCookies = createSessionCookieKeeper({ profilesDir: deps.profilesDir, initialEnabled: () => deps.readConfig().keepSessionCookies, warn: deps.warn });
-    const openContext = async (contexts: BrowserContextsPool, profileId: string) => {
-      const context = await contexts.contextFor(profileId);
-      // §5.9: a new partition context gets the profile's remembered permission grants.
-      if (!contextProfiles.has(context)) {
-        await applyPartitionPermissions(context, profileId, deps.sitePermissions).catch((error: unknown) =>
-          deps.warn('[browser] could not apply site permissions:', error),
-        );
-      }
-      contextProfiles.set(context, profileId);
-      profileContexts.set(profileId, context);
-      partitions.touch(profileId);
-      return context;
-    };
-    /** A cold partition is a Chromium launch: gated like the engine start (NFR-3). */
-    const assertPartitionHeadroom = async (profileId: string, force: boolean) => {
-      if (!profileContexts.has(profileId)) await assertLaunchHeadroom({ force }, deps.engineDeps(deps.readConfig()));
-    };
     /**
      * In-flight page creation per tab (upstream `pendingTabs`): a load, a crash replacement or an
      * open. A second load of the same tab waits for it instead of opening a second page.
@@ -342,8 +318,7 @@ export const make = (deps: ServerBrowserDeps) =>
 
     const createTabInPartition: BrowserHostInternals['createTab'] = async (snapshot, options = {}) => {
       const contexts = await ensureEngine(false);
-      if (!options.adopted) await assertPartitionHeadroom(snapshot.profileId, options.force === true);
-      const context = options.adopted?.context() ?? (await openContext(contexts, snapshot.profileId));
+      const context = options.adopted?.context() ?? (await openPartition(contexts, snapshot.profileId, options.force === true));
       const page = options.adopted ?? (await context.newPage());
       try {
         const cdp = await context.newCDPSession(page);
@@ -547,59 +522,20 @@ export const make = (deps: ServerBrowserDeps) =>
       saveTimers.set(tab.tabId, timer);
     };
 
-    const liveTabs = (profileId: string) => [...tabs.values()].filter((tab) => tab.profileId === profileId);
-    const listedTabs = async (profileId: string) =>
-      (await run(manager.list({ includeHidden: true }))).tabs.filter((tab) => tab.profileId === profileId);
-
-    /** Closes a partition on purpose (D-4): its tabs unload, the engine keeps running. */
-    const closePartition = async (profileId: string) => {
-      const context = profileContexts.get(profileId);
-      if (!pool || !context) return;
-      deliberate.add(context);
-      // Unload its tabs first: the context's own close event may come turns after its pages'.
-      clearSessionDecisions(profileId);
-      partitions.onPartitionClosed(profileId);
-      recovery.onPartitionClosed(context);
-      profileContexts.delete(profileId);
-      await pool.closeContext(profileId);
-    };
-
-    const partitions = createPartitionLifecycle({
-      liveTabCount: (profileId) => liveTabs(profileId).length,
-      listedTabCount: async (profileId) => (await listedTabs(profileId)).length,
-      closePartition,
-      warn: deps.warn,
+    // PAN-6047 WI-8: partition bookkeeping (partition-contexts.ts).
+    const { partitions, openContext, openPartition, openedContext, liveTabs, listedTabs, closePartition, onContextClosed } = createPartitionContexts({
+      host: deps,
+      tabs,
+      listTabs: async () => (await run(manager.list({ includeHidden: true }))).tabs,
+      engine: { pool: () => pool, stopping: () => stopping, detach: () => detachEngine() },
+      onPartitionClosed: (context) => recovery.onPartitionClosed(context),
+      onEngineLost: (context) => hooks.onEngineLost(context),
     });
-
-    /**
-     * A context closed. D-4: a close the host asked for, or an unexpected close of any partition
-     * but the default local one, unloads only that partition's tabs. An unexpected close of the
-     * default partition is an engine loss (crash, kill): the next operation relaunches.
-     */
-    const onContextClosed = (context: BrowserContext) => {
-      if (stopping) return;
-      const profileId = contextProfiles.get(context);
-      if (profileId !== undefined && profileContexts.get(profileId) === context) profileContexts.delete(profileId);
-      if (profileId !== undefined && (deliberate.has(context) || profileId !== DEFAULT_PROFILE_ID)) {
-        clearSessionDecisions(profileId);
-        partitions.onPartitionClosed(profileId);
-        recovery.onPartitionClosed(context);
-        return;
-      }
+    const detachEngine = () => {
       const lost = pool;
       pool = null;
       engine = null;
-      clearAllSessionDecisions();
-      // Other partitions run their own Chromium; close them so none outlives the lost engine.
-      for (const [otherProfileId, other] of profileContexts) {
-        if (other === context) continue;
-        deliberate.add(other);
-        partitions.onPartitionClosed(otherProfileId);
-        recovery.onPartitionClosed(other);
-      }
-      profileContexts.clear();
-      hooks.onEngineLost(context);
-      void lost?.close().catch(() => undefined);
+      return lost;
     };
 
     const normalizeOwner = async (owner: BrowserTabOwner): Promise<BrowserTabOwner> => {
@@ -944,10 +880,9 @@ export const make = (deps: ServerBrowserDeps) =>
         warn: deps.warn,
         openPartition: async (profileId) => {
           const contexts = await ensureEngine(false);
-          await assertPartitionHeadroom(profileId, false);
-          return openContext(contexts, profileId);
+          return openPartition(contexts, profileId, false);
         },
-        openedPartition: (profileId) => (pool ? (profileContexts.get(profileId) ?? null) : null),
+        openedPartition: openedContext,
         closePartition,
         liveTabs,
         listedTabs,
