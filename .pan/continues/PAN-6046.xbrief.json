@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6046",
   "created": "2026-12-07T08:44:33.866Z",
-  "updated": "2026-12-07T09:37:41.693Z",
+  "updated": "2026-12-07T09:44:10.922Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -248,9 +248,26 @@
       "doneAt": "2026-12-07T09:37:34.495Z"
     },
     "chromium-import": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6046",
-      "claimedAt": "2026-12-07T09:37:41.693Z"
+      "claimedAt": "2026-12-07T09:37:41.693Z",
+      "doneAt": "2026-12-07T09:44:10.922Z"
+    },
+    "chromium-import.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:44:10.922Z"
+    },
+    "chromium-import.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:44:10.922Z"
+    },
+    "chromium-import.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:44:10.922Z"
+    },
+    "chromium-import.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:44:10.922Z"
     }
   }
 }
