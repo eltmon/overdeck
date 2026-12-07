@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6049",
   "created": "2026-12-07T05:34:19.706Z",
-  "updated": "2026-12-07T05:51:38.770Z",
+  "updated": "2026-12-07T06:01:59.912Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,6 +114,30 @@
     "wi-5-frontend-files.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T05:51:38.770Z"
+    },
+    "wi-6-routes": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:01:59.911Z"
+    },
+    "wi-6-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:01:59.911Z"
+    },
+    "wi-6-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:01:59.911Z"
+    },
+    "wi-6-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:01:59.911Z"
+    },
+    "wi-6-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:01:59.911Z"
+    },
+    "wi-6-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:01:59.911Z"
     }
   }
 }
