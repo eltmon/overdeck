@@ -4,17 +4,17 @@
     "created": "2026-12-06T23:30:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6052: Browser P16: user screenshots and recordings, capture storage, local HTML preview, Share as artifact",
-    "updated": "2026-12-07T04:32:39.243Z"
+    "updated": "2026-12-07T04:33:42.157Z"
   },
   "plan": {
     "id": "pan-6052",
     "title": "Browser P16: user screenshots and recordings, capture storage, local HTML preview, Share as artifact",
-    "status": "proposed",
+    "status": "running",
     "uid": "a7bbfbe5-ad9f-4793-93b6-5d9f2b4354e9",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T23:30:00Z",
-    "updated": "2026-12-07T04:32:39.243Z",
+    "updated": "2026-12-07T04:33:42.157Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6052",
@@ -1950,5 +1950,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
