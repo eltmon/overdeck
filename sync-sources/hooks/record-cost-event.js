@@ -35910,12 +35910,15 @@ function isUpstreamProxyUrl(value) {
 	const url = URL.parse(value.trim());
 	return url !== null && BROWSER_UPSTREAM_PROXY_SCHEMES.includes(url.protocol) && url.hostname !== "";
 }
+/** A value for a warning; a URL's `user:password@` part (a proxy credential) is never printed. */
 const describe = (value) => {
+	let text;
 	try {
-		return typeof value === "string" ? value : JSON.stringify(value);
+		text = typeof value === "string" ? value : JSON.stringify(value);
 	} catch {
-		return String(value);
+		text = String(value);
 	}
+	return text.replace(/\/\/[^/@\s"]*@/g, "//***@");
 };
 /** Folds one layer's `browser.network` block onto `current`, warning once per invalid key. */
 function normalizeBrowserNetwork(raw, current, warn = (message) => console.warn(message)) {
