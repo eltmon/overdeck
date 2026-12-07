@@ -275,6 +275,9 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/browser/agent/clipboard': 'handler',
   'POST /api/browser/agent/download': 'handler',
   'POST /api/browser/agent/recording': 'handler',
+  // PAN-6264 D-12: no fence against agent tokens; while isolation is off, agents use the
+  // internal token, so a fence would not hold and adds code for no real protection.
+  'POST /api/notifications/pause': 'handler',
 };
 
 describe('every write an agent token can reach is classified for isolated tokens (PAN-5754)', () => {
