@@ -196,9 +196,28 @@ export function createBrowserSessions(deps: BrowserSessionsDeps): BrowserSession
     deps.onSession?.(session);
     const onWillDownload = deps.onWillDownload;
     if (onWillDownload) session.on("will-download", (_event, item, source) => onWillDownload(item, source));
-    if (options.proxy !== null) {
-      void session.setProxy({ proxyRules: `socks5://127.0.0.1:${options.proxy.socksPort}`, proxyBypassRules: "<-loopback>" });
-    }
+    applyProxy(name, session, options.proxy);
+  };
+
+  /** The SOCKS port each partition's session proxies through (null: the system's proxy settings). */
+  const appliedProxy = new Map<string, number | null>();
+  const sessionsByName = new Map<string, NativeSession>();
+  /**
+   * Points the session at this machine's SOCKS port for a linked host, or back to the system's
+   * settings. The server's SOCKS servers listen on ephemeral ports and are restarted after an idle
+   * release or a server restart, so a partition minted earlier is re-pointed when the port moves.
+   */
+  const applyProxy = (name: string, session: NativeSession, proxy: NativePartitionOptions["proxy"]) => {
+    const port = proxy === null ? null : proxy.socksPort;
+    if (appliedProxy.has(name) && appliedProxy.get(name) === port) return;
+    const first = !appliedProxy.has(name);
+    appliedProxy.set(name, port);
+    if (first && port === null) return;
+    const config = port === null ? { mode: "system" as const } : { proxyRules: `socks5://127.0.0.1:${port}`, proxyBypassRules: "<-loopback>" };
+    void session
+      .setProxy(config)
+      .then(() => (session as Partial<Session>).closeAllConnections?.())
+      .catch(() => undefined);
   };
 
   return {
@@ -208,7 +227,11 @@ export function createBrowserSessions(deps: BrowserSessionsDeps): BrowserSession
         minted.set(name, partition);
         const session = deps.fromPartition(name);
         configured.add(session);
+        sessionsByName.set(name, session);
         configure(name, session, options);
+      } else {
+        const session = sessionsByName.get(name);
+        if (session) applyProxy(name, session, options.proxy);
       }
       return name;
     },

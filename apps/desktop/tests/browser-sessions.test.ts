@@ -98,6 +98,20 @@ describe("native partition names (D-5)", () => {
     const local = browserSessions.prepare(LOCAL_DEFAULT, { proxy: null });
     expect(sessions.get(local)!.session.setProxy).not.toHaveBeenCalled();
   });
+
+  it("re-points an existing linked partition when its SOCKS port moves (review: server restart, idle release)", async () => {
+    const { browserSessions, sessions } = setup();
+    const name = browserSessions.prepare(LINKED_P1, { proxy: { socksPort: 41000 } });
+    const setProxy = sessions.get(name)!.session.setProxy;
+    expect(browserSessions.prepare(LINKED_P1, { proxy: { socksPort: 41000 } })).toBe(name);
+    expect(setProxy).toHaveBeenCalledTimes(1);
+    browserSessions.prepare(LINKED_P1, { proxy: { socksPort: 41001 } });
+    expect(setProxy).toHaveBeenCalledTimes(2);
+    expect(setProxy).toHaveBeenLastCalledWith({ proxyRules: "socks5://127.0.0.1:41001", proxyBypassRules: "<-loopback>" });
+    browserSessions.prepare(LINKED_P1, { proxy: null });
+    expect(setProxy).toHaveBeenLastCalledWith({ mode: "system" });
+    expect(sessions.size).toBe(1);
+  });
 });
 
 describe("native permissions (D-10)", () => {
