@@ -1576,5 +1576,89 @@
     "upstream": "orca",
     "path": "src/main/browser/cookies/session-restore/browser-session-cookie-restore.ts",
     "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/dev-servers/label-proxy.ts",
+    "upstream": "orca",
+    "path": "src/main/ports/workspace-labels/localhost-worktree-label-proxy.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/dev-servers/label-proxy.ts",
+    "upstream": "orca",
+    "path": "src/shared/workspace/ports/localhost-worktree-labels.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/dev-servers/listeners.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/PortScanner.ts",
+    "commit": "aca353f2bb4"
+  },
+  {
+    "local": "src/lib/browser/dev-servers/listeners.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/process/windowsTcpListeners.ts",
+    "commit": "aca353f2bb4"
+  },
+  {
+    "local": "src/lib/browser/dev-servers/stop-server.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/PortScanner.ts",
+    "commit": "aca353f2bb4"
+  },
+  {
+    "local": "src/lib/browser/network/linked-socks.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/network/tunnels/remote-browser-socks-server.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/network/proxy-bypass-rules.ts",
+    "upstream": "orca",
+    "path": "src/shared/network/proxy-bypass-rules.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/network/socks-request.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/network/tunnels/remote-browser-socks-request.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/network/tunnel-destination-policy.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/network/tunnels/browser-network-tunnel-destination-policy.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/network/upstream-proxy.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/network/tunnels/browser-network-tunnel-proxy-selection.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/network/upstream-proxy.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/network/tunnels/browser-network-tunnel-proxy-connect.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/network/upstream-proxy.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/network/tunnels/http-connect-tunnel-socket.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/network/upstream-proxy.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/network/tunnels/proxy-handshake-socket.ts",
+    "commit": "e11a9dfb860"
+  },
+  {
+    "local": "src/lib/browser/network/upstream-proxy.ts",
+    "upstream": "orca",
+    "path": "src/shared/network/network-proxy.ts",
+    "commit": "e11a9dfb860"
   }
 ]

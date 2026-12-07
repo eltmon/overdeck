@@ -144,6 +144,16 @@ browser:
     private_network: loopback     # loopback | all | none
   cookie_import: true             # copy sign-ins from installed browsers and JSON files
   keep_session_cookies: true      # keep sign-ins that end when the browser closes
+  network:
+    port_discovery: true          # list dev servers found on this machine and linked machines
+    localhost_labels: false       # give each dev server a <label>.preview.localhost address
+    linked_routing: linked        # linked | local: where linked-machine workspaces browse through
+    linked_routing_exceptions: [] # environment ids that always browse from this machine
+    remote_agents: true           # let agents on linked machines use this browser
+    remote_agents_exceptions: []  # environment ids whose agents never get a bridge
+    upstream_proxy:
+      url: ""                     # http(s):// or socks5:// for traffic this machine carries; empty = environment
+      bypass: ""                  # Chromium bypass-list syntax
 ```
 
 | Key | Default | Range | What it does |
@@ -170,13 +180,69 @@ browser:
 | `agent_access.private_network` | `loopback` | `loopback`, `all`, `none` | Which private addresses agents may load. |
 | `cookie_import` | `true` | `true`, `false` | Whether cookies can be imported from installed browsers and JSON files. See [Cookie import](#cookie-import). |
 | `keep_session_cookies` | `true` | `true`, `false` | Keep session cookies across engine restarts. Turning it off deletes every saved snapshot. |
+| `network.port_discovery` | `true` | `true`, `false` | Find dev servers that listen on this machine and on linked machines. See [Network](#network). |
+| `network.localhost_labels` | `false` | `true`, `false` | Give each discovered dev server an address `http://<label>.preview.localhost:<port>/`, so workspaces keep their cookies apart. |
+| `network.linked_routing` | `linked` | `linked`, `local` | Where tabs of a workspace or conversation on a linked machine browse through: that machine, or this one. |
+| `network.linked_routing_exceptions` | empty | environment ids | Linked machines whose workspaces always browse from this machine. |
+| `network.remote_agents` | `true` | `true`, `false` | Whether agents on linked machines may use this browser through a bridge. |
+| `network.remote_agents_exceptions` | empty | environment ids | Linked machines whose agents never get a bridge. |
+| `network.upstream_proxy.url` | empty | empty, or an `http:`, `https:`, `socks:` or `socks5:` URL | The proxy this machine dials through when another machine browses through it. Empty uses the environment. |
+| `network.upstream_proxy.bypass` | empty | Chromium bypass-list syntax | Destinations that skip `upstream_proxy.url`. |
 
 An invalid value stops the config from loading with a message such as
-`config.yaml: browser.engine must be one of auto, bundled, external`.
+`config.yaml: browser.engine must be one of auto, bundled, external`. `browser.network` is the
+exception: an invalid value there keeps the current value and logs one warning per key, while
+**Settings → Browser → Network** refuses an invalid value outright.
 
 The same settings are available in **Settings → Browser**. **Engine** controls the browser binary,
 sandbox and Memory Saver. **General** controls search, link routing, the home page, default zoom,
-appearance, viewport and downloads folder. Settings writes preserve comments in `config.yaml`.
+appearance, viewport and downloads folder. **Network** controls dev servers, linked-machine browsing, agents on linked
+machines and the upstream proxy. Settings writes preserve comments in `config.yaml`.
+
+## Network
+
+**Settings → Browser → Network** has one row per `browser.network` key:
+
+| Row | Key |
+| --- | --- |
+| Find dev servers | `port_discovery` |
+| Open dev servers at \*.preview.localhost names | `localhost_labels` |
+| Linked-machine workspaces browse through (**That machine** or **This machine**) | `linked_routing` |
+| Always browse from this machine for | `linked_routing_exceptions` |
+| Let agents on linked machines use this browser | `remote_agents` |
+| Never for | `remote_agents_exceptions` |
+| Upstream proxy for other machines' tabs (URL and bypass list) | `upstream_proxy` |
+
+**Linked-machine browsing.** A tab of a workspace or conversation on a linked machine browses
+through that machine when `linked_routing` is `linked`, the machine is not an exception, and this
+machine has operator access to it. Otherwise it browses from this machine. Incognito tabs always
+browse from this machine. See
+[Browsing through a linked machine](/features/browser#browsing-through-a-linked-machine).
+
+**Upstream proxy.** The machine that dials the destination picks its proxy. In order:
+`browser.network.upstream_proxy.url` with its `bypass` list, then the environment (`HTTPS_PROXY`,
+`ALL_PROXY`, `HTTP_PROXY`, in either case, with `NO_PROXY`). Loopback destinations always connect
+directly. Supported schemes are `http:` and `https:` (HTTP CONNECT, with Basic credentials from the
+URL) and `socks:` and `socks5:` (SOCKS5, with a username and password from the URL). Any other
+scheme fails the load as an unsupported proxy. Credentials never appear in messages or logs.
+
+**Agents on linked machines.** With `remote_agents` on, this machine opens a bridge to every
+online linked machine it has operator access to, unless the machine is listed under
+`remote_agents_exceptions`. See
+[Agents on linked machines](/features/browser#agents-on-linked-machines).
+
+From a shell:
+
+```bash
+pan browser ports                       # your issue's or conversation's dev servers (operator: all)
+pan browser ports --issue PAN-123 --json
+pan browser open-url http://localhost:5173/   # agents: open a visible new tab and print its id
+pan browser open --port 5173 --path /login    # agents: open a port of your environment
+```
+
+`pan browser ports` prints `PORT  MACHINE  STATUS  OWNER  PROCESS  URL`. `pan browser open --port`
+opens `localhost:<port>` on the machine your issue or conversation browses through; add `--https`
+for an HTTPS server.
 
 ## When the engine cannot start
 
