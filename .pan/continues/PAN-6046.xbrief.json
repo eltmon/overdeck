@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6046",
   "created": "2026-12-07T08:44:33.866Z",
-  "updated": "2026-12-07T10:45:06.320Z",
+  "updated": "2026-12-07T10:45:07.574Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -444,6 +444,11 @@
     "pane-passkey-banner.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T10:45:06.319Z"
+    },
+    "agents": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6046",
+      "claimedAt": "2026-12-07T10:45:07.574Z"
     }
   }
 }
