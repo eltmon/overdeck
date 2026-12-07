@@ -80,7 +80,12 @@ export function fakeMachine(answer: (call: MachineCall) => MachineAnswer | Promi
     if (Buffer.isBuffer(request.body)) body = request.body.toString('utf8');
     else if (request.body !== undefined) {
       const chunks: Buffer[] = [];
-      for await (const chunk of request.body) chunks.push(chunk as Buffer);
+      try {
+        for await (const chunk of request.body) chunks.push(chunk as Buffer);
+      } catch {
+        // Like the real machine fetch: a request body that fails makes the fetch unreachable.
+        return { ok: false, reason: 'unreachable' };
+      }
       body = Buffer.concat(chunks).toString('utf8');
     }
     const call = { hostname, client, request, body };
