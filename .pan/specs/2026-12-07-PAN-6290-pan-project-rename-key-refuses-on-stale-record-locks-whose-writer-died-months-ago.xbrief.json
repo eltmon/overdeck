@@ -4,17 +4,17 @@
     "created": "2026-12-07T14:20:46Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6290: pan project rename-key: refuses on stale record locks whose writer died months ago",
-    "updated": "2026-12-07T14:25:43.557Z"
+    "updated": "2026-12-07T14:26:53.270Z"
   },
   "plan": {
     "id": "pan-6290",
     "title": "pan project rename-key: refuses on stale record locks whose writer died months ago",
-    "status": "proposed",
+    "status": "running",
     "uid": "1d886743-a0e5-4765-9be8-b959fca8049a",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-07T14:20:46Z",
-    "updated": "2026-12-07T14:25:43.557Z",
+    "updated": "2026-12-07T14:26:53.270Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6290",
@@ -390,5 +390,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
