@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T05:41:23.553Z",
+  "updated": "2026-12-07T06:18:16.212Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -306,6 +306,11 @@
     "linked-socks.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T05:41:23.553Z"
+    },
+    "exec-host-host": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6047",
+      "claimedAt": "2026-12-07T06:18:16.212Z"
     }
   }
 }
