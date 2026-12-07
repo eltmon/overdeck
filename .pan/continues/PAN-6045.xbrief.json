@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6045",
   "created": "2026-12-06T22:29:17.929Z",
-  "updated": "2026-12-07T00:49:10.743Z",
+  "updated": "2026-12-07T00:49:53.501Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -394,6 +394,11 @@
     "import-cli.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T00:49:10.742Z"
+    },
+    "wizard-source": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T00:49:53.501Z"
     }
   }
 }
