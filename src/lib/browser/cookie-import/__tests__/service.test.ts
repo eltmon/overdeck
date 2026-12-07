@@ -116,6 +116,7 @@ function harness(overrides: Partial<BrowserCookieImportDeps> = {}): Harness {
         }),
       restartPartition,
       tabsForProfile: () => Effect.sync(() => Array.from({ length: state.tabs }, () => ({}) as never)),
+      saveSessionCookies: () => Effect.void,
     },
     profiles: {
       create: state.create as never,
@@ -129,7 +130,6 @@ function harness(overrides: Partial<BrowserCookieImportDeps> = {}): Harness {
       throw new Error('no browser reads in this test');
     },
     history,
-    saveSessionCookies: async () => undefined,
     openFullDiskAccess: async () => undefined,
     hostname: () => 'testhost',
     now: Date.now,

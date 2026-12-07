@@ -1,13 +1,15 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_NORMALIZED_BROWSER, type NormalizedBrowserConfig } from '../../config-yaml/browser.js';
 import { closeOverdeckDatabase } from '../../overdeck/infra.js';
+import { LOCAL_EXECUTION_HOST, partitionDirectory } from '../partitions.js';
 import { createSqliteProfileStore, type ProfileStore } from '../profile-store.js';
+import { SESSION_COOKIE_FILE } from '../session-cookies.js';
 import { createSqliteSiteStore } from '../site-store.js';
 import {
   BrowserProfileLimitError,
@@ -123,6 +125,28 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
     const created = await runP(profilesService.create({ name: 'ACME', source }));
     expect(created).toMatchObject({ name: 'ACME', kind: 'imported', source });
     expect(await profiles.getProfile(created.id)).toMatchObject({ kind: 'imported', source });
+  });
+
+  it('rewrites the session-cookie snapshot when cookies are cleared (PAN-6045 H-4)', async () => {
+    const profilesDir = join(home, 'profiles');
+    harness = hostHarness({ config: {}, deps: { profilesDir: () => profilesDir } });
+    const profilesService = await service();
+    const work = await runP(profilesService.create({ name: 'Work' }));
+    await runP((await harness.host()).openTab({ owner: { kind: 'floating' }, profileId: work.id }));
+    const context = harness.contexts.get(work.id)!;
+    const session = (name: string, domain: string) => ({ name, value: `${name}-v`, domain, path: '/', expires: -1 });
+    context.cookieJar = [session('g', '.google.com'), session('s', 'a.test')];
+    // The fake pool does not run onContextOpen itself; attach the keeper the way the real pool does.
+    await harness.contextsOptions()!.onContextOpen!(context as never, work.id, undefined);
+    const snapshot = join(partitionDirectory(profilesDir, work.id, LOCAL_EXECUTION_HOST), SESSION_COOKIE_FILE);
+    mkdirSync(dirname(snapshot), { recursive: true });
+
+    await runP(profilesService.clearCookies(work.id, 'google'));
+    const saved = JSON.parse(readFileSync(snapshot, 'utf8')) as { cookies: Array<{ domain: string }> };
+    expect(saved.cookies.map((cookie) => cookie.domain)).toEqual(['a.test']);
+
+    await runP(profilesService.clearCookies(work.id, 'all'));
+    expect(existsSync(snapshot)).toBe(false);
   });
 
   it('refuses a 25th user profile', async () => {

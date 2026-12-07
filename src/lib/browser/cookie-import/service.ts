@@ -99,7 +99,10 @@ export type ReadSourceCookies = (input: {
 }) => Promise<CookieReadResult>;
 
 export interface BrowserCookieImportDeps {
-  readonly browser: Pick<ServerBrowser['Service'], 'liveContext' | 'partitionContext' | 'restartPartition' | 'tabsForProfile'>;
+  readonly browser: Pick<
+    ServerBrowser['Service'],
+    'liveContext' | 'partitionContext' | 'restartPartition' | 'tabsForProfile' | 'saveSessionCookies'
+  >;
   readonly profiles: Pick<BrowserProfiles['Service'], 'create' | 'list'>;
   readonly readPolicy: () => Promise<BrowserCookieImportPolicy>;
   readonly pathContext: () => Promise<BrowserCookieImportPathContext>;
@@ -107,8 +110,6 @@ export interface BrowserCookieImportDeps {
   readonly sourceState: SourceStateDeps;
   readonly readSourceCookies: ReadSourceCookies;
   readonly history: CookieImportHistory;
-  /** PAN-6045 WI-15: snapshot the profile's session cookies after a write. */
-  readonly saveSessionCookies: (profileId: string) => Promise<void>;
   readonly openFullDiskAccess: () => Promise<void>;
   readonly hostname: () => string;
   readonly now: () => number;
@@ -160,7 +161,6 @@ export function defaultBrowserCookieImportDeps(
     sourceState: {},
     readSourceCookies: defaultReadSourceCookies,
     history: History,
-    saveSessionCookies: async () => undefined,
     openFullDiskAccess: async () => {
       await execFileAsync('open', ['x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles']);
     },
@@ -409,7 +409,7 @@ export const make = (deps: BrowserCookieImportDeps): BrowserCookieImport['Servic
       const written = await withCookieMutationLock(profileId, () =>
         writeImport({ context, plan, onProgress: (count, currentDomain) => update({ written: count, currentDomain }) }),
       );
-      await deps.saveSessionCookies(profileId).catch((error: unknown) => deps.warn('[browser] session cookie save failed:', error));
+      await Effect.runPromise(deps.browser.saveSessionCookies(profileId));
       // A cold partition is closed again so Chromium flushes the imported cookies to disk (H-5).
       if (!wasLive && (await Effect.runPromise(deps.browser.tabsForProfile(profileId))).length === 0) {
         await Effect.runPromise(deps.browser.restartPartition(profileId));

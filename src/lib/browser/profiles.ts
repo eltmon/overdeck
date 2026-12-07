@@ -43,6 +43,7 @@ import { Context, Effect, Layer, Schema } from 'effect';
 import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
 import { readBrowserConfig } from './config.js';
 import { clearProfileCookies } from './cookie-clear.js';
+import { withCookieMutationLock } from './cookie-import/mutation-lock.js';
 import { browserProfilesDir } from './host-lock.js';
 import { isPartitionOfProfile, sweepUnlinkedPartitions } from './partitions.js';
 import {
@@ -557,6 +558,8 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
         ...(input.identity === undefined ? {} : { identity: input.identity }),
         ...Object.fromEntries(BROWSER_GENERAL_SETTING_KEYS.filter((key) => input[key] !== undefined).map((key) => [key, input[key]])),
       });
+      // PAN-6045: turning it off deletes every snapshot; turning it on snapshots the open partitions.
+      if (input.keepSessionCookies !== undefined) await run(browser.setSessionCookiesEnabled(saved.keepSessionCookies));
       return settingsView(saved);
     });
 
@@ -574,7 +577,10 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
         const removed = (await countCookies(profileId)) ?? 0;
         return { removed, reloadedTabs: await run(browser.restartPartition(profileId)) };
       }
-      const { removed } = await clearProfileCookies(await run(browser.partitionContext(profileId)), scope);
+      const context = await run(browser.partitionContext(profileId));
+      // PAN-6045 H-4: under the cookie lock, then the session snapshot is rewritten so a stale one cannot resurrect them.
+      const { removed } = await withCookieMutationLock(profileId, () => clearProfileCookies(context, scope));
+      await run(browser.saveSessionCookies(profileId));
       if (scope === 'google' || (await deps.sites.deleteTrustForProfile(profileId)) === 0) return { removed, reloadedTabs: 0 };
       return { removed, reloadedTabs: await run(browser.restartPartition(profileId)) };
     });
