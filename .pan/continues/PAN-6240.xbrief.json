@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6240",
   "created": "2026-12-06T23:56:35.892Z",
-  "updated": "2026-12-07T00:35:13.364Z",
+  "updated": "2026-12-07T00:39:20.258Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -164,9 +164,30 @@
       "doneAt": "2026-12-07T00:35:06.962Z"
     },
     "wi8-settings-panel": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6240",
-      "claimedAt": "2026-12-07T00:35:13.364Z"
+      "claimedAt": "2026-12-07T00:35:13.364Z",
+      "doneAt": "2026-12-07T00:39:20.258Z"
+    },
+    "wi8-settings-panel.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:39:20.258Z"
+    },
+    "wi8-settings-panel.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:39:20.258Z"
+    },
+    "wi8-settings-panel.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:39:20.258Z"
+    },
+    "wi8-settings-panel.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:39:20.258Z"
+    },
+    "wi8-settings-panel.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:39:20.258Z"
     }
   }
 }
