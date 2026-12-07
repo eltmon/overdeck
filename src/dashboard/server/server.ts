@@ -40,6 +40,7 @@ import { setupTerminalWebSocket } from './ws-terminal.js';
 import { setupLinkedWebSocket } from './ws-linked.js';
 import { setupForwardWebSocket } from './ws-forward.js';
 import { setupBrowserTunnelWebSocket } from './ws-browser-tunnel.js';
+import { setupBrowserDeviceTunnelWebSocket } from './ws-browser-device-tunnel.js';
 import { setupBrowserBridgeWebSocket } from './ws-browser-bridge.js';
 import { knowledgeViewerRouteLayer, setupKnowledgeViewerProxy } from './routes/knowledge-viewer.js';
 import { setupVoiceWebSocket } from './ws-voice.js';
@@ -247,6 +248,7 @@ export function installRawNodeHandlers(nodeServer: NodeServer): void {
   setupLinkedWebSocket(nodeServer);
   setupForwardWebSocket(nodeServer);
   setupBrowserTunnelWebSocket(nodeServer); // PAN-6047
+  setupBrowserDeviceTunnelWebSocket(nodeServer); // PAN-6051
   setupBrowserBridgeWebSocket(nodeServer); // PAN-6047
   setupKnowledgeViewerProxy(nodeServer);
   setupVoiceWebSocket(nodeServer);

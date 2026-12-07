@@ -8,6 +8,8 @@
  * open before it knows where they go (D-6).
  */
 export const BROWSER_TUNNEL_PATH = '/ws/browser-tunnel';
+/** PAN-6051: a paired phone's tunnel to this machine's loopback; same frames, its own admission. */
+export { BROWSER_DEVICE_TUNNEL_PATH } from '@overdeck/contracts';
 /** The owner closes a tunnel that names no destination within this long. */
 export const TUNNEL_DESTINATION_TIMEOUT_MS = 60_000;
 export const TUNNEL_NO_DESTINATION_CLOSE_CODE = 4408;
