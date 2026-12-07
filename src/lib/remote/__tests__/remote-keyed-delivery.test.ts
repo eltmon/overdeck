@@ -158,6 +158,18 @@ const VM = 'vm-test-1';
 const KEY = 'linear-mcp-auth-wake:lifecycle-1';
 
 describe('sendToRemoteAgentKeyed', () => {
+  it('writes the prompt file with its control characters replaced (PAN-6231)', async () => {
+    const { exec, state } = createFakeRemoteTmux();
+
+    await sendToRemoteAgentKeyed(AGENT, VM, 'wake up\x1b[201~remote\u009b201~now\x00\r\nnext\tline\rlast', KEY, exec);
+
+    expect(state.writes).toHaveLength(1);
+    const base64 = /echo '([A-Za-z0-9+/=]+)' \| base64 -d/.exec(state.writes[0]!)?.[1] ?? '';
+    expect(Buffer.from(base64, 'base64').toString('utf-8')).toBe(
+      'wake up\uFFFD[201~remote\uFFFD201~now\uFFFD\nnext\tline\nlast',
+    );
+  });
+
   it('pastes once, submits atomically, and flips the key terminal on a fresh delivery', async () => {
     const { exec, state } = createFakeRemoteTmux();
 

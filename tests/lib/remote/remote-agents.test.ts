@@ -581,6 +581,18 @@ describe('remote tmux target (PAN-4734)', () => {
       ]);
     });
 
+    it('writes the prompt file with its control characters replaced (PAN-6231)', async () => {
+      vi.useFakeTimers();
+      const pending = sendToRemoteAgent(AGENT, VM, 'hello\x1b[201~there\u009b201~you\x00\r\nnext\tline\rlast');
+      await vi.advanceTimersByTimeAsync(300);
+      expect(await pending).toEqual({ ok: true });
+      const write = flySshCommands.find((command) => command.includes(`${AGENT}-message.txt`) && command.includes('base64 -d >')) ?? '';
+      const base64 = /echo '([A-Za-z0-9+/=]+)' \| base64 -d/.exec(write)?.[1] ?? '';
+      expect(Buffer.from(base64, 'base64').toString('utf-8')).toBe(
+        'hello\uFFFD[201~there\uFFFD201~you\uFFFD\nnext\tline\nlast',
+      );
+    });
+
     it('kills the conversation session and records stopped on the agent id', async () => {
       await killRemoteAgent(AGENT, VM);
       expect(tmuxCommands()).toEqual([

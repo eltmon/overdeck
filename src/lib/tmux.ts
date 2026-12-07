@@ -38,10 +38,10 @@ import { paneTreeHasHarnessProcess } from './tmux-process-tree.js';
 import { paneHasBlockingChoiceMenu } from './pane-choice-menu.js';
 import { deliveryVerifyLine, type PaneViewport } from './pane-composer.js';
 import { tmuxSubmitKeys, type SubmitMode } from './terminal-backends/steer-keys.js';
+import { sanitizePanePasteText } from './terminal-backends/pane-paste-text.js';
 
 export { paneTreeHasHarnessProcess } from './tmux-process-tree.js';
-export { deliveryVerifyLine } from './pane-composer.js';
-export type { PaneViewport } from './pane-composer.js';
+export { deliveryVerifyLine, type PaneViewport } from './pane-composer.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -1027,7 +1027,7 @@ export async function sendEscapeKeyAsync(sessionName: string, times = 1): Promis
 
 export const sendKeys = (
   sessionName: string,
-  keys: string,
+  rawKeys: string,
   caller?: string,
   options?: { readonly submit?: SubmitMode },
 ): Effect.Effect<void, TmuxError | MessageDeliveryFailed> =>
@@ -1037,8 +1037,8 @@ export const sendKeys = (
       // PAN-4292: a steer submits (and resubmits) with the send-now chord, never Enter.
       const submitKeys = tmuxSubmitKeys(options?.submit);
       const submitLabel = options?.submit === 'steer' ? 'Steer' : 'Enter';
+      const keys = sanitizePanePasteText(rawKeys); // PAN-6231: the pane and the checks below get the sanitized text.
       logSendKeys(sessionName, keys, caller);
-
       const sendId = randomUUID();
       const tmpFile = join(tmpdir(), `pan-sendkeys-${sendId}.txt`);
       const bufferName = `pan-${sendId}`;
