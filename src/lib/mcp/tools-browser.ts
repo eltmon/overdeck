@@ -160,6 +160,11 @@ const browserOpen = post(
     },
     reuse: { type: 'boolean', description: 'Default true.' },
     show: { type: 'boolean', description: 'Show the tab in the dashboard. Default true for a new tab, false when reusing.' },
+    render: {
+      type: 'string',
+      enum: ['server'],
+      description: 'Open as a streamed tab even in the desktop app; use it for tools that answer browser_native_unsupported.',
+    },
   },
 );
 

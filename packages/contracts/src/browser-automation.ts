@@ -211,6 +211,8 @@ export const BrowserAutomationStatus = Schema.Struct({
   viewportSetting: Schema.optional(BrowserViewportSetting),
   viewport: Schema.optional(BrowserRenderedViewportSize),
   profileId: Schema.optional(Schema.String),
+  /** PAN-6050: `desktop` when the tab renders in the desktop app (some tools need `server`). */
+  render: Schema.optional(Schema.Literals(["server", "desktop"])),
   /** The tab's downloads. Omitted for an agent on a tab of another profile (PRD D-13). */
   downloads: Schema.optional(Schema.Array(BrowserDownloadItem)),
   environment: Schema.optional(BrowserAgentEnvironment),
