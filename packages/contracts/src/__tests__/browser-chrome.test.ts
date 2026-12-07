@@ -315,6 +315,8 @@ describe("general settings", () => {
       defaultViewport: { _tag: "Fill" },
       downloadsDir: "/home/user/Downloads",
       keepSessionCookies: true,
+      offerToSavePasswords: true,
+      passwordFillReauth: false,
     }
     expect(Schema.decodeUnknownSync(BrowserGeneralSettings)(settings)).toEqual(settings)
     expect(Option.isNone(Schema.decodeUnknownOption(BrowserGeneralSettings)({ ...settings, defaultZoom: 105 }))).toBe(

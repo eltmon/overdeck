@@ -21010,7 +21010,11 @@ Struct({
 	/** Absolute path on the server. */
 	downloadsDir: NonEmptyString$5,
 	/** Keep session cookies across engine restarts (PAN-6045 ORCA-12). */
-	keepSessionCookies: Boolean$1
+	keepSessionCookies: Boolean$1,
+	/** Offer to save a login a person typed (PAN-6046 D-18, `browser.offer_to_save_passwords`). */
+	offerToSavePasswords: Boolean$1,
+	/** Ask for the system password before every fill (PAN-6046 D-9, `browser.password_fill_reauth`). */
+	passwordFillReauth: Boolean$1
 });
 //#endregion
 //#region ../../packages/contracts/src/browser-cookie-import.ts
@@ -36013,6 +36017,8 @@ const DEFAULT_NORMALIZED_BROWSER = {
 	cookieImport: true,
 	cookieImportSet: false,
 	keepSessionCookies: true,
+	offerToSavePasswords: true,
+	passwordFillReauth: false,
 	captureRetentionDays: BROWSER_CAPTURE_RETENTION_DAYS.default,
 	recordingFrameRate: 30,
 	recordingShowInput: true
@@ -36159,7 +36165,21 @@ function normalizeGeneralSettings(block, next) {
 		if (typeof keepSession !== "boolean") throw new Error(`config.yaml: browser.keep_session_cookies must be true or false (got: ${String(keepSession)})`);
 		next.keepSessionCookies = keepSession;
 	}
-	return normalizeCaptureSettings(block, next);
+	return normalizeCaptureSettings(block, normalizePasswordSettings(block, next));
+}
+/** PAN-6046 (P10) D-18: the two saved-password keys. Invalid values throw at load. */
+function normalizePasswordSettings(block, next) {
+	const offer = block.offer_to_save_passwords;
+	if (offer !== void 0) {
+		if (typeof offer !== "boolean") throw new Error(`config.yaml: browser.offer_to_save_passwords must be true or false (got: ${String(offer)})`);
+		next.offerToSavePasswords = offer;
+	}
+	const fillReauth = block.password_fill_reauth;
+	if (fillReauth !== void 0) {
+		if (typeof fillReauth !== "boolean") throw new Error(`config.yaml: browser.password_fill_reauth must be true or false (got: ${String(fillReauth)})`);
+		next.passwordFillReauth = fillReauth;
+	}
+	return next;
 }
 /** PAN-6052 (P16) D-3, D-5, D-7: the Captures keys. Invalid values throw at load. */
 function normalizeCaptureSettings(block, next) {

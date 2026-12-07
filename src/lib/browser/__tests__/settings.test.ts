@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { DEFAULT_NORMALIZED_BROWSER } from '../../config-yaml/browser.js';
+import { DEFAULT_NORMALIZED_BROWSER, normalizeBrowserConfig } from '../../config-yaml/browser.js';
 import {
   BrowserConfigSyntaxError,
   BrowserSettingsValidationError,
@@ -25,6 +25,8 @@ const GENERAL_DEFAULTS = {
   downloadsDir: DEFAULT_NORMALIZED_BROWSER.downloadsDir,
   executable: null,
   keepSessionCookies: true,
+  offerToSavePasswords: true,
+  passwordFillReauth: false,
   captureRetentionDays: 30,
   recordingFrameRate: 30,
   recordingShowInput: true,
@@ -242,6 +244,49 @@ describe('browser keep_session_cookies setting (PAN-6045)', () => {
 
   it('rejects a value that is not a boolean, naming the field', async () => {
     expect(() => saveBrowserProfileSettings({ keepSessionCookies: 'no' }, { configPath })).toThrow(/^keepSessionCookies /);
+  });
+});
+
+describe('browser saved-password settings (PAN-6046)', () => {
+  let dir: string;
+  let configPath: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'pan-6046-settings-'));
+    configPath = join(dir, 'config.yaml');
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('defaults to offering to save and filling without the system password', async () => {
+    expect(normalizeBrowserConfig(undefined, DEFAULT_NORMALIZED_BROWSER)).toMatchObject({
+      offerToSavePasswords: true,
+      passwordFillReauth: false,
+    });
+    await writeFile(configPath, 'browser:\n  engine: auto\n');
+    expect(await readBrowserProfileSettings({ configPath })).toMatchObject({ offerToSavePasswords: true, passwordFillReauth: false });
+  });
+
+  it('saves both keys and reads them back', async () => {
+    await writeFile(configPath, 'browser:\n  engine: auto\n');
+    const saved = await saveBrowserProfileSettings({ offerToSavePasswords: false, passwordFillReauth: true }, { configPath });
+    expect(saved).toMatchObject({ offerToSavePasswords: false, passwordFillReauth: true });
+    expect(await readFile(configPath, 'utf8')).toBe(
+      'browser:\n  engine: auto\n  offer_to_save_passwords: false\n  password_fill_reauth: true\n',
+    );
+    expect(await readBrowserProfileSettings({ configPath })).toMatchObject({ offerToSavePasswords: false, passwordFillReauth: true });
+  });
+
+  it('throws for a value that is not a boolean, naming the key', () => {
+    expect(() => normalizeBrowserConfig({ password_fill_reauth: 'yes' } as never, DEFAULT_NORMALIZED_BROWSER)).toThrow(
+      'config.yaml: browser.password_fill_reauth must be true or false (got: yes)',
+    );
+    expect(() => normalizeBrowserConfig({ offer_to_save_passwords: 1 } as never, DEFAULT_NORMALIZED_BROWSER)).toThrow(
+      'config.yaml: browser.offer_to_save_passwords must be true or false (got: 1)',
+    );
+    expect(() => saveBrowserProfileSettings({ offerToSavePasswords: 'no' }, { configPath })).toThrow(/^offerToSavePasswords /);
   });
 });
 

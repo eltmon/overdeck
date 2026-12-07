@@ -9,7 +9,8 @@
  * default zoom, appearance and viewport, downloads folder) and `executable`. Each
  * is validated by the config normalizer itself, and an error names the field.
  *
- * PAN-6045 adds `keep_session_cookies` as one more General key.
+ * PAN-6045 adds `keep_session_cookies` as one more General key. PAN-6046 adds
+ * `offer_to_save_passwords` and `password_fill_reauth` the same way.
  *
  * PAN-6052 (P16) adds the Captures keys `capture_retention_days`, `recording_frame_rate` and
  * `recording_show_input`, validated the same way.
@@ -60,6 +61,9 @@ export interface BrowserProfileSettings {
   readonly executable: string | null;
   // PAN-6045 Session & cookies.
   readonly keepSessionCookies: boolean;
+  // PAN-6046 Passwords.
+  readonly offerToSavePasswords: boolean;
+  readonly passwordFillReauth: boolean;
   // PAN-6052 Captures.
   readonly captureRetentionDays: number;
   readonly recordingFrameRate: BrowserRecordingFrameRate;
@@ -98,6 +102,8 @@ const KEY_PATHS = {
   downloadsDir: 'downloads_dir',
   executable: 'executable',
   keepSessionCookies: 'keep_session_cookies',
+  offerToSavePasswords: 'offer_to_save_passwords',
+  passwordFillReauth: 'password_fill_reauth',
   captureRetentionDays: 'capture_retention_days',
   recordingFrameRate: 'recording_frame_rate',
   recordingShowInput: 'recording_show_input',
@@ -115,6 +121,8 @@ const GENERAL_KEYS = [
   'downloadsDir',
   'executable',
   'keepSessionCookies',
+  'offerToSavePasswords',
+  'passwordFillReauth',
   'captureRetentionDays',
   'recordingFrameRate',
   'recordingShowInput',
@@ -202,6 +210,8 @@ function viewFromDocument(doc: Document): BrowserProfileSettings {
     downloadsDir: normalizedKey('downloadsDir', raw),
     executable: normalizedKey('executable', raw),
     keepSessionCookies: normalizedKey('keepSessionCookies', raw),
+    offerToSavePasswords: normalizedKey('offerToSavePasswords', raw),
+    passwordFillReauth: normalizedKey('passwordFillReauth', raw),
     captureRetentionDays: normalizedKey('captureRetentionDays', raw),
     recordingFrameRate: normalizedKey('recordingFrameRate', raw),
     recordingShowInput: normalizedKey('recordingShowInput', raw),

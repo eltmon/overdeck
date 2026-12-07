@@ -61,6 +61,10 @@ export interface YamlBrowserConfig {
   cookie_import?: boolean;
   /** Snapshot session cookies so they survive engine restarts (PAN-6045 D-7). */
   keep_session_cookies?: boolean;
+  /** Offer to save a login a person typed (PAN-6046 D-18). */
+  offer_to_save_passwords?: boolean;
+  /** Ask for the system password before every saved-password fill (PAN-6046 D-9, D-18). */
+  password_fill_reauth?: boolean;
   /** Days user and agent captures are kept (PAN-6052 D-3). */
   capture_retention_days?: number;
   /** Encoder frame rate of user recordings, 30 or 60 (PAN-6052 D-5). */
@@ -108,6 +112,9 @@ export interface NormalizedBrowserConfig {
   /** Whether config.yaml sets `cookie_import`; an unlocked managed-policy value applies only when it does not (D-10). */
   cookieImportSet: boolean;
   keepSessionCookies: boolean;
+  // PAN-6046 (P10) Passwords.
+  offerToSavePasswords: boolean;
+  passwordFillReauth: boolean;
   // PAN-6052 (P16) Captures.
   captureRetentionDays: number;
   recordingFrameRate: BrowserRecordingFrameRate;
@@ -196,6 +203,8 @@ export const DEFAULT_NORMALIZED_BROWSER: NormalizedBrowserConfig = {
   cookieImport: true,
   cookieImportSet: false,
   keepSessionCookies: true,
+  offerToSavePasswords: true,
+  passwordFillReauth: false,
   captureRetentionDays: BROWSER_CAPTURE_RETENTION_DAYS.default,
   recordingFrameRate: 30,
   recordingShowInput: true,
@@ -396,7 +405,26 @@ function normalizeGeneralSettings(block: Record<string, unknown>, next: Normaliz
     }
     next.keepSessionCookies = keepSession;
   }
-  return normalizeCaptureSettings(block, next);
+  return normalizeCaptureSettings(block, normalizePasswordSettings(block, next));
+}
+
+/** PAN-6046 (P10) D-18: the two saved-password keys. Invalid values throw at load. */
+function normalizePasswordSettings(block: Record<string, unknown>, next: NormalizedBrowserConfig): NormalizedBrowserConfig {
+  const offer = block.offer_to_save_passwords;
+  if (offer !== undefined) {
+    if (typeof offer !== 'boolean') {
+      throw new Error(`config.yaml: browser.offer_to_save_passwords must be true or false (got: ${String(offer)})`);
+    }
+    next.offerToSavePasswords = offer;
+  }
+  const fillReauth = block.password_fill_reauth;
+  if (fillReauth !== undefined) {
+    if (typeof fillReauth !== 'boolean') {
+      throw new Error(`config.yaml: browser.password_fill_reauth must be true or false (got: ${String(fillReauth)})`);
+    }
+    next.passwordFillReauth = fillReauth;
+  }
+  return next;
 }
 
 /** PAN-6052 (P16) D-3, D-5, D-7: the Captures keys. Invalid values throw at load. */
