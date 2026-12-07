@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T13:06:38.154Z",
+  "updated": "2026-12-07T13:17:42.457Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -470,9 +470,22 @@
       "doneAt": "2026-12-07T13:06:31.028Z"
     },
     "wi-22-surface-ui": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6048",
-      "claimedAt": "2026-12-07T13:06:38.154Z"
+      "claimedAt": "2026-12-07T13:06:38.154Z",
+      "doneAt": "2026-12-07T13:17:42.457Z"
+    },
+    "wi-22-surface-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:17:42.457Z"
+    },
+    "wi-22-surface-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:17:42.457Z"
+    },
+    "wi-22-surface-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:17:42.457Z"
     }
   }
 }
