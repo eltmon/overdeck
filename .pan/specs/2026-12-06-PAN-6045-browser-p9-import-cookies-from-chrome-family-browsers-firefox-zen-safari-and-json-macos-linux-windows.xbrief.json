@@ -4,17 +4,17 @@
     "created": "2026-12-06T22:40:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6045: Browser P9: import cookies from Chrome-family browsers, Firefox/Zen, Safari and JSON (macOS, Linux, Windows)",
-    "updated": "2026-12-06T22:23:07.353Z"
+    "updated": "2026-12-06T22:26:47.367Z"
   },
   "plan": {
     "id": "pan-6045",
     "title": "Browser P9: import cookies from Chrome-family browsers, Firefox/Zen, Safari and JSON (macOS, Linux, Windows)",
-    "status": "proposed",
+    "status": "running",
     "uid": "7e343708-7060-458e-88e1-8e7b225b8a1e",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T22:40:00Z",
-    "updated": "2026-12-06T22:23:07.353Z",
+    "updated": "2026-12-06T22:26:47.367Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6045",
@@ -2129,5 +2129,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
