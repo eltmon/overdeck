@@ -9,7 +9,7 @@
 import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
 import { parseLinkedConversationName, type BrowserExecutionHost, type BrowserTabOwner } from '@overdeck/contracts';
 import { Effect } from 'effect';
-import type { BrowserContext } from 'playwright-core';
+import type { BrowserContext, Page } from 'playwright-core';
 
 import { linksSnapshot } from '../anywhere/link-store.js';
 import { listActiveRemoteAgentStates } from '../remote/remote-agents.js';
@@ -43,6 +43,8 @@ export interface BrowserContextsPool {
   contextFor(profileId: string, isolationKey?: string, host?: ExecutionHost): Promise<BrowserContext>;
   /** Closes one partition without deleting files (PAN-6044); `host` default local. */
   closeContext(profileId: string, host?: ExecutionHost): Promise<unknown>;
+  /** A page in a fresh shared (non-persistent) context; closing the page closes the context. */
+  scratchPage(options?: { readonly javaScriptEnabled?: boolean }): Promise<Page>;
   close(): Promise<void>;
 }
 

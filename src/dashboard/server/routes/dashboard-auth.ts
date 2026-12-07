@@ -159,7 +159,7 @@ export type DashboardCredential =
   | { kind: 'internal-token' }
   | { kind: 'root-session' }
   | { kind: 'device'; deviceId: string; scopes: AccessTokenScope[] }
-  | { kind: 'token'; tokenId: string; scopes: AccessTokenScope[]; agentId?: string; agentKind?: 'agent' | 'conversation'; role?: string; oauthClientId?: string }
+  | { kind: 'token'; tokenId: string; scopes: AccessTokenScope[]; agentId?: string; agentKind?: 'agent' | 'conversation'; role?: string; oauthClientId?: string; publicIngress?: 'gateway' }
   | { kind: 'machine'; tokenId: string; environmentId: string; scopes: AccessTokenScope[]; actor: LinkActor; access: MachineAccess }
   | { kind: 'phone'; tokenId: string; clientId: string; phoneKey: string; scopes: AccessTokenScope[] }
   | { kind: 'connector'; tokenId: string; clientId: string; connectorKey: string; scopes: AccessTokenScope[] };
@@ -235,10 +235,11 @@ export function resolveDashboardCredential(headers: HeaderMap, channel: ChannelM
   if (record.kind === 'token') {
     // PAN-2351 D-9: a token authenticates only from the Bearer header.
     // PAN-4927 D-6: an agent token also names its agent; a plain token keeps the three keys.
-    // PAN-4945: an OAuth token also names its client.
+    // PAN-4945: an OAuth token also names its client. PAN-6240 D-8: and a gateway sign-in its ingress.
     return cookieToken === undefined
       ? { kind: 'token', tokenId: record.id, scopes: record.scopes, ...(record.agentId ? { agentId: record.agentId, agentKind: record.agentKind, role: record.role } : {}),
-          ...(record.oauthClientId ? { oauthClientId: record.oauthClientId } : {}) }
+          ...(record.oauthClientId ? { oauthClientId: record.oauthClientId } : {}),
+          ...(record.publicIngress === 'gateway' ? { publicIngress: 'gateway' as const } : {}) }
       : null;
   }
   // A record with no kind is a device (PAN-2351 FR-10).
@@ -476,8 +477,9 @@ export function isLoopbackPeer(request: HttpServerRequest.HttpServerRequest): bo
  * (a peer on the attached networks of a dashboard that runs in a container).
  */
 function localPeerKind(request: HttpServerRequest.HttpServerRequest): 'loopback' | 'traefik' | 'container' | null {
-  // PAN-5492 NFR-1: a relay socket is a public visitor, whatever address it reports.
-  if (publicIngressOf(request) === 'relay') return null;
+  // PAN-5492 NFR-1: a relay socket (gateway included, PAN-6240) is a public visitor, whatever address it reports.
+  const ingress = publicIngressOf(request);
+  if (ingress === 'relay' || ingress === 'gateway') return null;
   // PAN-5754: a request carrying an agent token is judged by that token, whatever its peer
   // (a local process that relays an agent's request is not a local caller).
   if (carriesAgentToken(request)) return null;

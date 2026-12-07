@@ -236,7 +236,7 @@ Every skill has an on/off state that you can set at three levels: a **global def
 
 A skill with no value at any level is on. The global level is two-state: a skill is either on (no stored value) or off. Project and issue levels are three-state: a skill inherits the level above, or is set on, or is set off, so a project can turn on a skill that is off globally, and an issue can turn off a skill its project turned on.
 
-Conversation values are set when the conversation is created, in the **New conversation with options…** dialog (see [Conversations](/features/conversations)), and later with [`pan skills add`](/cli/skills-commands#pan-skills-add), the `add_skills` MCP tool or **Add skills…** in the conversation menu; a running Claude Code conversation loads added packs in place. They are stored on the conversation row and applied at every launch, resume, restart and fork of that conversation. A conversation value for a pack skill (`pack/skill`) beats every level and every pack toggle, so a conversation can turn on one opt-in pack skill for itself. Core skills ignore conversation values too.
+Conversation values are set when the conversation is created, in the **New conversation with options…** dialog (see [Conversations](/features/conversations)), and later with [`pan skills add`](/cli/skills-commands#pan-skills-add), the `add_skills` MCP tool or the **Skills** button; a running Claude Code conversation loads added packs in place. They are stored on the conversation row and applied at every launch, resume, restart and fork of that conversation. A conversation value for a pack skill (`pack/skill`) beats every level and every pack toggle, so a conversation can turn on one opt-in pack skill for itself. Core skills ignore conversation values too.
 
 ### Core skills are always on
 
@@ -273,6 +273,7 @@ At the global level, `pan skills set <skill> on` clears the override, because on
 
 - **Skills page** (left column → More → System → Skills): every skill with a global on/off switch. Each row notes when projects or issues override it, and the **Overridden below** filter lists those skills.
 - **Project settings → Skills**: one switch per skill, showing whether it launches in this project, with the source beside it (`on · global`, `off · this project`). Turning a switch back to the inherited value clears the override. The pin button stores the current value so a later global change does not change it here (`on · pinned here`); the reset button returns the skill to what it inherits. Skills you changed are listed first, with **Reset all**.
+- **Skills button**: the conversation header and every issue agent's session header (issue view, Stage agent pane, cockpit) show a **Skills** button with a number, for example **Skills 42**: the number of skills that are on for that session, core skills included. The agent row's right-click menu and the conversation **⋯** menu open the same panel with **Skills…**. The panel lists every native and pack skill with where it comes from (Overdeck skill, your skill, project skill, or its pack), why it is on (machine, project or issue setting, this conversation, a pack switched on, always on, on by default) and its live state. A search box filters by name and description. A skill only a person can run reads "You run this: type `/pstack:unslop` in the conversation", with a **Copy** button; any other skill reads "The agent can use this skill". Switches add or remove one skill or a whole pack in one click. For a conversation, a change goes through the same apply path as `pan skills add` and the panel says what happened (for example "Added 1 skill to lead. They are available now."); **Apply now** reloads skills that wait on a reload, and **Restart and load** appears when a change needs a restart. For an issue agent, a change is saved at the issue level, so every agent on that issue loads it at its next launch.
 - **Issue view → Skills for this issue**: the same controls for one issue, in the issue view's **Skills** tab (the issue drawer and the Stage issue tab). It opens on every skill, with the skills this issue changed listed first; **Changed here** and **Off** narrow the list. The tab is hidden for an issue that no registered project owns.
 
 ### When changes apply
@@ -283,6 +284,23 @@ Overrides are resolved when Overdeck launches an agent. They apply to Overdeck-m
 - Codex launches get `[[skills.config]] name = "<skill>" enabled = false` entries in the agent's own `$CODEX_HOME/config.toml`.
 
 Overrides and packs do not apply to Pi, other harnesses, remote (Fly) launches, or sessions you start outside Overdeck. A Pi conversation accepts the dialog's Skills choices and `pan handoff --skill/--pack`, but Pi never applies them. If the override step fails at launch, the agent starts with every skill and the launcher prints a warning. See the [Skill settings reference](/configuration/skills) for every config key.
+
+A skill whose `SKILL.md` frontmatter sets `disable-model-invocation: true` is hidden from the model, so the agent never runs it on its own; it runs only when a person types its command (for example `/pstack:unslop` in Claude Code). The Skills panel marks these skills and gives the command to type.
+
+The Skills panel shows each skill's live state in a running session, from a record every Overdeck launch writes:
+
+| Label | Meaning |
+|---|---|
+| Loaded | The running session has it. |
+| On · loads after a reload | On, not loaded yet; **Apply now** loads it into a running Claude Code conversation. |
+| Reload sent, not confirmed | Overdeck sent `/reload-plugins` but could not confirm it loaded. |
+| On · loads after a restart | On, but only a restart or the next launch loads it. |
+| Off · still loaded until a reload | Off, still in the session until **Apply now**. |
+| Off · still loaded until a restart | Off, still in the session until it restarts. |
+| Hidden at launch by Deft / Semgrep | On by settings, but Deft or Semgrep hid it at launch. |
+| On · loads at next launch | The session is not running; it gets the skill when it starts. |
+| Off | Off and not loaded. |
+| Live state unknown | The session started before Overdeck recorded launches, or its harness takes no Overdeck skill settings. |
 
 `pan sync` still installs every skill everywhere; hiding happens per launch, and no skill files are copied, moved, or deleted.
 

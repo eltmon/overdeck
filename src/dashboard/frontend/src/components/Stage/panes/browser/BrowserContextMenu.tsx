@@ -4,13 +4,13 @@
  * Copy, Paste, Paste as plain text, Select all), selected text (Copy), a link (Open in new tab,
  * Open in system browser, Copy link address), an image (Save image, Copy image, Copy image
  * address) — then Back, Forward, Reload, Open page in system browser, Copy page URL and Inspect
- * (disabled until P13). Paste reads this viewer's clipboard; a refusal says so.
+ * (PAN-6049: opens DevTools on the right-clicked element). Paste reads this viewer's clipboard; a
+ * refusal says so.
  */
 import { BROWSER_STREAM_TEXT_LIMIT } from '@overdeck/contracts'
 import { useEffect, useState, type ReactNode } from 'react'
 
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../../../shared/ContextMenu'
-import { DEVTOOLS_NOTE } from './BrowserMenu'
 import { useBrowserChromeContext } from './browserChromeContext'
 import styles from './BrowserContextMenu.module.css'
 
@@ -92,7 +92,7 @@ export function BrowserContextMenu() {
     sections.push([
       item('Open page in system browser', () => actions.openInSystemBrowser(), { disabled: pageUrl === null }),
       item('Copy page URL', () => pageUrl && copy(pageUrl), { disabled: pageUrl === null }),
-      item('Inspect', () => undefined, { disabled: true, title: DEVTOOLS_NOTE }),
+      item('Inspect', () => actions.inspect(menu.id)),
     ])
   }
 

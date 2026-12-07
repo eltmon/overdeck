@@ -6,7 +6,7 @@
  * current settings and stores nothing on the conversation. `refreshSentence` words each answer.
  */
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
-import type { SkillApplyOutcome } from '../CommandDeck/AddSkillsModal';
+import type { SkillApplyOutcome } from './sessionSkills';
 
 export interface RunningSkillConversation {
   name: string;

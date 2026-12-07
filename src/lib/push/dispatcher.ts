@@ -115,9 +115,12 @@ export function createNeedsYouDispatcher(deps: {
   /** D-7: true when the operator answered `key` through Overdeck inside [fromMs, toMs]. */
   wasAnswered?: (key: string, fromMs: number, toMs: number) => boolean;
   newId?: () => string;
+  /** PAN-6264: true while the machine-wide notification pause is active; a paused push is dropped, never queued. */
+  isPaused?: () => boolean;
 }): NeedsYouDispatcher {
   const now = deps.now ?? Date.now;
   const newId = deps.newId ?? randomUUID;
+  const isPaused = deps.isPaused ?? (() => false);
   const startedAt = deps.startedAt ?? now();
   const subjectKeys = new Map<string, Set<string>>();
   const keyOwners = new Map<string, Set<string>>();
@@ -243,7 +246,7 @@ export function createNeedsYouDispatcher(deps: {
       summaryTimer = null;
       const count = pendingSummary;
       pendingSummary = 0;
-      if (count === 0) return;
+      if (count === 0 || isPaused()) return;
       windowSends.push(now());
       deliver({
         kind: 'summary',
@@ -265,6 +268,8 @@ export function createNeedsYouDispatcher(deps: {
       const cfg = deps.readConfig();
       if (!cfg.enabled) return null;
       if (!cfg.events.includes(n.kind as PushEventKind)) return null;
+      // PAN-6264: checked before the rate limit, so a paused push neither counts nor joins the summary.
+      if (isPaused()) return null;
       const t = now();
       windowSends = windowSends.filter(sentAt => sentAt > t - RATE_LIMIT_WINDOW_MS);
       if (windowSends.length >= RATE_LIMIT_MAX) {

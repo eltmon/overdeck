@@ -1404,6 +1404,24 @@
     "commit": "3001ddd865"
   },
   {
+    "local": "src/lib/browser/agent-full-page.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cdp/commands/cdp-full-page-screenshot.ts",
+    "commit": "708c6837453"
+  },
+  {
+    "local": "src/lib/browser/agent-recording.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "f778e0ee62"
+  },
+  {
+    "local": "src/lib/browser/agent-recording.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowserPage.ts",
+    "commit": "f778e0ee62"
+  },
+  {
     "local": "packages/contracts/src/context-envelope.ts",
     "upstream": "t3code",
     "path": "packages/shared/src/composerContextReferences.ts",
@@ -1576,6 +1594,18 @@
     "upstream": "orca",
     "path": "src/main/browser/cookies/session-restore/browser-session-cookie-restore.ts",
     "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/devtools/browserDevToolsDock.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/devtools/browser-devtools-dock.ts",
+    "commit": "3a8da6b4e4c"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/devtools/BrowserDevToolsDock.tsx",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/devtools-dock/BrowserDevToolsDock.tsx",
+    "commit": "3a8da6b4e4c"
   },
   {
     "local": "src/lib/browser/dev-servers/label-proxy.ts",

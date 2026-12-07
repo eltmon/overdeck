@@ -25,7 +25,7 @@ import { AgentsMenu } from './AgentsMenu';
 const CONVERSATIONS = [
   { name: 'fort-fixes', title: 'Fort 3D pop-in fixes', model: 'claude-fable-5-2', createdAt: '2026-07-18T11:00:00.000Z', lastActivityAt: '2026-07-18T11:54:00.000Z' },
 ];
-const PROJECTS = [{ key: 'panopticon-cli', name: 'overdeck', path: '/p/overdeck' }];
+const PROJECTS = [{ key: 'od-registry', name: 'overdeck', path: '/p/overdeck' }];
 
 function agent(overrides: Partial<Agent>): Agent {
   return {
@@ -58,7 +58,7 @@ function issue(identifier: string, title: string): Issue {
 }
 
 function agentRow(id: string, issueId: string): WorkingRow {
-  return { key: `agent:${id}`, kind: 'agent', id, label: issueId, role: 'building', projectKey: 'panopticon-cli', issueId };
+  return { key: `agent:${id}`, kind: 'agent', id, label: issueId, role: 'building', projectKey: 'od-registry', issueId };
 }
 
 const CONVERSATION_ROW: WorkingRow = {

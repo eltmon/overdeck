@@ -11,6 +11,7 @@ import {
 } from '../../../../tests/helpers/overdeck-test-db.js';
 import { EventBus, CostArchive } from '../infra.js';
 import { CostWriter, CostWriterLive } from '../cost.js';
+import { LEGACY_HOME_DIRNAME } from '../../legacy-names.js';
 
 function makeDir(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix));
@@ -181,7 +182,7 @@ describe('CostWriter.reconcile — pi extra roots', () => {
   it('imports global pi and legacy pi roots with issue attribution exactly once', async () => {
     const piHome = makeDir('pan-cost-pi-');
     const globalRoot = join(piHome, '.pi', 'agent', 'sessions');
-    const legacyRoot = join(piHome, '.panopticon', 'agents');
+    const legacyRoot = join(piHome, LEGACY_HOME_DIRNAME, 'agents');
     const globalSession = writePiSession(
       join(globalRoot, '--home-eltmon-Projects-overdeck-workspaces-feature-pan-1788--', 'global.jsonl'),
       'pi-global-session',

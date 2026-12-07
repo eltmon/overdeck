@@ -52,6 +52,7 @@ import {
   memorySaverPolicyFrom,
 } from './memory-saver.js';
 import { makeSiteSeams, type ServerBrowserSiteSeams } from './host-site-seams.js';
+import { makeDevToolsSeams, type ServerBrowserDevToolsSeams } from './host-devtools-seams.js';
 import { createSessionCookieKeeper } from './session-cookies.js';
 import { readHostStatus } from './host-status.js';
 import { createPartitionContexts } from './partition-contexts.js';
@@ -172,7 +173,7 @@ export class ServerBrowser extends Context.Service<
     /** P6 (D-18): P3's `adjust` (viewport setting, appearance) on behalf of an agent. */
     readonly adjustTab: (tabId: string, adjustment: TabAdjustment) => Effect.Effect<void, ServerBrowserError>;
     readonly events: Stream.Stream<BrowserTabEvent>;
-  } & ServerBrowserSiteSeams
+  } & ServerBrowserSiteSeams & ServerBrowserDevToolsSeams
 >()('overdeck/browser/ServerBrowser') {}
 
 /** Runs host Promise code as an Effect with the host's typed errors. */
@@ -926,6 +927,7 @@ export const make = (deps: ServerBrowserDeps) =>
       viewerCounts: makeViewerCounts(tabs),
       adjustTab: makeAdjustTab(attempt, loadTab, internals),
       events: manager.events,
+      ...makeDevToolsSeams({ ensureEngine, headroom: () => assertLaunchHeadroom({ force: false }, deps.engineDeps(deps.readConfig())) }),
       // PAN-6044 seams (host-site-seams.ts).
       ...makeSiteSeams({
         tabs,

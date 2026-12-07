@@ -82,7 +82,7 @@ const WHOLE_FILES = [join('backlog', 'sequence.md')] as const;
 type MigratedItemState = ContinueItemState & { migratedFrom?: string };
 
 export interface MigratePanHomeOptions {
-  /** The state worktree, e.g. `~/.overdeck/state/panopticon-cli`. */
+  /** The state worktree, e.g. `~/.overdeck/state/<projectKey>`. */
   stateRoot: string;
   /** The repo that owns `.pan/` for this project. */
   planHome: string;

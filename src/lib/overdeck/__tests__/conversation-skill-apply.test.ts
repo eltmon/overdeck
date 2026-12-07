@@ -17,6 +17,7 @@ import {
   type SkillApplyRequest,
 } from '../conversation-skill-apply.js';
 import type { HotApplyReady } from '../conversation-skill-hot-apply.js';
+import type { EffectiveSkillSet } from '../../skill-overrides/effective-skills.js';
 import type { LegacyConversation } from '../conversations.js';
 
 const CATALOG = {
@@ -49,6 +50,11 @@ function request(overrides: Partial<SkillApplyRequest> = {}): SkillApplyRequest 
   return { skills: [], packs: [], off: [], restart: false, refresh: false, ...overrides };
 }
 
+const EFFECTIVE = (name: string): EffectiveSkillSet => ({
+  harness: 'claude-code', running: false, appliesSkills: true, liveKnown: false,
+  changeTarget: { kind: 'conversation', name }, count: 0, skills: [], packs: [],
+});
+
 const READY: HotApplyReady = { kind: 'ready', selection: { packs: [] }, mounted: new Map(), warnings: ['selection warning'] };
 
 function harness(rows: LegacyConversation[], overrides: Partial<SkillApplyDeps> = {}) {
@@ -68,6 +74,8 @@ function harness(rows: LegacyConversation[], overrides: Partial<SkillApplyDeps> 
     hotApplyPrecheck: vi.fn(async () => READY),
     hotApplyRun: vi.fn(async () => ({ kind: 'applied' as const, outcome: 'hot' as const, warnings: ['run warning'] })),
     resumeApply: vi.fn(async () => 200),
+    recordHotApply: vi.fn(async () => undefined),
+    loadEffective: vi.fn(async (input) => EFFECTIVE(input.name)),
     ...overrides,
   };
   return { deps, writes };
@@ -142,6 +150,50 @@ describe('applyConversationSkills outcomes', () => {
     const noPluginDir = harness([conv()], { hotApplyPrecheck: async () => ({ kind: 'not-hot', reason: 'no-plugin-dir' }) });
     expect((await applyConversationSkills('conv-a', request({ skills: ['mattpocock/tdd'], restart: true }), { self: false }, noPluginDir.deps)).body)
       .toEqual({ outcome: 'restarted', added: ['mattpocock/tdd'], warnings: [NO_PLUGIN_DIR_WARNING] });
+  });
+});
+
+describe('applyConversationSkills launch record (PAN-6239)', () => {
+  const ready: HotApplyReady = {
+    kind: 'ready',
+    selection: { packs: [{ id: 'mattpocock', skills: [{ name: 'tdd' }, { name: 'grilling' }] }] } as unknown as HotApplyReady['selection'],
+    mounted: new Map(),
+    warnings: [],
+  };
+  const run = (outcome: 'hot' | 'sent' | 'queued') => vi.fn(async () => ({ kind: 'applied' as const, outcome, warnings: [] }));
+
+  it('records the selection\'s packs after a hot apply answers hot', async () => {
+    const { deps } = harness([conv()], { hotApplyPrecheck: vi.fn(async () => ready), hotApplyRun: run('hot') });
+    await applyConversationSkills('conv-a', request({ skills: ['mattpocock/tdd'] }), { self: false }, deps);
+    expect(deps.recordHotApply).toHaveBeenCalledTimes(1);
+    expect(deps.recordHotApply).toHaveBeenCalledWith('conv-a', { mattpocock: ['grilling', 'tdd'] }, 'hot');
+  });
+
+  it('records a queued apply as queued', async () => {
+    const { deps } = harness([conv()], { hotApplyPrecheck: vi.fn(async () => ready), hotApplyRun: run('queued') });
+    await applyConversationSkills('conv-a', request({ skills: ['mattpocock/tdd'] }), { self: false }, deps);
+    expect(deps.recordHotApply).toHaveBeenCalledWith('conv-a', { mattpocock: ['grilling', 'tdd'] }, 'queued');
+  });
+
+  it('never records a needs-restart or next-launch answer', async () => {
+    const restart = harness([conv()]);
+    expect((await applyConversationSkills('conv-a', request({ skills: ['codebase-design'] }), { self: false }, restart.deps)).body)
+      .toMatchObject({ outcome: 'needs-restart' });
+    expect(restart.deps.recordHotApply).not.toHaveBeenCalled();
+    const stopped = harness([conv()], { isAlive: async () => STOPPED });
+    expect((await applyConversationSkills('conv-a', request({ skills: ['mattpocock/tdd'] }), { self: false }, stopped.deps)).body)
+      .toMatchObject({ outcome: 'next-launch' });
+    expect(stopped.deps.recordHotApply).not.toHaveBeenCalled();
+  });
+
+  it('keeps the hot answer when the record update throws', async () => {
+    const { deps } = harness([conv()], {
+      hotApplyPrecheck: vi.fn(async () => ready),
+      hotApplyRun: run('hot'),
+      recordHotApply: vi.fn(async () => { throw new Error('disk full'); }),
+    });
+    const result = await applyConversationSkills('conv-a', request({ skills: ['mattpocock/tdd'] }), { self: false }, deps);
+    expect(result).toEqual({ status: 200, body: { outcome: 'hot', added: ['mattpocock/tdd'], warnings: [] } });
   });
 });
 
@@ -327,8 +379,50 @@ describe('readConversationSkills', () => {
     const { deps } = harness([old, head], { isAlive: async () => STOPPED });
     expect(await readConversationSkills('conv-old', deps)).toEqual({
       status: 200,
-      body: { conversation: 'conv-new', harness: 'codex', running: false, skillOverrides: { 'mattpocock/tdd': true } },
+      body: {
+        conversation: 'conv-new',
+        harness: 'codex',
+        running: false,
+        skillOverrides: { 'mattpocock/tdd': true },
+        effective: EFFECTIVE('conv-new'),
+      },
     });
     expect(await readConversationSkills('conv-zz', deps)).toEqual({ status: 404, body: { error: 'Conversation not found' } });
+  });
+
+  // PAN-6239: the effective set comes from the chain head's cwd, issue and skill map.
+  it('builds the effective set from the chain head', async () => {
+    const old = conv({ id: 1, name: 'conv-old', clearedToConvId: 2, cwd: '/old', issueId: 'PAN-9' });
+    const head = conv({
+      id: 2, name: 'conv-new', tmuxSession: 'conv-new-tmux', cwd: '/repo/workspaces/feature-pan-1', issueId: 'PAN-1',
+      skillOverrides: { 'pstack/unslop': true },
+    });
+    const { deps } = harness([old, head]);
+    await readConversationSkills('conv-old', deps);
+    expect(deps.loadEffective).toHaveBeenCalledWith({
+      cwd: '/repo/workspaces/feature-pan-1',
+      issueId: 'PAN-1',
+      harness: 'claude-code',
+      conversation: 'conv-new-tmux',
+      conversationOverrides: { 'pstack/unslop': true },
+      launchKey: 'conv-new-tmux',
+      running: true,
+      target: 'conversation',
+      name: 'conv-new',
+    });
+  });
+
+  it('answers 500 with the message when the effective set cannot be built', async () => {
+    const { deps } = harness([conv()], { loadEffective: vi.fn(async () => { throw new Error('unknown project: gone'); }) });
+    expect(await readConversationSkills('conv-a', deps)).toEqual({
+      status: 500,
+      body: { error: 'Could not read the skills: unknown project: gone' },
+    });
+  });
+
+  it('never builds the effective set for an unknown conversation', async () => {
+    const { deps } = harness([conv()]);
+    expect((await readConversationSkills('conv-zz', deps)).status).toBe(404);
+    expect(deps.loadEffective).not.toHaveBeenCalled();
   });
 });

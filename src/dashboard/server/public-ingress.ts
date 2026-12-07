@@ -3,10 +3,14 @@
  * internet, and how?". A leaf module: `dashboard-auth.ts`, the request gate, the public
  * MCP middleware and the routes all import it, so it must never import any of them.
  *
- * Two public ingresses exist:
+ * Three public ingresses exist:
  *   - `relay`: the overdeck.ai relay forwarded a TLS connection and this dashboard
  *     terminated it. The decrypted socket is tagged with `markRelaySocket` before HTTP
  *     sees it, with the public client's IP from the relay's `open` frame.
+ *   - `gateway` (PAN-6240): the same, for a stream the relay's shared-address gateway
+ *     (mcp.overdeck.ai) opened (`open.via: "gateway"`); the tag carries `via: 'gateway'`.
+ *     A gateway socket is still a relay socket (`isRelaySocket`), so every relay refusal
+ *     applies to it too.
  *   - `funnel`: Tailscale Funnel terminated TLS and forwarded to 127.0.0.1 with the
  *     `Tailscale-Funnel-Request` header (tailscaled deletes any client-sent copy).
  *
@@ -27,13 +31,15 @@ export type { PublicIngress } from '../../lib/mcp/public-mcp.js';
 export interface RelaySocketTag {
   /** The public client's IP, from the relay's `open` frame. Never copied into `remoteAddress`. */
   clientIp: string;
+  /** PAN-6240: `gateway` for a stream the shared-address gateway opened, else `passthrough`. */
+  via: 'passthrough' | 'gateway';
 }
 
 const relaySockets = new WeakMap<object, RelaySocketTag>();
 
-/** Tag a decrypted relay socket. Call it before the socket reaches the HTTP server. */
-export function markRelaySocket(socket: object, tag: RelaySocketTag): void {
-  relaySockets.set(socket, { clientIp: tag.clientIp });
+/** Tag a decrypted relay socket. Call it before the socket reaches the HTTP server. `via` defaults to `passthrough`. */
+export function markRelaySocket(socket: object, tag: { clientIp: string; via?: RelaySocketTag['via'] }): void {
+  relaySockets.set(socket, { clientIp: tag.clientIp, via: tag.via ?? 'passthrough' });
 }
 
 /** The tag of a relay socket, or null. A non-object is never a relay socket. */
@@ -58,15 +64,26 @@ export function socketOfRequest(request: HttpServerRequest.HttpServerRequest): u
   return (source as Pick<IncomingMessage, 'socket'>).socket;
 }
 
-/** `relay` for a tagged relay socket whatever its headers, `funnel` for Funnel's header, else null. */
+function relayIngressOf(socket: unknown): 'relay' | 'gateway' | null {
+  const tag = relayTagOf(socket);
+  if (tag === null) return null;
+  return tag.via === 'gateway' ? 'gateway' : 'relay';
+}
+
+/**
+ * `relay` (or `gateway`, PAN-6240) for a tagged relay socket whatever its headers, `funnel` for
+ * Funnel's header, else null.
+ */
 export function publicIngressOf(request: HttpServerRequest.HttpServerRequest): PublicIngress | null {
-  if (isRelaySocket(socketOfRequest(request))) return 'relay';
+  const relay = relayIngressOf(socketOfRequest(request));
+  if (relay !== null) return relay;
   return hasFunnelHeader(request.headers as HeaderMap) ? 'funnel' : null;
 }
 
 /** `publicIngressOf` for a raw Node request (handlers that run before the Effect app). */
 export function publicIngressOfIncoming(req: { headers: IncomingHttpHeaders; socket: unknown }): PublicIngress | null {
-  if (isRelaySocket(req.socket)) return 'relay';
+  const relay = relayIngressOf(req.socket);
+  if (relay !== null) return relay;
   return hasFunnelHeader(req.headers) ? 'funnel' : null;
 }
 

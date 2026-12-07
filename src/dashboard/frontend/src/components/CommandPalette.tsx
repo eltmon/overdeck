@@ -45,9 +45,7 @@ import { openNewConversationDialog } from './newConversation/newConversationDial
 import { useFleetSearchActions } from './palette-fleet-hits';
 import { useFileProviderActions } from './palette/fileProvider';
 import { anywherePaletteActions, ANYWHERE_PALETTE_GROUP } from './palette-anywhere-actions';
-import { computerUsePaletteActions } from './palette-computer-use-actions';
-import { usagePaletteActions } from './palette-usage-actions';
-import { restartRecoveryPaletteActions } from './palette-restart-recovery-actions';
+import { useModulePaletteActions } from './palette-module-actions';
 import { useBrowserPaletteActions } from './palette-browser-actions';
 import { rememberRunSession } from './workspace/WorkspaceActionBand';
 import { isAgentRunningStatus } from '../lib/pipeline-state';
@@ -631,10 +629,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
       keywords: ['agents', 'workers'],
       onSelect: () => onNavigate('agents'),
     },
-    ...usagePaletteActions(onNavigate),
     ...anywherePaletteActions(onNavigate),
-    ...computerUsePaletteActions(onNavigate),
-    ...restartRecoveryPaletteActions(),
   ], [onNavigate, onNewWorkspace]);
 
   // ─── Dynamic: issues + agents ─────────────────────────────────────────────
@@ -847,8 +842,10 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
   const fleetActions = useFleetSearchActions(isOpen, debouncedQuery, conversationsOrigin); // PAN-4651: hits from linked machines, "On <label>"
   const fileActions = useFileProviderActions(isOpen, debouncedQuery); // PAN-5289: files of the mounted work dock's root
   const browserActions = useBrowserPaletteActions(onNavigate);
+  const moduleActions = useModulePaletteActions(onNavigate); // PAN-6264 D-14
   const allActions = useMemo<PaletteAction[]>(() => [
     ...browserActions,
+    ...moduleActions,
     ...staticActions,
     ...commandActions,
     ...workspaceActions,
@@ -857,7 +854,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
     ...memoryActions,
     ...fleetActions,
     ...fileActions,
-  ], [browserActions, staticActions, commandActions, workspaceActions, issueActions, agentActions, memoryActions, fleetActions, fileActions]);
+  ], [browserActions, moduleActions, staticActions, commandActions, workspaceActions, issueActions, agentActions, memoryActions, fleetActions, fileActions]);
 
   const filtered = useMemo(() => {
     const trimmed = query.trim();

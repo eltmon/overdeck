@@ -186,7 +186,7 @@ describe("other inputs", () => {
   })
 
   it("lists every error code with its status", () => {
-    expect(BROWSER_AGENT_ERROR_CODES).toHaveLength(25)
+    expect(BROWSER_AGENT_ERROR_CODES).toHaveLength(33)
     expect(BROWSER_AGENT_ERROR_STATUS.browser_timeout).toBe(408)
     expect(BROWSER_AGENT_ERROR_STATUS.browser_result_too_large).toBe(413)
     expect(decodes(BrowserAgentErrorCode, "browser_stale_ref")).toBe(true)

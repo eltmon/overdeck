@@ -79,6 +79,19 @@ describe('listSkillCatalog', () => {
     rmSync(projectRoot, { recursive: true, force: true });
   });
 
+  // PAN-6239: a root skill with `disable-model-invocation: true` carries userInvoked.
+  it('marks a user-invoked skill', async () => {
+    const dir = join(home, '.claude', 'skills', 'unslop');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'SKILL.md'), '---\ndescription: Strip AI patterns.\ndisable-model-invocation: true\n---\nBody.');
+    writeSkill(join(home, '.claude', 'skills'), 'reflect', 'Reflect.');
+    const catalog = await listSkillCatalog({ home });
+    expect(catalog).toEqual([
+      { name: 'reflect', description: 'Reflect.', origin: 'personal' },
+      { name: 'unslop', description: 'Strip AI patterns.', origin: 'personal', userInvoked: true },
+    ]);
+  });
+
   it('keeps first-root-wins precedence', async () => {
     writeSkill(join(home, '.overdeck', 'skills'), 'dup', 'from overdeck');
     writeSkill(join(home, '.claude', 'skills'), 'dup', 'from claude');

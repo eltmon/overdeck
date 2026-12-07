@@ -22,6 +22,7 @@
  */
 import { join } from 'node:path';
 
+import { LEGACY_DB_FILENAME } from '../legacy-names.js';
 import { OVERDECK_DB_FILENAME } from '../overdeck/paths.js';
 
 export interface IsolationGitDir {
@@ -97,7 +98,7 @@ export const OVERDECK_HOME_SECRET_ENTRIES: readonly string[] = [
   'browser-profiles',
   'agent-tokens',
   // Overdeck state: agents reach it through the dashboard API with their scoped token, never the file.
-  ...[OVERDECK_DB_FILENAME, 'panopticon.db', 'cache.db'].flatMap((db) => [db, `${db}-wal`, `${db}-shm`]),
+  ...[OVERDECK_DB_FILENAME, LEGACY_DB_FILENAME, 'cache.db'].flatMap((db) => [db, `${db}-wal`, `${db}-shm`]),
 ];
 
 /**

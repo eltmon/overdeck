@@ -7,6 +7,7 @@
 import type { Command } from 'commander';
 
 import { agentHistory, openEnvironmentPort, registerBrowserAgentCommands } from './browser-agent.js';
+import { registerBrowserObserveCommands } from './browser-observe.js';
 import { registerBrowserProfileCommands } from './browser-profiles.js';
 import { registerBrowserImportCookiesCommand } from './browser-import-cookies.js';
 import { registerBrowserSiteCommands } from './browser-sites.js';
@@ -226,6 +227,7 @@ export function registerBrowserCommands(program: Command): void {
 
   // PAN-6042: the agent verbs on the tab the operator sees (goto, snapshot, click, ...).
   registerBrowserAgentCommands(browser);
+  registerBrowserObserveCommands(browser);
   // PAN-6044: profiles, bindings, reopen; identity, site settings, certificates, permissions.
   registerBrowserProfileCommands(browser);
   registerBrowserImportCookiesCommand(browser);

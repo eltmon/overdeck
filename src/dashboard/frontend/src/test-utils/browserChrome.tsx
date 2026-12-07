@@ -14,6 +14,7 @@ import {
   type BrowserChromeContextValue,
   type BrowserChromeUi,
 } from '../components/Stage/panes/browser/browserChromeContext'
+import { DEFAULT_BROWSER_DEVTOOLS_DOCK_LAYOUT } from '../components/Stage/panes/browser/devtools/browserDevToolsDock'
 
 export const browserTestSnapshot = (over: Partial<BrowserTabSnapshot> = {}): BrowserTabSnapshot => ({
   tabId: 'tab-1',
@@ -59,9 +60,20 @@ const mockActions = (): MockBrowserChromeActions => ({
   toggleDictation: vi.fn(),
   openBrowserSettings: vi.fn(),
   closeContextMenu: vi.fn(),
+  toggleDevTools: vi.fn(),
+  inspect: vi.fn(),
+  closeDevTools: vi.fn(),
+  setDevToolsDock: vi.fn(),
 })
 
-const DEFAULT_UI: BrowserChromeUi = { panel: null, downloadsOpen: false, contextMenu: null, omniboxFocusToken: 0, dictating: false }
+const DEFAULT_UI: BrowserChromeUi = {
+  panel: null,
+  downloadsOpen: false,
+  contextMenu: null,
+  omniboxFocusToken: 0,
+  dictating: false,
+  devtools: { tabIds: new Set(), inspectTabId: null, nonce: 0, layout: DEFAULT_BROWSER_DEVTOOLS_DOCK_LAYOUT },
+}
 
 export interface FakeBrowserChrome extends BrowserChromeContextValue {
   readonly actions: MockBrowserChromeActions

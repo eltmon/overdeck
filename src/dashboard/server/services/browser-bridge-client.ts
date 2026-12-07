@@ -37,7 +37,7 @@ import { getOverdeckHome } from '../../../lib/paths.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { listActiveRemoteAgentStates } from '../../../lib/remote/remote-agents.js';
 import type { NormalizedBrowserNetwork } from '../../../lib/config-yaml/browser-network.js';
-import { agentErrorAnswer, defaultBrowserAgentRouteDeps, OPERATIONS, runtimeFor, type AgentAnswer, type AgentRuntime } from '../routes/browser-agent.js';
+import { agentErrorAnswer, browserAgentRouteDeps, OPERATIONS, runtimeFor, type AgentAnswer, type AgentRuntime } from '../routes/browser-agent.js';
 
 export interface BridgeAnswerFrame {
   readonly v: 1;
@@ -67,7 +67,7 @@ export const defaultBridgedRunDeps: BridgedRunDeps = {
   access: {},
   runtime: () => {
     const service = activeServerBrowser();
-    return service ? runtimeFor(service, defaultBrowserAgentRouteDeps) : null;
+    return service ? runtimeFor(service, browserAgentRouteDeps) : null;
   },
   stagingRoot: () => path.join(getOverdeckHome(), 'tmp', 'browser-bridge'),
   activity: emitActivityEntry,

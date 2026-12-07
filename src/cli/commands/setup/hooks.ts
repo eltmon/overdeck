@@ -60,7 +60,7 @@ import {
 export {
   addOverdeckHookIfMissing,
   applyOverdeckHookRegistrations,
-  pruneLegacyPanopticonHook,
+  pruneLegacyHookTwin,
   HOOK_SCRIPT_NAMES,
   OVERDECK_HOOK_REGISTRATIONS,
   type ClaudeSettings,

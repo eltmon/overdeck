@@ -19,7 +19,7 @@ const SCREENS = [
   { name: 'simple-issue', path: '/issues/PAN-2377', mode: 'simple', marker: '[data-component="simple-issue-page"]' },
   { name: 'board', path: '/board', mode: 'advanced', marker: '[data-testid^="issue-card-"]' },
   { name: 'drawer', path: '/issues/PAN-2377', mode: 'advanced', marker: '[data-component="issue-detail"]' },
-  { name: 'cockpit', path: '/command-deck/panopticon-cli/PAN-2377', mode: 'advanced', marker: '[data-section="Header bar"]' },
+  { name: 'cockpit', path: '/command-deck/overdeck/PAN-2377', mode: 'advanced', marker: '[data-section="Header bar"]' },
 ] as const;
 
 function luminance(rgb: string): number {

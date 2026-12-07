@@ -56,7 +56,7 @@ Source: `ProjectFeature` (`ProjectNode.tsx:48`), `ReviewStatusData`, `IssueCheck
 
 | Field | Type | Example |
 |---|---|---|
-| `projectName` | `String` | `panopticon-cli` |
+| `projectName` | `String` | `overdeck` |
 | `issueId` | `String` (mono) | `PAN-1866` |
 | `title` | `String` | `Backlog Sequencer — AI-ranked whole-backlog DAG with a reproducible markdown source of truth` |
 | `stateLabel` | `String` (canonical) | `in_progress`, `reviewing_on_main`, `verifying_on_main` |
@@ -246,7 +246,7 @@ PR object:
 | `isDraft` | `Boolean` | `false` |
 | `baseRefName` / `headRefName` | `Git ref` | `main` / `feature/pan-1866` |
 | `headRefOid` | `SHA` | `a3f9c1…` |
-| `author` | `{login,name}` | `{login:"panopticon-agent[bot]"}` |
+| `author` | `{login,name}` | `{login:"overdeck-agent[bot]"}` |
 | `createdAt` / `updatedAt` | `Timestamp` | `…` |
 | `reviewDecision` | `Enum(APPROVED\|CHANGES_REQUESTED\|REVIEW_REQUIRED)?` | `null` |
 | `reviewRequests[]` | `Array<{login,name}>` | `[]` |

@@ -207,6 +207,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // The handler admits an agent token only as the issue's own planner, anything else needs admin.
   { method: 'POST', path: '/api/issues/:id/complete-planning', scope: 'operate' },
   { method: 'GET', path: '/api/agents/:id/runtime', scope: 'read:state' },
+  { method: 'GET', path: '/api/agents/:id/skills', scope: 'read:state' },
   { method: 'GET', path: '/api/agents/:id/conversation', scope: 'read:conversations' },
   // PAN-5754 D-7: forwarded CLI verbs; the route enforces each verb's roles and issue itself.
   { method: 'POST', path: '/api/self/cli', scope: 'read:state' },
@@ -271,6 +272,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/backend-restart-recovery/stop', scope: 'operate' },
   // PAN-6054: plan usage (percentages are quota state, not dollars; agents and the Flywheel read headroom).
   { method: 'GET', path: '/api/plan-usage', scope: 'read:state' },
+  // PAN-6264: the machine-wide notification pause; phones read and change it.
+  { method: 'GET', path: '/api/notifications/pause', scope: 'read:state' },
+  { method: 'POST', path: '/api/notifications/pause', scope: 'operate' },
   { method: 'POST', path: '/api/plan-usage/refresh', scope: 'operate' },
   // PAN-6058: the tightest limit, for /m and the desktop tray (passive: records no interest).
   { method: 'GET', path: '/api/plan-usage/tightest', scope: 'read:state' },
@@ -379,6 +383,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-6047 WI-17: the machine door; the handlers take only a machine credential.
   { method: 'GET', path: '/api/machines/dev-servers', scope: 'read:state' },
   { method: 'POST', path: '/api/machines/dev-servers/stop', scope: 'operate' },
+  // PAN-6049: docked DevTools. GET /api/browser/devtools/:revision/* (frontend files) cannot be
+  // listed: a :param matches one segment and the table has no wildcard, so it falls to the admin
+  // default below, which is its intended scope. /ws/browser-devtools needs admin like every /ws/*.
+  { method: 'POST', path: '/api/browser/tabs/:tabId/devtools', scope: 'admin' },
   // PAN-6042: agent browser control (P6). Reads read:state, writes tell; the handler admits only agent tokens and root (D-3).
   { method: 'GET', path: '/api/browser/agent/status', scope: 'read:state' },
   { method: 'GET', path: '/api/browser/agent/tabs', scope: 'read:state' },
@@ -397,6 +405,18 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/agent/dialog', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/resize', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/appearance', scope: 'tell' },
+  // PAN-6043: agent observe and environment (P7).
+  { method: 'POST', path: '/api/browser/agent/console', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/agent/network', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/agent/capture', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/intercept', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/emulate', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/cookies', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/storage', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/clipboard', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/pdf', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/agent/download', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/recording', scope: 'tell' },
   { method: 'GET', path: '/api/browser/agent-access', scope: 'admin' },
   { method: 'PUT', path: '/api/browser/agent-access', scope: 'admin' },
   // PAN-6039: browser history (P3). admin until P6.

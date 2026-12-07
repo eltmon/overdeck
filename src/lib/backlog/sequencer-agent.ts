@@ -225,7 +225,7 @@ export async function spawnSequencerAgent(
   // and carry canonical statuses; normalize to tracker `Issue` objects so the
   // backlog ranking pipeline can read `issue.ref`/`issue.state` (PAN-1866 fix).
   const allIssues = normalizeBacklogIssues(rawIssues);
-  // Scope to Panopticon/overdeck issues only for now. The sequencer is a single
+  // Scope to Overdeck (PAN-*) issues only for now. The sequencer is a single
   // global runner; ranking every connected project's open issues (MIN/KRUX/TIN/…)
   // bloats the manifest and isn't meaningful for an overdeck-only sequence.
   // PAN-1999 generalizes this to one sequencer per project — drop the filter then.

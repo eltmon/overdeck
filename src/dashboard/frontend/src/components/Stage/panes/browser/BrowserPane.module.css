@@ -63,10 +63,25 @@
   cursor: default;
 }
 
+/* PAN-6049: the body and the docked DevTools, side by side or stacked. */
+.bodySplit {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.bodySplit[data-devtools-side='right'] {
+  flex-direction: row;
+}
+
 .body {
   position: relative;
   flex: 1;
   min-height: 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }

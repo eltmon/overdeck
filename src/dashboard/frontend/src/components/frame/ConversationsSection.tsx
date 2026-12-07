@@ -116,7 +116,7 @@ export function ConversationsSection({ selectedProject }: { selectedProject: str
   }, [registeredProjects]);
   // PAN-5883: a project header opens that project's deck on its Home pane — the
   // project switcher's destination. Headers carry the registry key; the deck key
-  // is the project's name (projectDeckKey), so they can differ (panopticon-cli → overdeck).
+  // is the project's name (projectDeckKey), so they can differ (a key that differs from its display name).
   const openProjectGroup = (projectKey: string) => {
     const project = registeredProjects.find((p) => p.key === projectKey);
     if (project) selectProject(projectDeckKey(project));

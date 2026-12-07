@@ -221,9 +221,13 @@ pan project rename <key> <newName>
 
 # Example: keep the stable `myn` key and change its display name
 pan project rename myn "Mind Your Now"
+
+# Rename a project's registration key (stop the dashboard first)
+pan project rename-key <oldKey> <newKey> --dry-run
+pan project rename-key <oldKey> <newKey>
 ```
 
-The registration key is the stable identifier stored as the project's YAML map key. It is derived when the project is registered and cannot be renamed. The display name is the human-facing label shown throughout Overdeck; it can be renamed, but it cannot match another project's registration key or display name, ignoring letter case.
+The registration key is the stable identifier stored as the project's YAML map key. It is derived when the project is registered. To change it, run `pan project rename-key <oldKey> <newKey>` with the dashboard stopped (`pan down`): it moves every store keyed by the key (database rows, the memory home, triggers, machine records and more), records the old key in `former_keys`, and redirects old dashboard URLs to the new key. Run it with `--dry-run` first to see what would move. The new key uses lower-case letters, digits, `-` and `_`. The display name is the human-facing label shown throughout Overdeck; it can be renamed, but it cannot match another project's registration key or display name, ignoring letter case.
 
 In the dashboard, use the pencil beside the name on the project page, or right-click the **Issues** header in the left column and choose **Rename project**. Both controls open an inline editor for the display name while preserving the registration key.
 
@@ -264,6 +268,7 @@ projects:
 | `owner` | No | The label of the owner group this project shows under in the dashboard's project switcher. Display only: it never changes which account acts on the repository. See [Owner groups](#owner-groups). |
 | `jira` | No | Jira settings for a `tracker: jira` project: `site` (Jira site URL), `deployment` (`cloud` or `datacenter`), and `status_map` (Jira status name per Overdeck state). See [Issue Tracker Integration](/configuration/issue-trackers#jira-integration). |
 | `issue_prefixes` | No | Array of prefixes for multi-prefix trackers (e.g., `[F, US, DE, TA]`) |
+| `former_keys` | No | Registration keys the project had before `pan project rename-key`, oldest first. Written by the command; dashboard URLs that carry one redirect to the current key. |
 | `issue_pattern` | No | Accepted but not read today: issue IDs are always parsed as `PREFIX-NUMBER` or a Rally artifact ID. |
 | `issue_routing` | No | Label-based routing rules |
 | `workspace_command` | No | Custom workspace creation script |

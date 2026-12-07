@@ -76,6 +76,8 @@ export interface ViewerHandle {
   readonly push: (output: ViewerOutput) => void;
   /** The `<select>` menu this viewer was last offered, if still open. */
   selectMenu: OfferedSelect | null;
+  /** PAN-6049 (D-11): the last right-button press this viewer sent, in top-frame CSS px. */
+  contextPoint: { readonly x: number; readonly y: number } | null;
 }
 
 /** A viewer as the control and input modules see it (viewer.ts makes it). */

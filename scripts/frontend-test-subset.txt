@@ -16,12 +16,14 @@ src/App/appChromeLabels.test.ts
 src/App/hooks/__tests__/useAppShortcuts.test.tsx
 src/App/hooks/__tests__/useAppShortcuts.usage.test.ts
 src/App/hooks/pendingInputNotification.test.ts
+src/App/hooks/useDesktopActivityNotifications.test.tsx
 src/App/hooks/useLivePendingAgentInputs.test.tsx
 src/App/hooks/useMcpSignInNotifications.test.tsx
 src/App/hooks/usePendingInputAnnouncements.test.tsx
 src/App/hooks/usePendingInputDialogs.loop-hold.test.tsx
 src/App/hooks/usePendingInputDialogs.permission-hold.test.tsx
 src/App/hooks/usePendingInputDialogs.permission-notify.test.tsx
+src/App/hooks/usePermissionNotifications.test.tsx
 src/App/routes.bots.test.tsx
 src/App/routes.legacy-redirect.test.ts
 src/App/routes.linked.test.ts
@@ -50,7 +52,6 @@ src/components/CommandDeck/ProjectTree/ProjectNode.test.tsx
 src/components/CommandDeck/ProjectTree/featureStateBadge.test.ts
 src/components/CommandDeck/SessionView/SessionPanel.test.tsx
 src/components/CommandDeck/ZoneCOverviewTabs/__tests__/MarkdownTab.test.tsx
-src/components/CommandDeck/__tests__/AddSkillsModal.test.tsx
 src/components/CommandDeck/__tests__/CommandDeck.render-count.test.tsx
 src/components/CommandDeck/__tests__/ConversationActionMenu.addSkills.test.tsx
 src/components/CommandDeck/__tests__/ConversationList.render-count.test.tsx
@@ -564,6 +565,7 @@ src/components/home/__tests__/HomeComposer.test.tsx
 src/components/home/__tests__/HomeComposerProjectChip.test.tsx
 src/components/home/__tests__/HomeSendButton.test.tsx
 src/components/home/__tests__/HomeSkillMenuChrome.test.tsx
+src/components/home/__tests__/NotificationPauseButton.test.tsx
 src/components/home/__tests__/homeComposerIntents.test.ts
 src/components/home/__tests__/homeSendPlan.test.ts
 src/components/home/__tests__/homeSkills.test.ts
@@ -615,6 +617,7 @@ src/components/mobile/__tests__/MobileChrome.test.tsx
 src/components/mobile/__tests__/MobileConversations.test.tsx
 src/components/mobile/__tests__/MobileIssueSheet.test.tsx
 src/components/mobile/__tests__/MobileNeedsYou.test.tsx
+src/components/mobile/__tests__/MobileNotificationsPaused.test.tsx
 src/components/mobile/__tests__/MobilePipeline.test.tsx
 src/components/mobile/__tests__/MobileUsage.test.tsx
 src/components/mobile/__tests__/brand.test.tsx
@@ -628,6 +631,7 @@ src/components/newConversation/__tests__/NewConversationDialog.test.tsx
 src/components/open/OpenPathHost.test.tsx
 src/components/palette-browser-actions.test.ts
 src/components/palette-conversation-hits.test.ts
+src/components/palette-notification-actions.test.ts
 src/components/plan-usage/__tests__/AccountsSection.test.tsx
 src/components/plan-usage/__tests__/NativeSwapDialog.test.tsx
 src/components/plan-usage/__tests__/PlanUsageEmptyState.test.tsx
@@ -691,6 +695,9 @@ src/components/skills/AddPacksDialog.test.tsx
 src/components/skills/SkillControls.test.tsx
 src/components/skills/SkillOverridesPanel.test.tsx
 src/components/skills/SkillPacksSection.test.tsx
+src/components/skills/SkillsButton.test.tsx
+src/components/skills/SkillsPanel.test.tsx
+src/components/skills/sessionSkills.test.ts
 src/components/system-health-ui-no-loss.test.tsx
 src/components/terminal/TerminalDrawer.pending.test.tsx
 src/components/terminal/terminalControlFrames.test.ts
@@ -757,6 +764,7 @@ src/lib/__tests__/monaco-setup.test.ts
 src/lib/__tests__/nativeQuietReads.test.tsx
 src/lib/__tests__/navigateToDecision.test.ts
 src/lib/__tests__/needsYouTarget.test.ts
+src/lib/__tests__/notificationPause.test.ts
 src/lib/__tests__/noteDelivery.test.ts
 src/lib/__tests__/noteSendTargets.test.ts
 src/lib/__tests__/paneLayout.preset.test.ts

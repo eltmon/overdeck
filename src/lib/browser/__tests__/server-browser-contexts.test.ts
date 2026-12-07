@@ -166,6 +166,18 @@ describe("ServerBrowserContexts", () => {
     }
   });
 
+  it("passes scratch page context options to the shared context (PAN-6049 reader page)", async () => {
+    const browser = makeBrowser();
+    launches.launch.mockResolvedValue(browser as unknown as Browser);
+    const pool = new ServerBrowserContexts(options());
+    try {
+      await pool.scratchPage({ javaScriptEnabled: false });
+      expect(browser.newContext).toHaveBeenCalledWith({ javaScriptEnabled: false });
+    } finally {
+      await pool.close();
+    }
+  });
+
   it("closes a scratch context when creating its page fails", async () => {
     const browser = makeBrowser();
     launches.launch.mockResolvedValue(browser as unknown as Browser);

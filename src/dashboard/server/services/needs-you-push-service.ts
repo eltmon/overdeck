@@ -28,6 +28,7 @@
 import { getAgentState } from '../../../lib/agents/agent-state-read.js';
 import { loadConfigSync } from '../../../lib/config-yaml.js';
 import type { PushEventKind } from '../../../lib/config-yaml/push-config.js';
+import { isNotificationsPaused } from '../../../lib/notifications/pause.js';
 import { readRecordedAgentStopAt } from '../../../lib/overdeck/event-reads.js';
 import {
   edgeNotificationFromEvent,
@@ -179,6 +180,8 @@ export function startNeedsYouPushService(deps: {
   now?: () => number;
   /** PAN-6118: cached issue title for private push titles; defaults to the registered issue-cache resolver. */
   issueTitle?: (issueId: string) => string | null | undefined;
+  /** PAN-6264: defaults to isNotificationsPaused. */
+  isPaused?: () => boolean;
 }): void {
   if (state !== null) return;
   const history = deps.history ?? getPushHistory();
@@ -191,6 +194,7 @@ export function startNeedsYouPushService(deps: {
     now,
     history,
     wasAnswered: operatorAnsweredBetween,
+    isPaused: deps.isPaused ?? (() => isNotificationsPaused()),
   });
   const store = deps.store ?? getEventStore();
 

@@ -23,7 +23,7 @@ import {
 } from '../../../../../src/lib/overdeck/conversations.js';
 
 // PAN-3917: conversations and favourites live in the overdeck DB — the
-// panopticon schema that backed conversations-db is gone.
+// legacy database schema that backed conversations-db is gone.
 let testDb: OverdeckTestDb;
 
 beforeEach(() => {

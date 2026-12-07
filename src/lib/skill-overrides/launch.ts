@@ -32,6 +32,7 @@ import type { MountSelection } from '../skill-packs/mount.js';
 import { resolveLaunchScope, type LaunchSkillContext } from './launch-scope.js';
 import type { SkillOverrideLayers } from './resolve.js';
 import { claudeAvailableSkillsPath, codexAvailableSkillsPath } from './launcher-lines.js';
+import { packsOfSelection } from './launch-record.js';
 import { renderUnloadedSkillsBlock, type UnloadedPack } from './unloaded-skills.js';
 
 /** A selected `claude-plugin` pack's declared MCP servers and whether the operator consented to them (PAN-5165). */
@@ -188,31 +189,43 @@ async function writeAvailableSkillsFailOpen(path: string, content: string): Prom
   }
 }
 
+/** What a pack step applied: its warnings, and pack id -> mounted skill names for the launch record (PAN-6239). */
+export interface AppliedPacks {
+  warnings: string[];
+  packs: Record<string, string[]>;
+}
+
 /**
  * Build the mount and point the Claude plugin link at it (or remove the link), then write the
  * "Skills you can load" block beside the link (PAN-6211).
- * `exclude` drops whole packs (SageOx when its wiring is off, PAN-2444). Returns warnings.
+ * `exclude` drops whole packs (SageOx when its wiring is off, PAN-2444).
  */
-export async function applyClaudePacks(ctx: LaunchSkillContext, link: string, exclude?: ReadonlySet<string>): Promise<string[]> {
+export async function applyClaudePacks(ctx: LaunchSkillContext, link: string, exclude?: ReadonlySet<string>): Promise<AppliedPacks> {
   const { buildMount, linkClaudeMount } = await import('../skill-packs/mount.js');
   const { selection, warnings, unloaded } = await resolveLaunchPackSelection(ctx, exclude);
   await linkClaudeMount(link, await buildMount(selection));
   const block = renderUnloadedSkillsBlock(unloaded, { conversation: Boolean(ctx.conversation) });
-  return [...warnings, ...(await writeAvailableSkillsFailOpen(claudeAvailableSkillsPath(link), block))];
+  return {
+    warnings: [...warnings, ...(await writeAvailableSkillsFailOpen(claudeAvailableSkillsPath(link), block))],
+    packs: packsOfSelection(selection),
+  };
 }
 
 /**
  * Build the mount and write the Codex pack block and plugin cache (or remove them), then write the
- * "Skills you can load" block into `$CODEX_HOME` (PAN-6211). Returns warnings.
+ * "Skills you can load" block into `$CODEX_HOME` (PAN-6211).
  */
-export async function applyCodexPacks(ctx: LaunchSkillContext, codexHome: string, exclude?: ReadonlySet<string>): Promise<string[]> {
+export async function applyCodexPacks(ctx: LaunchSkillContext, codexHome: string, exclude?: ReadonlySet<string>): Promise<AppliedPacks> {
   const { buildMount, writeCodexPackBlock } = await import('../skill-packs/mount.js');
   const { selection, warnings, unloaded } = await resolveLaunchPackSelection(ctx, exclude);
   await writeCodexPackBlock(codexHome, await buildMount(selection));
   const block = renderUnloadedSkillsBlock(unloaded, { conversation: Boolean(ctx.conversation) });
   // The Codex launcher `cat`s its instruction files with no separator, so a non-empty block starts on its own paragraph.
   const content = block ? `\n\n${block}` : '';
-  return [...warnings, ...(await writeAvailableSkillsFailOpen(codexAvailableSkillsPath(codexHome), content))];
+  return {
+    warnings: [...warnings, ...(await writeAvailableSkillsFailOpen(codexAvailableSkillsPath(codexHome), content))],
+    packs: packsOfSelection(selection),
+  };
 }
 
 /**

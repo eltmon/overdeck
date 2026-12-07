@@ -43,6 +43,9 @@ export class FakeRequest {
   isNavigationRequest() {
     return true;
   }
+  resourceType() {
+    return 'document';
+  }
   frame() {
     return this.frameRef;
   }
@@ -351,6 +354,9 @@ export function hostHarness(
         contextOptions.onContextClose?.(current as unknown as BrowserContext);
         if (key === 'default') context.closed = false;
         return true;
+      },
+      scratchPage: async () => {
+        throw new Error('scratchPage is not faked');
       },
       close: async () => {
         for (const page of context.pagesOpened) await page.close();

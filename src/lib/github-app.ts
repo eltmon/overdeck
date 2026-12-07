@@ -714,12 +714,12 @@ export function resetAppBotLoginCache(): void {
  * The bot identity for git config: the App's slug from `app-slug` (or one
  * {@link resolveAppBotLogin} already resolved). This only names commits. Who
  * approved a merge is decided by {@link resolveAppBotLogin}, which never
- * guesses; the legacy name stands in here only when the slug is unknown.
+ * guesses; the default slug stands in here only when the slug is unknown.
  */
 export function getBotIdentity(appConfig?: GitHubAppConfig): { name: string; email: string } {
   const config = appConfig || loadGitHubAppConfig();
   const appId = config?.appId || '0';
-  const slug = readAppSlugFile() ?? resolvedAppSlug ?? 'panopticon-agent';
+  const slug = readAppSlugFile() ?? resolvedAppSlug ?? 'overdeck-agent';
   return {
     name: `${slug}[bot]`,
     email: `${appId}+${slug}[bot]@users.noreply.github.com`,

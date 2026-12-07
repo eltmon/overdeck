@@ -24,7 +24,7 @@ vi.mock('../../../lib/selectors/needsYou', async (importOriginal) => {
 import { NeedsYouIndicator } from '../NeedsYouIndicator';
 
 const PROJECTS = [
-  { key: 'panopticon-cli', name: 'overdeck', path: '/p/overdeck' },
+  { key: 'od-registry', name: 'overdeck', path: '/p/overdeck' },
   { key: 'dfai', name: 'DFAI', path: '/p/dfai' },
 ];
 
@@ -86,7 +86,7 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
 
   it('groups items under their project display name and puts project-less ones under Other', async () => {
     renderIndicator([
-      item('issue:PAN-1', { title: 'PAN-1 — Overdeck work', projectKey: 'panopticon-cli' }),
+      item('issue:PAN-1', { title: 'PAN-1 — Overdeck work', projectKey: 'od-registry' }),
       item('flywheel:abc', { kind: 'flywheel', title: 'Flywheel', ask: 'decide the scope' }),
       item('conversation:fort', { title: 'Fort 3D', projectKey: 'dfai' }),
     ]);

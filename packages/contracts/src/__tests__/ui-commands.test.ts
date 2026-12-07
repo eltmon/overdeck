@@ -35,7 +35,7 @@ describe("UiCommand", () => {
 
 describe("projectDeckKey", () => {
   it("returns the name when the project has one", () => {
-    expect(projectDeckKey({ key: "panopticon-cli", name: "overdeck" })).toBe("overdeck")
+    expect(projectDeckKey({ key: "od-registry", name: "overdeck" })).toBe("overdeck")
   })
 
   it("falls back to the key when there is no name", () => {
@@ -50,7 +50,7 @@ describe("projectDeckKey", () => {
 describe("uiOpenSummary", () => {
   it("names the file when relPath is non-empty", () => {
     expect(
-      uiOpenSummary({ deckKey: "overdeck", rootId: "project:panopticon-cli", relPath: "features/mission-control.mdx" }),
+      uiOpenSummary({ deckKey: "overdeck", rootId: "project:od-registry", relPath: "features/mission-control.mdx" }),
     ).toBe("Opened features/mission-control.mdx in overdeck")
   })
 
@@ -61,7 +61,7 @@ describe("uiOpenSummary", () => {
   })
 
   it("names the root folder when relPath is empty and rootId is not an issue root", () => {
-    expect(uiOpenSummary({ deckKey: "overdeck", rootId: "project:panopticon-cli", relPath: "" })).toBe(
+    expect(uiOpenSummary({ deckKey: "overdeck", rootId: "project:od-registry", relPath: "" })).toBe(
       "Opened root folder in overdeck",
     )
   })

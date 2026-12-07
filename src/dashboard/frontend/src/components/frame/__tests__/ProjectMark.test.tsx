@@ -4,7 +4,7 @@ import { PROJECT_MARK_COLORS, ProjectMark, projectMarkColor } from '../ProjectMa
 
 describe('projectMarkColor (PAN-5335 WI-9/D-8)', () => {
   it('is pinned for the keys the PRD names', () => {
-    expect(projectMarkColor('panopticon-cli')).toBe('#4f46e5');
+    expect(projectMarkColor('overdeck')).toBe('#4d7c0f');
     expect(projectMarkColor('mind-your-now')).toBe('#be185d');
     expect(projectMarkColor('dfai')).toBe('#92400e');
     expect(projectMarkColor('krux')).toBe('#0369a1');

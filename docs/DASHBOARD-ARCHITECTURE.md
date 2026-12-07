@@ -42,6 +42,9 @@ at once. Revisit this if the steady-state heap passes 1 GiB.
 - `/ws/browser?tabId=<id>` — Effect route (`routes/browser-stream.ts`, PAN-6038): one server
   browser tab as JPEG frames (binary) plus JSON control, tab and prompt messages; viewer input
   back. Needs the `admin` scope. See [BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md#stream-protocol).
+- `/ws/browser-devtools?tabId=<id>` — Effect route (`routes/browser-devtools.ts`, PAN-6049): the
+  CDP relay for docked DevTools, between the DevTools frontend and the tab's page. Needs the
+  `admin` scope. See [BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md#devtools-p13).
 
 Every upgrade passes `authorizeDashboardUpgrade` (`ws-auth.ts`): trusted-or-absent
 Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBOARD-AUTH.md).
@@ -2480,7 +2483,7 @@ maps a conversation to an explorer root id. The first matching rule wins:
 5. A cwd at or under a project path → `project:<key>`; the longest path wins.
 6. Otherwise `null`.
 
-`useRootLabel(rootId)` returns the project name (never `panopticon-cli` when a
+`useRootLabel(rootId)` returns the project name (never a key such as `od-registry` when a
 name exists), `<ID> · <title cut to 40 chars>` for an issue, the workspace row
 name or `Edit workspace`, and `null` for a `null` root.
 
@@ -3331,7 +3334,7 @@ the differences below.
   (`conversationProjectGroups.tsx`) renders a button for a real project when
   `ConversationList` gets `onOpenProject`; `ConversationsSection` supplies it and
   calls `selectProject(projectDeckKey(project))`, because the header carries the
-  registry key (`panopticon-cli`) while the deck key is the project's name
+  registry key (`od-registry`) while the deck key is the project's name
   (`overdeck`). The **No project** header has no button.
 
 ### Home-less decks in `panesStore`

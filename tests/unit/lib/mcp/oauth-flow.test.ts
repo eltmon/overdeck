@@ -183,6 +183,7 @@ describe('the authorize page (D-11)', () => {
   it('escapes the client name and puts the nonce on every script and style tag', () => {
     const html = renderAuthorizePage({
       nonce: 'bm9uY2U=', requestId: 'a'.repeat(32), clientName: '<img src=x onerror=alert(1)>', redirectHost: 'claude.ai', approvalCode: 'KQZT-MWRB',
+      sharedAddress: false,
     });
     expect(html).toContain('&lt;img');
     expect(html).not.toContain('<img');
@@ -193,12 +194,20 @@ describe('the authorize page (D-11)', () => {
   });
 
   it('keeps a hostile request id from closing the script', () => {
-    const html = renderAuthorizePage({ nonce: 'n', requestId: '</script><script>alert(1)</script>', clientName: 'c', redirectHost: 'h', approvalCode: 'AAAA-AAAA' });
+    const html = renderAuthorizePage({ nonce: 'n', requestId: '</script><script>alert(1)</script>', clientName: 'c', redirectHost: 'h', approvalCode: 'AAAA-AAAA', sharedAddress: false });
     expect(html.match(/<\/script>/g)).toHaveLength(1);
   });
 
+  it('names the shared address only for a sign-in through it (PAN-6240)', () => {
+    const page = (sharedAddress: boolean) =>
+      renderAuthorizePage({ nonce: 'n', requestId: 'a'.repeat(32), clientName: 'ChatGPT', redirectHost: 'mcp.overdeck.ai', approvalCode: 'AAAA-AAAA', sharedAddress });
+    expect(page(true)).toContain('overdeck.ai can read the MCP traffic of this sign-in');
+    expect(page(true)).toContain('This sign-in comes through the shared address mcp.overdeck.ai.');
+    expect(page(false)).not.toContain('shared address');
+  });
+
   it('names the product a known client stands for (PAN-6236 FR-6)', () => {
-    const base = { nonce: 'n', requestId: 'a'.repeat(32), redirectHost: 'h', approvalCode: 'AAAA-AAAA' };
+    const base = { nonce: 'n', requestId: 'a'.repeat(32), redirectHost: 'h', approvalCode: 'AAAA-AAAA', sharedAddress: false };
     expect(renderAuthorizePage({ ...base, clientName: 'Cursor' })).toContain('Cursor (Grok Bot registers as Cursor) wants access to this Overdeck.');
     const chatgpt = renderAuthorizePage({ ...base, clientName: 'ChatGPT' });
     expect(chatgpt).toContain('ChatGPT wants access to this Overdeck.');

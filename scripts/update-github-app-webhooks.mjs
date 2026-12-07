@@ -62,7 +62,7 @@ async function main() {
 
   const appId = readFileSync(appIdPath, 'utf-8').trim();
   const privateKey = readFileSync(privateKeyPath, 'utf-8');
-  const appSlug = existsSync(appSlugPath) ? readFileSync(appSlugPath, 'utf-8').trim() : 'panopticon-agent';
+  const appSlug = existsSync(appSlugPath) ? readFileSync(appSlugPath, 'utf-8').trim() : 'overdeck-agent';
 
   // Create or reuse smee.io channel
   const smeeUrlPath = join(APP_DIR, 'smee-url');

@@ -34,6 +34,7 @@ import {
   type BrowserTabSnapshot,
   type BrowserViewportSetting,
   type BrowserAppearance,
+  type BrowserAgentEnvironment,
   type BrowserNote,
 } from '@overdeck/contracts';
 
@@ -48,6 +49,8 @@ import { checkAgentUrl, type NavigationPolicyInput } from './navigation-policy.j
 import { resolveDialog } from './page-dialogs.js';
 import { BrowserControlInterrupted } from './session-control.js';
 import { runOnSystemLane } from './tab-control.js';
+import { listTabDownloads } from './tab-downloads.js';
+import { blockedPrints } from './tab-print.js';
 
 /** What the operations need from the browser host (the routes adapt `ServerBrowser`). */
 export interface AgentBrowserHost {
@@ -83,6 +86,12 @@ export interface AgentBrowserDeps {
   readonly publishReveal: (request: RevealRequest) => void;
   /** The profile agents of an owner use (`agentProfileFor`, D-9); injected so tests need no profile store. */
   readonly agentProfile: ResolveOwnerProfile;
+  /**
+   * PAN-6043 (D-18): what agents changed or started on a tab (`agent-environment.ts`
+   * `environmentOf`). Injected by the routes, since importing the observe modules here would make
+   * an import cycle; status omits `environment` without it.
+   */
+  readonly environmentOf?: (tab: ServerTab) => BrowserAgentEnvironment;
   /** A tab's unsent Design Mode notes; defaults to the note store (PAN-6041). */
   readonly listNotes?: (tabId: string) => Promise<BrowserNote[]>;
   /** PAN-6047 D-10: the machine an owner's new tabs run on; default this machine. */
@@ -193,6 +202,15 @@ export class AgentBrowser {
     }
   }
 
+  /**
+   * PAN-6043 D-17: undoing what the caller set up (emulate reset, intercept disable, capture and
+   * record stop) runs on the system lane with no claim, so it works while a person controls
+   * the tab. The feature module checks the caller started what it ends.
+   */
+  runTeardown<A>(target: TargetTab, work: (tab: ServerTab) => Promise<A>): Promise<A> {
+    return this.deps.host.withLiveTab(target.snapshot.tabId, (tab) => runOnSystemLane(tab, work));
+  }
+
   /** The effects host for one live tab (agent-effects.ts). */
   effectsHost(tab: ServerTab, pageChange?: ActionEffectsHost['pageChange']): ActionEffectsHost {
     return {
@@ -201,6 +219,7 @@ export class AgentBrowser {
       observeTabEvents: this.deps.host.observeTabEvents,
       dialog: () => (tab.dialog ? { type: tab.dialog.type, message: tab.dialog.message } : null),
       fileChooser: () => (tab.fileChooser ? { multiple: tab.fileChooser.multiple, accept: tab.fileChooser.accept } : null),
+      blockedPrints: () => blockedPrints(tab),
       ...(pageChange ? { pageChange } : {}),
     };
   }
@@ -298,6 +317,9 @@ export class AgentBrowser {
       fileChooser: tab.fileChooser ? { multiple: tab.fileChooser.multiple, accept: tab.fileChooser.accept } : null,
       ...(viewport ? { viewport } : {}),
       profileId: snapshot.profileId,
+      // D-13: download URLs can carry signed tokens, so an agent never sees another profile's.
+      ...(caller.kind === 'agent' && target.foreignProfile ? {} : { downloads: listTabDownloads(snapshot.tabId) }),
+      ...(this.deps.environmentOf ? { environment: this.deps.environmentOf(tab) } : {}),
       tabs,
     };
   }

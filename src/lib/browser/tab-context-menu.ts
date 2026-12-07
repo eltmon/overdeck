@@ -8,7 +8,10 @@
  *   runs the command (D-10);
  * - `contextAction copyImage` fetches the menu's image through the tab's context (at most 10 MiB)
  *   and sends it to the controller as `clipboard{image}`;
- * - `contextAction saveImage` saves the image as one of the tab's downloads.
+ * - `contextAction saveImage` saves the image as one of the tab's downloads;
+ * - `contextAction inspect` (PAN-6049, D-11) finds the node under the controller's last right-button
+ *   press (top-frame CSS px, so elements in same-process iframes resolve), falling back to the
+ *   menu's probe point, and asks the tab's docked DevTools to select it (`inspectSink`).
  */
 import { randomUUID } from 'node:crypto';
 
@@ -17,6 +20,7 @@ import { Effect } from 'effect';
 
 import { pushChromeOutput } from './chrome-output.js';
 import { onProbeEvent } from './chrome-probe.js';
+import { inspectSink } from './devtools-tabs.js';
 import type { ServerTab, TabChromeFeature } from './host-types.js';
 import { saveUrlAsDownload } from './tab-downloads.js';
 
@@ -53,7 +57,7 @@ export async function runEditCommand(tab: Pick<ServerTab, 'cdp'>, command: EditC
 }
 
 interface MenuState {
-  latest: { readonly id: string; readonly imageUrl: string | null } | null;
+  latest: { readonly id: string; readonly imageUrl: string | null; readonly x: number; readonly y: number } | null;
   stop: (() => void) | null;
 }
 
@@ -70,17 +74,32 @@ async function copyImage(tab: ServerTab, url: string): Promise<void> {
   pushChromeOutput(tab, { type: 'clipboard', image: { mime, base64: body.toString('base64') } }, { controllerOnly: true });
 }
 
+/** Selects the node at the point in the tab's docked DevTools; no node there sends nothing. */
+async function inspectAt(tab: ServerTab, point: { readonly x: number; readonly y: number }): Promise<void> {
+  try {
+    const { backendNodeId } = (await tab.cdp.send('DOM.getNodeForLocation', {
+      x: Math.round(point.x),
+      y: Math.round(point.y),
+      includeUserAgentShadowDOM: false,
+      ignorePointerEventsNone: true,
+    })) as { readonly backendNodeId: number };
+    inspectSink(tab.tabId, backendNodeId);
+  } catch {
+    // No node at that point.
+  }
+}
+
 export const feature: TabChromeFeature = {
   install: async (tab) => {
     const state: MenuState = { latest: null, stop: null };
     menus.set(tab, state);
     state.stop = onProbeEvent(tab, 'contextmenu', (event) => {
       const id = randomUUID();
-      state.latest = { id, imageUrl: event.imageUrl };
+      state.latest = { id, imageUrl: event.imageUrl, x: event.x, y: event.y };
       pushChromeOutput(tab, { type: 'contextMenu', id, ...event }, { controllerOnly: true });
     });
   },
-  input: (tab, _viewer, message, internals) =>
+  input: (tab, viewer, message, internals) =>
     Effect.promise(async () => {
       if (message.type === 'editCommand') {
         await runEditCommand(tab, message.command);
@@ -89,7 +108,12 @@ export const feature: TabChromeFeature = {
       if (message.type !== 'contextAction') return false;
       const latest = menus.get(tab)?.latest;
       // Only the menu still open answers; an older menu's action is dropped.
-      if (!latest || latest.id !== message.menuId || latest.imageUrl === null) return true;
+      if (!latest || latest.id !== message.menuId) return true;
+      if (message.action === 'inspect') {
+        await inspectAt(tab, viewer.contextPoint ?? { x: latest.x, y: latest.y });
+        return true;
+      }
+      if (latest.imageUrl === null) return true;
       if (message.action === 'copyImage') await copyImage(tab, latest.imageUrl);
       else await saveUrlAsDownload(tab, internals, latest.imageUrl);
       return true;

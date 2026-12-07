@@ -110,11 +110,10 @@ docker-compose.devcontainer.yml
 
 # Pan sync manifest (tracks what pan sync installed — workspace-specific)
 .claude/.overdeck-manifest.json
-# Panopticon skill-installer manifest (tracks what panopticon sync installed — workspace-specific)
+# Pre-rename skill-installer manifest (tracks what the old sync installed — workspace-specific)
 .claude/.panopticon-manifest.json
-# Machine-local panopticon project registry — a leftover from the pre-rebrand
-# panopticon-cli checkout. The canonical projects.yaml lives in ~/.panopticon
-# (compat) and ~/.overdeck/ (canonical); neither is the repo's concern.
+# Machine-local project registry directory left by a pre-rename checkout. The
+# canonical projects.yaml lives in ~/.overdeck/; neither is the repo's concern.
 .panopticon/
 # Workspace-specific Claude Code sync targets (local tooling, not source of truth)
 .claude/agents/

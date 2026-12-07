@@ -116,6 +116,15 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/lib/browser/agent-browser.ts`, `agent-page-ops.ts` | The agent operations over the host. |
 | `src/lib/browser/agent-upload.ts` | The files of `browser_act upload`: each is opened once, the open file's location is checked against the caller's upload roots, and its bytes (under 50 MiB per upload) are read from that handle and given to the page. No path reaches the browser. |
 | `src/dashboard/server/routes/browser-agent.ts`, `src/lib/mcp/tools-browser.ts`, `src/cli/commands/browser-agent.ts` | The `/api/browser/agent/*` routes, the `browser_*` MCP tools, the `pan browser` agent verbs. |
+| `packages/contracts/src/browser-observe.ts` | Agent observe and environment wire schemas (PAN-6043): console, network, capture, intercept, emulate, cookies, storage, clipboard, PDF, download and record inputs and answers. `BrowserAgentEnvironment` and `BrowserAgentMedia` live in `browser-automation.ts`. |
+| `src/lib/browser/agent-observe-runtime.ts`, `agent-observe-end.ts` | P7 seams: `ObserveRuntime`, the profile data rule (`denyForeignData`), capture and write paths, the header deny-list, helper pages; the claim-end ender lists. |
+| `src/lib/browser/agent-logs.ts`, `agent-har.ts`, `agent-intercept.ts` | Console and network reads, HAR capture, per-tab request rules. |
+| `src/lib/browser/agent-environment.ts`, `agent-media.ts`, `agent-credentials.ts` | Offline, headers, geolocation, media (through `applyAppearance`), HTTP sign-in; `environmentOf` for status. `agent-media.ts` and `agent-credentials.ts` are leaves. |
+| `src/lib/browser/agent-cookies.ts`, `agent-web-storage.ts`, `agent-clipboard.ts`, `tab-clipboard.ts` | Cookies, local and session storage, clipboard read and write, the tab's clipboard record. |
+| `src/lib/browser/agent-pdf.ts`, `tab-print.ts`, `agent-full-page.ts` | `browser_pdf`, the `window.print` shim (chrome feature), the full-page screenshot (Orca structure port). |
+| `src/lib/browser/agent-download.ts`, `tab-downloads.ts` | `browser_download`; agent downloads in the agent folder, `awaitTabDownload`, `saveBufferAsDownload`. |
+| `src/lib/browser/agent-recording.ts`, `agent-recording-state.ts` | `browser_record` (t3code port) and the running-recording leaf `pointerFor` draws into. |
+| `src/dashboard/server/routes/browser-agent-observe.ts`, `src/lib/mcp/tools-browser-observe.ts`, `src/cli/commands/browser-observe.ts` | The eleven observe routes, the `browser_*` observe tools, the `pan browser` observe verbs. |
 | `src/dashboard/frontend/src/components/Stage/panes/browser/AgentBrowserCursor.tsx`, `BrowserAgentBadge.tsx`, `src/dashboard/frontend/src/lib/uiCommands/revealBrowserTab.ts`, `Settings/browser/AgentsPanel.tsx` | The agent cursor (t3code port), the badge, reveal, and Settings → Browser → Agents & memory. |
 | `packages/contracts/src/browser-dev-servers.ts`, `browser-network.ts` | P11 wire schemas: `BrowserDevServer`, `BrowserDevServerList`, the stop input and errors; `BrowserNetworkSettings` and the upstream proxy schemes. `BrowserExecutionHost` lives in `browser.ts`. |
 | `src/lib/browser/dev-servers/listeners.ts` | Listening TCP sockets: `/proc/net/tcp{,6}` (Linux), `lsof` (macOS), `netstat` + `tasklist` (Windows). Port of t3code `PortScanner.ts` / `windowsTcpListeners.ts`. |
@@ -244,6 +253,8 @@ Every mutation calls the dashboard mutation guard. The tab routes above stay `ad
 
 - **P2 (stream viewer, done in PAN-6038):** `ServerBrowser.attachViewer({ tabId, canOperate, maxWidth, maxHeight, quality })` returns a scoped `BrowserViewer { output, input }`; while any viewer is attached the tab is never freed. Tab events reach viewers as `tab`, `popup` and `gone` outputs.
 - **P6 (agent browser tools, done in PAN-6042):** see [Agent browser control](#agent-browser-control-p6).
+- **P7 (agent observe and environment, done in PAN-6043):** see [Agent observe and environment](#agent-observe-and-environment-p7).
+- **P16 (retention):** capture and download folder retention, and the recording frame-rate and key-press settings (SPEC state 48).
 - **P8 (profiles):** every tab has a `profileId`, fixed at open. P8 added profiles, partitions and site settings; see below.
 
 ## Profiles and site settings (P8)
@@ -638,8 +649,7 @@ The table is kept in `src/lib/browser/__tests__/agent-browser.slow.test.ts`.
 ### Seams for later pillars
 
 - **P3 (tab strip):** `BrowserAgentBadge` and the snapshot `agent` field (tab event `agent`).
-- **P7 (observe):** the per-tab `consoleEntries`/`networkEntries` buffers (`tab-diagnostics.ts`)
-  and action effects (`downloads` counts only; saving is P7's).
+- **P7 (observe, done in PAN-6043):** see [Agent observe and environment](#agent-observe-and-environment-p7).
 - **P10 (vault):** withheld page text and the `passkeyRequest` effect are not reported yet.
 - **P11 (network, done in PAN-6047):** agents on linked machines reach this browser through the
   [bridge](#bridge-protocol), and `browser_open` takes an `environment-port` target. The loopback
@@ -876,8 +886,9 @@ locally when two or more are connected; the operator never goes. The request fra
 ```
 
 An upload's files are read on the linked machine with the P6 checks and sent as bytes with `paths`
-blanked. Only the `OPERATIONS` paths of `routes/browser-agent.ts` go down the bridge; any other
-answers 501 `browser_bridge_unsupported`. A call home does not answer within 70 s is 504
+blanked. Only the `OPERATIONS` paths of `routes/browser-agent.ts` go down the bridge; any other,
+including P7's observe routes (`routes/browser-agent-observe.ts`), answers 501
+`browser_bridge_unsupported`. A call home does not answer within 70 s is 504
 `browser_bridge_timeout`; a closed bridge fails pending calls with 503 `browser_bridge_lost`. With
 no bridge and no local engine, the 503 message adds "No home machine has connected its browser to
 this machine."
@@ -918,3 +929,161 @@ answer 413 `browser_bridge_too_large`.
   live in CI.
 - **CP-5 (label proxy with a dev server's WebSocket): passed.** `label-proxy.slow.test.ts` loads an
   HTTP + WebSocket echo server through its label URL in the real host.
+
+## DevTools (P13)
+
+PAN-6049 (ORCA-38). Chromium's DevTools frontend docks inside the browser pane, below or to the
+right of the page. Opened from **⋯ → Open DevTools** or the page context menu's **Inspect**.
+
+### Modules
+
+| Module | Role |
+| --- | --- |
+| `src/lib/browser/devtools-relay.ts` | `openDevToolsRelay`: CDP JSON between one frontend socket and a `newCDPSession` page session; child sessions; the blocked and inert method lists; the readiness signal and Inspect delivery; `resolveRawSession` |
+| `src/lib/browser/devtools-tabs.ts` | Per-tab registry: 4 sockets per tab, the Memory Saver hold, the 10 s pending Inspect, closing a closed tab's sockets; `inspectSink` for the context menu |
+| `src/lib/browser/devtools-frontend.ts` | The reader page, the frontend cache per revision, path and content-type checks, `frontendHeaders`, the storage shim |
+| `src/lib/browser/host-devtools-seams.ts` | `ServerBrowser.devToolsReaderPage`: a JavaScript-disabled scratch page of the shared browser, after the launch headroom check |
+| `src/dashboard/server/routes/browser-devtools.ts` | The open, asset and socket routes |
+| `src/dashboard/frontend/src/components/Stage/panes/browser/devtools/` | The dock (Orca port): layout, divider, header actions, the frame |
+
+`tab-context-menu.ts` resolves Inspect: `DOM.getNodeForLocation` at the controller's last
+right-button press (`ViewerHandle.contextPoint`, top-frame CSS px, so same-process iframes
+resolve), else the menu's probe point, then `inspectSink(tabId, backendNodeId)`.
+
+### Routes
+
+| Method and path | Scope | Answer |
+| --- | --- | --- |
+| `POST /api/browser/tabs/:tabId/devtools` | `admin` | `BrowserDevToolsOpenResult` (`revision`, `frontendPath`, `socketPath`); 404 `tab_not_found`; 409 `tab_not_live` (a crashed tab is never relaunched) or `devtools_limit`; 503 `devtools_unsupported` or `devtools_frontend_unavailable`; engine failures as the tab routes answer them |
+| `GET /api/browser/devtools/:revision/*` | `admin` (the route-scope table's default; a `:param` matches one segment, so the wildcard path has no row) | A frontend file. The path comes from the raw URL, case kept; `devtools_app.html` is served `no-cache` with the storage shim, every other file `immutable` |
+| `GET /ws/browser-devtools?tabId=<id>` | `admin` (upgrade gate, as `/ws/browser`) | The relay |
+
+Close codes (`BROWSER_DEVTOOLS_CLOSE`): 4401 the credential was revoked, 4404 the tab closed, 4409
+the tab already has 4 DevTools sockets, 4410 the page closed or was replaced (Reconnect attaches to
+the new page), 4501 the relay cannot attach. 1009 closes a socket whose inbound message is over
+16 MiB or whose unsent output passes 64 MiB.
+
+### Same-origin frame and storage
+
+The frontend runs in `<iframe sandbox="allow-scripts allow-same-origin allow-popups allow-modals
+allow-downloads">` served by the dashboard. An opaque origin (`sandbox="allow-scripts"` alone) was
+rejected: there DevTools' module workers (the formatter for pretty-print, the heap-snapshot worker
+for Memory) and its `sessionStorage` and `indexedDB` throw `SecurityError` (probe P-12).
+
+Hosted DevTools reads every `localStorage` key as its preference and runs `localStorage.clear()`
+for "Restore defaults". The storage shim, injected at the top of `devtools_app.html`, replaces
+`localStorage` and `sessionStorage` with views over keys prefixed `overdeck-devtools:`, so DevTools
+never reads or clears the dashboard's keys.
+
+Accepted risk: the frontend runs with the dashboard's origin, so a bug in it that executes
+page-supplied script could call dashboard APIs. It is Chromium's own code; only `admin` dashboard
+credentials can open it; the sandbox attribute only guards against accidental navigation, because
+`allow-scripts` with `allow-same-origin` is not a security boundary. A later issue may move DevTools
+to its own origin.
+
+### Relay rules
+
+The relay reaches Playwright's in-process session (`CRSession`) through
+`context._connection.toImpl(cdpSession)._session` and registers the flattened child sessions
+(out-of-process iframes, workers) the frontend attaches to with `createChildSession`. It never
+sends on Playwright's root session: `Target.attachToTarget` there crashed the Node process with
+`Duplicate target` (probe P-3a). When the shape check fails, the open route answers
+`devtools_unsupported`. `devtools.slow.test.ts` pins the shape to the installed playwright-core.
+
+Frontend calls to these methods are refused with `-32000` (`BLOCKED_METHODS`): `Browser.close`,
+`Browser.crash`, `Browser.crashGpuProcess`, `Browser.setDownloadBehavior`,
+`Browser.grantPermissions`, `Browser.resetPermissions`, `Browser.setPermission`,
+`Target.attachToBrowserTarget`, `Target.closeTarget`, `Target.createTarget`,
+`Target.createBrowserContext`, `Target.disposeBrowserContext`, `Target.exposeDevToolsProtocol`.
+These answer `{}` without reaching Chromium (`INERT_METHODS`): `Page.startScreencast`,
+`Page.stopScreencast`, `Page.screencastFrameAck`.
+
+The readiness signal is the first successful page-level `DOM.getDocument` result the relay
+forwards. An Inspect requested before it is delivered right after it as a synthetic
+`Overlay.inspectNodeRequested { backendNodeId }`; a socket past it gets the event at once. An
+Inspect waits at most 10 s for a socket of its tab. When DevTools closes, the relay detaches its
+session (Playwright sends `Runtime.runIfWaitingForDebugger`, then `Target.detachFromTarget`), so a
+page paused at a breakpoint resumes.
+
+### CP-7 result
+
+DevTools runs in the dashboard through a CDP relay over Playwright's pipe, with the frontend read
+from the engine's `devtools://devtools/bundled/` files. No Chromium debugging port is opened.
+`src/lib/browser/__tests__/devtools.slow.test.ts` checks it against real Chromium: the frontend
+renders the target's Elements tree in the dock's sandboxed frame, a dashboard key survives
+DevTools' `localStorage.clear()`, a module worker constructs, a late cross-site iframe runs, a page
+paused at `debugger;` resumes when the frontend closes, and an Inspect requested before readiness at
+150 % zoom selects the right element. The readiness signal above held; the planned fallback (after
+the frontend's first `Overlay.setShowViewportSizeOnResize`) was not needed.
+
+## Agent observe and environment (P7)
+
+PAN-6043. Agents read what a tab does and change how it behaves, on top of P6's caller, scope,
+control and access rules. Each feature is one `src/lib/browser/agent-<feature>.ts` module; the
+routes hand it `runtime.observe` (`ObserveRuntime`: the agent browser, sessions, the Overdeck
+home and the request_secret folder).
+
+### Observe routes
+
+| Method and path | Scope | Tool | Answer |
+| --- | --- | --- | --- |
+| `POST /api/browser/agent/console` | `read:state` | `browser_console` | `{ entries, total, truncated, now, untrusted }` |
+| `POST /api/browser/agent/network` | `read:state` | `browser_network` | `{ entries, total, truncated, now, untrusted }` |
+| `POST /api/browser/agent/capture` | `tell` | `browser_capture` | start, or stop with the HAR `path` |
+| `POST /api/browser/agent/intercept` | `tell` | `browser_intercept` | `{ rules, hits, untrusted }` |
+| `POST /api/browser/agent/emulate` | `tell` | `browser_emulate` | `{ environment, geolocationPermission?, message? }` |
+| `POST /api/browser/agent/cookies` | `tell` | `browser_cookies` | `{ cookies? , deleted?, untrusted }` |
+| `POST /api/browser/agent/storage` | `tell` | `browser_storage` | `{ value? , entries?, untrusted }` |
+| `POST /api/browser/agent/clipboard` | `tell` | `browser_clipboard` | `{ text?, source?, note?, untrusted? }` |
+| `POST /api/browser/agent/pdf` | `read:state` | `browser_pdf` | `{ path, sizeBytes }` |
+| `POST /api/browser/agent/download` | `tell` | `browser_download` | `{ downloadId, state, path, … }` |
+| `POST /api/browser/agent/recording` | `tell` | `browser_record` | start, or stop with the video `path` |
+
+`browser_screenshot` gains `fullPage`; `browser_status` gains `downloads` and `environment`.
+New error codes: `browser_profile_data_denied`, `browser_write_path_denied`,
+`browser_secret_path_denied` (403); `browser_capture_active`, `browser_capture_not_active`,
+`browser_recording_active`, `browser_recording_not_active`, `browser_intercept_limit` (409).
+
+### Rules
+
+- **Profile data (D-3).** On a tab of another profile an agent may use console, network, PDF,
+  screenshots and recording (a person watching sees all of that). Cookies, storage, clipboard,
+  HAR capture, intercept, emulate and download answer `browser_profile_data_denied`. The operator
+  is never refused.
+- **Per tab (D-4).** Every override goes to the tab's own page or CDP session; context-wide
+  setters (`context.setOffline`, `setGeolocation`, `setExtraHTTPHeaders`, `setHTTPCredentials`,
+  `grantPermissions`, `route`) are never used. Cookies are the one profile-wide write.
+- **Intercept (D-6).** Rules are `page.route` handlers. `continue` calls `route.fallback`, never
+  `route.continue()`, and never changes the URL, method or body, so P6's context route still sees
+  and blocks every request. Header overrides pass the deny-list (`Host`, `Cookie`, `Proxy-*`,
+  `Sec-*`, hop-by-hop names, pseudo-headers). At most 20 rules per tab.
+- **Media (D-7).** `site-display.ts` `applyAppearance` owns `Emulation.setEmulatedMedia`: it adds
+  the agent's media features and type (the leaf `agent-media.ts`) to the same call as the
+  operator's color scheme, since each call replaces every feature.
+- **Lifecycle (D-17).** The environment, credentials and intercept rules (`ENVIRONMENT_ENDERS`)
+  and a HAR capture or recording (`OBSERVATION_ENDERS`) belong to the claim that made them.
+  `AgentSessionsHost.claimEnded` runs every ender on release, close and the idle sweep;
+  `tab-control.ts` `onControlTaken` runs the environment enders when a person takes control (a
+  capture or recording keeps running). Teardown (`emulate reset`, `intercept disable`,
+  `capture stop`, `record stop`) runs through `AgentBrowser.runTeardown` on the system lane with
+  no claim; an agent ends only what it started. All P7 state lives in WeakMaps keyed by the tab,
+  so a crash replacement starts clean.
+- **Write paths (D-16).** P7 writes only to `~/.overdeck/tmp/browser-captures/<agent>`,
+  `~/.overdeck/tmp/browser-downloads/<agent>` and a `browser_download path` inside the caller's
+  roots (`resolveAgentWritePath`, exclusive create).
+- **Print (D-12).** `tab-print.ts` replaces `window.print` with a hidden random binding: an
+  agent-led tab counts `effects.blockedPrints`; a tab a person controls saves a PDF to the
+  downloads shelf (one per 10 s); a tab nobody controls ignores it.
+
+### P7 checkpoint results
+
+| Check | Result |
+| --- | --- |
+| CP-7A intercept keeps P6's blocks | Holds: with a `continue` rule on `**/*` (navigation, redirect, link, fetch and `<img>`, cross-site iframe, WebSocket, popup) and with a `fulfill` rule serving a page that fetches the blocked port, the blocked listener got no request. No fallback needed. |
+| CP-7B `Host` header refused | Holds in `browser_emulate` and in an intercept rule. |
+| CP-7C clipboard read | Holds on Linux. Headless Chromium keeps its own clipboard, isolated in both directions from the X clipboard (planning check under `xvfb-run`: a headless copy left the X clipboard empty, and a headless paste ignored an `xclip` write). A helper page's paste reads the browser's own clipboard (the agent's write and the page's copy). macOS and Windows answer only the tab's clipboard record until checked there. |
+| CP-7D recording | Holds: `MediaRecorder` runs in the helper page; a 2 s recording writes a non-empty video. |
+
+The table is kept in `src/lib/browser/__tests__/agent-observe.slow.test.ts`. Also observed: the
+print shim is in place only once the tab's chrome features finish installing after the page
+opens, so a page that prints during its first load is not caught.

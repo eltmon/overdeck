@@ -25,6 +25,7 @@ import {
   type ResolvedProjectIntent,
 } from '../../lib/projects/create.js';
 import { performProjectCreate, finishProjectSetup } from '../../lib/projects/create-perform.js';
+import { projectRenameKeyCommand, type ProjectRenameKeyOptions } from './project-rename-key.js';
 import type { ProjectCreateFailure } from '../../lib/projects/create-errors.js';
 
 /**
@@ -709,8 +710,15 @@ export function registerProjectCommands(command: Command): void {
 
   command
     .command('rename <key> <newName>')
-    .description('Rename a project\'s display name (the registration key stays unchanged)')
+    .description('Rename a project\'s display name (use rename-key to change the registration key)')
     .action(projectRenameCommand);
+
+  command
+    .command('rename-key <oldKey> <newKey>')
+    .description('Rename a project\'s registration key and move every store keyed by it')
+    .option('--dry-run', 'Print what would move and change nothing')
+    .option('--json', 'Print the plan or result as JSON')
+    .action((oldKey: string, newKey: string, options: ProjectRenameKeyOptions) => projectRenameKeyCommand(oldKey, newKey, options));
 
   command
     .command('remove <nameOrPath>')

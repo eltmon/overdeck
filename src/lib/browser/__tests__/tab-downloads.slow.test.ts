@@ -54,6 +54,7 @@ describe('downloads against real Chromium (PAN-6039, WI-14)', () => {
             return context;
           },
           closeContext: (profileId) => pool.closeContext(profileId),
+          scratchPage: (options) => pool.scratchPage(options),
           close: () => pool.close(),
         };
       },

@@ -65,7 +65,7 @@ export interface BotsFlowDeps {
 
 export const defaultBotsFlowDeps: BotsFlowDeps = {
   savePublicMcp,
-  saveMcpRelay,
+  saveMcpRelay: (enabled) => saveMcpRelay({ enabled }),
   loadMcpRelay,
   writeClipboard,
   now: () => Date.now(),

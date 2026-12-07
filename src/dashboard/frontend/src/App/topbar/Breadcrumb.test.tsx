@@ -7,7 +7,7 @@ import { resetDeckLayoutStore, useDeckLayoutStore } from '../../lib/deckLayoutSt
 import { presetLayout } from '../../lib/paneLayout';
 import { Breadcrumb } from './Breadcrumb';
 
-const PROJECTS = [{ key: 'panopticon-cli', name: 'overdeck', path: '/p/overdeck' }];
+const PROJECTS = [{ key: 'od-registry', name: 'overdeck', path: '/p/overdeck' }];
 
 function renderCrumb(ui: React.ReactElement) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -30,18 +30,18 @@ describe('Breadcrumb (PAN-5292 WI-E8)', () => {
   });
 
   it('reads the registered project name and the active pane label on the Command Deck, never the key', () => {
-    const paneId = usePanesStore.getState().addPane('panopticon-cli', { paneType: 'agent', label: 'Fort 3D' });
-    expect(usePanesStore.getState().activePaneByWorkspace['panopticon-cli']).toBe(paneId);
+    const paneId = usePanesStore.getState().addPane('od-registry', { paneType: 'agent', label: 'Fort 3D' });
+    expect(usePanesStore.getState().activePaneByWorkspace['od-registry']).toBe(paneId);
 
-    renderCrumb(<Breadcrumb activeTab="command-deck" selectedProjectKey="panopticon-cli" />);
+    renderCrumb(<Breadcrumb activeTab="command-deck" selectedProjectKey="od-registry" />);
 
     const crumb = screen.getByTestId('topbar-crumb');
     expect(crumb).toHaveTextContent('overdeck/Fort 3D');
-    expect(crumb).not.toHaveTextContent('panopticon-cli');
+    expect(crumb).not.toHaveTextContent('od-registry');
   });
 
   it('falls back to Home when the deck has no active pane yet', () => {
-    renderCrumb(<Breadcrumb activeTab="command-deck" selectedProjectKey="panopticon-cli" />);
+    renderCrumb(<Breadcrumb activeTab="command-deck" selectedProjectKey="od-registry" />);
     expect(screen.getByTestId('topbar-crumb')).toHaveTextContent('overdeck/Home');
   });
 
@@ -82,12 +82,12 @@ describe('Breadcrumb (PAN-5292 WI-E8)', () => {
   });
 
   it('shows only the page title on other routes', () => {
-    renderCrumb(<Breadcrumb activeTab="flywheel" selectedProjectKey="panopticon-cli" />);
+    renderCrumb(<Breadcrumb activeTab="flywheel" selectedProjectKey="od-registry" />);
     expect(screen.getByTestId('topbar-crumb')).toHaveTextContent(/^Flywheel$/);
   });
 
   it('hides the crumb below sm (PAN-5585)', () => {
-    const { unmount } = renderCrumb(<Breadcrumb activeTab="flywheel" selectedProjectKey="panopticon-cli" />);
+    const { unmount } = renderCrumb(<Breadcrumb activeTab="flywheel" selectedProjectKey="od-registry" />);
     expect(screen.getByTestId('topbar-crumb')).toHaveClass('max-sm:hidden');
     unmount();
 

@@ -34,6 +34,7 @@ export const UNGATED_ROUTE_POLICIES: ReadonlyArray<UngatedRoutePolicy> = [
   { surface: 'GET *', guard: 'public', reason: 'static SPA shell and assets; remote plain-HTTP browsers get "Use HTTPS" (plain-http-guard.ts)' },
   { surface: 'GET /ws/rpc', guard: 'route', reason: 'authorizeRpcUpgrade: trusted Origin, then a credential with a read scope' },
   { surface: 'GET /ws/browser', guard: 'route', reason: 'authorizeDashboardUpgrade: trusted Origin, then a credential with the admin scope' },
+  { surface: 'GET /ws/browser-devtools', guard: 'route', reason: 'authorizeDashboardUpgrade: trusted Origin, then a credential with the admin scope (PAN-6049)' },
   {
     surface: 'GET /oauth/account/callback',
     guard: 'route',

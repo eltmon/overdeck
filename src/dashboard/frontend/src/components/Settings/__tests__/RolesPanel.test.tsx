@@ -273,7 +273,7 @@ describe('RolesPanel', () => {
     expect(screen.queryByText('Hide sub-roles')).not.toBeInTheDocument();
 
     expect(screen.getByTestId('flywheel-scope-help').textContent)
-      .toBe("Orchestrate only the Panopticon repo's issues.");
+      .toBe("Orchestrate only the Overdeck repo's issues.");
     expect(screen.getByTestId('flywheel-scope-not-merge-train').textContent)
       .toMatch(/separate from whether the merge train is enabled for a project/);
   });

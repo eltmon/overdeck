@@ -47,6 +47,7 @@ import { setupAutoPresoWebSocket } from './ws-autopreso.js';
 import { installChannelListener } from './channel-listener.js';
 import { installAgentApiSocket } from './agent-api-socket.js';
 import { plainHttpNavigationGuard } from './plain-http-guard.js';
+import { formerProjectKeyRedirectResponse } from './former-project-key-redirect.js';
 import { recordPairingExchangeFailure, takePairingById } from './pairing-credentials.js';
 import { currentApprovalService } from './services/directory-approval.js';
 import { getOverdeckVersion } from './routes/misc/shared.js';
@@ -135,6 +136,7 @@ import { browserRouteLayer } from './routes/browser.js'
 import { browserAgentRouteLayer } from './routes/browser-agent.js'
 import { browserDevServersRouteLayer } from './routes/browser-dev-servers.js'
 import { machinesDevServersRouteLayer } from './routes/machines-dev-servers.js'
+import { browserAgentObserveRouteLayer } from './routes/browser-agent-observe.js'
 import { browserProfilesRouteLayer } from './routes/browser-profiles.js'
 import { browserCookieImportRouteLayer } from './routes/browser-cookie-import.js'
 import { browserSitesRouteLayer } from './routes/browser-sites.js'
@@ -142,6 +144,7 @@ import { browserHistoryRouteLayer } from './routes/browser-history.js'
 import { browserDownloadsRouteLayer } from './routes/browser-downloads.js'
 import { browserDropRouteLayer } from './routes/browser-drop.js'
 import { browserStreamRouteLayer } from './routes/browser-stream.js'
+import { browserDevToolsRouteLayer } from './routes/browser-devtools.js'
 import { browserDesignRouteLayer } from './routes/browser-design.js'
 import { colorThemesRouteLayer } from './routes/color-themes.js'
 import { vaultRouteLayer } from './routes/vault.js'
@@ -191,6 +194,7 @@ import { githubIdentitiesRouteLayer } from './routes/github-identities.js';
 import { diskAlertRouteLayer } from './routes/disk-alert.js';
 import { backendRestartRecoveryRouteLayer } from './routes/backend-restart-recovery.js';
 import { usageLimitHoldRouteLayer } from './routes/usage-limit-hold.js';
+import { notificationsRouteLayer } from './routes/notifications.js';
 import { shutdownRouteLayer } from './routes/shutdown.js';
 import { harnessAutoUpdateRouteLayer } from './routes/harness-auto-update.js';
 import { telemetryClientConfigRouteLayer } from './routes/telemetry-client-config.js';
@@ -410,6 +414,10 @@ const staticRouteLayer = HttpRouter.add(
         return HttpServerResponse.text('Not Found', { status: 404 });
       }
 
+      // PAN-6230: a page load under a former project key redirects to the current key.
+      const formerKey = yield* formerProjectKeyRedirectResponse(url.value.pathname, url.value.search);
+      if (formerKey) return formerKey;
+
       // SPA fallback: serve index.html for client-side routes
       const indexPath = pathService.resolve(staticRoot, 'index.html');
       const indexInfo = yield* fileSystem
@@ -499,6 +507,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   browserAgentRouteLayer,
   browserDevServersRouteLayer, // PAN-6047
   machinesDevServersRouteLayer, // PAN-6047
+  browserAgentObserveRouteLayer, // PAN-6043
   browserProfilesRouteLayer, // PAN-6044
   browserCookieImportRouteLayer, // PAN-6045
   browserSitesRouteLayer, // PAN-6044
@@ -506,6 +515,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   browserDownloadsRouteLayer, // PAN-6039
   browserDropRouteLayer, // PAN-6039
   browserStreamRouteLayer,
+  browserDevToolsRouteLayer, // PAN-6049
   browserDesignRouteLayer,
   colorThemesRouteLayer,
   vaultRouteLayer,
@@ -555,6 +565,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   diskAlertRouteLayer,
   backendRestartRecoveryRouteLayer,
   usageLimitHoldRouteLayer,
+  notificationsRouteLayer,
   shutdownRouteLayer,
   harnessAutoUpdateRouteLayer,
   telemetryClientConfigRouteLayer,

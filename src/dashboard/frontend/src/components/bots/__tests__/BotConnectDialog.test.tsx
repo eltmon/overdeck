@@ -71,6 +71,8 @@ describe('BotConnectDialog', () => {
     expect(screen.getByRole('dialog', { name: 'Connect ChatGPT' })).toBeInTheDocument();
     expect(screen.getByText('Turn on Public MCP')).toBeInTheDocument();
     expect(screen.getByText('Get this machine an address through overdeck.ai')).toBeInTheDocument();
+    // PAN-6240: only the machine's own address is the unreadable one.
+    expect(screen.getByText("At this machine's own address the relay passes encrypted traffic and cannot read it.")).toBeInTheDocument();
     expect(screen.getByText('You can turn both off at any time, on the Bots page or in Settings → Anywhere.')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Turn on and connect' })).toHaveFocus());
 

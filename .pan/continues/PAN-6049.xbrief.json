@@ -1,0 +1,272 @@
+{
+  "version": "1",
+  "issueId": "PAN-6049",
+  "created": "2026-12-07T05:34:19.706Z",
+  "updated": "2026-12-07T07:39:00.435Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T07:39Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-07T07:39:00.435Z"
+    }
+  ],
+  "items": {
+    "wi-1-contracts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6049",
+      "claimedAt": "2026-12-07T05:34:19.706Z",
+      "doneAt": "2026-12-07T05:40:28.972Z"
+    },
+    "wi-1-contracts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:40:28.972Z"
+    },
+    "wi-1-contracts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:40:28.972Z"
+    },
+    "wi-1-contracts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:40:28.972Z"
+    },
+    "wi-2-relay": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6049",
+      "claimedAt": "2026-12-07T05:40:33.946Z",
+      "doneAt": "2026-12-07T05:44:10.171Z"
+    },
+    "wi-2-relay.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:44:10.171Z"
+    },
+    "wi-2-relay.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:44:10.171Z"
+    },
+    "wi-2-relay.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:44:10.171Z"
+    },
+    "wi-2-relay.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:44:10.171Z"
+    },
+    "wi-3-registry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6049",
+      "claimedAt": "2026-12-07T05:44:14.090Z",
+      "doneAt": "2026-12-07T05:45:13.098Z"
+    },
+    "wi-3-registry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:45:13.098Z"
+    },
+    "wi-3-registry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:45:13.098Z"
+    },
+    "wi-3-registry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:45:13.098Z"
+    },
+    "wi-3-registry.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:45:13.098Z"
+    },
+    "wi-4-reader-seam": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6049",
+      "claimedAt": "2026-12-07T05:45:14.077Z",
+      "doneAt": "2026-12-07T05:47:44.092Z"
+    },
+    "wi-4-reader-seam.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:47:44.092Z"
+    },
+    "wi-4-reader-seam.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:47:44.092Z"
+    },
+    "wi-4-reader-seam.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:47:44.092Z"
+    },
+    "wi-5-frontend-files": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6049",
+      "claimedAt": "2026-12-07T05:47:45.438Z",
+      "doneAt": "2026-12-07T05:51:38.770Z"
+    },
+    "wi-5-frontend-files.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:51:38.770Z"
+    },
+    "wi-5-frontend-files.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:51:38.770Z"
+    },
+    "wi-5-frontend-files.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:51:38.770Z"
+    },
+    "wi-5-frontend-files.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:51:38.770Z"
+    },
+    "wi-5-frontend-files.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:51:38.770Z"
+    },
+    "wi-6-routes": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:01:59.911Z"
+    },
+    "wi-6-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:01:59.911Z"
+    },
+    "wi-6-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:01:59.911Z"
+    },
+    "wi-6-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:01:59.911Z"
+    },
+    "wi-6-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:01:59.911Z"
+    },
+    "wi-6-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:01:59.911Z"
+    },
+    "wi-7-inspect-server": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6049",
+      "claimedAt": "2026-12-07T06:02:01.288Z",
+      "doneAt": "2026-12-07T06:04:47.779Z"
+    },
+    "wi-7-inspect-server.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:04:47.779Z"
+    },
+    "wi-7-inspect-server.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:04:47.779Z"
+    },
+    "wi-7-inspect-server.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:04:47.779Z"
+    },
+    "wi-7-inspect-server.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:04:47.779Z"
+    },
+    "wi-8-dock": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6049",
+      "claimedAt": "2026-12-07T06:04:49.037Z",
+      "doneAt": "2026-12-07T06:11:50.094Z"
+    },
+    "wi-8-dock.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:11:50.094Z"
+    },
+    "wi-8-dock.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:11:50.094Z"
+    },
+    "wi-8-dock.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:11:50.094Z"
+    },
+    "wi-8-dock.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:11:50.094Z"
+    },
+    "wi-8-dock.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:11:50.094Z"
+    },
+    "wi-9-menus": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6049",
+      "claimedAt": "2026-12-07T06:11:56.139Z",
+      "doneAt": "2026-12-07T06:54:16.840Z"
+    },
+    "wi-9-menus.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:13:41.479Z"
+    },
+    "wi-9-menus.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:13:41.479Z"
+    },
+    "wi-9-menus.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:13:41.479Z"
+    },
+    "wi-10-slow-cp7": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6049",
+      "claimedAt": "2026-12-07T06:13:48.072Z",
+      "doneAt": "2026-12-07T06:17:05.260Z"
+    },
+    "wi-10-slow-cp7.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:17:05.260Z"
+    },
+    "wi-10-slow-cp7.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:17:05.260Z"
+    },
+    "wi-10-slow-cp7.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:17:05.260Z"
+    },
+    "wi-10-slow-cp7.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:17:05.260Z"
+    },
+    "wi-11-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6049",
+      "claimedAt": "2026-12-07T06:17:56.298Z",
+      "doneAt": "2026-12-07T06:19:26.933Z"
+    },
+    "wi-11-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:19:26.933Z"
+    },
+    "wi-11-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:19:26.933Z"
+    },
+    "wi-11-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:19:26.933Z"
+    },
+    "wi-11-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:19:26.933Z"
+    },
+    "wi-9-menus.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:54:16.840Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T07:39:00Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6049\n\nPull request: https://github.com/eltmon/overdeck/pull/6275 (head `e1453d01`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146471160106/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47772235135/job/146471160106  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/telemetry-docs.test.ts\u001b[2m > \u001b[22mtelemetry documentation\u001b[2m > \u001b[22mkeeps every event, property, and allowed value domain in exact contract sync\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/telemetry-docs.test.ts\u001b[2m > \u001b[22mtelemetry documentation\u001b[2m > \u001b[22mkeeps every event, property, and allowed value domain in exact contract sync\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected { events: { …(31) }, …(1) } to deeply equal { events: { …(31) }, …(1) }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[33m@@ -197,11 +197,10 @@\u001b[39m\n\u001b[2m        \"/api/browser/status\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId/certificate/trust\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId/design/capture\",\u001b[22m\n\u001b[32m-       \"/api/browser/tabs/:tabId/devtools\",\u001b[39m\n\u001b[2m        \"/api/browser/tabs/:tabId/downloads/:downloadId\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId/downloads/:downloadId/cancel\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId/downloads/:downloadId/reveal\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId/drop/:dropId\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId/file-chooser/:chooserId\",\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/telemetry-docs.test.ts:\u001b[2m74:36\u001b[22m\u001b[39m\n    \u001b[90m 72|\u001b[39m\n    \u001b[90m 73|\u001b[39m   it('keeps every event, property, and allowed value domain in exact c…\n    \u001b[90m 74|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[34mcatalogDrift\u001b[39m(markdown))\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m({\n    \u001b[90m   |\u001b[39m                                    \u001b[31m^\u001b[39m\n    \u001b[90m 75|\u001b[39m       events\u001b[33m:\u001b[39m \u001b[34mruntimeCatalog\u001b[39m()\u001b[33m,\u001b[39m\n    \u001b[90m 76|\u001b[39m       domains\u001b[33m:\u001b[39m \u001b[34mruntimeDomains\u001b[39m()\u001b[33m,\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m869 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (871)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

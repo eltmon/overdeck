@@ -18,6 +18,7 @@ import { createContext, useContext } from 'react'
 
 import type { BrowserStreamControl } from '../../../../lib/browserStream'
 import type { BrowserStreamHandle, StreamBox } from './BrowserStreamView'
+import type { BrowserDevToolsDockLayout } from './devtools/browserDevToolsDock'
 
 export type BrowserChromePanel = 'find' | 'device' | 'history' | null
 
@@ -33,6 +34,18 @@ export interface BrowserContextMenuOffer {
   readonly anchor: StreamBox | null
 }
 
+/** PAN-6049 (D-14): docked DevTools in this pane. */
+export interface BrowserDevToolsUi {
+  /** Tabs whose DevTools are open in this pane (not persisted). */
+  readonly tabIds: ReadonlySet<string>
+  /** The tab whose DevTools were last opened by Inspect (the frame opens on Elements). */
+  readonly inspectTabId: string | null
+  /** Bumps on every Inspect. */
+  readonly nonce: number
+  /** Side and size, one global preference (`overdeck.browser.devtoolsDock`). */
+  readonly layout: BrowserDevToolsDockLayout
+}
+
 export interface BrowserChromeUi {
   readonly panel: BrowserChromePanel
   readonly downloadsOpen: boolean
@@ -41,6 +54,7 @@ export interface BrowserChromeUi {
   /** Bumps to focus the omnibox. */
   readonly omniboxFocusToken: number
   readonly dictating: boolean
+  readonly devtools: BrowserDevToolsUi
 }
 
 export interface BrowserChromeActions {
@@ -70,6 +84,14 @@ export interface BrowserChromeActions {
   /** Opens Settings → Browser. */
   openBrowserSettings(): void
   closeContextMenu(): void
+  /** PAN-6049: opens or closes DevTools for the shown tab. */
+  toggleDevTools(): void
+  /** PAN-6049: opens DevTools for the shown tab and selects the element under the context menu `menuId`. */
+  inspect(menuId: string): void
+  /** PAN-6049: closes DevTools for the shown tab. */
+  closeDevTools(): void
+  /** PAN-6049: moves or resizes the dock; stored for every pane unless `persist` is false (a drag in progress). */
+  setDevToolsDock(layout: BrowserDevToolsDockLayout, options?: { readonly persist?: boolean }): void
 }
 
 export interface BrowserChromeContextValue {
