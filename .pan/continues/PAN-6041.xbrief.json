@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6041",
   "created": "2026-12-06T22:21:59.149Z",
-  "updated": "2026-12-07T00:06:50.490Z",
+  "updated": "2026-12-07T00:22:48.607Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -216,9 +216,38 @@
       "doneAt": "2026-12-07T00:06:41.215Z"
     },
     "note-delivery-client": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6041",
-      "claimedAt": "2026-12-07T00:06:50.489Z"
+      "claimedAt": "2026-12-07T00:06:50.489Z",
+      "doneAt": "2026-12-07T00:22:48.606Z"
+    },
+    "note-delivery-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:22:48.606Z"
+    },
+    "note-delivery-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:22:48.606Z"
+    },
+    "note-delivery-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:22:48.606Z"
+    },
+    "note-delivery-client.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:22:48.606Z"
+    },
+    "note-delivery-client.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:22:48.606Z"
+    },
+    "note-delivery-client.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:22:48.606Z"
+    },
+    "note-delivery-client.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:22:48.606Z"
     }
   }
 }
