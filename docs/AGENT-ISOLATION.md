@@ -26,6 +26,14 @@ The seeder, `src/lib/agent-isolation/explicit-default.ts` (`ensureAgentIsolation
 `pan install` and `pan sync` and writes `agents.isolation.enabled` with that default only when the key is
 absent — it never changes a present value and never throws.
 
+`isIsolatedAgentCredential` (`src/lib/agent-isolation/config.ts`) is the credential half of the rule, shared by
+`isolatedCallerOf` and the MCP transports (PAN-6304): a tool whose every route the fence refuses sets
+`fencedForIsolated` on its `OverdeckTool`, and `visibleTools` hides it from an isolated token's `tools/list`,
+instead of offering a tool that can only ever answer HTTP 403. `src/dashboard/server/__tests__/isolated-mcp-tools.test.ts`
+proves marker ⇔ always fenced: it drives every tool's real route against the real fence and fails if a marked
+tool has an unfenced request or an unmarked tool has none. `pan mcp serve` computes the flag once at start, not
+per request — a stdio server serves one caller for its whole life.
+
 ## The pieces
 
 - **Agent token.** `ensureAgentMcpToken` writes each owner's token to

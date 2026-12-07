@@ -302,7 +302,9 @@ const FENCED_READ_FEEDS: ReadonlySet<string> = new Set([
  * other caller); `/api/browser/agent/` is the agent's own browser session; the rest return
  * non-conversation metadata (the conversation list, with other conversations' pending-question text
  * stripped in the route; plan usage; the machine list; the browser host and dev servers; the
- * skill-pack catalog; the order books). Lane reads are target-checked above, not listed here.
+ * skill-pack catalog; the order books). Lane reads are target-checked above, not listed here; a
+ * tool whose every request is fenced carries `fencedForIsolated`, so an isolated token is never
+ * offered it (PAN-6304).
  */
 const ISOLATED_GET_ALLOWLIST_EXACT: ReadonlySet<string> = new Set([
   '/api/conversations',
