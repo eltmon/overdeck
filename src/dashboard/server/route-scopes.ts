@@ -271,6 +271,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/backend-restart-recovery/stop', scope: 'operate' },
   // PAN-6054: plan usage (percentages are quota state, not dollars; agents and the Flywheel read headroom).
   { method: 'GET', path: '/api/plan-usage', scope: 'read:state' },
+  // PAN-6264: the machine-wide notification pause; phones read and change it.
+  { method: 'GET', path: '/api/notifications/pause', scope: 'read:state' },
+  { method: 'POST', path: '/api/notifications/pause', scope: 'operate' },
   { method: 'POST', path: '/api/plan-usage/refresh', scope: 'operate' },
   // PAN-6058: the tightest limit, for /m and the desktop tray (passive: records no interest).
   { method: 'GET', path: '/api/plan-usage/tightest', scope: 'read:state' },

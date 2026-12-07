@@ -413,6 +413,7 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/usage-limit-hold/stop': 'refused',
   'POST /api/usage-limit-hold/:id/auto-continue': 'refused',
   'POST /api/usage-limit-hold/:id/resume': 'refused',
+  'POST /api/notifications/pause': 'refused', // PAN-6264: machine-wide operator state
   'POST /api/conversations/:name/compact-and-send': OWN_CONVERSATION,
   'POST /api/versions/self/update': UPDATE_DOOR,
   'DELETE /api/versions/self/update': UPDATE_DOOR,

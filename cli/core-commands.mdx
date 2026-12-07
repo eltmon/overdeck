@@ -552,6 +552,40 @@ usage access (allow it in Settings → Usage)`, or the provider's own reason.
 With the dashboard down it prints "Dashboard is not running. Start it with pan up." and exits
 with code 1. See [Plan usage](/features/usage).
 
+## pan notifications
+
+Shows or changes the machine-wide notification pause — the same pause the Home page's bell
+icon, the phone app's Needs you screen and the command palette show and change. It reads and
+writes the running dashboard, so it needs `pan up`.
+
+```bash
+pan notifications pause
+pan notifications pause --for 1h
+pan notifications pause --until 08:00
+```
+
+| Subcommand | What it does |
+| --- | --- |
+| `status` | Prints whether notifications are paused, and until when |
+| `pause` | Pauses push, browser and spoken notifications on this machine |
+| `resume` | Resumes notifications now |
+
+| Option (on `status`, `pause` and `resume`) | What it does |
+| --- | --- |
+| `--json` | Prints the route's response body unchanged |
+
+| Option (on `pause` only) | What it does |
+| --- | --- |
+| `--for <duration>` | Pauses for a duration such as `30m`, `1h` or `2d` (at most 31 days) |
+| `--until <HH:MM>` | Pauses until the next occurrence of that 24-hour local time |
+
+`--for` and `--until` cannot both be given. With neither, the pause lasts until `pan
+notifications resume` or the Home bell resumes it. See
+[Pause all notifications](/configuration/push-notifications#pause-all-notifications).
+
+With the dashboard down it prints "Dashboard is not running. Start it with pan up." and exits
+with code 1.
+
 ## pan models
 
 Apply eval-backed provider model presets to `config.yaml`. A preset writes explicit values once;

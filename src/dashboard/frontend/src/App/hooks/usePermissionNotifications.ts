@@ -12,12 +12,16 @@
  */
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
+import { isNotificationsPausedNow } from '../../lib/notificationPause';
 import type { TerminalPendingPermission } from '../../lib/permissionPromptView';
 
 const openDesktopNotifications = new Map<string, Notification>();
 
 /** Toast plus (when granted) a desktop notification whose click runs `onOpen`; both keyed by `tag`. */
 export function showPendingInputNotification(tag: string, title: string, body: string, onOpen: () => void): void {
+  // PAN-6264: while notifications are paused, neither the toast nor the desktop notification shows.
+  // Callers have already marked `tag` announced, so nothing shows on resume.
+  if (isNotificationsPausedNow()) return;
   toast.info(title, {
     id: tag,
     description: body,

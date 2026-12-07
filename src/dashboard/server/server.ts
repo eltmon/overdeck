@@ -188,6 +188,7 @@ import { githubIdentitiesRouteLayer } from './routes/github-identities.js';
 import { diskAlertRouteLayer } from './routes/disk-alert.js';
 import { backendRestartRecoveryRouteLayer } from './routes/backend-restart-recovery.js';
 import { usageLimitHoldRouteLayer } from './routes/usage-limit-hold.js';
+import { notificationsRouteLayer } from './routes/notifications.js';
 import { shutdownRouteLayer } from './routes/shutdown.js';
 import { harnessAutoUpdateRouteLayer } from './routes/harness-auto-update.js';
 import { telemetryClientConfigRouteLayer } from './routes/telemetry-client-config.js';
@@ -549,6 +550,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   diskAlertRouteLayer,
   backendRestartRecoveryRouteLayer,
   usageLimitHoldRouteLayer,
+  notificationsRouteLayer,
   shutdownRouteLayer,
   harnessAutoUpdateRouteLayer,
   telemetryClientConfigRouteLayer,

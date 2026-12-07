@@ -5,6 +5,7 @@
  */
 import type { ReactNode } from 'react';
 import { ModeToggle } from '../../simple/parts';
+import { NotificationPauseButton } from '../NotificationPauseButton';
 
 export function HomeSheetHeader({ title = 'How can I help you?', children }: { title?: string; children?: ReactNode }) {
   return (
@@ -25,7 +26,11 @@ export function HomeSheetHeader({ title = 'How can I help you?', children }: { t
           Open the loop
         </button>
       </div>
-      <ModeToggle />
+      <div className="flex items-center gap-2">
+        {/* PAN-6264: one-click pause of every notification on this machine. */}
+        <NotificationPauseButton />
+        <ModeToggle />
+      </div>
     </header>
   );
 }

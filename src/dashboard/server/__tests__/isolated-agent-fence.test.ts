@@ -275,6 +275,8 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/browser/agent/clipboard': 'handler',
   'POST /api/browser/agent/download': 'handler',
   'POST /api/browser/agent/recording': 'handler',
+  // PAN-6264: a machine-wide pause is operator-wide state, fenced the same as /api/ui/open.
+  'POST /api/notifications/pause': 'fenced',
 };
 
 describe('every write an agent token can reach is classified for isolated tokens (PAN-5754)', () => {
