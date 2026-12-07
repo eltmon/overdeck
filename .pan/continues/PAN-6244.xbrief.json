@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6244",
   "created": "2026-12-07T17:29:41.975Z",
-  "updated": "2026-12-07T17:33:28.607Z",
+  "updated": "2026-12-07T17:33:30.486Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "skill-sync-chatgpt.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T17:33:28.607Z"
+    },
+    "chatgpt-manifest": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6244",
+      "claimedAt": "2026-12-07T17:33:30.486Z"
     }
   }
 }
