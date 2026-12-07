@@ -4,17 +4,17 @@
     "created": "2026-12-06T22:53:48Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6240: Shared MCP address mcp.overdeck.ai, and the Overdeck plugin for the ChatGPT and Codex directory",
-    "updated": "2026-12-06T23:01:26.762Z"
+    "updated": "2026-12-06T23:56:26.507Z"
   },
   "plan": {
     "id": "pan-6240",
     "title": "Shared MCP address mcp.overdeck.ai, and the Overdeck plugin for the ChatGPT and Codex directory",
-    "status": "proposed",
+    "status": "running",
     "uid": "698c490c-df4a-40a4-ab0b-5ff5c1cb4b44",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T22:53:48Z",
-    "updated": "2026-12-06T23:01:26.762Z",
+    "updated": "2026-12-06T23:56:26.507Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6240",
@@ -1066,5 +1066,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
