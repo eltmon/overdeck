@@ -60,6 +60,7 @@ import railStyles from '../CommandDeck/styles/command-deck.module.css';
 import cockpitStyles from '../Stage/cockpit/agentsLane.module.css';
 import { useHeldSession } from '../../lib/useUsageLimitHoldEntry';
 import { UsageLimitMark } from '../plan-usage/UsageLimitMark';
+import { useSkillsPanelStore } from '../skills/sessionSkills';
 
 const SECTIONS = {
   caret: AGENT_ROW_SECTIONS[0],
@@ -713,6 +714,12 @@ export function AgentStepRow({
 
       {(hasLifecycleActions || canDeepWipe) && hasUtilityActions && <ContextMenuSeparator />}
 
+      {/* PAN-6239 FR-1: the agent's Skills panel; it fetches only once opened. */}
+      <ContextMenuItem
+        onSelect={() => useSkillsPanelStore.getState().open({ kind: 'agent', id: session.sessionId, label: `${session.type} agent` })}
+      >
+        Skills…
+      </ContextMenuItem>
       <ContextMenuItem onSelect={() => onAction('open-state-dir')}>Open State Dir</ContextMenuItem>
       {session.hasJsonl && (
         <ContextMenuItem onSelect={() => onAction('view-jsonl')}>View JSONL</ContextMenuItem>

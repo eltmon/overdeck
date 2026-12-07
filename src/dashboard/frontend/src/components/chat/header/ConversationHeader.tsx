@@ -14,6 +14,7 @@ import { ConversationHeaderMenu } from './ConversationHeaderMenu';
 import { ConversationStatusLine } from './ConversationStatusLine';
 import { HeaderDockButtons, StageHeaderChanges, type HeaderChanges } from './headerChanges';
 import { useStageDeck } from '../../Stage/StageDeckContext';
+import { SkillsButton } from '../../skills/SkillsButton';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 
 export interface ConversationHeaderProps {
@@ -239,6 +240,16 @@ export function ConversationHeader({
             </span>
           )}
           {changes && <HeaderDockButtons changes={changes} />}
+          {/* PAN-6239 FR-1: the Skills button; an agent view targets the agent, others the conversation. */}
+          {conversation.id > 0 && conversation.origin !== 'linked' && conversation.origin !== 'vault' && (
+            <SkillsButton
+              target={
+                agentId
+                  ? { kind: 'agent', id: agentId, label: conversation.title ?? conversation.name }
+                  : { kind: 'conversation', name: conversation.name, label: conversation.title ?? conversation.name }
+              }
+            />
+          )}
           {/* PAN-6038 D-13: the conversation's own browser, beside it. Only in a Stage. */}
           {deck?.openBrowserBeside && (
             <button
