@@ -1,0 +1,1012 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-07T05:16:29Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6049: Browser P13: DevTools docked in the browser pane",
+    "updated": "2026-12-07T05:32:59.637Z"
+  },
+  "plan": {
+    "id": "pan-6049",
+    "title": "Browser P13: DevTools docked in the browser pane",
+    "status": "proposed",
+    "uid": "acd32fc9-376a-4282-890f-35f8b9c09129",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-07T05:16:29Z",
+    "updated": "2026-12-07T05:32:59.637Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6049",
+        "label": "PAN-6049",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6049.md",
+        "label": "PRD",
+        "type": "document"
+      },
+      {
+        "uri": ".pan/drafts/pan-6035.md",
+        "label": "Epic PRD PAN-6035",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "browser",
+      "devtools",
+      "epic-6035",
+      "p13",
+      "cdp"
+    ],
+    "narratives": {
+      "Problem": "The browser pane streams a server-owned Chromium tab, but there is no way to inspect it: '⋯ → Open DevTools' and the context menu's 'Inspect' are disabled ('Coming with P13'). ORCA-38 requires DevTools docked inside the pane (right/bottom) and Inspect from the context menu.",
+      "Proposal": "Relay CDP between Chromium's own DevTools frontend and the tab's page over Playwright's existing pipe (child sessions included, a fixed blocklist, no debugging port). Read the frontend from the engine's devtools:// files through a JavaScript-disabled reader page, cache it by revision, and serve it under /api to a same-origin sandboxed iframe with a storage shim that confines DevTools to its own keys; the socket authenticates with the dashboard session (admin) like /ws/browser. The pane gets a resizable dock (Orca layout port) and working 'Open DevTools' and 'Inspect' (synthetic Overlay.inspectNodeRequested at the controller's right-click point). Full detail: .pan/drafts/PAN-6049.md.",
+      "NonGoals": "- No Chromium debugging port (--remote-debugging-port), ever, including as a fallback.\n- No separate streamed DevTools tab (the epic CP-7 fallback) in this issue.\n- No pan browser verb or browser_* MCP tool for DevTools; agents keep the P7 observe tools.\n- No DevTools in the phone app (P15) and no native Electron DevTools window (P14).\n- No keyboard shortcut to toggle DevTools.\n- No persistence of DevTools' own settings and no theming of DevTools to the dashboard theme.\n- No change to tab control: DevTools never takes or releases control.\n- No new clickable mockup.\n- No separate origin for DevTools in this issue (accepted risk, PRD D-5).\n- No DevTools access for agent tokens or read-only devices."
+    },
+    "metadata": {
+      "sizeJustification": "P13 is one catalog feature (ORCA-38) whose user value needs every layer at once: the relay and registry have no entry point without the dock and menus, and the dock has nothing to show without the relay, asset route and engine seam. The 48 scoped files are mostly small new modules and their own tests plus the epic's required doc set (§9 item 4); the same shape the merged sibling pillars used (PAN-6038, PAN-6041, PAN-6043).",
+      "canonicalFilename": "2026-12-07-PAN-6049-browser-p13-devtools-docked-in-the-browser-pane.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "autoDecisions": [
+      {
+        "summary": "DevTools talks CDP through a server relay over Playwright's existing pipe; no --remote-debugging-port is ever opened, not even as a fallback.",
+        "rationale": "Probes P-2/P-3 showed full DevTools (child targets, breakpoints) over the relay; a debugging port is unauthenticated local CDP into logged-in profiles with imported cookies."
+      },
+      {
+        "summary": "The DevTools frontend is read from the running engine (devtools://devtools/bundled) through a JavaScript-disabled reader page and cached by revision.",
+        "rationale": "Version-matched and offline (probe P-8); rejects the appspot-hosted frontend (internet, third-party code) and the npm package (size, version drift)."
+      },
+      {
+        "summary": "The DevTools frontend runs in a same-origin sandboxed iframe (allow-scripts allow-same-origin allow-popups allow-modals allow-downloads) with a storage shim that confines it to overdeck-devtools: keys; auth is the dashboard session like /ws/browser.",
+        "rationale": "Probe P-12: in an opaque origin DevTools module workers and sessionStorage/indexedDB throw SecurityError, breaking pretty-print and Memory; probe P-10: same-origin with the shim keeps dashboard keys safe from DevTools clear(). A subdomain needs wildcard DNS/TLS on custom domains. Accepted risk: DevTools runs with the dashboard origin (admin-only, Chromium's own hardened code); a later issue may give it its own origin."
+      },
+      {
+        "summary": "GET /api/browser/devtools/:revision/* has no route-scopes.ts row; it falls to the table's admin default. Only POST /api/browser/tabs/:tabId/devtools gets an explicit row.",
+        "rationale": "route-scopes :param matches one segment and the table has no wildcard; the admin default is the intended scope, and a comment beside the new row records it. Every route still gets a no-loss-matrix row."
+      },
+      {
+        "summary": "Only admin dashboard credentials may open DevTools; DevTools does not take or require tab control and its commands bypass the input lane.",
+        "rationale": "DevTools is an operator debugging tool like Chrome's; agents keep the P6/P7 tools; admin scope keeps agent tokens out."
+      },
+      {
+        "summary": "Inspect resolves the element at the controller's last right-button press in top-frame CSS px, falling back to the probe's point, and is delivered after the frontend's first DOM.getDocument.",
+        "rationale": "Probe P-11: iframe-relative probe coordinates pick the wrong element; a named readiness signal replaces arbitrary waits."
+      },
+      {
+        "summary": "No new clickable mockup is made for P13.",
+        "rationale": "The epic PRD §6 gates only P2–P5 and P8–P10 UI on the P0 mockup; the dock follows Orca's approved layout."
+      },
+      {
+        "summary": "Port Orca's dock layout model verbatim and its dock component as structure only, from origin/main 3a8da6b4e4c.",
+        "rationale": "Epic standing port approval; both files are identical to the catalog commit; Electron native-view code cannot port."
+      },
+      {
+        "summary": "DevTools open state is per tab within a pane and not persisted; dock side and size persist in localStorage.",
+        "rationale": "Matches Chrome's per-tab DevTools; D7 keeps derivable/live state out of storage while a UI preference may persist."
+      }
+    ],
+    "items": [
+      {
+        "id": "wi-1-contracts",
+        "title": "Add DevTools contract types, close codes and the inspect context action",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T05:16:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6049",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/browser-devtools.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/browser-stream.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6049.md WI-1: create packages/contracts/src/browser-devtools.ts with BROWSER_DEVTOOLS_FRONTEND_PREFIX ('/api/browser/devtools'), BROWSER_DEVTOOLS_SOCKET_PATH ('/ws/browser-devtools'), BROWSER_DEVTOOLS_ENTRY, BROWSER_DEVTOOLS_MAX_PER_TAB = 4, BROWSER_DEVTOOLS_CLOSE {revoked 4401, tabGone 4404, limit 4409, pageReplaced 4410, unsupported 4501}, BrowserDevToolsOpenResult {revision, frontendPath, socketPath} and BrowserDevToolsErrorReason; export it from packages/contracts/src/index.ts beside browser-stream; add 'inspect' to ContextActionInput.action in browser-stream.ts (line ~233)."
+        },
+        "items": [
+          {
+            "id": "wi-1-contracts.ac1",
+            "title": "Given the contracts package, when a consumer decodes {type:'contextAction', menuId:'m', action:'inspect'} with BrowserStreamInput, then decoding succeeds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1-contracts.ac2",
+            "title": "Given a consumer imports @overdeck/contracts, then BROWSER_DEVTOOLS_CLOSE resolves to revoked=4401, tabGone=4404, limit=4409, pageReplaced=4410, unsupported=4501 and BROWSER_DEVTOOLS_MAX_PER_TAB to 4",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1-contracts.ac3",
+            "title": "Given the new contracts, when npm run typecheck runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-2-relay",
+        "title": "Build the CDP relay core over Playwright's in-process session (devtools-relay.ts)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T05:16:29Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6049",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/browser/devtools-relay.ts",
+            "src/lib/browser/__tests__/devtools-relay.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/devtools-relay.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "devtools-relay.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "wi-3-registry",
+            "wi-6-routes",
+            "wi-10-slow-cp7"
+          ],
+          "parallelSafeReason": "Touches only its own new module and test; no other item edits devtools-relay.ts."
+        },
+        "narrative": {
+          "Action": "PRD WI-2: resolveRawSession(context, cdpSession) reaches the server-side CRSession via context._connection.toImpl(session)._session with a shape check (null when missing; never use Playwright's root session, PRD P-3a crash). openDevToolsRelay({page, send, onClosed}) attaches with page.context().newCDPSession(page), forwards page events without sessionId, registers child sessions on Target.attachedToTarget via createChildSession and disposes them on Target.detachedFromTarget, routes client commands by sessionId, refuses BLOCKED_METHODS (PRD D-13 list) with -32000, answers INERT_METHODS (Page.startScreencast/stopScreencast/screencastFrameAck) with {}, answers unknown sessionId with -32001, returns 'too_big' for messages over 16 MiB, delivers inspect(backendNodeId) as a synthetic Overlay.inspectNodeRequested right after the first page-level DOM.getDocument result (readiness signal), calls onClosed('page_replaced') once when the page or session closes, and close() disposes children and detaches once."
+        },
+        "items": [
+          {
+            "id": "wi-2-relay.ac1",
+            "title": "Given a fake raw session, when the client sends a page command then a child command after Target.attachedToTarget, then each reply carries the right id and the child reply echoes its sessionId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2-relay.ac2",
+            "title": "Given each method in BLOCKED_METHODS, when the client sends it, then the relay replies with error code -32000 and the fake session's send is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2-relay.ac3",
+            "title": "Given inspect(7) called before readiness, when the first page DOM.getDocument result is forwarded, then the next message sent is Overlay.inspectNodeRequested with backendNodeId 7",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2-relay.ac4",
+            "title": "Given a context object without _connection.toImpl, when resolveRawSession runs, then it returns null; and a 16 MiB + 1 byte message returns 'too_big'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-3-registry",
+        "title": "Add the per-tab DevTools registry: socket limit, protect hold and pending Inspect (devtools-tabs.ts)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T05:16:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6049",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/devtools-tabs.ts",
+            "src/lib/browser/__tests__/devtools-tabs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/devtools-tabs.test.ts"
+          ],
+          "expected_outputs": [
+            "devtools-tabs.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3: createDevToolsTabs({now, protect}) with count(tabId), attach(tabId, relay) ('limit' when the tab already has 4 sockets; protect hold on the first socket, released after the last; delivers a pending Inspect younger than 10 s; returns a detach function), requestInspect(tabId, backendNodeId) (calls inspect on every socket and keeps the newest pending Inspect for 10 s) and closeTab(tabId) (closes that tab's relays). Export setDevToolsInspectSink(fn) and inspectSink(tabId, backendNodeId), a no-op until registered, so src/lib/browser never imports dashboard code. Tests use vi.useFakeTimers()."
+        },
+        "items": [
+          {
+            "id": "wi-3-registry.ac1",
+            "title": "Given 4 attached sockets on one tab, when a fifth attach runs, then it returns 'limit'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3-registry.ac2",
+            "title": "Given two sockets on a tab, when both detach, then protect was called once and its release runs once after the second detach",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3-registry.ac3",
+            "title": "Given requestInspect with no socket, when a socket attaches within 10 s it receives inspect, and when it attaches after 10 s it receives nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3-registry.ac4",
+            "title": "Given sockets on tabs A and B, when closeTab(A) runs, then only A's relays receive close",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-4-reader-seam",
+        "title": "Expose a JavaScript-disabled reader page through a ServerBrowser DevTools seam",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T05:16:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6049",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/server-browser-contexts.ts",
+            "src/lib/browser/server-browser-deps.ts",
+            "src/lib/browser/host-devtools-seams.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/__tests__/host-devtools-seams.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh",
+            "npm run lint:effect-facades",
+            "npx vitest run src/lib/browser/__tests__/host-devtools-seams.test.ts src/lib/browser/__tests__/server-browser.test.ts src/lib/browser/__tests__/server-browser-contexts.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "file-size guard passed",
+            "effect-facades ratchet passes",
+            "the three test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4: scratchPage(options?) in server-browser-contexts.ts passes context options to sharedContext; BrowserContextsPool in server-browser-deps.ts declares scratchPage(options?) (update test doubles that implement the pool); new host-devtools-seams.ts exports ServerBrowserDevToolsSeams {devToolsReaderPage: Effect<Page, ServerBrowserError>} and makeDevToolsSeams({ensureEngine, headroom}) which runs assertLaunchHeadroom({force:false}) then scratchPage({javaScriptEnabled:false}); server-browser.ts adds '& ServerBrowserDevToolsSeams' to the service type and spreads makeDevToolsSeams next to makeSiteSeams, growing by at most 6 lines. New test host-devtools-seams.test.ts covers the headroom-first order and the javaScriptEnabled option (fake pool). The seam is an Effect over the host's own Promise code inside the ServerBrowser service, the existing makeSiteSeams shape; run npm run lint:effect-facades to confirm it adds no exported Effect facade."
+        },
+        "items": [
+          {
+            "id": "wi-4-reader-seam.ac1",
+            "title": "Given scratchPage({javaScriptEnabled:false}) is called, when ServerBrowserContexts creates the shared context, then it passes javaScriptEnabled false to newContext",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-4-reader-seam.ac2",
+            "title": "Given the headroom check refuses, when devToolsReaderPage runs, then it fails with the engine error and scratchPage is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-4-reader-seam.ac3",
+            "title": "Given the change, when bash scripts/lint-file-size.sh runs, then it exits 0 and git diff --stat reports at most 6 added lines in src/lib/browser/server-browser.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-5-frontend-files",
+        "title": "Serve the engine's DevTools frontend files with cache, storage shim and sandbox headers (devtools-frontend.ts)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T05:16:29Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6049",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/devtools-frontend.ts",
+            "src/lib/browser/__tests__/devtools-frontend.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/devtools-frontend.test.ts"
+          ],
+          "expected_outputs": [
+            "devtools-frontend.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "wi-6-routes",
+            "wi-10-slow-cp7"
+          ],
+          "parallelSafeReason": "Touches only its own new module and test; consumers wire it in WI-6."
+        },
+        "narrative": {
+          "Action": "PRD WI-5: createDevToolsFrontend({cacheDir, readerPage, now, idleMs=60000}) with ensureEntry() (reader goto devtools://devtools/bundled/devtools_app.html, revision from Browser.getVersion normalized to hex, cache devtools_app.html, prune other revision dirs whose names match the revision regex; navigation failure -> devtools_frontend_unavailable) and asset(revision, path) (isSafeAssetPath + CONTENT_TYPES allowlist; cached file first via fs/promises; else, when the revision equals the engine's current revision, read through the reader (opening it if closed); atomic tmp+rename write; coalesced concurrent reads; idle close after 60 s). Export injectStorageShim(html), DEVTOOLS_STORAGE_SHIM (for localStorage and sessionStorage: an own window property holding a Proxy that maps every key to 'overdeck-devtools:'+key in the real store; clear() removes only prefixed keys; enumeration lists only DevTools keys; in-memory fallback if the real store throws) and frontendHeaders(path) (nosniff and 'private, max-age=31536000, immutable' for assets; devtools_app.html gets 'no-cache', CSP frame-ancestors 'self' and Referrer-Policy no-referrer)."
+        },
+        "items": [
+          {
+            "id": "wi-5-frontend-files.ac1",
+            "title": "isSafeAssetPath refuses '../x.js', '/abs.js', 'a//b.js' and an '.exe' path, and asset() returns null for them without calling the reader",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-5-frontend-files.ac2",
+            "title": "Given a revision that is neither cached nor current, when an asset is requested, then asset() returns null and the reader factory is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-5-frontend-files.ac3",
+            "title": "Given a fake window whose localStorage holds conv-draft:a, when DEVTOOLS_STORAGE_SHIM runs and DevTools code sets ls.x and calls clear(), then the real store keeps conv-draft:a, stored overdeck-devtools:x before clear, and Object.keys(ls) returns only DevTools keys",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-5-frontend-files.ac4",
+            "title": "frontendHeaders('devtools_app.html') returns Cache-Control no-cache with CSP frame-ancestors 'self', and frontendHeaders('Images/a.svg') returns an immutable Cache-Control",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-5-frontend-files.ac5",
+            "title": "Given the reader was used, when 60 s pass with fake timers, then the reader page is closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-6-routes",
+        "title": "Add the DevTools open, asset and socket routes with scopes and no-loss rows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T05:16:29Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6049",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/routes/browser-devtools.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/browser-devtools-route.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/browser-devtools-route.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-6",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "wi-8-dock",
+            "wi-9-menus",
+            "wi-11-docs"
+          ],
+          "parallelSafeReason": "Runs after its inputs (WI-1..WI-5) land; it alone edits the route files, server.ts, route-scopes.ts and no-loss-matrix.ts."
+        },
+        "narrative": {
+          "Action": "PRD WI-6: new routes/browser-devtools.ts. POST /api/browser/tabs/:tabId/devtools (mutation guard; admin via a route-scopes row; 409 devtools_limit at 4 sockets; when the tab is not live and getTab's lifecycle is Crashed or Unavailable answer 409 tab_not_live without relaunching (the attachViewer rule); otherwise withLiveTab (loads an Unloaded tab); one-time raw-session support check; frontend.ensureEntry; 200 BrowserDevToolsOpenResult with frontendPath /api/browser/devtools/<rev>/devtools_app.html and socketPath /ws/browser-devtools?tabId=<encoded id>; 404 tab_not_found; 409 tab_not_live; 503 devtools_unsupported / devtools_frontend_unavailable; engine errors via browserErrorResponse). GET /api/browser/devtools/:revision/* reads the path from the raw request.url (never lowercased, decodeURIComponent per segment), serves frontend.asset with frontendHeaders and injectStorageShim for devtools_app.html, else 404. GET /ws/browser-devtools?tabId= authenticates with authorizeDashboardUpgrade(..., 'admin', channelOfRequest) and withRpcRevocation exactly like browser-stream.ts streamRoute, opens openDevToolsRelay through withLiveTab, registry.attach ('limit' -> 4409), relays text both ways, closes 1009 above 16 MiB inbound or 64 MiB buffered, 4410 on page replaced, 4404 on tab closed, 4501 unsupported. Lazily create the registry (protect -> browser.protect(tabId,'devtools')) and the frontend (cacheDir ~/.overdeck/browser/devtools-frontend, readerPage -> browser.devToolsReaderPage); register setDevToolsInspectSink; closeTab on browser.events 'closed'. Register the layer in server.ts after browserStreamRouteLayer; add the admin row and the wildcard comment in route-scopes.ts; add three no-loss-matrix rows. The route test also runs remoteGateRejection on a GET of a real frontend path (entrypoints/devtools_app/devtools_app.js) with a root credential and expects null (no 400 from gatePathnameCased)."
+        },
+        "items": [
+          {
+            "id": "wi-6-routes.ac1",
+            "title": "Given an unknown tab, when POST /api/browser/tabs/:tabId/devtools runs with the mutation header, then it returns 404 {error:'tab_not_found'}, and without the mutation header it refuses the request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-6-routes.ac2",
+            "title": "Given a live tab, when POST succeeds, then it returns frontendPath ending /devtools_app.html and socketPath /ws/browser-devtools?tabId=<id>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-6-routes.ac3",
+            "title": "Given a request for /api/browser/devtools/<rev>/Images/Mixed-Case.svg, when the asset route runs, then the frontend receives the path Images/Mixed-Case.svg with its case preserved, and a %2e%2e traversal path returns 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-6-routes.ac4",
+            "title": "GET /api/browser/devtools/<rev>/devtools_app.html returns Cache-Control no-cache and a body that contains the storage shim script",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-6-routes.ac5",
+            "title": "route-scopes.ts contains the POST /api/browser/tabs/:tabId/devtools admin row, no-loss-matrix.test.ts passes, and grep -rn 'remote-debugging-port' src/ prints no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-7-inspect-server",
+        "title": "Resolve Inspect on the server from the controller's right-click point",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T05:16:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6049",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/tab-context-menu.ts",
+            "src/lib/browser/host-types.ts",
+            "src/lib/browser/viewer.ts",
+            "src/lib/browser/viewer-input.ts",
+            "src/lib/browser/__tests__/tab-context-menu.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-context-menu.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tab-context-menu.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7: add contextPoint ({x,y} | null) to ViewerHandle (host-types.ts), initialize it to null in viewer.ts, set it in viewer-input.ts on a right-button 'down' mouse input (top-frame CSS px). In tab-context-menu.ts store the probe's x/y in MenuState.latest; for contextAction 'inspect' on the current menu, call DOM.getNodeForLocation at viewer.contextPoint (else the menu x/y) with includeUserAgentShadowDOM false and ignorePointerEventsNone true, and pass backendNodeId to inspectSink(tab.tabId, id) from devtools-tabs.ts; ignore CDP failures; keep copyImage/saveImage gated on imageUrl."
+        },
+        "items": [
+          {
+            "id": "wi-7-inspect-server.ac1",
+            "title": "Given a viewer whose contextPoint is {x:10,y:20}, when contextAction inspect arrives for the latest menu, then DOM.getNodeForLocation is sent with x 10 and y 20 and inspectSink receives the returned backendNodeId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-7-inspect-server.ac2",
+            "title": "Given a viewer with no contextPoint, when inspect arrives, then the menu's probe x/y are used",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-7-inspect-server.ac3",
+            "title": "Given an older menu id, when inspect arrives, then no CDP call is sent and inspectSink is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-7-inspect-server.ac4",
+            "title": "Given a right-button down mouse input, when viewer-input processes it, then viewer.contextPoint equals its x/y",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-8-dock",
+        "title": "Build the docked DevTools UI with state, divider and sandboxed frame (Orca dock port)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T05:16:29Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6049",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/devtools/browserDevToolsDock.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/devtools/browserDevToolsDock.test.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/devtools/BrowserDevToolsDock.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/devtools/BrowserDevToolsDock.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/devtools/BrowserDevToolsDock.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserChrome.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/browserChromeContext.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPane.module.css",
+            "scripts/upstream-ports.json",
+            "docs/research/browser/UPSTREAM.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/devtools/browserDevToolsDock.test.ts src/dashboard/frontend/src/components/Stage/panes/browser/devtools/BrowserDevToolsDock.test.tsx",
+            "npm run lint:upstream-ports",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both dock test files pass",
+            "upstream-ports lint passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-6",
+            "NFR-4",
+            "NFR-5"
+          ],
+          "parallelSafeReason": "Only item editing the frontend chrome state, BrowserPane and the new devtools/ folder; WI-9 waits for it."
+        },
+        "narrative": {
+          "Action": "PRD WI-8: port Orca src/shared/browser/devtools/browser-devtools-dock.ts @ 3a8da6b4e4c verbatim (provenance header) plus readDevToolsDockLayout/writeDevToolsDockLayout over localStorage 'overdeck.browser.devtoolsDock'; add ui.devtools {tabIds, inspectTabId, nonce} and actions toggleDevTools(), inspect(menuId) (opens for the shown tab then sends contextAction inspect), closeDevTools() to useBrowserChrome/browserChromeContext; BrowserDevToolsDock.tsx (Orca BrowserDevToolsDock.tsx structure port): pointer-capture divider with a transparent cover over iframe and stream while dragging, header with Dock to right/bottom, Open in new window, Reconnect, Close; POST /api/browser/tabs/:tabId/devtools then <iframe sandbox='allow-scripts allow-same-origin allow-popups allow-modals allow-downloads' allow='clipboard-read; clipboard-write'> at frontendPath?ws|wss=encodeURIComponent(<host><socketPath>) (+&panel=elements when opened by Inspect); PRD §6 messages for every non-200 and for a non-Chromium viewer (no request). Wrap the BrowserPane body in a split container (side row/column) with BrowserPane.tsx growing under 15 lines. Record both ports in scripts/upstream-ports.json and docs/research/browser/UPSTREAM.md."
+        },
+        "items": [
+          {
+            "id": "wi-8-dock.ac1",
+            "title": "Given the shown tab's DevTools is toggled open, when the POST answers 200, then an iframe renders with sandbox 'allow-scripts allow-same-origin allow-popups allow-modals allow-downloads' and a src that contains the encoded socketPath after ws= or wss=",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-8-dock.ac2",
+            "title": "Given Dock to right is clicked, when the dock re-renders, then data-browser-devtools-dock is 'right' and localStorage 'overdeck.browser.devtoolsDock' holds side 'right'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-8-dock.ac3",
+            "title": "Given the POST answers 503 devtools_frontend_unavailable, when the dock renders, then it renders the PRD §6 engine-without-DevTools sentence and no iframe",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-8-dock.ac4",
+            "title": "Given navigator.userAgentData has no Chromium brand, when DevTools opens, then the dock renders the Chromium-browser sentence and sends no fetch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-8-dock.ac5",
+            "title": "Given both ported files are recorded in scripts/upstream-ports.json, when npm run lint:upstream-ports runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-9-menus",
+        "title": "Enable Open DevTools and Inspect in the pane menus and verify them in browser UAT",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T05:16:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6049",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserContextMenu.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserContextMenu.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.test.tsx src/dashboard/frontend/src/components/Stage/panes/browser/BrowserContextMenu.test.tsx"
+          ],
+          "expected_outputs": [
+            "both menu test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9: remove DEVTOOLS_NOTE ('Coming with P13'); the ⋯ menu item runs actions.toggleDevTools and reads 'Close DevTools' when the shown tab's DevTools is open, else 'Open DevTools'; the context menu's Inspect runs actions.inspect(menu.id); update header comments and replace the disabled-item assertions in both test files; remove every DEVTOOLS_NOTE reference. Browser UAT (test role, PRD WI-9 step 4) runs in an isolated browser instance and profile, never another agent's Playwright session."
+        },
+        "items": [
+          {
+            "id": "wi-9-menus.ac1",
+            "title": "Given the ⋯ menu is open, when 'Open DevTools' is clicked, then actions.toggleDevTools is called once and the menu closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-9-menus.ac2",
+            "title": "Given the shown tab's DevTools is open, when the ⋯ menu renders, then the item reads 'Close DevTools'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-9-menus.ac3",
+            "title": "Given a context menu with id 'm1', when 'Inspect' is clicked, then actions.inspect is called with 'm1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-9-menus.ac4",
+            "title": "Given an isolated browser instance and profile against the workspace dashboard, when the tester opens ⋯ → Open DevTools on a local page, uses Sources pretty-print, and right-clicks an element → Inspect, then the dock renders the Elements tree, the formatted source, and the selected element while the stream keeps updating",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-10-slow-cp7",
+        "title": "Pin the relay and reader to real Chromium in a slow test (CP-7 result)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T05:16:29Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-6049",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/__tests__/devtools.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/devtools.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "devtools.slow.test.ts passes with the engine installed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "A new slow test file only; it reads the modules from WI-2, WI-4 and WI-5 after they land."
+        },
+        "narrative": {
+          "Action": "PRD WI-10: real playwright-core Chromium (chromiumSandbox false, mkdtemp temp dirs, cleanup): resolveRawSession is non-null; a ServerBrowserContexts.scratchPage({javaScriptEnabled:false}) reader serves devtools_app.html and a .js file through createDevToolsFrontend with a hex revision; a Node server serving the frontend with frontendHeaders() and injectStorageShim plus a ws relay from openDevToolsRelay renders the target's <h1> inside an iframe with the dock's exact sandbox value and ws= URL, the parent localStorage key conv-draft:a survives frame localStorage.clear(), and a module Worker for entrypoints/formatter_worker/formatter_worker.js constructs without throwing; a late cross-site iframe answers evaluate within 3 s; a page paused on 'debugger;' resumes within 5 s after the frontend closes; at 150 % zoom (applyZoom) an Inspect requested before readiness selects the button. Implementation checkpoint: if delivery right after the first DOM.getDocument does not select, deliver after the first Overlay.setShowViewportSizeOnResize and record the signal in docs/BROWSER-ARCHITECTURE.md."
+        },
+        "items": [
+          {
+            "id": "wi-10-slow-cp7.ac1",
+            "title": "Given real Chromium, when the composite test loads DevTools in the dock-equivalent iframe through the relay, then the frame's DOM contains the target page's <h1> text within 15 s and the formatter module Worker constructs without throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-10-slow-cp7.ac2",
+            "title": "Given a page paused at 'debugger;' while DevTools is connected, when the frontend page closes, then the pending page.evaluate resolves within 5 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-10-slow-cp7.ac3",
+            "title": "Given the tab is zoomed to 150 %, when Inspect is requested before readiness, then the Elements tree selects the button within 10 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-10-slow-cp7.ac4",
+            "title": "Given DevTools is attached, when a cross-site iframe is added, then frame.evaluate on it returns within 3 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-11-docs",
+        "title": "Document docked DevTools in user, configuration and architecture docs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T05:16:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6049",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/browser.mdx",
+            "configuration/browser.mdx",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "CLAUDE.md",
+            "changelog.d/pan-6049.md",
+            ".pan/drafts/pan-6035.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'disabled until DevTools' features/browser.mdx"
+          ],
+          "expected_outputs": [
+            "docs lint passes",
+            "grep prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11: features/browser.mdx gets '## DevTools' after '## Menus' (open, Inspect, dock actions, frames/workers, paused-debugger behavior, Chromium-based viewer needed), the Menus sentence becomes 'Inspect opens DevTools on the element you right-clicked.', the §6 messages join 'When the pane shows a message', and two lines join 'Limits in this release'; configuration/browser.mdx '## Viewing tabs' gets the admin-scope/no-debugging-port/cache paragraph; docs/BROWSER-ARCHITECTURE.md gets '## DevTools (P13)' with routes, close codes, the same-origin frame, storage shim and accepted risk, why not an opaque origin, blocked and inert methods, child sessions and the root-session crash rule, readiness signal, and '### CP-7 result'; docs/DASHBOARD-ARCHITECTURE.md gets a /ws/browser-devtools entry beside /ws/browser; CLAUDE.md Topic Index browser row names DevTools (P13); changelog.d/pan-6049.md has a '#### New' bullet; .pan/drafts/pan-6035.md CP-7 gets its Result line; .overdeck/context/codebase/architecture.md src/lib/browser row names the P13 modules and routes (last-verified line unchanged)."
+        },
+        "items": [
+          {
+            "id": "wi-11-docs.ac1",
+            "title": "features/browser.mdx contains a '## DevTools' section that names '⋯ → Open DevTools' and 'Inspect', and grep for 'disabled until DevTools' prints no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-11-docs.ac2",
+            "title": "docs/BROWSER-ARCHITECTURE.md contains '## DevTools (P13)' listing every BLOCKED_METHODS entry and a '### CP-7 result' subsection that states no debugging port is opened",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-11-docs.ac3",
+            "title": "changelog.d/pan-6049.md exists with a '#### New' heading and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-11-docs.ac4",
+            "title": "configuration/browser.mdx '## Viewing tabs' contains the admin-scope rule for DevTools and the path ~/.overdeck/browser/devtools-frontend/, and docs/DASHBOARD-ARCHITECTURE.md contains a /ws/browser-devtools entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi-1-contracts",
+        "to": "wi-6-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-1-contracts",
+        "to": "wi-7-inspect-server",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-1-contracts",
+        "to": "wi-8-dock",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2-relay",
+        "to": "wi-3-registry",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2-relay",
+        "to": "wi-6-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-3-registry",
+        "to": "wi-6-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-4-reader-seam",
+        "to": "wi-6-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-5-frontend-files",
+        "to": "wi-6-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-3-registry",
+        "to": "wi-7-inspect-server",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-8-dock",
+        "to": "wi-9-menus",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-6-routes",
+        "to": "wi-9-menus",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-7-inspect-server",
+        "to": "wi-9-menus",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2-relay",
+        "to": "wi-10-slow-cp7",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-4-reader-seam",
+        "to": "wi-10-slow-cp7",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-5-frontend-files",
+        "to": "wi-10-slow-cp7",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-6-routes",
+        "to": "wi-11-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-9-menus",
+        "to": "wi-11-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-10-slow-cp7",
+        "to": "wi-11-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-7-inspect-server",
+        "to": "wi-11-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
