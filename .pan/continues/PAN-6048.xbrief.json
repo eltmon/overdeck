@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T12:45:13.642Z",
+  "updated": "2026-12-07T12:45:19.026Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -420,6 +420,11 @@
     "wi-23-context-menu-ui.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T12:45:13.642Z"
+    },
+    "wi-20-settings-panel": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T12:45:19.026Z"
     }
   }
 }
