@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6300",
   "created": "2026-12-07T16:56:37.882Z",
-  "updated": "2026-12-07T17:21:21.278Z",
+  "updated": "2026-12-07T17:21:36.199Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,6 +110,11 @@
     "docs-and-changelog.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T17:21:21.277Z"
+    },
+    "uat-screenshot": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6300",
+      "claimedAt": "2026-12-07T17:21:36.199Z"
     }
   }
 }
