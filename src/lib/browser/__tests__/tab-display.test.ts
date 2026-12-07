@@ -84,6 +84,7 @@ describe('site zoom and appearance on the host', () => {
     const viewer = await viewerOf(harness, tab.snapshot.tabId);
     await viewer.send({ type: 'adjust', appearance: 'dark' });
     expect(tab.cdp.sent.filter((entry) => entry.method === 'Emulation.setEmulatedMedia').at(-1)?.params).toEqual({
+      media: '',
       features: [{ name: 'prefers-color-scheme', value: 'dark' }],
     });
     expect((await Effect.runPromise((await harness.host()).getTab(tab.snapshot.tabId))).appearance).toBe('dark');

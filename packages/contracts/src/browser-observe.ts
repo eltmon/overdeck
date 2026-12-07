@@ -243,6 +243,15 @@ export const BrowserAgentCredentialsInput = Schema.Struct({
 )
 export type BrowserAgentCredentialsInput = typeof BrowserAgentCredentialsInput.Type
 
+/** Media input: `colorScheme` is refused because browser_set_appearance owns it. */
+export const BrowserAgentMediaInput = Schema.Struct({
+  ...BrowserAgentMedia.fields,
+  colorScheme: Schema.optional(Schema.Unknown),
+}).check(
+  Schema.makeFilter((media) => media.colorScheme === undefined || "Use browser_set_appearance for the color scheme."),
+)
+export type BrowserAgentMediaInput = typeof BrowserAgentMediaInput.Type
+
 export const BrowserEmulateInput = Schema.Struct({
   ...BrowserAutomationTabTargetFields,
   offline: Schema.optional(Schema.Boolean),
@@ -250,7 +259,7 @@ export const BrowserEmulateInput = Schema.Struct({
   geolocation: Schema.optional(Schema.NullOr(BrowserAgentGeolocation)).annotate({
     description: "null clears the override.",
   }),
-  media: Schema.optional(BrowserAgentMedia),
+  media: Schema.optional(BrowserAgentMediaInput),
   credentials: Schema.optional(Schema.NullOr(BrowserAgentCredentialsInput)).annotate({
     description: "HTTP sign-in for one origin. null clears it.",
   }),

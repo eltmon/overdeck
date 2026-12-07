@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { applyAppearance, applyZoom, normalizeZoomPercent, siteKey } from '../site-display.js';
+import { storeAgentMedia } from '../agent-media.js';
+import { applyAppearance, applyZoom, appearanceOf, normalizeZoomPercent, siteKey } from '../site-display.js';
 
 // PAN-6044 WI-9: site key, zoom presets, applyZoom and applyAppearance (§5.8).
 
@@ -77,9 +78,24 @@ describe('applyAppearance', () => {
     await applyAppearance(tab as never, 'system');
     await applyAppearance(tab as never, null);
     expect(sent.map((call) => call.params)).toEqual([
-      { features: [{ name: 'prefers-color-scheme', value: 'dark' }] },
-      { features: [{ name: 'prefers-color-scheme', value: '' }] },
-      { features: [{ name: 'prefers-color-scheme', value: '' }] },
+      { media: '', features: [{ name: 'prefers-color-scheme', value: 'dark' }] },
+      { media: '', features: [{ name: 'prefers-color-scheme', value: '' }] },
+      { media: '', features: [{ name: 'prefers-color-scheme', value: '' }] },
     ]);
+  });
+
+  it('carries the agent media on the same call and remembers the appearance (PAN-6043 D-7)', async () => {
+    const { tab, sent } = fakeTab();
+    expect(appearanceOf(tab)).toBeNull();
+    storeAgentMedia(tab, { reducedMotion: 'reduce', type: 'print' });
+    await applyAppearance(tab as never, 'dark');
+    expect(sent.at(-1)!.params).toEqual({
+      media: 'print',
+      features: [
+        { name: 'prefers-color-scheme', value: 'dark' },
+        { name: 'prefers-reduced-motion', value: 'reduce' },
+      ],
+    });
+    expect(appearanceOf(tab)).toBe('dark');
   });
 });

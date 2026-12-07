@@ -95,7 +95,7 @@ describe('installNavigationGate (PAN-6044, §5.8)', () => {
     ]);
     const identity = cdp.sent[0]!.params as { userAgentMetadata: { brands: Array<{ brand: string }> } };
     expect(identity.userAgentMetadata.brands.map((entry) => entry.brand)).toEqual(['Chromium', 'Not A(Brand']);
-    expect(cdp.sent[1]!.params).toEqual({ features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+    expect(cdp.sent[1]!.params).toEqual({ media: '', features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
     expect(cdp.sent[2]!.params).toMatchObject({ deviceScaleFactor: 2.5 });
     const continued = cdp.sent[3]!.params as { requestId: string; headers: Array<{ name: string; value: string }> };
     expect(continued.requestId).toBe('r-http://localhost:6006/x');
@@ -114,6 +114,7 @@ describe('installNavigationGate (PAN-6044, §5.8)', () => {
     const { cdp, pause } = await setup(null, { displayDefaults: () => ({ zoomPercent: 125, appearance: 'light' }) });
     await pause('https://example.com/');
     expect(cdp.sent.find((call) => call.method === 'Emulation.setEmulatedMedia')!.params).toEqual({
+      media: '',
       features: [{ name: 'prefers-color-scheme', value: 'light' }],
     });
     // 125 % at the render scale of 2.

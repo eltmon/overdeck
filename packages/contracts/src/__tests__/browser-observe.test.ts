@@ -92,6 +92,7 @@ describe("environment inputs", () => {
     expect(decodes(BrowserEmulateInput, { headers: {} })).toBe(true)
     expect(decodes(BrowserEmulateInput, { media: { reducedMotion: "reduce", type: null } })).toBe(true)
     expect(decodes(BrowserEmulateInput, { media: { contrast: "high" } })).toBe(false)
+    expect(decodes(BrowserEmulateInput, { media: { colorScheme: "dark" } })).toBe(false)
     expect(decodes(BrowserEmulateInput, { geolocation: { latitude: 91, longitude: 0 } })).toBe(false)
   })
 })
