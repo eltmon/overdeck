@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6244",
   "created": "2026-12-07T17:29:41.975Z",
-  "updated": "2026-12-07T17:33:30.486Z",
+  "updated": "2026-12-07T17:35:56.308Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -46,9 +46,30 @@
       "doneAt": "2026-12-07T17:33:28.607Z"
     },
     "chatgpt-manifest": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6244",
-      "claimedAt": "2026-12-07T17:33:30.486Z"
+      "claimedAt": "2026-12-07T17:33:30.486Z",
+      "doneAt": "2026-12-07T17:35:56.308Z"
+    },
+    "chatgpt-manifest.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:35:56.308Z"
+    },
+    "chatgpt-manifest.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:35:56.308Z"
+    },
+    "chatgpt-manifest.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:35:56.308Z"
+    },
+    "chatgpt-manifest.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:35:56.308Z"
+    },
+    "chatgpt-manifest.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T17:35:56.308Z"
     }
   }
 }
