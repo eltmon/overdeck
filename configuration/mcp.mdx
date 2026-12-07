@@ -449,7 +449,7 @@ Its `mcp.json` runs the connector over stdio; for Public MCP, replace it
 with the public URL. Use Public MCP for Grok Bot: the connector route fails
 from Grok Bot's sandbox, which has no WebRTC egress
 ([PAN-5242](https://github.com/eltmon/overdeck/issues/5242)).
-Public MCP with Grok Bot has not been verified live yet. Grok Bot signs in with OAuth on first use. The xAI API
+Public MCP with Grok Bot was verified live over the overdeck.ai relay on 2026-12-06 (see [Connect a bot](/configuration/bots#grok-bot)). Grok Bot signs in with OAuth on first use. The xAI API
 cannot open a browser, so mint its token with
 `pan mcp oauth issue --name xai-api --level read` and
 pass the access token in the `authorization` field of an `mcp` tool, with
