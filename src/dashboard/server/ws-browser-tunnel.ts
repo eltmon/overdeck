@@ -10,7 +10,11 @@
  * destination policy (tunnel-destination-policy.ts), dials the first allowed address with a 10 s
  * timeout and answers one text frame, `{"ok":true}` or `{"ok":false,"code","message"}` (then close
  * 1000). After `ok`, binary frames carry the bytes both ways; either end closing closes both.
- * The upstream proxy (ORCA-30) is WI-11; this door dials directly.
+ *
+ * WI-11 (ORCA-30): when this machine's upstream proxy applies to the destination
+ * (`browser.network.upstream_proxy`, else the environment's proxy variables; loopback always
+ * direct), the tunnel checks the name as asked and dials through the proxy, which resolves it.
+ * An unsupported proxy scheme answers `proxy_unsupported`; a proxy that refuses, `proxy_failed`.
  */
 import type { IncomingMessage, Server } from 'node:http';
 import { connect, type Socket } from 'node:net';
@@ -18,7 +22,18 @@ import { connect, type Socket } from 'node:net';
 import { createWebSocketStream, type RawData, type WebSocket, WebSocketServer } from 'ws';
 
 import { activeLinkedSocksPorts } from '../../lib/browser/network/linked-socks.js';
-import { resolveTunnelDestination, type TunnelDestinationResult } from '../../lib/browser/network/tunnel-destination-policy.js';
+import { readBrowserConfig } from '../../lib/browser/config.js';
+import {
+  checkTunnelTarget,
+  resolveTunnelDestination,
+  type TunnelDestinationResult,
+} from '../../lib/browser/network/tunnel-destination-policy.js';
+import {
+  connectThroughProxy,
+  proxyUnsupportedMessage,
+  selectUpstreamProxy,
+  type UpstreamProxy,
+} from '../../lib/browser/network/upstream-proxy.js';
 import {
   BROWSER_TUNNEL_PATH,
   parseTunnelDestination,
@@ -44,6 +59,12 @@ export interface BrowserTunnelDeps {
   resolve: (destination: TunnelDestination) => Promise<TunnelDestinationResult>;
   /** Dials the resolved address directly. */
   dial: (address: string, port: number, family: 4 | 6) => Socket;
+  /** WI-11: the upstream proxy for a destination on this machine. */
+  selectProxy: (destination: TunnelDestination) => UpstreamProxy;
+  /** WI-11: the checks for a proxied destination (no lookup). */
+  checkTarget: (destination: TunnelDestination) => Promise<{ readonly ok: true } | { readonly ok: false; readonly code: TunnelFailureCode; readonly message: string }>;
+  /** WI-11: opens the destination through the proxy. */
+  connectProxy: (destination: TunnelDestination, proxy: Extract<UpstreamProxy, { kind: 'http' | 'socks5' }>) => Promise<Socket>;
 }
 
 /**
@@ -59,6 +80,9 @@ const defaultDeps: BrowserTunnelDeps = {
   authorize: (request, channel) => authorizeDashboardUpgrade(request.headers, request.method ?? 'GET', 'forward', channel),
   resolve: (destination) => resolveTunnelDestination(destination, { refusedPorts: tunnelRefusedPorts }),
   dial: (address, port, family) => connect({ host: address, port, family }),
+  selectProxy: (destination) => selectUpstreamProxy(destination, readBrowserConfig().network.upstreamProxy, process.env),
+  checkTarget: (destination) => checkTunnelTarget(destination, { refusedPorts: tunnelRefusedPorts }),
+  connectProxy: (destination, proxy) => connectThroughProxy(destination, proxy, { connect: (host, port) => connect({ host, port }) }),
 };
 
 const answer = (ws: WebSocket, frame: TunnelAnswer) => ws.send(JSON.stringify(frame));
@@ -122,6 +146,39 @@ function dialAndPipe(ws: WebSocket, destination: TunnelDestination, address: str
   });
 }
 
+/** WI-11: checks the name, opens it through the upstream proxy with the 10 s timeout, and pipes. */
+function proxiedPipe(
+  ws: WebSocket,
+  destination: TunnelDestination,
+  proxy: Extract<UpstreamProxy, { kind: 'http' | 'socks5' }>,
+  deps: BrowserTunnelDeps,
+): void {
+  void (async () => {
+    const checked = await deps.checkTarget(destination);
+    if (ws.readyState !== ws.OPEN) return;
+    if (!checked.ok) return fail(ws, checked.code, checked.message);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`the upstream proxy did not connect within ${TUNNEL_CONNECT_TIMEOUT_MS / 1000} s`)), TUNNEL_CONNECT_TIMEOUT_MS);
+    });
+    const opening = deps.connectProxy(destination, proxy);
+    try {
+      const tcp = await Promise.race([opening, timeout]);
+      if (ws.readyState !== ws.OPEN) {
+        tcp.destroy();
+        return;
+      }
+      answer(ws, { ok: true });
+      pipe(ws, tcp);
+    } catch (error) {
+      void opening.then((late) => late.destroy(), () => undefined);
+      fail(ws, 'proxy_failed', error instanceof Error ? error.message : String(error));
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+}
+
 /** Waits for the destination frame, then resolves, dials and pipes. */
 export function serveTunnel(ws: WebSocket, deps: BrowserTunnelDeps): void {
   const timer = setTimeout(() => ws.close(TUNNEL_NO_DESTINATION_CLOSE_CODE, 'No destination'), TUNNEL_DESTINATION_TIMEOUT_MS);
@@ -131,6 +188,21 @@ export function serveTunnel(ws: WebSocket, deps: BrowserTunnelDeps): void {
     const destination = isBinary ? null : parseTunnelDestination(String(data));
     if (destination === null) {
       fail(ws, 'bad_request', 'The first tunnel frame must be {"v":1,"host","port","privateNetwork"}.');
+      return;
+    }
+    let proxy: UpstreamProxy;
+    try {
+      proxy = deps.selectProxy(destination);
+    } catch (error) {
+      fail(ws, 'proxy_failed', `The upstream proxy setting could not be read: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+    if (proxy.kind === 'unsupported') {
+      fail(ws, 'proxy_unsupported', proxyUnsupportedMessage(proxy.protocol));
+      return;
+    }
+    if (proxy.kind !== 'direct') {
+      proxiedPipe(ws, destination, proxy, deps);
       return;
     }
     deps.resolve(destination).then(

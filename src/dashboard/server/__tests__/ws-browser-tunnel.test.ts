@@ -32,6 +32,14 @@ function listen<T extends Server | TcpServer>(server: T): Promise<number> {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port)));
 }
 
+const PROXY_DEPS = {
+  selectProxy: () => ({ kind: 'direct' }) as const,
+  checkTarget: async () => ({ ok: true }) as const,
+  connectProxy: async () => {
+    throw new Error('no proxy in this test');
+  },
+};
+
 const policy = (destination: Parameters<BrowserTunnelDeps['resolve']>[0]) =>
   resolveTunnelDestination(destination, { refusedPorts: async () => new Set([DASHBOARD]) });
 
@@ -41,6 +49,7 @@ async function owner(deps: Partial<BrowserTunnelDeps> = {}): Promise<number> {
     channelOf: () => LINK,
     authorize: () => ({ ok: true, credential: machine() }),
     resolve: policy,
+    selectProxy: () => ({ kind: 'direct' }),
     ...deps,
   });
   return listen(server);
@@ -152,7 +161,7 @@ describe('serveTunnel', () => {
   it('closes a tunnel with 4408 when no destination arrives within 60 s', () => {
     vi.useFakeTimers();
     const ws = Object.assign(new EventEmitter(), { close: vi.fn(), send: vi.fn(), readyState: 1, OPEN: 1 });
-    serveTunnel(ws as never, { channelOf: () => LINK, authorize: () => ({ ok: true, credential: machine() }), resolve: policy, dial: (address, port) => connect({ host: address, port }) });
+    serveTunnel(ws as never, { channelOf: () => LINK, authorize: () => ({ ok: true, credential: machine() }), resolve: policy, dial: (address, port) => connect({ host: address, port }), ...PROXY_DEPS });
     vi.advanceTimersByTime(TUNNEL_DESTINATION_TIMEOUT_MS - 1);
     expect(ws.close).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
@@ -161,7 +170,7 @@ describe('serveTunnel', () => {
 
   it('answers bad_request for a destination frame that is not one', () => {
     const ws = Object.assign(new EventEmitter(), { close: vi.fn(), send: vi.fn(), readyState: 1, OPEN: 1 });
-    serveTunnel(ws as never, { channelOf: () => LINK, authorize: () => ({ ok: true, credential: machine() }), resolve: policy, dial: (address, port) => connect({ host: address, port }) });
+    serveTunnel(ws as never, { channelOf: () => LINK, authorize: () => ({ ok: true, credential: machine() }), resolve: policy, dial: (address, port) => connect({ host: address, port }), ...PROXY_DEPS });
     ws.emit('message', Buffer.from('{"v":1}'), false);
     expect(JSON.parse(String(ws.send.mock.calls[0]?.[0]))).toMatchObject({ ok: false, code: 'bad_request' });
     expect(ws.close).toHaveBeenCalledWith(1000);

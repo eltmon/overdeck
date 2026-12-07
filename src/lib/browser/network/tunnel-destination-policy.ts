@@ -210,6 +210,30 @@ export async function resolveTunnelDestination(
   return firstReason ? blocked(firstReason, port) : { ok: false, code: 'dns_failed', message: dnsFailedMessage(destination.host) };
 }
 
+/**
+ * The checks for a destination dialed through an upstream proxy (WI-11): the proxy resolves the
+ * name, so only what home asked for is checked (Orca re-checks resolved addresses on direct dials
+ * only). Metadata names, literal addresses, `localhost` on Overdeck's ports and the private rule
+ * on the name still apply.
+ */
+export async function checkTunnelTarget(
+  destination: { readonly host: string; readonly port: number; readonly privateNetwork: TunnelPrivateNetwork },
+  deps: TunnelDestinationPolicyDeps,
+): Promise<{ readonly ok: true } | Extract<TunnelDestinationResult, { ok: false }>> {
+  const { port, privateNetwork } = destination;
+  const normalized = destination.host.toLowerCase().replace(/\.$/, '');
+  if (METADATA_HOSTNAMES.has(normalized)) return blocked('link_local', port) as Extract<TunnelDestinationResult, { ok: false }>;
+  const refused = await deps.refusedPorts();
+  const bare = bareAddressLiteral(normalized);
+  const literal = isIP(bare) !== 0 ? bare : inetAtonIPv4(normalized);
+  const reason = literal !== null
+    ? addressBlockReason(literal, port, refused, privateNetwork, deps)
+    : refused.has(port) && (normalized === 'localhost' || normalized.endsWith('.localhost'))
+      ? 'own_listener'
+      : privateBlock(normalized, port, privateNetwork);
+  return reason ? (blocked(reason, port) as Extract<TunnelDestinationResult, { ok: false }>) : { ok: true };
+}
+
 /** Test seam: forget the cached interface addresses. */
 export function _resetOwnAddressesForTests(): void {
   ownAddresses = null;
