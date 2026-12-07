@@ -7,6 +7,7 @@ import type { BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts';
 
 import { loadBrowserDevServerListing, type BrowserDevServer } from '../../../lib/browserDevServers';
 import { BrowserTabsApiError, listOwnerTabs } from '../../../lib/browserTabsApi';
+import { parseUrl } from '../../../lib/parseUrl';
 
 export { BrowserTabsApiError, closeBrowserTab, getBrowserTab, openBrowserTab } from '../../../lib/browserTabsApi';
 
@@ -39,7 +40,7 @@ export function tabUrl(tab: BrowserTabSnapshot): string {
 
 /** The host the tab shows (`localhost:5173`), or '' for a new tab. */
 export function tabHost(tab: BrowserTabSnapshot): string {
-  const url = URL.parse(tabUrl(tab));
+  const url = parseUrl(tabUrl(tab));
   return url?.host ?? '';
 }
 

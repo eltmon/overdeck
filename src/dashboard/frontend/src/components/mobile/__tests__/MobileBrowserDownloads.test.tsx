@@ -2,7 +2,7 @@ import type { BrowserDownloadItem } from '@overdeck/contracts';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { MobileBrowserDownloads } from '../browser/MobileBrowserDownloads';
+import { MobileBrowserDownloads, SHARE_MAX_BYTES } from '../browser/MobileBrowserDownloads';
 import { PhoneCapabilitiesContext, type PhoneCapabilities } from '../phoneCapabilities';
 
 // PAN-6051 WI-12 (D-14): sharing a finished download from the phone.
@@ -58,4 +58,20 @@ describe('MobileBrowserDownloads', () => {
     const files = (share.mock.calls[0]![0] as { files: File[] }).files;
     expect(files[0]?.name).toBe('report.pdf');
   });
+
+  it('refuses to share a file over the size cap, with a message', () => {
+    const shareFile = vi.fn();
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <PhoneCapabilitiesContext.Provider value={{ machineLabel: 'workstation', shareFile }}>
+        <MobileBrowserDownloads tabId="t1" items={[{ ...ITEM, sizeBytes: SHARE_MAX_BYTES + 1 }]} />
+      </PhoneCapabilitiesContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    expect(screen.getByText('This file is larger than 100 MB, too large to share from the phone.')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(shareFile).not.toHaveBeenCalled();
+  });
 });
+

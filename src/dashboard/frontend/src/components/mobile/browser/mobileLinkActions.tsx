@@ -20,10 +20,11 @@ import { MobileBrowserLinkContext, type MobileBrowserLinkActions } from './mobil
 import { MobileSheet, SheetItem } from './MobileSheet';
 import { isLoopbackUrl } from './loopbackUrl';
 import { runOpenOnDevice } from './openOnDevice';
+import { parseUrl } from '../../../lib/parseUrl';
 
 export { isLoopbackUrl } from './loopbackUrl';
 
-const sameUrl = (a: string, b: string) => (URL.parse(a)?.href ?? a) === (URL.parse(b)?.href ?? b);
+const sameUrl = (a: string, b: string) => (parseUrl(a)?.href ?? a) === (parseUrl(b)?.href ?? b);
 
 /** The owner's open tab at `url`, else a new one; then its viewer. */
 export async function openLinkInPhoneBrowser(url: string, conversationName: string | null): Promise<void> {

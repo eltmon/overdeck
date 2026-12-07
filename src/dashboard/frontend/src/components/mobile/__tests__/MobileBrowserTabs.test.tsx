@@ -116,4 +116,16 @@ describe('MobileBrowserTabs', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close tab' }));
     await waitFor(() => expect(calls).toContainEqual({ url: '/api/browser/tabs/tab-f', method: 'DELETE' }));
   });
+
+  it('renders rows without URL.parse (iOS WebKit before 18)', async () => {
+    const original = Object.getOwnPropertyDescriptor(URL, 'parse');
+    Object.defineProperty(URL, 'parse', { value: undefined, configurable: true });
+    try {
+      renderList(ok);
+      expect(await screen.findByText('fix-login · localhost:5173')).toBeInTheDocument();
+    } finally {
+      if (original) Object.defineProperty(URL, 'parse', original);
+    }
+  });
 });
+

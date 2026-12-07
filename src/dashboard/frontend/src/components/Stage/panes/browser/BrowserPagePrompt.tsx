@@ -13,6 +13,7 @@ import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 import { uploadBrowserFiles, type BrowserStreamControl } from '../../../../lib/browserStream'
 import styles from './BrowserPane.module.css'
+import { parseUrl } from '../../../../lib/parseUrl'
 
 export type BrowserFileChooserOffer = Omit<Extract<BrowserViewerOutput, { type: 'fileChooser' }>, 'type'>
 export type BrowserExternalAppOffer = Omit<Extract<BrowserViewerOutput, { type: 'externalApp' }>, 'type'>
@@ -37,7 +38,7 @@ export interface BrowserPagePromptProps {
   readonly externalAppTitle?: (scheme: string) => string
 }
 
-const hostOf = (origin: string) => URL.parse(origin)?.host || origin || 'This page'
+const hostOf = (origin: string) => parseUrl(origin)?.host || origin || 'This page'
 
 function PromptCard({ title, children, onSubmit, onCancel, caption }: {
   readonly title: string

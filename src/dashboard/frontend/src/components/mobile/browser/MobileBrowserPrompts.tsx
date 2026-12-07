@@ -27,6 +27,7 @@ import {
 } from '../../Stage/panes/browser/BrowserPagePrompt';
 import { MobileBrowserContextSheet, type ContextMenuOffer } from './MobileBrowserContextSheet';
 import { MobileSheet, SheetItem } from './MobileSheet';
+import { parseUrl } from '../../../lib/parseUrl';
 
 type SelectMenuOffer = Omit<Extract<BrowserViewerOutput, { type: 'selectMenu' }>, 'type'>;
 
@@ -146,7 +147,7 @@ function PermissionSheet({ tabId, request }: { tabId: string; request: NonNullab
   const [answered, setAnswered] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (answered) return null;
-  const host = URL.parse(request.origin)?.host || request.origin;
+  const host = parseUrl(request.origin)?.host || request.origin;
   const answer = async (decision: 'allow' | 'block') => {
     setError(null);
     const response = await fetch(`/api/browser/tabs/${encodeURIComponent(tabId)}/permission`, {

@@ -6,6 +6,7 @@
 import type { BrowserExecutionHost } from '@overdeck/contracts';
 
 import type { LocalPreviewResult, PhoneCapabilities } from '../phoneCapabilities';
+import { parseUrl } from '../../../lib/parseUrl';
 import { isLoopbackUrl } from './loopbackUrl';
 
 export type OpenOnDeviceDecision = { readonly kind: 'open' } | { readonly kind: 'message'; readonly text: string };
@@ -26,6 +27,11 @@ export function openOnDevice(
   if (!isLoopbackUrl(target.url)) {
     return { kind: 'message', text: `Open on this device opens only dev servers on ${context.machineLabel}'s localhost.` };
   }
+  // The tunnel always dials `localhost`, so a host-routed name like `app.localhost` would reach the wrong site.
+  const host = parseUrl(target.url)?.hostname.toLowerCase() ?? '';
+  if (host.endsWith('.localhost')) {
+    return { kind: 'message', text: `Open on this device opens localhost:<port> addresses only, not ${host}. Use Open in Overdeck browser.` };
+  }
   if (!context.capabilities?.openLocalPreview) return { kind: 'message', text: 'Open on this device needs the Overdeck app.' };
   return { kind: 'open' };
 }
@@ -43,17 +49,23 @@ export const phoneTunnelOffMessage = (machineLabel: string) =>
 
 /**
  * Checks, then opens: the machine's switch (read from `GET /api/browser/settings`, which a phone
- * may read), then the phone. Resolves to a message to show, or null when the preview opened.
+ * may read), then the phone. Resolves to a message to show, or null when the preview opened; it
+ * never rejects.
  */
 export async function runOpenOnDevice(
   target: { readonly url: string; readonly executionHost?: BrowserExecutionHost },
   context: OpenOnDeviceContext,
   readPhoneTunnel: () => Promise<boolean | null> = readPhoneTunnelSetting,
 ): Promise<string | null> {
-  const decision = openOnDevice(target, context);
-  if (decision.kind === 'message') return decision.text;
-  if ((await readPhoneTunnel()) === false) return phoneTunnelOffMessage(context.machineLabel);
-  return localPreviewMessage(await context.capabilities!.openLocalPreview!({ url: target.url }));
+  try {
+    const decision = openOnDevice(target, context);
+    if (decision.kind === 'message') return decision.text;
+    if ((await readPhoneTunnel()) === false) return phoneTunnelOffMessage(context.machineLabel);
+    return localPreviewMessage(await context.capabilities!.openLocalPreview!({ url: target.url }));
+  } catch (error) {
+    // NFR-3: every failure ends in a message, never a silent rejection.
+    return `Open on this device failed: ${error instanceof Error ? error.message : String(error)}`;
+  }
 }
 
 async function readPhoneTunnelSetting(): Promise<boolean | null> {

@@ -4,8 +4,10 @@
  * Open on this device, in the phone's native WebView. `0.0.0.0` counts: dev servers print it and
  * browsers treat it as `localhost`.
  */
+import { parseUrl } from '../../../lib/parseUrl';
+
 export function isLoopbackUrl(value: string): boolean {
-  const url = URL.parse(value);
+  const url = parseUrl(value);
   if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) return false;
   const host = url.hostname.toLowerCase();
   if (host === 'localhost' || host.endsWith('.localhost')) return true;

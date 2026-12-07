@@ -47,3 +47,22 @@ describe('runOpenOnDevice', () => {
     expect(await runOpenOnDevice({ url: 'http://localhost:5173/' }, context(), async () => null)).toBeNull();
   });
 });
+
+describe('without URL.parse (iOS WebKit before 18)', () => {
+  it('still decides, names a *.localhost host, and turns a thrown error into a message', async () => {
+    const original = Object.getOwnPropertyDescriptor(URL, 'parse');
+    Object.defineProperty(URL, 'parse', { value: undefined, configurable: true });
+    try {
+      expect(openOnDevice({ url: 'http://localhost:5173/' }, context())).toEqual({ kind: 'open' });
+      expect(openOnDevice({ url: 'http://app.localhost:8080/' }, context())).toEqual({
+        kind: 'message',
+        text: 'Open on this device opens localhost:<port> addresses only, not app.localhost. Use Open in Overdeck browser.',
+      });
+      const failing: PhoneCapabilities = { machineLabel: 'workstation', openLocalPreview: vi.fn(async () => Promise.reject(new Error('bridge gone'))) };
+      expect(await runOpenOnDevice({ url: 'http://localhost:5173/' }, context(failing), async () => true)).toBe('Open on this device failed: bridge gone');
+    } finally {
+      if (original) Object.defineProperty(URL, 'parse', original);
+    }
+  });
+});
+

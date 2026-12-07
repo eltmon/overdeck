@@ -619,14 +619,15 @@ not, and it says so), **Float** (a small player over the other phone screens; ta
 (through the phone's picker), links to other apps ("Open this mailto link on this device?") and site
 permission requests (**Allow** or **Block**) appear on the phone. The page uses the machine's camera
 and microphone, never the phone's. A finished download shows above the bar with **Share**, which
-hands the file to the phone's share sheet.
+hands the file to the phone's share sheet. Files over 100 MB are not shared from the phone.
 
 **Open on this device.** In the Overdeck app, this loads a dev server that runs on the machine's own
 `localhost` in the phone's own browser, with native scrolling, through the phone's secure link to the
 machine. It needs iOS 17 or later, or an Android System WebView that supports proxy overrides and
 profiles (the app says "Update Android System WebView to open dev servers on this device." when not).
 It reaches only the machine's own loopback: never its other networks, Overdeck's own ports or
-another machine. The `/m` screens in a phone browser cannot do it ("Open on this device needs the
+another machine. It opens `localhost:<port>` addresses; a `*.localhost` name (such as a
+`*.preview.localhost` label) opens in the Overdeck browser instead. The `/m` screens in a phone browser cannot do it ("Open on this device needs the
 Overdeck app."). The machine's owner can turn it off in **Settings → Browser → Network → Let paired
 phones open dev servers natively**.
 

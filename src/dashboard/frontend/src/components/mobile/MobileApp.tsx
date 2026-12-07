@@ -49,7 +49,11 @@ import { MobileBrowserScreen } from './browser/MobileBrowserScreen';
 import { MobileBrowserLinkProvider } from './browser/mobileLinkActions';
 import { MobileBrowserFloat } from './browser/MobileBrowserFloat';
 import { mobileBrowserPath, navigateMobilePath } from './mobileNavigation';
+import { installUrlParsePolyfill } from '../../lib/parseUrl';
 import { type PhoneCapabilities, PhoneCapabilitiesContext } from './phoneCapabilities';
+
+// PAN-6051: the /m PWA on iOS before 18 has no URL.parse, which shared frontend code calls.
+installUrlParsePolyfill();
 
 export type MobileTab = 'needs-you' | 'conversations' | 'pipeline' | 'browser' | 'usage';
 

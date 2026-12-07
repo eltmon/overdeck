@@ -15,6 +15,7 @@ import { machineLabelOf, usePhoneCapabilities } from '../phoneCapabilities';
 import { runOpenOnDevice } from './openOnDevice';
 import { MobileSheet } from './MobileSheet';
 import { listPhoneDevServers, openBrowserTab } from './mobileBrowserApi';
+import { parseUrl } from '../../../lib/parseUrl';
 
 export interface MobileBrowserNewTabProps {
   /** Whose tab it opens; null (the all-owners list) opens a floating tab. */
@@ -120,7 +121,7 @@ export function MobileBrowserNewTab({ owner, onClose, onOpened }: MobileBrowserN
                 <span className="min-w-0">
                   <span className="block truncate text-sm text-foreground">{server.label}</span>
                   <span className="block truncate font-mono-ui text-xs text-muted-foreground">
-                    {URL.parse(server.url)?.host ?? server.url}
+                    {parseUrl(server.url)?.host ?? server.url}
                     {server.machine ? ` · ${server.machine.label}` : ''}
                     {server.status === 'running' ? '' : ' · stopped'}
                   </span>

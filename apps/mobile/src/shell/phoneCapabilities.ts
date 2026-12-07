@@ -14,6 +14,7 @@ import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 
 import type { PhoneCapabilities, LocalPreviewResult } from '../../../../src/dashboard/frontend/src/components/mobile/phoneCapabilities';
+import { parseUrl } from '../../../../src/dashboard/frontend/src/lib/parseUrl';
 import { LOCAL_PREVIEW_HOST, OverdeckLocalPreview } from '../native/localPreview';
 import { encodeBase64, startLocalPreviewPump } from './localPreviewTunnel';
 import { currentMachine } from './session';
@@ -31,18 +32,18 @@ function ensurePump(): Promise<() => Promise<void>> {
 
 /** `http://localhost:5173/a` → `http://ovdk.test:5173/a`; any loopback host maps to the stand-in. */
 export function standInUrl(value: string): string | null {
-  const url = URL.parse(value);
+  const url = parseUrl(value);
   if (!url || url.protocol !== 'http:') return null;
   url.hostname = LOCAL_PREVIEW_HOST;
   return url.href;
 }
 
 async function openLocalPreview({ url }: { url: string }): Promise<LocalPreviewResult> {
-  const machine = currentMachine();
-  if (!machine) return { kind: 'failed', message: 'No machine is selected.' };
-  const target = standInUrl(url);
-  if (target === null) return { kind: 'failed', message: 'Open on this device opens http:// dev servers on localhost.' };
   try {
+    const machine = currentMachine();
+    if (!machine) return { kind: 'failed', message: 'No machine is selected.' };
+    const target = standInUrl(url);
+    if (target === null) return { kind: 'failed', message: 'Open on this device opens http:// dev servers on localhost.' };
     const support = await OverdeckLocalPreview.support();
     if (!support.supported) return { kind: 'unsupported', reason: support.reason ?? 'webview-features' };
     await ensurePump();

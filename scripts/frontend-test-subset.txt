@@ -801,6 +801,7 @@ src/lib/__tests__/paneLayout.preset.test.ts
 src/lib/__tests__/panesStore.code.test.ts
 src/lib/__tests__/panesStore.explorer.test.ts
 src/lib/__tests__/panesStore.homeless.test.ts
+src/lib/__tests__/parseUrl.test.ts
 src/lib/__tests__/pendingComposerCommand.test.ts
 src/lib/__tests__/pendingInput.test.ts
 src/lib/__tests__/pendingInputAnswer.test.ts

@@ -11,6 +11,9 @@ import { useState } from 'react';
 import { browserDownloadPath } from '../../../lib/browserTabsApi';
 import { usePhoneCapabilities, type PhoneCapabilities } from '../phoneCapabilities';
 
+/** The largest download the phone reads into memory to share. */
+export const SHARE_MAX_BYTES = 100 * 1024 * 1024;
+
 const STATE_TEXT: Record<BrowserDownloadItem['state'], string> = {
   inProgress: 'Downloading…',
   completed: 'Downloaded',
@@ -44,6 +47,11 @@ export function MobileBrowserDownloads({ tabId, items }: { tabId: string; items:
   if (!latest) return null;
   // A promise chain, not try/throw: the React Compiler skips components with either.
   const share = () => {
+    // The file is read into the WebView's memory to share it; a very large one could exhaust it.
+    if (latest.sizeBytes !== null && latest.sizeBytes > SHARE_MAX_BYTES) {
+      setError(`This file is larger than ${SHARE_MAX_BYTES / (1024 * 1024)} MB, too large to share from the phone.`);
+      return;
+    }
     setBusy(true);
     setError(null);
     void fetch(browserDownloadPath(tabId, latest.id), { credentials: 'include' })

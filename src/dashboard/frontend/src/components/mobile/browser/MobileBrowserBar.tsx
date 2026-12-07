@@ -7,6 +7,7 @@
  */
 import { ArrowLeft, ArrowRight, Keyboard, MoreHorizontal, RotateCw, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { parseUrl } from '../../../lib/parseUrl';
 
 export interface MobileBrowserBarProps {
   readonly url: string;
@@ -27,7 +28,7 @@ export interface MobileBrowserBarProps {
   readonly onMore?: () => void;
 }
 
-const hostOf = (url: string) => URL.parse(url)?.host || url;
+const hostOf = (url: string) => parseUrl(url)?.host || url;
 
 function BarButton({ label, disabled, onClick, children }: { label: string; disabled?: boolean; onClick: () => void; children: ReactNode }) {
   return (
