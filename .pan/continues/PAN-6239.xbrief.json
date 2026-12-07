@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6239",
   "created": "2026-12-06T23:26:02.316Z",
-  "updated": "2026-12-07T00:01:55.812Z",
+  "updated": "2026-12-07T00:02:03.428Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -101,6 +101,11 @@
     "hot-apply-records-outcome.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T00:01:55.811Z"
+    },
+    "effective-skill-set": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6239",
+      "claimedAt": "2026-12-07T00:02:03.428Z"
     }
   }
 }
