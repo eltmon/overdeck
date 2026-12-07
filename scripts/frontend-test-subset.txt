@@ -93,6 +93,7 @@ src/components/Stage/panes/browser/design/__tests__/useDesignMode.test.ts
 src/components/Settings/browser/__tests__/ClearCookiesDialog.test.tsx
 src/components/Settings/browser/__tests__/CookiesPanel.test.tsx
 src/components/Settings/browser/__tests__/EnginePanel.test.tsx
+src/components/Settings/browser/__tests__/ExtensionsPanel.test.tsx
 src/components/Settings/browser/__tests__/GeneralPanel.test.tsx
 src/components/Settings/browser/__tests__/IdentityPanel.test.tsx
 src/components/Settings/browser/__tests__/NewProfileDialog.test.tsx
