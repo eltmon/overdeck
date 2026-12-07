@@ -8,6 +8,10 @@ import { registrationFor, registrationLines } from '../../../src/lib/mcp/connect
 
 // PAN-4956 W-INT4 WI-2 (AC-2), WI-5 (AC-5): the Grok Bot plugin manifest, mcp.json, LICENSE,
 // README, and a package-wide secret scan.
+// PAN-6237's manifest shape. PAN-6236 removed `grokBotMcpJson` from the dashboard's botSnippets, so the
+// manifest tests keep their own copy of the expected JSON.
+const grokBotMcpJson = ({ url }: { url: string }) => JSON.stringify({ mcpServers: { overdeck: { url } } }, null, 2);
+
 const pluginJsonPath = new URL('../../../integrations/grok-bot/.cursor-plugin/plugin.json', import.meta.url);
 const mcpJsonPath = new URL('../../../integrations/grok-bot/mcp.json', import.meta.url);
 const licensePath = new URL('../../../integrations/grok-bot/LICENSE', import.meta.url);
