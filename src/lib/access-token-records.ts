@@ -70,6 +70,8 @@ export interface AccessTokenRecord {
   oauthFamilyId?: string;
   /** `token` only, with the OAuth fields: when this token stops working (ISO 8601). */
   expiresAt?: string;
+  /** `token` only, with the OAuth fields (PAN-6240 D-8): the sign-in came through the shared address's gateway. */
+  publicIngress?: 'gateway';
 }
 
 export function isMachineAccess(value: unknown): value is MachineAccess {
@@ -141,6 +143,7 @@ export function isRecord(value: unknown): value is AccessTokenRecord {
     r.pushKey === undefined &&
     r.connectorKey === undefined &&
     (agentFieldsAbsent || (r.kind === 'token' && agentFieldsValid(r))) &&
-    (oauthFieldsAbsent || (r.kind === 'token' && agentFieldsAbsent && oauthFieldsValid(r)))
+    (oauthFieldsAbsent || (r.kind === 'token' && agentFieldsAbsent && oauthFieldsValid(r))) &&
+    (r.publicIngress === undefined || (r.publicIngress === 'gateway' && !oauthFieldsAbsent))
   );
 }

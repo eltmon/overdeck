@@ -36,6 +36,8 @@ export interface OAuthClientRecord {
   redirectUris: string[];
   /** Present only on clients made by `issue`: no browser flow, no redirect URIs. */
   headless?: true;
+  /** PAN-6240 D-8: present only on clients registered through the shared address's gateway. */
+  ingress?: 'gateway';
   createdAt: string;
   lastUsedAt: string | null;
 }
@@ -82,6 +84,7 @@ function isClient(value: unknown): value is OAuthClientRecord {
     typeof c.name === 'string' &&
     isStringArray(c.redirectUris) &&
     (c.headless === undefined || c.headless === true) &&
+    (c.ingress === undefined || c.ingress === 'gateway') &&
     typeof c.createdAt === 'string' &&
     (c.lastUsedAt === null || typeof c.lastUsedAt === 'string')
   );

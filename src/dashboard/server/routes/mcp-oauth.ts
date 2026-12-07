@@ -142,7 +142,9 @@ export function makeMcpOAuthRouteLayer(deps: McpOAuthRouteDeps) {
     } catch {
       return invalid('the body must be valid JSON');
     }
-    const result = yield* Effect.promise(() => deps.service.registerClient(body));
+    // PAN-6240 D-8: a client registered through the shared address's gateway is bound to it.
+    const viaGateway = publicIngressOf(request) === 'gateway';
+    const result = yield* Effect.promise(() => deps.service.registerClient(body, viaGateway ? { ingress: 'gateway' } : undefined));
     return result.ok
       ? jsonResponse(result.body, { status: 201, headers: NO_STORE })
       : refuse(result.status, result.body, body);
@@ -158,7 +160,14 @@ export function makeMcpOAuthRouteLayer(deps: McpOAuthRouteDeps) {
     if (outcome.kind === 'error-page') {
       return htmlResponse(renderOAuthErrorPage(outcome.message), 400, { 'Content-Security-Policy': authorizePageCsp(nonce) });
     }
-    const html = renderAuthorizePage({ nonce, requestId: outcome.requestId, clientName: outcome.clientName, redirectHost: outcome.redirectHost, approvalCode: outcome.approvalCode });
+    const html = renderAuthorizePage({
+      nonce,
+      requestId: outcome.requestId,
+      clientName: outcome.clientName,
+      redirectHost: outcome.redirectHost,
+      approvalCode: outcome.approvalCode,
+      sharedAddress: outcome.sharedAddress,
+    });
     return htmlResponse(html, 200, { 'Content-Security-Policy': authorizePageCsp(nonce) });
   })));
 

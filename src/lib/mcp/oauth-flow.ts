@@ -260,7 +260,18 @@ h1{font-size:1.4rem}.code{font-family:ui-monospace,monospace;font-size:2.4rem;le
 @media (prefers-color-scheme:dark){body{color:#eee;background:#161616}}`;
 
 /** The authorize page (D-11): who asks, where it returns, the approval code, and a 2 s status poll. */
-export function renderAuthorizePage(input: { nonce: string; requestId: string; clientName: string; redirectHost: string; approvalCode: string }): string {
+/** PAN-6240 D-8: the authorize page line for a sign-in through the shared address. */
+export const SHARED_ADDRESS_NOTICE = 'This sign-in comes through the shared address mcp.overdeck.ai. overdeck.ai can read the MCP traffic of this sign-in.';
+
+export function renderAuthorizePage(input: {
+  nonce: string;
+  requestId: string;
+  clientName: string;
+  redirectHost: string;
+  approvalCode: string;
+  /** PAN-6240: the sign-in came through the shared address mcp.overdeck.ai. */
+  sharedAddress: boolean;
+}): string {
   const nonce = escapeHtml(input.nonce);
   // JSON inside a script: `<` is escaped so no value can close the tag.
   const requestId = JSON.stringify(input.requestId).replaceAll('<', '\\u003c');
@@ -276,7 +287,7 @@ export function renderAuthorizePage(input: { nonce: string; requestId: string; c
 <h1>Sign in to Overdeck</h1>
 <p>${escapeHtml(input.clientName)} wants access to this Overdeck.</p>
 <p>It will send you back to ${escapeHtml(input.redirectHost)}.</p>
-<p class="code">${escapeHtml(input.approvalCode)}</p>
+${input.sharedAddress ? `<p>${escapeHtml(SHARED_ADDRESS_NOTICE)}</p>\n` : ''}<p class="code">${escapeHtml(input.approvalCode)}</p>
 <p id="status">Approve this in your Overdeck dashboard. Approve only if the dashboard shows this same code.</p>
 <script nonce="${nonce}">
 (function () {

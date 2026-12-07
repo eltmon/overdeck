@@ -345,6 +345,8 @@ export interface CreateAccessTokenInput {
   oauthClientId?: string;
   oauthFamilyId?: string;
   expiresAt?: string;
+  /** `token` only, with the OAuth fields (PAN-6240 D-8): a sign-in through the shared address's gateway. */
+  publicIngress?: 'gateway';
 }
 
 const OAUTH_FORBIDDEN_SCOPES: readonly AccessTokenScope[] = ['admin', 'forward', 'read:settings', 'read:costs', 'read:events'];
@@ -439,6 +441,9 @@ export async function createAccessToken(input: CreateAccessTokenInput): Promise<
       throw new Error('An OAuth token never carries admin, forward, read:settings, read:costs or read:events (PAN-4945)');
     }
   }
+  if (input.publicIngress !== undefined && (!oauth || input.publicIngress !== 'gateway')) {
+    throw new Error('publicIngress belongs to an OAuth token only, and is gateway (PAN-6240)');
+  }
   const token = `${ACCESS_TOKEN_PREFIX}${randomBytes(32).toString('hex')}`;
   const record: AccessTokenRecord = {
     id: randomUUID(),
@@ -451,6 +456,7 @@ export async function createAccessToken(input: CreateAccessTokenInput): Promise<
     ...binding,
     ...agent,
     ...(oauth ? { oauthClientId: input.oauthClientId, oauthFamilyId: input.oauthFamilyId, expiresAt: input.expiresAt } : {}),
+    ...(input.publicIngress ? { publicIngress: input.publicIngress } : {}),
   };
   await mutate((records) => ({ records: [...records, record], result: undefined }));
   return { token, record: toPublic(record) };

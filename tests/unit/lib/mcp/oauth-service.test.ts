@@ -409,3 +409,46 @@ describe('headless issue and the sign-in list (D-12)', () => {
     await expect(service.issueHeadless('x'.repeat(101), 'read')).resolves.toMatchObject({ ok: false, status: 400 });
   });
 });
+
+describe('gateway sign-ins (PAN-6240 D-8)', () => {
+  async function registerGateway(): Promise<string> {
+    const result = await service.registerClient({ client_name: 'ChatGPT', redirect_uris: [REDIRECT] }, { ingress: 'gateway' });
+    if (!result.ok) throw new Error(`register failed: ${JSON.stringify(result.body)}`);
+    return result.body.client_id as string;
+  }
+
+  it('stores ingress gateway on the client and publicIngress gateway on its access tokens', async () => {
+    const clientId = await registerGateway();
+    const code = await approvedCode(clientId, 'read');
+    const result = await service.exchangeCode(exchangeForm(clientId, code));
+    expect(result.ok).toBe(true);
+    const body = (result as { body: { access_token: string; refresh_token: string } }).body;
+    const data = await store.readMcpOAuthData(Date.now());
+    expect(data.clients.find((c) => c.clientId === clientId)).toMatchObject({ ingress: 'gateway' });
+    expect(registry.verifyAccessToken(body.access_token)).toMatchObject({ ok: true, record: { oauthClientId: clientId, publicIngress: 'gateway' } });
+
+    const refreshed = await service.refresh(new URLSearchParams({ grant_type: 'refresh_token', refresh_token: body.refresh_token, client_id: clientId }));
+    expect(refreshed.ok).toBe(true);
+    const next = (refreshed as { body: { access_token: string } }).body.access_token;
+    expect(registry.verifyAccessToken(next)).toMatchObject({ ok: true, record: { publicIngress: 'gateway' } });
+    await expect(service.listSignIns()).resolves.toMatchObject([{ clientId, sharedAddress: true }]);
+  });
+
+  it('marks the authorize page and the pending approval as through the shared address', async () => {
+    const clientId = await registerGateway();
+    await expect(service.authorize(authorizeParams(clientId))).resolves.toMatchObject({ kind: 'page', sharedAddress: true });
+    expect(service.listApprovals()).toMatchObject([{ clientId, sharedAddress: true }]);
+  });
+
+  it('leaves an ordinary client unmarked', async () => {
+    const clientId = await register();
+    await expect(service.authorize(authorizeParams(clientId))).resolves.toMatchObject({ kind: 'page', sharedAddress: false });
+    expect(service.listApprovals()).toMatchObject([{ clientId, sharedAddress: false }]);
+    const code = await approvedCode(clientId, 'read');
+    const result = await service.exchangeCode(exchangeForm(clientId, code));
+    const token = (result as { body: { access_token: string } }).body.access_token;
+    const verified = registry.verifyAccessToken(token) as { ok: true; record: Record<string, unknown> };
+    expect('publicIngress' in verified.record).toBe(false);
+    expect((await store.readMcpOAuthData(Date.now())).clients.find((c) => c.clientId === clientId)).not.toHaveProperty('ingress');
+  });
+});

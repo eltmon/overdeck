@@ -233,7 +233,7 @@ describe('/mcp over the overdeck.ai relay (PAN-5492 FR-6)', () => {
   beforeEach(() => {
     writeFileSync(
       join(home, 'config.yaml'),
-      `mcp:\n  public:\n    enabled: true\n    relay:\n      enabled: true\n      hostname: ${HOST}\n`,
+      `mcp:\n  public:\n    enabled: true\n    relay:\n      enabled: true\n      hostname: ${HOST}\n      shared: true\n`,
     );
     invalidatePublicMcpConfig();
   });
@@ -243,10 +243,10 @@ describe('/mcp over the overdeck.ai relay (PAN-5492 FR-6)', () => {
     invalidatePublicMcpConfig();
   });
 
-  /** POST /mcp on a relay-tagged socket. */
-  async function sendRelay(headers: Record<string, string>, body?: string): Promise<SentResponse> {
+  /** POST /mcp on a relay-tagged socket (PAN-6240: `via: 'gateway'` for the shared address's gateway). */
+  async function sendRelay(headers: Record<string, string>, body?: string, via?: 'gateway'): Promise<SentResponse> {
     const socket = new PassThrough();
-    markRelaySocket(socket, { clientIp: '198.51.100.7' });
+    markRelaySocket(socket, { clientIp: '198.51.100.7', via });
     const base = HttpServerRequest.fromWeb(new Request('http://dashboard.test/mcp', { method: 'POST', headers: { host: 'evil.example', ...headers }, body }));
     Object.defineProperty(base.source, 'socket', { value: socket });
     const request = base.modify({ remoteAddress: Option.some('127.0.0.1') });
@@ -281,6 +281,40 @@ describe('/mcp over the overdeck.ai relay (PAN-5492 FR-6)', () => {
     const response = await sendRelay(MCP_HEADERS, TOOLS_LIST);
     expect(response.status).toBe(401);
     expect(response.headers['www-authenticate']).toBe(`Bearer resource_metadata="https://${HOST}/.well-known/oauth-protected-resource/mcp"`);
+  });
+
+  describe('gateway binding (PAN-6240 D-8)', () => {
+    const oauthToken = (publicIngress?: 'gateway') => createAccessToken({
+      name: 'ChatGPT (OAuth)', scopes: ['read:state', 'read:conversations'], kind: 'token',
+      oauthClientId: `odc_${'7'.repeat(32)}`, oauthFamilyId: '8'.repeat(32),
+      expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+      ...(publicIngress ? { publicIngress } : {}),
+    });
+
+    it('serves a gateway sign-in token on gateway ingress', async () => {
+      const { token } = await oauthToken('gateway');
+      const listed = await sendRelay({ ...MCP_HEADERS, ...bearer(token) }, TOOLS_LIST, 'gateway');
+      expect(listed.status).toBe(200);
+    });
+
+    it('refuses a gateway sign-in token on relay ingress and on the local dashboard with 401 invalid_token', async () => {
+      const { token } = await oauthToken('gateway');
+      const relayed = await sendRelay({ ...MCP_HEADERS, ...bearer(token) }, TOOLS_LIST);
+      expect(relayed.status).toBe(401);
+      expect(relayed.json).toEqual({ error: 'invalid_token' });
+      expect(relayed.headers['www-authenticate']).toBe('Bearer error="invalid_token"');
+      const local = await send('POST', { ...MCP_HEADERS, ...bearer(token) }, TOOLS_LIST);
+      expect(local.status).toBe(401);
+      expect(local.json).toEqual({ error: 'invalid_token' });
+    });
+
+    it('refuses a passthrough sign-in token on gateway ingress with 401 invalid_token', async () => {
+      const { token } = await oauthToken();
+      const response = await sendRelay({ ...MCP_HEADERS, ...bearer(token) }, TOOLS_LIST, 'gateway');
+      expect(response.status).toBe(401);
+      expect(response.json).toEqual({ error: 'invalid_token' });
+      expect(response.headers['www-authenticate']).toBe('Bearer error="invalid_token"');
+    });
   });
 });
 

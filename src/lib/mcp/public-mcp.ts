@@ -108,6 +108,14 @@ export function isPublicIngressOpen(ingress: PublicIngress): boolean {
   return ingress === 'gateway' ? relayOpen && pub.relay.shared : relayOpen;
 }
 
+/**
+ * PAN-6240 D-8: a gateway sign-in's token works only on gateway ingress, and only a gateway
+ * sign-in's token works there. True when `POST /mcp` must refuse the request.
+ */
+export function gatewayBindingRefused(ingress: PublicIngress | null, publicIngress: 'gateway' | undefined): boolean {
+  return ingress === 'gateway' ? publicIngress !== 'gateway' : publicIngress === 'gateway';
+}
+
 export function invalidatePublicMcpConfig(): void {
   cached = undefined;
 }

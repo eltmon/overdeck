@@ -32,6 +32,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstab
 import { getDashboardLoopbackApiUrl } from '../../../lib/config.js';
 import { getInternalToken } from '../../../lib/internal-token.js';
 import { createFetchDashboardApi, type DashboardApi } from '../../../lib/mcp/dashboard-api.js';
+import { gatewayBindingRefused } from '../../../lib/mcp/public-mcp.js';
 import { createOverdeckMcpServer, hasAgentId } from '../../../lib/mcp/server.js';
 import { mcpUsageTelemetry, type McpUsageLabel, type McpUsageTelemetry } from '../../../lib/telemetry/mcp.js';
 import { mcpAuthForToken } from '../../../lib/telemetry/mcp-classify.js';
@@ -119,12 +120,16 @@ export function makeMcpRouteLayer(deps: McpRouteDeps) {
         const challenge: Record<string, string> = issuer ? { 'WWW-Authenticate': `Bearer resource_metadata="${issuer}/.well-known/oauth-protected-resource/mcp"` } : {};
         return jsonResponse({ error: 'unauthorized' }, { status: 401, headers: { ...NO_STORE, ...challenge } });
       }
+      // PAN-6240 D-8: a gateway sign-in's token only on gateway ingress, and only such a token there.
+      const ingress = publicIngressOf(request);
+      if (gatewayBindingRefused(ingress, credential.kind === 'token' ? credential.publicIngress : undefined)) {
+        return jsonResponse({ error: 'invalid_token' }, { status: 401, headers: { ...NO_STORE, 'WWW-Authenticate': 'Bearer error="invalid_token"' } });
+      }
       const token = dashboardDeviceTokenFromHeaders(headers);
       if (credential.kind !== 'token' || !token || credentialScopes(credential).includes('admin')) {
         return jsonResponse({ error: FENCED_ERROR }, { status: 403, headers: NO_STORE });
       }
       // PAN-4947 FR-3, PAN-5492 FR-6: over a public ingress (Funnel or the relay) only an OAuth sign-in may use MCP.
-      const ingress = publicIngressOf(request);
       if (ingress !== null && !credential.oauthClientId) {
         return jsonResponse({ error: PUBLIC_OAUTH_ONLY }, { status: 403, headers: NO_STORE });
       }

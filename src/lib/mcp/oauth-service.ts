@@ -61,7 +61,7 @@ export type TokenResult =
   | { ok: false; status: 400 | 401 | 500; body: ErrorBody };
 export type RegisterResult = { ok: true; body: Record<string, unknown> } | { ok: false; status: 400 | 500; body: ErrorBody };
 export type AuthorizeOutcome =
-  | { kind: 'page'; requestId: string; approvalCode: string; clientName: string; redirectHost: string }
+  | { kind: 'page'; requestId: string; approvalCode: string; clientName: string; redirectHost: string; sharedAddress: boolean }
   | { kind: 'error-page'; message: string }
   | { kind: 'redirect'; location: string };
 export type ApprovalStatus = { status: 'pending' } | { status: 'approved' | 'denied'; redirect: string } | { status: 'expired' };
@@ -74,6 +74,8 @@ export interface PendingApprovalView {
   approvalCode: string;
   createdAt: string;
   expiresAt: string;
+  /** PAN-6240 D-8: the client registered through the shared address mcp.overdeck.ai. */
+  sharedAddress: boolean;
 }
 export interface SignInView {
   familyId: string;
@@ -86,6 +88,8 @@ export interface SignInView {
   accessExpiresAt: string | null;
   refreshExpiresAt: string;
   headless: boolean;
+  /** PAN-6240 D-8: the client registered through the shared address mcp.overdeck.ai. */
+  sharedAddress: boolean;
 }
 export type IssueResult =
   | { ok: true; body: { clientId: string; familyId: string; level: OAuthLevel; access_token: string; refresh_token: string; expires_in: number } }
@@ -93,7 +97,8 @@ export type IssueResult =
 export type DecideResult = { ok: true; status: 'approved' | 'denied' } | { ok: false; status: 400 | 404 | 409; error: string };
 
 export interface McpOAuthService {
-  registerClient(body: unknown): Promise<RegisterResult>;
+  /** PAN-6240 D-8: `ingress: 'gateway'` binds the client and its tokens to gateway ingress. */
+  registerClient(body: unknown, opts?: { ingress?: 'gateway' }): Promise<RegisterResult>;
   authorize(params: URLSearchParams): Promise<AuthorizeOutcome>;
   approvalStatus(requestId: string): ApprovalStatus;
   listApprovals(): PendingApprovalView[];
@@ -129,6 +134,7 @@ interface Approval {
   codeChallenge: string;
   state?: string;
   requestedLevel: OAuthLevel;
+  sharedAddress: boolean;
   createdAt: number;
   expiresAt: number;
   status: 'pending' | 'approved' | 'denied';
@@ -214,6 +220,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
       oauthClientId: client.clientId,
       oauthFamilyId: familyId,
       expiresAt: iso(at + ACCESS_TOKEN_TTL_MS),
+      ...(client.ingress === 'gateway' ? { publicIngress: 'gateway' as const } : {}),
     });
     return { token, id: record.id };
   }
@@ -268,7 +275,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
   }
 
   /** Store a new client under the D-4 cap: evict the oldest client with no family, or false when every client has one. */
-  function addClient(at: number, fields: Pick<OAuthClientRecord, 'name' | 'redirectUris' | 'headless'>): Promise<OAuthClientRecord | null> {
+  function addClient(at: number, fields: Pick<OAuthClientRecord, 'name' | 'redirectUris' | 'headless' | 'ingress'>): Promise<OAuthClientRecord | null> {
     const client: OAuthClientRecord = { clientId: `${CLIENT_ID_PREFIX}${randomBytes(16).toString('hex')}`, ...fields, createdAt: iso(at), lastUsedAt: null };
     return mutateMcpOAuthData(at, (data) => {
       let clients = data.clients;
@@ -282,13 +289,17 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
     });
   }
 
-  async function registerClient(body: unknown): Promise<RegisterResult> {
+  async function registerClient(body: unknown, opts: { ingress?: 'gateway' } = {}): Promise<RegisterResult> {
     const checked = validateRegistration(body);
     if (!checked.ok) return { ok: false, status: 400, body: oauthErrorBody(checked.error, checked.description) };
     const at = now();
     let client: OAuthClientRecord | null;
     try {
-      client = await addClient(at, { name: checked.name, redirectUris: checked.redirectUris });
+      client = await addClient(at, {
+        name: checked.name,
+        redirectUris: checked.redirectUris,
+        ...(opts.ingress === 'gateway' ? { ingress: 'gateway' as const } : {}),
+      });
     } catch (error) {
       logFailure(error);
       return { ok: false, status: 500, body: oauthErrorBody('server_error') };
@@ -341,12 +352,20 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
       codeChallenge: checked.codeChallenge,
       ...(checked.state !== undefined ? { state: checked.state } : {}),
       requestedLevel: checked.requestedLevel,
+      sharedAddress: client.ingress === 'gateway',
       createdAt: at,
       expiresAt: at + APPROVAL_TTL_MS,
       status: 'pending',
     };
     approvals.set(approval.id, approval);
-    return { kind: 'page', requestId: approval.id, approvalCode: approval.approvalCode, clientName: client.name, redirectHost: new URL(redirectUri).host };
+    return {
+      kind: 'page',
+      requestId: approval.id,
+      approvalCode: approval.approvalCode,
+      clientName: client.name,
+      redirectHost: new URL(redirectUri).host,
+      sharedAddress: approval.sharedAddress,
+    };
   }
 
   function approvalStatus(requestId: string): ApprovalStatus {
@@ -378,6 +397,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
         approvalCode: approval.approvalCode,
         createdAt: iso(approval.createdAt),
         expiresAt: iso(approval.expiresAt),
+        sharedAddress: approval.sharedAddress,
       }));
   }
 
@@ -574,6 +594,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
           accessExpiresAt: token?.expiresAt ?? null,
           refreshExpiresAt: family.refreshExpiresAt,
           headless: client?.headless === true,
+          sharedAddress: client?.ingress === 'gateway',
         };
       });
   }
