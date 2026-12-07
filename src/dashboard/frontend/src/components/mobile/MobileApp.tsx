@@ -179,8 +179,8 @@ export default function MobileApp({ headerSlot, capabilities }: { headerSlot?: R
   useEffect(() => {
     if (route.tab === 'browser' && !route.browserTabId) browserListOwner.current = route.browserOwner ?? null;
   }, [route]);
-  const openBrowserTab = useCallback((tabId: string) => navigateMobilePath(mobileBrowserPath(tabId)), []);
-  const closeBrowserTab = useCallback(() => navigateMobilePath(mobileBrowserPath(null, browserListOwner.current)), []);
+  const openBrowserTab = (tabId: string) => navigateMobilePath(mobileBrowserPath(tabId));
+  const closeBrowserTab = () => navigateMobilePath(mobileBrowserPath(null, browserListOwner.current));
 
   // D-4661-9: an open conversation or an open issue sheet is full screen, like
   // the shell header and tab bar hide for either.
