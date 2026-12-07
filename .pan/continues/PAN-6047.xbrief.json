@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T06:30:52.004Z",
+  "updated": "2026-12-07T06:36:09.936Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -372,6 +372,11 @@
     "linked-owners.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T06:30:52.003Z"
+    },
+    "linked-load-failures": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6047",
+      "claimedAt": "2026-12-07T06:36:09.935Z"
     }
   }
 }
