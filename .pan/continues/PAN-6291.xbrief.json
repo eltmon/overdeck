@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6291",
   "created": "2026-12-07T14:41:41.650Z",
-  "updated": "2026-12-07T14:45:31.622Z",
+  "updated": "2026-12-07T14:46:37.844Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -72,9 +72,22 @@
       "doneAt": "2026-12-07T14:45:30.342Z"
     },
     "wi4-funnel-reason": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6291",
-      "claimedAt": "2026-12-07T14:45:31.621Z"
+      "claimedAt": "2026-12-07T14:45:31.621Z",
+      "doneAt": "2026-12-07T14:46:37.844Z"
+    },
+    "wi4-funnel-reason.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:46:37.844Z"
+    },
+    "wi4-funnel-reason.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:46:37.844Z"
+    },
+    "wi4-funnel-reason.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:46:37.844Z"
     }
   }
 }
