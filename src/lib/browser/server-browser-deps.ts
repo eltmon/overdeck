@@ -14,6 +14,7 @@ import type { BrowserContext } from 'playwright-core';
 import { linksSnapshot } from '../anywhere/link-store.js';
 import { listActiveRemoteAgentStates } from '../remote/remote-agents.js';
 import { resolveExecutionHost, validateExecutionHost, type ExecutionHostDeps } from './execution-host.js';
+import type { LinkedFailure } from './network/linked-failures.js';
 import { sharedLinkedSocksServers, type LinkedPolicyClass } from './network/linked-socks.js';
 import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
 import { createCertificateProbe, type CertificateDeps } from './certificate-trust.js';
@@ -95,6 +96,8 @@ export interface ServerBrowserDeps {
   readonly linkedProxy?: {
     readonly portFor: (environmentId: string, policyClass: LinkedPolicyClass) => Promise<number>;
     readonly release: (environmentId: string, policyClass: LinkedPolicyClass) => void;
+    /** §5.8: the failure recorded for a host and port through an environment. */
+    readonly failureFor?: (environmentId: string, host: string, port: number) => LinkedFailure | null;
   };
 }
 
@@ -113,6 +116,13 @@ export async function defaultConversationExists(name: string): Promise<boolean> 
 function defaultLinkLabel(environmentId: string): string | null {
   return linksSnapshot().find((link) => link.environmentId === environmentId && link.revokedAt === null)?.label ?? null;
 }
+
+/** The SOCKS servers' methods, bound (the host passes them around as plain functions). */
+const linkedProxyOf = (servers: ReturnType<typeof sharedLinkedSocksServers>): NonNullable<ServerBrowserDeps['linkedProxy']> => ({
+  portFor: (environmentId, policyClass) => servers.portFor(environmentId, policyClass),
+  release: (environmentId, policyClass) => servers.release(environmentId, policyClass),
+  failureFor: (environmentId, host, port) => servers.failureFor(environmentId, host, port),
+});
 
 /** PAN-6047 D-10 inputs: the network settings, the link store and linked remote agents. */
 const executionHostDeps: ExecutionHostDeps = {
@@ -156,7 +166,7 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     certificates: { probe: createCertificateProbe() },
     resolveExecutionHost: (owner, profileId) => resolveExecutionHost(owner, profileId, executionHostDeps),
     validateExecutionHost: (host, profileId) => validateExecutionHost(host, profileId, executionHostDeps),
-    linkedProxy: sharedLinkedSocksServers(),
+    linkedProxy: linkedProxyOf(sharedLinkedSocksServers()),
     ...overrides,
   };
 }

@@ -484,6 +484,7 @@ export const make = (deps: ServerBrowserDeps) =>
       recordVisit: async (visit) => void (await deps.recordVisit?.(visit)),
       faviconFor: async (origin) => (await deps.favicons?.get(origin)) ?? null,
       storeFavicon: async (origin, dataUrl) => void (await deps.favicons?.set(origin, dataUrl)),
+      ...(deps.linkedProxy?.failureFor ? { linkedFailureFor: deps.linkedProxy.failureFor } : {}),
     };
 
     const adoptPopup = createPopupAdopter(internals);

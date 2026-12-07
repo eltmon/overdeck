@@ -183,4 +183,17 @@ describe('BrowserPaneMessage load-failed workspace stack (PAN-6047)', () => {
     renderMessage(failed, { executionHost: { kind: 'linked', environmentId: 'env-lap', label: 'laptop' } })
     expect(screen.getByText("Can't reach localhost:5173 on laptop")).toBeTruthy()
   })
+
+  // PAN-6047 WI-14 (§5.8).
+  it('shows the recorded cause under the linked title and leaves a local tab unchanged', () => {
+    const linked: BrowserPaneMessageState = { kind: 'load-failed', url: 'http://localhost:3000/', description: 'Nothing is listening on localhost:3000 on laptop.' }
+    const { unmount } = render(
+      <BrowserPaneMessage state={linked} tabId="tab-1" onRetry={vi.fn()} onReloadPage={vi.fn()} onTabClosed={vi.fn()} executionHost={{ kind: 'linked', environmentId: 'env-lap', label: 'laptop' }} />,
+    )
+    expect(screen.getByText("Can't reach localhost:3000 on laptop")).toBeTruthy()
+    expect(screen.getByText('Nothing is listening on localhost:3000 on laptop.')).toBeTruthy()
+    unmount()
+    renderMessage(linked, { executionHost: { kind: 'local' } })
+    expect(screen.getByText("Can't reach localhost:3000")).toBeTruthy()
+  })
 })

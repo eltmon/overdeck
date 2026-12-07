@@ -39,3 +39,23 @@ export function linkedFailureMessage(
       return context.ownerMessage ?? `${label} could not open ${host}:${port}.`;
   }
 }
+
+/** Chromium's proxy and SOCKS failures: a linked tab's tunnel could not carry the load (§5.8). */
+export const LINKED_PROXY_ERROR_CODES: ReadonlySet<number> = new Set([-130, -120, -121, -111]);
+
+const portOf = (url: URL) => (url.port ? Number(url.port) : url.protocol === 'https:' || url.protocol === 'wss:' ? 443 : 80);
+
+/**
+ * What a linked tab's failed load says: the failure recorded for the URL's host and port through
+ * that machine, else "<label> could not be reached.".
+ */
+export function linkedFailureDescription(
+  host: { readonly environmentId: string; readonly label: string },
+  url: string,
+  failureFor: ((environmentId: string, host: string, port: number) => LinkedFailure | null) | undefined,
+): string {
+  const parsed = URL.parse(url);
+  const hostname = parsed?.hostname.replace(/^\[|\]$/g, '') ?? '';
+  const recorded = parsed && failureFor ? failureFor(host.environmentId, hostname, portOf(parsed)) : null;
+  return recorded?.message ?? `${host.label} could not be reached.`;
+}
