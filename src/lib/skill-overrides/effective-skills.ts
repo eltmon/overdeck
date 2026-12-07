@@ -100,7 +100,7 @@ export interface LiveStateInput {
   on: boolean;
   name: string;
   packId: string | null;
-  /** Pack skills only: a reload can load or unload it (Claude Code conversation, pack not launch-wired). */
+  /** Pack skills only: a reload can load or unload it (a hot-reload conversation, pack not launch-wired). */
   reloadable: boolean;
 }
 
@@ -156,7 +156,8 @@ export function resolveEffectiveSkills(parts: EffectiveSkillParts): EffectiveSki
   const mention = capabilities.skillMention;
   const agent = parts.target === 'agent';
   const selected = new Map(parts.selection.packs.map((pack) => [pack.id, new Set(pack.skills.map((skill) => skill.name))]));
-  const reloadTarget = parts.target === 'conversation' && parts.harness === 'claude-code';
+  // A reload reaches only a conversation whose harness hot-reloads skills (Claude Code).
+  const reloadTarget = parts.target === 'conversation' && capabilities.conversationSkillApply === 'hot-reload';
   const live = (input: Omit<LiveStateInput, 'running' | 'appliesSkills' | 'record'>): SkillLiveState =>
     liveState({ ...input, running: parts.running, appliesSkills, record: parts.record });
 
