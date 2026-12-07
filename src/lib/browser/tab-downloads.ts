@@ -18,9 +18,11 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, open, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 
-import { BROWSER_DOWNLOADS_PER_TAB, type BrowserDownloadItem } from '@overdeck/contracts';
+import { BROWSER_AGENT_DOWNLOAD_MAX_BYTES, BROWSER_DOWNLOADS_PER_TAB, type BrowserDownloadItem } from '@overdeck/contracts';
 import type { Download } from 'playwright-core';
 
+import { getOverdeckHome } from '../paths.js';
+import { agentProfileFor } from './agent-profile.js';
 import { pushChromeOutput } from './chrome-output.js';
 import type { BrowserHostInternals, ServerTab, TabChromeFeature } from './host-types.js';
 import { reportLoaded } from './tab-page.js';
@@ -31,6 +33,8 @@ export interface TabDownload {
   path: string | null;
   /** Null for a download the host fetched itself (Save image). */
   readonly download: Download | null;
+  /** PAN-6043 (D-13): the agent whose folder holds the file; null for a download of the operator. */
+  agentId: string | null;
 }
 
 interface TabDownloads {
@@ -80,6 +84,7 @@ function addEntry(state: TabDownloads, internals: BrowserHostInternals, download
   const entry: TabDownload = {
     download,
     path: null,
+    agentId: null,
     item: {
       id: randomUUID(),
       fileName: safeFileName(fileName),
@@ -106,11 +111,20 @@ async function onDownload(state: TabDownloads, internals: BrowserHostInternals, 
   }
   const entry = addEntry(state, internals, download, download.suggestedFilename(), download.url());
   try {
-    const path = await reserveDownloadPath(internals.readConfig().downloadsDir, entry.item.fileName);
+    entry.agentId = await agentDownloadOwner(tab);
+    const dir = entry.agentId === null ? internals.readConfig().downloadsDir : await agentDownloadDir(entry.agentId);
+    const path = await reserveDownloadPath(dir, entry.item.fileName);
     entry.path = path;
     update(state, entry, { fileName: basename(path) });
     await download.saveAs(path);
-    update(state, entry, { state: 'completed', sizeBytes: (await stat(path)).size, completedAt: new Date(internals.now()).toISOString() });
+    const sizeBytes = (await stat(path)).size;
+    if (entry.agentId !== null && sizeBytes > BROWSER_AGENT_DOWNLOAD_MAX_BYTES) {
+      await rm(path, { force: true });
+      entry.path = null;
+      update(state, entry, { state: 'failed', completedAt: new Date(internals.now()).toISOString(), error: AGENT_DOWNLOAD_TOO_LARGE });
+      return;
+    }
+    update(state, entry, { state: 'completed', sizeBytes, completedAt: new Date(internals.now()).toISOString() });
   } catch (error) {
     const failure = await download.failure().catch(() => null);
     if (entry.path) await rm(entry.path, { force: true }).catch(() => undefined);
@@ -121,6 +135,57 @@ async function onDownload(state: TabDownloads, internals: BrowserHostInternals, 
       completedAt: new Date(internals.now()).toISOString(),
       error: cancelled ? null : (failure ?? (error instanceof Error ? error.message : String(error))),
     });
+  }
+}
+
+export const AGENT_DOWNLOAD_TOO_LARGE = 'Agent downloads are limited to 1 GiB.';
+
+/**
+ * PAN-6043 (D-13): the agent a download belongs to. Only an agent-led tab (an agent assigned, no
+ * person in control) in the profile agents of its owner use; a tab of another profile, even one
+ * an agent drives, saves to the operator's Downloads. A failed lookup counts as another profile.
+ */
+async function agentDownloadOwner(tab: ServerTab): Promise<string | null> {
+  const agentId = tab.control.agentId;
+  if (agentId === null || tab.control.controller !== null) return null;
+  const profile = await agentProfileFor(tab.owner).catch(() => null);
+  return profile !== null && tab.profileId === profile ? agentId : null;
+}
+
+/** `<home>/tmp/browser-downloads/<agent>`, created 0700. */
+export async function agentDownloadDir(agentId: string): Promise<string> {
+  const dir = join(getOverdeckHome(), 'tmp', 'browser-downloads', safeFileName(agentId));
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  return dir;
+}
+
+/** The tab's downloads, oldest first (D-18 `browser_status.downloads`). */
+export function listTabDownloads(tabId: string): BrowserDownloadItem[] {
+  return byTab.get(tabId)?.entries.map((entry) => entry.item) ?? [];
+}
+
+/** The listed entry of a Playwright download, or null. */
+export function findDownloadByObject(tabId: string, download: Download): TabDownload | null {
+  return byTab.get(tabId)?.entries.find((entry) => entry.download === download) ?? null;
+}
+
+/** Where the entry's file is saved; null until saved or after a failure. */
+export const tabDownloadPath = (entry: TabDownload): string | null => entry.path;
+
+const AWAIT_POLL_MS = 100;
+
+/**
+ * Waits up to `ms` for a download to leave `inProgress`. Resolves the entry (still in progress
+ * at the deadline), or null when the tab or the download is not known.
+ */
+export async function awaitTabDownload(tabId: string, downloadId: string, ms: number): Promise<TabDownload | null> {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    const entry = findTabDownload(tabId, downloadId);
+    if (!entry || entry.item.state !== 'inProgress') return entry;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return entry;
+    await new Promise<void>((resolve) => setTimeout(resolve, Math.min(AWAIT_POLL_MS, remaining)));
   }
 }
 
