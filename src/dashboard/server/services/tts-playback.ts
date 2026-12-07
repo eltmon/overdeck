@@ -1,3 +1,4 @@
+import { isNotificationsPaused } from '../../../lib/notifications/pause.js';
 import { resolveAndSpeak } from '../../../lib/tts-speak.js';
 import { initEventStore, type StoredEvent } from '../event-store.js';
 import { getTtsRuntimeConfig } from './tts-runtime-config.js';
@@ -82,6 +83,11 @@ async function drainQueue(): Promise<void> {
 
   try {
     while (state.queue.length > 0 && getTtsRuntimeConfig().enabled) {
+      // PAN-6264: a pause that starts mid-queue drops the rest of the queue.
+      if (isNotificationsPaused()) {
+        state.queue = [];
+        break;
+      }
       const event = state.queue.shift();
       if (event) await speakActivityTts(event);
     }
@@ -108,6 +114,8 @@ const LIFECYCLE_EVENT_TYPES = new Set([
 function enqueueActivityTts(event: StoredEvent): void {
   const config = getTtsRuntimeConfig();
   if (!config.enabled) return;
+  // PAN-6264: paused announcements are dropped, never queued for later.
+  if (isNotificationsPaused()) return;
 
   if (event.type === 'activity.tts') {
     const eventType = (event.payload as { eventType?: string } | undefined)?.eventType;
