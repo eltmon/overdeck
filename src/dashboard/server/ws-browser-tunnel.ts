@@ -17,6 +17,7 @@ import { connect, type Socket } from 'node:net';
 
 import { createWebSocketStream, type RawData, type WebSocket, WebSocketServer } from 'ws';
 
+import { activeLinkedSocksPorts } from '../../lib/browser/network/linked-socks.js';
 import { resolveTunnelDestination, type TunnelDestinationResult } from '../../lib/browser/network/tunnel-destination-policy.js';
 import {
   BROWSER_TUNNEL_PATH,
@@ -45,9 +46,12 @@ export interface BrowserTunnelDeps {
   dial: (address: string, port: number, family: 4 | 6) => Socket;
 }
 
-/** D-9: Overdeck's own listeners, CLIProxy and the OpenAI-compatible proxy. */
+/**
+ * D-9: Overdeck's own listeners, CLIProxy and the OpenAI-compatible proxy; also this machine's own
+ * linked SOCKS servers (WI-12), so no tunnel chains through them to a third machine.
+ */
 export async function tunnelRefusedPorts(): Promise<ReadonlySet<number>> {
-  return new Set([...(await refusedForwardPorts()), CLIPROXY_PORT, OPENAI_COMPATIBLE_PROXY_PORT]);
+  return new Set([...(await refusedForwardPorts()), CLIPROXY_PORT, OPENAI_COMPATIBLE_PROXY_PORT, ...activeLinkedSocksPorts()]);
 }
 
 const defaultDeps: BrowserTunnelDeps = {
