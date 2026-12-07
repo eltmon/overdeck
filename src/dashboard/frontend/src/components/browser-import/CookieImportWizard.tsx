@@ -131,10 +131,11 @@ export function CookieImportWizard({ targetProfileId, opener, onClose, onNavigat
       const name = step.step === 'done' ? (step.status.result?.profileName ?? 'the profile') : 'the profile';
       toast.success(`Opened a tab with ${name}.`);
       onClose();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
-    } finally {
       setOpening(false);
+    } catch (error) {
+      // No `finally`: the React Compiler cannot lower a try statement with one.
+      setOpening(false);
+      toast.error(error instanceof Error ? error.message : String(error));
     }
   };
 
