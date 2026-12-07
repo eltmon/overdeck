@@ -85,8 +85,11 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-async function setRelay(on: boolean, hostname = HOST): Promise<void> {
-  await writeFile(join(home, 'config.yaml'), `mcp:\n  public:\n    enabled: true\n    relay:\n      enabled: ${on}\n      hostname: ${hostname}\n`);
+async function setRelay(on: boolean, hostname = HOST, shared = false): Promise<void> {
+  await writeFile(
+    join(home, 'config.yaml'),
+    `mcp:\n  public:\n    enabled: true\n    relay:\n      enabled: ${on}\n      hostname: ${hostname}\n      shared: ${shared}\n`,
+  );
   invalidatePublicMcpConfig();
 }
 
@@ -143,7 +146,7 @@ describe('mcp-relay-service', () => {
     const d = deps();
     await startMcpRelayTunnel(d);
     await flush();
-    expect(getMcpRelayTunnelStatus()).toEqual({ state: 'off', error: null, hostname: HOST, hasCertificate: false });
+    expect(getMcpRelayTunnelStatus()).toEqual({ state: 'off', error: null, hostname: HOST, hasCertificate: false, gatewayAvailable: false });
     expect(d.fetchTicket).not.toHaveBeenCalled();
     expect(sockets).toHaveLength(0);
   });
@@ -170,7 +173,7 @@ describe('mcp-relay-service', () => {
     const d = deps();
     await online(d);
     expect(d.fetchTicket).toHaveBeenCalledWith(ACCOUNT.baseUrl, ACCOUNT.accessToken);
-    expect(getMcpRelayTunnelStatus()).toEqual({ state: 'online', error: null, hostname: HOST, hasCertificate: false });
+    expect(getMcpRelayTunnelStatus()).toEqual({ state: 'online', error: null, hostname: HOST, hasCertificate: false, gatewayAvailable: false });
     relayCertificateSlot.setServing(tls.createSecureContext({ key: servingCert.keyPem, cert: servingCert.certPem }));
     expect(getMcpRelayTunnelStatus().hasCertificate).toBe(true);
     expect(JSON.stringify(getMcpRelayTunnelStatus())).not.toContain(SECRET_TICKET);
@@ -227,7 +230,7 @@ describe('mcp-relay-service', () => {
     second.emit('open');
     // A client still configured for the old hostname would stop with hostname_mismatch here.
     second.frame({ type: 'ready', hostname: HOST_B });
-    expect(getMcpRelayTunnelStatus()).toEqual({ state: 'online', error: null, hostname: HOST_B, hasCertificate: false });
+    expect(getMcpRelayTunnelStatus()).toEqual({ state: 'online', error: null, hostname: HOST_B, hasCertificate: false, gatewayAvailable: false });
   });
 
   describe('certificate manager wiring (PAN-5493)', () => {
@@ -440,5 +443,49 @@ describe('mcp-relay-service', () => {
       expect(connect).not.toHaveBeenCalled();
       expect(getMcpRelayTunnelStatus().state).toBe('off');
     });
+  });
+});
+
+describe('mcp-relay-service shared address (PAN-6240)', () => {
+  const IDENTITY = { v: 1 as const, environmentId: '0123abcd-0000-4000-8000-000000000000', label: 'Ed desk', createdAt: '2026-12-06T00:00:00Z' };
+  const hello = (socket: FakeSocket) => JSON.parse(socket.send.mock.calls[0]![0]) as Record<string, unknown>;
+
+  it('declares the machine label in hello while the shared switch is on', async () => {
+    await setRelay(true, HOST, true);
+    const socket = await online(deps({ environmentIdentity: async () => IDENTITY }));
+    expect(hello(socket)).toEqual({ type: 'hello', v: 1, ticket: SECRET_TICKET, shared: { label: 'Ed desk' } });
+  });
+
+  it('sends no shared key while the shared switch is off and never reads the identity', async () => {
+    await setRelay(true);
+    const identity = vi.fn(async () => IDENTITY);
+    const socket = await online(deps({ environmentIdentity: identity }));
+    expect('shared' in hello(socket)).toBe(false);
+    expect(identity).not.toHaveBeenCalled();
+  });
+
+  it('sends no shared key and warns once when the identity cannot be read', async () => {
+    await setRelay(true, HOST, true);
+    const socket = await online(deps({ environmentIdentity: async () => { throw new Error('unreadable'); } }));
+    expect('shared' in hello(socket)).toBe(false);
+    socket.emit('close', 1006);
+    await vi.advanceTimersByTimeAsync(1_000);
+    sockets.at(-1)!.emit('open');
+    expect('shared' in hello(sockets.at(-1)!)).toBe(false);
+    expect(warn.mock.calls.filter(([line]) => line === '[mcp-relay] shared label unavailable')).toHaveLength(1);
+  });
+
+  it('reports gatewayAvailable while online after a ready with gateway true, and false after a disconnect', async () => {
+    await setRelay(true);
+    await startMcpRelayTunnel(deps());
+    await flush();
+    const socket = sockets.at(-1)!;
+    socket.emit('open');
+    socket.frame({ type: 'ready', hostname: HOST, gateway: true });
+    expect(getMcpRelayTunnelStatus().gatewayAvailable).toBe(true);
+    socket.emit('close', 1006);
+    expect(getMcpRelayTunnelStatus().gatewayAvailable).toBe(false);
+    stopMcpRelayTunnel();
+    expect(getMcpRelayTunnelStatus().gatewayAvailable).toBe(false);
   });
 });

@@ -20,6 +20,10 @@
  * S-G (PAN-5496) runs the Certificate Transparency watch from `deps.ctWatch`, which only
  * `startAnywhere` passes; without it nothing queries crt.sh.
  *
+ * PAN-6240: while `mcp.public.relay.shared` is on, each `hello` declares the shared address
+ * with the machine's display label (`directoryLabel` of the environment identity), and the
+ * status reports `gatewayAvailable` from the relay's `ready`.
+ *
  * Logs carry the state and an error code only: never a ticket, a token or key material.
  */
 import type { Duplex } from 'node:stream';
@@ -27,7 +31,8 @@ import type tls from 'node:tls';
 
 import { getMcpRelayEab, getMcpRelayTicket, type McpRelayEabResult, type McpRelayTicketResult } from '../../../lib/account/client.js';
 import { readAccount, type AccountRecord } from '../../../lib/account/store.js';
-import { isPublicIngressOpen, publicMcpRelayHostname } from '../../../lib/mcp/public-mcp.js';
+import { ensureEnvironmentIdentity, type EnvironmentIdentity } from '../../../lib/environment-identity.js';
+import { isPublicIngressOpen, isPublicMcpSharedEnabled, publicMcpRelayHostname } from '../../../lib/mcp/public-mcp.js';
 import type {
   RelayCertificates,
   RelayCertificatesFactory,
@@ -43,6 +48,7 @@ import {
   type RelayTunnelState,
 } from '../../../lib/mcp/relay/tunnel-client.js';
 import { deliverHttpSocket } from '../channel-listener.js';
+import { directoryLabel } from './directory-client.js';
 import { markRelaySocket } from '../public-ingress.js';
 
 /** The process-wide certificate slot. S-D sets the serving and challenge contexts. */
@@ -53,6 +59,8 @@ export interface McpRelayTunnelStatus {
   error: { code: string; message: string } | null;
   hostname: string | null;
   hasCertificate: boolean;
+  /** PAN-6240 D-23: the relay offers the shared address; false while the tunnel is not online. */
+  gatewayAvailable: boolean;
 }
 
 /** Test seams, plus `certificates`, which only `startAnywhere` passes in production. */
@@ -70,6 +78,8 @@ export interface McpRelayServiceDeps {
   certificates: RelayCertificatesFactory;
   /** PAN-5496: creates the Certificate Transparency watch; omitted, nothing queries crt.sh. */
   ctWatch: RelayCtWatchFactory;
+  /** PAN-6240: the machine identity for the shared label; default ensureEnvironmentIdentity. */
+  environmentIdentity: () => Promise<EnvironmentIdentity>;
 }
 
 const MESSAGES = {
@@ -87,6 +97,7 @@ let lastDeps: Partial<McpRelayServiceDeps> = {};
 /** Bumped by every start and stop, so a start whose account read was overtaken changes nothing. */
 let generation = 0;
 let lastLogged = '';
+let sharedLabelWarned = false;
 const delivered = new Set<tls.TLSSocket>();
 
 function logState(state: RelayTunnelState, code: string | null): void {
@@ -108,6 +119,7 @@ export function getMcpRelayTunnelStatus(): McpRelayTunnelStatus {
     error: base.error,
     hostname: publicMcpRelayHostname(),
     hasCertificate: relayCertificateSlot.serving() !== null,
+    gatewayAvailable: client ? client.status().gatewayAvailable : false,
   };
 }
 
@@ -167,6 +179,21 @@ export async function startMcpRelayTunnel(deps: Partial<McpRelayServiceDeps> = {
       })
     : null;
   ctWatch = deps.ctWatch ? deps.ctWatch({ hostname }) : null;
+  const identity = deps.environmentIdentity ?? ensureEnvironmentIdentity;
+  // Read for every connect, so turning the switch on or off takes effect at the next hello.
+  const shared = async (): Promise<{ label: string } | null> => {
+    if (!isPublicMcpSharedEnabled()) return null;
+    try {
+      const { label, environmentId } = await identity();
+      return { label: directoryLabel(label, environmentId) };
+    } catch {
+      if (!sharedLabelWarned) {
+        sharedLabelWarned = true;
+        console.warn('[mcp-relay] shared label unavailable');
+      }
+      return null;
+    }
+  };
   client = new RelayTunnelClient({
     controlUrl: control.url,
     hostname,
@@ -177,6 +204,7 @@ export async function startMcpRelayTunnel(deps: Partial<McpRelayServiceDeps> = {
       return fetchTicket(current.baseUrl, current.accessToken);
     },
     ...factories,
+    shared,
     onStream: (stream, open) => acceptRelayStream(stream, open, { hostname, certs: relayCertificateSlot, deliver }),
     onStatus: (status) => {
       logState(status.state, status.error?.code ?? null);

@@ -40,7 +40,7 @@ const NO_CERT: RelayCertificateStatus = { state: 'none', expiresAt: null, nextAt
 let enabled = false;
 let hostname: string | null = null;
 let primary = true;
-let tunnel: McpRelayTunnelStatus = { state: 'off', error: null, hostname: null, hasCertificate: false };
+let tunnel: McpRelayTunnelStatus = { state: 'off', error: null, hostname: null, hasCertificate: false, gatewayAvailable: false };
 let cert: RelayCertificateStatus = NO_CERT;
 const readAccount = vi.fn(async (): Promise<AccountRecord | null> => ACCOUNT);
 const claim = vi.fn(async (_baseUrl: string, _token: string): Promise<McpHostnameResult> => ({ ok: true, hostname: HOST }));
@@ -96,7 +96,7 @@ beforeEach(() => {
   enabled = false;
   hostname = null;
   primary = true;
-  tunnel = { state: 'off', error: null, hostname: null, hasCertificate: false };
+  tunnel = { state: 'off', error: null, hostname: null, hasCertificate: false, gatewayAvailable: false };
   cert = NO_CERT;
   for (const fn of [readAccount, claim, save, apply, ctAlert]) fn.mockClear();
   ctAlert.mockImplementation(async () => null);
@@ -143,7 +143,7 @@ describe('/api/mcp/relay (PAN-5494)', () => {
   });
 
   describe('GET follows the D-4 rows', () => {
-    const online = (hasCertificate: boolean): McpRelayTunnelStatus => ({ state: 'online', error: null, hostname: HOST, hasCertificate });
+    const online = (hasCertificate: boolean): McpRelayTunnelStatus => ({ state: 'online', error: null, hostname: HOST, hasCertificate, gatewayAvailable: false });
     const CERT_WAIT: RelayCertificateStatus = {
       state: 'waiting', expiresAt: null, nextAttemptAt: '2026-12-03T14:00:00.000Z', error: { code: 'order_failed', message: 'The order failed.' },
     };
@@ -153,11 +153,11 @@ describe('/api/mcp/relay (PAN-5494)', () => {
       ['3 no hostname', () => { enabled = true; }, { state: 'error', error: relayRoute.NO_HOSTNAME_MESSAGE }],
       ['4 tunnel error', () => {
         enabled = true; hostname = HOST;
-        tunnel = { state: 'error', error: { code: 'signed_out', message: 'Sign in.' }, hostname: HOST, hasCertificate: false };
+        tunnel = { state: 'error', error: { code: 'signed_out', message: 'Sign in.' }, hostname: HOST, hasCertificate: false, gatewayAvailable: false };
       }, { state: 'error', error: 'Sign in.' }],
       ['5 online with a certificate', () => { enabled = true; hostname = HOST; tunnel = online(true); }, { state: 'online', error: null }],
       ['6 online without a certificate', () => { enabled = true; hostname = HOST; tunnel = online(false); cert = CERT_WAIT; }, { state: 'certificate', error: 'The order failed.' }],
-      ['7 connecting', () => { enabled = true; hostname = HOST; tunnel = { state: 'connecting', error: null, hostname: HOST, hasCertificate: false }; }, { state: 'connecting', error: null }],
+      ['7 connecting', () => { enabled = true; hostname = HOST; tunnel = { state: 'connecting', error: null, hostname: HOST, hasCertificate: false, gatewayAvailable: false }; }, { state: 'connecting', error: null }],
     ];
 
     it.each(cases)('row %s', async (_name, arrange, expected) => {
@@ -184,7 +184,7 @@ describe('/api/mcp/relay (PAN-5494)', () => {
       ctAlert.mockImplementation(async () => true);
       enabled = true;
       hostname = HOST;
-      tunnel = { state: 'online', error: null, hostname: HOST, hasCertificate: true };
+      tunnel = { state: 'online', error: null, hostname: HOST, hasCertificate: true, gatewayAvailable: false };
       expect((await send('GET', asInternal)).json).toMatchObject({ state: 'online', ctAlert: true });
       expect(ctAlert).toHaveBeenLastCalledWith(HOST);
 
