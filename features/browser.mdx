@@ -80,7 +80,30 @@ when the pane changes size. The tab remembers its setting.
 The toolbar **⋯** menu keeps every pane action, including find, history, zoom, appearance, viewport,
 downloads, reload, system-browser, mute, picture-in-picture and floating-player actions. Right-click
 a page for editing, link, image, navigation and page actions. A page that handles its own context
-menu keeps it. **Inspect** is disabled until DevTools support arrives.
+menu keeps it. **Inspect** opens DevTools on the element you right-clicked.
+
+## DevTools
+
+Open Chromium DevTools for the shown tab from **⋯ → Open DevTools**, or right-click an element and
+choose **Inspect** to open DevTools with that element selected in the Elements panel. Inspect also
+finds elements inside frames that run in the page's own process, such as a Storybook preview.
+
+DevTools docks inside the pane, below the page by default. Its header has these actions:
+
+- **Dock to right** or **Dock to bottom** moves it. Drag the divider to resize it. The side and size
+  are remembered for every browser pane.
+- **Open in new window** opens the same DevTools in a browser tab of its own and closes the dock.
+- **Reconnect** attaches DevTools again, for example after the page crashed and was reloaded.
+- **Close DevTools** closes it. **⋯ → Close DevTools** does the same.
+
+DevTools works on the page, its frames and its workers: Elements, Console, Sources (with
+pretty-print and breakpoints), Network, Application and Memory. When the page stops at a breakpoint,
+the page freezes: the stream shows the last frame, and agent actions on the tab wait and may time
+out. Closing DevTools resumes the page.
+
+DevTools needs a Chromium-based viewing browser (Chrome, Edge, Brave) or the Overdeck desktop app.
+You can open it whoever controls the tab, and it never takes control. DevTools belong to one tab in
+one pane: when the pane shows another tab, you see that tab's DevTools only if you opened them for it.
 
 ## Downloads
 
@@ -379,6 +402,13 @@ Agents can also read the notes you have not sent yet, on tabs they can reach, wi
 | *N* browser tabs are open, the most this browser allows. | Close a browser tab in another pane, then click **Try again**. The limit is `browser.max_tabs`. |
 | Reconnecting to the browser… | The connection dropped; the pane reconnects by itself. |
 | Your dashboard session ended. | Reload the dashboard to sign in again. |
+| DevTools needs a Chromium-based browser (Chrome, Edge, Brave) or the Overdeck desktop app. | Open the dashboard in one of them to use DevTools. |
+| This browser engine has no built-in DevTools. | Run `pan browser setup` to use Overdeck's Chromium, or point `browser.executable` at a full Chromium. |
+| DevTools cannot attach to this tab: this Overdeck build's Playwright does not expose the session DevTools needs. | Update Overdeck. |
+| This tab is closed. | Open the page in a new tab. |
+| The page crashed. Reload it, then open DevTools again. | Reload the page, then click **Retry** in the dock. |
+| DevTools is already open 4 times for this tab. | Close one of them first. |
+| DevTools shows that it is disconnected. | The page was replaced (crash recovery) or your session ended. Click **Reconnect** in the dock, or reload the dashboard. |
 
 ## Limits in this release
 
@@ -396,6 +426,9 @@ Agents can also read the notes you have not sent yet, on tabs they can reach, wi
   Nothing visible changes.
 - On macOS and Windows an agent reading the clipboard gets only text the tab copied or the agent
   wrote, never your system clipboard.
+- A page that handles its own right-click has no **Inspect** item; use the element picker in
+  DevTools instead.
+- DevTools is not available in the phone app.
 - Agents cannot change the device scale or set a mobile flag (`pan browser viewport --scale` and
   `--mobile` are refused); they use a Phone or Tablet device size instead.
 - A page that prints while it first loads, before the tab is fully set up, is not caught.
