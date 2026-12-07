@@ -22031,13 +22031,28 @@ Struct({
 	promptText: optional(String$1),
 	authChallengeId: optional(String$1)
 });
+/**
+* PAN-6047 WI-22 (T3-30): a port of the owner's environment. It resolves to
+* `<protocol>://localhost:<port><path>` on the owner's default execution host, so on a linked owner
+* it reaches that machine's port.
+*/
+const BrowserAutomationEnvironmentPortTarget = Struct({
+	kind: Literal("environment-port"),
+	port: Int.check(isBetween({
+		minimum: 1,
+		maximum: 65535
+	})).annotate({ description: "The dev server's port, as browser_dev_servers lists it." }),
+	protocol: optional(Literals(["http", "https"])).annotate({ description: "Default http." }),
+	path: optional(TrimmedNonEmptyString.check(isMaxLength(BROWSER_URL_MAX_LENGTH), isStartsWith("/"))).annotate({ description: "Starts with /. Default /." })
+});
 Struct({
 	...BrowserAutomationTabTargetFields,
 	url: optional(BoundedUrl).annotate({ description: `First page URL. ${URL_GUIDANCE} Omit to open a blank tab.` }),
+	target: optional(BrowserAutomationEnvironmentPortTarget).annotate({ description: "Open a port of your environment instead of a url (not with url)." }),
 	show: optional(Boolean$1.annotate({ description: "Show the tab in the operator's dashboard. Default true for a new tab, false when reusing one." })),
 	reuse: optional(Boolean$1.annotate({ description: "Reuse `tabId`, or your current tab. Default true. False makes a new tab." })),
 	owner: optional(BrowserTabOwner).annotate({ description: "Operator only. Agents' tabs belong to their issue or conversation." })
-}).check(makeFilter((input) => !(input.tabId !== void 0 && input.reuse === false) || "tabId cannot be combined with reuse=false."));
+}).check(makeFilter((input) => !(input.tabId !== void 0 && input.reuse === false) || "tabId cannot be combined with reuse=false.")).check(makeFilter((input) => !(input.url !== void 0 && input.target !== void 0) || "Give url or target, not both."));
 Struct(BrowserAutomationTabTargetFields);
 Struct(BrowserAutomationTabTargetFields);
 const BrowserAutomationNavigateAction = Literals([
