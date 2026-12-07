@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6239",
   "created": "2026-12-06T23:26:02.316Z",
-  "updated": "2026-12-07T04:39:54.243Z",
+  "updated": "2026-12-07T04:39:55.845Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -233,6 +233,11 @@
     "skills-panel-read-view.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T04:39:54.243Z"
+    },
+    "skills-panel-changes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6239",
+      "claimedAt": "2026-12-07T04:39:55.845Z"
     }
   }
 }
