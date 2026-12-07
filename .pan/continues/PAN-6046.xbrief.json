@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6046",
   "created": "2026-12-07T08:44:33.866Z",
-  "updated": "2026-12-07T10:52:26.021Z",
+  "updated": "2026-12-07T10:52:31.936Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -466,6 +466,11 @@
     "agents.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T10:52:26.021Z"
+    },
+    "settings-list": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6046",
+      "claimedAt": "2026-12-07T10:52:31.935Z"
     }
   }
 }
