@@ -70,6 +70,13 @@ const lastUsed = (entry: BrowserPasswordEntrySummary) =>
 
 const siteOf = (origin: string) => URL.parse(origin)?.host ?? origin
 
+/** A copy of `record` without `key` (a computed-key rest pattern would make the React Compiler skip the panel). */
+function withoutKey(record: Readonly<Record<string, string>>, key: string): Readonly<Record<string, string>> {
+  const copy = { ...record }
+  delete copy[key]
+  return copy
+}
+
 function SettingRow({ title, help, children }: { readonly title: string; readonly help: string; readonly children: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-4 py-3">
@@ -169,7 +176,7 @@ export function PasswordsPanel() {
   const hideLater = (entryId: string) => {
     const timer = setTimeout(() => {
       timers.current.delete(timer)
-      setRevealed(({ [entryId]: _hidden, ...rest }) => rest)
+      setRevealed((current) => withoutKey(current, entryId))
     }, REVEAL_MS)
     timers.current.add(timer)
   }
@@ -277,7 +284,7 @@ export function PasswordsPanel() {
                       onClick={() =>
                         revealed[entry.id] === undefined
                           ? run({ entryId: entry.id, kind: 'reveal' })
-                          : setRevealed(({ [entry.id]: _hidden, ...rest }) => rest)
+                          : setRevealed((current) => withoutKey(current, entry.id))
                       }
                     >
                       {revealed[entry.id] === undefined ? 'Reveal' : 'Hide'}
