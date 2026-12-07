@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6304",
+  "created": "2026-12-07T21:43:24.351Z",
+  "updated": "2026-12-07T21:43:24.351Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "shared-isolated-predicate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6304",
+      "claimedAt": "2026-12-07T21:43:24.351Z"
+    }
+  }
+}
