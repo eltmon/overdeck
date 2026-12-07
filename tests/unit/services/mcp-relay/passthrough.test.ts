@@ -1,5 +1,8 @@
 import { randomBytes, X509Certificate } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
 import https from 'node:https';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import net from 'node:net';
 import { duplexPair } from 'node:stream';
 import tls from 'node:tls';
@@ -9,7 +12,7 @@ import { signRelayTicket } from '../../../../packages/contracts/src/mcp-relay.ts
 import { parseClientHello } from '../../../../services/mcp-relay/src/client-hello.ts';
 import { type ControlCertSource, fixedControlCert } from '../../../../services/mcp-relay/src/control-tls.ts';
 import type { LogEvent, LogFields } from '../../../../services/mcp-relay/src/log.ts';
-import { type RunningRelay, startRelay } from '../../../../services/mcp-relay/src/relay.ts';
+import { type RunningRelay, type StartRelayOptions, startRelay } from '../../../../services/mcp-relay/src/relay.ts';
 import { makeTestCa, type TestCa } from '../../../../services/mcp-relay/test-support/test-ca.ts';
 
 const CONTROL_HOST = 'mcp-relay.overdeck.ai';
@@ -39,6 +42,7 @@ interface TestRelay {
 async function relayWith(
   proxyProtocol: 'v2' | 'off',
   certs: ControlCertSource = fixedControlCert(controlCert.keyPem, controlCert.certPem),
+  gateway?: StartRelayOptions['gateway'],
 ): Promise<TestRelay> {
   const ticketKey = new Uint8Array(randomBytes(32));
   const logs: TestRelay['logs'] = [];
@@ -49,6 +53,7 @@ async function relayWith(
     proxyProtocol,
     ticketKey,
     certs,
+    ...(gateway !== undefined ? { gateway } : {}),
     log: (event, fields) => {
       logs.push({ event, ...fields });
       for (const waiter of waiters.splice(0)) {
@@ -78,6 +83,8 @@ interface Machine {
   /** Every raw byte each data socket delivered, before TLS; one promise per stream, settled when it closes. */
   raw: Array<Promise<Buffer>>;
   tunnelClosed: Promise<number>;
+  /** The relay's ready frame, as received. */
+  readyFrame: Record<string, unknown> | null;
 }
 
 /** A test "machine": holds the tunnel, dials each stream and terminates TLS with a key only it has. */
@@ -102,11 +109,15 @@ async function startMachine(
     opens: [],
     raw: [],
     tunnelClosed: new Promise((resolve) => tunnel.on('close', (code) => resolve(code))),
+    readyFrame: null,
   };
   const ready = new Promise<void>((resolve) => {
     tunnel.on('message', (data) => {
       const frame = JSON.parse(data.toString()) as { type: string };
-      if (frame.type === 'ready') return resolve();
+      if (frame.type === 'ready') {
+        machine.readyFrame = frame as Record<string, unknown>;
+        return resolve();
+      }
       if (frame.type !== 'open') return;
       const open = frame as OpenFrame;
       machine.opens.push(open);
@@ -328,5 +339,72 @@ describe('relay passthrough (PAN-5491 W-10)', () => {
     const machine = await startMachine(t);
     await t.relay.close();
     expect(await machine.tunnelClosed).toBe(1001);
+  });
+});
+
+describe('gateway host (PAN-6243)', () => {
+  const GATEWAY_HOST = 'mcp.overdeck.ai';
+
+  async function gatewayOptions(): Promise<{ options: NonNullable<StartRelayOptions['gateway']>; certPem: string }> {
+    const cert = await ca.issue([GATEWAY_HOST]);
+    const dir = await mkdtemp(join(tmpdir(), 'mcp-relay-gateway-'));
+    cleanups.push(() => rm(dir, { recursive: true, force: true }));
+    return {
+      certPem: cert.certPem,
+      options: {
+        hostname: GATEWAY_HOST,
+        certs: fixedControlCert(cert.keyPem, cert.certPem),
+        key: new Uint8Array(randomBytes(32)),
+        secret: randomBytes(32).toString('base64'),
+        accountUrl: 'https://account.example.test',
+        openaiChallenge: null,
+        reviewLogin: null,
+        idTokenKeyPath: join(dir, 'gateway', 'id-token-key.pem'),
+      },
+    };
+  }
+
+  function gatewayGet(port: number, path: string): Promise<{ status: number; body: string; fingerprint: string | undefined }> {
+    return new Promise((resolve, reject) => {
+      https
+        .get({ host: '127.0.0.1', port, path, ca: ca.caPem, servername: GATEWAY_HOST, agent: false }, (res) => {
+          const fingerprint = (res.socket as tls.TLSSocket).getPeerX509Certificate()?.fingerprint256;
+          let body = '';
+          res.on('data', (chunk: Buffer) => (body += chunk.toString()));
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, body, fingerprint }));
+        })
+        .on('error', reject);
+    });
+  }
+
+  it('terminates TLS for the gateway host with its own certificate and serves the gateway', async () => {
+    const { options, certPem } = await gatewayOptions();
+    const t = await relayWith('off', undefined, options);
+    const answer = await gatewayGet(t.relay.port, '/.well-known/oauth-authorization-server');
+    expect(answer.status).toBe(200);
+    expect(JSON.parse(answer.body).issuer).toBe('https://mcp.overdeck.ai');
+    expect(answer.fingerprint).toBe(new X509Certificate(certPem).fingerprint256);
+    await t.logged('gateway_request');
+    expect(t.logs.find((l) => l.event === 'gateway_request')).toMatchObject({ route: 'metadata', status: 200 });
+    // The control host is unchanged.
+    expect(await healthz(t.relay.port)).toEqual({ ok: true, tunnels: 0 });
+  });
+
+  it('closes a gateway-host connection without a byte when the gateway is off', async () => {
+    const t = await relayWith('off');
+    const client = publicClient(t.relay.port, { servername: GATEWAY_HOST });
+    await client.tcpClosed;
+    expect(client.receivedBytes()).toBe(0);
+    expect(t.logs.at(-1)).toMatchObject({ event: 'conn_refused', outcome: 'unknown_host' });
+  });
+
+  it('sends ready with gateway:true only while the gateway runs', async () => {
+    const { options } = await gatewayOptions();
+    const withGateway = await relayWith('off', undefined, options);
+    const shared = await startMachine(withGateway);
+    expect(shared.readyFrame).toEqual({ type: 'ready', hostname: HOST_A, gateway: true });
+    const plain = await relayWith('off');
+    const machine = await startMachine(plain, echo, plain.relay.port);
+    expect(machine.readyFrame).toEqual({ type: 'ready', hostname: HOST_A });
   });
 });

@@ -266,10 +266,11 @@ async function signIn(): Promise<string> {
   const approvalCode = /class="code">([A-Z]{4}-[A-Z]{4})</.exec(await page.text())?.[1];
   expect(approvalCode).toBeDefined();
 
-  const { approvals } = await (await fetch(machine('/api/mcp-oauth/approvals'), { headers: asInternal })).json() as { approvals: Array<{ id: string; approvalCode: string }> };
-  const approval = approvals.find((row) => row.approvalCode === approvalCode)!;
+  // PAN-6231: the list never carries the code; approve the one pending sign-in with the code the page showed.
+  const { approvals } = await (await fetch(machine('/api/mcp-oauth/approvals'), { headers: asInternal })).json() as { approvals: Array<{ id: string }> };
+  const approval = approvals[0]!;
   const decided = await fetch(machine(`/api/mcp-oauth/approvals/${approval.id}`), {
-    method: 'POST', headers: asInternal, body: JSON.stringify({ decision: 'approve', level: 'read' }),
+    method: 'POST', headers: asInternal, body: JSON.stringify({ decision: 'approve', level: 'read', code: approvalCode }),
   });
   expect(decided.status).toBe(200);
 

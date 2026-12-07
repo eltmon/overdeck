@@ -35,7 +35,8 @@ function approval(clientName: string, createdAt = '2026-12-01T00:00:00Z'): McpSi
     clientName,
     redirectHost: 'example.com',
     requestedLevel: 'read',
-    approvalCode: '654 321',
+    ingress: null,
+    clientIp: '127.0.0.1',
     createdAt,
     expiresAt: '2026-12-01T00:30:00Z',
   };

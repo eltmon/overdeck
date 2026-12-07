@@ -1,0 +1,394 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-07T14:20:46Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6290: pan project rename-key: refuses on stale record locks whose writer died months ago",
+    "updated": "2026-12-07T14:26:53.270Z"
+  },
+  "plan": {
+    "id": "pan-6290",
+    "title": "pan project rename-key: refuses on stale record locks whose writer died months ago",
+    "status": "running",
+    "uid": "1d886743-a0e5-4765-9be8-b959fca8049a",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-07T14:20:46Z",
+    "updated": "2026-12-07T14:26:53.270Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6290",
+        "label": "PAN-6290",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6290.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "rename-key",
+      "record-lock",
+      "cli",
+      "projects"
+    ],
+    "narratives": {
+      "Problem": "pan project rename-key refuses whenever the old key's record-lock directory has any entry, treating every entry as a live lock. Locks left by writers that died months ago (PAN-2897.lock, PAN-2899.lock, pids gone) block the panopticon-cli -> overdeck rename forever unless someone deletes files by hand.",
+      "Proposal": "Add a read-only inspectRecordLock(lockPath) to src/lib/pan-dir/fs-lock.ts (usable pid -> live unless isPidDead; no usable pid -> stale once older than the acquire retry budget derived from RECORD_LOCK_RETRY_DELAYS_MS). Replace the record-lock directoryStep with a dedicated step that refuses only on live locks (naming issue and pid), lists stale locks as preflight notes, and removes them before moving the directory. The CLI prints notes under their row; help text, the pan-projects skill, the docs pages and a changelog entry describe it.",
+      "NonGoals": "- Changing acquireRecordLock, withRecordFsLock or any lock acquisition behavior (no age-based reclaim in acquire)\n- Detecting PID reuse or adding hostname/start-time to owner.json; changing the lock file format\n- Touching other lock directories (auto-spawn-consent, kimi-capture, restart.lock), or changing the behavior of other rename steps (deleting the unused mustBeEmpty option from the shared directoryStep is in scope)\n- A --force flag or any override for a live lock\n- Reusing KIMI_CAPTURE_LOCK_STALE_AGE_MS or adding a new named staleness constant\n- Running the actual panopticon-cli -> overdeck rename on this machine"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Ownerless-lock window = sum of RECORD_LOCK_RETRY_DELAYS_MS (995 ms) measured against the lock entry's mtime, computed inline",
+        "rationale": "The issue says to reuse the lock module's staleness window and not invent a constant, but fs-lock.ts has no such window (git log -S'STALE' is empty). The retry budget is the lock module's only time bound, and acquireRecordLock writes owner.json right after mkdir, so an entry still ownerless after a full waiter budget was abandoned. This keeps the issue's ownerless clause without a new constant."
+      },
+      {
+        "summary": "Liveness classification lives in fs-lock.ts as inspectRecordLock, not in the rename step",
+        "rationale": "Keeps record-lock semantics (isPidDead, readOwner) in one module; the rename step only consumes the verdict."
+      },
+      {
+        "summary": "Only *.lock entries are locks; other entries move with the directory",
+        "rationale": "The issue names 'any entry is treated as a live lock' as the bug; nothing writes non-lock entries there."
+      },
+      {
+        "summary": "Stale locks are reported through a new optional notes[] field on RenameKeyStepPreflight, printed as indented lines",
+        "rationale": "Prints the issue's exact 'stale lock: ...' line unmangled; --json carries it automatically."
+      },
+      {
+        "summary": "A non-integer or non-positive owner.json pid is treated as ownerless",
+        "rationale": "isPidDead returns false for anything but ESRCH, so a bad pid would otherwise read as alive forever."
+      }
+    ],
+    "items": [
+      {
+        "id": "inspect-record-lock",
+        "title": "Add read-only inspectRecordLock classifier to the record-lock module",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T14:20:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6290",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "record-lock-step"
+          ],
+          "files_scope": [
+            "src/lib/pan-dir/fs-lock.ts",
+            "src/lib/pan-dir/__tests__/fs-lock.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/pan-dir/__tests__/fs-lock.test.ts",
+            "npm run typecheck",
+            "npm run lint:no-state-layer"
+          ],
+          "expected_outputs": [
+            "fs-lock.test.ts passes including five inspectRecordLock cases",
+            "typecheck completes without errors",
+            "lint:no-state-layer completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W1 (.pan/drafts/PAN-6290.md). In src/lib/pan-dir/fs-lock.ts extend readOwner additively to return acquiredAt?: string, then add exported RecordLockInspection + inspectRecordLock(lockPath, now = Date.now()) exactly per the PRD snippet: usable pid (positive integer) -> live unless isPidDead (reasons pid-alive/pid-dead); no usable pid -> stat the entry, stale ('ownerless-old') when now - mtimeMs exceeds RECORD_LOCK_RETRY_DELAYS_MS summed inline with reduce, else live ('ownerless-recent'); ENOENT -> { live: false, reason: 'gone' }. No new named constant. Do not change acquireRecordLock. Add the five tests in a describe('inspectRecordLock') block, using pid 2_147_483_647 as dead, process.pid as live, utimesSync to backdate (no real waits). Backdate with utimesSync AFTER the last write into the lock directory (writing owner.json resets its mtime). fs-lock.test.ts is under src/, so lint:no-state-layer scans it: never write the literal 'records/' there."
+        },
+        "items": [
+          {
+            "id": "inspect-record-lock.ac1",
+            "title": "Given a lock whose owner.json pid is process.pid, inspectRecordLock returns { live: true, reason: 'pid-alive' }; given pid 2147483647 it returns { live: false, reason: 'pid-dead' } with acquiredAt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inspect-record-lock.ac2",
+            "title": "Given a lock with no owner.json (or a string pid) backdated one hour with utimesSync, inspectRecordLock returns reason 'ownerless-old' and live false; given now = mtimeMs + 10 it returns 'ownerless-recent' and live true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inspect-record-lock.ac3",
+            "title": "grep -n 'STALE\\|staleMs' src/lib/pan-dir/fs-lock.ts returns no match: the ownerless window is derived from RECORD_LOCK_RETRY_DELAYS_MS, and acquireRecordLock is unchanged in the diff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "record-lock-step",
+        "title": "Make the record-lock directory rename step skip and remove stale locks",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T14:20:46Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6290",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/projects/rename-key/overdeck-files.ts",
+            "src/lib/projects/rename-key/types.ts",
+            "tests/unit/lib/projects/rename-key-overdeck-files.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/projects/rename-key-overdeck-files.test.ts",
+            "npm run typecheck",
+            "npm run lint:no-state-layer",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "rename-key-overdeck-files.test.ts passes including the new stale/live/mixed/apply cases and the unchanged 'preflight writes nothing' test",
+            "typecheck, lint:no-state-layer and lint:circular complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W2. Add notes?: string[] to RenameKeyStepPreflight in types.ts. In overdeck-files.ts add recordLockDirectoryStep() (scanRecordLocks over *.lock entries sorted by name, using inspectRecordLock from ../../pan-dir/fs-lock.js) per the PRD snippet: preflight lists stale locks in notes (D8 text), refuses with '<from> is not empty: a pipeline write is in progress; wait for it to finish (<ISSUE> held by pid <n>, ...)' when any lock is live (D7), then refuses if the target exists; apply re-scans, throws on live, throws if target exists, rm's each stale lock (recursive, force), then renames. Non-.lock entries move with the directory. Replace the line-174 directoryStep call with recordLockDirectoryStep() in the same position; delete the now-unused mustBeEmpty option from directoryStep; rewrite the header 'Nothing is deleted' sentence. Never write the literal 'records/' in src (lint:no-state-layer). Edit the existing line-101 test in place (live lock with process.pid, assert issue+pid named) and add the dead-pid, mixed, apply-removes, apply-refuses tests. Backdate ownerless locks with utimesSync after the last write into them. Leave the existing 'preflight writes nothing' test unchanged."
+        },
+        "items": [
+          {
+            "id": "record-lock-step.ac1",
+            "title": "Given a dead-pid lock PAN-2897.lock acquired 2026-07-19, the record-lock directory preflight returns no refusal and notes ['stale lock: PAN-2897.lock (pid 2147483647 not running, acquired 2026-07-19)']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record-lock-step.ac2",
+            "title": "Given a live lock PAN-1 (process.pid) and a dead lock PAN-2, preflight refuses with text containing 'a pipeline write is in progress; wait for it to finish' and 'PAN-1 held by pid', not containing 'PAN-2'; apply rejects and both lock directories remain under the old key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record-lock-step.ac3",
+            "title": "Given only stale locks (one dead-pid, one ownerless backdated) plus a non-lock file, apply removes both locks, creates locks/records/new-key holding the non-lock file and no *.lock entry, and old-key no longer exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record-lock-step.ac4",
+            "title": "grep -n mustBeEmpty src/lib/projects/rename-key/overdeck-files.ts returns no match, and the existing 'preflight writes nothing, and a second apply changes no file' test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-print-notes",
+        "title": "Print preflight notes under their row in pan project rename-key output",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:20:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6290",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/project-rename-key.ts",
+            "tests/unit/cli/project-rename-key.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/project-rename-key.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "project-rename-key.test.ts passes including the notes case",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W3. In printPlan (src/cli/commands/project-rename-key.ts line 45), after printing each row, print each entry of row.notes on its own line as two spaces + note (no 'would move' prefix). --json needs no change. Add a CLI test with a stubbed rename returning a row { step: 'record-lock directory', count: 1, notes: ['stale lock: PAN-2897.lock (pid 3908537 not running, acquired 2026-07-19)'] }."
+        },
+        "items": [
+          {
+            "id": "cli-print-notes.ac1",
+            "title": "Given a plan row with notes, the --dry-run text output prints the line '  stale lock: PAN-2897.lock (pid 3908537 not running, acquired 2026-07-19)' directly after that row's 'would move record-lock directory: 1' line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-print-notes.ac2",
+            "title": "Given the same plan, --json output returns plan.rows[0].notes equal to the notes array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "help-and-skill",
+        "title": "Describe stale-lock handling in rename-key help text and the pan-projects skill",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:20:46Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6290",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/project.ts",
+            "sync-sources/skills/pan-projects/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "node dist/cli/index.js project rename-key --help",
+            "npm run lint:skills",
+            "npm run lint:no-state-layer"
+          ],
+          "expected_outputs": [
+            "--help prints the stale-lock paragraph",
+            "lint:skills and lint:no-state-layer complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "acJustification": "Two observable outputs (CLI help, skill text) plus the lint gates fully cover this small text change."
+        },
+        "narrative": {
+          "Action": "PRD W4, in ONE commit (skills-CLI lockstep). In src/cli/commands/project.ts (rename-key command, ~line 716) change the --dry-run description to 'Print what would move, and any stale record locks a real run removes; change nothing' and add .addHelpText('after', ...) with the PRD paragraph. Append the PRD sentence to the rename-key paragraph of sync-sources/skills/pan-projects/SKILL.md (~line 86). Never write the literal 'records/' in either file (lint:no-state-layer scans src/ and sync-sources/)."
+        },
+        "items": [
+          {
+            "id": "help-and-skill.ac1",
+            "title": "After npm run build, 'node dist/cli/index.js project rename-key --help' prints text containing 'stale' and stating that a real run removes stale record locks and a running writer's lock refuses with issue and pid",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "help-and-skill.ac2",
+            "title": "sync-sources/skills/pan-projects/SKILL.md contains 'stale lock:' in the rename-key paragraph, and npm run lint:skills and npm run lint:no-state-layer exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-pages-changelog",
+        "title": "Document stale record locks in the rename-key docs pages and add a changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:20:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6290",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "configuration/projects.mdx",
+            "changelog.d/pan-6290.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'stale lock' docs/WORKSPACES-AND-PROJECTS.md configuration/projects.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "grep finds 'stale lock' in both pages"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W5. Replace the record-lock sentence in docs/WORKSPACES-AND-PROJECTS.md 'Renaming a project key' (lines ~417-420) with the PRD paragraph (live vs stale definition incl. the retry-budget ownerless rule, refusal names issue+pid, dry run prints 'stale lock:' lines, real run removes them, non-.lock entries move, inspectRecordLock makes the call). Add the PRD sentence after 'Run it with --dry-run first to see what would move.' in configuration/projects.mdx (~line 230). Create changelog.d/pan-6290.md with the PRD's #### Fixed entry."
+        },
+        "items": [
+          {
+            "id": "docs-pages-changelog.ac1",
+            "title": "grep -n 'stale lock' docs/WORKSPACES-AND-PROJECTS.md returns a match in the 'Renaming a project key' section, whose text states that a stale record lock does not refuse, the dry run prints it as a 'stale lock:' line, the real run removes it, and a live lock refusal names the issue and pid",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-pages-changelog.ac2",
+            "title": "configuration/projects.mdx contains a sentence saying stale record locks do not block the rename and are listed by the dry run and removed by the real run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-pages-changelog.ac3",
+            "title": "changelog.d/pan-6290.md exists with a '#### Fixed' heading and one bullet linking issue 6290, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "inspect-record-lock",
+        "to": "record-lock-step",
+        "type": "blocks"
+      },
+      {
+        "from": "record-lock-step",
+        "to": "cli-print-notes",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One small bug fix (12 files, ~150 changed lines). The 7 'subsystems' are the lock module, the rename-key step, the CLI printer, CLI help, one skill, two doc pages and a changelog entry; they are one behavior and its required docs, and splitting them into sibling issues would ship a behavior change without its docs.",
+      "canonicalFilename": "2026-12-07-PAN-6290-pan-project-rename-key-refuses-on-stale-record-locks-whose-writer-died-months-ago.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

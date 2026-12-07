@@ -29,7 +29,8 @@ const CURSOR: McpSignInApproval = {
   clientName: 'Cursor',
   redirectHost: 'grok.com',
   requestedLevel: 'read',
-  approvalCode: 'XKWS-YKCA',
+  ingress: null,
+  clientIp: '127.0.0.1',
   createdAt: '2026-12-06T21:58:00.000Z',
   expiresAt: '2026-12-06T22:08:00.000Z',
 };
@@ -54,13 +55,14 @@ afterEach(() => {
 });
 
 describe('useMcpSignInNotifications', () => {
-  it('announces a waiting sign-in once, with the client label and the approval code', async () => {
+  it('announces a waiting sign-in once, with the client label but never the code (PAN-6231)', async () => {
     const { rerender } = renderNotifications();
     await waitFor(() => expect(notify.show).toHaveBeenCalledTimes(1));
     const [tag, title, body] = notify.show.mock.calls[0]!;
     expect(tag).toBe('mcp-sign-in::approval-1');
     expect(title).toBe('Cursor (Grok Bot registers as Cursor) wants to sign in');
-    expect(body).toContain('XKWS-YKCA');
+    expect(body).not.toContain('XKWS-YKCA');
+    expect(body).toContain('type the code shown on the sign-in page');
 
     rerender();
     await act(() => client.refetchQueries({ queryKey: MCP_OAUTH_APPROVALS_QUERY_KEY }));

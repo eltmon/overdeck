@@ -17,6 +17,8 @@ export interface RenameKeyStepPreflight {
   /** How many rows, files or directories the step would move or rewrite. */
   count: number;
   detail?: string;
+  /** One line per item the step reports but does not count, such as a stale lock it will remove. */
+  notes?: string[];
   /** Why the step cannot run; any refusal stops the whole rename before a write. */
   refusal?: string;
 }

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { LETS_ENCRYPT_DIRECTORY_URL, loadRelayConfig } from '../../../../services/mcp-relay/src/config.ts';
+import { DEFAULT_GATEWAY_ACCOUNT_URL, LETS_ENCRYPT_DIRECTORY_URL, loadRelayConfig } from '../../../../services/mcp-relay/src/config.ts';
 import { jsonLineLog } from '../../../../services/mcp-relay/src/log.ts';
 
 function validKey(): string {
@@ -108,5 +108,104 @@ describe('jsonLineLog (PAN-5491 W-2)', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).not.toContain('\n');
     expect(JSON.parse(lines[0]!)).toEqual({ ts: '2026-12-03T08:00:00.000Z', event: 'listening', port: 8443 });
+  });
+});
+
+describe('gateway (PAN-6243)', () => {
+  function gatewayEnv(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
+    return {
+      MCP_RELAY_TICKET_KEY: validKey(),
+      MCP_GATEWAY_HOSTNAME: 'mcp.overdeck.ai',
+      MCP_GATEWAY_KEY: validKey(),
+      MCP_GATEWAY_SECRET: validKey(),
+      ...overrides,
+    };
+  }
+
+  function problemsOf(env: Record<string, string | undefined>): readonly string[] {
+    const result = loadRelayConfig(env);
+    if (result.ok) throw new Error('expected problems');
+    return result.problems;
+  }
+
+  it('is off without MCP_GATEWAY_HOSTNAME even when other gateway variables are invalid', () => {
+    const result = loadRelayConfig({
+      MCP_RELAY_TICKET_KEY: validKey(),
+      MCP_GATEWAY_KEY: 'not-a-key',
+      MCP_GATEWAY_SECRET: 'short',
+      MCP_GATEWAY_ACCOUNT_URL: 'http://plain.example/path',
+      MCP_GATEWAY_REVIEW_LOGIN: '{',
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.config.gateway).toBeNull();
+  });
+
+  it('parses a valid full set', () => {
+    const key = validKey();
+    const secret = validKey();
+    const reviewLogin = { username: 'reviewer', passwordSha256: 'a'.repeat(64), userId: 'review-user', email: 'review@example.test', extra: 1 };
+    const result = loadRelayConfig(
+      gatewayEnv({
+        MCP_GATEWAY_KEY: key,
+        MCP_GATEWAY_SECRET: ` ${secret} `,
+        MCP_GATEWAY_ACCOUNT_URL: 'https://account.example.test/',
+        MCP_GATEWAY_OPENAI_CHALLENGE: 'challenge-value',
+        MCP_GATEWAY_REVIEW_LOGIN: JSON.stringify(reviewLogin),
+      }),
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.config.gateway).toEqual({
+      hostname: 'mcp.overdeck.ai',
+      key: new Uint8Array(Buffer.from(key, 'base64')),
+      secret,
+      accountUrl: 'https://account.example.test',
+      openaiChallenge: 'challenge-value',
+      reviewLogin: { username: 'reviewer', passwordSha256: 'a'.repeat(64), userId: 'review-user', email: 'review@example.test' },
+    });
+  });
+
+  it('defaults the account URL and leaves the optional values null', () => {
+    const result = loadRelayConfig(gatewayEnv());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.config.gateway).toMatchObject({ accountUrl: DEFAULT_GATEWAY_ACCOUNT_URL, openaiChallenge: null, reviewLogin: null });
+  });
+
+  it('reads the review login with the default account URL', () => {
+    const reviewLogin = { username: 'reviewer', passwordSha256: 'b'.repeat(64), userId: 'review-user', email: 'review@example.test' };
+    const result = loadRelayConfig(gatewayEnv({ MCP_GATEWAY_REVIEW_LOGIN: JSON.stringify(reviewLogin) }));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.config.gateway).toMatchObject({ hostname: 'mcp.overdeck.ai', accountUrl: 'https://account.overdeck.ai', reviewLogin });
+  });
+
+  it.each([
+    ['MCP_GATEWAY_HOSTNAME', 'Mcp.Overdeck.AI', 'MCP_GATEWAY_HOSTNAME must be a lowercase DNS name other than the control host and the per-machine names'],
+    ['MCP_GATEWAY_HOSTNAME', 'localhost', 'MCP_GATEWAY_HOSTNAME must be a lowercase DNS name other than the control host and the per-machine names'],
+    ['MCP_GATEWAY_HOSTNAME', 'mcp-relay.overdeck.ai', 'MCP_GATEWAY_HOSTNAME must be a lowercase DNS name other than the control host and the per-machine names'],
+    ['MCP_GATEWAY_HOSTNAME', 'abcdefghijk2.mcp.overdeck.ai', 'MCP_GATEWAY_HOSTNAME must be a lowercase DNS name other than the control host and the per-machine names'],
+    ['MCP_GATEWAY_KEY', 'c2hvcnQta2V5LXZhbHVl', 'MCP_GATEWAY_KEY must be 32 random bytes in standard base64'],
+    ['MCP_GATEWAY_KEY', undefined, 'MCP_GATEWAY_KEY must be 32 random bytes in standard base64'],
+    ['MCP_GATEWAY_SECRET', 'c2VjcmV0LXRvby1zaG9ydA==', 'MCP_GATEWAY_SECRET must be 32 random bytes in standard base64'],
+    ['MCP_GATEWAY_ACCOUNT_URL', 'https://account.example.test/path', 'MCP_GATEWAY_ACCOUNT_URL must be an https origin such as https://account.overdeck.ai'],
+    ['MCP_GATEWAY_ACCOUNT_URL', 'http://insecure-account.example.test', 'MCP_GATEWAY_ACCOUNT_URL must be an https origin such as https://account.overdeck.ai'],
+    ['MCP_GATEWAY_ACCOUNT_URL', 'https://account.example.test/?q=secretquery', 'MCP_GATEWAY_ACCOUNT_URL must be an https origin such as https://account.overdeck.ai'],
+    ['MCP_GATEWAY_OPENAI_CHALLENGE', 'has spaces-in-it', 'MCP_GATEWAY_OPENAI_CHALLENGE must be 1 to 512 visible ASCII characters'],
+    ['MCP_GATEWAY_OPENAI_CHALLENGE', 'x'.repeat(513), 'MCP_GATEWAY_OPENAI_CHALLENGE must be 1 to 512 visible ASCII characters'],
+    ['MCP_GATEWAY_REVIEW_LOGIN', '{"username":"reviewer"}', 'MCP_GATEWAY_REVIEW_LOGIN must be JSON with username, passwordSha256 (64 lowercase hex), userId and email'],
+    [
+      'MCP_GATEWAY_REVIEW_LOGIN',
+      JSON.stringify({ username: 'reviewer', passwordSha256: 'A'.repeat(64), userId: 'u', email: 'r@example.test' }),
+      'MCP_GATEWAY_REVIEW_LOGIN must be JSON with username, passwordSha256 (64 lowercase hex), userId and email',
+    ],
+    ['MCP_GATEWAY_REVIEW_LOGIN', 'not-json-reviewlogin', 'MCP_GATEWAY_REVIEW_LOGIN must be JSON with username, passwordSha256 (64 lowercase hex), userId and email'],
+  ])('refuses %s=%s with exactly its problem and without echoing the value', (name, value, problem) => {
+    const problems = problemsOf(gatewayEnv({ [name]: value }));
+    expect(problems).toEqual([problem]);
+    if (value !== undefined) {
+      for (const line of problems) expect(line).not.toContain(value);
+    }
   });
 });

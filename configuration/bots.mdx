@@ -16,7 +16,7 @@ bot integration; this page covers MCP clients only.
 There are two ways in, and both keep the traffic encrypted until it reaches
 hardware you control:
 
-- **A bot with a shell** (Hermes, OpenClaw, Grok Build, Claude Code, Codex) runs the
+- **A bot with a shell** (Hermes, OpenClaw, Grok Build, Claude Code, Codex, Antigravity CLI) runs the
   Overdeck connector next to it. The connector pairs with one machine and
   reaches it over an end-to-end encrypted channel, directly or through the
   relay. You can use Tailscale instead.
@@ -339,6 +339,37 @@ Installed and checked from a local checkout on 2026-12-06 (codex-cli
 0.174.0); the paired end-to-end check has not been run yet. See
 [`integrations/codex/docs/verification.md`](https://github.com/eltmon/overdeck/blob/main/integrations/codex/docs/verification.md).
 
+### Antigravity CLI
+
+The Antigravity CLI plugin lives in
+[`integrations/antigravity/`](https://github.com/eltmon/overdeck/tree/main/integrations/antigravity).
+It is for Google's Antigravity CLI (`agy`) on your computer. Install it:
+
+```bash
+agy plugin install https://github.com/eltmon/overdeck/tree/main/integrations/antigravity
+```
+
+`agy` downloads the Overdeck repository's files at `main` (about 330 MB, without
+history) and copies the plugin folder. The plugin declares the `overdeck` MCP
+server, which runs the connector on your computer. Connect once in a terminal,
+with `<version>` set to the `@overdeck/core` version the plugin's README pins:
+
+```bash
+npx -y @overdeck/core@<version> mcp connector connect --name "Antigravity CLI"
+```
+
+Open the sign-in link it prints and pick your machine. Run the command again
+and follow the `next` text it prints, approving the request in Needs you when
+it asks, until it prints `ready`. Then restart `agy`. Do not register the
+server it prints: the plugin already declares it. Overdeck's own Antigravity
+agents use a separate Gemini directory, so the plugin does not load into them.
+
+Installed and checked from a local checkout and from GitHub on 2026-12-07
+(`agy` 1.5.25); the connector start was checked against the newest published
+`@overdeck/core` because the pinned version was not on npm yet, and the paired
+end-to-end check has not been run yet. See
+[`integrations/antigravity/docs/verification.md`](https://github.com/eltmon/overdeck/blob/main/integrations/antigravity/docs/verification.md).
+
 ### Grok Bot
 
 Grok Bot runs on xAI's servers, so use
@@ -351,9 +382,7 @@ URL, or add the URL as a custom MCP server in Grok Bot
 `https://<label>.mcp.overdeck.ai/mcp`). Whether Grok Bot fills a plugin
 variable into the MCP URL has not been verified live yet; if the plugin
 does not connect, add the URL as a custom MCP server. On first use Grok Bot opens
-an Overdeck sign-in page that shows an approval code. Approve it in your
-dashboard's Needs-you card, or run
-`pan mcp oauth approve <code> --level read`, and choose the access level there
+an Overdeck sign-in page that shows an approval code. Approve it from your dashboard's Needs-you card by typing the code the page shows, or run `pan mcp oauth pending` then `pan mcp oauth approve <id> --code <code> --level read`, and choose the access level there
 (see [Sign in with OAuth](/configuration/mcp#sign-in-with-oauth)).
 
 Public MCP with Grok Bot has not been verified live yet; no live run is
@@ -402,10 +431,7 @@ with the URL and name filled in:
    fields, leave them empty: ChatGPT registers itself with Overdeck.
 6. Select **I understand and want to continue**, then **Create as a plugin**,
    then **Continue to Overdeck**.
-7. ChatGPT opens an Overdeck sign-in page that shows an approval code. Approve
-   the Needs-you card with the same code in your dashboard, or run
-   `pan mcp oauth approve <code> --level read`, and choose the access level
-   there (see [Sign in with OAuth](/configuration/mcp#sign-in-with-oauth)).
+7. ChatGPT opens an Overdeck sign-in page that shows an approval code. Approve from the Needs-you card by typing the code the page shows, or run `pan mcp oauth pending` then `pan mcp oauth approve <id> --code <code> --level read`, and choose the access level there (see [Sign in with OAuth](/configuration/mcp#sign-in-with-oauth)).
 
 ChatGPT's form has an optional icon (PNG, 256 px or larger, at most 10 KB).
 Connect a bot and the Bots page offer Overdeck's icon with **Download icon**.
@@ -453,10 +479,7 @@ and the name into them:
 4. Enter the name, `Overdeck` by default. Claude preselects the sign-in method
    OAuth and the OAuth client **Automatic registration (DCR)**; keep both.
 5. Select **Confirm and add**, then **Connect**.
-6. Claude opens an Overdeck sign-in page that shows an approval code. Approve
-   the Needs-you card with the same code in your dashboard, or run
-   `pan mcp oauth approve <code> --level read`, and choose the access level
-   there.
+6. Claude opens an Overdeck sign-in page that shows an approval code. Approve from the Needs-you card by typing the code the page shows, or run `pan mcp oauth pending` then `pan mcp oauth approve <id> --code <code> --level read`, and choose the access level there.
 
 On a Team or Enterprise plan, an Owner adds the connector under
 **Organization settings > Connectors** first; members then select **Connect**.
@@ -482,10 +505,7 @@ can use [Public MCP](/configuration/mcp#public-mcp-for-hosted-bots). Pick
    for a transport, choose Streamable HTTP.
 3. For sign-in, choose OAuth with no client ID or secret: the app registers
    itself with Overdeck.
-4. The app opens an Overdeck sign-in page that shows an approval code. Approve
-   the Needs-you card with the same code in your dashboard, or run
-   `pan mcp oauth approve <code> --level read`, and choose the access level
-   there.
+4. The app opens an Overdeck sign-in page that shows an approval code. Approve from the Needs-you card by typing the code the page shows, or run `pan mcp oauth pending` then `pan mcp oauth approve <id> --code <code> --level read`, and choose the access level there.
 
 Overdeck accepts sign-ins that return to an https address, or to http on
 127.0.0.1, [::1] or localhost. An app that returns to a custom scheme, such as

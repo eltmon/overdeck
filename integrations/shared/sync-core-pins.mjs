@@ -4,7 +4,8 @@
 // OVERDECK_CORE_VERSION:-<semver>} shell default. Placeholders such as "@<version>" and
 // "@<pin>" are never pins, so they are never changed.
 // PAN-6235 D-4: the script also stamps the "version" of the Claude Code and Codex plugin
-// manifests (VERSION_MANIFESTS), and each such version counts as one pin.
+// manifests, and PAN-6238 the Antigravity CLI manifest (VERSION_MANIFESTS); each such
+// version counts as one pin.
 // --check writes nothing and exits 1 when a pin differs or when no pin exists.
 // --root <dir> runs against another repository root (tests).
 import { readdir, readFile, writeFile } from 'node:fs/promises';
@@ -20,9 +21,11 @@ const PIN_PATTERNS = [
   { pattern: new RegExp(String.raw`(OVERDECK_CORE_VERSION:-)(${SEMVER})(\})`, 'g'), replace: (v) => (_pin, prefix, _found, suffix) => `${prefix}${v}${suffix}` },
 ];
 // PAN-6235 D-4: Claude Code and Codex cache a plugin by its manifest version, so it follows the core version.
+// PAN-6238 D-4: the Antigravity CLI manifest follows it too, so `agy plugin list` shows the connector version.
 const VERSION_MANIFESTS = new Set([
   'integrations/claude-code/.claude-plugin/plugin.json',
   'integrations/codex/plugin.json',
+  'integrations/antigravity/plugin.json',
 ]);
 const MANIFEST_VERSION = {
   pattern: new RegExp(String.raw`("version"\s*:\s*")(${SEMVER})(")`, 'g'),

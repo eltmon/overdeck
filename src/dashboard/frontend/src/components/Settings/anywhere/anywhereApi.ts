@@ -112,11 +112,13 @@ export interface McpSignInApproval {
   clientName: string;
   redirectHost: string;
   requestedLevel: string;
-  approvalCode: string;
   createdAt: string;
   expiresAt: string;
   /** PAN-6240 D-8: the client registered through the shared address mcp.overdeck.ai. */
   sharedAddress: boolean;
+  /** PAN-6231: how the sign-in reached the dashboard (`null` = a local request), and the caller's IP. */
+  ingress: 'funnel' | 'relay' | 'gateway' | null;
+  clientIp: string;
 }
 
 /** Mirrors `SignInView` in src/lib/mcp/oauth-service.ts. */
@@ -356,11 +358,13 @@ export async function decideMcpSignIn(
   id: string,
   decision: 'approve' | 'deny',
   level?: McpOAuthLevel,
+  /** PAN-6231: the code the operator read off the client's page; required to approve. */
+  code?: string,
 ): Promise<ApiResult<{ status: 'approved' | 'denied' }>> {
   return readResult(await fetch(`/api/mcp-oauth/approvals/${encodeURIComponent(id)}`, {
     method: 'POST',
     headers: await dashboardMutationJsonHeaders(),
-    body: JSON.stringify(decision === 'approve' ? { decision, level } : { decision }),
+    body: JSON.stringify(decision === 'approve' ? { decision, level, code } : { decision }),
   }));
 }
 

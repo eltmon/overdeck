@@ -1,0 +1,569 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-07T14:30:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6238: Overdeck plugin for Antigravity CLI (replaces the Gemini CLI extension from PAN-6235)",
+    "updated": "2026-12-07T14:31:34.424Z"
+  },
+  "plan": {
+    "id": "pan-6238",
+    "title": "Overdeck plugin for Antigravity CLI (replaces the Gemini CLI extension from PAN-6235)",
+    "status": "running",
+    "uid": "d2f975fd-0f7b-4e2e-9e86-2c1c04f9691f",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-07T14:30:00Z",
+    "updated": "2026-12-07T14:31:34.424Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6238",
+        "label": "PAN-6238",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6235",
+        "label": "PAN-6235",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "integrations",
+      "antigravity",
+      "plugin",
+      "mcp",
+      "connector",
+      "docs"
+    ],
+    "narratives": {
+      "Problem": "Antigravity CLI (agy), which replaced Gemini CLI, has no Overdeck plugin. PAN-6235 skipped the Gemini CLI extension because it needed a root manifest and a 1.1 GB full clone; the operator chose to build an Antigravity plugin instead (od-a083c5e3). Today an agy user must register the Overdeck connector by hand.",
+      "Proposal": "Add a native Antigravity plugin at integrations/antigravity/ (root plugin.json with displayName and logo, mcp_config.json declaring the pinned stdio connector, the shared skill and logo through sync-skill.mjs, manifest version stamped by sync-core-pins.mjs). Users install with `agy plugin install https://github.com/eltmon/overdeck/tree/main/integrations/antigravity`, which agy fetches with a shallow clone (no history, about 330 MB). Record a live install check in isolated HOME dirs, and document it in the package README, configuration/bots.mdx, integrations/README.md, the codebase map and changelog.d/pan-6238.md.",
+      "NonGoals": "- No Gemini CLI extension and no new file at the repository root\n- No change to integrations/claude-code/, integrations/codex/ or the root marketplace files\n- No .zip release asset, separate repository, .github/workflows/ change or pan release change for a smaller download\n- No listing in Google's Antigravity marketplaces and no publishing anywhere\n- No antigravity id in CONNECT_PLATFORMS and no change to the Connect a bot dialog, botSnippets.ts or ConnectBotOutput.tsx\n- No change to integrations/shared/SKILL.md or integrations/shared/logo.svg\n- No hooks, rules, agents, sidecars or bin/ in the plugin, and no in-assistant connect command\n- No change to the antigravity harness (src/lib/acp/antigravity.ts) or configuration/harnesses.mdx\n- No agy plugin install/uninstall/enable/disable against the operator's real ~/.gemini during checks\n- No doc naming the namespaced server alias overdeck_overdeck"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Build a native integrations/antigravity/ package instead of reusing integrations/claude-code/ through agy's converter",
+        "rationale": "agy plugin validate rejects the Claude Code package ('doesn't load as is'); the converted install drops displayName and logo and keeps the 'from Claude Code' description. A native folder validates with no findings and is checkable in CI."
+      },
+      {
+        "summary": "Declare the server in mcp_config.json with a root plugin.json and no $schema",
+        "rationale": "Probes showed .mcp.json is never loaded and mcp.json loads only under the enable-agent-plugins-spec flag (a GitHub install of integrations/codex got no MCP server); mcp_config.json always loads."
+      },
+      {
+        "summary": "Document the install as the tree/main GitHub folder URL; mention the tag form only in the README Version section",
+        "rationale": "agy installs GitHub folder URLs with git clone --depth 1 (no history, about 330 MB, versus 1.1 GB full); a tag URL in docs would go stale each release because sync-core-pins does not stamp URLs."
+      },
+      {
+        "summary": "Treat the shallow clone as meeting 'no full-repository clone' and defer any smaller download",
+        "rationale": "agy 1.5.14 refuses .zip targets and non-GitHub URLs, and its marketplaces are Google-hosted catalogs users cannot add; a release asset or new repo would need release-flow changes and an operator decision."
+      },
+      {
+        "summary": "Stamp integrations/antigravity/plugin.json version from the root version via VERSION_MANIFESTS",
+        "rationale": "agy plugin list shows the version and agy upgrades marketplace plugins by version; keeping it equal to the connector pin matches the Claude Code and Codex packages."
+      },
+      {
+        "summary": "Record the in-session and paired end-to-end stages as 'Not run' unless the operator signs in",
+        "rationale": "agy -p under an isolated HOME waits for a Google sign-in (probe killed at 40 s); agy plugin list --json is the required proof that the server is declared."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 19 files across integrations/shared, integrations/antigravity, tests/unit/integrations, configuration, changelog.d and the codebase map. Most are small static package files; the only executable edits are two list constants in the shared sync scripts. Sibling issues would serialize on those scripts and on bots.mdx anyway.",
+      "canonicalFilename": "2026-12-07-PAN-6238-overdeck-plugin-for-antigravity-cli-replaces-the-gemini-cli-extension-from-pan-6235.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "sync-skill-antigravity",
+        "title": "Copy the shared skill and logo into integrations/antigravity",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6238",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/shared/sync-skill.mjs",
+            "tests/unit/integrations/sync-skill.test.ts",
+            "integrations/antigravity/skills/overdeck/SKILL.md",
+            "integrations/antigravity/assets/logo.svg"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/sync-skill.test.ts",
+            "node integrations/shared/sync-skill.mjs --check"
+          ],
+          "expected_outputs": [
+            "sync-skill.test.ts passes",
+            "--check prints '✓ 11 shared copies match integrations/shared/' and exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Add 'antigravity' to SKILL_PLATFORMS and LOGO_PLATFORMS in integrations/shared/sync-skill.mjs (lines 15-18), add a PAN-6238 header comment line, run node integrations/shared/sync-skill.mjs and commit the two new copies (integrations/antigravity/skills/overdeck/SKILL.md, integrations/antigravity/assets/logo.svg). In tests/unit/integrations/sync-skill.test.ts add 'antigravity' to PLATFORMS and LOGO_PLATFORMS and change the expected counts 9 -> 11 ('shared copies: 11 updated, 0 unchanged', '✓ 11 shared copies match'). Never hand-edit the copies."
+        },
+        "items": [
+          {
+            "id": "sync-skill-antigravity.ac1",
+            "title": "When `node integrations/shared/sync-skill.mjs --check` runs on the branch, it prints `✓ 11 shared copies match integrations/shared/` and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sync-skill-antigravity.ac2",
+            "title": "Given the committed tree, `integrations/antigravity/assets/logo.svg` and `integrations/antigravity/skills/overdeck/SKILL.md` are byte-equal to `integrations/shared/logo.svg` and `integrations/shared/SKILL.md` (cmp exits 0 for each)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sync-skill-antigravity.ac3",
+            "title": "When `npx vitest run tests/unit/integrations/sync-skill.test.ts` runs, the fixture test asserts `shared copies: 11 updated, 0 unchanged` and the run exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sync-pins-antigravity",
+        "title": "Stamp integrations/antigravity/plugin.json version from the root version",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6238",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/shared/sync-core-pins.mjs",
+            "tests/unit/integrations/sync-core-pins.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/sync-core-pins.test.ts tests/unit/cli/release-core-pins.test.ts",
+            "node integrations/shared/sync-core-pins.mjs --check"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "--check exits 0 with '✓ N core pins match <root version>'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add 'integrations/antigravity/plugin.json' to the VERSION_MANIFESTS set in integrations/shared/sync-core-pins.mjs with a PAN-6238 D-4 comment, and name it in the header comment. In tests/unit/integrations/sync-core-pins.test.ts (PAN-6235 D-4 block) add ANTIGRAVITY_MANIFEST to MANIFEST_FILES with manifest('0.1.0'), assert sync stamps it to 1.2.3, change 'core pins: 4 at 1.2.3, 4 file(s) updated' to '5 … 5', and add a test that a stale antigravity manifest makes --check exit 1 naming 'integrations/antigravity/plugin.json:3 pins 0.1.0, expected 1.2.3'. Do not create the real manifest here."
+        },
+        "items": [
+          {
+            "id": "sync-pins-antigravity.ac1",
+            "title": "Given a fixture whose `integrations/antigravity/plugin.json` holds `\"version\": \"0.1.0\"`, when sync runs with root version 1.2.3, then it rewrites that version to 1.2.3 and prints `core pins: 5 at 1.2.3, 5 file(s) updated`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sync-pins-antigravity.ac2",
+            "title": "Given a stale fixture antigravity manifest, when `--check` runs, then it exits 1 and prints `✗ integrations/antigravity/plugin.json:3 pins 0.1.0, expected 1.2.3`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sync-pins-antigravity.ac3",
+            "title": "When `npx vitest run tests/unit/integrations/sync-core-pins.test.ts tests/unit/cli/release-core-pins.test.ts` runs, both files exit 0 and the openclaw and grok-build fixture manifests keep version 0.1.0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "antigravity-package",
+        "title": "Native Antigravity CLI package: plugin.json, mcp_config.json, LICENSE and its test",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6238",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/antigravity/plugin.json",
+            "integrations/antigravity/mcp_config.json",
+            "tests/unit/integrations/antigravity.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/antigravity.test.ts",
+            "node integrations/shared/sync-core-pins.mjs --check",
+            "agy plugin validate integrations/antigravity --strict"
+          ],
+          "expected_outputs": [
+            "antigravity.test.ts passes",
+            "pin check exits 0",
+            "agy prints '✔ Validation passed' with 'skills 1' and 'mcpServers 1'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "antigravity-live-check",
+            "bots-docs",
+            "antigravity-readme"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Create integrations/antigravity/plugin.json exactly as the PRD shows (root manifest, no $schema, logo 'assets/logo.svg', description naming Antigravity CLI) with version '0.0.0', and mcp_config.json with one server 'overdeck' running npx -y @overdeck/core@0.0.0 mcp connector serve --stdio; then run node integrations/shared/sync-core-pins.mjs to stamp both from the root version. Copy integrations/LICENSE byte for byte. Write tests/unit/integrations/antigravity.test.ts modeled on claude-code.test.ts: manifest fields, no .antigravity-plugin/.gemini-plugin/.claude-plugin dirs and no .mcp.json/mcp.json, args equal registrationFor({version: ROOT_VERSION, env: {}}).args, LICENSE byte copy, skill and logo exist, secret scan with visited >= 5. Never type a pin by hand."
+        },
+        "items": [
+          {
+            "id": "antigravity-package.ac1",
+            "title": "When `npx vitest run tests/unit/integrations/antigravity.test.ts` runs, it asserts `mcp_config.json` args equal `registrationFor({ version: ROOT_VERSION, env: {} }).args` and `plugin.json` version equals the root version, and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "antigravity-package.ac2",
+            "title": "Given the package directory, the test fails if `.mcp.json`, `mcp.json`, `.claude-plugin/`, `.antigravity-plugin/` or `.gemini-plugin/` exists, and the committed package contains none of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "antigravity-package.ac3",
+            "title": "When `agy plugin validate integrations/antigravity --strict` runs, it prints `✔ Validation passed` with `skills 1` and `mcpServers 1` and no warning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "antigravity-package.ac4",
+            "title": "When `node integrations/shared/sync-core-pins.mjs --check` runs on the branch, it exits 0 and its pin count includes the antigravity manifest and mcp_config.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "antigravity-readme",
+        "title": "Antigravity package README, CHANGELOG, PUBLISHING and README test",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6238",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/antigravity/README.md",
+            "integrations/antigravity/CHANGELOG.md",
+            "integrations/antigravity/PUBLISHING.md",
+            "tests/unit/integrations/antigravity-readme.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/antigravity-readme.test.ts",
+            "node integrations/shared/sync-core-pins.mjs --check"
+          ],
+          "expected_outputs": [
+            "antigravity-readme.test.ts passes",
+            "pin check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Write integrations/antigravity/README.md with the eight sections the PRD lists in order (Install with the tree/main URL and the 330 MB shallow-download sentence plus the local-checkout and upgrade lines, Connect with --name \"Antigravity CLI\", Use, On a computer that runs Overdeck explaining --gemini-dir isolation, Version with the v<version> tag form, Uninstall, More, License), CHANGELOG.md with '## Unreleased' and one bullet, and PUBLISHING.md naming Google's two gstatic catalogs and the validate --strict precheck. Write pins as @overdeck/core@0.0.0 and stamp them with sync-core-pins.mjs. Add tests/unit/integrations/antigravity-readme.test.ts asserting the README substrings the PRD lists."
+        },
+        "items": [
+          {
+            "id": "antigravity-readme.ac1",
+            "title": "When `npx vitest run tests/unit/integrations/antigravity-readme.test.ts` runs, it asserts the README contains `agy plugin install https://github.com/eltmon/overdeck/tree/main/integrations/antigravity`, `agy plugin uninstall overdeck` and `330 MB`, and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "antigravity-readme.ac2",
+            "title": "Given the root version V, the README contains `npx -y @overdeck/core@V mcp connector connect --name \"Antigravity CLI\"` exactly once in the Connect section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "antigravity-readme.ac3",
+            "title": "The README's 'On a computer that runs Overdeck' section contains the statement that Overdeck's own Antigravity agents use a separate Gemini directory (`--gemini-dir`) and so do not load the plugin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "antigravity-readme.ac4",
+            "title": "PUBLISHING.md contains `agy plugin validate integrations/antigravity --strict` and names `https://www.gstatic.com/antigravity/plugins/marketplace.json`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "antigravity-live-check",
+        "title": "Live install check recorded in integrations/antigravity/docs/verification.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6238",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/antigravity/docs/verification.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "agy plugin validate integrations/antigravity --strict",
+            "grep -c 'Stage\\|^| [1-8] ' integrations/antigravity/docs/verification.md"
+          ],
+          "expected_outputs": [
+            "validate passes",
+            "verification.md has one row per stage 1-8"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. After antigravity-package is committed and pushed, run stages 1-8 from the PRD table with HOME set to empty throwaway dirs under .tmp/pan-6238/ (home-local, home-url) and OVERDECK_CONNECTOR_HOME to an empty .tmp/pan-6238/conn; first confirm npm view @overdeck/core@<root version> version is published (wait for release.yml if E404). Stage 4 installs from https://github.com/eltmon/overdeck/tree/feature/pan-6238/integrations/antigravity. Record date, agy --version and observed output per stage in integrations/antigravity/docs/verification.md shaped like integrations/claude-code/docs/verification.md (rows write @overdeck/core@<pin>, never the digits). Stages 7 and 8 say 'Not run' with the PRD reason unless the operator does them. Never run agy plugin install/uninstall without an isolated HOME and never pass --help to those verbs. Delete the scratch dirs by literal absolute path afterwards."
+        },
+        "items": [
+          {
+            "id": "antigravity-live-check.ac1",
+            "title": "When the check finishes, `integrations/antigravity/docs/verification.md` records the UTC date, the `agy --version` output and one row per stage 1-8 with the observed output or 'Not run' plus its reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "antigravity-live-check.ac2",
+            "title": "The stage 3 row shows `agy plugin list --json` returning `\"source\": \"antigravity\"`, `\"skills\": [\"overdeck\"]` and `\"mcpServers\": [\"overdeck\"]`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "antigravity-live-check.ac3",
+            "title": "The stage 5 row shows the published connector printing `Sign in first: pan mcp connector login` and exiting 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "antigravity-live-check.ac4",
+            "title": "Given the committed verification.md, `grep -E '@overdeck/core@[0-9]' integrations/antigravity/docs/verification.md` returns no match, and `ls ~/.gemini/config/plugins/overdeck` fails because the operator's real config was never written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bots-docs",
+        "title": "Connect a bot page section for Antigravity CLI and the changelog.d entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6238",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/bots.mdx",
+            "changelog.d/pan-6238.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c '### Antigravity CLI' configuration/bots.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints 1"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In configuration/bots.mdx add Antigravity CLI to the 'A bot with a shell' intro list (line 19) and insert a '### Antigravity CLI' section after '### Codex' and before '### Grok Bot', shaped like the Codex section: folder link, the tree/main install command, the 330 MB no-history sentence, the connect command with --name \"Antigravity CLI\" and <version> placeholder, the restart step, the --gemini-dir isolation sentence, and the check status sentence quoting the date and agy version from integrations/antigravity/docs/verification.md. Add changelog.d/pan-6238.md with the '#### New' bullet from the PRD."
+        },
+        "items": [
+          {
+            "id": "bots-docs.ac1",
+            "title": "When `npm run lint:docs` runs on the branch, it exits 0 with `changelog.d/pan-6238.md` and the new bots.mdx section present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bots-docs.ac2",
+            "title": "`configuration/bots.mdx` contains exactly one `### Antigravity CLI` heading, placed after `### Codex` and before `### Grok Bot`, and it contains `agy plugin install https://github.com/eltmon/overdeck/tree/main/integrations/antigravity`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bots-docs.ac3",
+            "title": "The bots.mdx intro list line contains `(Hermes, OpenClaw, Grok Build, Claude Code, Codex, Antigravity CLI)`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bots-docs.ac4",
+            "title": "The new section's check status sentence names the same date and `agy` version that `integrations/antigravity/docs/verification.md` records",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dev-docs",
+        "title": "integrations/README.md and codebase map name the Antigravity package",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:30:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6238",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/README.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c 'antigravity/' integrations/README.md",
+            "git diff origin/main -- .overdeck/context/codebase/architecture.md"
+          ],
+          "expected_outputs": [
+            "grep prints at least 1",
+            "diff shows no change to the last-verified line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. In integrations/README.md add the antigravity/ table row after codex/, change the shared-skill section to seven skill packages and four logo packages including antigravity, name antigravity/plugin.json in the manifest-version paragraph of 'Core version pins', and add antigravity/ to the no-build list in 'Continuous integration'. In .overdeck/context/codebase/architecture.md line 27 (integrations/ row) add the antigravity/ package description and extend the logo and manifest-version sentence as the PRD states. Never change the <!-- last-verified: --> line."
+        },
+        "items": [
+          {
+            "id": "dev-docs.ac1",
+            "title": "`integrations/README.md` contains a table row starting with `| \\`antigravity/\\` | Antigravity CLI` and its skill section names seven packages ending with `codex` and `antigravity`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dev-docs.ac2",
+            "title": "`integrations/README.md` contains `antigravity/plugin.json` in the 'Core version pins' section and `antigravity/` in the 'Continuous integration' no-build list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dev-docs.ac3",
+            "title": "`.overdeck/context/codebase/architecture.md` contains `antigravity/` in its `integrations/` row, and `git diff origin/main` shows no change to its `<!-- last-verified:` line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "sync-skill-antigravity",
+        "to": "antigravity-package",
+        "type": "blocks"
+      },
+      {
+        "from": "sync-pins-antigravity",
+        "to": "antigravity-package",
+        "type": "blocks"
+      },
+      {
+        "from": "antigravity-package",
+        "to": "antigravity-live-check",
+        "type": "blocks"
+      },
+      {
+        "from": "antigravity-live-check",
+        "to": "bots-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
