@@ -78,6 +78,20 @@ describe('account deletion (PAN-4293 account-deletion)', () => {
     expect(await count(env, 'user_sessions', "user_id = 'u-bob'")).toBe(1);
   });
 
+  it('deleting removes the user\'s mcp.overdeck.ai gateway codes and keeps other users\' (PAN-6242)', async () => {
+    const { env, deps, rc } = await setup();
+    const insert = (hash: string, userId: string) =>
+      dbOf(env)
+        .prepare('INSERT INTO gateway_codes (code_hash, user_id, github_login, email, code_challenge, redirect_uri, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind(hash, userId, 'l', 'a@b.test', 'c', 'r', deps.now() + 1000)
+        .run();
+    await insert('g-alice-1', 'u-alice');
+    await insert('g-alice-2', 'u-alice');
+    await insert('g-bob', 'u-bob');
+    await requestDeletion(rc, 'u-alice');
+    expect((await dbOf(env).prepare('SELECT code_hash FROM gateway_codes').all()).results).toEqual([{ code_hash: 'g-bob' }]);
+  });
+
   /** A fake DIRECTORY namespace answering `/delete-account` with `status`; records each call (PAN-4959 WI-9). */
   function fakeDirectory(status: number) {
     const calls: Array<{ name: string; path: string; method: string }> = [];
