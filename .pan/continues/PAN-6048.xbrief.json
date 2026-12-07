@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T10:59:19.785Z",
+  "updated": "2026-12-07T11:07:23.120Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -228,9 +228,26 @@
       "doneAt": "2026-12-07T10:59:13.581Z"
     },
     "wi-16-options-pages": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6048",
-      "claimedAt": "2026-12-07T10:59:19.785Z"
+      "claimedAt": "2026-12-07T10:59:19.785Z",
+      "doneAt": "2026-12-07T11:07:23.120Z"
+    },
+    "wi-16-options-pages.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:07:23.120Z"
+    },
+    "wi-16-options-pages.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:07:23.120Z"
+    },
+    "wi-16-options-pages.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:07:23.120Z"
+    },
+    "wi-16-options-pages.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:07:23.120Z"
     }
   }
 }
