@@ -4,17 +4,17 @@
     "created": "2026-12-07T02:20:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6264: One-click 'pause all notifications' icon on the dashboard home page (push, browser, sound and spoken)",
-    "updated": "2026-12-07T02:27:38.874Z"
+    "updated": "2026-12-07T02:29:18.553Z"
   },
   "plan": {
     "id": "pan-6264",
     "title": "One-click 'pause all notifications' icon on the dashboard home page (push, browser, sound and spoken)",
-    "status": "proposed",
+    "status": "running",
     "uid": "7247df22-bb06-4d17-878c-01146e703b7c",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-07T02:20:00Z",
-    "updated": "2026-12-07T02:27:38.874Z",
+    "updated": "2026-12-07T02:29:18.553Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6264",
@@ -1029,5 +1029,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
