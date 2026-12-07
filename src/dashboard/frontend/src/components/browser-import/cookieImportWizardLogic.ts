@@ -91,7 +91,8 @@ export function cookieImportWizardReducer(state: WizardState, event: WizardEvent
     case 'runFailed':
       return { ...state, pending: false, error: event.message };
     case 'statusChanged': {
-      if (state.current.step !== 'progress') return state;
+      // The same status again changes nothing, so a re-run effect never re-renders.
+      if (state.current.step !== 'progress' || state.current.status === event.status) return state;
       if (event.status.state === 'done') return { current: { step: 'done', status: event.status }, pending: false, error: null };
       if (event.status.state === 'failed') {
         return { current: { step: 'source' }, pending: false, error: event.status.failure?.message ?? 'The import failed.' };

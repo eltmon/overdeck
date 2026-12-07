@@ -4,7 +4,7 @@
  * pure reducer in cookieImportWizardLogic.ts decides the step; this component makes the requests.
  * Waiting steps are amber, the done summary emerald, nothing else colored.
  */
-import { useCallback, useReducer, useRef, useState } from 'react';
+import { useReducer, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -78,7 +78,7 @@ export function CookieImportWizard({ targetProfileId, opener, onClose, onNavigat
   const step = state.current;
   const closable = canCloseWizard(step);
 
-  const runCheck = useCallback(async (input: BrowserCookieImportCheckInput, browser: string) => {
+  const runCheck = async (input: BrowserCookieImportCheckInput, browser: string) => {
     dispatch({ type: 'checkStarted' });
     try {
       dispatch({ type: 'checkSucceeded', check: await checkCookieImport(input) });
@@ -89,7 +89,7 @@ export function CookieImportWizard({ targetProfileId, opener, onClose, onNavigat
         dispatch({ type: 'localError', message: error instanceof Error ? error.message : String(error) });
       }
     }
-  }, []);
+  };
 
   const chooseFile = async (file: File) => {
     dispatch({ type: 'back' });
@@ -110,16 +110,13 @@ export function CookieImportWizard({ targetProfileId, opener, onClose, onNavigat
     }
   };
 
-  const onStatus = useCallback(
-    (status: BrowserCookieImportRunStatus) => {
-      dispatch({ type: 'statusChanged', status });
-      if (status.state === 'done') {
-        void queryClient.invalidateQueries({ queryKey: COOKIE_IMPORT_SOURCES_KEY });
-        void queryClient.invalidateQueries({ queryKey: BROWSER_PROFILES_KEY });
-      }
-    },
-    [queryClient],
-  );
+  const onStatus = (status: BrowserCookieImportRunStatus) => {
+    dispatch({ type: 'statusChanged', status });
+    if (status.state === 'done') {
+      void queryClient.invalidateQueries({ queryKey: COOKIE_IMPORT_SOURCES_KEY });
+      void queryClient.invalidateQueries({ queryKey: BROWSER_PROFILES_KEY });
+    }
+  };
 
   const openTab = async (profileId: string) => {
     setOpening(true);
