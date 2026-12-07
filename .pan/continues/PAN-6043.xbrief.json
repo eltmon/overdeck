@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6043",
   "created": "2026-12-06T22:35:11.920Z",
-  "updated": "2026-12-07T02:03:21.402Z",
+  "updated": "2026-12-07T02:03:24.567Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -480,6 +480,11 @@
     "real-chromium-check.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T02:03:21.401Z"
+    },
+    "upstream-ledger": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6043",
+      "claimedAt": "2026-12-07T02:03:24.566Z"
     }
   }
 }
