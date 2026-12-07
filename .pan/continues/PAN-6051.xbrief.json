@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6051",
   "created": "2026-12-07T10:49:16.723Z",
-  "updated": "2026-12-07T10:49:16.723Z",
+  "updated": "2026-12-07T10:52:06.003Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,6 +32,11 @@
     "phone-admission.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T10:49:16.723Z"
+    },
+    "stream-seams": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6051",
+      "claimedAt": "2026-12-07T10:52:06.003Z"
     }
   }
 }
