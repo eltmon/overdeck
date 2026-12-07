@@ -26,7 +26,7 @@ import { listXBriefs, readXBriefDocument } from '../../lib/xbrief/xbrief-index.j
 import { resolveProjectFromIssueSync, extractTeamPrefix, findProjectByTeam, listProjectsSync } from '../../lib/projects.js';
 import { commitPlanArtifacts, pushPlanArtifacts } from '../../lib/overdeck/plan-artifact-commit.js';
 import { surfacePlanArtifactPush } from '../../lib/overdeck/plan-artifact-push-report.js';
-import type { XBriefDocument } from '../../lib/xbrief/types.js';
+import { subItemsOf, type XBriefDocument } from '../../lib/xbrief/types.js';
 
 function getProjectPath(issueId: string): string {
   const resolved = resolveProjectFromIssueSync(issueId);
@@ -358,10 +358,10 @@ async function showCommand(issueId: string, options: { project?: string }): Prom
 
   // Items — id, title, status, completed, narrative, subItems
   const items = plan.items ?? [];
-  const totalSubs = items.reduce((sum, it) => sum + (it.subItems?.length ?? 0), 0);
+  const totalSubs = items.reduce((sum, it) => sum + subItemsOf(it).length, 0);
   const completedItems = items.filter((it) => it.status === 'completed').length;
   const completedSubs = items.reduce(
-    (sum, it) => sum + (it.subItems?.filter((s) => s.status === 'completed').length ?? 0),
+    (sum, it) => sum + subItemsOf(it).filter((s) => s.status === 'completed').length,
     0,
   );
   console.log();
@@ -387,8 +387,9 @@ async function showCommand(issueId: string, options: { project?: string }): Prom
         console.log(`      ${chalk.dim(k + ':')} ${v.split('\n').join(' ')}`);
       }
     }
-    if (it.subItems && it.subItems.length > 0) {
-      for (const sub of it.subItems) {
+    const itSubItems = subItemsOf(it);
+    if (itSubItems.length > 0) {
+      for (const sub of itSubItems) {
         const subBox =
           sub.status === 'completed' ? chalk.green('✓') : sub.status === 'cancelled' ? chalk.dim('×') : chalk.dim('○');
         const subCompletedAt = sub.completed ? chalk.dim(` [${sub.completed.slice(0, 10)}]`) : '';
