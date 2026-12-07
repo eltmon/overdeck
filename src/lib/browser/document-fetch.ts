@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { CDPSession } from 'playwright-core';
 
+import { takeAgentCredentials } from './agent-credentials.js';
 import type { ServerTab } from './host-types.js';
 import { broadcastControl } from './tab-control.js';
 import { isBlockedDocument } from './navigation-policy.js';
@@ -34,6 +35,12 @@ export const requestAuth = (
 ) => {
   const respond = (authChallengeResponse: AuthChallengeResponse) =>
     tab.cdp.send('Fetch.continueWithAuth', { requestId, authChallengeResponse }).then(noop);
+  // PAN-6043 (D-8): an agent's credentials for this origin answer it once per navigation.
+  const agentCredentials = takeAgentCredentials(tab, challenge);
+  if (agentCredentials) {
+    void respond({ response: 'ProvideCredentials', ...agentCredentials }).catch(noop);
+    return;
+  }
   // Only one dialog can be answered at a time.
   if (tab.closing || tab.dialog) {
     void respond({ response: 'CancelAuth' }).catch(noop);
