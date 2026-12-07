@@ -187,6 +187,7 @@ describe('gateway token and revoke routes (PAN-6243 WI-16)', () => {
     const answer = await server.request('POST', '/oauth/token', { headers: FORM, body: codeForm(clientId, code) });
     expect(answer.status).toBe(400);
     expect(JSON.parse(answer.body)).toEqual({ error: 'invalid_grant', error_description: 'bad verifier' });
+    expect(server.notes.some((n) => n.outcome === 'machine_invalid_grant')).toBe(true);
     const grant = await server.request('POST', '/oauth/token', { headers: FORM, body: 'grant_type=password' });
     expect(JSON.parse(grant.body)).toEqual({ error: 'unsupported_grant_type' });
     const json = await server.request('POST', '/oauth/token', { headers: { 'content-type': 'application/json' }, body: '{}' });
@@ -229,5 +230,16 @@ describe('gateway token and revoke routes (PAN-6243 WI-16)', () => {
       await server.close();
       server = null;
     }
+  });
+
+  it('logs a fixed outcome for a machine error word it does not know', async () => {
+    const machine = fakeMachine(() => ({ status: 400, headers: { 'content-type': 'application/json' }, body: '{"error":"anything the machine says"}' }));
+    const deps = makeDeps({ machine });
+    server = await serveHandler(deps, route);
+    const { clientId, code } = setup(deps);
+    const answer = await server.request('POST', '/oauth/token', { headers: FORM, body: codeForm(clientId, code) });
+    expect(answer.status).toBe(400);
+    expect(server.notes.map((n) => n.outcome).filter(Boolean)).toContain('machine_error');
+    expect(JSON.stringify(server.notes)).not.toContain('anything the machine says');
   });
 });

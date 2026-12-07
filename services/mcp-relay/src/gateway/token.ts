@@ -23,6 +23,16 @@ const MAX_MACHINE_JSON_BYTES = 16_384;
 const MACHINE_TOKEN_RE = /^[A-Za-z0-9_-]{1,512}$/;
 const ID_TOKEN_TTL_SECONDS = 3_600;
 const NO_STORE = { 'cache-control': 'no-store', pragma: 'no-cache' };
+const MACHINE_OAUTH_ERRORS = new Set([
+  'invalid_request',
+  'invalid_client',
+  'invalid_grant',
+  'unauthorized_client',
+  'unsupported_grant_type',
+  'invalid_scope',
+  'temporarily_unavailable',
+  'server_error',
+]);
 
 function answer(r: GatewayRequest, status: number, body: unknown, outcome: string): void {
   r.note({ outcome });
@@ -110,7 +120,9 @@ async function exchange(
   if (status !== 200) {
     if (body !== null && typeof body.error === 'string' && status >= 400 && status < 600) {
       const description = typeof body.error_description === 'string' ? body.error_description : undefined;
-      return answer(r, status, oauthError(body.error, description), `machine_${body.error}`);
+      // The outcome is a fixed word: the machine's error text never reaches the log line.
+      const outcome = MACHINE_OAUTH_ERRORS.has(body.error) ? `machine_${body.error}` : 'machine_error';
+      return answer(r, status, oauthError(body.error, description), outcome);
     }
     return answer(r, 502, oauthError('server_error'), 'machine_error');
   }
