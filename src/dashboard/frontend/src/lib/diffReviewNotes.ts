@@ -5,7 +5,7 @@
  * `{ v: 1, notes }`, like `composerCitations.ts`; at most 50 per scope. No agent reads them:
  * they reach an agent only inside a sent context envelope.
  */
-import type { BrowserTabOwner, ReviewNote } from '@overdeck/contracts';
+import type { ReviewNote } from '@overdeck/contracts';
 import { create } from 'zustand';
 
 const STORAGE_PREFIX = 'diff-review-notes:';
@@ -17,11 +17,6 @@ export const MAX_REVIEW_NOTES_PER_SCOPE = 50;
 export const REVIEW_NOTES_FULL_MESSAGE = 'This diff already has 50 review notes.';
 
 export type ReviewNoteInput = Pick<ReviewNote, 'path' | 'side' | 'startLine' | 'endLine' | 'comment'>;
-
-export interface ReviewScope {
-  readonly scopeKey: string;
-  readonly owner: Extract<BrowserTabOwner, { kind: 'conversation' | 'issue' }>;
-}
 
 function isReviewNote(value: unknown): value is ReviewNote {
   if (!value || typeof value !== 'object') return false;
@@ -133,17 +128,4 @@ export function clearReviewNotes(scopeKey: string): void {
 
 export function useReviewNotes(scopeKey: string): ReviewNote[] {
   return useDiffReviewNotesStore((state) => state.byScope[scopeKey] ?? EMPTY);
-}
-
-/** The review scope of a diff opened from an agent id: `conv-<name>` or `agent-<issue>`; else null. */
-export function reviewScopeFor(agentId: string): ReviewScope | null {
-  if (agentId.startsWith('conv-') && agentId.length > 'conv-'.length) {
-    const name = agentId.slice('conv-'.length);
-    return { scopeKey: `conversation:${name}`, owner: { kind: 'conversation', name } };
-  }
-  if (agentId.startsWith('agent-') && agentId.length > 'agent-'.length) {
-    const issueId = agentId.slice('agent-'.length).toUpperCase();
-    return { scopeKey: `issue:${issueId}`, owner: { kind: 'issue', issueId } };
-  }
-  return null;
 }

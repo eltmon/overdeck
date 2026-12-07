@@ -10,6 +10,7 @@ vi.mock('../../Stage/panes/browser/design/SendToPopover', () => ({
   },
 }))
 
+import { addContextChip, useContextChipStore } from '../../../lib/composerContextChips'
 import { addReviewNote, getReviewNotes, useDiffReviewNotesStore } from '../../../lib/diffReviewNotes'
 import { DiffReviewNotesBar } from '../DiffReviewNotesBar'
 
@@ -23,6 +24,7 @@ beforeEach(() => {
   localStorage.clear()
   useDiffReviewNotesStore.getState().reset()
   popover.props = null
+  useContextChipStore.setState({ byConversation: {} })
 })
 
 afterEach(() => cleanup())
@@ -58,17 +60,28 @@ describe('DiffReviewNotesBar (PAN-6041)', () => {
     expect(screen.queryByTestId('diff-review-notes-bar')).toBeNull()
   })
 
-  it('opens the Send-to popover with a review source', () => {
+  it('opens the Send-to popover with a review source', async () => {
     const one = add('one')
     const two = add('two')
     bar()
     fireEvent.click(screen.getByRole('button', { name: 'Send (2)' }))
-    expect(screen.getByRole('dialog', { name: 'Send notes' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Send notes' })).toBeInTheDocument()
     expect(popover.props).toMatchObject({
       source: { kind: 'review', scopeKey: SCOPE, scopeLabel: 'PAN-1', noteIds: [one.id, two.id] },
       owner: { kind: 'issue', issueId: 'PAN-1' },
       deckKey: 'acme',
       attachTarget: null,
     })
+  })
+
+  it('leaves notes attached to a composer out of Send (n) (PAN-6041 review)', async () => {
+    const one = add('one')
+    const two = add('two')
+    addContextChip('c1', { id: 'chip', kind: 'review-notes', scopeKey: SCOPE, scopeLabel: 'PAN-1', noteIds: [one.id], notes: [one] })
+    bar()
+    expect(screen.getByText('Review notes (2)')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Send (1)' }))
+    await screen.findByRole('dialog', { name: 'Send notes' })
+    expect(popover.props).toMatchObject({ source: { noteIds: [two.id] } })
   })
 })

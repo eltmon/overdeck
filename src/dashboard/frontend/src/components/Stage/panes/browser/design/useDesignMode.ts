@@ -93,6 +93,8 @@ export interface DesignMode extends DesignModeState {
   readonly sendRequest: readonly string[] | null
   /** Opens the tray and asks it to send these notes. */
   readonly requestSend: (noteIds: readonly string[]) => void
+  /** The tray's Send-to popover for the request closed: forget the request. */
+  readonly clearSendRequest: () => void
   /** Feed every stream output; Design Mode reads its own. */
   readonly onOutput: (output: BrowserViewerOutput) => void
   readonly onControl: (control: BrowserStreamControl | null) => void
@@ -179,6 +181,7 @@ export function useDesignMode(options: {
     setSendRequest(noteIds)
     setMode((current) => (current.panels.includes('tray') ? current : { ...current, panels: [...current.panels, 'tray'] }))
   }
+  const clearSendRequest = () => setSendRequest(null)
 
   const stop = () => {
     if (mode.on) send({ type: 'designStop' })
@@ -370,5 +373,5 @@ export function useDesignMode(options: {
     if (mode.on) send({ type: 'designStyle', property, value: value === null ? null : value.slice(0, 200) })
   }
 
-  return { ...mode, tabId, start, stop, setTool, togglePanel, deselect, clear, setStyle, eraseNote, copyContext, copyScreenshot, closeMenu, refreshNotes, sendRequest, requestSend, onOutput, onControl, handleKeyDown, handleKeyUp }
+  return { ...mode, tabId, start, stop, setTool, togglePanel, deselect, clear, setStyle, eraseNote, copyContext, copyScreenshot, closeMenu, refreshNotes, sendRequest, requestSend, clearSendRequest, onOutput, onControl, handleKeyDown, handleKeyUp }
 }

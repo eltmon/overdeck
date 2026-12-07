@@ -656,7 +656,11 @@ current tab. The `browser_annotations` MCP tool answers it as untrusted page dat
 
 **Diff review notes.** `PatchFiles` takes an optional review scope (`conversation:<name>` or
 `issue:<ID>`); `DiffReviewNoteAnnotation` and `DiffReviewNotesBar` add and send them through the same
-Send-to popover. They live in localStorage (`diff-review-notes:<scope>`, at most 50).
+Send-to popover. They live in localStorage (`diff-review-notes:<scope>`, at most 50). Only the work
+dock's Changes diff passes a scope (`dockReviewScope` in `DockDiffView.tsx`). The conversation diff
+window (`/popout/diff`) does not: it is a separate window with its own stores and no event stream, so
+its agent list would be empty and Attach would reach the pop-out's composer store, not the main
+window's.
 
 ## CP-A result
 

@@ -9,7 +9,7 @@
  */
 import { formatBrowserNotesAsMarkdown, type BrowserNote } from '@overdeck/contracts'
 import { ChevronDown, ChevronRight, StickyNote, Trash2, X } from 'lucide-react'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { toast } from 'sonner'
 
 import { browserNoteScreenshotUrl, clearBrowserNotes, deleteBrowserNote } from '../../../../../lib/browserNotes'
@@ -17,8 +17,11 @@ import { useAttachedNoteIds } from '../../../../../lib/composerContextChips'
 import { useNotesInFlight } from '../../../../../lib/noteDelivery'
 import { useBrowserSendContext } from '../browserSendContext'
 import styles from './NotesTray.module.css'
-import { SendToPopover } from './SendToPopover'
 import type { DesignMode } from './useDesignMode'
+
+// Loaded on the first send: the popover's chain (useCreateConversation → newConversationDefaults)
+// fetches /api/settings when imported, and every Stage imports this tray through BrowserPane.
+const SendToPopover = lazy(() => import('./SendToPopover').then((module) => ({ default: module.SendToPopover })))
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -43,15 +46,10 @@ export function NotesTray({ design }: { readonly design: DesignMode }) {
   const notes = visibleNotes(design)
   const tabId = design.tabId
   const sendable = notes.filter((note) => !inFlight.has(note.id) && !attached.has(note.id))
-  // Send now in the editor: open the popover for that note once it is in the list (each request once).
-  const [handledRequest, setHandledRequest] = useState<readonly string[] | null>(null)
-  if (design.sendRequest && design.sendRequest !== handledRequest) {
-    const requested = design.sendRequest.filter((id) => sendable.some((note) => note.id === id))
-    if (requested.length > 0) {
-      setHandledRequest(design.sendRequest)
-      setSending({ noteIds: requested, anchor: null })
-    }
-  }
+  // Send now in the editor asks for one note; the popover shows while that note is sendable and
+  // closing it clears the request, so a reopened tray does not open it again.
+  const requested = design.sendRequest?.filter((id) => sendable.some((note) => note.id === id)) ?? []
+  const open = sending ?? (requested.length > 0 ? { noteIds: requested, anchor: null } : null)
   if (!tabId) return null
 
   const pages = new Map<string, Array<{ readonly note: BrowserNote; readonly pin: number }>>()
@@ -157,21 +155,26 @@ export function NotesTray({ design }: { readonly design: DesignMode }) {
           Send all ({sendable.length})
         </button>
       </div>
-      {sending ? (
+      {open ? (
+        <Suspense fallback={null}>
         <SendToPopover
           source={{
             kind: 'browser',
             tabId,
-            noteIds: sending.noteIds,
+            noteIds: open.noteIds,
             includePageDetails,
-            pageUrl: notes.find((note) => sending.noteIds.includes(note.id))?.page.sanitizedUrl ?? '',
+            pageUrl: notes.find((note) => open.noteIds.includes(note.id))?.page.sanitizedUrl ?? '',
           }}
           owner={sendContext?.owner ?? { kind: 'floating' }}
           deckKey={sendContext?.deckKey ?? null}
           attachTarget={sendContext?.attachTarget ?? null}
-          anchor={sending.anchor}
-          onClose={() => setSending(null)}
+          anchor={open.anchor}
+          onClose={() => {
+            setSending(null)
+            design.clearSendRequest()
+          }}
         />
+        </Suspense>
       ) : null}
     </aside>
   )

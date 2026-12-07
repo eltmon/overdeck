@@ -34,8 +34,6 @@ import { DiffCompareBar } from './DiffCompareBar'
 import { PatchFiles, getRenderablePatch, resolveFileDiffPath } from './diff/PatchFiles'
 import { DiffFileBar, type DiffFileView } from './diff/DiffFileBar'
 import { DiffMarkdownPreview } from './diff/DiffMarkdownPreview'
-import { DiffReviewNotesBar } from './diff/DiffReviewNotesBar'
-import { reviewScopeFor } from '../lib/diffReviewNotes'
 import {
   diffPathToRootPath,
   isDeletedDiffFile,
@@ -215,9 +213,6 @@ export function DiffPanel({
   explorerRootId,
 }: DiffPanelProps) {
   const { resolvedTheme } = useTheme()
-  // PAN-6041 (ORCA-4): a conversation's or an issue agent's diff takes review notes.
-  const reviewScope = reviewScopeFor(agentId)
-  const reviewScopeLabel = reviewScope ? (reviewScope.owner.kind === 'conversation' ? reviewScope.owner.name : reviewScope.owner.issueId) : ''
   const { prefs: diffPrefs, update: updateDiffPrefs } = useDiffPreferences()
   const diffRenderMode = diffPrefs.diffRenderMode
   const diffWordWrap = diffPrefs.diffWordWrap
@@ -726,15 +721,6 @@ export function DiffPanel({
             onView={(v) => setFileView({ path: selectedFilePath!, view: v })}
             onOpenFile={onOpenFile}
           />
-          {reviewScope ? (
-            <DiffReviewNotesBar
-              scopeKey={reviewScope.scopeKey}
-              scopeLabel={reviewScopeLabel}
-              owner={reviewScope.owner}
-              deckKey={deck?.deckKey ?? null}
-              attachTarget={reviewScope.owner.kind === 'conversation' ? { name: reviewScope.owner.name, title: reviewScopeLabel } : null}
-            />
-          ) : null}
           <div
             ref={patchViewportRef}
             className="diff-panel-viewport min-h-0 min-w-0 flex-1 overflow-hidden"
@@ -762,11 +748,7 @@ export function DiffPanel({
                 </div>
               )
             ) : (
-              <PatchFiles
-                patch={selectedPatch}
-                cacheScope={`diff-panel:${resolvedTheme}`}
-                {...(reviewScope ? { review: { scopeKey: reviewScope.scopeKey } } : {})}
-              />
+              <PatchFiles patch={selectedPatch} cacheScope={`diff-panel:${resolvedTheme}`} />
             )}
           </div>
         </>

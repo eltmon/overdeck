@@ -106,6 +106,16 @@ export function useAttachedNoteIds(tabId: string): ReadonlySet<string> {
   return ids;
 }
 
+/** The ids of a review scope's notes that sit in some composer as a chip; Send (n) leaves them out. */
+export function useAttachedReviewNoteIds(scopeKey: string): ReadonlySet<string> {
+  const byConversation = useContextChipStore((state) => state.byConversation);
+  const ids = new Set<string>();
+  for (const chips of Object.values(byConversation)) {
+    for (const chip of chips) if (chip.kind === 'review-notes' && chip.scopeKey === scopeKey) for (const id of chip.noteIds) ids.add(id);
+  }
+  return ids;
+}
+
 export function addContextChip(conversationName: string, chip: ContextChip): void {
   useContextChipStore.getState().setChips(conversationName, [...getContextChips(conversationName), chip]);
 }

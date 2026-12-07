@@ -6,7 +6,6 @@ import {
   getReviewNotes,
   MAX_REVIEW_NOTES_PER_SCOPE,
   removeReviewNotes,
-  reviewScopeFor,
   useDiffReviewNotesStore,
 } from '../diffReviewNotes';
 
@@ -46,13 +45,5 @@ describe('diff review notes store', () => {
     clearReviewNotes('issue:PAN-1');
     expect(getReviewNotes('issue:PAN-1')).toEqual([]);
     expect(localStorage.getItem('diff-review-notes:issue:PAN-1')).toBeNull();
-  });
-});
-
-describe('reviewScopeFor', () => {
-  it('maps conversation and issue agents, and nothing else', () => {
-    expect(reviewScopeFor('conv-abc')).toEqual({ scopeKey: 'conversation:abc', owner: { kind: 'conversation', name: 'abc' } });
-    expect(reviewScopeFor('agent-pan-12')).toEqual({ scopeKey: 'issue:PAN-12', owner: { kind: 'issue', issueId: 'PAN-12' } });
-    expect(reviewScopeFor('planning-pan-1')).toBeNull();
   });
 });

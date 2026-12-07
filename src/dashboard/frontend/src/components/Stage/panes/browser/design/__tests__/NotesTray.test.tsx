@@ -176,14 +176,26 @@ describe('NotesTray and NotePins', () => {
     expect(screen.getByText('Attached')).toBeInTheDocument()
     expect(screen.getByText('Sending…')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Send all (1)' }))
-    expect(screen.getByText('Send 1 note to')).toBeInTheDocument()
+    expect(await screen.findByText('Send 1 note to')).toBeInTheDocument()
   })
 
   it('opens the popover for the note Send now asked for (PAN-6041)', async () => {
     await open()
     act(() => current.requestSend(['n3']))
     expect(screen.getByRole('complementary', { name: 'Notes' })).toBeInTheDocument()
-    expect(screen.getByText('Send 1 note to')).toBeInTheDocument()
+    expect(await screen.findByText('Send 1 note to')).toBeInTheDocument()
+  })
+
+  it('does not reopen a closed Send now popover when the tray reopens (PAN-6041 review)', async () => {
+    await open()
+    act(() => current.requestSend(['n3']))
+    fireEvent.keyDown(await screen.findByRole('dialog', { name: 'Send notes' }), { key: 'Escape' })
+    expect(screen.queryByText('Send 1 note to')).toBeNull()
+    act(() => current.togglePanel('tray'))
+    act(() => current.togglePanel('tray'))
+    expect(screen.getByRole('complementary', { name: 'Notes' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Send notes' })).toBeNull()
+    expect(current.sendRequest).toBeNull()
   })
 
   it('Erase on pin 2 then Undo within 5 s sends no DELETE', async () => {
