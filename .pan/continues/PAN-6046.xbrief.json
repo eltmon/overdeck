@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6046",
   "created": "2026-12-07T08:44:33.866Z",
-  "updated": "2026-12-07T09:56:46.341Z",
+  "updated": "2026-12-07T10:06:46.952Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -296,9 +296,26 @@
       "doneAt": "2026-12-07T09:56:40.242Z"
     },
     "password-routes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6046",
-      "claimedAt": "2026-12-07T09:56:46.341Z"
+      "claimedAt": "2026-12-07T09:56:46.341Z",
+      "doneAt": "2026-12-07T10:06:46.952Z"
+    },
+    "password-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:06:46.952Z"
+    },
+    "password-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:06:46.952Z"
+    },
+    "password-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:06:46.952Z"
+    },
+    "password-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:06:46.952Z"
     }
   }
 }
