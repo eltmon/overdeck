@@ -18,7 +18,7 @@ function setup(options: { native?: boolean } = {}) {
   };
   installNativeBrowserIpc({
     host: host as never,
-    mainWindow: () => null,
+    mainWindow: () => ({ isDestroyed: () => false, webContents: mainContents }) as never,
     onTrusted: (channel, listener) => void handlers.set(channel, listener as never),
     guestById: (id) => (id === 7 ? (guest as never) : undefined),
     isNativeGuest: () => options.native ?? true,
@@ -47,9 +47,11 @@ describe("native browser IPC", () => {
   });
 
   it("passes host readiness and shown reports through, ignoring malformed ones", () => {
-    const { host, call } = setup();
-    call(NATIVE_BROWSER_IPC.HOST_READY, {}, true);
-    call(NATIVE_BROWSER_IPC.HOST_READY, {}, "yes");
+    const { host, call, mainContents } = setup();
+    call(NATIVE_BROWSER_IPC.HOST_READY, mainContents, true);
+    call(NATIVE_BROWSER_IPC.HOST_READY, mainContents, "yes");
+    // Another dashboard window never reports readiness for the main window's host layer.
+    call(NATIVE_BROWSER_IPC.HOST_READY, {}, false);
     call(NATIVE_BROWSER_IPC.SHOWN, {}, "tab-1", false);
     call(NATIVE_BROWSER_IPC.SHOWN, {}, 3, false);
     expect(host.setHostReady.mock.calls).toEqual([[true]]);

@@ -64,7 +64,10 @@ const isTabId = (value: unknown): value is string => typeof value === "string" &
 export function installNativeBrowserIpc(deps: NativeBrowserIpcDeps): void {
   // The renderer registers a guest on every dom-ready; its listeners go on once.
   const installed = new WeakSet<WebContents>();
-  deps.onTrusted(NATIVE_BROWSER_IPC.HOST_READY, (_event, ready) => {
+  deps.onTrusted(NATIVE_BROWSER_IPC.HOST_READY, (event, ready) => {
+    // Only the main window hosts native tabs; another dashboard window never reports for it.
+    const main = deps.mainWindow();
+    if (!main || main.isDestroyed() || event.sender !== main.webContents) return;
     if (typeof ready === "boolean") deps.host.setHostReady(ready);
   });
   deps.onTrusted(NATIVE_BROWSER_IPC.SET_FORWARDED_SHORTCUTS, (_event, shortcuts) => deps.setForwardedShortcuts?.(shortcuts));
