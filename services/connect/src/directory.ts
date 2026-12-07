@@ -97,13 +97,14 @@ function parseIdentity(raw: string | null): ConnectIdentity | null {
     return null;
   }
   if (typeof value !== 'object' || value === null) return null;
-  const { userId, githubId, deviceId, environmentId, plan, maxDevices } = value as Record<string, unknown>;
+  const { userId, githubId, deviceId, environmentId, plan, maxDevices, tokenHash } = value as Record<string, unknown>;
   if (typeof userId !== 'string' || typeof deviceId !== 'string') return null;
   if (environmentId !== undefined && environmentId !== null && typeof environmentId !== 'string') return null;
   if (typeof githubId !== 'number' || !Number.isSafeInteger(githubId)) return null;
   if (!isConnectPlan(plan)) return null;
   if (maxDevices !== null && (typeof maxDevices !== 'number' || !Number.isSafeInteger(maxDevices) || maxDevices < 0)) return null;
-  return { userId, githubId, deviceId, environmentId: typeof environmentId === 'string' ? environmentId : null, plan, maxDevices };
+  if (tokenHash !== undefined && typeof tokenHash !== 'string') return null;
+  return { userId, githubId, deviceId, environmentId: typeof environmentId === 'string' ? environmentId : null, plan, maxDevices, ...(typeof tokenHash === 'string' ? { tokenHash } : {}) };
 }
 
 function safeSend(ws: WebSocket, frame: DirectoryToMachineFrame | DirectoryToClientFrame): void {
@@ -243,6 +244,9 @@ export class DirectoryHost {
       now: this.deps.now(),
       deviceStatus: (deviceId) => this.env.ACCOUNT.deviceStatus!(deviceId),
       intervalMs: recheckIntervalMs(this.env.DEVICE_RECHECK_MS),
+      // PAN-6231: close the socket if the account Worker's current token hash no longer matches the
+      // one this socket authenticated with (an in-place token rotation).
+      expectedTokenHash: before.identity.tokenHash,
     });
     if (result.outcome === 'revoked') {
       safeClose(ws, CONNECT_CLOSE_CODES.unauthorized, 'device revoked');

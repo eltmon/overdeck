@@ -2,7 +2,7 @@
  * PAN-5701: open sockets re-check their device with the account Worker, so a revoked device is
  * dropped even when the revocation push was missed.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   DEVICE_RECHECK_MS,
   DEVICE_RECHECK_RETRY_MS,
@@ -43,6 +43,27 @@ describe('recheckDevice (connect)', () => {
 
   it('closes a socket with no successful check for a day (its reconnect re-verifies)', async () => {
     expect(await recheckDevice({ deviceId: 'd1', state: { verifiedAt: NOW - DEVICE_UNVERIFIED_LIMIT_MS, nextCheckAt: NOW }, now: NOW, deviceStatus: failing })).toEqual({ outcome: 'revoked' });
+  });
+
+  it('closes a socket whose token was rotated away (hash mismatch), PAN-6231', async () => {
+    const due = { deviceId: 'd1', state: { verifiedAt: NOW - DEVICE_RECHECK_MS, nextCheckAt: NOW }, now: NOW } as const;
+    const current = async () => ({ active: true, tokenHash: 'new-hash' });
+    expect(await recheckDevice({ ...due, deviceStatus: current, expectedTokenHash: 'old-hash' })).toEqual({ outcome: 'revoked' });
+    // The same hash keeps the socket; a missing tokenHash (older account Worker) skips the check.
+    expect(await recheckDevice({ ...due, deviceStatus: current, expectedTokenHash: 'new-hash' })).toMatchObject({ outcome: 'active' });
+    expect(await recheckDevice({ ...due, deviceStatus: async () => ({ active: true }), expectedTokenHash: 'old-hash' })).toMatchObject({ outcome: 'active' });
+  });
+
+  it('treats a hung deviceStatus as a failed check, so it retries instead of stalling (PAN-6231)', async () => {
+    vi.useFakeTimers();
+    try {
+      const hang = () => new Promise<{ active: boolean }>(() => {}); // never resolves
+      const pending = recheckDevice({ deviceId: 'd1', state: { verifiedAt: NOW - DEVICE_RECHECK_MS, nextCheckAt: NOW }, now: NOW, deviceStatus: hang, timeoutMs: 5_000 });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await pending).toEqual({ outcome: 'retry', next: { verifiedAt: NOW - DEVICE_RECHECK_MS, nextCheckAt: NOW + DEVICE_RECHECK_RETRY_MS } });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reads the interval seam and computes the due time', () => {
