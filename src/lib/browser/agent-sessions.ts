@@ -8,12 +8,14 @@
 // `pointerFor` (`AGENT_CURSOR_MOVE_MS`, `AGENT_CURSOR_CLICK_LEAD_MS`) and `recordAction`
 // (`ACTION_TIMELINE_LIMIT`). Adaptations: state is keyed by agent id instead of t3code's agent
 // session; the current-tab rule is Overdeck's D-6; a 60 s sweep closes idle agent tabs and
-// releases idle claims; recording and the desktop channel are not ported (P7, P14).
+// releases idle claims; PAN-6043 (P7) adds the recording pointer; the desktop channel is not
+// ported (P14).
 import { randomUUID } from 'node:crypto';
 
 import type { BrowserAutomationActionEvent, BrowserTabSnapshot } from '@overdeck/contracts';
 
 import type { BrowserCaller } from './agent-caller.js';
+import { recordingOf, recordingPointer } from './agent-recording-state.js';
 import { BrowserAgentError, type PointerReporter } from './agent-refs.js';
 import type { ViewerHandle } from './host-types.js';
 import { BrowserControlBusyError, type BrowserAgentClaim } from './tab-control.js';
@@ -279,14 +281,17 @@ export class AgentSessions {
 
   /**
    * Shows the agent's pointer to every viewer before input lands (t3code `pointerFor`): a move,
-   * then 160 ms; for a click also a click mark, then 40 ms. Skipped when nobody watches.
+   * then 160 ms; for a click also a click mark, then 40 ms. PAN-6043 (D-14): a recording of the
+   * tab draws the same pointer, also when nobody watches. Skipped when nobody watches and nothing
+   * records.
    */
   pointerFor(tab: { readonly viewerSet: ReadonlySet<Pick<ViewerHandle, 'push'>> }): PointerReporter {
     return async ({ x, y }, phase) => {
-      if (tab.viewerSet.size === 0) return;
+      if (tab.viewerSet.size === 0 && recordingOf(tab) === null) return;
       const show = (next: 'move' | 'click') => {
         const sequence = ++this.pointerSequence;
         for (const viewer of tab.viewerSet) viewer.push({ type: 'pointer', phase: next, x, y, sequence });
+        recordingPointer(tab, next, x, y);
       };
       show('move');
       await sleep(AGENT_CURSOR_MOVE_MS);

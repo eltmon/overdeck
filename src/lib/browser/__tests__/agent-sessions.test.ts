@@ -12,6 +12,7 @@ import {
   type AgentSessionsHost,
   type SessionTab,
 } from '../agent-sessions.js';
+import { runningRecordings } from '../agent-recording-state.js';
 import { BrowserControlBusyError } from '../tab-control.js';
 
 // PAN-6042 D-5/D-6/D-7: the current-tab rule, claims, limits, the idle sweep and the agent pointer.
@@ -250,5 +251,20 @@ describe('pointerFor', () => {
   it('does nothing without viewers', async () => {
     const sessions = new AgentSessions(fakeHost().host);
     await expect(sessions.pointerFor({ viewerSet: new Set() })({ x: 1, y: 1 }, 'click')).resolves.toBeUndefined();
+  });
+
+  it('draws the pointer into a running recording, also without viewers (PAN-6043 D-14)', async () => {
+    vi.useFakeTimers();
+    const sessions = new AgentSessions(fakeHost().host);
+    const tab = { viewerSet: new Set<{ push: (output: unknown) => void }>() };
+    const evaluate = vi.fn(async () => undefined);
+    runningRecordings.set(tab, { owner: 'a', encoder: { evaluate } as never, session: {} as never, startedAt: 't', framesInFlight: new Set() });
+    const reported = sessions.pointerFor(tab)({ x: 10, y: 20 }, 'click');
+    await vi.advanceTimersByTimeAsync(AGENT_CURSOR_MOVE_MS + AGENT_CURSOR_CLICK_LEAD_MS);
+    await reported;
+    expect(evaluate.mock.calls.map(([, arg]) => arg)).toEqual([
+      [10, 20, false],
+      [10, 20, true],
+    ]);
   });
 });
