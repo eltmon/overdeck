@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6052",
   "created": "2026-12-07T04:34:02.978Z",
-  "updated": "2026-12-07T06:11:00.342Z",
+  "updated": "2026-12-07T06:11:05.990Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -264,6 +264,11 @@
     "document-routes.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T06:11:00.342Z"
+    },
+    "captures-cli": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T06:11:05.990Z"
     }
   }
 }
