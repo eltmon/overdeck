@@ -58,10 +58,12 @@ export const DESKTOP_REATTACH_GRACE_MS = 10_000;
 /** D-2: a restored tab waits this long for the host layer before it opens streamed. */
 export const DESKTOP_RESTORE_WAIT_MS = 10_000;
 /**
- * CP-14.6 (WI-28): whether agent-opened tabs may render natively. The checkpoint proves P6's
- * address blocks hold without the navigation-policy PAC; its fallback sets this false.
+ * CP-14.6 (WI-28): whether agent-opened tabs may render natively. The checkpoint must prove P6's
+ * address blocks hold without the navigation-policy PAC (navigation, `<img>`, service-worker
+ * fetch). WI-28's real-Electron run could not show that (it has no agent credential), so the
+ * fallback applies, failing closed: agent-opened tabs render streamed (D-2 condition 6).
  */
-export const AGENT_TABS_RENDER_NATIVELY = true;
+export const AGENT_TABS_RENDER_NATIVELY = false;
 
 /** Who asked for a tab: agents fall under CP-14.6 and the linked `agents` policy class. */
 export type DesktopTabOpener = 'agent' | 'person';

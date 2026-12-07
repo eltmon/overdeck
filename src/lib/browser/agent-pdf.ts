@@ -13,6 +13,7 @@ import type { BrowserPdfInput, BrowserPdfResult } from '@overdeck/contracts';
 import type { BrowserCaller } from './agent-caller.js';
 import { captureFilePath, type ObserveRuntime } from './agent-observe-runtime.js';
 import { BrowserAgentError } from './agent-refs.js';
+import { nativeUnsupported } from './desktop/native-unsupported.js';
 
 export const PDF_TIMEOUT_MS = 45_000;
 export const PDF_MAX_BYTES = 50 * 1024 * 1024;
@@ -40,6 +41,8 @@ export async function savePdf(
 ): Promise<BrowserPdfResult> {
   const target = await rt.browser.resolveTarget(caller, input.tabId);
   return rt.browser.runRead(target, async (tab) => {
+    // PAN-6050 CP-14.5 failed: an Electron guest has no `Page.printToPDF`, so the fallback applies.
+    if (tab.render === 'desktop') throw nativeUnsupported('pdf');
     const pdf = await within(
       tab.page.pdf({
         printBackground: input.printBackground ?? true,

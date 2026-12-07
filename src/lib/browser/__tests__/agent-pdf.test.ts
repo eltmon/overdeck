@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { BROWSER_NATIVE_UNSUPPORTED_COPY } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PDF_MAX_BYTES, PDF_TIMEOUT_MS, savePdf } from '../agent-pdf.js';
@@ -59,5 +60,17 @@ describe('savePdf', () => {
   it('works on a watched tab of another profile', async () => {
     const h = harness(async () => Buffer.from('%PDF'), { profileId: 'default', viewers: 1 });
     await expect(savePdf(h.rt, agentCaller(), {})).resolves.toMatchObject({ sizeBytes: 4 });
+  });
+});
+
+describe('savePdf on a native desktop tab (PAN-6050 WI-28, CP-14.5 fallback)', () => {
+  it('answers browser_native_unsupported without printing (ac5)', async () => {
+    const h = harness(async () => Buffer.from('%PDF'));
+    (h.tab as { render?: string }).render = 'desktop';
+    await expect(savePdf(h.rt, agentCaller(), {})).rejects.toMatchObject({
+      code: 'browser_native_unsupported',
+      message: BROWSER_NATIVE_UNSUPPORTED_COPY.pdf,
+    });
+    expect(h.pdfSpy).not.toHaveBeenCalled();
   });
 });

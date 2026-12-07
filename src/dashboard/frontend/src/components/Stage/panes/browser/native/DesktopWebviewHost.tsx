@@ -1,21 +1,24 @@
 /**
  * PAN-6050 WI-9 (P14 D-4): the webview host layer. Mounted once at the app root in the desktop
  * app, it owns every native tab's `<webview>` and positions each over its pane's slot
- * (nativeSlotStore), or off screen when no pane shows it, so switching panes or decks never
+ * (nativeSlotStore), or parked when no pane shows it, so switching panes or decks never
  * destroys a page. It tells desktop main when it is ready, which guest belongs to which tab,
  * and whether a pane shows the tab.
  */
 import { createElement, useEffect, useState, type CSSProperties } from 'react'
 
-import { desktopBrowserBridge, NATIVE_WEBVIEW_PREFERENCES, OFFSCREEN_GUEST } from '../../../../../lib/desktopBrowserBridge'
+import { desktopBrowserBridge, NATIVE_WEBVIEW_PREFERENCES, PARKED_GUEST } from '../../../../../lib/desktopBrowserBridge'
 import { useNativeSlotStore, type NativeSlotRect } from './nativeSlotStore'
 import { useNativeSpellingStore } from './nativeSpellingStore'
 
 type ViewerSize = { readonly width: number; readonly height: number } | null
 
-/** The guest's place: over its slot, else off screen at the size a streamed viewer asked for. */
+/**
+ * The guest's place: over its slot, else parked at the size a streamed viewer asked for. A parked
+ * guest is transparent, under the dashboard and takes no pointer input, but still paints (WI-28).
+ */
 export function guestStyle(rect: NativeSlotRect | null, viewerSize: ViewerSize): CSSProperties {
-  const place = rect ?? { ...OFFSCREEN_GUEST, ...(viewerSize ?? {}) }
+  const place = rect ?? { ...PARKED_GUEST, ...(viewerSize ?? {}) }
   return {
     position: 'fixed',
     left: place.left,
@@ -24,7 +27,8 @@ export function guestStyle(rect: NativeSlotRect | null, viewerSize: ViewerSize):
     height: place.height,
     border: 0,
     display: 'flex',
-    zIndex: rect ? 1 : 0,
+    zIndex: rect ? 1 : -1,
+    ...(rect ? {} : { opacity: 0, pointerEvents: 'none' as const }),
   }
 }
 

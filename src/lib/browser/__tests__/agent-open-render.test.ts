@@ -17,13 +17,24 @@ afterEach(async () => {
 
 describe('render from agents and the CLI (D-2 rule 5)', () => {
   it('opens a streamed tab for render server while the desktop is attached (ac1)', async () => {
-    const h = hostHarness({ deps: { desktopChannel: fakeDesktop().channel, connectDesktopPage: desktopPages().connect as never } });
+    // With CP-14.6 passed (agentTabsNative), an agent's plain tab is native and render server streams.
+    const h = hostHarness({ deps: { desktopChannel: fakeDesktop().channel, connectDesktopPage: desktopPages().connect as never, agentTabsNative: true } });
     const host = await h.host();
     const native = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-1' }, opener: 'agent' }));
     const streamed = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-1' }, opener: 'agent', render: 'server' }));
     await settle();
     expect(native.render).toBe('desktop');
     expect(streamed.render).toBe('server');
+  });
+
+  it('streams agent-opened tabs under the CP-14.6 fallback, and person-opened ones stay native (WI-28 ac3)', async () => {
+    const h = hostHarness({ deps: { desktopChannel: fakeDesktop().channel, connectDesktopPage: desktopPages().connect as never } });
+    const host = await h.host();
+    const agent = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-1' }, opener: 'agent' }));
+    const person = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-1' }, opener: 'person' }));
+    await settle();
+    expect(agent.render).toBe('server');
+    expect(person.render).toBe('desktop');
   });
 
   it('answers bad_request for any render but server (ac2)', () => {

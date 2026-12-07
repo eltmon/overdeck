@@ -91,23 +91,26 @@ describe('DesktopWebviewHost', () => {
     expect(bridge.browser.registerGuest).toHaveBeenCalledWith('tab-1', 42)
   })
 
-  it('places the guest over its slot and off screen at 1280x800 without one (ac2)', () => {
+  it('places the guest over its slot and parks it at 1280x800 without one (ac2)', () => {
     const { container } = render(<DesktopWebviewHost />)
     bridge.create(TAB)
     const style = () => webviews(container)[0]!.style
-    expect([style().left, style().top, style().width, style().height]).toEqual(['-10000px', '0px', '1280px', '800px'])
+    // WI-28: parked inside the window (Chromium stops painting a guest outside it), invisible.
+    expect([style().left, style().top, style().width, style().height]).toEqual(['0px', '0px', '1280px', '800px'])
+    expect([style().opacity, style().pointerEvents, style().zIndex]).toEqual(['0', 'none', '-1'])
     expect(bridge.browser.reportShown).toHaveBeenLastCalledWith('tab-1', false)
 
     act(() => useNativeSlotStore.getState().setSlot('tab-1', { left: 40, top: 90, width: 600, height: 400 }))
     expect([style().left, style().top, style().width, style().height]).toEqual(['40px', '90px', '600px', '400px'])
+    expect([style().opacity, style().pointerEvents]).toEqual(['', ''])
     expect(bridge.browser.reportShown).toHaveBeenLastCalledWith('tab-1', true)
 
     act(() => useNativeSlotStore.getState().setSlot('tab-1', { left: 50, top: 90, width: 640, height: 400 }))
     expect([style().left, style().width]).toEqual(['50px', '640px'])
   })
 
-  it('sizes an off-screen guest to the size a streamed viewer asked for', () => {
-    expect(guestStyle(null, { width: 390, height: 844 })).toMatchObject({ left: -10_000, width: 390, height: 844 })
+  it('sizes a parked guest to the size a streamed viewer asked for', () => {
+    expect(guestStyle(null, { width: 390, height: 844 })).toMatchObject({ left: 0, width: 390, height: 844, opacity: 0 })
     const { container } = render(<DesktopWebviewHost />)
     bridge.create(TAB)
     bridge.size('tab-1', { width: 390, height: 844 })
