@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6316",
   "created": "2026-12-07T22:44:22.862Z",
-  "updated": "2026-12-07T23:00:33.579Z",
+  "updated": "2026-12-07T23:00:36.852Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "resolver-no-phantom-dir.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T23:00:33.578Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6316",
+      "claimedAt": "2026-12-07T23:00:36.852Z"
     }
   }
 }
