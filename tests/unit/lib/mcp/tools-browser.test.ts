@@ -5,13 +5,16 @@
 import { describe, expect, it } from 'vitest';
 
 import { BROWSER_TOOLS, UNTRUSTED_PAGE_SENTENCE } from '../../../../src/lib/mcp/tools-browser.js';
+import { BROWSER_OBSERVE_TOOLS } from '../../../../src/lib/mcp/tools-browser-observe.js';
 import { callTool, connectClient, fakeApi, resultText } from './harness.js';
 
 const PNG = 'iVBORw0KGgo=';
 
 describe('browser tools', () => {
-  it('lists 15 agent-only tools', () => {
+  it('lists 15 agent-only tools, and browser_screenshot takes fullPage (PAN-6043)', () => {
     expect(BROWSER_TOOLS).toHaveLength(15);
+    const screenshot = BROWSER_TOOLS.find((tool) => tool.name === 'browser_screenshot')!;
+    expect((screenshot.inputSchema.properties as Record<string, { type: string }>)['fullPage']).toMatchObject({ type: 'boolean' });
     expect(new Set(BROWSER_TOOLS.map((tool) => tool.audience))).toEqual(new Set(['agent']));
   });
 
@@ -20,7 +23,7 @@ describe('browser tools', () => {
     expect((await connector.listTools()).tools.map((tool) => tool.name).filter((name) => name.startsWith('browser_'))).toEqual([]);
     const agent = await connectClient(fakeApi({}), ['read:state', 'tell'], true);
     const names = (await agent.listTools()).tools.map((tool) => tool.name).filter((name) => name.startsWith('browser_'));
-    expect(names).toEqual(BROWSER_TOOLS.map((tool) => tool.name));
+    expect(names).toEqual([...BROWSER_TOOLS, ...BROWSER_OBSERVE_TOOLS].map((tool) => tool.name));
   });
 
   it('send their arguments to their route', async () => {
