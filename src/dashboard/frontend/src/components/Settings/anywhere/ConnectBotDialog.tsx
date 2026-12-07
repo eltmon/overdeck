@@ -221,7 +221,7 @@ function ConnectBotDialogBody({ onClose, initialPlatform }: { onClose: () => voi
               <p className={formStyles.hint}>Grok Bot's sandbox cannot run the connector (no WebRTC egress). Use Public MCP.</p>
             )}
             {platform === 'grok-bot' && reach === 'public' && (
-              <p className={formStyles.hint}>Public MCP with Grok Bot has not been verified live yet.</p>
+              <p className={formStyles.hint}>Verified live with Grok Bot over the overdeck.ai relay on 2026-12-06.</p>
             )}
             {isHostedApp(platform) && <p className={formStyles.hint}>{HOSTED_APPS[platform].liveStatus}</p>}
           </div>

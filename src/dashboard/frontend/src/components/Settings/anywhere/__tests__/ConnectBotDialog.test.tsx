@@ -322,7 +322,7 @@ describe('ConnectBotDialog (PAN-4951 WI-3, WI-4)', () => {
     expect(screen.getByLabelText('Name')).toHaveValue(row.name);
   });
 
-  it('offers Public MCP first for Grok Bot and says it is not verified live (PAN-5486)', async () => {
+  it('offers Public MCP first for Grok Bot and states the CP-1 live result (PAN-5602)', async () => {
     mockServer();
     const { user } = await renderDialog({ publicMcp: publicMcpBody(false, null) });
 
@@ -330,7 +330,7 @@ describe('ConnectBotDialog (PAN-4951 WI-3, WI-4)', () => {
 
     expect(screen.getByLabelText('Public MCP')).toBeChecked();
     expect(screen.getByLabelText('Overdeck connector')).toBeInTheDocument();
-    expect(screen.getByText('Public MCP with Grok Bot has not been verified live yet.')).toBeInTheDocument();
+    expect(screen.getByText('Verified live with Grok Bot over the overdeck.ai relay on 2026-12-06.')).toBeInTheDocument();
   });
 
   it('renders the OAuth approval note for Grok Bot on Public MCP and warns on the connector reach', async () => {
