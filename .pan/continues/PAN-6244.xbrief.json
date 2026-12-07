@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6244",
   "created": "2026-12-07T17:29:41.975Z",
-  "updated": "2026-12-07T17:35:56.308Z",
+  "updated": "2026-12-07T17:36:03.545Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "chatgpt-manifest.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T17:35:56.308Z"
+    },
+    "build-zip": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6244",
+      "claimedAt": "2026-12-07T17:36:03.544Z"
     }
   }
 }
