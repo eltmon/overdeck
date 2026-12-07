@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6046",
   "created": "2026-12-07T08:44:33.866Z",
-  "updated": "2026-12-07T09:11:39.774Z",
+  "updated": "2026-12-07T09:21:23.738Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -142,6 +142,30 @@
     "csv-import.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T09:11:39.774Z"
+    },
+    "os-seal": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:21:23.738Z"
+    },
+    "os-seal.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:21:23.738Z"
+    },
+    "os-seal.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:21:23.738Z"
+    },
+    "os-seal.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:21:23.738Z"
+    },
+    "os-seal.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:21:23.738Z"
+    },
+    "os-seal.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:21:23.738Z"
     }
   }
 }
