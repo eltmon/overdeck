@@ -7,6 +7,7 @@
  * Escape leaves. A history row can be removed. A bar runs under the field while the page loads.
  * Disabled unless this viewer controls the tab. PAN-6052: on a local document the field shows its
  * `file:///` address, and an issue workspace's matching .html/.htm/.pdf/.svg files are rows.
+ * PAN-6046: the key icon reopens a pending save-password offer (BrowserPasswordKeyButton).
  */
 import {
   resolveAddressInput,
@@ -22,6 +23,7 @@ import { listBrowserHistory, removeBrowserHistoryEntry } from '../../../../lib/b
 import { listDir, searchFiles } from '../../../explorer/explorer-rpc'
 import { useBrowserChromeContext } from './browserChromeContext'
 import styles from './BrowserOmnibox.module.css'
+import { BrowserPasswordKeyButton } from './passwords/BrowserPasswordKeyButton'
 import { buildOmniboxSuggestions, type OmniboxRow } from './browserOmniboxSuggestions'
 
 export const OMNIBOX_HISTORY_DEBOUNCE_MS = 120
@@ -182,6 +184,7 @@ export function BrowserOmnibox() {
           }}
         />
         {loading ? <div className={styles.loadBar} role="progressbar" aria-label="Loading" /> : null}
+        <BrowserPasswordKeyButton />
       </div>
       {focused && rows.length > 0 ? (
         <ul id="browser-omnibox-suggestions" className={styles.list} role="listbox" aria-label="Suggestions">
