@@ -472,7 +472,9 @@ is membership in `resolveLaunchPackSelection`'s selection. Each skill carries
 `/pack:name` for Claude Code, `$name` and `$pack:name` for Codex). An agent
 target also carries `inheritedOn`, the value without the issue level.
 `changeTarget` names where a change goes: the conversation, the agent's
-issue, or `null` for a harness that takes no skill settings.
+issue, or `null` for a harness that takes no skill settings. `skills` is
+sorted by id only, and `packs` by id, so a skill keeps its row when its
+value changes (PAN-6300).
 
 **Live state.** `liveState` checks these rows top to bottom; the first match
 wins. A pack is reloadable when the target is a Claude Code conversation and
