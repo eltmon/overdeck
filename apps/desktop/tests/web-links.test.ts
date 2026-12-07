@@ -1,3 +1,5 @@
+import { pathToFileURL } from "node:url";
+
 import { describe, expect, it, vi } from "vitest";
 
 import { createWebLinkInbox, installWebLinks, WEB_LINK_IPC, webLinkFromOpenFile, webLinkFromOpenUrl } from "../src/browser/web-links";
@@ -56,9 +58,10 @@ describe("web links (D-17)", () => {
     const window = target();
     inbox.ready(window);
     expect(fire("open-file", "/tmp/x.html")).toHaveBeenCalled();
-    expect(window.send).toHaveBeenCalledWith(WEB_LINK_IPC.OPEN, { url: "file:///tmp/x.html" });
+    // pathToFileURL is platform-specific: Windows resolves `/tmp` against the current drive.
+    expect(window.send).toHaveBeenCalledWith(WEB_LINK_IPC.OPEN, { url: pathToFileURL("/tmp/x.html").href });
     expect(fire("open-file", "/tmp/notes.txt")).not.toHaveBeenCalled();
-    expect(webLinkFromOpenFile("/tmp/page.XHTML")).toBe("file:///tmp/page.XHTML");
+    expect(webLinkFromOpenFile("/tmp/page.XHTML")).toBe(pathToFileURL("/tmp/page.XHTML").href);
   });
 
   it("waits again when the window is gone", () => {
