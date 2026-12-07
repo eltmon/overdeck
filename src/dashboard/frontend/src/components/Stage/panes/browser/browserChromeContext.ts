@@ -23,6 +23,9 @@ import type { BrowserStreamHandle, StreamBox } from './BrowserStreamView'
 /** PAN-6052: the shown tab's running recording, from the latest `recordingState` output. */
 export type BrowserTabRecording = NonNullable<Extract<BrowserViewerOutput, { type: 'recordingState' }>['recording']>
 
+/** PAN-6052: the local document the shown tab shows, from the latest `documentPage` output. */
+export type BrowserDocumentPage = NonNullable<Extract<BrowserViewerOutput, { type: 'documentPage' }>['document']>
+
 export type BrowserChromePanel = 'find' | 'device' | 'history' | null
 
 /** A `contextMenu` output plus where to draw it in the pane. */
@@ -56,7 +59,10 @@ export interface BrowserChromeActions {
   moveTabToPane(tabId: string): void
   setMuted(tabId: string, muted: boolean): void
   focusOmnibox(): void
-  /** Opens typed text: a URL, or a search with the configured engine (`resolveAddressInput`). */
+  /**
+   * Opens typed text: a URL, or a search with the configured engine (`resolveAddressInput`).
+   * PAN-6052 (D-16a): a document goes through the tab routes, never the stream.
+   */
   navigate(text: string): void
   back(): void
   forward(): void
@@ -95,6 +101,8 @@ export interface BrowserChromeContextValue {
   readonly settings: BrowserGeneralSettings | null
   /** PAN-6052: the shown tab's recording, or null. */
   readonly recording: BrowserTabRecording | null
+  /** PAN-6052: the shown tab's local document, or null on a web page. */
+  readonly documentPage: BrowserDocumentPage | null
   /** Sends an input on the stream; false when it is not connected. */
   readonly send: (input: BrowserStreamInput) => boolean
   readonly stream: () => BrowserStreamHandle | null

@@ -5,7 +5,8 @@
  * after typing stops), dev servers, and a search row. ↑/↓ move, Enter opens (the highlighted row,
  * else the text: a URL, or a search with the configured engine), Tab takes the inline completion,
  * Escape leaves. A history row can be removed. A bar runs under the field while the page loads.
- * Disabled unless this viewer controls the tab.
+ * Disabled unless this viewer controls the tab. PAN-6052: on a local document the field shows its
+ * `file:///` address, and an issue workspace's matching .html/.htm/.pdf/.svg files are rows.
  */
 import {
   resolveAddressInput,
@@ -13,11 +14,12 @@ import {
   type BrowserHistoryEntry,
 } from '@overdeck/contracts'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, Clock, Search, Server, X } from 'lucide-react'
+import { ArrowRightLeft, Clock, FileText, Search, Server, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { useBrowserDevServers } from '../../../../lib/browserDevServers'
 import { listBrowserHistory, removeBrowserHistoryEntry } from '../../../../lib/browserHistoryApi'
+import { listDir, searchFiles } from '../../../explorer/explorer-rpc'
 import { useBrowserChromeContext } from './browserChromeContext'
 import styles from './BrowserOmnibox.module.css'
 import { buildOmniboxSuggestions, type OmniboxRow } from './browserOmniboxSuggestions'
@@ -32,12 +34,21 @@ function RowIcon({ row }: { readonly row: OmniboxRow }) {
   if ((row.kind === 'inline' || row.kind === 'switch' || row.kind === 'history') && row.favicon) {
     return <img src={row.favicon} alt="" className={styles.favicon} />
   }
-  const Icon = row.kind === 'switch' ? ArrowRightLeft : row.kind === 'history' || row.kind === 'inline' ? Clock : row.kind === 'server' ? Server : Search
+  const Icon =
+    row.kind === 'switch'
+      ? ArrowRightLeft
+      : row.kind === 'history' || row.kind === 'inline'
+        ? Clock
+        : row.kind === 'server'
+          ? Server
+          : row.kind === 'document'
+            ? FileText
+            : Search
   return <Icon size={14} className={styles.rowIcon} aria-hidden="true" />
 }
 
 export function BrowserOmnibox() {
-  const { snapshot, canOperate, ownerTabs, tabId, owner, settings, ui, actions } = useBrowserChromeContext()
+  const { snapshot, canOperate, ownerTabs, tabId, owner, settings, documentPage, ui, actions } = useBrowserChromeContext()
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [focused, setFocused] = useState(false)
   const [draft, setDraft] = useState<string | null>(null)
@@ -47,7 +58,8 @@ export function BrowserOmnibox() {
   const queryClient = useQueryClient()
   const { servers } = useBrowserDevServers(owner)
 
-  const url = !snapshot || snapshot.navStatus._tag === 'Idle' ? '' : snapshot.navStatus.url
+  // PAN-6052 (D-13): a document page shows its file address, never its grant URL.
+  const url = documentPage ? documentPage.address : !snapshot || snapshot.navStatus._tag === 'Idle' ? '' : snapshot.navStatus.url
   const loading = snapshot?.navStatus._tag === 'Loading'
   const text = draft ?? ''
 
@@ -60,6 +72,20 @@ export function BrowserOmnibox() {
     queryKey: ['browser', 'history', 'omnibox', query],
     queryFn: () => listBrowserHistory({ q: query, order: 'frequent', limit: HISTORY_ROWS }),
     enabled: query !== '',
+    staleTime: 10_000,
+  })
+  // PAN-6052 (ORCA-44): files of the issue's workspace, as file:/// rows.
+  const rootId = owner.kind === 'issue' ? `issue:${owner.issueId}` : null
+  const root = useQuery({
+    queryKey: ['explorer', 'root-path', rootId],
+    queryFn: async () => (await listDir(rootId!, '')).absPath,
+    enabled: rootId !== null && query !== '',
+    staleTime: 60_000,
+  })
+  const documentSearch = useQuery({
+    queryKey: ['browser', 'omnibox-documents', rootId, query],
+    queryFn: async () => (await searchFiles(rootId!, query, 50)).paths,
+    enabled: rootId !== null && query !== '',
     staleTime: 10_000,
   })
 
@@ -83,6 +109,7 @@ export function BrowserOmnibox() {
           devServers: servers,
           searchEngine: settings?.searchEngine ?? 'duckduckgo',
           searchUrl: resolveAddressInput(`?${text.trim()}`, template).url,
+          ...(root.data && documentSearch.data ? { documents: { rootPath: root.data, paths: documentSearch.data } } : {}),
         })
   // The inline completion is chosen by default, as a browser's address bar does.
   const active = highlight ?? (rows[0]?.kind === 'inline' ? 0 : null)
@@ -117,7 +144,7 @@ export function BrowserOmnibox() {
           spellCheck={false}
           autoComplete="off"
           disabled={!canOperate}
-          value={focused ? (draft ?? url) : hostOf(url)}
+          value={focused ? (draft ?? url) : documentPage ? documentPage.address : hostOf(url)}
           placeholder="Search or type a URL"
           onFocus={(event) => {
             setFocused(true)

@@ -325,6 +325,7 @@ src/components/Stage/panes/browser/BrowserToolbar.test.tsx
 src/components/Stage/panes/browser/BrowserZoomIndicator.test.tsx
 src/components/Stage/panes/browser/browserOmniboxSuggestions.test.ts
 src/components/Stage/panes/browser/browserPictureInPicture.test.ts
+src/components/Stage/panes/browser/useBrowserChrome.test.tsx
 src/components/Stage/panes/browser/useBrowserClipboard.test.ts
 src/components/Stage/panes/browser/useBrowserShortcuts.test.tsx
 src/components/Stage/useStageShortcuts.test.tsx

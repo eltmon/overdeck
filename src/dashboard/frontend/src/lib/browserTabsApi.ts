@@ -70,6 +70,14 @@ export function openBrowserTab(input: { readonly owner: BrowserTabOwner; readonl
   })
 }
 
+/**
+ * PAN-6052 (D-16a): navigates a tab through the route, which opens a `file:///` address as a local
+ * document (the stream never carries one).
+ */
+export function navigateBrowserTab(tabId: string, url: string): Promise<BrowserTabSnapshot> {
+  return call<BrowserTabSnapshot>(`${tabPath(tabId)}/navigate`, { method: 'POST', body: JSON.stringify({ url }) })
+}
+
 export function closeBrowserTab(tabId: string): Promise<void> {
   return call<void>(tabPath(tabId), { method: 'DELETE' })
 }

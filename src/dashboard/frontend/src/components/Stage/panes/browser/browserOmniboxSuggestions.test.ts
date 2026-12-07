@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { browserTestSnapshot } from '../../../../test-utils/browserChrome'
-import { buildOmniboxSuggestions, inlineCompletion } from './browserOmniboxSuggestions'
+import { buildOmniboxSuggestions, documentRowAddress, inlineCompletion } from './browserOmniboxSuggestions'
 
 // PAN-6039 (WI-21, FR-2): the omnibox's suggestion rows.
 
@@ -56,5 +56,25 @@ describe('omnibox suggestions', () => {
     })
     expect(rows.map((row) => row.kind)).toEqual(['server', 'search'])
     expect(buildOmniboxSuggestions({ ...base, text: '  ', history: [] })).toEqual([])
+  })
+})
+
+describe('document rows (PAN-6052, ORCA-44)', () => {
+  it('shows at most 3 document rows, only document types, just before the search row', () => {
+    const rows = buildOmniboxSuggestions({
+      ...base,
+      text: 'a',
+      history: Array.from({ length: 9 }, (_, index) => entry(`http://a-${index}.test/`, `A ${index}`)),
+      documents: { rootPath: '/w/feature-pan-1', paths: ['docs/a.html', 'src/b.ts', 'c.pdf', 'd.svg', 'e.html'] },
+    })
+    expect(rows).toHaveLength(8)
+    const documents = rows.filter((row) => row.kind === 'document')
+    expect(documents.map((row) => row.url)).toEqual(['file:///w/feature-pan-1/docs/a.html', 'file:///w/feature-pan-1/c.pdf', 'file:///w/feature-pan-1/d.svg'])
+    expect(rows.slice(-4).map((row) => row.kind)).toEqual(['document', 'document', 'document', 'search'])
+  })
+
+  it('builds file addresses for POSIX and Windows roots', () => {
+    expect(documentRowAddress('/w/p/', 'my docs/a.html')).toBe('file:///w/p/my%20docs/a.html')
+    expect(documentRowAddress('C:\\w\\p', 'a.pdf')).toBe('file:///C:/w/p/a.pdf')
   })
 })

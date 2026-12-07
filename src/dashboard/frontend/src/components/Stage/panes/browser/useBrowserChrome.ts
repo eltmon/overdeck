@@ -19,10 +19,11 @@ import {
   type BrowserViewerOutput,
 } from '@overdeck/contracts'
 import { useReducer, useState, type RefObject } from 'react'
+import { toast } from 'sonner'
 
 import { useBrowserFloatingStore } from '../../../../lib/browserFloatingStore'
 import type { BrowserStreamControl } from '../../../../lib/browserStream'
-import { closeBrowserTab, openBrowserTab } from '../../../../lib/browserTabsApi'
+import { closeBrowserTab, navigateBrowserTab, openBrowserTab } from '../../../../lib/browserTabsApi'
 import { usePanesStore, type WorkspacePane } from '../../../../lib/panesStore'
 import { openSettingsSection } from '../../../../lib/settingsSection'
 import { useBrowserSettings } from '../../../Settings/browser/browserSettingsApi'
@@ -32,6 +33,7 @@ import type {
   BrowserChromePanel,
   BrowserChromeUi,
   BrowserContextMenuOffer,
+  BrowserDocumentPage,
   BrowserTabRecording,
 } from './browserChromeContext'
 import { showCaptureToast } from './BrowserCaptureToast'
@@ -58,7 +60,7 @@ export interface UseBrowserChromeInput {
 
 export interface BrowserChrome {
   readonly value: BrowserChromeContextValue
-  /** Takes the chrome outputs of the stream (`tabs`, `linkHover`, `downloads`, `findResult`, `contextMenu`, `shortcut`, `recordingState`). */
+  /** Takes the chrome outputs of the stream (`tabs`, `linkHover`, `downloads`, `findResult`, `contextMenu`, `shortcut`, `recordingState`, `documentPage`, `documentNotice`). */
   readonly handleOutput: (output: BrowserViewerOutput) => void
 }
 
@@ -110,6 +112,7 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
   const [downloads, setDownloads] = useState<readonly BrowserDownloadItem[]>([])
   const [findResult, setFindResult] = useState<BrowserFindResult | null>(null)
   const [recording, setRecording] = useState<BrowserTabRecording | null>(null)
+  const [documentPage, setDocumentPage] = useState<BrowserDocumentPage | null>(null)
   const [closedTabs, setClosedTabs] = useState<readonly { readonly url: string | null; readonly owner: BrowserTabOwner }[]>([])
   const [ui, dispatch] = useReducer(uiReducer, INITIAL_UI)
   // A mute asked for a tab that is not shown: it applies once that tab's stream can take input.
@@ -125,6 +128,7 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
     setDownloads([])
     setFindResult(null)
     setRecording(null)
+    setDocumentPage(null)
     dispatch({ type: 'contextMenu', menu: null })
   }
 
@@ -194,10 +198,14 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
       activateTab(target)
     },
     focusOmnibox: () => dispatch({ type: 'focusOmnibox' }),
+    // PAN-6052 (D-16a): the one place text becomes a navigation. A local document goes through
+    // the tab routes (which mint its grant and answer a refusal with a message); the stream would
+    // drop a file: URL without one.
     navigate: (text) => {
       const template = resolveSearchUrlTemplate(settings ?? DEFAULT_SEARCH)
-      const { url } = resolveAddressInput(text, template)
+      const { kind, url } = resolveAddressInput(text, template)
       if (tabId === null) newTab(url)
+      else if (kind === 'document') navigateBrowserTab(tabId, url).catch((error: unknown) => toast(messageOf(error)))
       else send({ type: 'navigate', url })
     },
     back: () => void send({ type: 'history', delta: -1 }),
@@ -270,6 +278,13 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
           })
         } else if (output.ended) onError(output.ended.message)
         return
+      // PAN-6052: the local document the tab shows, and what it was refused.
+      case 'documentPage':
+        setDocumentPage(output.document)
+        return
+      case 'documentNotice':
+        toast(output.message)
+        return
       case 'shortcut':
         if (output.action === 'find') dispatch({ type: 'panel', panel: 'find' })
         else actions.zoom(output.action === 'zoomIn' ? 'in' : output.action === 'zoomOut' ? 'out' : 'reset')
@@ -294,6 +309,7 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
       findResult,
       settings,
       recording,
+      documentPage,
       send,
       stream: () => streamRef.current,
       ui,
