@@ -33,6 +33,8 @@ interface OverdeckBridge {
   openTerminalWindow(sessionName: string, title: string): void;
   setAlwaysOnTop(value: boolean): void;
   onMenuAction(listener: (action: string) => void): () => void;
+  /** PAN-6050 D-17: links macOS opens with Overdeck as the default browser (older builds lack it). */
+  onWebLinkOpen?(listener: (url: string) => void): () => void;
   getDesktopSettings(): Promise<OverdeckBridgeDesktopSettings>;
   updateDesktopSetting(key: string, value: unknown): Promise<void>;
   notify(

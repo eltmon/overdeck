@@ -814,6 +814,7 @@ src/lib/__tests__/useDecisions.test.ts
 src/lib/__tests__/wsTransport-native.test.ts
 src/lib/__tests__/wsTransport-pairing.test.ts
 src/lib/decisionContext.test.ts
+src/lib/desktopWebLinks.test.tsx
 src/lib/markup/__tests__/markup.test.ts
 src/lib/loop/__tests__/groups.test.ts
 src/lib/loop/__tests__/loopPopupHold.test.ts

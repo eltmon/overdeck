@@ -19,6 +19,16 @@ function readPkg(): Record<string, unknown> {
 }
 
 describe("package.json", () => {
+  it("registers macOS as a default-browser candidate: http/https and HTML documents (PAN-6050 D-17)", () => {
+    const build = readPkg().build as { mac: { protocols: Array<{ schemes: string[]; role: string }>; extendInfo: { CFBundleDocumentTypes: Array<Record<string, unknown>> } } };
+    const schemes = build.mac.protocols.flatMap((protocol) => protocol.schemes);
+    expect(schemes).toEqual(expect.arrayContaining(["http", "https"]));
+    expect(build.mac.protocols.every((protocol) => protocol.role === "Viewer")).toBe(true);
+    expect(build.mac.extendInfo.CFBundleDocumentTypes).toContainEqual(
+      expect.objectContaining({ CFBundleTypeRole: "Viewer", LSHandlerRank: "Alternate", LSItemContentTypes: expect.arrayContaining(["public.html"]) }),
+    );
+  });
+
   it("is not marked private (publishable)", () => {
     const pkg = readPkg();
     expect(pkg.private).toBeUndefined();

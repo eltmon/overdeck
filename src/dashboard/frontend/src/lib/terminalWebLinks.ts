@@ -4,44 +4,14 @@ import type { BrowserTabOwner } from '@overdeck/contracts'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import type { Terminal } from '@xterm/xterm'
 
-import { useActiveDock } from '../components/dock/activeDock'
-import { layoutBeside } from '../components/Stage/stageBesideLayout'
-import { useDeckLayoutStore } from './deckLayoutStore'
-import { openBrowserPane, usePanesStore } from './panesStore'
-import { routeBrowserLink, type BrowserLinkDeck } from './browserLinkRouting'
+import { activeDeck } from './activeLinkDeck'
+import { routeBrowserLink } from './browserLinkRouting'
 
 const ISSUE_SESSION = /^(?:agent|planning|work)-([a-z][a-z0-9]*-\d+)(?:-|$)/i
 
 export function terminalBrowserOwner(sessionName: string): BrowserTabOwner {
   const issueId = ISSUE_SESSION.exec(sessionName)?.[1]
   return issueId ? { kind: 'issue', issueId: issueId.toUpperCase() } : { kind: 'floating' }
-}
-
-function activeDeck(): BrowserLinkDeck | null {
-  const dock = useActiveDock.getState().current
-  if (!dock) return null
-  const show = (id: string) => {
-    const panes = usePanesStore.getState().panesByWorkspace[dock.deckKey] ?? []
-    const panesById = new Map(panes.map((pane) => [pane.paneId, pane] as const))
-    const layouts = useDeckLayoutStore.getState()
-    const next = layoutBeside({
-      layout: layouts.getLayout(dock.deckKey),
-      beside: dock.activePaneId,
-      id,
-      prefer: (paneId) => panesById.get(paneId)?.paneType === 'browser',
-      besideExplicit: false,
-    })
-    if (next) layouts.setLayout(dock.deckKey, next)
-  }
-  return {
-    deckKey: dock.deckKey,
-    openBrowserBeside: ({ owner, url }) => {
-      const id = openBrowserPane(dock.deckKey, owner, url)
-      show(id)
-      return id
-    },
-    revealPane: show,
-  }
 }
 
 export function attachWebLinks(term: Pick<Terminal, 'loadAddon'>, sessionName: string): WebLinksAddon {

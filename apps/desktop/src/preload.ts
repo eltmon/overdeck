@@ -15,7 +15,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { UpdateSnapshot } from '@overdeck/contracts';
 
-import { NATIVE_BROWSER_IPC, type NativeBrowserRendererTab } from "./browser/native-ipc-channels.js";
+import { NATIVE_BROWSER_IPC, WEB_LINK_IPC, type NativeBrowserRendererTab } from "./browser/native-ipc-channels.js";
 import type { ForwardedShortcut } from "./browser/guest-shortcuts.js";
 
 // ─── IPC channel names (must match main.ts IPC constants) ────────────────────
@@ -93,6 +93,7 @@ export interface OverdeckBridge {
    *          "auto-start-nag:<count>:<max>", ...
    */
   onMenuAction(listener: (action: string) => void): () => void;
+  onWebLinkOpen(listener: (url: string) => void): () => void;
 
   /** Gets all desktop-specific settings */
   getDesktopSettings(): Promise<DesktopSettings>;
@@ -178,6 +179,17 @@ const bridge: OverdeckBridge = {
 
   setAlwaysOnTop: (value: boolean) => {
     ipcRenderer.send(IPC.SET_ALWAYS_ON_TOP, value);
+  },
+
+  /** PAN-6050 D-17: a link the OS opened with Overdeck; subscribing tells main the dashboard listens. */
+  onWebLinkOpen: (listener: (url: string) => void) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, payload: unknown) => {
+      const url = (payload as { url?: unknown } | null)?.url;
+      if (typeof url === "string") listener(url);
+    };
+    ipcRenderer.on(WEB_LINK_IPC.OPEN, wrapped);
+    ipcRenderer.send(WEB_LINK_IPC.READY);
+    return () => ipcRenderer.removeListener(WEB_LINK_IPC.OPEN, wrapped);
   },
 
   onMenuAction: (listener: (action: string) => void) => {

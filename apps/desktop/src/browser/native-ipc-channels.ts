@@ -25,6 +25,14 @@ export const NATIVE_BROWSER_IPC = {
   CLOSE_PICTURE_IN_PICTURE: "pan:browser-close-pip",
 } as const;
 
+/** PAN-6050 D-17 (WI-21): links the OS opened with Overdeck as the default browser. */
+export const WEB_LINK_IPC = {
+  /** main → renderer: `{ url }`. */
+  OPEN: "pan:browser-web-link-open",
+  /** renderer → main: the dashboard listens for links now. */
+  READY: "pan:browser-web-link-ready",
+} as const;
+
 /** What the renderer needs to mount one guest (no proxy port, no downloads folder). */
 export interface NativeBrowserRendererTab {
   readonly tabId: string;

@@ -13,7 +13,8 @@ import { SharedConversationRoute } from './components/chat/sharing/SharedConvers
 import { SearchModal } from './components/search/SearchModal';
 import { CommandPalette, type ConversationPaletteOpenRequest } from './components/CommandPalette';
 import { CookieImportWizardHost } from './components/browser-import/CookieImportWizardHost';
-import { DesktopWebviewHost } from './components/Stage/panes/browser/native/DesktopWebviewHost';
+import { DesktopWebviewHost } from './components/Stage/panes/browser/native/DesktopWebviewHost'
+import { useDesktopWebLinks } from './lib/desktopWebLinks';
 import { NO_PROJECT_KEY } from './components/CommandDeck/projectsData';
 import { clearLastProjectKey, initialProjectKey, isKnownProjectKey, readAllProjectsDeck, readLastProjectKey, rememberDeckSelection } from './lib/lastProject';
 import { IssueDrawer } from './components/drawer/IssueDrawer';
@@ -927,6 +928,7 @@ export default function App() {
 
       {/* PAN-6050: native browser tabs' guests, mounted once so deck and pane switches keep them alive. */}
       <DesktopWebviewHost />
+      <DesktopWebLinks />
 
       {/* Command Palette — Cmd+K / Ctrl+K */}
       <CommandPalette
@@ -952,4 +954,10 @@ export default function App() {
     </div>
     </IssueDrawerAvailableContext.Provider>
   );
+}
+
+/** PAN-6050 D-17: links macOS opens with the desktop app become host tabs. */
+function DesktopWebLinks() {
+  useDesktopWebLinks()
+  return null
 }

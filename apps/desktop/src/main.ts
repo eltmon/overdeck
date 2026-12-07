@@ -34,6 +34,7 @@ import { readPrimaryPasteEnabled } from "./browser/primary-paste.js";
 import { spellCheckerLanguages } from "./browser/guest-context-menu.js";
 import { createPipWindows } from "./browser/pip-window.js";
 import { installNativeBrowserIpc, nativeRendererPort, watchHostLayer } from "./browser/native-browser-ipc.js";
+import { createWebLinkInbox, installWebLinks, WEB_LINK_IPC } from "./browser/web-links.js";
 import { installWebviewGuard } from "./browser/webview-guard.js";
 import { servedFileEtag } from "./csp-policy.js";
 import {
@@ -124,6 +125,10 @@ if (!app.requestSingleInstanceLock()) {
 // `pan open` and the file-manager entry may launch the app with `--open <path>`
 // (PAN-5349 O-D11): the running instance loads the `/open` link for it.
 app.on("second-instance", (_event: unknown, argv: readonly string[] = []) => handleSecondInstance(argv));
+
+// PAN-6050 D-17: links macOS opens with Overdeck as the default browser; before `ready`, as macOS requires.
+const webLinks = createWebLinkInbox({ reveal: () => app.isReady() && showOrCreateWindow() });
+installWebLinks(app, webLinks);
 
 /** The value after `--open`, or null when the flag is absent or has no value. */
 export function parseOpenArg(argv: readonly string[]): string | null {
@@ -256,6 +261,7 @@ function createTerminalWindow(sessionName: string, title: string): BrowserWindow
 // ─── IPC: basic handlers ──────────────────────────────────────────────────────
 
 function registerIpcHandlers(): void {
+  onTrusted(WEB_LINK_IPC.READY, (event) => webLinks.ready(event.sender));
   // PAN-6050: the webview host layer's channels (native browser tabs).
   installNativeBrowserIpc({
     host: desktopBrowserHost,
