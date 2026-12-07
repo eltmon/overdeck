@@ -107,7 +107,9 @@ as before.
   successor is pinned to the agent's own role and issue, so it stays isolated. Workers and lanes start only
   through the agent's own doors (`delegate_task`, `lane_start`, `pan worker run`, `pan spawn`), on this machine
   and in its own workspace: the agent cannot pick a machine, a placement, a directory, or a harness or model
-  that runs without an OS sandbox.
+  that runs without an OS sandbox. Its `overdeck` MCP tool list leaves out the tools that this token can never
+  use, such as `search_conversations`, `list_pending_input` and `start_worker`, so the agent is not offered a
+  tool that always fails.
 
 ## What an isolated Claude Code agent cannot reach
 

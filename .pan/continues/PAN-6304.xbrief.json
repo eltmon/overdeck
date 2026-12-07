@@ -1,0 +1,148 @@
+{
+  "version": "1",
+  "issueId": "PAN-6304",
+  "created": "2026-12-07T21:43:24.351Z",
+  "updated": "2026-12-07T22:43:30.509Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T22:43Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-07T22:43:30.509Z"
+    }
+  ],
+  "items": {
+    "shared-isolated-predicate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6304",
+      "claimedAt": "2026-12-07T21:43:24.351Z",
+      "doneAt": "2026-12-07T21:49:12.404Z"
+    },
+    "shared-isolated-predicate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T21:49:12.404Z"
+    },
+    "shared-isolated-predicate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T21:49:12.404Z"
+    },
+    "shared-isolated-predicate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T21:49:12.404Z"
+    },
+    "mcp-visibility-filter": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6304",
+      "claimedAt": "2026-12-07T21:49:35.208Z",
+      "doneAt": "2026-12-07T22:01:03.116Z"
+    },
+    "mcp-visibility-filter.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:01:03.116Z"
+    },
+    "mcp-visibility-filter.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:01:03.116Z"
+    },
+    "mcp-visibility-filter.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:01:03.116Z"
+    },
+    "mcp-visibility-filter.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:01:03.116Z"
+    },
+    "transports-isolated-flag": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6304",
+      "claimedAt": "2026-12-07T22:01:10.189Z",
+      "doneAt": "2026-12-07T22:06:49.113Z"
+    },
+    "transports-isolated-flag.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:06:49.113Z"
+    },
+    "transports-isolated-flag.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:06:49.113Z"
+    },
+    "transports-isolated-flag.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:06:49.113Z"
+    },
+    "fence-drift-guard-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6304",
+      "claimedAt": "2026-12-07T22:06:56.460Z",
+      "doneAt": "2026-12-07T22:14:55.066Z"
+    },
+    "fence-drift-guard-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:14:55.066Z"
+    },
+    "fence-drift-guard-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:14:55.066Z"
+    },
+    "fence-drift-guard-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:14:55.066Z"
+    },
+    "fence-drift-guard-test.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:14:55.066Z"
+    },
+    "fence-drift-guard-test.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:14:55.066Z"
+    },
+    "agent-instruction-sentence": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6304",
+      "claimedAt": "2026-12-07T22:15:01.916Z",
+      "doneAt": "2026-12-07T22:15:54.422Z"
+    },
+    "agent-instruction-sentence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:15:54.422Z"
+    },
+    "agent-instruction-sentence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:15:54.422Z"
+    },
+    "docs-isolated-tool-visibility": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6304",
+      "claimedAt": "2026-12-07T22:15:59.007Z",
+      "doneAt": "2026-12-07T22:18:00.924Z"
+    },
+    "docs-isolated-tool-visibility.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:18:00.924Z"
+    },
+    "docs-isolated-tool-visibility.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:18:00.924Z"
+    },
+    "docs-isolated-tool-visibility.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:18:00.924Z"
+    },
+    "docs-isolated-tool-visibility.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:18:00.924Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-07T22:43:30Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6304 (PR #6317)\n\nCodeRabbit posted 1 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4833145294 · docs/AGENT-ISOLATION.md:34 [Minor]: Narrow the drift-test claim to the tested tool set.\n  https://github.com/eltmon/overdeck/pull/6317#discussion_r4833145294\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6317/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6304 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6317 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

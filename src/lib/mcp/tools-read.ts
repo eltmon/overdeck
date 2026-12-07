@@ -84,6 +84,7 @@ const searchConversations: OverdeckTool = {
   description: 'Search conversations on this machine and every online linked machine by title and content.',
   scope: 'read:conversations',
   audience: 'any',
+  fencedForIsolated: true,
   inputSchema: {
     type: 'object',
     properties: {

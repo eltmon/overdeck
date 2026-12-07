@@ -103,6 +103,7 @@ const listPendingInput: OverdeckTool = {
     'List what waits on input on this machine and every online linked machine: conversations (questions, permission prompts, plan approvals, menus) and agents (questions, plan approvals, permission requests). A linked conversation is named @<environment-id>/<name>; pass that name to the answer tools. Linked agents carry remote: true and are answered on their own machine. This machine also lists issues that need the operator with no question to answer (for example a workspace stack that will not start); open the issue to see why.',
   scope: 'read:conversations',
   audience: 'any',
+  fencedForIsolated: true,
   inputSchema: { type: 'object', properties: {} },
   async run(_args, ctx) {
     const [local, fleet] = await Promise.all([

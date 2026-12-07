@@ -25,6 +25,7 @@ delete process.env.PORT;
 delete process.env.DASHBOARD_URL;
 
 const { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken, revokeAccessToken } = await import('../../../lib/access-tokens.js');
+const { _setAgentIsolationEnabledForTests } = await import('../../../lib/agent-isolation/config.js');
 const { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } = await import('../../../lib/internal-token.js');
 const { ALL_TOOLS } = await import('../../../lib/mcp/server.js');
 const { invalidatePublicMcpConfig } = await import('../../../lib/mcp/public-mcp.js');
@@ -92,6 +93,7 @@ afterEach(async () => {
   delete process.env.OVERDECK_INTERNAL_TOKEN;
   _resetInternalTokenCacheForTests();
   _resetDashboardSessionTokenForTests();
+  _setAgentIsolationEnabledForTests(null);
 });
 
 describe('/mcp route (PAN-4649 W-8)', () => {
@@ -146,6 +148,23 @@ describe('/mcp route (PAN-4649 W-8)', () => {
 
     await revokeAccessToken(record.id);
     expect((await send('POST', headers, TOOLS_LIST)).status).toBe(401);
+  });
+
+  it('with isolation on, drops the fourteen fenced tools for a work-role agent token but not for a non-agent token with the same scopes (PAN-6304)', async () => {
+    _setAgentIsolationEnabledForTests(true);
+    const scopes = ['read:state', 'read:conversations', 'operate'];
+    const { token: workToken } = await createAccessToken({ name: 'work', scopes, kind: 'token', agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' });
+    const { token: humanToken } = await createAccessToken({ name: 'human', scopes, kind: 'token' });
+
+    const workListed = await send('POST', { ...MCP_HEADERS, ...bearer(workToken) }, TOOLS_LIST);
+    const workNames = (workListed.json as { result: { tools: Array<{ name: string }> } }).result.tools.map((tool) => tool.name);
+    expect(workNames).not.toContain('search_conversations');
+    expect(workNames).not.toContain('list_pending_input');
+
+    const humanListed = await send('POST', { ...MCP_HEADERS, ...bearer(humanToken) }, TOOLS_LIST);
+    const humanNames = (humanListed.json as { result: { tools: Array<{ name: string }> } }).result.tools.map((tool) => tool.name);
+    expect(humanNames).toContain('search_conversations');
+    expect(humanNames).toContain('list_pending_input');
   });
 });
 

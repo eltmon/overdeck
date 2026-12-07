@@ -8,9 +8,11 @@
  * each call and no operation gains a second path (parent PRD D-21). The tool
  * layer adds one check of its own: `answer_question` needs `approve`
  * (D-4649-5). `tools/list` and `tools/call` only ever see a caller's visible
- * tools (scope and audience, PAN-4927 D-14); a hidden tool answers like an
- * unknown one. It uses the low-level SDK `Server` with hand-written JSON
- * Schemas (D-4649-12).
+ * tools (scope and audience, PAN-4927 D-14; and, for an isolated caller,
+ * `fencedForIsolated`, PAN-6304 — a tool every one of whose routes
+ * `isolatedAgentFence` always refuses for an isolated token); a hidden tool
+ * answers like an unknown one. It uses the low-level SDK `Server` with
+ * hand-written JSON Schemas (D-4649-12).
  *
  * `tools/list` also carries each tool's `title` (top-level and in
  * `annotations.title`) and the `readOnlyHint`/`destructiveHint` annotations
@@ -60,9 +62,15 @@ export const MCP_DEFAULT_SCOPES = ['read:state', 'read:conversations', 'operate'
 /** Every tool, in tools/list order. Exported so tests compare against it. */
 export const ALL_TOOLS: readonly OverdeckTool[] = [...READ_TOOLS, ...WRITE_TOOLS, ...SCHEDULE_TOOLS, ...PR_LINK_TOOLS, ...APPROVE_TOOLS, ...SELF_TOOLS, ...PR_WATCH_TOOLS, ...DELEGATE_TOOLS, ...LANE_TOOLS, ...ORDER_TOOLS, ...SKILL_PACK_TOOLS, ...BROWSER_TOOLS, ...BROWSER_OBSERVE_TOOLS, ...BROWSER_EXTENSION_TOOLS];
 
-/** The tools a caller may list and call: its scopes cover the tool's scope, and agent-only tools need an agent token (PAN-4927 D-14). */
-export function visibleTools(ctx: Pick<McpToolContext, 'scopes' | 'isAgent'>, tools: readonly OverdeckTool[] = ALL_TOOLS): OverdeckTool[] {
-  return tools.filter((tool) => scopeSatisfies(ctx.scopes, tool.scope) && (tool.audience === 'any' || ctx.isAgent));
+/**
+ * The tools a caller may list and call: its scopes cover the tool's scope, agent-only tools need
+ * an agent token (PAN-4927 D-14), and a tool marked `fencedForIsolated` is dropped for an isolated
+ * caller (PAN-6304) because every route it calls always answers 403 for one.
+ */
+export function visibleTools(ctx: Pick<McpToolContext, 'scopes' | 'isAgent' | 'isolated'>, tools: readonly OverdeckTool[] = ALL_TOOLS): OverdeckTool[] {
+  return tools.filter(
+    (tool) => scopeSatisfies(ctx.scopes, tool.scope) && (tool.audience === 'any' || ctx.isAgent) && !(tool.fencedForIsolated && ctx.isolated),
+  );
 }
 
 export function createOverdeckMcpServer(

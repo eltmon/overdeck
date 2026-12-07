@@ -61,6 +61,7 @@ const previewSkillPack: OverdeckTool = {
   description: 'Fetch a known skill pack and show what adding it would trust: commit, license, skills, executables, MCP servers and disclosure. Registers nothing; pass the returned commit to add_skill_pack.',
   scope: 'operate',
   audience: 'any',
+  fencedForIsolated: true,
   inputSchema: { type: 'object', properties: { id: KNOWN_PACK_ID_PROPERTY }, required: ['id'] },
   async run(args, ctx) {
     const id = requiredString(args, 'id');
@@ -75,6 +76,7 @@ const addSkillPack: OverdeckTool = {
   description: 'Add a known skill pack at the commit preview_skill_pack returned. Adding trusts that commit and turns nothing on; use set_skill_pack or add_skills next.',
   scope: 'operate',
   audience: 'any',
+  fencedForIsolated: true,
   inputSchema: {
     type: 'object',
     properties: { id: KNOWN_PACK_ID_PROPERTY, commit: { type: 'string', description: 'The 40-hex commit preview_skill_pack returned.' } },
@@ -105,6 +107,7 @@ const setSkillPack: OverdeckTool = {
   description: 'Turn an added skill pack, or every pack of a pack group, on, off or back to inherit: for this machine (omit project and issue), one project, or one issue. Applies at each agent\'s next launch; to load skills into a running conversation now, use add_skills.',
   scope: 'operate',
   audience: 'any',
+  fencedForIsolated: true,
   inputSchema: {
     type: 'object',
     properties: {

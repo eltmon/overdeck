@@ -38,10 +38,9 @@
  */
 import { getHarnessBehavior } from '@overdeck/contracts';
 
-import { agentIsolationEnabled, isIsolatedTokenRole } from '../../lib/agent-isolation/config.js';
+import { agentIsolationEnabled, isIsolatedAgentCredential } from '../../lib/agent-isolation/config.js';
 import { getAgentState } from '../../lib/agents/agent-state-read.js';
 import { normalizeAgentId } from '../../lib/agents/identity.js';
-import type { AgentTokenRole } from '../../lib/mcp/agent-token.js';
 import { loadConfigSync } from '../../lib/config-yaml.js';
 import { getConversationByName } from '../../lib/overdeck/conversations.js';
 import { getBuiltInDefaultHarness, getProviderForModel } from '../../lib/providers.js';
@@ -91,11 +90,10 @@ export interface IsolatedCaller {
 
 /** The isolated agent a credential speaks for, or null when it is not an isolated agent token (or isolation is off). */
 export function isolatedCallerOf(credential: DashboardCredential | null, deps: Pick<IsolatedFenceDeps, 'isolationEnabled'> = defaultDeps): IsolatedCaller | null {
-  if (credential?.kind !== 'token' || !credential.agentId) return null;
-  if (credential.agentKind !== 'agent' && credential.agentKind !== 'conversation') return null;
-  if (credential.role !== undefined && !isIsolatedTokenRole(credential.role as AgentTokenRole)) return null;
+  if (!credential || !isIsolatedAgentCredential(credential)) return null;
   if (!deps.isolationEnabled()) return null;
-  return { agentId: credential.agentId, agentKind: credential.agentKind };
+  const token = credential as { agentId: string; agentKind: 'agent' | 'conversation' };
+  return { agentId: token.agentId, agentKind: token.agentKind };
 }
 
 /**
@@ -304,7 +302,9 @@ const FENCED_READ_FEEDS: ReadonlySet<string> = new Set([
  * other caller); `/api/browser/agent/` is the agent's own browser session; the rest return
  * non-conversation metadata (the conversation list, with other conversations' pending-question text
  * stripped in the route; plan usage; the machine list; the browser host and dev servers; the
- * skill-pack catalog; the order books). Lane reads are target-checked above, not listed here.
+ * skill-pack catalog; the order books). Lane reads are target-checked above, not listed here; a
+ * tool whose every request is fenced carries `fencedForIsolated`, so an isolated token is never
+ * offered it (PAN-6304).
  */
 const ISOLATED_GET_ALLOWLIST_EXACT: ReadonlySet<string> = new Set([
   '/api/conversations',

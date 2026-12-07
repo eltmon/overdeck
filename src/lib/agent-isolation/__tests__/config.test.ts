@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { stripProjectSecurity } from '../../config-yaml/load.js';
 import { AGENT_ISOLATION_DEFAULT_ENABLED } from '../../config-yaml/schema-agent-isolation.js';
 import type { AgentTokenRole } from '../../mcp/agent-token.js';
-import { allowWriteEntryProblem, isAgentIsolationActive, isIsolatedTokenRole, readAgentIsolationConfig } from '../config.js';
+import { allowWriteEntryProblem, isAgentIsolationActive, isIsolatedAgentCredential, isIsolatedTokenRole, readAgentIsolationConfig } from '../config.js';
 
 describe('isIsolatedTokenRole (PAN-5754 D-1)', () => {
   const isolated: AgentTokenRole[] = ['work', 'worker', 'plan', 'strike', 'sequencer', 'knowledge', 'review', 'test', 'ship'];
@@ -16,6 +16,21 @@ describe('isIsolatedTokenRole (PAN-5754 D-1)', () => {
 
   it.each(['conversation', 'flywheel'] as AgentTokenRole[])('does not isolate token role %s', (role) => {
     expect(isIsolatedTokenRole(role)).toBe(false);
+  });
+});
+
+describe('isIsolatedAgentCredential (PAN-6304 WI-1)', () => {
+  it('is true for a token credential with an isolated role, and with no role at all', () => {
+    expect(isIsolatedAgentCredential({ kind: 'token', agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' })).toBe(true);
+    expect(isIsolatedAgentCredential({ kind: 'token', agentId: 'agent-pan-1', agentKind: 'agent' })).toBe(true);
+  });
+
+  it('is false for an unisolated role, a non-token kind, an empty agentId, and a non-isolable agentKind', () => {
+    expect(isIsolatedAgentCredential({ kind: 'token', agentId: 'conv-1', agentKind: 'conversation', role: 'conversation' })).toBe(false);
+    expect(isIsolatedAgentCredential({ kind: 'token', agentId: 'conv-1', agentKind: 'conversation', role: 'flywheel' })).toBe(false);
+    expect(isIsolatedAgentCredential({ kind: 'device', agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' })).toBe(false);
+    expect(isIsolatedAgentCredential({ kind: 'token', agentId: '', agentKind: 'agent', role: 'work' })).toBe(false);
+    expect(isIsolatedAgentCredential({ kind: 'token', agentId: 'c-1', agentKind: 'connector', role: 'work' })).toBe(false);
   });
 });
 
