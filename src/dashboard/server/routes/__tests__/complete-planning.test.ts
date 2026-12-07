@@ -29,6 +29,8 @@ import {
   resolveCompletePlanningTerminalStatus,
 } from '../../../../lib/overdeck/planning-promotion.js';
 import { readPipelineJournal } from '../../../../lib/cloister/pipeline-journal.js';
+import { journalHandoffFailed } from '../../../../lib/overdeck/planning-handoff-journal.js';
+import { deriveWorkStart } from '../../../../lib/overdeck/work-start-state.js';
 import { applyCritiqueGateForPromotion } from '../../../../lib/planning/plan-critique-io.js';
 import { planDigest } from '../../../../lib/xbrief/plan-digest.js';
 import { readAutoSpawnOnFinalizeFlagAsync, writeAutoSpawnOnFinalizeFlag } from '../../../../lib/planning/spawn-planning-session.js';
@@ -892,6 +894,134 @@ describe('completePlanningArtifacts', () => {
       workAgentSkipReason: 'spawn-failed',
     });
     expect(events).toEqual(['spawn', 'kill:planning-pan-1149']);
+  });
+
+  // PAN-6320: the start gate's 409 carries its lifecycle snapshot. A refusal
+  // that names a live pane is retried 20 s later, before the planner closes.
+  const startGateRefusal = (hasLivePane: boolean) => new Response(JSON.stringify({
+    error: 'Agent agent-pan-6320 cannot start fresh: its pane is still live (no agent record).',
+    lifecycle: { agentId: 'agent-pan-6320', hasLivePane, canStartFresh: false },
+  }), { status: 409 });
+
+  describe('start-gate refusal retry (PAN-6320)', () => {
+    // Only setTimeout is faked: the retry writes lifecycle.log (real file I/O)
+    // before it schedules the wait, so the test lets setImmediate turns pass
+    // until the wait is scheduled, then advances it.
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+    afterEach(() => { vi.useRealTimers(); });
+    const untilRetryScheduled = async () => {
+      for (let turn = 0; turn < 10_000 && vi.getTimerCount() === 0; turn += 1) {
+        await new Promise<void>((resolve) => { setImmediate(resolve); });
+      }
+      expect(vi.getTimerCount()).toBe(1);
+    };
+
+    it('retries a live-pane refusal 20 s later and starts the work agent', async () => {
+      const events: string[] = [];
+      const responses = [startGateRefusal(true), new Response(JSON.stringify({ success: true, agentId: 'agent-pan-6320' }), { status: 200 })];
+      const fetchImpl: typeof fetch = async () => {
+        events.push('spawn');
+        return responses.shift()!;
+      };
+
+      const pending = completePlanningAutoSpawnAndKill({
+        issueId: 'PAN-6320',
+        autoSpawn: true,
+        skipKill: false,
+        sessionName: 'planning-pan-6320',
+        dashboardOrigin: 'http://127.0.0.1:3011',
+        fetchImpl,
+        killSessionImpl: async (sessionName) => { events.push(`kill:${sessionName}`); },
+      });
+      await untilRetryScheduled();
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(events).toEqual(['spawn']);
+      await vi.advanceTimersByTimeAsync(1);
+
+      await expect(pending).resolves.toEqual({
+        workAgentSpawned: true,
+        workAgentSession: 'agent-pan-6320',
+        workAgentRequestedAt: expect.any(String),
+      });
+      expect(events).toEqual(['spawn', 'spawn', 'kill:planning-pan-6320']);
+      const lifecycleLog = readFileSync(join(overdeckHome, 'agents', 'agent-pan-6320', 'lifecycle.log'), 'utf8');
+      expect(lifecycleLog).toContain('"event":"agent.start_retry_scheduled"');
+      expect(lifecycleLog).toContain('"event":"agent.start_retry_succeeded"');
+    });
+
+    it('gives up after three refused attempts and reports the attempt count', async () => {
+      const events: string[] = [];
+      const fetchImpl: typeof fetch = async () => {
+        events.push('spawn');
+        return startGateRefusal(true);
+      };
+
+      const pending = completePlanningAutoSpawnAndKill({
+        issueId: 'PAN-6320',
+        autoSpawn: true,
+        skipKill: false,
+        sessionName: 'planning-pan-6320',
+        dashboardOrigin: 'http://127.0.0.1:3011',
+        fetchImpl,
+        killSessionImpl: async (sessionName) => { events.push(`kill:${sessionName}`); },
+      });
+      for (let retry = 0; retry < 2; retry += 1) {
+        await untilRetryScheduled();
+        await vi.advanceTimersByTimeAsync(20_000);
+      }
+
+      await expect(pending).resolves.toMatchObject({
+        workAgentSpawned: false,
+        workAgentSkipReason: 'start-blocked',
+        workAgentHttpStatus: 409,
+        workAgentBlockedByLivePane: true,
+        workAgentAttempts: 3,
+      });
+      expect(events).toEqual(['spawn', 'spawn', 'spawn', 'kill:planning-pan-6320']);
+      const lifecycleLog = readFileSync(join(overdeckHome, 'agents', 'agent-pan-6320', 'lifecycle.log'), 'utf8');
+      expect(lifecycleLog).toContain('"event":"agent.start_retry_exhausted"');
+    });
+
+    it('does not retry a start-gate refusal without a live pane (a saved session waiting does not clear)', async () => {
+      const events: string[] = [];
+      const fetchImpl: typeof fetch = async () => {
+        events.push('spawn');
+        return startGateRefusal(false);
+      };
+
+      const result = await completePlanningAutoSpawnAndKill({
+        issueId: 'PAN-6320',
+        autoSpawn: true,
+        skipKill: true,
+        sessionName: 'planning-pan-6320',
+        dashboardOrigin: 'http://127.0.0.1:3011',
+        fetchImpl,
+      });
+
+      expect(result).toMatchObject({ workAgentSpawned: false, workAgentSkipReason: 'start-blocked' });
+      expect(result).not.toHaveProperty('workAgentAttempts');
+      expect(events).toEqual(['spawn']);
+    });
+  });
+
+  it('journals a retry give-up as handoff.abandoned outcome=gave-up so the work-start read shows a stall', () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'pan-6320-gave-up-'));
+    try {
+      journalHandoffFailed(workspace, 'PAN-6320', {
+        workAgentSpawned: false,
+        workAgentSkipReason: 'start-blocked',
+        workAgentError: 'Agent agent-pan-6320 cannot start fresh: its pane is still live (no agent record).',
+        workAgentAttempts: 3,
+      });
+      const [entry] = readPipelineJournal(workspace);
+      expect(entry).toMatchObject({
+        type: 'handoff.abandoned',
+        data: { outcome: 'gave-up', attempt: 3, skipReason: 'start-blocked' },
+      });
+      expect(deriveWorkStart({ lastHandoff: entry!, workAgentStartedAt: null }, Date.now())).toMatchObject({ status: 'not-started' });
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
   });
 
   it('preserves the delayed kill when autoSpawn is false', async () => {

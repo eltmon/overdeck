@@ -4,7 +4,7 @@ import { getAgentState, getAgentRuntimeState, getLatestSessionId, normalizeAgent
 import { hasCompletionMarkerForAgent } from './agents/supervisor-channels.js';
 import { claudeSessionTranscriptExists } from './runtimes/storage/claude-code.js';
 import { getPrFacts } from './cloister/pr-facts.js';
-import { isAlive, isConfirmedDead } from './agents/liveness.js';
+import { isAlive, isLiveOnRecordEvidence } from './agents/liveness.js';
 import { freshLaunchCommand } from './agents/agent-state-read.js';
 
 export type WorkAgentOperation = 'start' | 'resume' | 'restart_with_context' | 'reset_session';
@@ -97,10 +97,14 @@ export async function getWorkAgentLifecycleState(agentOrIssueId: string): Promis
   // PAN-3849 (W32): liveness comes from the single backend-aware oracle
   // (Herdr or tmux, PAN-3926) — a remain-on-exit zombie pane (session alive,
   // harness process gone) reads as NOT live, so a dead shell classifies as
-  // crashed/orphaned instead of running. A failed probe
-  // (runtime-indeterminate) is NOT death: assume live so the classifier never
-  // offers a fresh start over a healthy agent.
-  const hasLiveTmuxSession = !isConfirmedDead(await isAlive(agentId));
+  // crashed/orphaned instead of running. PAN-6320: a failed probe
+  // (runtime-indeterminate) counts as live only when the agent's own record
+  // says starting or running, so the classifier never offers a fresh start
+  // over a healthy agent. With no record, or a stopped one, no agent exists to
+  // be live, and an unsure probe must not block the start (it did for
+  // PAN-6315: no state, indeterminate probe, auto-start refused).
+  const verdict = await isAlive(agentId);
+  const hasLiveTmuxSession = isLiveOnRecordEvidence(verdict, agentState?.status);
   const hasWorkspace = !!agentState?.workspace && await pathExists(agentState.workspace);
   const hasResumableTranscript = !sessionId
     || (!!agentState?.harness && agentState.harness !== 'claude-code')
@@ -150,6 +154,15 @@ export async function getWorkAgentLifecycleState(agentOrIssueId: string): Promis
     reason = warmResumable
       ? `Agent ${agentId} finished and handed off its work (completion marker on disk). Use 'pan resume ${agentOrIssueId}' to continue its saved session, or 'pan start ${agentOrIssueId} --fresh' to start over.`
       : `Agent ${agentId} finished and handed off its work (completion marker on disk) and has no resumable saved session. Start over with 'pan start ${agentOrIssueId} --fresh'.`;
+  } else if (hasLiveTmuxSession && !isStopped && agentStatus !== 'running') {
+    // PAN-6320: a live pane blocks the start while the record is not
+    // `running` (no record, or `starting`). The later "Start Agent will
+    // create a fresh session" branches would contradict the refusal, so name
+    // the pane here.
+    recommendedAction = 'none';
+    reason = verdict.alive
+      ? `Agent ${agentId} cannot start fresh: its pane is still live (${hasAgentState ? `status ${agentStatus}` : 'no agent record'}). Wait for it to finish starting, or stop it with 'pan kill ${agentOrIssueId}'.`
+      : `Agent ${agentId} cannot start fresh: its liveness probe could not answer and its record says ${agentStatus}, so its pane may still be live. Retry shortly, or stop it with 'pan kill ${agentOrIssueId}'.`;
   } else if (hasLiveTmuxSession && isStopped) {
     recommendedAction = 'resume';
     reason = `Agent ${agentId} has a live tmux session but is stopped. Use 'pan resume ${agentOrIssueId}' to continue or 'pan start ${agentOrIssueId}' will kill the session and start fresh.`;

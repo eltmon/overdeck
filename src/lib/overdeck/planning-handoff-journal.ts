@@ -16,7 +16,8 @@ export interface CompletePlanningAutoSpawnResult {
   workAgentQueued?: boolean;
   workAgentSession?: string;
   workAgentError?: string;
-  workAgentSkipReason?: 'stack-unhealthy' | 'guardrails' | 'paused' | 'troubled' | 'unauthorized' | 'spawn-failed';
+  /** `start-blocked` (PAN-6320): the start gate refused it (`canStartFresh` false, the 409 carries `lifecycle`). */
+  workAgentSkipReason?: 'stack-unhealthy' | 'guardrails' | 'paused' | 'troubled' | 'unauthorized' | 'start-blocked' | 'spawn-failed';
   /**
    * PAN-4155: a spawn guardrail refused the start (the response carried a
    * guardrail decision). Deacon-lite retries it later, so the hand-off is
@@ -26,6 +27,10 @@ export interface CompletePlanningAutoSpawnResult {
   workAgentHttpStatus?: number;
   /** PAN-4399: stamped before the `/api/agents` POST, since `pan start` writes its own `startedAt` before the route answers. */
   workAgentRequestedAt?: string;
+  /** PAN-6320: the start-gate refusal named a live pane, so a short wait can clear it (`planning-auto-spawn-retry.ts`). */
+  workAgentBlockedByLivePane?: boolean;
+  /** PAN-6320: set when every bounded retry was refused; the count of attempts made, the first included. */
+  workAgentAttempts?: number;
 }
 
 /**
@@ -58,11 +63,16 @@ export function journalHandoffFailed(workspacePath: string, issueId: string, res
   // Same skip reason and error text as recordPlanningAutoHandoffFailure.
   const skipReason = result.workAgentSkipReason ?? 'spawn-failed';
   const error = result.workAgentError ?? `Work agent startup failed: ${skipReason}`;
+  // PAN-6320: bounded retries that all failed are a give-up, which the
+  // work-start read (`work-start-state.ts`) renders as "not started".
+  const attempts = result.workAgentAttempts;
   appendPipelineEntry(workspacePath, {
     type: 'handoff.abandoned',
     issueId: issueId.toUpperCase(),
     source: 'complete-planning',
-    data: { outcome: 'failed', skipReason, error },
+    data: attempts !== undefined
+      ? { outcome: 'gave-up', attempt: attempts, skipReason, error }
+      : { outcome: 'failed', skipReason, error },
   });
 }
 

@@ -2157,6 +2157,31 @@ Auto-resume is intentionally suppressible:
   clears the flag and the failure counters without spawning. `pan start
   <id> --force` (and dashboard Start with `clearGates`) clears it and starts
   in one step. Both doors record an `untroubled` operator intervention.
+- **Start gate liveness (PAN-6320):** the start door
+  (`getWorkAgentLifecycleState` in `src/lib/work-agent-lifecycle.ts`, which
+  `POST /api/agents` and `pan start` read as `canStartFresh`) refuses a fresh
+  start over a live pane. It reads the liveness oracle through
+  `isLiveOnRecordEvidence` (`src/lib/agents/liveness.ts`): an alive verdict is
+  live and a confirmed death is not. An indeterminate probe counts as live
+  only when the agent's own record says `starting` or `running`; with no
+  record, or a stopped one, no agent exists to be live, so the start goes
+  ahead. complete-planning's "work agent already running" check and the
+  planning status route (PAN-6316) read the probe the same way. Kill, reap and
+  GC paths keep `!isConfirmedDead(...)`, because there an unsure probe must
+  not destroy anything. A refusal for a live pane names it in the reason
+  (`recommendedAction: 'none'`).
+  The planning auto-start retries a start-gate refusal that names a live pane
+  (`src/lib/overdeck/planning-auto-spawn-retry.ts`): 3 attempts in all, 20 s
+  apart, before the planner pane closes, each one logged in
+  `agents/agent-<issue>/lifecycle.log` (`agent.start_retry_scheduled`,
+  `agent.start_retry_succeeded`, `agent.start_retry_exhausted`). A refusal for
+  a saved resumable session is not retried, because waiting does not clear
+  it. When every attempt is refused, the journal gets `handoff.abandoned`
+  with `outcome: 'gave-up'` and the attempt count, and the event store gets
+  `planning.failed stage=auto-handoff`. The dashboard's work-start read then
+  shows the issue as not started, and the Flywheel board shows "handoff
+  abandoned". Guardrail and stack refusals are not retried here; deacon-lite
+  defers them (PAN-4155).
 - **Operator-stop gate:** `stoppedByUser` blocks autonomous re-drive when no
   completed handoff exists and emits one durable needs-you trip. Only an
   operator-initiated stop sets the flag (PAN-3324) — `pan kill`, `pan

@@ -38,7 +38,8 @@ import { pushFeatureBranch } from './feature-branch-push.js';
 import { loadRemoteAgentState } from '../remote/remote-agents.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
 import { agentPaneExists, closeAgentPane } from '../terminal-backends/launch.js';
-import { isAlive, isConfirmedDead } from '../agents/liveness.js';
+import { isAlive, isLiveOnRecordEvidence } from '../agents/liveness.js';
+import { withStartBlockedRetry } from './planning-auto-spawn-retry.js';
 import { findPlan, findWorkspaceDraftPlan, readPlan } from '../xbrief/io.js';
 import { formatPlanFinalizedTrailer, planFinalizedHash } from '../xbrief/plan-finalized.js';
 import { assertPlanQuality, PlanQualityLintError } from '../xbrief/quality-lint.js';
@@ -340,6 +341,8 @@ function classifyAutoSpawnSkip(status: number, body: Record<string, unknown>): N
   const error = typeof body['error'] === 'string' ? body['error'] : '';
   if (body['diskLow'] === true) return 'guardrails'; // PAN-4961: retryable once space returns
   if (status === 401 || status === 403) return 'unauthorized';
+  // PAN-6320: only the start gate's 409 carries the lifecycle snapshot.
+  if (status === 409 && body['lifecycle'] && typeof body['lifecycle'] === 'object') return 'start-blocked';
   if (body['stackHealth'] || /workspace docker stack/i.test(error)) return 'stack-unhealthy';
   if (body['paused'] === true) return 'paused';
   if (body['troubled'] === true) return 'troubled';
@@ -366,6 +369,8 @@ export async function recordPlanningAutoHandoffFailure(options: {
   const details = {
     workAgentSkipReason: skipReason,
     workAgentError: error,
+    // PAN-6320: the same field deacon-lite's give-up carries.
+    ...(options.result.workAgentAttempts !== undefined ? { attempts: options.result.workAgentAttempts } : {}),
   };
   // PAN-3977: say it in dashboard.log too. The event store alone left the
   // failure invisible there, and the issue was misdiagnosed from the log.
@@ -471,6 +476,7 @@ export async function completePlanningAutoSpawn(options: {
       workAgentSkipReason: skipReason,
       workAgentHttpStatus: response.status,
       ...((skipReason === 'guardrails' && (body['guardrails'] || body['diskLow'] === true)) || skipReason === 'stack-unhealthy' ? { workAgentDeferred: true } : {}),
+      ...(skipReason === 'start-blocked' && (body['lifecycle'] as { hasLivePane?: unknown }).hasLivePane === true ? { workAgentBlockedByLivePane: true } : {}),
     };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
@@ -498,7 +504,9 @@ export async function completePlanningAutoSpawnAndKill(options: {
    */
   onSessionKilled?: () => void | Promise<void>;
 }): Promise<CompletePlanningAutoSpawnResult | null> {
-  const autoSpawnResult = await completePlanningAutoSpawn({
+  // PAN-6320: a start-gate refusal that names a live pane is retried a few
+  // times before the planner pane is closed; see planning-auto-spawn-retry.ts.
+  const autoSpawnResult = await withStartBlockedRetry(() => completePlanningAutoSpawn({
     issueId: options.issueId,
     autoSpawn: options.autoSpawn,
     fetchImpl: options.fetchImpl,
@@ -507,7 +515,7 @@ export async function completePlanningAutoSpawnAndKill(options: {
     workAgentSpawned: false,
     workAgentError: error instanceof Error ? error.message : String(error),
     workAgentSkipReason: 'spawn-failed',
-  }));
+  })), { issueId: options.issueId });
 
   if (options.skipKill) return autoSpawnResult;
 
@@ -718,9 +726,10 @@ export async function completePlanningForIssue(options: {
     // issue to Planned would undo that and flash the card back to To Do.
     const workAgentSession = `agent-${issueLower}`;
     // PAN-5652: the liveness oracle (Herdr, then a legacy tmux session of the
-    // name). A probe that cannot answer counts as running, so the reset never
-    // undoes a start it could not see.
-    const workAgentAlreadyRunning = !isConfirmedDead(await isAlive(workAgentSession));
+    // name). PAN-6320: a probe that cannot answer counts as running only when
+    // the work agent's own record says starting or running, so an unsure
+    // probe with no agent record behind it does not skip the reset.
+    const workAgentAlreadyRunning = isLiveOnRecordEvidence(await isAlive(workAgentSession), getAgentState(workAgentSession)?.status);
     if (workAgentAlreadyRunning) {
       console.log(`[complete-planning] Work agent ${workAgentSession} is already running — skipping status reset to Planned`);
     }

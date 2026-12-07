@@ -293,6 +293,58 @@ describe('work-agent-lifecycle', () => {
     await expect(assertCanStartFresh(agentId)).rejects.toThrow(/already running/);
   });
 
+  // PAN-6320: the PAN-6315 incident. No agent record, so no agent exists to be
+  // live; an indeterminate probe must not block the post-planning start.
+  it('PAN-6320: an indeterminate probe with no agent state does not block a fresh start', async () => {
+    const agentId = getUniqueAgentId('probe-indeterminate-no-state');
+    vi.spyOn(liveness, 'isAlive').mockResolvedValue({ alive: false, reason: 'runtime-indeterminate' });
+
+    const lifecycle = await getWorkAgentLifecycleState(agentId);
+
+    expect(lifecycle.hasAgentState).toBe(false);
+    expect(lifecycle.hasLivePane).toBe(false);
+    expect(lifecycle.canStartFresh).toBe(true);
+    expect(lifecycle.recommendedAction).toBe('start');
+    await expect(assertCanStartFresh(agentId)).resolves.toMatchObject({ canStartFresh: true });
+  });
+
+  it('PAN-6320: an indeterminate probe on a starting record blocks the start and says why', async () => {
+    const agentId = getUniqueAgentId('probe-indeterminate-starting');
+    const workspace = join('/tmp', agentId);
+    mkdirSync(workspace, { recursive: true });
+    saveAgentStateSync({
+      id: agentId,
+      issueId: 'PAN-6320',
+      workspace,
+      harness: 'claude-code',
+      role: 'work',
+      model: 'claude-sonnet-4-6',
+      status: 'starting',
+      startedAt: new Date().toISOString(),
+    });
+    vi.spyOn(liveness, 'isAlive').mockResolvedValue({ alive: false, reason: 'runtime-indeterminate' });
+
+    const lifecycle = await getWorkAgentLifecycleState(agentId);
+
+    expect(lifecycle.canStartFresh).toBe(false);
+    expect(lifecycle.recommendedAction).toBe('none');
+    expect(lifecycle.reason).toContain('liveness probe could not answer');
+    expect(lifecycle.reason).toContain('starting');
+    expect(lifecycle.reason).not.toMatch(/will create a fresh/);
+  });
+
+  it('PAN-6320: a live pane with no agent state blocks the start and names the pane', async () => {
+    const agentId = getUniqueAgentId('live-pane-no-state');
+    vi.spyOn(liveness, 'isAlive').mockResolvedValue({ alive: true, paneAlive: true });
+
+    const lifecycle = await getWorkAgentLifecycleState(agentId);
+
+    expect(lifecycle.canStartFresh).toBe(false);
+    expect(lifecycle.recommendedAction).toBe('none');
+    expect(lifecycle.reason).toBe(`Agent ${agentId} cannot start fresh: its pane is still live (no agent record). Wait for it to finish starting, or stop it with 'pan kill ${agentId}'.`);
+    await expect(assertCanStartFresh(agentId)).rejects.toThrow(/its pane is still live/);
+  });
+
   // Regression: PAN-1014 — running agent with idle runtime incorrectly showed
   // canResumeSession:true AND isRunning:true simultaneously, allowing a spurious
   // resume that killed and restarted the live session.
