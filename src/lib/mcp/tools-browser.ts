@@ -111,6 +111,34 @@ const browserAnnotations: OverdeckTool = {
   },
 };
 
+/** PAN-6047 WI-21: dev servers of the caller's owner; process names are untrusted text. */
+const browserDevServers: OverdeckTool = {
+  name: 'browser_dev_servers',
+  title: 'List dev servers',
+  description:
+    'List the dev servers of your issue or conversation on this machine and on linked machines: port, machine, running or stopped, process and URL. Open one with browser_open.',
+  scope: 'read:state',
+  audience: 'agent',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      issue: { type: 'string', description: 'An issue id in your scope. Omit for your own.' },
+      conversation: { type: 'string', description: 'A conversation name in your scope. Omit for your own.' },
+    },
+  },
+  async run(args, ctx) {
+    const query =
+      typeof args['issue'] === 'string'
+        ? `?issue=${encodeURIComponent(args['issue'])}`
+        : typeof args['conversation'] === 'string'
+          ? `?conversation=${encodeURIComponent(args['conversation'])}`
+          : '';
+    const response = await ctx.api.request('GET', `/api/browser/dev-servers${query}`);
+    // Process names and labels come from other programs: mark the listing untrusted.
+    return untrusted(isOk(response) ? { ...response, json: { ...(response.json as object), untrusted: true } } : response);
+  },
+};
+
 const browserOpen = post(
   'browser_open',
   'Open browser page',
@@ -304,6 +332,7 @@ const browserSetAppearance = post(
 );
 
 export const BROWSER_TOOLS: readonly OverdeckTool[] = [
+  browserDevServers,
   browserStatus,
   browserTabs,
   browserAnnotations,

@@ -143,6 +143,7 @@ const TELEMETRY_MCP_TOOLS = [
   "browser_act",
   "browser_annotations",
   "browser_close",
+  "browser_dev_servers",
   "browser_dialog",
   "browser_evaluate",
   "browser_navigate",

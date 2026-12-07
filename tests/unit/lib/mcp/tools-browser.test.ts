@@ -10,8 +10,8 @@ import { callTool, connectClient, fakeApi, resultText } from './harness.js';
 const PNG = 'iVBORw0KGgo=';
 
 describe('browser tools', () => {
-  it('lists 16 agent-only tools', () => {
-    expect(BROWSER_TOOLS).toHaveLength(16);
+  it('lists 17 agent-only tools', () => {
+    expect(BROWSER_TOOLS).toHaveLength(17);
     expect(new Set(BROWSER_TOOLS.map((tool) => tool.audience))).toEqual(new Set(['agent']));
   });
 
@@ -92,5 +92,19 @@ describe('browser_annotations (PAN-6041)', () => {
     expect(resultText(all)).toContain('## Design Feedback: A');
     await callTool(client, 'browser_annotations', { tabId: 't 1' });
     expect(api.calls.map((call) => call.path)).toEqual(['/api/browser/agent/notes', '/api/browser/agent/notes?tabId=t%201']);
+  });
+
+  it('browser_dev_servers proxies the dev-server list and marks it untrusted (PAN-6047)', async () => {
+    const listing = { discovery: 'on', unreachable: [], servers: [{ port: 5173, label: 'vite', processName: 'node' }] };
+    const api = fakeApi({ 'GET /api/browser/dev-servers?issue=PAN-1': { status: 200, json: listing } });
+    const client = await connectClient(api, ['read:state', 'tell'], true);
+    const tool = BROWSER_TOOLS.find((entry) => entry.name === 'browser_dev_servers');
+    expect(tool?.scope).toBe('read:state');
+    expect(Object.keys((tool?.inputSchema as { properties: object }).properties)).toEqual(['issue', 'conversation']);
+    const result = await callTool(client, 'browser_dev_servers', { issue: 'PAN-1' });
+    expect(api.calls).toEqual([{ method: 'GET', path: '/api/browser/dev-servers?issue=PAN-1' }]);
+    const text = resultText(result);
+    expect(text.startsWith(UNTRUSTED_PAGE_SENTENCE)).toBe(true);
+    expect(JSON.parse(text.slice(UNTRUSTED_PAGE_SENTENCE.length + 1))).toEqual({ ...listing, untrusted: true });
   });
 });

@@ -10,6 +10,7 @@ import { agentHistory, registerBrowserAgentCommands } from './browser-agent.js';
 import { registerBrowserProfileCommands } from './browser-profiles.js';
 import { registerBrowserImportCookiesCommand } from './browser-import-cookies.js';
 import { registerBrowserSiteCommands } from './browser-sites.js';
+import { registerBrowserDevServerCommands } from './browser-dev-servers.js';
 import { browserRequest, printFailure, tabLine, tabPath, tabVerb, type TabSnapshot } from './browser-request.js';
 
 export { browserRequest, printFailure, tabLine, tabPath, tabVerb, type TabSnapshot };
@@ -213,4 +214,5 @@ export function registerBrowserCommands(program: Command): void {
   registerBrowserProfileCommands(browser);
   registerBrowserImportCookiesCommand(browser);
   registerBrowserSiteCommands(browser);
+  registerBrowserDevServerCommands(browser); // PAN-6047
 }
