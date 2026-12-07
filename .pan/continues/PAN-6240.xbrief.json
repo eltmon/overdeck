@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6240",
   "created": "2026-12-06T23:56:35.892Z",
-  "updated": "2026-12-07T00:01:28.419Z",
+  "updated": "2026-12-07T00:01:39.975Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "wi1-contract.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T00:01:28.419Z"
+    },
+    "wi2-config": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6240",
+      "claimedAt": "2026-12-07T00:01:39.975Z"
     }
   }
 }
