@@ -2,6 +2,7 @@
 // PAN-4927 W-INT0 (FR-15): one Overdeck skill for every integration.
 // PAN-6235 (FR-3): one Overdeck logo for every plugin that shows one, except grok-bot (PAN-6237).
 // PAN-6238: the Antigravity CLI package gets the skill and the logo too.
+// PAN-6244: the ChatGPT directory package gets the skill; it keeps its own 48×48 logo.
 // Copies integrations/shared/SKILL.md to integrations/<platform>/skills/overdeck/SKILL.md
 // and integrations/shared/logo.svg to integrations/<platform>/assets/logo.svg.
 // --check writes nothing and exits 1 when a copy differs or is missing.
@@ -13,9 +14,10 @@ import { fileURLToPath } from 'node:url';
 
 const SKILL_SOURCE = 'integrations/shared/SKILL.md';
 const LOGO_SOURCE = 'integrations/shared/logo.svg';
-const SKILL_PLATFORMS = ['hermes', 'openclaw', 'grok-build', 'grok-bot', 'claude-code', 'codex', 'antigravity'];
+const SKILL_PLATFORMS = ['hermes', 'openclaw', 'grok-build', 'grok-bot', 'claude-code', 'codex', 'antigravity', 'chatgpt'];
 // grok-bot keeps its own plated logo: the grok.com form asks for a square logo on a
-// background plate (PAN-6237).
+// background plate (PAN-6237). chatgpt keeps its own too: OpenAI needs a viewBox of at
+// least 48×48 (PAN-6244).
 const LOGO_PLATFORMS = ['claude-code', 'codex', 'grok-build', 'antigravity'];
 const COPIES = [
   ...SKILL_PLATFORMS.map((p) => ({ source: SKILL_SOURCE, path: `integrations/${p}/skills/overdeck/SKILL.md` })),

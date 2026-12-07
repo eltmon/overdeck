@@ -16,7 +16,9 @@
  * `annotations.title`) and the `readOnlyHint`/`destructiveHint` annotations
  * derived from its scope (`toolHints`, PAN-6237 D-1): `read:` scopes are
  * read-only, every other scope may modify or delete data. Catalogs such as
- * Claude's directory require both.
+ * Claude's directory require both. Every tool also carries an explicit
+ * `openWorldHint`: `true` for the `browser_*` tools, which reach arbitrary web
+ * pages, `false` for the rest (PAN-6244).
  *
  * A labelled server also records `mcp_tool_called` through
  * `../telemetry/mcp.js` (PAN-5083); an unlabelled one records nothing.
@@ -73,12 +75,12 @@ export function createOverdeckMcpServer(
   const byName = new Map(visible.map((tool) => [tool.name, tool]));
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: visible.map(({ name, title, description, inputSchema, scope }) => ({
+    tools: visible.map(({ name, title, description, inputSchema, scope, openWorld }) => ({
       name,
       ...(title ? { title } : {}),
       description,
       inputSchema,
-      annotations: { ...(title ? { title } : {}), ...toolHints(scope) },
+      annotations: { ...(title ? { title } : {}), ...toolHints(scope), openWorldHint: openWorld === true },
     })),
   }));
 

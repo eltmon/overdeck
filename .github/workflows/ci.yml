@@ -619,6 +619,7 @@ jobs:
   # them in the test shards. It feeds the `test` aggregator below, so a red
   # package blocks merge. It needs no bun install and no root build.
   # The `@overdeck/core` pins match the root package version (PAN-5486).
+  # The ChatGPT directory package passes its ZIP check (PAN-6244).
   integrations:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -635,6 +636,9 @@ jobs:
 
       - name: Core pins match the package version
         run: node integrations/shared/sync-core-pins.mjs --check
+
+      - name: ChatGPT directory package is valid
+        run: node integrations/chatgpt/scripts/build-zip.mjs --check
 
       - name: Use Python 3.11
         uses: actions/setup-python@v5

@@ -1,13 +1,14 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 // PAN-4927 W-INT0 (AC-24): the shared Overdeck skill and its plugin copies stay byte-identical.
 // PAN-6235 (FR-3): the shared Overdeck logo and its plugin copies stay byte-identical too.
+// PAN-6244: the ChatGPT directory package gets the skill but keeps its own logo.
 const SCRIPT = new URL('../../../integrations/shared/sync-skill.mjs', import.meta.url).pathname;
-const PLATFORMS = ['hermes', 'openclaw', 'grok-build', 'grok-bot', 'claude-code', 'codex', 'antigravity'] as const;
+const PLATFORMS = ['hermes', 'openclaw', 'grok-build', 'grok-bot', 'claude-code', 'codex', 'antigravity', 'chatgpt'] as const;
 const LOGO_PLATFORMS = ['claude-code', 'codex', 'grok-build', 'antigravity'] as const;
 const copyPath = (root: string, platform: string) =>
   join(root, 'integrations', platform, 'skills', 'overdeck', 'SKILL.md');
@@ -45,13 +46,15 @@ describe('sync-skill.mjs (fixture root)', () => {
     const result = run(['--root', root]);
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('shared copies: 11 updated, 0 unchanged');
+    expect(result.stdout).toContain('shared copies: 12 updated, 0 unchanged');
     for (const platform of PLATFORMS) {
       expect(readFileSync(copyPath(root, platform))).toEqual(source);
     }
     for (const platform of LOGO_PLATFORMS) {
       expect(readFileSync(logoPath(root, platform))).toEqual(logo);
     }
+    // PAN-6244: chatgpt keeps its own 48×48 logo, so the script never writes one there.
+    expect(existsSync(logoPath(root, 'chatgpt'))).toBe(false);
   });
 
   it('check passes when every copy matches', () => {
@@ -61,7 +64,7 @@ describe('sync-skill.mjs (fixture root)', () => {
     const result = run(['--check', '--root', root]);
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('✓ 11 shared copies match');
+    expect(result.stdout).toContain('✓ 12 shared copies match');
   });
 
   it('check fails and names the one edited copy', () => {

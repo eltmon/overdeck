@@ -1,7 +1,8 @@
 /**
  * PAN-4927 W-MCP1: every tool's `scope` and `audience`, and the structural
  * `hasAgentId` check both transports use to set `isAgent`. PAN-6237: the
- * titles and scope-derived hints tools/list carries.
+ * titles and scope-derived hints tools/list carries. PAN-6244: the explicit
+ * openWorldHint on every tool.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -338,7 +339,7 @@ describe('tools/list titles and hints (PAN-6237)', () => {
     }
   });
 
-  it('every listed tool carries title equal to annotations.title and boolean hints', async () => {
+  it('every listed tool carries a title and boolean readOnlyHint, destructiveHint and openWorldHint', async () => {
     const tools = await listAll();
     expect(tools).toHaveLength(ALL_TOOLS.length);
     for (const tool of tools) {
@@ -346,6 +347,25 @@ describe('tools/list titles and hints (PAN-6237)', () => {
       expect(tool.annotations?.title, tool.name).toBe(tool.title);
       expect(typeof tool.annotations?.readOnlyHint, tool.name).toBe('boolean');
       expect(typeof tool.annotations?.destructiveHint, tool.name).toBe('boolean');
+      expect(typeof tool.annotations?.openWorldHint, tool.name).toBe('boolean');
     }
+  });
+});
+
+describe('openWorldHint (PAN-6244)', () => {
+  const ALL_SCOPES = ['read:state', 'read:conversations', 'tell', 'operate', 'approve'];
+
+  it('openWorld is true exactly on the tools whose name starts with browser_', () => {
+    expect(ALL_TOOLS.some((t) => t.name === 'browser_extensions')).toBe(true);
+    for (const tool of ALL_TOOLS) {
+      expect(tool.openWorld, tool.name).toBe(tool.name.startsWith('browser_') ? true : undefined);
+    }
+  });
+
+  it('tools/list marks browser_navigate open world and list_conversations not', async () => {
+    const client = await connectClient(fakeApi({}), ALL_SCOPES, true);
+    const tools = (await client.listTools()).tools;
+    expect(tools.find((t) => t.name === 'browser_navigate')?.annotations?.openWorldHint).toBe(true);
+    expect(tools.find((t) => t.name === 'list_conversations')?.annotations?.openWorldHint).toBe(false);
   });
 });
