@@ -14,7 +14,10 @@
  * - CP-12A: `extensionAction` opens the popup through the tab's page session (D-14), a frame
  *   arrives, and a click and typing reach the popup's DOM (mirrored into storage); the root-session
  *   rule: every `Target.attachToTarget` the client sends goes through a page session;
- * - D-15: `extensionSidePanel { open: true }` docks the side panel, with a frame;
+ * - D-15: `extensionSidePanel { open: true }` docks the side panel, with a frame, and the page's
+ *   viewport does not change;
+ * - §5.12: a right-click offers the fixture's context-menu item, and `extensionMenuAction` runs it
+ *   on that tab (the content script marks the page);
  * - D-18 (Linux): a native-messaging echo host under XDG_CONFIG_HOME answers through the partition;
  * - CP-12F: the options page opened through the real host reaches `Success` with its URL;
  * - CP-12D: a second host start fires `onStartup`, not `onInstalled` (D-9).
@@ -320,12 +323,38 @@ describe('browser extensions against real Chromium (PAN-6048)', () => {
 
   it('docks the side panel with a frame (D-15)', async () => {
     const tab = await openTab('/side');
+    const page = pagesOn('/side')[0]!;
+    const size = () => page.evaluate(() => `${innerWidth}x${innerHeight}`);
     const viewer = await controllingViewer(tab.tabId);
+    const before = await size();
     await run(viewer.viewer.input({ type: 'extensionSidePanel', extensionId: EXTENSION_ID, open: true }));
     const panel = await surfaceOf(viewer, 'sidePanel');
     await vi.waitFor(() => expect(panel.frames.length).toBeGreaterThan(0), WAIT);
+    // The panel is its own target: Chromium's side panel never takes width from the page.
+    expect(await size()).toBe(before);
     panel.unsubscribe();
     await run(viewer.viewer.input({ type: 'extensionSidePanel', extensionId: EXTENSION_ID, open: false }));
+    expect(await size()).toBe(before);
+    await viewer.close();
+  }, 90_000);
+
+  it('runs a context-menu item from the page menu on its tab (§5.12)', async () => {
+    const tab = await openTab('/menu');
+    const page = pagesOn('/menu')[0]!;
+    await vi.waitFor(async () => expect(await page.evaluate(() => document.documentElement.dataset.probeTab)).toMatch(/^\d+$/), WAIT);
+    const viewer = await controllingViewer(tab.tabId);
+    const press = (action: 'down' | 'up') =>
+      run(viewer.viewer.input({ type: 'mouse', action, x: 60, y: 60, button: 'right', buttons: action === 'down' ? 2 : 0, clickCount: 1, modifiers: 0 }));
+    await press('down');
+    await press('up');
+    let menu: Extract<ViewerOutput, { type: 'contextMenu' }> | undefined;
+    await vi.waitFor(async () => {
+      await viewer.drain();
+      menu = viewer.outputs.findLast((output): output is Extract<ViewerOutput, { type: 'contextMenu' }> => output.type === 'contextMenu');
+      expect(menu?.extensionItems).toContainEqual(expect.objectContaining({ extensionId: EXTENSION_ID, itemId: 'probe-item', title: 'Probe item' }));
+    }, WAIT);
+    await run(viewer.viewer.input({ type: 'extensionMenuAction', menuId: menu!.id, extensionId: EXTENSION_ID, itemId: 'probe-item' }));
+    await vi.waitFor(async () => expect(await page.evaluate(() => document.documentElement.dataset.probeMenu)).toBe('clicked'), WAIT);
     await viewer.close();
   }, 90_000);
 
