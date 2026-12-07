@@ -9,6 +9,7 @@ import { CookiesPanel } from './CookiesPanel';
 import { EnginePanel } from './EnginePanel';
 import { GeneralPanel } from './GeneralPanel';
 import { IdentityPanel } from './IdentityPanel';
+import { PasswordsPanel } from './PasswordsPanel';
 import { ProfilesPanel } from './ProfilesPanel';
 import { SiteSettingsPanel } from './SiteSettingsPanel';
 
@@ -25,6 +26,8 @@ export const BROWSER_SETTINGS_SUBSECTIONS: readonly BrowserSettingsSubsection[] 
   { id: 'browser-cookies', label: 'Session & cookies', Component: CookiesPanel },
   { id: 'browser-sites', label: 'Site settings', Component: SiteSettingsPanel },
   { id: 'browser-identity', label: 'Browser identity', Component: IdentityPanel },
+  // PAN-6046 (design state 47): saved passwords and passkeys.
+  { id: 'browser-passwords', label: 'Passwords & passkeys', Component: PasswordsPanel },
   // PAN-6042 (design state 48): agent browser use.
   { id: 'browser-agents', label: 'Agents & memory', Component: AgentsPanel },
 ];
