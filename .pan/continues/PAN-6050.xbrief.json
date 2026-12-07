@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6050",
   "created": "2026-12-07T13:15:12.372Z",
-  "updated": "2026-12-07T13:23:00.385Z",
+  "updated": "2026-12-07T13:24:22.948Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,30 @@
     "wi-1.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T13:23:00.385Z"
+    },
+    "wi-2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:24:22.948Z"
+    },
+    "wi-2.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:24:22.948Z"
+    },
+    "wi-2.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:24:22.948Z"
+    },
+    "wi-2.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:24:22.948Z"
+    },
+    "wi-2.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:24:22.948Z"
+    },
+    "wi-2.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T13:24:22.948Z"
     }
   }
 }
