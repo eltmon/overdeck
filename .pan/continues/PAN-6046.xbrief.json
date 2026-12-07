@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6046",
   "created": "2026-12-07T08:44:33.866Z",
-  "updated": "2026-12-07T09:44:10.922Z",
+  "updated": "2026-12-07T09:44:17.471Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -268,6 +268,11 @@
     "chromium-import.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T09:44:10.922Z"
+    },
+    "tab-passwords": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6046",
+      "claimedAt": "2026-12-07T09:44:17.471Z"
     }
   }
 }
