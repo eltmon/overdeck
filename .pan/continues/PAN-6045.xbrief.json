@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6045",
   "created": "2026-12-06T22:29:17.929Z",
-  "updated": "2026-12-07T00:22:57.182Z",
+  "updated": "2026-12-07T00:23:29.858Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -226,19 +226,70 @@
       "claimedAt": "2026-12-07T00:19:15.484Z"
     },
     "json-cookies": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6045",
-      "claimedAt": "2026-12-07T00:22:54.095Z"
+      "claimedAt": "2026-12-07T00:22:54.095Z",
+      "doneAt": "2026-12-07T00:23:29.858Z"
     },
     "import-plan": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6045",
-      "claimedAt": "2026-12-07T00:22:55.548Z"
+      "claimedAt": "2026-12-07T00:22:55.548Z",
+      "doneAt": "2026-12-07T00:23:29.858Z"
     },
     "import-write": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6045",
-      "claimedAt": "2026-12-07T00:22:57.182Z"
+      "claimedAt": "2026-12-07T00:22:57.182Z",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "json-cookies.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "json-cookies.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "json-cookies.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "json-cookies.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "import-plan.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "import-plan.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "import-plan.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "import-plan.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "import-write.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "import-write.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "import-write.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
+    },
+    "import-write.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:23:29.858Z"
     }
   }
 }
