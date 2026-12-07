@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T07:17:40.937Z",
+  "updated": "2026-12-07T07:18:03.608Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -510,9 +510,26 @@
       "doneAt": "2026-12-07T07:12:29.518Z"
     },
     "ports-cli-mcp": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6047",
-      "claimedAt": "2026-12-07T07:17:40.937Z"
+      "claimedAt": "2026-12-07T07:17:40.937Z",
+      "doneAt": "2026-12-07T07:18:03.608Z"
+    },
+    "ports-cli-mcp.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:18:03.608Z"
+    },
+    "ports-cli-mcp.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:18:03.608Z"
+    },
+    "ports-cli-mcp.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:18:03.608Z"
+    },
+    "ports-cli-mcp.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:18:03.608Z"
     }
   }
 }
