@@ -41,6 +41,7 @@ import { checkAgentUrl, type NavigationPolicyInput } from './navigation-policy.j
 import { resolveDialog } from './page-dialogs.js';
 import { BrowserControlInterrupted } from './session-control.js';
 import { runOnSystemLane } from './tab-control.js';
+import { blockedPrints } from './tab-print.js';
 
 /** What the operations need from the browser host (the routes adapt `ServerBrowser`). */
 export interface AgentBrowserHost {
@@ -183,6 +184,7 @@ export class AgentBrowser {
       observeTabEvents: this.deps.host.observeTabEvents,
       dialog: () => (tab.dialog ? { type: tab.dialog.type, message: tab.dialog.message } : null),
       fileChooser: () => (tab.fileChooser ? { multiple: tab.fileChooser.multiple, accept: tab.fileChooser.accept } : null),
+      blockedPrints: () => blockedPrints(tab),
       ...(pageChange ? { pageChange } : {}),
     };
   }

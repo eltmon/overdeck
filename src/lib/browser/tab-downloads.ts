@@ -163,6 +163,35 @@ export async function saveUrlAsDownload(tab: ServerTab, internals: BrowserHostIn
   }
 }
 
+/**
+ * PAN-6043 (D-12): saves bytes the host made (a printed page) as a download of the tab, listed in
+ * the downloads shelf like a page download. Resolves once it is saved or failed.
+ */
+export async function saveBufferAsDownload(tab: ServerTab, internals: BrowserHostInternals, fileName: string, buffer: Uint8Array): Promise<void> {
+  const state = byTab.get(tab.tabId);
+  if (!state) return;
+  const entry = addEntry(state, internals, null, fileName, tab.page.url());
+  try {
+    const path = await reserveDownloadPath(internals.readConfig().downloadsDir, entry.item.fileName);
+    entry.path = path;
+    await writeFile(path, buffer);
+    update(state, entry, {
+      fileName: basename(path),
+      state: 'completed',
+      sizeBytes: buffer.byteLength,
+      completedAt: new Date(internals.now()).toISOString(),
+    });
+  } catch (error) {
+    if (entry.path) await rm(entry.path, { force: true }).catch(() => undefined);
+    entry.path = null;
+    update(state, entry, {
+      state: 'failed',
+      completedAt: new Date(internals.now()).toISOString(),
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 /** The tab's download, or null when the tab or the download is not known. */
 export function findTabDownload(tabId: string, downloadId: string): TabDownload | null {
   return byTab.get(tabId)?.entries.find((entry) => entry.item.id === downloadId) ?? null;

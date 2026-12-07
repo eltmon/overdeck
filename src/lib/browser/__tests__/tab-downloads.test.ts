@@ -1,12 +1,12 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Effect, Exit, Queue, Scope } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ViewerOutput } from '../host-types.js';
-import { cancelTabDownload, findTabDownload, reserveDownloadPath, safeFileName } from '../tab-downloads.js';
+import type { BrowserHostInternals, ViewerOutput } from '../host-types.js';
+import { cancelTabDownload, findTabDownload, reserveDownloadPath, safeFileName, saveBufferAsDownload } from '../tab-downloads.js';
 import { fakeDownload, hostHarness, settle, stopServerBrowser, type HostHarness } from './browser-host-fakes.js';
 
 // PAN-6039 (WI-14, D-9): a tab's downloads land in the server's downloads folder.
@@ -77,6 +77,19 @@ describe('tab downloads', () => {
     expect(latest[0]!.fileName).toBe('file-1.txt');
     expect(latest.at(-1)!.fileName).toBe('file-20.txt');
     expect(readdirSync(dir)).toHaveLength(21);
+    await close();
+  });
+
+  it('saves bytes the host made as a completed download (PAN-6043 D-12)', async () => {
+    const harness = hostHarness({ config: { downloadsDir: dir } });
+    const { snapshot, lists, close } = await setup(harness);
+    const host = await harness.host();
+    const internals = { readConfig: () => ({ downloadsDir: dir }), now: Date.now } as unknown as BrowserHostInternals;
+    await Effect.runPromise(host.withLiveTab(snapshot.tabId, (tab) => saveBufferAsDownload(tab, internals, 'Page.pdf', Buffer.from('%PDF'))));
+    await vi.waitFor(async () =>
+      expect((await lists()).at(-1)).toEqual([expect.objectContaining({ fileName: 'Page.pdf', state: 'completed', sizeBytes: 4, url: 'https://a.test/' })]),
+    );
+    expect(readFileSync(join(dir, 'Page.pdf'), 'utf8')).toBe('%PDF');
     await close();
   });
 
