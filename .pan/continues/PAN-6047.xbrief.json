@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T04:16:46.057Z",
+  "updated": "2026-12-07T04:17:18.042Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,30 @@
       "doneAt": "2026-12-07T04:09:01.363Z"
     },
     "dev-server-attribution": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6047",
-      "claimedAt": "2026-12-07T04:16:46.057Z"
+      "claimedAt": "2026-12-07T04:16:46.057Z",
+      "doneAt": "2026-12-07T04:17:18.042Z"
+    },
+    "dev-server-attribution.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:17:18.042Z"
+    },
+    "dev-server-attribution.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:17:18.042Z"
+    },
+    "dev-server-attribution.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:17:18.042Z"
+    },
+    "dev-server-attribution.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:17:18.042Z"
+    },
+    "dev-server-attribution.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:17:18.042Z"
     }
   }
 }
