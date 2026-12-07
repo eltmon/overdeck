@@ -301,8 +301,8 @@ export const make = (deps: ServerBrowserDeps) =>
             await makeContextBlocks(deps, tabs)(context, profileId);
             await installDocumentRoute(context, tabs, internals);
           },
-          onContextOpen: (context, profileId, isolationKey) => sessionCookies.attach(context, profileId, isolationKey),
-          onContextClosing: (context, profileId) => sessionCookies.detach(context, profileId),
+          onContextOpen: (context, profileId, isolationKey) => sessionCookies.attach(context, profileId, isolationKey).then(() => desktopTabs.serverContextOpened(context, profileId, isolationKey)),
+          onContextClosing: (context, profileId) => (desktopTabs.serverContextClosing(context, profileId), sessionCookies.detach(context, profileId)),
           // PAN-6047 D-2, D-5: linked partitions launch through home's SOCKS servers.
           ...(deps.linkedProxy ? { linkedProxy: deps.linkedProxy.portFor, releaseLinkedProxy: deps.linkedProxy.release } : {}),
         });

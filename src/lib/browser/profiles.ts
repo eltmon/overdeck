@@ -613,13 +613,13 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
         // No cookies to clear when it is not open; closing it drops every incognito cookie.
         const context = await run(browser.liveContext(profileId));
         if (context === null) return { removed: 0, reloadedTabs: 0 };
-        if (scope === 'google') return { ...(await clearProfileCookies(context, scope)), reloadedTabs: 0 };
+        if (scope === 'google') return { ...(await clearProfileCookies(context, scope, profileId)), reloadedTabs: 0 };
         const removed = (await countCookies(profileId)) ?? 0;
         return { removed, reloadedTabs: await run(browser.restartPartition(profileId)) };
       }
       const context = await run(browser.partitionContext(profileId));
       // PAN-6045 H-4: under the cookie lock, then the session snapshot is rewritten so a stale one cannot resurrect them.
-      const { removed } = await withCookieMutationLock(profileId, () => clearProfileCookies(context, scope));
+      const { removed } = await withCookieMutationLock(profileId, () => clearProfileCookies(context, scope, profileId));
       await run(browser.saveSessionCookies(profileId));
       if (scope === 'google' || (await deps.sites.deleteTrustForProfile(profileId)) === 0) return { removed, reloadedTabs: 0 };
       return { removed, reloadedTabs: await run(browser.restartPartition(profileId)) };

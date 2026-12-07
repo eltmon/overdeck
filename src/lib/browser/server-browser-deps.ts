@@ -66,6 +66,8 @@ export interface ServerBrowserDeps {
   readonly desktopChannel?: DesktopBrowserChannelShape;
   /** PAN-6050 CP-14.6: whether agent-opened tabs may render natively; absent → the checkpoint's default. */
   readonly agentTabsNative?: boolean;
+  /** PAN-6050 D-6: the cookie mirror's base-file directory; absent → `<OVERDECK_HOME>/browser/cookie-mirror`. */
+  readonly cookieMirrorDir?: () => string;
   /** PAN-6050: Playwright's connection to a desktop tab's relay endpoint; a fake in tests. */
   readonly connectDesktopPage?: (endpoint: string) => Promise<{ readonly browser: { close: () => Promise<void> }; readonly page: Page }>;
   /** PAN-6047: a linked machine's label by environment id; null when it is no longer linked. */

@@ -24,6 +24,8 @@
  *
  * `render` lives in the live snapshot only (D7 of the epic: derivable, never persisted).
  */
+import { join as joinPath } from 'node:path';
+
 import { BROWSER_NATIVE_UNSUPPORTED_COPY, type BrowserTabRender, type BrowserTabSnapshot } from '@overdeck/contracts';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -39,6 +41,8 @@ import type { BrowserHostInternals, ServerTab } from '../host-types.js';
 import type { ServerBrowserDeps } from '../server-browser-deps.js';
 import type { LinkedPolicyClass } from '../network/linked-socks.js';
 import { connectDesktopPage, INCOGNITO_BROWSER_PROFILE_ID } from '../server-browser-contexts.js';
+import { getOverdeckHome } from '../../paths.js';
+import { createCookieMirror, setActiveCookieMirror, type MirrorContext } from './cookie-mirror.js';
 import { agentLeads, onAgentLeadChanged, takeControl } from '../tab-control.js';
 import { unavailableDesktopBrowserChannel, type DesktopBrowserChannelShape } from './desktop-channel.js';
 
@@ -110,6 +114,8 @@ export interface DesktopTabsDeps {
   readonly onCrash: (tab: ServerTab) => void;
   /** CP-14.6; defaults to {@link AGENT_TABS_RENDER_NATIVELY}. */
   readonly agentTabsNative?: boolean;
+  /** D-6: where the cookie mirror keeps its base files (hashes only). */
+  readonly cookieMirrorDir: () => string;
 }
 
 /** The host's render-mode seam (D-2, FR-6). */
@@ -130,6 +136,9 @@ export interface DesktopTabs {
     serverPage: () => Promise<{ readonly page: Page; readonly context: BrowserContext }>,
   ) => Promise<OpenedPage>;
   readonly seams: ServerBrowserDesktopSeams;
+  /** D-6: the server context of a local profile opened or is closing (the cookie mirror's hooks). */
+  readonly serverContextOpened: (context: MirrorContext, profileId: string, isolationKey: string | undefined) => Promise<void>;
+  readonly serverContextClosing: (context: MirrorContext, profileId: string) => void;
   readonly dispose: () => void;
 }
 
@@ -142,6 +151,10 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
   const { channel } = deps;
   const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
   const openers = new Map<string, DesktopTabOpener>();
+  // D-6: one cookie jar per local profile across render modes.
+  const cookieMirror = createCookieMirror({ channel, baseDir: deps.cookieMirrorDir, warn: internals.warn });
+  setActiveCookieMirror(cookieMirror);
+  const mirrored = (snapshot: BrowserTabSnapshot) => snapshot.executionHost.kind === 'local' && snapshot.profileId !== INCOGNITO_BROWSER_PROFILE_ID;
 
   const conditions = (): RenderConditions => ({
     connected: channel.available && channel.isConnected(),
@@ -207,6 +220,11 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
     }
     const scope = await run(Scope.make());
     const closeScope = () => run(Scope.close(scope, Exit.void));
+    // D-6 rule 1: the partition joins the profile's server jar before it serves the tab.
+    if (mirrored(snapshot)) await cookieMirror.partitionLive(profileId, tabId);
+    const leaveMirror = () => {
+      if (mirrored(snapshot)) cookieMirror.partitionGone(profileId, tabId);
+    };
     try {
       const endpoint = await run(channel.endpoint(tabId).pipe(Scope.provide(scope)));
       const { browser, page } = await deps.connect(endpoint);
@@ -222,6 +240,7 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
             await browser.close().catch(() => undefined);
             await closeScope();
             await closeGuest();
+            leaveMirror();
             releaseProxy();
           },
         },
@@ -230,6 +249,7 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
       internals.warn('[browser] could not connect to a desktop tab:', error);
       await closeScope();
       await closeGuest();
+      leaveMirror();
       releaseProxy();
       return null;
     }
@@ -345,7 +365,12 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
     noteOpener: (tabId, opener) => void openers.set(tabId, opener),
     pageFor,
     seams: { renderTab },
+    serverContextOpened: (context, profileId, isolationKey) =>
+      isolationKey === undefined && profileId !== INCOGNITO_BROWSER_PROFILE_ID ? cookieMirror.serverOpened(profileId, context) : Promise.resolve(),
+    serverContextClosing: (context, profileId) => cookieMirror.serverClosed(profileId, context),
     dispose: () => {
+      cookieMirror.dispose();
+      setActiveCookieMirror(null);
       if (watching) Effect.runFork(Fiber.interrupt(watching));
       if (humanInputs) Effect.runFork(Fiber.interrupt(humanInputs));
       stopLeadWatch();
@@ -363,5 +388,6 @@ export function desktopTabsOf(internals: BrowserHostInternals, deps: ServerBrows
     ...(deps.linkedProxy ? { linkedProxy: deps.linkedProxy } : {}),
     onCrash,
     ...(deps.agentTabsNative === undefined ? {} : { agentTabsNative: deps.agentTabsNative }),
+    cookieMirrorDir: deps.cookieMirrorDir ?? (() => joinPath(getOverdeckHome(), 'browser', 'cookie-mirror')),
   });
 }
