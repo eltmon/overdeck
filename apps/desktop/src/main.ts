@@ -261,7 +261,10 @@ function createTerminalWindow(sessionName: string, title: string): BrowserWindow
 // ─── IPC: basic handlers ──────────────────────────────────────────────────────
 
 function registerIpcHandlers(): void {
-  onTrusted(WEB_LINK_IPC.READY, (event) => webLinks.ready(event.sender));
+  // Only the main window takes links; a terminal or popout window never becomes the target.
+  onTrusted(WEB_LINK_IPC.READY, (event) => {
+    if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) webLinks.ready(event.sender);
+  });
   // PAN-6050: the webview host layer's channels (native browser tabs).
   installNativeBrowserIpc({
     host: desktopBrowserHost,
