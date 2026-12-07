@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6238",
   "created": "2026-12-07T14:31:49.231Z",
-  "updated": "2026-12-07T15:02:57.204Z",
+  "updated": "2026-12-07T15:03:09.615Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -128,6 +128,11 @@
     "antigravity-live-check.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T15:02:57.204Z"
+    },
+    "bots-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6238",
+      "claimedAt": "2026-12-07T15:03:09.614Z"
     }
   }
 }
