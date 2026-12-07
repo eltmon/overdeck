@@ -30,8 +30,9 @@ absent — it never changes a present value and never throws.
 `isolatedCallerOf` and the MCP transports (PAN-6304): a tool whose every route the fence refuses sets
 `fencedForIsolated` on its `OverdeckTool`, and `visibleTools` hides it from an isolated token's `tools/list`,
 instead of offering a tool that can only ever answer HTTP 403. `src/dashboard/server/__tests__/isolated-mcp-tools.test.ts`
-proves marker ⇔ always fenced: it drives every tool's real route against the real fence and fails if a marked
-tool has an unfenced request or an unmarked tool has none. `pan mcp serve` computes the flag once at start, not
+proves marker ⇔ always fenced for every `audience: 'any'`, non-`approve` tool: it drives each tool's real route
+against the real fence and fails if a marked tool has an unfenced request or an unmarked tool has none. Agent-only
+and `approve` tools have no marker check there. `pan mcp serve` computes the flag once at start, not
 per request — a stdio server serves one caller for its whole life.
 
 ## The pieces
