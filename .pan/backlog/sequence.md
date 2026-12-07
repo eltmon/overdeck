@@ -1,12 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-07T03:54:54Z · model: claude-opus-5-5 · open: 787_
+_Last sequenced: 2026-12-07T04:47:34Z · model: claude-opus-5-5 · open: 787_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
 | 1 | PAN-6264 | M | medium | ok |  |  | One-click pause for all notifications (push, browser, TTS, pipeline/PR notices) from a home-page bell icon, one server-side state. |
+| 1 | PAN-6270 | XS | critical | ok |  |  | no-loss.test.ts beforeAll cold import hits 5 s hook timeout under CI load; flake blocks merges. In pipeline. |
 | 6 | PAN-6230 | L | high | ok |  |  | Finish the panopticon rename: live text, tests, tool output show Overdeck; add pan project rename-key; CI guard against new uses. |
 | 6 | PAN-6236 | L | high | ok |  |  | Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -356,7 +357,6 @@ _Last sequenced: 2026-12-07T03:54:54Z · model: claude-opus-5-5 · open: 787_
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
 | 306 | PAN-6043 | L | medium | ok |  |  | Agent observability: console, network, HAR, intercept, emulation, storage, PDF, recording; P6 merged. |
-| 308 | PAN-6045 | L | medium | ok |  |  | Import cookies from Chrome-family, Firefox/Zen, Safari and JSON on macOS/Linux/Windows; needs P8 profiles. |
 | 310 | PAN-6047 | L | medium | ok |  |  | Dev-server discovery; browse linked-machine and Fly workspaces through their network; needs P2 (P6 merged). |
 | 310 | PAN-6138 | L | low | ok |  |  | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
 | 311 | PAN-1311 | M | high | needs-refinement |  |  | Swarm: fast-track tier |
@@ -803,6 +803,10 @@ New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). 
 
 New in-pipeline operator request; pinned at rank 1 per the in-pipeline rule. Body names every channel and the shared isNotificationsPaused() check, so it is well defined and has no cross-referenced dependencies.
 
+### PAN-6270 (rank 1)
+
+New issue already in the pipeline, pinned at rank 1; a CI flake that blocks unrelated merges and burns verification attempts is substrate-critical.
+
 ### PAN-6230 (rank 6)
 
 New in-pipeline issue from a direct operator instruction (2026-12-06) after a bot showed the old project key to a user; it also owns friction-log item 6, so it is placed with the other new in-pipeline items.
@@ -1111,10 +1115,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 
 New substrate issue: small change that removes an admission wait from about 17% of verifications.
 
-### PAN-6116 (rank 19)
-
-New substrate issue: typecheck lanes are the largest local CPU and memory consumer, and reruns are common, so a small change has broad effect.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1122,7 +1122,7 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-07T03:54:54Z",
+  "generatedAt": "2026-12-07T04:47:34Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 787,
@@ -1150,6 +1150,19 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "dependsOn": [],
       "why": "One-click pause for all notifications (push, browser, TTS, pipeline/PR notices) from a home-page bell icon, one server-side state.",
       "rationale": "New in-pipeline operator request; pinned at rank 1 per the in-pipeline rule. Body names every channel and the shared isNotificationsPaused() check, so it is well defined and has no cross-referenced dependencies.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6270",
+      "rank": 1,
+      "size": "XS",
+      "importance": "critical",
+      "score": 85,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "no-loss.test.ts beforeAll cold import hits 5 s hook timeout under CI load; flake blocks merges. In pipeline.",
+      "rationale": "New issue already in the pipeline, pinned at rank 1; a CI flake that blocks unrelated merges and burns verification attempts is substrate-critical.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5656,19 +5669,6 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "dependsOn": [],
       "why": "Agent observability: console, network, HAR, intercept, emulation, storage, PDF, recording; P6 merged.",
       "rationale": "Rank unchanged; dropped PAN-6042 (P6 agent browser control) from dependsOn because it merged and closed.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6045",
-      "rank": 308,
-      "size": "L",
-      "importance": "medium",
-      "score": 48,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Import cookies from Chrome-family, Firefox/Zen, Safari and JSON on macOS/Linux/Windows; needs P8 profiles.",
-      "rationale": "Rank unchanged; dropped PAN-6044 from dependsOn because it merged and closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12113,13 +12113,6 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
     {
       "from": "PAN-6035",
       "to": "PAN-6043",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6035",
-      "to": "PAN-6045",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1

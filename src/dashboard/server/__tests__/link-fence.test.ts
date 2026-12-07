@@ -443,6 +443,18 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/browser/agent/dialog': 'refused',
   'POST /api/browser/agent/resize': 'refused',
   'POST /api/browser/agent/appearance': 'refused',
+  // PAN-6043: the observe and environment routes, refused like the P6 agent routes.
+  'POST /api/browser/agent/console': 'refused',
+  'POST /api/browser/agent/network': 'refused',
+  'POST /api/browser/agent/capture': 'refused',
+  'POST /api/browser/agent/intercept': 'refused',
+  'POST /api/browser/agent/emulate': 'refused',
+  'POST /api/browser/agent/cookies': 'refused',
+  'POST /api/browser/agent/storage': 'refused',
+  'POST /api/browser/agent/clipboard': 'refused',
+  'POST /api/browser/agent/pdf': 'refused',
+  'POST /api/browser/agent/download': 'refused',
+  'POST /api/browser/agent/recording': 'refused',
 };
 
 describe('every write a machine token can reach is classified for an agent actor (PAN-6231)', () => {

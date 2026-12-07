@@ -10,6 +10,7 @@ import { ALL_TOOLS, hasAgentId } from '../../../../src/lib/mcp/server.js';
 import { toolHints } from '../../../../src/lib/mcp/tool.js';
 import { APPROVE_TOOLS } from '../../../../src/lib/mcp/tools-approve.js';
 import { BROWSER_TOOLS } from '../../../../src/lib/mcp/tools-browser.js';
+import { BROWSER_OBSERVE_TOOLS } from '../../../../src/lib/mcp/tools-browser-observe.js';
 import { DELEGATE_TOOLS } from '../../../../src/lib/mcp/tools-delegate.js';
 import { LANE_TOOLS } from '../../../../src/lib/mcp/tools-lanes.js';
 import { ORDER_TOOLS } from '../../../../src/lib/mcp/tools-orders.js';
@@ -39,6 +40,18 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   browser_dialog: { method: 'POST', path: '/api/browser/agent/dialog' },
   browser_resize: { method: 'POST', path: '/api/browser/agent/resize' },
   browser_set_appearance: { method: 'POST', path: '/api/browser/agent/appearance' },
+  // PAN-6043: agent browser observe and environment tools.
+  browser_console: { method: 'POST', path: '/api/browser/agent/console' },
+  browser_network: { method: 'POST', path: '/api/browser/agent/network' },
+  browser_capture: { method: 'POST', path: '/api/browser/agent/capture' },
+  browser_intercept: { method: 'POST', path: '/api/browser/agent/intercept' },
+  browser_emulate: { method: 'POST', path: '/api/browser/agent/emulate' },
+  browser_cookies: { method: 'POST', path: '/api/browser/agent/cookies' },
+  browser_storage: { method: 'POST', path: '/api/browser/agent/storage' },
+  browser_clipboard: { method: 'POST', path: '/api/browser/agent/clipboard' },
+  browser_pdf: { method: 'POST', path: '/api/browser/agent/pdf' },
+  browser_download: { method: 'POST', path: '/api/browser/agent/download' },
+  browser_record: { method: 'POST', path: '/api/browser/agent/recording' },
   list_machines: { method: 'GET', path: '/api/fleet/machines' },
   get_plan_usage: { method: 'GET', path: '/api/plan-usage' },
   list_conversations: { method: 'GET', path: '/api/conversations' },
@@ -85,7 +98,7 @@ describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
     for (const tool of [...READ_TOOLS, ...WRITE_TOOLS, ...SCHEDULE_TOOLS, ...PR_LINK_TOOLS, ...APPROVE_TOOLS, ...SKILL_PACK_TOOLS]) {
       expect(tool.audience, tool.name).toBe('any');
     }
-    for (const tool of [...SELF_TOOLS, ...PR_WATCH_TOOLS, ...BROWSER_TOOLS]) {
+    for (const tool of [...SELF_TOOLS, ...PR_WATCH_TOOLS, ...BROWSER_TOOLS, ...BROWSER_OBSERVE_TOOLS]) {
       expect(tool.audience, tool.name).toBe('agent');
     }
     expect(SELF_TOOLS.length).toBeGreaterThan(0);
@@ -223,6 +236,18 @@ const EXPECTED_TITLES: Record<string, string> = {
   browser_dialog: 'Answer browser dialog',
   browser_resize: 'Resize browser viewport',
   browser_set_appearance: 'Set browser color scheme',
+  // PAN-6043: agent browser observe and environment tools.
+  browser_console: 'Read browser console',
+  browser_network: 'Read browser network requests',
+  browser_capture: 'Capture browser network traffic',
+  browser_intercept: 'Change browser request handling',
+  browser_emulate: 'Emulate browser environment',
+  browser_cookies: 'Read or change browser cookies',
+  browser_storage: 'Read or change page storage',
+  browser_clipboard: 'Use browser clipboard',
+  browser_pdf: 'Save page as PDF',
+  browser_download: 'Download file from page',
+  browser_record: 'Record browser tab',
 };
 
 describe('tools/list titles and hints (PAN-6237)', () => {
@@ -288,6 +313,7 @@ describe('tools/list titles and hints (PAN-6237)', () => {
     ['DELEGATE_TOOLS', DELEGATE_TOOLS],
     ['LANE_TOOLS', LANE_TOOLS],
     ['BROWSER_TOOLS', BROWSER_TOOLS],
+    ['BROWSER_OBSERVE_TOOLS', BROWSER_OBSERVE_TOOLS],
   ] as const)('every tool in %s has its PRD-table title', async (_group, group) => {
     const listed = new Map((await listAll()).map((t) => [t.name, t]));
     expect(group.length).toBeGreaterThan(0);

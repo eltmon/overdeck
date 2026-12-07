@@ -12,6 +12,7 @@ import {
   type AgentSessionsHost,
   type SessionTab,
 } from '../agent-sessions.js';
+import { runningRecordings } from '../agent-recording-state.js';
 import { BrowserControlBusyError } from '../tab-control.js';
 
 // PAN-6042 D-5/D-6/D-7: the current-tab rule, claims, limits, the idle sweep and the agent pointer.
@@ -186,6 +187,35 @@ describe('claims (D-5)', () => {
   });
 });
 
+describe('claimEnded (PAN-6043 D-17)', () => {
+  it('fires once when the claim is released, and not for a tab with no claim', async () => {
+    const fake = fakeHost([tab('t1'), tab('t2')]);
+    const claimEnded = vi.fn();
+    const sessions = new AgentSessions({ ...fake.host, claimEnded });
+    await sessions.claim(agent('a'), { tabId: 't1', agent: null });
+    sessions.release(agent('a'), 't1');
+    sessions.release(agent('a'), 't1');
+    sessions.release(agent('a'), 't2');
+    expect(claimEnded).toHaveBeenCalledTimes(1);
+    expect(claimEnded).toHaveBeenCalledWith('t1', 'a');
+  });
+
+  it('fires when the idle sweep releases a claim and when it closes a claimed tab', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const fake = fakeHost([tab('watched', 1), tab('opened')]);
+    const claimEnded = vi.fn();
+    const sessions = new AgentSessions({ ...fake.host, claimEnded });
+    await sessions.claim(agent('a'), { tabId: 'watched', agent: null });
+    sessions.recordOpened(agent('a'), 'opened');
+    await sessions.claim(agent('a'), { tabId: 'opened', agent: null });
+    vi.setSystemTime(AGENT_TAB_IDLE_MS);
+    await sessions.sweep();
+    expect(fake.host.closeTab).toHaveBeenCalledWith('opened');
+    expect(claimEnded.mock.calls.map(([tabId]) => tabId).sort()).toEqual(['opened', 'watched']);
+  });
+});
+
 describe('recordAction', () => {
   it('keeps the newest 50 actions with their outcome', async () => {
     const sessions = new AgentSessions(fakeHost().host);
@@ -221,5 +251,20 @@ describe('pointerFor', () => {
   it('does nothing without viewers', async () => {
     const sessions = new AgentSessions(fakeHost().host);
     await expect(sessions.pointerFor({ viewerSet: new Set() })({ x: 1, y: 1 }, 'click')).resolves.toBeUndefined();
+  });
+
+  it('draws the pointer into a running recording, also without viewers (PAN-6043 D-14)', async () => {
+    vi.useFakeTimers();
+    const sessions = new AgentSessions(fakeHost().host);
+    const tab = { viewerSet: new Set<{ push: (output: unknown) => void }>() };
+    const evaluate = vi.fn(async () => undefined);
+    runningRecordings.set(tab, { owner: 'a', encoder: { evaluate } as never, session: {} as never, startedAt: 't', framesInFlight: new Set() });
+    const reported = sessions.pointerFor(tab)({ x: 10, y: 20 }, 'click');
+    await vi.advanceTimersByTimeAsync(AGENT_CURSOR_MOVE_MS + AGENT_CURSOR_CLICK_LEAD_MS);
+    await reported;
+    expect(evaluate.mock.calls.map(([, arg]) => arg)).toEqual([
+      [10, 20, false],
+      [10, 20, true],
+    ]);
   });
 });

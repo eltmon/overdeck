@@ -42,6 +42,9 @@ export class FakeRequest {
   isNavigationRequest() {
     return true;
   }
+  resourceType() {
+    return 'document';
+  }
   frame() {
     return this.frameRef;
   }

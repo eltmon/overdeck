@@ -25,11 +25,24 @@ export const pasteScript = (text: string, html: string | undefined) => `(() => {
 
 const stops = new WeakMap<ServerTab, () => void>();
 
+/** PAN-6043 (D-11): the last text the page copied or an agent wrote, per tab. */
+const lastText = new WeakMap<object, string>();
+
+export const recordClipboardText = (tab: object, text: string): void => {
+  lastText.set(tab, text);
+};
+
+/** The last text the tab's page copied or an agent wrote to it, or null. */
+export const lastClipboardText = (tab: object): string | null => lastText.get(tab) ?? null;
+
 export const feature: TabChromeFeature = {
   install: async (tab) => {
     stops.set(
       tab,
-      onProbeEvent(tab, 'copy', ({ text }) => pushChromeOutput(tab, { type: 'clipboard', text }, { controllerOnly: true })),
+      onProbeEvent(tab, 'copy', ({ text }) => {
+        recordClipboardText(tab, text);
+        pushChromeOutput(tab, { type: 'clipboard', text }, { controllerOnly: true });
+      }),
     );
   },
   input: (tab, _viewer, message) =>
