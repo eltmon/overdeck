@@ -1,0 +1,34 @@
+/* The capture button and the recording indicator (PAN-6052, D-15). The recording dot is the one
+   coloured signal in the toolbar: --destructive, a live action the person must end. */
+.recording {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.recording:hover {
+  background: var(--secondary);
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--destructive);
+}
+
+.elapsed {
+  font-family: var(--font-mono-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}

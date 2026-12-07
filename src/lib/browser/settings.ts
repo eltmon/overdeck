@@ -13,6 +13,8 @@
  *
  * PAN-6047 (WI-18, §5.11) adds `network`: a partial input writes only the
  * `browser.network.*` paths it sets, validated strictly (a bad value names its field).
+ * PAN-6052 (P16) adds the Captures keys `capture_retention_days`, `recording_frame_rate` and
+ * `recording_show_input`, validated the same way.
  */
 import { readFile } from 'node:fs/promises';
 import {
@@ -21,6 +23,7 @@ import {
   type BrowserIdentityMode,
   type BrowserOpenLinksIn,
   type BrowserProfileScope,
+  type BrowserRecordingFrameRate,
   type BrowserSearchEngine,
 } from '@overdeck/contracts';
 import { Option, Schema } from 'effect';
@@ -68,6 +71,10 @@ export interface BrowserProfileSettings {
   readonly keepSessionCookies: boolean;
   // PAN-6047 Network.
   readonly network: NormalizedBrowserNetwork;
+  // PAN-6052 Captures.
+  readonly captureRetentionDays: number;
+  readonly recordingFrameRate: BrowserRecordingFrameRate;
+  readonly recordingShowInput: boolean;
 }
 
 export type BrowserProfileSettingsInput = Omit<Partial<BrowserProfileSettings>, 'network'> & {
@@ -105,6 +112,9 @@ const KEY_PATHS = {
   executable: 'executable',
   keepSessionCookies: 'keep_session_cookies',
   network: 'network',
+  captureRetentionDays: 'capture_retention_days',
+  recordingFrameRate: 'recording_frame_rate',
+  recordingShowInput: 'recording_show_input',
 } as const satisfies Record<keyof BrowserProfileSettings, keyof YamlBrowserConfig>;
 
 /** PAN-6039: keys the config normalizer validates; their view reads the normalized value. */
@@ -119,6 +129,9 @@ const GENERAL_KEYS = [
   'downloadsDir',
   'executable',
   'keepSessionCookies',
+  'captureRetentionDays',
+  'recordingFrameRate',
+  'recordingShowInput',
 ] as const satisfies ReadonlyArray<keyof BrowserProfileSettings & keyof NormalizedBrowserConfig>;
 type GeneralKey = (typeof GENERAL_KEYS)[number];
 
@@ -204,6 +217,9 @@ function viewFromDocument(doc: Document): BrowserProfileSettings {
     executable: normalizedKey('executable', raw),
     keepSessionCookies: normalizedKey('keepSessionCookies', raw),
     network: normalizeBrowserNetwork(raw.network, DEFAULT_BROWSER_NETWORK, () => undefined),
+    captureRetentionDays: normalizedKey('captureRetentionDays', raw),
+    recordingFrameRate: normalizedKey('recordingFrameRate', raw),
+    recordingShowInput: normalizedKey('recordingShowInput', raw),
   };
 }
 

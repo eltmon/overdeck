@@ -5,7 +5,7 @@
  * can tell a tab limit (409 `tab_limit_reached`) or an engine that cannot run (503
  * `browser_unavailable`) from other failures.
  */
-import type { BrowserExecutionHost, BrowserHostStatus, BrowserTabListResult, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts'
+import type { BrowserDocumentRef, BrowserExecutionHost, BrowserHostStatus, BrowserTabListResult, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts'
 
 import { dashboardMutationJsonHeaders } from './wsTransport'
 
@@ -65,12 +65,14 @@ export async function listOwnerTabs(owner: BrowserTabOwner): Promise<readonly Br
 /**
  * PAN-6045: `profileId` opens the tab in that profile (the cookie-import wizard's "Open a tab with this profile").
  * PAN-6047: `executionHost` opens it on that machine (D-12, operator only).
+ * PAN-6052: `document` opens a local file named by an explorer root and a path in it.
  */
 export function openBrowserTab(input: {
   readonly owner: BrowserTabOwner
   readonly url?: string
   readonly profileId?: string
   readonly executionHost?: BrowserExecutionHost
+  readonly document?: BrowserDocumentRef
 }): Promise<BrowserTabSnapshot> {
   return call<BrowserTabSnapshot>('/api/browser/tabs', {
     method: 'POST',
@@ -79,6 +81,7 @@ export function openBrowserTab(input: {
       ...(input.url ? { url: input.url } : {}),
       ...(input.profileId ? { profileId: input.profileId } : {}),
       ...(input.executionHost ? { executionHost: input.executionHost } : {}),
+      ...(input.document ? { document: input.document } : {}),
     }),
   })
 }
@@ -93,6 +96,14 @@ export async function getOwnerDefaultExecutionHost(owner: BrowserTabOwner): Prom
 /** PAN-6047: opens the tab again on another machine (`POST /api/browser/tabs/:tabId/reopen`), closing the old one. */
 export function reopenBrowserTabOn(tabId: string, executionHost: BrowserExecutionHost): Promise<BrowserTabSnapshot> {
   return call<BrowserTabSnapshot>(`${tabPath(tabId)}/reopen`, { method: 'POST', body: JSON.stringify({ executionHost }) })
+}
+
+/**
+ * PAN-6052 (D-16a): navigates a tab through the route, which opens a `file:///` address as a local
+ * document (the stream never carries one).
+ */
+export function navigateBrowserTab(tabId: string, url: string): Promise<BrowserTabSnapshot> {
+  return call<BrowserTabSnapshot>(`${tabPath(tabId)}/navigate`, { method: 'POST', body: JSON.stringify({ url }) })
 }
 
 export function closeBrowserTab(tabId: string): Promise<void> {

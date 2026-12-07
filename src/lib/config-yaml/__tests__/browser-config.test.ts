@@ -39,6 +39,9 @@ describe('config-yaml browser block (PAN-6037)', () => {
       cookieImport: true,
       cookieImportSet: false,
       keepSessionCookies: true,
+      captureRetentionDays: 30,
+      recordingFrameRate: 30,
+      recordingShowInput: true,
       network: {
         portDiscovery: true,
         localhostLabels: false,
@@ -218,6 +221,35 @@ describe('config-yaml browser General keys (PAN-6039, §6.5)', () => {
     expect(parseBrowserViewportSetting('preset:pixel-7')).toEqual({ _tag: 'Preset', presetId: 'pixel-7', orientation: 'portrait' });
     expect(parseBrowserViewportSetting('freeform:800x600')).toEqual({ _tag: 'Freeform', width: 800, height: 600 });
     expect(parseBrowserViewportSetting('freeform:3840x3840')).toBeNull();
+  });
+});
+
+describe('config-yaml browser Captures keys (PAN-6052, D-3, D-5, D-7)', () => {
+  const normalize = (block: YamlBrowserConfig) => normalizeBrowserConfig(block, DEFAULT_NORMALIZED_BROWSER);
+
+  it('defaults to 30 days, 30 fps and input shown', () => {
+    expect(normalize({})).toMatchObject({ captureRetentionDays: 30, recordingFrameRate: 30, recordingShowInput: true });
+  });
+
+  it('reads valid values', () => {
+    expect(normalize({ capture_retention_days: 365, recording_frame_rate: 60, recording_show_input: false })).toMatchObject({
+      captureRetentionDays: 365,
+      recordingFrameRate: 60,
+      recordingShowInput: false,
+    });
+    expect(normalize({ capture_retention_days: 1 }).captureRetentionDays).toBe(1);
+  });
+
+  it('rejects out-of-range values with a message naming the key', () => {
+    expect(() => normalize({ capture_retention_days: 0 })).toThrow(
+      'config.yaml: browser.capture_retention_days must be a whole number from 1 to 365 (got: 0)',
+    );
+    expect(() => normalize({ capture_retention_days: 366 })).toThrow(/browser\.capture_retention_days .*\(got: 366\)/);
+    expect(() => normalize({ capture_retention_days: 2.5 })).toThrow(/browser\.capture_retention_days/);
+    expect(() => normalize({ recording_frame_rate: 45 })).toThrow('config.yaml: browser.recording_frame_rate must be 30 or 60 (got: 45)');
+    expect(() => normalize({ recording_show_input: 'yes' as unknown as boolean })).toThrow(
+      'config.yaml: browser.recording_show_input must be true or false (got: yes)',
+    );
   });
 });
 

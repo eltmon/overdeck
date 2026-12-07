@@ -353,13 +353,37 @@ function addressUrl(trimmed: string): string | null {
 }
 
 export interface BrowserAddressResolution {
-  readonly kind: "url" | "search"
+  /** PAN-6052: `document` is a local file as a `file:///` address, opened through the tab routes. */
+  readonly kind: "url" | "search" | "document"
   readonly url: string
 }
 
 /**
+ * A `file:///` address of a local path: `file://` input, or a POSIX absolute or Windows drive path
+ * ending in .html, .htm, .pdf or .svg; else null.
+ */
+export function documentAddressForInput(text: string): string | null {
+  if (/^file:\/\//i.test(text)) {
+    try {
+      const parsed = new URL(text)
+      return parsed.protocol === "file:" ? parsed.href : null
+    } catch {
+      return null
+    }
+  }
+  // A bare path is a document only with a document extension, so `/r/programming` stays a search.
+  if (!/\.(?:html?|pdf|svg)$/i.test(text)) return null
+  const encode = (segments: readonly string[]) => segments.map((segment) => encodeURIComponent(segment)).join("/")
+  if (/^\/(?!\/)/.test(text)) return `file://${encode(text.split("/"))}`
+  const drive = /^([a-zA-Z]):[\\/](.*)$/.exec(text)
+  if (drive) return `file:///${drive[1]!.toUpperCase()}:/${encode(drive[2]!.split(/[\\/]/))}`
+  return null
+}
+
+/**
  * What the omnibox opens for typed text: a URL (schemeless hosts get `http` on loopback and
- * `https` elsewhere) or a search with `searchUrlTemplate`. `?` forces a search.
+ * `https` elsewhere), a local document (PAN-6052: `file://`, `/abs/path`, `C:\\path`) or a search
+ * with `searchUrlTemplate`. `?` forces a search.
  */
 export function resolveAddressInput(
   text: string,
@@ -373,6 +397,9 @@ export function resolveAddressInput(
       : { kind: "search", url: fillSearchUrlTemplate(searchUrlTemplate, query) }
   }
   if (trimmed.length === 0) return { kind: "url", url: "about:blank" }
+  // PAN-6052: a local file path or file:// address opens as a document.
+  const document = documentAddressForInput(trimmed)
+  if (document !== null) return { kind: "document", url: document }
   if (/^about:/i.test(trimmed) && !/\s/.test(trimmed)) {
     try {
       return { kind: "url", url: new URL(trimmed).href }

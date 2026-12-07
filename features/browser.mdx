@@ -105,7 +105,8 @@ when the pane changes size. The tab remembers its setting.
 ## Menus
 
 The toolbar **⋯** menu keeps every pane action, including find, history, zoom, appearance, viewport,
-downloads, reload, system-browser, mute, picture-in-picture and floating-player actions. Right-click
+downloads, screenshots and recordings, reload, system-browser, mute, picture-in-picture and
+floating-player actions. Right-click
 a page for editing, link, image, navigation and page actions. A page that handles its own context
 menu keeps it. **Inspect** opens DevTools on the element you right-clicked.
 
@@ -148,6 +149,50 @@ streams the rendered document like any other page.
 Copy and cut place page text on the viewing device's clipboard. Rich paste can send text and HTML
 back to the page. Drop up to 20 files, totalling at most 100 MiB, onto the stream to deliver them to
 the page. **⋯ → Dictate into page** types speech into the focused field.
+
+## Screenshots and recordings
+
+The camera button in the toolbar takes a screenshot of the page; **Shift-click** it to record the tab
+instead. The **⋯** menu has the same actions: **Take screenshot**, and **Record tab** or **Stop
+recording**. Anyone viewing the tab can capture it; you don't need control.
+
+While the tab records, the camera button becomes **Stop recording**, with a red dot and the time
+recorded so far. The recording keeps going if you close the pane, switch tabs or an agent takes
+control. It stops and is saved when you press **Stop recording**, when it reaches 500 MiB or 30
+minutes, when the tab closes, or when the page crashes. Only one recording runs at a time; a second
+start names the tab that is recording. A recording shows your pointer, and, when **Show key
+presses and clicks in recordings** is on, a ring for each click and a label for each key. Keys typed
+into a password field, an iframe or a custom element are never shown.
+
+A saved capture shows a toast with **Copy path**, **Show in folder** and **Open**. A screenshot of a
+tab that belongs to a conversation also offers **Attach to chat**, which adds it to the
+conversation's composer; screenshots over 5 MiB can't be attached, so copy the path instead.
+Recordings can't be attached. Captures are kept in `~/.overdeck/browser/captures/`; see
+[Captures](/configuration/browser#captures) for retention and the frame rate.
+
+## Local files and sharing
+
+The browser opens local `.html`, `.htm`, `.pdf` and `.svg` files from your registered projects:
+
+- In the file explorer, right-click a file and choose **Open in browser**. A file of an issue
+  workspace opens in that issue's browser.
+- Type a path (`/home/you/project/site/index.html`, `C:\project\report.pdf`) or a `file://`
+  address in the address bar. While you type, up to three matching files of the issue's workspace
+  are suggested.
+- Pages you opened appear in history by their `file:///` address, and the address bar shows that
+  address on the page. Opened tabs come back after a restart; a tab whose file is gone shows that
+  its link expired.
+- Drag files from the explorer onto a page to drop them into it, like files from your desktop.
+  Folders can't be dropped.
+
+A local page can read files in its own folder and below, such as its CSS, scripts and images, and
+nothing else. It cannot fetch from or post forms to other sites, open pop-ups, or leave for another
+site by itself; it leaves only when you click a link or press Enter on one.
+
+On a local HTML page, **⋯ → Share as artifact…** shares it as an artifact: a copy the dashboard
+serves at its own `/s/<slug>` link, the same kind `pan artifacts` creates. The dialog shows the link
+with **Copy link** and **Open**. Sharing the same file again updates that artifact. An artifact must be self-contained, so a page that loads its own CSS or scripts from files
+lists what to inline instead.
 
 ## Picture in picture and the floating player
 
@@ -509,4 +554,8 @@ Agents can also read the notes you have not sent yet, on tabs they can reach, wi
 - DevTools is not available in the phone app.
 - Agents cannot change the device scale or set a mobile flag (`pan browser viewport --scale` and
   `--mobile` are refused); they use a Phone or Tablet device size instead.
+- A recording that is running when Overdeck stops is lost.
+- A local page reads only its own folder and below.
+- Local files on a linked machine open on that machine once linked-machine browsing arrives.
+- Agents cannot open local files (`browser_navigate` refuses `file:` addresses).
 - A page that prints while it first loads, before the tab is fully set up, is not caught.

@@ -4,12 +4,14 @@
  * The omnibox's suggestion rows (PAN-6039 WI-21, FR-2, ORCA-44). Follows the order and the
  * 8-row cap of Orca's address-bar suggestions without its code: the history entry the typed text
  * completes to (inline completion), "Switch to tab" rows for the owner's other tabs that match,
- * matching history, matching dev servers, and one search row, always last.
+ * matching history, matching dev servers, and one search row, always last. PAN-6052 adds up to 3
+ * local documents of the owner's workspace (ORCA-44) just before the search row.
  *
  * PAN-6047 (§5.10): a dev-server row's hint is `Dev server · <machine> · :<port>` for a linked
  * machine's server and `Dev server · :<port>` otherwise; stopped servers are not suggested.
  */
 import {
+  BROWSER_DOCUMENT_EXTENSIONS,
   BROWSER_OMNIBOX_MAX_SUGGESTIONS,
   type BrowserHistoryEntry,
   type BrowserSearchEngine,
@@ -23,6 +25,7 @@ export type OmniboxRow =
   | { readonly kind: 'switch'; readonly url: string; readonly title: string; readonly tabId: string; readonly favicon: string | null }
   | { readonly kind: 'history'; readonly url: string; readonly title: string; readonly entryId: string; readonly favicon: string | null }
   | { readonly kind: 'server'; readonly url: string; readonly title: string; readonly hint: string; readonly server: BrowserDevServer }
+  | { readonly kind: 'document'; readonly url: string; readonly title: string }
   | { readonly kind: 'search'; readonly url: string; readonly title: string }
 
 export const SEARCH_ENGINE_LABELS: Readonly<Record<BrowserSearchEngine, string>> = {
@@ -74,6 +77,21 @@ export interface OmniboxInput {
   readonly searchEngine: BrowserSearchEngine
   /** The search URL for the typed text (resolveAddressInput with the configured template). */
   readonly searchUrl: string
+  /** PAN-6052: workspace files matching the text (explorer search), and the workspace's absolute path. */
+  readonly documents?: { readonly rootPath: string; readonly paths: readonly string[] }
+}
+
+/** Most document rows the omnibox shows. */
+export const OMNIBOX_DOCUMENT_ROWS = 3
+
+const isDocumentPath = (path: string) => (BROWSER_DOCUMENT_EXTENSIONS as readonly string[]).some((extension) => path.toLowerCase().endsWith(extension))
+
+/** The `file:///` address of `path` under `rootPath` (both `/`-separated). */
+export function documentRowAddress(rootPath: string, path: string): string {
+  const absolute = `${rootPath.replace(/\\/g, '/').replace(/\/$/, '')}/${path}`
+  const segments = absolute.split('/').map((segment, index) => (index === 0 && /^[a-zA-Z]:$/.test(segment) ? segment : encodeURIComponent(segment)))
+  const joined = segments.join('/')
+  return joined.startsWith('/') ? `file://${joined}` : `file:///${joined}`
 }
 
 export function buildOmniboxSuggestions(input: OmniboxInput): OmniboxRow[] {
@@ -107,8 +125,13 @@ export function buildOmniboxSuggestions(input: OmniboxInput): OmniboxRow[] {
       add({ kind: 'server', url, title: server.label, hint: devServerHint(server), server })
     }
   }
-  // One slot is the search row's, always last.
-  const kept = rows.slice(0, BROWSER_OMNIBOX_MAX_SUGGESTIONS - 1)
+  const documents = (input.documents?.paths ?? [])
+    .filter(isDocumentPath)
+    .slice(0, OMNIBOX_DOCUMENT_ROWS)
+    .map((path): OmniboxRow => ({ kind: 'document', url: documentRowAddress(input.documents!.rootPath, path), title: path }))
+  // One slot is the search row's, always last; document rows keep theirs just before it.
+  const kept = rows.slice(0, BROWSER_OMNIBOX_MAX_SUGGESTIONS - 1 - documents.length)
+  kept.push(...documents)
   kept.push({ kind: 'search', url: input.searchUrl, title: `Search ${SEARCH_ENGINE_LABELS[input.searchEngine]} for “${typed}”` })
   return kept
 }

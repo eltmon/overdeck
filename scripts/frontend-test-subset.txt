@@ -82,6 +82,7 @@ src/components/Pipeline/PipelineView.test.tsx
 src/components/Settings/browser/__tests__/AgentsPanel.test.tsx
 src/components/Settings/browser/__tests__/NetworkPanel.test.tsx
 src/components/Stage/panes/browser/BrowserEgressChip.test.tsx
+src/components/Settings/browser/__tests__/CapturesSection.test.tsx
 src/components/Stage/panes/browser/design/__tests__/DesignPalette.test.tsx
 src/components/Stage/panes/browser/design/__tests__/GrabUi.test.tsx
 src/components/Stage/panes/browser/design/__tests__/MarkupEditor.test.tsx
@@ -303,6 +304,8 @@ src/components/Stage/BrowserFloatingPlayer.test.tsx
 src/components/Stage/HomePane/BrowserHomeCard.test.tsx
 src/components/Stage/panes/EditorPane.test.tsx
 src/components/Stage/panes/BrowserPane.test.tsx
+src/components/Stage/panes/browser/BrowserCaptureButton.test.tsx
+src/components/Stage/panes/browser/BrowserCaptureToast.test.tsx
 src/components/Stage/panes/browser/BrowserContextMenu.test.tsx
 src/components/Stage/panes/browser/BrowserControlStrip.test.tsx
 src/components/Stage/panes/browser/BrowserDeviceToolbar.test.tsx
@@ -318,13 +321,16 @@ src/components/Stage/panes/browser/BrowserOmnibox.test.tsx
 src/components/Stage/panes/browser/BrowserPagePrompt.test.tsx
 src/components/Stage/panes/browser/BrowserPaneMessage.test.tsx
 src/components/Stage/panes/browser/BrowserSelectMenu.test.tsx
+src/components/Stage/panes/browser/BrowserShareArtifactDialog.test.tsx
 src/components/Stage/panes/browser/BrowserStreamView.test.tsx
 src/components/Stage/panes/browser/BrowserTabStrip.test.tsx
 src/components/Stage/panes/browser/BrowserToolbar.test.tsx
 src/components/Stage/panes/browser/BrowserZoomIndicator.test.tsx
 src/components/Stage/panes/browser/browserOmniboxSuggestions.test.ts
 src/components/Stage/panes/browser/browserPictureInPicture.test.ts
+src/components/Stage/panes/browser/useBrowserChrome.test.tsx
 src/components/Stage/panes/browser/useBrowserClipboard.test.ts
+src/components/Stage/panes/browser/useBrowserDrop.test.ts
 src/components/Stage/panes/browser/useBrowserShortcuts.test.tsx
 src/components/Stage/useStageShortcuts.test.tsx
 src/components/XTerminal.test.tsx
@@ -724,6 +730,7 @@ src/lib/__tests__/agentPendingInputGate.test.ts
 src/lib/__tests__/appearance.test.ts
 src/lib/__tests__/attachmentEndpoint.test.ts
 src/lib/__tests__/bootRequests.test.ts
+src/lib/__tests__/browserDocuments.test.ts
 src/lib/__tests__/buildDrift.test.ts
 src/lib/__tests__/citationFormat.test.ts
 src/lib/__tests__/colorThemeEditor.test.ts

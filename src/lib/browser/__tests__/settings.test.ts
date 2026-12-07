@@ -26,6 +26,9 @@ const GENERAL_DEFAULTS = {
   downloadsDir: DEFAULT_NORMALIZED_BROWSER.downloadsDir,
   executable: null,
   keepSessionCookies: true,
+  captureRetentionDays: 30,
+  recordingFrameRate: 30,
+  recordingShowInput: true,
   network: DEFAULT_BROWSER_NETWORK,
 };
 
@@ -241,6 +244,44 @@ describe('browser keep_session_cookies setting (PAN-6045)', () => {
 
   it('rejects a value that is not a boolean, naming the field', async () => {
     expect(() => saveBrowserProfileSettings({ keepSessionCookies: 'no' }, { configPath })).toThrow(/^keepSessionCookies /);
+  });
+});
+
+describe('browser Captures settings (PAN-6052)', () => {
+  let dir: string;
+  let configPath: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'pan-6052-settings-'));
+    configPath = join(dir, 'config.yaml');
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('reads the defaults when config.yaml sets no Captures key', async () => {
+    await writeFile(configPath, 'browser:\n  engine: auto\n');
+    expect(await readBrowserProfileSettings({ configPath })).toMatchObject({
+      captureRetentionDays: 30,
+      recordingFrameRate: 30,
+      recordingShowInput: true,
+    });
+  });
+
+  it('saves recordingFrameRate 60 as browser.recording_frame_rate and reads it back', async () => {
+    await writeFile(configPath, 'browser:\n  engine: auto\n');
+    const saved = await saveBrowserProfileSettings({ recordingFrameRate: 60 }, { configPath });
+    expect(saved.recordingFrameRate).toBe(60);
+    expect(await readFile(configPath, 'utf8')).toBe('browser:\n  engine: auto\n  recording_frame_rate: 60\n');
+    const both = await saveBrowserProfileSettings({ captureRetentionDays: 7, recordingShowInput: false }, { configPath });
+    expect(both).toMatchObject({ captureRetentionDays: 7, recordingShowInput: false, recordingFrameRate: 60 });
+  });
+
+  it('rejects invalid values, naming the field', async () => {
+    expect(() => saveBrowserProfileSettings({ recordingFrameRate: 45 }, { configPath })).toThrow(/^recordingFrameRate /);
+    expect(() => saveBrowserProfileSettings({ captureRetentionDays: 0 }, { configPath })).toThrow(/^captureRetentionDays /);
+    expect(() => saveBrowserProfileSettings({ captureRetentionDays: 366 }, { configPath })).toThrow(BrowserSettingsValidationError);
   });
 });
 

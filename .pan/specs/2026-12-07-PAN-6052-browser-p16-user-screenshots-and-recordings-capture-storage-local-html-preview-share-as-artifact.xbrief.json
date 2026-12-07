@@ -1,0 +1,1954 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T23:30:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6052: Browser P16: user screenshots and recordings, capture storage, local HTML preview, Share as artifact",
+    "updated": "2026-12-07T04:33:42.157Z"
+  },
+  "plan": {
+    "id": "pan-6052",
+    "title": "Browser P16: user screenshots and recordings, capture storage, local HTML preview, Share as artifact",
+    "status": "running",
+    "uid": "a7bbfbe5-ad9f-4793-93b6-5d9f2b4354e9",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-06T23:30:00Z",
+    "updated": "2026-12-07T04:33:42.157Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6052",
+        "label": "PAN-6052",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6052.md",
+        "label": "PRD",
+        "type": "document"
+      },
+      {
+        "uri": ".pan/drafts/pan-6035.md",
+        "label": "Epic PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "browser",
+      "captures",
+      "recording",
+      "documents",
+      "artifacts",
+      "epic-6035",
+      "p16"
+    ],
+    "narratives": {
+      "Problem": "The Overdeck browser (epic PAN-6035) lets agents capture tabs but gives people no screenshot or recording, keeps no capture storage or retention, cannot show a local HTML or PDF file from a workspace, and cannot share such a page as an artifact. Catalog rows T3-25, T3-26 (user part), T3-29 and ORCA-53, plus the deferred ORCA-44 workspace documents, ORCA-45 previewed documents, ORCA-54 workspace-file drop and T3-5 project HTML/PDF rows, are assigned to P16.",
+      "Proposal": "Two independent lanes over one contracts module. Captures: host-side PNG screenshots and host-screencast recordings through a ported t3code encoder core with a 2 s drain, cursor/click/key overlays (key labels fail closed in sensitive focus), 500 MiB / 30 min limits, one user recording at a time, a ~/.overdeck/browser/captures folder with retention over user and agent captures, seven admin routes, a toolbar button, toast and Settings Captures section, and pan browser captures. Documents: a Playwright context route serves https://<grant>.doc.overdeck.invalid from a ported Orca grant registry and file reader (own folder only, bound to one tab, CSP sandbox), blocks document exits without a person's click or a host navigation, persists file:/// addresses in the restore list and history, and is reached from the explorer, the omnibox, history and explorer drags; Share as artifact publishes the document through PAN-1205. See .pan/drafts/PAN-6052.md.",
+      "NonGoals": "- Public internet links for artifacts or captures, and sharing screenshots or recordings as artifacts.\n- Agent capture or document tools and routes; agents cannot open file: URLs (browser_navigate keeps refusing them).\n- Documents on linked machines, Fly workspaces or remote runtimes (P11).\n- Orca's 'authorize a parent folder' prompt; documents read only their own folder and below.\n- Recording audio.\n- Page capture through getDisplayMedia; it stays refused.\n- Changing P5's fixed 30-day retention of ~/.overdeck/browser/sent/.\n- Keeping a recording across a dashboard shutdown.\n- A captures gallery beyond the 10 newest in Settings.\n- Raising scripts/file-size-allowlist.txt or growing server-browser.ts past 1000 lines."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep P16 as one issue with plan.metadata.sizeJustification instead of splitting it into sibling issues.",
+        "rationale": "The issue AC binds all four catalog features to P16, every sibling browser pillar (P1-P5, P8, P9) shipped as one issue with a size justification, and the two lanes run in parallel inside the plan."
+      },
+      {
+        "summary": "User screenshots and recordings are taken on the host (CDP screenshot and screencast), not in the page.",
+        "rationale": "Every Overdeck tab is a server tab; t3code's desktop-native capture has no equivalent, and pages must never capture (P8 keeps getDisplayMedia refused)."
+      },
+      {
+        "summary": "P16 owns the recording encoder core in src/lib/browser/captures/tab-recording.ts; adopting it in P7's agent-recording.ts is a conditional item.",
+        "rationale": "P7 (PR #6269) was open and conflicting at planning time, and the issue depends only on P2; a P16-owned core avoids waiting while still converging on one encoder."
+      },
+      {
+        "summary": "Recordings drain to a .part file every 2 s; limits 500 MiB and 30 minutes; at most one user recording on the server.",
+        "rationale": "Bounds encoder-page memory (NFR-2) and CPU (epic NFR-4); t3code also records one tab at a time."
+      },
+      {
+        "summary": "One 'show key presses and clicks' toggle, default on, retention 30 days, frame rate 30.",
+        "rationale": "SPEC row 48 (approved mockup) defines exactly these Captures rows and defaults."
+      },
+      {
+        "summary": "Attach to chat only for screenshots up to 5 MiB on conversation-owned tabs; recordings offer Copy path, Show in folder and Open.",
+        "rationale": "The composer's upload limit is 5 MiB and it accepts no video; t3code also checks the composer's limits."
+      },
+      {
+        "summary": "Documents are served by a Playwright context route on a per-grant https://<id>.doc.overdeck.invalid origin with a CSP sandbox and an exit block, in the tab's own profile.",
+        "rationale": "A planning probe showed route fulfilment works beside the tab's Fetch gate, PDFs render inline, CSP blocks fetch exfiltration, and a 204 answer stops script navigations while keeping the page; a separate preview partition would need a tab-level isolation key the host does not have."
+      },
+      {
+        "summary": "Document files must be inside a registered project; the readable root is the document's own folder.",
+        "rationale": "Least privilege: grants never expose neighbouring secrets or files outside projects; Orca uses the same document-folder root."
+      },
+      {
+        "summary": "Share as artifact publishes through the existing PAN-1205 lifecycle and shows its local /s/<slug> link.",
+        "rationale": "Overdeck has no public sharing service for artifacts and the epic excludes public tunnels."
+      },
+      {
+        "summary": "Exact labels and entry points are fixed in PRD D-15 because SPEC has no P16 pane state.",
+        "rationale": "Keeps the UI implementable without a new mockup round while following the approved toolbar and menu structure."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "P16 is one pillar of the already-decomposed browser epic (16 pillar issues), and the issue AC binds four catalog features (T3-25, T3-26 user part, T3-29, ORCA-53) plus four deferred rows (ORCA-44, ORCA-45, ORCA-54, T3-5) to this issue. They share one contracts module, one route registry, the browser pane and its menu, and one docs set; every doc file counts as its own subsystem. P1-P5, P8 and P9 used the same justification. The plan runs as two independent lanes (captures, documents) joined only by shared-file edges (route-scopes.ts, no-loss-matrix.ts, server.ts, viewer-input.ts, tab-chrome.ts, BrowserMenu.tsx, useBrowserChrome.ts).",
+      "prd": ".pan/drafts/PAN-6052.md",
+      "canonicalFilename": "2026-12-07-PAN-6052-browser-p16-user-screenshots-and-recordings-capture-storage-local-html-preview-share-as-artifact.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "p16-contracts",
+        "title": "Add the P16 capture and document contracts and the three new stream outputs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6052",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/browser-capture.ts",
+            "packages/contracts/src/__tests__/browser-capture.test.ts",
+            "packages/contracts/src/browser-stream.ts",
+            "packages/contracts/src/index.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/browser-capture.test.ts packages/contracts/src/__tests__/browser-stream.test.ts",
+            "npm run build:contracts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-capture.test.ts and browser-stream.test.ts pass",
+            "build:contracts completes without errors",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-6",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "capture-store",
+            "capture-settings",
+            "user-screenshot",
+            "recording-core",
+            "user-recording",
+            "document-grants-and-reader",
+            "document-address",
+            "omnibox-and-history-documents",
+            "capture-pane-ui"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-A1 and §6.1. Create packages/contracts/src/browser-capture.ts with exactly the constants and schemas in PRD §6.1 (BROWSER_CAPTURE_NAME_PATTERN, BROWSER_USER_RECORDING_MAX_BYTES = 500 MiB, BROWSER_USER_RECORDING_MAX_MS = 30 min, BROWSER_RECORDING_FRAME_RATES [30, 60], BROWSER_CAPTURE_RETENTION_DAYS {1, 365, 30}, BrowserCaptureKind, BrowserCapture, BrowserCaptureList, BrowserRecordingStart {action:'start', keyStyle:'mac'|'pc'}, BrowserRecordingStop, BrowserRecordingEndReason, BrowserDocumentRef {root, path}, BROWSER_DOCUMENT_EXTENSIONS ['.html','.htm','.pdf','.svg'], BROWSER_DOCUMENT_HOST_SUFFIX '.doc.overdeck.invalid', browserCaptureFailureCopy holding every route message in PRD §6.4). Export it from packages/contracts/src/index.ts. In browser-stream.ts add the outputs recordingState, documentPage and documentNotice to BrowserViewerOutput with the shapes in PRD §6.1. Use the Schema style of browser-stream.ts. Write packages/contracts/src/__tests__/browser-capture.test.ts with the cases PRD WI-A1 lists."
+        },
+        "items": [
+          {
+            "id": "p16-contracts.ac1",
+            "title": "Given BROWSER_CAPTURE_NAME_PATTERN, it accepts 'browser-screenshot-localhost-5173-20261206T101500Z-0a1b2c3d.png' and rejects '../x.png', '.recording-1.part' and an upper-case name (browser-capture.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "p16-contracts.ac2",
+            "title": "Given a recordingState with recording null and an ended capture, a documentPage with a file:/// address and a documentNotice, BrowserViewerOutput decodes each one (browser-capture.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "p16-contracts.ac3",
+            "title": "Decoding BrowserRecordingStart without keyStyle fails, and with keyStyle 'mac' succeeds.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "capture-store",
+        "title": "Add the captures folder store with names, listing, path guard and retention",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6052",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/captures/capture-store.ts",
+            "src/lib/browser/__tests__/capture-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/capture-store.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "capture-store.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-A2, D-2, D-3, §6.2. Create src/lib/browser/captures/capture-store.ts with capturesDir(home) = <home>/browser/captures (mkdir mode 0700, chmod 0700), captureName(kind, label, now, ext) per D-2 (label: host with '.' → '-', strip chars outside [a-z0-9-], ≤48, empty → 'page'; UTC yyyymmddThhmmssZ; 8 random hex), writeCapture (writeFile mode 0600, flag 'wx'), listCaptures (newest first by mtime, at most 200, kind from the name, totalBytes, count), capturePath(name) (BROWSER_CAPTURE_NAME_PATTERN, then realpath must be inside the folder, else throw a typed capture_not_found error), deleteCapture, pruneCaptures({ home, now, retentionDays }) deleting user captures and every file under <home>/tmp/browser-captures/*/ older than retentionDays, plus .part files in the captures folder older than one hour; returns { removed }. Only node:fs/promises (no *Sync). Tests per PRD WI-A2 on a temp OVERDECK_HOME with a fixed now."
+        },
+        "items": [
+          {
+            "id": "capture-store.ac1",
+            "title": "writeCapture creates a 0600 file named per D-2 inside a 0700 captures folder, and listCaptures returns it first with its kind and size.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capture-store.ac2",
+            "title": "capturePath rejects '../../etc/passwd' and a symlink whose target is outside the folder with capture_not_found.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capture-store.ac3",
+            "title": "Given retentionDays 30 and a fixed now, pruneCaptures deletes a 31-day-old user capture, a 31-day-old agent capture and a 2-hour-old .part file, keeps a 29-day-old capture, and returns removed: 3.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "capture-settings",
+        "title": "Add the three Captures settings keys to the browser config and settings door",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6052",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/browser.ts",
+            "src/lib/config-yaml/__tests__/browser-config.test.ts",
+            "src/lib/browser/settings.ts",
+            "src/lib/browser/__tests__/settings.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/config-yaml/__tests__/browser-config.test.ts src/lib/browser/__tests__/settings.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-config.test.ts and settings.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-A3. In src/lib/config-yaml/browser.ts add capture_retention_days (integer 1-365, default 30), recording_frame_rate (30 or 60, default 30) and recording_show_input (boolean, default true) to the browser block type, the normalizer and DEFAULT_NORMALIZED_BROWSER, with error messages shaped like the existing ones ('config.yaml: browser.recording_frame_rate must be 30 or 60 (got: 45)'). In src/lib/browser/settings.ts add captureRetentionDays, recordingFrameRate and recordingShowInput to BrowserProfileSettings, KEY_PATHS and GENERAL_KEYS so GET/PUT /api/browser/settings read and write them. Keep config-yaml/browser.ts under its line budget (it is 384 lines today)."
+        },
+        "items": [
+          {
+            "id": "capture-settings.ac1",
+            "title": "With no captures keys in config.yaml, readBrowserProfileSettings returns captureRetentionDays 30, recordingFrameRate 30 and recordingShowInput true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capture-settings.ac2",
+            "title": "The normalizer rejects capture_retention_days 0 and 366 and recording_frame_rate 45 with a message naming the key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capture-settings.ac3",
+            "title": "saveBrowserProfileSettings({ recordingFrameRate: 60 }) persists recording_frame_rate: 60 under browser: in the config file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "user-screenshot",
+        "title": "Take a user screenshot of a live tab on the host",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6052",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/captures/user-screenshot.ts",
+            "src/lib/browser/__tests__/user-screenshot.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/user-screenshot.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "user-screenshot.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-A4, D-4. Create src/lib/browser/captures/user-screenshot.ts exporting takeUserScreenshot(tab, deps) where deps carries home, now, retentionDays and the two capture functions (injectable for tests). Steps: run two requestAnimationFrames through evaluateInChromeWorld (chrome-probe.ts line 135) raced against 1000 ms, ignoring failures; if tab.design?.active use captureViewport(tab) from src/lib/browser/design/screenshot.ts, else captureViewport(tab.cdp, { format: 'png', timeoutMs: 5000 }) from agent-snapshot.ts; map a BrowserAgentError browser_timeout to capture_timeout and any other error to capture_failed with its message; run pruneCaptures (WI-A2) then writeCapture with label from the page URL (document pages: file name without extension); return a BrowserCapture. Use vi.useFakeTimers for the timeout case. Note: the design capture returns a DesignScreenshot (PNG bytes) while agent-snapshot's captureViewport returns base64; normalize both to a Buffer before writeCapture."
+        },
+        "items": [
+          {
+            "id": "user-screenshot.ac1",
+            "title": "Given a fake tab on http://localhost:5173/x, takeUserScreenshot writes a PNG named browser-screenshot-localhost-5173-... and returns a BrowserCapture with kind 'screenshot'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-screenshot.ac2",
+            "title": "When the paint probe rejects, the screenshot is still taken; when Design Mode is active, the design capture function is called instead of captureViewport.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-screenshot.ac3",
+            "title": "A capture that never answers rejects with capture_timeout after 5 s of fake time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "recording-core",
+        "title": "Port the t3code recording encoder into a shared core with drain and input overlays",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6052",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/captures/tab-recording.ts",
+            "src/lib/browser/__tests__/tab-recording.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-recording.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "tab-recording.test.ts passes",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "New file only (captures/tab-recording.ts and its test); no other item edits it except agent-recording-core, which an edge orders after it."
+        },
+        "narrative": {
+          "Action": "PRD WI-A5, D-5, D-6, D-7. Fetch ~/Projects/t3code and port from origin/main (aca353f2bb at planning; record the port-day SHA): recordingEncoderScript and captureFinalRecordingFrame (apps/server/src/preview/ServerBrowserPage.ts), recordingKeyLabel and recordingKeysAreSensitive (apps/desktop/src/preview/RecordingInput.ts, the latter as a script string run with evaluateInChromeWorld), the ring and key badge drawing of RecordingDecorations.draw (apps/web/src/browser/recordingCompositor.ts). Header: '// Ported from t3code (MIT, Copyright (c) 2026 T3 Tools Inc.)' plus one 'upstream:' line per source file. Add to the encoder: drain() returning the base64 of finished chunks and clearing the list; cursor(kind 'human'|'agent', x, y, phase); ring(x, y); key(label|null). Export beginRecording(tab, { frameRate, showInput, keyStyle, partPath, maxBytes }), drainRecording, finishRecording, discardRecording, recordingOf(tab), recordViewerInput(tab, message) (no-op unless the tab records; pointer → cursor (+ring on down when showInput); key down → sensitivity check ≤250 ms, fail closed, then key label). State in a WeakMap keyed by ServerTab. Screencast { format: 'jpeg', quality: 90, everyNthFrame: 1 } on context.newCDPSession(tab.page); encoder page via tab.page.context().newPage(). Do not import server-browser.ts. CP-16C: if MediaRecorder is unsupported in that page, use P7's fallback (a page in a fresh non-persistent context). recordViewerInput returns void at once and is never awaited; the sensitivity check runs in the background and draws the label when it answers, so keys never wait in the human lane."
+        },
+        "items": [
+          {
+            "id": "recording-core.ac1",
+            "title": "beginRecording opens an encoder page and starts Page.startScreencast with quality 90 on a new CDP session (fake page and session).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recording-core.ac2",
+            "title": "drainRecording appends chunk bytes to the .part file, and once the total passes maxBytes the recording stops with truncated true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recording-core.ac3",
+            "title": "recordViewerInput for a key down in sensitive focus, or when the sensitivity check times out at 250 ms of fake time, sends no key label; with showInput false only the cursor is sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recording-core.ac4",
+            "title": "recordingKeyLabel returns '⌘⇧K' for keyStyle mac and 'Ctrl + Shift + K' for keyStyle pc for Shift+Meta/Ctrl+K.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recording-core.ac5",
+            "title": "recordViewerInput returns before the sensitivity check resolves (a check held pending does not delay the call), and the label is sent only after the check resolves false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "user-recording",
+        "title": "Start and stop user recordings with limits, lifecycle and the recordingState output",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6052",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/captures/user-recording.ts",
+            "src/lib/browser/__tests__/user-recording.test.ts",
+            "src/lib/browser/viewer-input.ts",
+            "src/lib/browser/__tests__/viewer-input.test.ts",
+            "src/lib/browser/tab-chrome.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/user-recording.test.ts src/lib/browser/__tests__/viewer-input.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "user-recording.test.ts and viewer-input.test.ts pass",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "Its shared files (viewer-input.ts, tab-chrome.ts) are ordered by blocks edges after document-route and document-address; the rest are new files."
+        },
+        "narrative": {
+          "Action": "PRD WI-A6, D-5, D-6, D-8, D-8a. Create src/lib/browser/captures/user-recording.ts: startUserRecording(tab, { keyStyle }, deps) refuses tab_not_live, recording_active (tab already records) and recording_busy (another tab has a user recording, message names its title); reads recordingFrameRate and recordingShowInput from the settings door; takes ServerBrowser.protect(tabId, 'recording') via deps; begins the core recording into <captures>/.recording-<uuid>.part; drains every 2000 ms; auto-stops at BROWSER_USER_RECORDING_MAX_MS (reason duration_limit) and at the size limit (size_limit, truncated). stopUserRecording finishes (30 s deadline; on timeout saves the drained prefix with truncated true), renames the .part file to a captureName, releases protect, returns { capture, truncated }. Page close/crash replacement saves with reason tab_closed / page_replaced. Export feature: TabChromeFeature that pushes recordingState (pushChromeOutput, chrome-output.ts line 10) on attach and on every change, with ended for non-stopped ends. Register it in TAB_CHROME_FEATURES (tab-chrome.ts line 32). In viewer-input.ts add recordViewerInput(tab, message) after the Input.dispatch call in case 'mouse' and case 'key'. Fake timers for all timer tests."
+        },
+        "items": [
+          {
+            "id": "user-recording.ac1",
+            "title": "Given fake timers, a started recording drains every 2 s, and stop renames the .part file to a browser-recording-... name and returns the capture.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-recording.ac2",
+            "title": "A start on a second tab while one user recording runs rejects with recording_busy; a second start on the same tab rejects with recording_active.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-recording.ac3",
+            "title": "After 30 minutes of fake time the recording is saved and viewers receive recordingState with ended.reason 'duration_limit'; a page close saves with reason 'tab_closed'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-recording.ac4",
+            "title": "start takes a Memory Saver protection and stop releases it; a viewer attaching mid-recording receives recordingState with recording set.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-recording.ac5",
+            "title": "Given a recording tab, a viewer mouse down sends the pointer to recordViewerInput after Input.dispatchMouseEvent (viewer-input.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "capture-routes",
+        "title": "Add the seven capture routes, their registry rows, the mount and retention at start",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6052",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/browser-captures.ts",
+            "src/dashboard/server/routes/__tests__/browser-captures.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/browser-captures.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-captures, route-scopes and no-loss tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "NFR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-A7 and the capture rows of PRD §6.4. Create src/dashboard/server/routes/browser-captures.ts following routes/browser-downloads.ts (reveal via opener.openInEditor({ editor: 'file-manager', reveal: true, cwd })) and routes/browser-agent.ts (ServerBrowser.withLiveTab(tabId, work)): POST /api/browser/tabs/:tabId/screenshot, POST /api/browser/tabs/:tabId/recording (start/stop body), GET /api/browser/captures, GET /api/browser/captures/:name (inline, MIME, nosniff, CSP default-src 'none'), DELETE /api/browser/captures/:name, POST /api/browser/captures/:name/reveal, POST /api/browser/captures/prune. Every error answers { error, message } with the PRD §6.4 copy. Mutations call the dashboard mutation guard. Add each route as scope 'admin' to route-scopes.ts beside the browser rows (near line 397) and a no-loss-matrix.ts row (near line 896, door 'browser captures (PAN-6052)'). Mount the layer in server.ts beside the other browser route layers (lines 132-141 and 492-501), and run pruneCaptures once when the layer is built (errors warned). If the no-loss test file has another name, run the test that imports no-loss-matrix.ts. GET /api/browser/captures/:name streams the file (never readFile of the whole file) with single Range support, reusing parseRange from routes/explorer.ts."
+        },
+        "items": [
+          {
+            "id": "capture-routes.ac1",
+            "title": "Each capture route decodes its body and calls its operation, and a capture name outside the pattern returns 404 capture_not_found.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capture-routes.ac2",
+            "title": "GET /api/browser/captures/:name returns the file with X-Content-Type-Options: nosniff and Content-Security-Policy: default-src 'none', and 'Range: bytes=0-9' returns 206 with 10 bytes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capture-routes.ac3",
+            "title": "Every capture route rejects a non-admin credential with 403, and route-scopes.test.ts and the no-loss test pass with the seven new rows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "capture-pane-ui",
+        "title": "Add the capture button, recording indicator, capture toast and menu items to the pane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6052",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/browserCapturesApi.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserCaptureButton.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserCaptureButton.module.css",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserCaptureButton.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserCaptureToast.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserCaptureToast.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserToolbar.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserChrome.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/panes/browser/BrowserCaptureButton.test.tsx src/components/Stage/panes/browser/BrowserCaptureToast.test.tsx src/components/Stage/panes/browser/BrowserMenu.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserCaptureButton, BrowserCaptureToast and BrowserMenu tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-5"
+          ],
+          "parallelSafeReason": "New pane files plus BrowserToolbar/BrowserMenu/useBrowserChrome; the later items that edit BrowserMenu.tsx and useBrowserChrome.ts are ordered after it by edges."
+        },
+        "narrative": {
+          "Action": "PRD WI-A8, D-10, D-15. Create lib/browserCapturesApi.ts (screenshot, startRecording(tabId, keyStyle from navigator.platform), stopRecording, list, delete, reveal, prune; errors carry the route message). Create BrowserCaptureButton.tsx: Lucide Camera, aria-label 'Capture screenshot', title 'Screenshot · Shift-click to record'; click → screenshot, Shift-click → start; while this tab's recordingState.recording is set: a 'Stop recording' button (Lucide Square), elapsed m:ss from startedAt, and a dot coloured var(--destructive). Create BrowserCaptureToast.tsx shown with toast.custom from sonner: title 'Screenshot saved' / 'Recording saved' (plus ' (stopped at the 500 MiB limit)' when truncated); actions 'Attach to chat' (screenshot only, tab owner is a conversation: fetch the file, enqueueAttachments, openConversationBeside; over 5 MiB disabled with the D-10 text), 'Copy path', 'Show in folder', 'Open' (window.open of GET /api/browser/captures/:name). Show the toast on recordingState.ended with a reason other than 'stopped'. Render the button in BrowserToolbar.tsx after the Design Mode button; add 'Take screenshot' and 'Record tab'/'Stop recording' to BrowserMenu.tsx after 'Downloads'. Keep recordingState in useBrowserChrome.ts. Follow /pan-style-guide; no new useMemo/useCallback. Add the new test files to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "capture-pane-ui.ac1",
+            "title": "When a person clicks 'Capture screenshot' the pane sends POST /screenshot, and a Shift-click sends { action: 'start', keyStyle }.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capture-pane-ui.ac2",
+            "title": "While recordingState.recording is set the toolbar renders 'Stop recording' with the elapsed time (0:12 for a startedAt 12 s ago) instead of the camera button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capture-pane-ui.ac3",
+            "title": "The toast renders 'Attach to chat' only for a screenshot of a conversation-owned tab; a 6 MiB screenshot shows it disabled with 'Screenshots over 5 MiB can't be attached. Copy the path instead.'; a recording toast has no Attach action.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capture-pane-ui.ac4",
+            "title": "The ⋯ menu lists 'Take screenshot' and 'Record tab', and 'Stop recording' while the tab records.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "captures-settings-ui",
+        "title": "Add the Captures section to Settings and the palette and Home entry points",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6052",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/browser/CapturesSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/CapturesSection.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/AgentsPanel.tsx",
+            "src/dashboard/frontend/src/components/palette-browser-actions.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/BrowserHomeCard.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/browser/CapturesSection.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "CapturesSection.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-A9, D-15, SPEC row 48. Create Settings/browser/CapturesSection.tsx rendered last in AgentsPanel.tsx inside an element with id 'captures' and heading 'Captures': 'Keep screenshots and recordings for' (number of days 1-365, default 30), 'Recording frame rate' (30 / 60, note 'up to 60' if CP-16B took its fallback), 'Show key presses and clicks in recordings' (toggle, default on, note 'Keys typed into password fields are never shown.'), all saved through PUT /api/browser/settings like the other panels; a usage line '<count> captures · <size> in <directory>' with a 'Show folder' button; 'Recent captures' listing the 10 newest with Open, Copy path and Delete. Add the palette action 'Browser captures' (palette-browser-actions.ts) and a 'Captures' link on BrowserHomeCard.tsx, both opening Settings → Browser → Agents & memory at #captures. Add the test to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "captures-settings-ui.ac1",
+            "title": "Changing the frame rate to 60 sends PUT /api/browser/settings with recordingFrameRate 60.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "captures-settings-ui.ac2",
+            "title": "With 12 captures from the list route, the section renders the usage line and exactly 10 rows, each with Open, Copy path and Delete.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "captures-settings-ui.ac3",
+            "title": "Delete sends DELETE /api/browser/captures/:name and the row no longer renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "captures-cli",
+        "title": "Add pan browser captures with --json and --prune",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6052",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/browser-captures.ts",
+            "src/cli/commands/__tests__/browser-captures.test.ts",
+            "src/cli/commands/browser.ts",
+            "sync-sources/skills/pan-browser/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/browser-captures.test.ts",
+            "bash scripts/lint-skills.sh",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-captures.test.ts passes",
+            "lint-skills exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-A10. Create src/cli/commands/browser-captures.ts using the shared request helpers in src/cli/commands/browser-request.ts: 'pan browser captures' prints one line per capture (name, kind, size, local date), '--json' prints the BrowserCaptureList, '--prune' posts /api/browser/captures/prune and prints 'Removed N captures.'. Register it from src/cli/commands/browser.ts the way browser-profiles.ts is registered. Update sync-sources/skills/pan-browser/SKILL.md in the same commit so scripts/lint-skills.sh passes."
+        },
+        "items": [
+          {
+            "id": "captures-cli.ac1",
+            "title": "'pan browser captures --json' prints the list the route returns.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "captures-cli.ac2",
+            "title": "'pan browser captures --prune' posts to /api/browser/captures/prune and prints 'Removed 3 captures.' for { removed: 3 }.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "captures-cli.ac3",
+            "title": "scripts/lint-skills.sh exits 0 with the new verb documented in the pan-browser skill.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-recording-core",
+        "title": "Make P7's agent recording use the shared core, or hand it off to PR #6269",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6052",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/agent-recording.ts",
+            "src/lib/browser/__tests__/agent-recording.test.ts",
+            "src/lib/browser/captures/tab-recording.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "test -f src/lib/browser/agent-recording.ts && npx vitest run src/lib/browser/__tests__/agent-recording.test.ts src/lib/browser/__tests__/tab-recording.test.ts || gh pr view 6269 --comments",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "agent-recording and tab-recording tests pass, or PR #6269 shows the hand-off comment",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-A11, D-9. Run pan sync-main first. If src/lib/browser/agent-recording.ts exists: replace its local encoder script, begin/finish/discard and pointer forwarding with the tab-recording.ts core (agent recordings keep P7's 50 MiB limit and 50 s stop, no drain timer needed but drain is allowed), make one recording per tab across user and agent (a user start answers recording_active while an agent records, and the agent tool's browser_recording_active while a user records), make endRecording discard only agent-owned recordings, and publish recordingState with by 'agent'. If the file does not exist: change no source file; post a comment on PR #6269 naming the core's exports (beginRecording, drainRecording, finishRecording, discardRecording, recordViewerInput, recordingOf) and asking P7 to adopt them, and note it in the PAN-6052 PR description."
+        },
+        "items": [
+          {
+            "id": "agent-recording-core.ac1",
+            "title": "When agent-recording.ts exists, it imports the encoder from captures/tab-recording.ts and contains no copy of recordingEncoderScript.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-recording-core.ac2",
+            "title": "When agent-recording.ts exists, ending an agent claim leaves a running user recording on the same tab running (agent-recording.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-recording-core.ac3",
+            "title": "When agent-recording.ts does not exist, PR #6269 carries a comment naming the core's exports and no source file is changed by this item.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "document-grants-and-reader",
+        "title": "Port Orca's document grant registry and local file reader",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6052",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/browser/documents/document-grants.ts",
+            "src/lib/browser/documents/document-reader.ts",
+            "src/lib/browser/__tests__/document-grants.test.ts",
+            "src/lib/browser/__tests__/document-reader.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/document-grants.test.ts src/lib/browser/__tests__/document-reader.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "document-grants and document-reader tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "document-route",
+            "document-address",
+            "document-routes"
+          ],
+          "parallelSafeReason": "Two new modules and their tests; nothing else edits them."
+        },
+        "narrative": {
+          "Action": "PRD WI-B1, D-12 reading rules, §6.2. Fetch ~/Projects/orca and port from origin/main (4b7cdee37ce at planning; record the port-day SHA) src/main/browser/document-preview/doc-preview-grant-registry.ts into src/lib/browser/documents/document-grants.ts and doc-preview-file-reader.ts (local files only: drop runtime-environment and terminal paths) plus the CSP constant and firstMediaRead of doc-preview-protocol.ts into document-reader.ts, with the Orca provenance header and one 'upstream:' line per file. Grants: 32-hex id, root = the document's directory real path, entry relative path, tabId bound on first request (bindGrant), at most 1000 grants evicting the oldest unbound, revokeTabGrants(tabId), documentUrlOf(grant) = https://<id>.doc.overdeck.invalid/<entry>, documentAddressOf(url) → file:///<abs> or null. Reader: refuse empty, '.', '..', dot-prefixed segments, NUL and backslash; real path must stay under root; content types per Orca's table; whole-file responses ≤ 50 MiB (else 413); audio/video by single range, ≤ 8 MiB per 206 response. Async fs only."
+        },
+        "items": [
+          {
+            "id": "document-grants-and-reader.ac1",
+            "title": "Given a temp folder, the reader returns index.html as text/html and sub/a.css as text/css.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-grants-and-reader.ac2",
+            "title": "The reader refuses '../x', '.env', 'a/.git/config', a path with a NUL, a path with a backslash and a symlink to a file in the parent folder.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-grants-and-reader.ac3",
+            "title": "The reader returns 413 for a 60 MiB non-media file and returns 206 with 100 bytes for 'Range: bytes=0-99' on an .mp4.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-grants-and-reader.ac4",
+            "title": "A minted grant id is 32 lowercase hex, the grant records the first tab that requests it, and documentAddressOf returns file:///<absolute entry path> for its URL.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-grants-and-reader.ac5",
+            "title": "When the 1001st grant is minted, the registry deletes the oldest unbound grant and preserves every bound one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "document-route",
+        "title": "Serve document origins from a context route and block document exits without a pass",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6052",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/browser/documents/document-route.ts",
+            "src/lib/browser/documents/document-exit.ts",
+            "src/lib/browser/__tests__/document-route.test.ts",
+            "src/lib/browser/__tests__/document-route.slow.test.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/tab-guards.ts",
+            "src/lib/browser/viewer-input.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/document-route.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/document-route.slow.test.ts",
+            "npm run lint:file-size",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "document-route.test.ts passes",
+            "document-route.slow.test.ts passes against real Chromium",
+            "lint:file-size passes with server-browser.ts at or under 1000 lines",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-3",
+            "NFR-6"
+          ],
+          "foundationFor": [
+            "document-routes",
+            "uat"
+          ],
+          "parallelSafeReason": "Its shared edits (server-browser.ts contextBlocks and stepTabHistory, tab-guards.ts prepare, viewer-input.ts navigate) are ordered before user-recording by an edge; no other item touches those lines."
+        },
+        "narrative": {
+          "Action": "PRD WI-B2, D-11, D-12, §6.3. Create documents/document-exit.ts (leaf: grantDocumentExit(tab) stamps a 5 s pass in a WeakMap; takeDocumentExit(tab, now) is true and consumes it when a pass ≤ 5 s old exists or controllingViewer(tab).activatedAt is within HANDOFF_CLICK_WINDOW_MS (dashboard-handoff.ts line 42)). Create documents/document-route.ts: installDocumentRoute(context, tabs) registers context.route('**/*'); for a host ending in BROWSER_DOCUMENT_HOST_SUFFIX: find the tab of request.frame().page() (no frame → 404), bind or check the grant's tabId (other tab → 404, unknown grant → 404 page with the D-13 'expired' text), read through document-reader and fulfil with the PRD D-12 headers; for any other URL: if request.isNavigationRequest() and the frame is the main frame and its page's current URL is a document origin and takeDocumentExit is false → route.fulfill({ status: 204, body: '' }); else route.fallback(). Record refusals (outside folder, too large) per tab for WI-B3's notice. Wire it as PRD §6.3: server-browser.ts contextBlocks composition (P6 first, document route second) and grantDocumentExit at the top of stepTabHistory; tab-guards.ts prepare wrapper; viewer-input.ts case 'navigate' before goto. server-browser.ts must stay ≤ 1000 lines. Slow test = CP-16A in PRD §8. The slow test also asserts that within 1 s after a blocked exit the tab snapshot is navStatus Success on the document URL with loading false, and records (without asserting) whether a dns-prefetch name and an RTCPeerConnection STUN request reach the fixture; apply PRD §8 CP-16A fallbacks (b) page.route / PAC DIRECT and (c) report(tab) only if needed, and record them. The unknown-grant page (including the all-zero EXPIRED grant) shows the D-13 expired text."
+        },
+        "items": [
+          {
+            "id": "document-route.ac1",
+            "title": "A request for a document URL from its bound tab returns the file with the PRD D-12 Content-Security-Policy, Cache-Control: no-store and nosniff headers; the same URL from another tab or with no frame returns 404.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-route.ac2",
+            "title": "An off-origin main-frame navigation from a document page with no pass is fulfilled 204; with a pass from grantDocumentExit it falls back; the pass is used once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-route.ac3",
+            "title": "Given a fake now, a controller activation 1.9 s before the request passes the exit and one 2.1 s before is refused.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-route.ac4",
+            "title": "In real Chromium (slow test), a script location.href to a fixture server sends it no request and the tab returns to navStatus Success on the document URL with loading false within 1 s; window.open returns null; a viewer mouse click on a link navigates.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-route.ac5",
+            "title": "server-browser.ts is at most 1000 lines and npm run lint:file-size passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "document-address",
+        "title": "Persist document addresses in the restore list and history and push documentPage",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6052",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/documents/document-address.ts",
+            "src/lib/browser/__tests__/document-address.test.ts",
+            "src/lib/browser/server-browser-deps.ts",
+            "src/lib/browser/tab-chrome.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/document-address.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "document-address.test.ts passes",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-3",
+            "NFR-5"
+          ],
+          "parallelSafeReason": "New module plus server-browser-deps.ts and tab-chrome.ts; user-recording, which also edits tab-chrome.ts, is ordered after it."
+        },
+        "narrative": {
+          "Action": "PRD WI-B3, D-13. Create documents/document-address.ts: documentUrlForAddress(fileUrl) (parse file:// incl. Windows drive letters; extension must be in BROWSER_DOCUMENT_EXTENSIONS else invalid_document; realpath must exist else document_not_found; must be inside some listProjectsAsync() config.path realpath else document_outside_projects; mint and return documentUrlOf); documentAwareTabStore(store) (insert and update map document URLs to document addresses in patch.url and every patch.history entry; listRows maps addresses back to fresh document URLs, and when minting fails sets the URL to EXPIRED_DOCUMENT_URL = https://00000000000000000000000000000000.doc.overdeck.invalid/ — listRows must never return a file: URL, because loadTabNow (server-browser.ts line 680) passes the restored URL to page.goto unnormalized); documentAwareRecorder(recordVisit) (document URL → record the address with the title; unknown grant → skip); feature tabDocument: TabChromeFeature pushing documentPage { address, name, shareable: .html/.htm } on attach and after each main-frame navigation, null on web pages, and documentNotice (at most 3 per document load) for WI-B2's recorded refusals. In server-browser-deps.ts wrap store (line 97) and recordVisit (line 107). Register tabDocument in TAB_CHROME_FEATURES."
+        },
+        "items": [
+          {
+            "id": "document-address.ac1",
+            "title": "documentUrlForAddress returns a document URL for an .html file inside a registered project, and rejects a file outside every project with document_outside_projects and a .txt file with invalid_document.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-address.ac2",
+            "title": "The wrapped store persists file:///… for url and history entries on insert and update, and listRows returns fresh https://<id>.doc.overdeck.invalid URLs for them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-address.ac3",
+            "title": "The wrapped recorder records the file:/// address with the page title and records nothing for an unknown grant.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-address.ac4",
+            "title": "The tabDocument feature pushes documentPage with shareable true for an .html document on attach and documentPage null after a navigation to a web page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-address.ac5",
+            "title": "Given a stored row whose file was deleted, listRows returns EXPIRED_DOCUMENT_URL (the all-zero grant) and never a file: URL.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "document-routes",
+        "title": "Accept documents in the tab routes and add the Share as artifact route",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6052",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/browser-documents.ts",
+            "src/dashboard/server/routes/__tests__/browser-documents.test.ts",
+            "src/dashboard/server/routes/browser.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/browser-documents.test.ts src/dashboard/server/routes/__tests__/browser.test.ts src/dashboard/server/__tests__/route-scopes.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-documents, browser and route-scopes tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-9",
+            "NFR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-B4, D-12, D-14, document rows of §6.4. Create routes/browser-documents.ts: resolveDocumentInput(body) turning { document: { root, path } } (resolveExplorerRoot + resolveInsideRoot from src/dashboard/server/services/explorer/) or url 'file://…' into a document URL through documentUrlForAddress; both present → 400; POST /api/browser/tabs/:tabId/share-artifact: find the tab's document address (documentAddressOf of its URL), require .html/.htm (else 409 not_a_document), then publishArtifact when ArtifactIndexRepository.getByFilePath finds the file else createArtifact(path, { agentRole: 'user', agentHarness: 'user', issueId from an issue owner }); ArtifactValidationError → 422 artifact_invalid with validation.errors as findings; answer { slug, url: urls.wrapperUrl, created }. In routes/browser.ts make POST /api/browser/tabs and POST /api/browser/tabs/:tabId/navigate call resolveDocumentInput before the host. Add route-scopes.ts ('admin') and no-loss-matrix.ts rows for share-artifact and mount the layer in server.ts."
+        },
+        "items": [
+          {
+            "id": "document-routes.ac1",
+            "title": "POST /api/browser/tabs with { owner, document: { root: 'issue:PAN-1', path: 'docs/a.html' } } resolves through the explorer root and opens a document URL; sending url and document together answers 400.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-routes.ac2",
+            "title": "share-artifact on a web page returns 409 not_a_document, and on a file with <link href=\"style.css\"> returns 422 with a forbidden_asset_url finding.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-routes.ac3",
+            "title": "Sharing the same self-contained HTML twice answers created true, then created false with the same slug.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "explorer-open-in-browser",
+        "title": "Add Open in browser to the explorer for HTML, PDF and SVG files",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6052",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/browserDocuments.ts",
+            "src/dashboard/frontend/src/lib/__tests__/browserDocuments.test.ts",
+            "src/dashboard/frontend/src/components/explorer/menu/ExplorerContextMenu.tsx",
+            "src/dashboard/frontend/src/components/explorer/menu/__tests__/ExplorerContextMenu.test.tsx",
+            "src/dashboard/frontend/src/components/explorer/ExplorerPane.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/browserDocuments.test.ts src/components/explorer/menu/__tests__/ExplorerContextMenu.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browserDocuments and ExplorerContextMenu tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-B5, T3-5. Create lib/browserDocuments.ts exporting openBrowserDocument({ owner, document, deck }): POST /api/browser/tabs with { owner, document }, then show the tab in the owner's browser pane (reuse the pane-finding and reveal logic of lib/browserLinkRouting.ts routeBrowserLink: update the pane's browserTabId, or openBrowserBeside({ owner }) then set browserTabId); on an error toast the route's message. In ExplorerContextMenu.tsx add 'Open in browser' after 'Open' for a single file whose extension is in BROWSER_DOCUMENT_EXTENSIONS; ExplorerPane.tsx wires it with owner { kind: 'issue', issueId } for an issue:<ID> root, else { kind: 'floating' }. If the existing menu test lives elsewhere, add the cases there. Append each new must-run frontend test file to scripts/frontend-test-subset.txt in sorted position (the file merges by union)."
+        },
+        "items": [
+          {
+            "id": "explorer-open-in-browser.ac1",
+            "title": "The explorer context menu shows 'Open in browser' for a.html, a.pdf and a.svg and hides it for a.ts and for folders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explorer-open-in-browser.ac2",
+            "title": "openBrowserDocument sends { owner, document } to POST /api/browser/tabs and updates the owner pane's browserTabId to the returned tab.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explorer-open-in-browser.ac3",
+            "title": "A 403 document_outside_projects answer shows its message as a toast.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "omnibox-and-history-documents",
+        "title": "Open documents from the omnibox and history and show their file address",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6052",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/browser-chrome.ts",
+            "packages/contracts/src/__tests__/browser-chrome.test.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/browserOmniboxSuggestions.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/browserOmniboxSuggestions.test.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserOmnibox.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserOmnibox.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserChrome.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserChrome.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/browser-chrome.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/panes/browser/browserOmniboxSuggestions.test.ts src/components/Stage/panes/browser/BrowserOmnibox.test.tsx src/components/Stage/panes/browser/useBrowserChrome.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-chrome.test.ts passes",
+            "omnibox and useBrowserChrome tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-B6, ORCA-44, ORCA-45. In packages/contracts/src/browser-chrome.ts make resolveAddressInput (line 364) return { kind: 'document', url: 'file:///…' } for file:// input, a POSIX absolute path or a Windows drive path, before the URL heuristics. In browserOmniboxSuggestions.ts add a 'document' row kind, at most 3 rows from explorer searchFiles(rootId, text, 50) (components/explorer/explorer-rpc.ts line 97) filtered to BROWSER_DOCUMENT_EXTENSIONS, placed before the search row; rootId is issue:<ID> for an issue owner and none for floating owners. Keep documentPage in useBrowserChrome.ts and make its navigate(text) (line 193) the D-16a choke point: when resolveAddressInput returns kind 'document', call POST /api/browser/tabs/:tabId/navigate with { url: 'file:///…' } (or POST /api/browser/tabs with the owner when no tab is shown) and toast the route message on failure; every other kind keeps the stream navigate. BrowserOmnibox.tsx shows documentPage.address while not editing; document rows call actions.navigate(row.url). The history dialog and new-tab recents already call actions.navigate, so they need no change. Create useBrowserChrome.test.tsx if no test of the hook exists. Append each new must-run frontend test file to scripts/frontend-test-subset.txt in sorted position (the file merges by union)."
+        },
+        "items": [
+          {
+            "id": "omnibox-and-history-documents.ac1",
+            "title": "resolveAddressInput('/home/u/p/site/index.html') returns { kind: 'document', url: 'file:///home/u/p/site/index.html' } and resolveAddressInput('C:\\\\p\\\\a.pdf') returns a file:///C:/p/a.pdf document.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "omnibox-and-history-documents.ac2",
+            "title": "With search results ['docs/a.html','src/b.ts','c.pdf','d.svg','e.html'] the omnibox shows at most 3 document rows, all with document extensions, before the search row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "omnibox-and-history-documents.ac3",
+            "title": "On a document page the omnibox shows the file:/// address, and choosing a document row posts navigate with that address.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "omnibox-and-history-documents.ac4",
+            "title": "Given actions.navigate('file:///p/site/index.html') — the path every omnibox row, new-tab recent and history entry uses — the hook sends POST /api/browser/tabs/:tabId/navigate with that address and sends no stream navigate message.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "explorer-file-drop",
+        "title": "Drop files dragged from the explorer onto a browser page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6052",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserStreamView.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserDrop.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserDrop.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/panes/browser/useBrowserDrop.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "useBrowserDrop.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-B7, D-16. In BrowserStreamView.tsx (drop handler near line 513) accept a drag whose types include application/x-overdeck-explorer (EXPLORER_MOVE_MIME, lib/explorer-drag-paths.ts) as well as 'Files'. In useBrowserDrop.ts add dropExplorerFiles(payload, point): read the payload with readExplorerMove, skip folders with the notice 'Folders can't be dropped on a page.', fetch each file from /api/explorer/download?root=<rootId>&path=<path>, build File objects and hand them to the existing onDropFiles path (dropStart, ticket, multipart post); over BROWSER_DROP_MAX_FILES use P3's existing refusal. No server change. Append each new must-run frontend test file to scripts/frontend-test-subset.txt in sorted position (the file merges by union)."
+        },
+        "items": [
+          {
+            "id": "explorer-file-drop.ac1",
+            "title": "When an explorer payload with two files is dropped, the pane fetches both from /api/explorer/download and sends them in one ticketed drop.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explorer-file-drop.ac2",
+            "title": "A folder in the payload is skipped and the pane shows 'Folders can't be dropped on a page.'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explorer-file-drop.ac3",
+            "title": "An OS file drop still sends the files through the existing path unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "share-artifact-ui",
+        "title": "Add Share as artifact to the menu with its result dialog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6052",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserShareArtifactDialog.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserShareArtifactDialog.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserMenu.test.tsx",
+            "src/dashboard/frontend/src/lib/browserCapturesApi.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/panes/browser/BrowserShareArtifactDialog.test.tsx src/components/Stage/panes/browser/BrowserMenu.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserShareArtifactDialog and BrowserMenu tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-B8, D-14. Add shareDocumentArtifact(tabId) to lib/browserCapturesApi.ts. Create BrowserShareArtifactDialog.tsx rendered through components/shared/Modal.tsx (fields styled by ModalForm.module.css): on success 'Shared as an artifact' with the link, 'Copy link' and 'Open' (window.open in the viewer's browser; a tab cannot open dashboard links); on 422 'This page can't be shared as an artifact:' followed by each finding's message; on other errors the route message. Never use the word 'public'. Open it from a 'Share as artifact…' item in BrowserMenu.tsx shown only when the chrome context's documentPage?.shareable is true. Append each new must-run frontend test file to scripts/frontend-test-subset.txt in sorted position (the file merges by union)."
+        },
+        "items": [
+          {
+            "id": "share-artifact-ui.ac1",
+            "title": "The ⋯ menu shows 'Share as artifact…' only when documentPage.shareable is true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-artifact-ui.ac2",
+            "title": "A successful share renders the /s/<slug> link with 'Copy link' and 'Open'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-artifact-ui.ac3",
+            "title": "A 422 answer lists each finding's message, and the dialog text never contains 'public'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "user-docs",
+        "title": "Document captures, local files and sharing for users",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6052",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/browser.mdx",
+            "configuration/browser.mdx",
+            "cli/core-commands.mdx",
+            "changelog.d/pan-6052.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-D1. features/browser.mdx: new sections 'Screenshots and recordings' (toolbar button and Shift-click, menu items, toast actions, what Attach to chat accepts, the recording indicator, limits 500 MiB / 30 minutes, one recording at a time, key labels never shown in password fields) and 'Local files and sharing' (Open in browser from the explorer, typing a path in the address bar, workspace-document suggestions, history, dragging explorer files onto a page, what a local page can and cannot reach, Share as artifact and that its link is the dashboard's local artifact link); 'Limits in this release' gains the four PRD WI-D1 lines. configuration/browser.mdx: section 'Captures' (folder, naming, capture_retention_days 1-365 default 30, recording_frame_rate 30|60 default 30, recording_show_input default true, retention covers ~/.overdeck/tmp/browser-captures too) and a 'Local files' paragraph (registered projects only, own folder and below). cli/core-commands.mdx: pan browser captures, --json, --prune. changelog.d/pan-6052.md in the changelog.d/README.md format under '#### New'."
+        },
+        "items": [
+          {
+            "id": "user-docs.ac1",
+            "title": "features/browser.mdx contains the sections 'Screenshots and recordings' and 'Local files and sharing' and states the 500 MiB and 30-minute limits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-docs.ac2",
+            "title": "configuration/browser.mdx contains capture_retention_days, recording_frame_rate and recording_show_input with their defaults and ranges.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-docs.ac3",
+            "title": "cli/core-commands.mdx shows 'pan browser captures --prune', and changelog.d/pan-6052.md passes npm run lint:docs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dev-docs-and-ledger",
+        "title": "Update the browser architecture doc, the upstream ledger and the epic matrix",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6052",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/BROWSER-ARCHITECTURE.md",
+            "docs/research/browser/UPSTREAM.md",
+            "scripts/upstream-ports.json",
+            ".pan/drafts/pan-6035.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:upstream-ports",
+            "npm run lint:docs",
+            "grep -oE '^\\| (ORCA|T3)-[0-9]+ ' .pan/drafts/pan-6035.md | sort | uniq -d"
+          ],
+          "expected_outputs": [
+            "lint:upstream-ports exits 0",
+            "lint:docs exits 0",
+            "the duplicate-ID grep prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-D2. docs/BROWSER-ARCHITECTURE.md: module map rows for every new file (captures/*, documents/*, routes/browser-captures.ts, routes/browser-documents.ts, the new frontend files), the new and changed routes in the route tables, a 'Captures (P16)' section (D-5 to D-8a, the drain, the lifecycle table) and a 'Documents (P16)' section (D-11 to D-13, the CSP, exit passes, the planning probe and the CP-16A/B/C results), and mark P8's getDisplayMedia seam closed. docs/research/browser/UPSTREAM.md and scripts/upstream-ports.json: rows for src/lib/browser/captures/tab-recording.ts (t3code, adapted), src/lib/browser/documents/document-grants.ts and document-reader.ts (Orca, adapted) with the exact upstream paths and SHAs in their headers. .pan/drafts/pan-6035.md §7: append the adaptation in parentheses to rows ORCA-53, T3-25, T3-26 and T3-29, as PAN-6040 did; add no rows."
+        },
+        "items": [
+          {
+            "id": "dev-docs-and-ledger.ac1",
+            "title": "npm run lint:upstream-ports exits 0 with records for tab-recording.ts, document-grants.ts and document-reader.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dev-docs-and-ledger.ac2",
+            "title": "docs/BROWSER-ARCHITECTURE.md contains the headings 'Captures (P16)' and 'Documents (P16)' and lists every route of PRD §6.4.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dev-docs-and-ledger.ac3",
+            "title": "The epic matrix still has 105 unique catalog rows (the duplicate grep prints nothing) and rows ORCA-53, T3-25, T3-26 and T3-29 name their P16 adaptation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "uat",
+        "title": "Verify captures, documents and sharing end to end in an isolated browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T23:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6052",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/fixtures/browser/pan-6052-uat-site/index.html",
+            "tests/fixtures/browser/pan-6052-uat-site/style.css"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build",
+            "test -f tests/fixtures/browser/pan-6052-uat-site/index.html && test -f tests/fixtures/browser/pan-6052-uat-site/style.css"
+          ],
+          "expected_outputs": [
+            "build completes without errors",
+            "both fixture files exist"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "FR-6",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-U1. Create the fixture site (index.html with <link href='style.css'> and a link to an http://127.0.0.1 fixture server, style.css). Build the dashboard and start a test dashboard on a temp OVERDECK_HOME (never the operator's) with a temp registered project containing the fixture; drive it in a fresh, isolated Playwright context (own profile, no shared state): open index.html from the explorer, check the styled page and the file:/// address in the omnibox, take a screenshot (toast 'Screenshot saved'), Shift-click to record 3 s and stop (toast 'Recording saved'), open Settings → Browser → Agents & memory and see both in Recent captures, Share as artifact and get a /s/ link. Record the outcome, with screenshots, in the PR description."
+        },
+        "items": [
+          {
+            "id": "uat.ac1",
+            "title": "In an isolated Playwright context against a temp OVERDECK_HOME dashboard, opening the fixture from the explorer renders it with its stylesheet applied and the omnibox shows its file:/// address.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat.ac2",
+            "title": "A screenshot and a 3-second recording each show a toast and the Recent captures list renders both non-empty files.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat.ac3",
+            "title": "Share as artifact on the fixture returns a /s/<slug> link, and the outcome is recorded in the PR description.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "p16-contracts",
+        "to": "capture-store",
+        "type": "blocks"
+      },
+      {
+        "from": "p16-contracts",
+        "to": "capture-settings",
+        "type": "blocks"
+      },
+      {
+        "from": "p16-contracts",
+        "to": "user-screenshot",
+        "type": "blocks"
+      },
+      {
+        "from": "p16-contracts",
+        "to": "recording-core",
+        "type": "blocks"
+      },
+      {
+        "from": "p16-contracts",
+        "to": "user-recording",
+        "type": "blocks"
+      },
+      {
+        "from": "p16-contracts",
+        "to": "document-grants-and-reader",
+        "type": "blocks"
+      },
+      {
+        "from": "p16-contracts",
+        "to": "document-address",
+        "type": "blocks"
+      },
+      {
+        "from": "p16-contracts",
+        "to": "omnibox-and-history-documents",
+        "type": "blocks"
+      },
+      {
+        "from": "p16-contracts",
+        "to": "capture-pane-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-store",
+        "to": "user-screenshot",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-store",
+        "to": "user-recording",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-store",
+        "to": "capture-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-settings",
+        "to": "user-screenshot",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-settings",
+        "to": "user-recording",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-settings",
+        "to": "capture-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-settings",
+        "to": "captures-settings-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "recording-core",
+        "to": "user-recording",
+        "type": "blocks"
+      },
+      {
+        "from": "recording-core",
+        "to": "agent-recording-core",
+        "type": "blocks"
+      },
+      {
+        "from": "user-screenshot",
+        "to": "capture-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "user-recording",
+        "to": "capture-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "user-recording",
+        "to": "agent-recording-core",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-routes",
+        "to": "capture-pane-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-routes",
+        "to": "captures-settings-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-routes",
+        "to": "captures-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-routes",
+        "to": "document-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "document-grants-and-reader",
+        "to": "document-route",
+        "type": "blocks"
+      },
+      {
+        "from": "document-grants-and-reader",
+        "to": "document-address",
+        "type": "blocks"
+      },
+      {
+        "from": "document-route",
+        "to": "user-recording",
+        "type": "blocks"
+      },
+      {
+        "from": "document-address",
+        "to": "user-recording",
+        "type": "blocks"
+      },
+      {
+        "from": "document-route",
+        "to": "document-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "document-address",
+        "to": "document-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "document-routes",
+        "to": "explorer-open-in-browser",
+        "type": "blocks"
+      },
+      {
+        "from": "document-routes",
+        "to": "omnibox-and-history-documents",
+        "type": "blocks"
+      },
+      {
+        "from": "document-routes",
+        "to": "share-artifact-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-pane-ui",
+        "to": "omnibox-and-history-documents",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-pane-ui",
+        "to": "share-artifact-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "omnibox-and-history-documents",
+        "to": "share-artifact-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-pane-ui",
+        "to": "user-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "captures-settings-ui",
+        "to": "user-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "captures-cli",
+        "to": "user-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "explorer-open-in-browser",
+        "to": "user-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "omnibox-and-history-documents",
+        "to": "user-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "explorer-file-drop",
+        "to": "user-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "share-artifact-ui",
+        "to": "user-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "recording-core",
+        "to": "dev-docs-and-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "document-grants-and-reader",
+        "to": "dev-docs-and-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "document-route",
+        "to": "dev-docs-and-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "user-recording",
+        "to": "dev-docs-and-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-routes",
+        "to": "dev-docs-and-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "document-routes",
+        "to": "dev-docs-and-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-pane-ui",
+        "to": "uat",
+        "type": "blocks"
+      },
+      {
+        "from": "captures-settings-ui",
+        "to": "uat",
+        "type": "blocks"
+      },
+      {
+        "from": "explorer-open-in-browser",
+        "to": "uat",
+        "type": "blocks"
+      },
+      {
+        "from": "omnibox-and-history-documents",
+        "to": "uat",
+        "type": "blocks"
+      },
+      {
+        "from": "share-artifact-ui",
+        "to": "uat",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-pane-ui",
+        "to": "dev-docs-and-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "captures-settings-ui",
+        "to": "dev-docs-and-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "share-artifact-ui",
+        "to": "dev-docs-and-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "explorer-open-in-browser",
+        "to": "dev-docs-and-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "document-address",
+        "to": "dev-docs-and-ledger",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

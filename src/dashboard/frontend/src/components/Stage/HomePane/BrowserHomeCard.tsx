@@ -6,7 +6,7 @@
  */
 import type { BrowserHistoryEntry } from '@overdeck/contracts'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { ExternalLink, Globe, Server } from 'lucide-react'
+import { Camera, ExternalLink, Globe, Server } from 'lucide-react'
 
 import {
   browserDevServersQueryKey,
@@ -16,6 +16,7 @@ import {
   type BrowserDevServer,
 } from '../../../lib/browserDevServers'
 import { listBrowserHistory } from '../../../lib/browserHistoryApi'
+import { openSettingsSection } from '../../../lib/settingsSection'
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode'
 import { useStageDeck } from '../StageDeckContext'
 
@@ -82,10 +83,19 @@ export function BrowserHomeCard({ projectKey, features, onOpenBrowser }: Browser
     <section aria-label="Browser" className="flex flex-col gap-2.5">
       <div className="flex items-center gap-2">
         <h3 className="text-[14px] font-semibold text-foreground">Browser</h3>
+        {/* PAN-6052 (D-15): screenshots and recordings live in Settings → Browser → Agents & memory. */}
+        <button
+          type="button"
+          onClick={() => openSettingsSection('captures')}
+          className="ml-auto inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          <Camera size={13} aria-hidden />
+          Captures
+        </button>
         <button
           type="button"
           onClick={() => onOpenBrowser()}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
         >
           <ExternalLink size={13} aria-hidden />
           Open browser

@@ -1,10 +1,10 @@
 /**
- * Browser rows for the app command palette (PAN-6039, FR-19; PAN-6045 adds Import cookies…).
- * PAN-6047 (§5.10): running dev servers only, "Open <machine?> <label> (:<port>)", each opened on
- * its own machine through `openDevServer` (D-24).
+ * Browser rows for the app command palette (PAN-6039, FR-19; PAN-6045 adds Import cookies…, PAN-6052
+ * Browser captures). PAN-6047 (§5.10): running dev servers only, "Open <machine?> <label> (:<port>)",
+ * each opened on its own machine through `openDevServer` (D-24).
  */
 import type { ElementType } from 'react'
-import { Cookie, Globe, Server } from 'lucide-react'
+import { Camera, Cookie, Globe, Server } from 'lucide-react'
 import type { BrowserTabOwner } from '@overdeck/contracts'
 
 import { openDevServer, useBrowserDevServers, type BrowserDevServer } from '../lib/browserDevServers'
@@ -12,6 +12,7 @@ import { useCookieImportWizard } from '../lib/cookieImportWizardStore'
 import { useCommandDeckSelection } from '../lib/commandDeckSelection'
 import { useDeckLayoutStore } from '../lib/deckLayoutStore'
 import { openBrowserPane, usePanesStore } from '../lib/panesStore'
+import { openSettingsSection } from '../lib/settingsSection'
 import { useActiveDock, type ActiveDock } from './dock/activeDock'
 import { layoutBeside } from './Stage/stageBesideLayout'
 
@@ -98,6 +99,15 @@ export function useBrowserPaletteActions(onNavigate: (tab: string) => void): Bro
       group: 'Navigation' as const,
       keywords: ['cookies', 'import', 'sign in', 'browser', 'chrome', 'firefox', 'safari'],
       onSelect: () => useCookieImportWizard.getState().open(),
+    },
+    {
+      id: 'browser-captures',
+      label: 'Browser captures',
+      description: 'Your screenshots and recordings, and how long they are kept',
+      icon: Camera,
+      group: 'Navigation' as const,
+      keywords: ['captures', 'screenshots', 'recordings', 'browser', 'video'],
+      onSelect: () => openSettingsSection('captures'),
     },
   ]
 }

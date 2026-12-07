@@ -39,6 +39,7 @@ import {
   type BrowserStreamControl,
   type BrowserStreamUnavailable,
 } from '../../../../lib/browserStream'
+import { hasExplorerMove, readExplorerMove } from '../../../../lib/explorer-drag-paths'
 import { AgentBrowserCursor, type AgentPointer } from './AgentBrowserCursor'
 import { cursorController } from './agentBrowserCursorLogic'
 import styles from './BrowserPane.module.css'
@@ -101,6 +102,8 @@ export interface BrowserStreamViewProps {
   readonly onDropFiles?: (files: File[], point: { readonly x: number; readonly y: number }) => void
   /** Files are dragged over the stream, or left it. */
   readonly onDragState?: (over: boolean) => void
+  /** PAN-6052: explorer files dropped on the stream, at a page point. */
+  readonly onDropExplorer?: (payload: { readonly rootId: string; readonly paths: readonly string[] }, point: { readonly x: number; readonly y: number }) => void
 }
 
 const buttonOf = (button: number): MouseButton =>
@@ -125,6 +128,7 @@ export function BrowserStreamView({
   onRichPaste,
   onDropFiles,
   onDragState,
+  onDropExplorer,
 }: BrowserStreamViewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   /** The key whose keydown went out as an edit command; its keyup is not sent either. */
@@ -510,7 +514,8 @@ export function BrowserStreamView({
       data-browser-stream={tabId}
       onMouseUp={handleMouseUp}
       onDragOver={(event) => {
-        if (!onDropFiles || !event.dataTransfer.types.includes('Files')) return
+        // PAN-6052: files from the explorer drop like files from the desktop.
+        if (!onDropFiles || !(event.dataTransfer.types.includes('Files') || hasExplorerMove([...event.dataTransfer.types]))) return
         event.preventDefault()
         onDragState?.(true)
       }}
@@ -524,7 +529,9 @@ export function BrowserStreamView({
         onDragState?.(false)
         const point = pagePoint(event.clientX, event.clientY, true)
         const files = [...event.dataTransfer.files]
-        if (point && files.length > 0) onDropFiles(files, point)
+        if (point && files.length > 0) return onDropFiles(files, point)
+        const explorer = readExplorerMove(event.dataTransfer)
+        if (point && explorer && onDropExplorer) onDropExplorer(explorer, point)
       }}
     >
       <canvas

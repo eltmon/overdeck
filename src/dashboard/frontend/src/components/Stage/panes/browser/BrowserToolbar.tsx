@@ -4,8 +4,9 @@
  * ⋯ menu, in SPEC `pane.page`'s order. It reads the pane's chrome context; the omnibox, reload
  * menu and ⋯ menu are their own components. The profile chip shows the tab's profile; P8b
  * attaches its menu to `[data-browser-profile-chip]`. Navigation controls are disabled unless
- * this viewer controls the tab. PAN-6040 adds the Design Mode button after the omnibox.
- * PAN-6047 adds the egress chip (where the tab browses from) before the profile chip.
+ * this viewer controls the tab. PAN-6040 adds the Design Mode button after the omnibox, and
+ * PAN-6052 the capture button after it. PAN-6047 adds the egress chip (where the tab browses from)
+ * before the profile chip.
  */
 import { ArrowLeft, ArrowRight, RotateCw, X } from 'lucide-react'
 
@@ -13,6 +14,7 @@ import { useBrowserProfiles } from '../../../Settings/browser/browserSettingsApi
 import { useBrowserChromeContext } from './browserChromeContext'
 import { BrowserAgentBadge } from './BrowserAgentBadge'
 import { BrowserEgressChip } from './BrowserEgressChip'
+import { BrowserCaptureButton } from './BrowserCaptureButton'
 import { BrowserMenu } from './BrowserMenu'
 import { BrowserOmnibox } from './BrowserOmnibox'
 import styles from './BrowserPane.module.css'
@@ -74,6 +76,8 @@ export function BrowserToolbar({ designMode }: BrowserToolbarProps) {
       <BrowserAgentBadge agent={snapshot?.agent} />
       {designMode ? <DesignModeButton {...designMode} /> : null}
       <BrowserEgressChip />
+      {/* PAN-6052: screenshot, Shift-click to record; Stop recording while it records. */}
+      <BrowserCaptureButton />
       {profileName ? (
         <button
           type="button"

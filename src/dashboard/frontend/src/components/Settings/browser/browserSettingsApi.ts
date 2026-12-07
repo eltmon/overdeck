@@ -14,6 +14,7 @@ import type {
   BrowserProfileList,
   BrowserProfileScope,
   BrowserProfileView,
+  BrowserRecordingFrameRate,
   BrowserSitePermission,
   BrowserSiteSettings,
 } from '@overdeck/contracts';
@@ -33,6 +34,10 @@ export interface BrowserSettingsView extends BrowserGeneralSettings {
   readonly executable: string | null;
   /** PAN-6047: `browser.network`; a write sends any subset of its fields. */
   readonly network?: BrowserNetworkSettings;
+  // PAN-6052: Agents & memory → Captures.
+  readonly captureRetentionDays: number;
+  readonly recordingFrameRate: BrowserRecordingFrameRate;
+  readonly recordingShowInput: boolean;
 }
 
 /** What `PUT /api/browser/settings` takes: any settings, and any subset of `network` (PAN-6047). */

@@ -24,6 +24,7 @@ import { explorerDownloadUrl, explorerErrorMessage, gitStage, type ExplorerRootK
 import type { Decorations, FileDecoration } from '../git/git-decoration'
 import { INLINE_NAME_INPUT_ATTR } from '../actions/InlineNameRow'
 import { parentPath } from '../tree/explorer-tree-model'
+import { isBrowserDocumentPath } from '../../../lib/browserDocuments'
 
 export interface ExplorerMenuTarget {
   path: string
@@ -38,6 +39,8 @@ export interface ExplorerContextMenuProps {
   targets: readonly ExplorerMenuTarget[]
   decorations: Decorations
   onOpen(path: string): void
+  /** PAN-6052: opens a .html, .htm, .pdf or .svg file in a browser tab. */
+  onOpenInBrowser?(path: string): void
   onFindInFolder(dirPath: string): void
   onGitChanged(): void
   /** True when write actions apply: the Changed filter is off (PAN-5190). Project roots write through an edit workspace (PAN-5191). */
@@ -86,6 +89,7 @@ export function ExplorerContextMenu({
   targets,
   decorations,
   onOpen,
+  onOpenInBrowser,
   onFindInFolder,
   onGitChanged,
   writable,
@@ -152,6 +156,9 @@ export function ExplorerContextMenu({
         }}
       >
         {single && single.kind !== 'dir' && <ContextMenuItem onSelect={() => onOpen(single.path)}>Open</ContextMenuItem>}
+        {single && single.kind === 'file' && onOpenInBrowser && isBrowserDocumentPath(single.path) && (
+          <ContextMenuItem onSelect={() => onOpenInBrowser(single.path)}>Open in browser</ContextMenuItem>
+        )}
         {targets.length > 0 && (
           <>
             <ContextMenuItem

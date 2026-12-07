@@ -16,7 +16,8 @@
 // `pointer` arrived with P6 (PAN-6042). Overdeck additions: the `tab`, `stats`, `unavailable` and
 // `externalApp(Closed)` and `dashboardHandoff(Closed)` outputs, the
 // `externalApp` and `dashboardHandoff` inputs, `back`/`forward` mouse buttons,
-// the agent identity on `control` and the dialog `origin`.
+// the agent identity on `control` and the dialog `origin`. P16 (PAN-6052) adds the
+// `recordingState`, `documentPage` and `documentNotice` outputs.
 import { Schema } from "effect"
 import {
   BROWSER_URL_MAX_LENGTH,
@@ -38,6 +39,7 @@ import {
 import { BrowserAppearance } from "./browser-profile"
 import { BOT_PLATFORM_IDS, DASHBOARD_HANDOFF_ROUTES } from "./dashboard-handoff"
 import { BROWSER_DESIGN_STREAM_INPUTS, BROWSER_DESIGN_VIEWER_OUTPUTS } from "./browser-design"
+import { BROWSER_RECORDING_FRAME_RATES, BrowserCapture, BrowserRecordingEndReason } from "./browser-capture"
 
 // ── Constants ─────────────────────────────────────────────────────────────
 
@@ -472,6 +474,54 @@ const DropTicketOutput = Schema.Struct({
   expiresAt: Schema.String,
 })
 
+// ── PAN-6052 (P16) capture and document outputs ───────────────────────────
+
+/**
+ * The tab's recording, sent to every viewer on attach and on each change. `recording` is the
+ * running recording or null; `ended` describes the recording that just ended (null otherwise).
+ */
+const RecordingStateOutput = Schema.Struct({
+  type: Schema.Literal("recordingState"),
+  recording: Schema.NullOr(
+    Schema.Struct({
+      /** ISO 8601. */
+      startedAt: Schema.String,
+      /** ISO 8601: when the time limit stops the recording. */
+      endsAt: Schema.String,
+      by: Schema.Literals(["user", "agent"]),
+      frameRate: Schema.Literals(BROWSER_RECORDING_FRAME_RATES),
+      showInput: Schema.Boolean,
+    }),
+  ),
+  ended: Schema.NullOr(
+    Schema.Struct({
+      reason: BrowserRecordingEndReason,
+      capture: Schema.NullOr(BrowserCapture),
+      message: Schema.String,
+    }),
+  ),
+})
+
+/** The local document the tab shows (null on a web page); the omnibox shows `address`. */
+const DocumentPageOutput = Schema.Struct({
+  type: Schema.Literal("documentPage"),
+  document: Schema.NullOr(
+    Schema.Struct({
+      /** `file:///<absolute path>`. */
+      address: Schema.String,
+      name: Schema.String,
+      /** An `.html`/`.htm` file, which Share as artifact accepts. */
+      shareable: Schema.Boolean,
+    }),
+  ),
+})
+
+/** A document could not be served or left (expired link, blocked exit); the pane shows it as a notice. */
+const DocumentNoticeOutput = Schema.Struct({
+  type: Schema.Literal("documentNotice"),
+  message: Schema.String,
+})
+
 /** The JSON text messages the server sends a viewer. Frames travel as binary messages. */
 export const BrowserViewerOutput = Schema.Union([
   TabOutput,
@@ -497,6 +547,9 @@ export const BrowserViewerOutput = Schema.Union([
   FindResultOutput,
   DownloadsOutput,
   DropTicketOutput,
+  RecordingStateOutput,
+  DocumentPageOutput,
+  DocumentNoticeOutput,
   // PAN-6040: Design Mode state, grab text and Grab clicks (browser-design.ts), controller only.
   ...BROWSER_DESIGN_VIEWER_OUTPUTS,
 ])

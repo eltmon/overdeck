@@ -301,6 +301,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                 onEditShortcut={clipboard.onEditShortcut}
                 onRichPaste={clipboard.onRichPaste}
                 onDropFiles={drop.onDropFiles}
+                onDropExplorer={drop.onDropExplorer}
                 onDragState={drop.onDragState}
                 overlay={
                   <>

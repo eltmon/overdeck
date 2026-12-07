@@ -4,10 +4,13 @@
  * file count, waits up to 5 s for the host's `dropTicket`, then posts the files to
  * `/api/browser/tabs/<tab>/drop/<id>`. A viewer that does not control the tab is told to take
  * control. The hook (called by BrowserPane) and BrowserDropOverlay share the pane's drag state.
+ * PAN-6052 (ORCA-54, D-16): files dragged from the explorer are fetched from
+ * `/api/explorer/download` and dropped the same way; folders are skipped.
  */
 import { BROWSER_DROP_MAX_FILES, type BrowserViewerOutput } from '@overdeck/contracts'
 import { create } from 'zustand'
 
+import { useExplorerStore } from '../../../explorer/explorerStore'
 import { dashboardMutationJsonHeaders } from '../../../../lib/wsTransport'
 import type { BrowserChromeContextValue } from './browserChromeContext'
 
@@ -16,6 +19,7 @@ export type BrowserDropTicketOutput = Extract<BrowserViewerOutput, { readonly ty
 export const DROP_TICKET_WAIT_MS = 5_000
 const NOTICE_MS = 4_000
 export const TAKE_CONTROL_TO_DROP = 'Take control to drop files'
+export const FOLDERS_NOT_DROPPED = "Folders can't be dropped on a page."
 
 interface PaneDropState {
   readonly over: boolean
@@ -39,6 +43,8 @@ const waiting = new Map<string, (ticket: BrowserDropTicketOutput) => void>()
 export interface BrowserDrop {
   /** Files dropped at a page point (page CSS px). */
   readonly onDropFiles: (files: File[], point: { readonly x: number; readonly y: number }) => void
+  /** PAN-6052: explorer files (`readExplorerMove`'s payload) dropped at a page point. */
+  readonly onDropExplorer: (payload: { readonly rootId: string; readonly paths: readonly string[] }, point: { readonly x: number; readonly y: number }) => void
   /** Files are dragged over the stream, or left it. */
   readonly onDragState: (over: boolean) => void
   /** The host's answer to `dropStart`. */
@@ -67,6 +73,24 @@ async function postDrop(tabId: string, ticketId: string, files: readonly File[])
   )
 }
 
+/** Whether the explorer tree lists `path` of `rootId` as a folder (the dragged rows were shown, so their listing is loaded). */
+function isExplorerFolder(rootId: string, path: string): boolean {
+  const root = useExplorerStore.getState().roots[rootId]
+  if (!root) return false
+  if (root.dirs[path]) return true
+  const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
+  return root.dirs[parent]?.entries.some((entry) => entry.path === path && entry.kind === 'dir') ?? false
+}
+
+/** An explorer file as a `File`, downloaded from the explorer route. */
+async function explorerFile(rootId: string, path: string): Promise<File> {
+  const query = new URLSearchParams({ root: rootId, path })
+  const response = await fetch(`/api/explorer/download?${query.toString()}`, { credentials: 'include' })
+  if (!response.ok) throw new Error(`Couldn't read ${path} (${response.status}).`)
+  const blob = await response.blob()
+  return new File([blob], path.slice(path.lastIndexOf('/') + 1), { type: blob.type })
+}
+
 export function useBrowserDrop(ctx: BrowserChromeContextValue): BrowserDrop {
   const paneId = ctx.paneId
   const state = useBrowserDropStore((store) => store.byPane[paneId])
@@ -77,6 +101,28 @@ export function useBrowserDrop(ctx: BrowserChromeContextValue): BrowserDrop {
       if (useBrowserDropStore.getState().byPane[paneId]?.notice === notice) setState(paneId, { notice: null })
     }, NOTICE_MS)
   }
+  const dropFiles: BrowserDrop['onDropFiles'] = (files, point) => {
+    const tabId = ctx.tabId
+    if (!ctx.canOperate || tabId === null) return notify(TAKE_CONTROL_TO_DROP)
+    const chosen = files.slice(0, BROWSER_DROP_MAX_FILES)
+    const ticket = new Promise<BrowserDropTicketOutput>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        waiting.delete(paneId)
+        reject(new Error('The page did not answer the drop.'))
+      }, DROP_TICKET_WAIT_MS)
+      waiting.set(paneId, (output) => {
+        clearTimeout(timer)
+        resolve(output)
+      })
+    })
+    if (!ctx.send({ type: 'dropStart', x: point.x, y: point.y, count: chosen.length })) {
+      waiting.delete(paneId)
+      return notify(TAKE_CONTROL_TO_DROP)
+    }
+    void ticket
+      .then((output) => postDrop(tabId, output.id, chosen))
+      .catch((error: unknown) => notify(error instanceof Error ? error.message : String(error)))
+  }
   return {
     dragging: state?.over === true,
     onDragState: (over) => setState(paneId, { over }),
@@ -85,27 +131,16 @@ export function useBrowserDrop(ctx: BrowserChromeContextValue): BrowserDrop {
       waiting.delete(paneId)
       resolve?.(output)
     },
-    onDropFiles: (files, point) => {
-      const tabId = ctx.tabId
-      if (!ctx.canOperate || tabId === null) return notify(TAKE_CONTROL_TO_DROP)
-      const chosen = files.slice(0, BROWSER_DROP_MAX_FILES)
-      const ticket = new Promise<BrowserDropTicketOutput>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          waiting.delete(paneId)
-          reject(new Error('The page did not answer the drop.'))
-        }, DROP_TICKET_WAIT_MS)
-        waiting.set(paneId, (output) => {
-          clearTimeout(timer)
-          resolve(output)
-        })
-      })
-      if (!ctx.send({ type: 'dropStart', x: point.x, y: point.y, count: chosen.length })) {
-        waiting.delete(paneId)
-        return notify(TAKE_CONTROL_TO_DROP)
-      }
-      void ticket
-        .then((output) => postDrop(tabId, output.id, chosen))
-        .catch((error: unknown) => notify(error instanceof Error ? error.message : String(error)))
+    onDropFiles: dropFiles,
+    onDropExplorer: (payload, point) => {
+      if (!ctx.canOperate || ctx.tabId === null) return notify(TAKE_CONTROL_TO_DROP)
+      const paths = payload.paths.filter((path) => !isExplorerFolder(payload.rootId, path))
+      if (paths.length < payload.paths.length) notify(FOLDERS_NOT_DROPPED)
+      if (paths.length === 0) return
+      Promise.all(paths.slice(0, BROWSER_DROP_MAX_FILES).map((path) => explorerFile(payload.rootId, path))).then(
+        (files) => dropFiles(files, point),
+        (error: unknown) => notify(error instanceof Error ? error.message : String(error)),
+      )
     },
   }
 }

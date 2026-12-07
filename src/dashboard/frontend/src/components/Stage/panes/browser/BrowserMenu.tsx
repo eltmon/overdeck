@@ -10,8 +10,10 @@ import { useEffect, useRef, useState } from 'react'
 
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../../../shared/ContextMenu'
 import { useBrowserChromeContext } from './browserChromeContext'
+import { captureScreenshot, startTabRecording, stopTabRecording } from './BrowserCaptureToast'
 import styles from './BrowserMenu.module.css'
 import paneStyles from './BrowserPane.module.css'
+import { BrowserShareArtifactDialog } from './BrowserShareArtifactDialog'
 import { MUTE_NOTE } from './BrowserTabStrip'
 
 const APPEARANCES: ReadonlyArray<{ readonly value: BrowserAppearance; readonly label: string }> = [
@@ -33,7 +35,9 @@ export function useOutsideClose(open: boolean, root: React.RefObject<HTMLElement
 }
 
 export function BrowserMenu() {
-  const { snapshot, tabId, actions, ui } = useBrowserChromeContext()
+  const { snapshot, tabId, owner, deckKey, recording, documentPage, actions, ui } = useBrowserChromeContext()
+  const [sharing, setSharing] = useState(false)
+  const captureTarget = { tabId, owner, deckKey }
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
@@ -95,6 +99,17 @@ export function BrowserMenu() {
           </div>
           <MenuItemButton onClick={run(() => actions.openPanel('device'))}>Viewport size…</MenuItemButton>
           <MenuItemButton onClick={run(actions.toggleDownloads)}>Downloads</MenuItemButton>
+          {/* PAN-6052 (D-15): a person's screenshot and recording of the tab. */}
+          <MenuItemButton onClick={run(() => captureScreenshot(captureTarget))}>Take screenshot</MenuItemButton>
+          {recording?.by === 'agent' ? (
+            <MenuItemButton disabled>An agent is recording</MenuItemButton>
+          ) : recording ? (
+            <MenuItemButton onClick={run(() => stopTabRecording(captureTarget))}>Stop recording</MenuItemButton>
+          ) : (
+            <MenuItemButton onClick={run(() => startTabRecording(captureTarget))}>Record tab</MenuItemButton>
+          )}
+          {/* PAN-6052 (D-14): only on a local HTML document. */}
+          {documentPage?.shareable ? <MenuItemButton onClick={run(() => setSharing(true))}>Share as artifact…</MenuItemButton> : null}
           <MenuSeparator />
           <MenuItemButton title={MUTE_NOTE} onClick={run(() => tabId && actions.setMuted(tabId, !muted))}>
             {muted ? 'Unmute tab' : 'Mute tab'}
@@ -111,6 +126,7 @@ export function BrowserMenu() {
           <MenuItemButton onClick={run(actions.openBrowserSettings)}>Browser settings…</MenuItemButton>
         </MenuSurface>
       ) : null}
+      {sharing && tabId ? <BrowserShareArtifactDialog tabId={tabId} name={documentPage?.name ?? ''} onClose={() => setSharing(false)} /> : null}
     </div>
   )
 }

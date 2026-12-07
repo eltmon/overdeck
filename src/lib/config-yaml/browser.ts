@@ -1,6 +1,8 @@
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import {
+  BROWSER_CAPTURE_RETENTION_DAYS,
+  BROWSER_RECORDING_FRAME_RATES,
   BROWSER_URL_MAX_LENGTH,
   BROWSER_VIEWPORT_MAX_AREA,
   BROWSER_VIEWPORT_MAX_DIMENSION,
@@ -10,6 +12,7 @@ import {
   isValidSearchUrlTemplate,
   type BrowserAppearance,
   type BrowserIdentityMode,
+  type BrowserRecordingFrameRate,
   type BrowserOpenLinksIn,
   type BrowserProfileScope,
   type BrowserSearchEngine,
@@ -67,6 +70,12 @@ export interface YamlBrowserConfig {
   keep_session_cookies?: boolean;
   /** Dev-server discovery, localhost labels, linked routing, the bridge and the upstream proxy (PAN-6047). */
   network?: YamlBrowserNetworkConfig;
+  /** Days user and agent captures are kept (PAN-6052 D-3). */
+  capture_retention_days?: number;
+  /** Encoder frame rate of user recordings, 30 or 60 (PAN-6052 D-5). */
+  recording_frame_rate?: number;
+  /** Draw click rings and key labels in user recordings (PAN-6052 D-7). */
+  recording_show_input?: boolean;
 }
 
 /** Which private addresses agents may load (PAN-6042 D-8). */
@@ -109,6 +118,10 @@ export interface NormalizedBrowserConfig {
   cookieImportSet: boolean;
   keepSessionCookies: boolean;
   network: NormalizedBrowserNetwork;
+  // PAN-6052 (P16) Captures.
+  captureRetentionDays: number;
+  recordingFrameRate: BrowserRecordingFrameRate;
+  recordingShowInput: boolean;
 }
 
 export const BROWSER_ENGINE_SETTINGS: readonly BrowserEngineSetting[] = ['auto', 'bundled', 'external'];
@@ -194,6 +207,9 @@ export const DEFAULT_NORMALIZED_BROWSER: NormalizedBrowserConfig = {
   cookieImportSet: false,
   keepSessionCookies: true,
   network: DEFAULT_BROWSER_NETWORK,
+  captureRetentionDays: BROWSER_CAPTURE_RETENTION_DAYS.default,
+  recordingFrameRate: 30,
+  recordingShowInput: true,
 };
 
 function isMapping(value: unknown): value is Record<string, unknown> {
@@ -392,6 +408,33 @@ function normalizeGeneralSettings(block: Record<string, unknown>, next: Normaliz
       throw new Error(`config.yaml: browser.keep_session_cookies must be true or false (got: ${String(keepSession)})`);
     }
     next.keepSessionCookies = keepSession;
+  }
+  return normalizeCaptureSettings(block, next);
+}
+
+/** PAN-6052 (P16) D-3, D-5, D-7: the Captures keys. Invalid values throw at load. */
+function normalizeCaptureSettings(block: Record<string, unknown>, next: NormalizedBrowserConfig): NormalizedBrowserConfig {
+  const days = block.capture_retention_days;
+  if (days !== undefined) {
+    const { min, max } = BROWSER_CAPTURE_RETENTION_DAYS;
+    if (typeof days !== 'number' || !Number.isInteger(days) || days < min || days > max) {
+      throw new Error(`config.yaml: browser.capture_retention_days must be a whole number from ${min} to ${max} (got: ${String(days)})`);
+    }
+    next.captureRetentionDays = days;
+  }
+  const rate = block.recording_frame_rate;
+  if (rate !== undefined) {
+    if (!(BROWSER_RECORDING_FRAME_RATES as readonly unknown[]).includes(rate)) {
+      throw new Error(`config.yaml: browser.recording_frame_rate must be ${BROWSER_RECORDING_FRAME_RATES.join(' or ')} (got: ${String(rate)})`);
+    }
+    next.recordingFrameRate = rate as BrowserRecordingFrameRate;
+  }
+  const showInput = block.recording_show_input;
+  if (showInput !== undefined) {
+    if (typeof showInput !== 'boolean') {
+      throw new Error(`config.yaml: browser.recording_show_input must be true or false (got: ${String(showInput)})`);
+    }
+    next.recordingShowInput = showInput;
   }
   return next;
 }

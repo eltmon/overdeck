@@ -428,6 +428,15 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/browser/tabs/:tabId/downloads/:downloadId', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/downloads/:downloadId/cancel', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/downloads/:downloadId/reveal', scope: 'admin' },
+  // PAN-6052 (P16): a person's screenshots and recordings, and the captures folder.
+  { method: 'POST', path: '/api/browser/tabs/:tabId/screenshot', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/recording', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/captures', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/captures/:name', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/captures/:name', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/captures/:name/reveal', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/captures/prune', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/share-artifact', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/drop/:dropId', scope: 'admin' },
   // PAN-6040: Design Mode notes and captures (routes/browser-design.ts).
   { method: 'POST', path: '/api/browser/tabs/:tabId/design/capture', scope: 'admin' },

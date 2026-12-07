@@ -34,6 +34,7 @@ import type { SitePermissionStore } from './tab-guards.js';
 import { createSqliteTabStore } from './tab-store.js';
 import { createHistoryRecorder, createSqliteHistoryStore, type HistoryPageVisit } from './history-store.js';
 import { createOwnerProject } from './owner-project.js';
+import { documentAwareRecorder, documentAwareTabStore } from './documents/document-address.js';
 import { createSqliteFaviconStore, type FaviconStore } from './favicon-store.js';
 import { defaultNavigationPolicyInput, type NavigationPolicyInput } from './navigation-policy.js';
 
@@ -144,7 +145,8 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     lockDeps: () => defaultHostLockDeps(),
     profilesDir: browserProfilesDir,
     createContexts: (options) => new ServerBrowserContexts(options),
-    store: createSqliteTabStore(),
+    // PAN-6052 (D-13): documents are kept as file:/// addresses and restored as fresh grant URLs.
+    store: documentAwareTabStore(createSqliteTabStore()),
     linkLabel: defaultLinkLabel,
     conversationExists: defaultConversationExists,
     sandboxBlocked: (executable) => Effect.runPromise(sandboxBlocked(executable).pipe(Effect.provide(NodeServicesLayer))),
@@ -158,12 +160,14 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     siteDisplay: (profileId, site) => sites.getDisplay(profileId, site),
     setSiteDisplay: (profileId, site, value) => sites.setDisplay(profileId, site, value),
     favicons: createSqliteFaviconStore(),
-    recordVisit: createHistoryRecorder({
-      store: createSqliteHistoryStore(),
-      projectForOwner: createOwnerProject(),
-      // P8: only the built-in incognito profile is ephemeral (the recorder checks it); stored profiles never are.
-      isEphemeral: async () => false,
-    }),
+    recordVisit: documentAwareRecorder(
+      createHistoryRecorder({
+        store: createSqliteHistoryStore(),
+        projectForOwner: createOwnerProject(),
+        // P8: only the built-in incognito profile is ephemeral (the recorder checks it); stored profiles never are.
+        isEphemeral: async () => false,
+      }),
+    ),
     sitePermissions: sites,
     certificates: { probe: createCertificateProbe() },
     resolveExecutionHost: (owner, profileId) => resolveExecutionHost(owner, profileId, executionHostDeps),

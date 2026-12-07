@@ -59,7 +59,7 @@ afterEach(() => {
 describe('useBrowserPaletteActions', () => {
   it('lists Open browser and the active conversation dev server', () => {
     const { result } = renderHook(() => useBrowserPaletteActions(vi.fn()))
-    expect(result.current.map((action) => action.label)).toEqual(['Open browser', 'Open web (:5173)', 'Import cookies…'])
+    expect(result.current.map((action) => action.label)).toEqual(['Open browser', 'Open web (:5173)', 'Import cookies…', 'Browser captures'])
   })
 
   it('opens the cookie-import wizard with no target (PAN-6045)', () => {
@@ -70,6 +70,17 @@ describe('useBrowserPaletteActions', () => {
     act(() => action!.onSelect())
     expect(useCookieImportWizard.getState()).toMatchObject({ isOpen: true, targetProfileId: null })
     useCookieImportWizard.getState().close()
+  })
+
+  it('opens Settings at the Captures section (PAN-6052)', () => {
+    const { result } = renderHook(() => useBrowserPaletteActions(vi.fn()))
+    const action = result.current.find((candidate) => candidate.id === 'browser-captures')
+    const heard: string[] = []
+    const listener = (event: Event) => heard.push((event as CustomEvent<string>).detail)
+    window.addEventListener('overdeck:settings-section', listener)
+    act(() => action!.onSelect())
+    window.removeEventListener('overdeck:settings-section', listener)
+    expect(heard).toEqual(['captures'])
   })
 
   it('opens a dev server beside the active conversation, in a tab on its machine', async () => {
@@ -95,6 +106,6 @@ describe('useBrowserPaletteActions', () => {
       row({ label: 'docs', port: 3000, url: 'http://localhost:3000', machine: { environmentId: 'env-lap', label: 'laptop' } }),
     ]
     const { result } = renderHook(() => useBrowserPaletteActions(vi.fn()))
-    expect(result.current.map((action) => action.label)).toEqual(['Open browser', 'Open laptop docs (:3000)', 'Import cookies…'])
+    expect(result.current.map((action) => action.label)).toEqual(['Open browser', 'Open laptop docs (:3000)', 'Import cookies…', 'Browser captures'])
   })
 })

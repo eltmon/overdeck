@@ -1,0 +1,10 @@
+/* PAN-6052 UAT: a visible style, so a loaded stylesheet is easy to tell from a missing one. */
+body {
+  margin: 40px;
+  background: rgb(250, 240, 200);
+  font-family: sans-serif;
+}
+
+#title {
+  color: rgb(20, 90, 160);
+}
