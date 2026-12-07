@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6264",
   "created": "2026-12-07T02:31:42.512Z",
-  "updated": "2026-12-07T02:41:24.253Z",
+  "updated": "2026-12-07T02:41:39.228Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "pause-store.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T02:41:24.252Z"
+    },
+    "pause-routes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6264",
+      "claimedAt": "2026-12-07T02:41:39.227Z"
     }
   }
 }
