@@ -43,6 +43,8 @@ export interface BrowserViewerInput {
   readonly maxHeight: number;
   /** JPEG quality 1..100. */
   readonly quality: number;
+  /** PAN-6046 (D-8): a person's dashboard session; only these get password outputs. Default false. */
+  readonly person?: boolean;
 }
 
 export interface BrowserViewer {
@@ -201,6 +203,7 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
     const viewer: ViewerState = {
       id: randomUUID(),
       canOperate: input.canOperate,
+      person: input.person ?? false,
       session,
       scrolledAt: 0,
       activatedAt: 0,

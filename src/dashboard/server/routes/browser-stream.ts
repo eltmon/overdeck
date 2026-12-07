@@ -53,7 +53,8 @@ import {
 import type { BrowserViewer } from '../../../lib/browser/viewer.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { jsonResponse } from '../http-helpers.js';
-import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
+import { isPersonCredential } from '../person-credential.js';
+import { type DashboardCredential, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { authorizeDashboardUpgrade, channelOfRequest } from '../ws-auth.js';
 import { withRpcRevocation } from '../ws-rpc-auth.js';
 import type { HeaderMap } from './origin-validation.js';
@@ -111,6 +112,7 @@ const stream = (
   browser: ServerBrowser['Service'],
   request: HttpServerRequest.HttpServerRequest,
   params: URLSearchParams,
+  credential: DashboardCredential,
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -121,6 +123,8 @@ const stream = (
           maxWidth: intParam(params, 'maxWidth', 1280, 7680),
           maxHeight: intParam(params, 'maxHeight', 800, 4320),
           quality: intParam(params, 'quality', DEFAULT_QUALITY, 100),
+          // PAN-6046 (D-8): only a person's session gets saved-password outputs.
+          person: isPersonCredential(credential),
         })
         .pipe(
           Effect.map((viewer): Attached => ({ _tag: 'attached', viewer })),
@@ -295,7 +299,7 @@ const streamRoute = HttpRouter.add(
     const params = new URL(request.url, 'http://localhost').searchParams;
     if (!params.get('tabId')) return jsonResponse({ error: 'bad_request', message: 'tabId is required.' }, { status: 400 });
     const browser = yield* ServerBrowser;
-    const streaming = stream(browser, request, params).pipe(
+    const streaming = stream(browser, request, params, auth.credential).pipe(
       Effect.catch((error) => Effect.succeed(jsonResponse({ error: 'browser_error', message: error.message }, { status: 500 }))),
     );
     return yield* withRpcRevocation(streaming, auth.credential, request);
