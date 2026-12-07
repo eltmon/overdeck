@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6299",
   "created": "2026-12-07T17:41:27.252Z",
-  "updated": "2026-12-07T18:27:29.294Z",
+  "updated": "2026-12-07T18:27:39.621Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,6 +120,11 @@
     "done-job-timeout.ac2": {
       "status": "completed",
       "doneAt": "2026-12-07T18:27:29.294Z"
+    },
+    "docs-developer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6299",
+      "claimedAt": "2026-12-07T18:27:39.621Z"
     }
   }
 }
