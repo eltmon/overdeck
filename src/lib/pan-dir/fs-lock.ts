@@ -1,5 +1,5 @@
 /** Cross-process per-issue record locking (PAN-2648 CD-2). */
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { getOverdeckHome } from '../paths.js';
@@ -71,16 +71,56 @@ async function sweepRecordTmpFiles(recordPath: string): Promise<void> {
   }
 }
 
-export async function readOwner(lockPath: string): Promise<{ description: string; pid?: number }> {
+export async function readOwner(lockPath: string): Promise<{ description: string; pid?: number; acquiredAt?: string }> {
   try {
     const owner = JSON.parse(await readFile(join(lockPath, 'owner.json'), 'utf8')) as Partial<RecordLockOwner>;
     return {
       description: `${owner.writerId ?? 'unknown writer'} pid=${owner.pid ?? 'unknown'} acquiredAt=${owner.acquiredAt ?? 'unknown'}`,
       pid: owner.pid,
+      ...(typeof owner.acquiredAt === 'string' ? { acquiredAt: owner.acquiredAt } : {}),
     };
   } catch {
     return { description: 'unknown writer' };
   }
+}
+
+export interface RecordLockInspection {
+  live: boolean;
+  /** Why: a usable pid that runs, a usable pid that does not, or no usable pid and the entry's age. */
+  reason: 'pid-alive' | 'pid-dead' | 'ownerless-recent' | 'ownerless-old' | 'gone';
+  /** The owner.json pid when it is a positive integer. */
+  pid?: number;
+  /** owner.json acquiredAt, when it is a string. */
+  acquiredAt?: string;
+  /** The lock entry's mtime (ms since epoch); set for the ownerless reasons. */
+  mtimeMs?: number;
+}
+
+/**
+ * Read-only: is this record lock's writer still possibly running? A lock with a
+ * usable pid is live until that pid is dead (isPidDead). A lock with no usable
+ * pid (owner.json missing, unreadable, or naming no positive integer pid) is
+ * live only while it is younger than the acquire retry budget: acquireRecordLock
+ * writes owner.json right after mkdir, so an older ownerless lock was left by a
+ * writer that died in between. A missing entry is 'gone' and not live.
+ */
+export async function inspectRecordLock(lockPath: string, now: number = Date.now()): Promise<RecordLockInspection> {
+  const owner = await readOwner(lockPath);
+  const pid = typeof owner.pid === 'number' && Number.isInteger(owner.pid) && owner.pid > 0 ? owner.pid : undefined;
+  if (pid !== undefined) {
+    const dead = isPidDead(pid);
+    return { live: !dead, reason: dead ? 'pid-dead' : 'pid-alive', pid, acquiredAt: owner.acquiredAt };
+  }
+  let mtimeMs: number;
+  try {
+    mtimeMs = (await stat(lockPath)).mtimeMs;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { live: false, reason: 'gone' };
+    throw error;
+  }
+  const budgetMs = RECORD_LOCK_RETRY_DELAYS_MS.reduce((sum, ms) => sum + ms, 0);
+  const old = now - mtimeMs > budgetMs;
+  return { live: !old, reason: old ? 'ownerless-old' : 'ownerless-recent', acquiredAt: owner.acquiredAt, mtimeMs };
 }
 
 export async function acquireRecordLock(lockPath: string, options: RecordLockOptions): Promise<RecordLockOwner> {
