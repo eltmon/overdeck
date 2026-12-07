@@ -116,7 +116,11 @@ fi
 # 5) PAN-6230: the pre-rename product name. Allowed only in src/lib/legacy-names.ts
 #    and the paths listed in scripts/legacy-name-allowlist.txt (history, legacy detection).
 #    Checks tracked file contents and tracked file names.
-mapfile -t legacy_allow < <(sed -E 's/[[:space:]]*#.*$//; /^[[:space:]]*$/d' scripts/legacy-name-allowlist.txt)
+# The guard's own files are always allowed; a checkout without the allowlist file allows nothing else.
+legacy_allow=(src/lib/legacy-names.ts scripts/legacy-name-allowlist.txt scripts/lint-overdeck-boundaries.sh)
+if [[ -f scripts/legacy-name-allowlist.txt ]]; then
+  mapfile -t -O "${#legacy_allow[@]}" legacy_allow < <(sed -E 's/[[:space:]]*#.*$//; /^[[:space:]]*$/d' scripts/legacy-name-allowlist.txt)
+fi
 legacy_excludes=()
 for p in "${legacy_allow[@]}"; do legacy_excludes+=(":(exclude,glob)$p"); done
 legacy_word='panopticon'
