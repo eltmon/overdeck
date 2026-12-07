@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6291",
   "created": "2026-12-07T14:41:41.650Z",
-  "updated": "2026-12-07T14:46:37.844Z",
+  "updated": "2026-12-07T14:46:39.392Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "wi4-funnel-reason.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T14:46:37.844Z"
+    },
+    "wi5-probe-repro-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6291",
+      "claimedAt": "2026-12-07T14:46:39.392Z"
     }
   }
 }
