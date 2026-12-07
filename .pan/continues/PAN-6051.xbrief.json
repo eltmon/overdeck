@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6051",
   "created": "2026-12-07T10:49:16.723Z",
-  "updated": "2026-12-07T11:15:06.027Z",
+  "updated": "2026-12-07T11:15:11.547Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -136,6 +136,11 @@
     "touch-input.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T11:15:06.027Z"
+    },
+    "device-tunnel": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6051",
+      "claimedAt": "2026-12-07T11:15:11.547Z"
     }
   }
 }
