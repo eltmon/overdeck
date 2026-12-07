@@ -56,6 +56,22 @@ describe('pan project rename-key (PAN-6230 W21)', () => {
     expect(process.exitCode).toBeUndefined();
   });
 
+  it('--dry-run prints each stale-lock note under its row, and --json keeps the notes (PAN-6290)', async () => {
+    const notes = ['stale lock: PAN-2897.lock (pid 3908537 not running, acquired 2026-07-19)'];
+    const rows = [{ step: 'record-lock directory', count: 1, notes }];
+    const rename = vi.fn(async () => ({ plan: plan({ rows }), applied: false, completed: [] }));
+    await projectRenameKeyCommand('old-key', 'new-key', { dryRun: true }, rename);
+    expect(plain(out)).toEqual([
+      'would move record-lock directory: 1',
+      '  stale lock: PAN-2897.lock (pid 3908537 not running, acquired 2026-07-19)',
+      'Dry run: nothing was changed.',
+    ]);
+
+    out.length = 0;
+    await projectRenameKeyCommand('old-key', 'new-key', { dryRun: true, json: true }, rename);
+    expect(JSON.parse(out.join('\n')).plan.rows[0].notes).toEqual(notes);
+  });
+
   it('prints a refusal and exits 1', async () => {
     const rename = vi.fn(async () => ({ plan: plan({ refusals: ['state/<key>: /h/state/new-key already exists'] }), applied: false, completed: [] }));
     await projectRenameKeyCommand('old-key', 'new-key', {}, rename);

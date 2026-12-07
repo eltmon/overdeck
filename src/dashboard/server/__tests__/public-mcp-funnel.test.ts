@@ -17,6 +17,7 @@ import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAcc
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
 import { invalidatePublicMcpConfig, PUBLIC_MCP_SURFACES } from '../../../lib/mcp/public-mcp.js';
 import { invalidateRemoteAccessConfig } from '../../../lib/remote-access/config.js';
+import { noteMcpRefusal, type McpRefusalNote } from '../mcp-refusal-note.js';
 import { markRelaySocket } from '../public-ingress.js';
 import { makePublicMcpFunnelLayer } from '../public-mcp-funnel.js';
 import { createFixedWindowLimiter } from '../public-mcp-rate-limit.js';
@@ -211,6 +212,39 @@ describe('public MCP Funnel middleware (PAN-4947)', () => {
     expect(outcome === 500 || outcome === 'rejected').toBe(true);
     expect(audit).toHaveBeenCalledOnce();
     expect(audit.mock.calls[0]?.[0].message).toBe('Public MCP POST /oauth/mcp/revoke 500');
+  });
+
+  // PAN-6291 FR-4: a POST /mcp the transport refused names the reason the route noted.
+  function refusingMcpRoute(note: McpRefusalNote) {
+    return HttpRouter.add('POST', '/mcp', Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      noteMcpRefusal(request, note);
+      return HttpServerResponse.text('{}', { status: 400 });
+    }));
+  }
+
+  it('names an expected version probe on the POST /mcp entry (PAN-6291)', async () => {
+    const token = await oauthToken('5');
+    const layer = makeApp(refusingMcpRoute({ reason: 'unsupported-protocol-version', expectedProbe: true }));
+    expect((await send('POST', '/mcp', { ...FUNNEL, authorization: `Bearer ${token}` }, layer)).status).toBe(400);
+    expect(audit).toHaveBeenCalledOnce();
+    const entry = audit.mock.calls[0]![0];
+    expect(entry.level).toBe('info');
+    expect(entry.message).toBe('Public MCP POST /mcp 400 (version probe)');
+    expect(entry.details).toContain('"reason":"unsupported-protocol-version"');
+    expect(entry.details).toContain('"expected":"version-probe"');
+    expect(entry.details).not.toContain(token);
+  });
+
+  it('names a refusal reason on the POST /mcp entry (PAN-6291)', async () => {
+    const layer = makeApp(refusingMcpRoute({ reason: 'invalid-json', expectedProbe: false }));
+    expect((await send('POST', '/mcp', FUNNEL, layer)).status).toBe(400);
+    expect(audit).toHaveBeenCalledOnce();
+    const entry = audit.mock.calls[0]![0];
+    expect(entry.level).toBe('info');
+    expect(entry.message).toBe('Public MCP POST /mcp 400 (refused: invalid-json)');
+    expect(JSON.parse(entry.details ?? '{}')).toMatchObject({ reason: 'invalid-json' });
+    expect(JSON.parse(entry.details ?? '{}')).not.toHaveProperty('expected');
   });
 });
 

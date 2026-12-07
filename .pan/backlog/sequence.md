@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-07T14:29:27Z · model: claude-opus-5-5 · open: 789_
+_Last sequenced: 2026-12-07T14:53:59Z · model: claude-opus-5-5 · open: 789_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -187,6 +187,7 @@ _Last sequenced: 2026-12-07T14:29:27Z · model: claude-opus-5-5 · open: 789_
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 97 | PAN-6026 | S | medium | ok |  |  | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
 | 97 | PAN-6158 | S | medium | ok |  |  | Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130. |
+| 98 | PAN-6293 | XS | medium | ok |  | PAN-6291 | After PAN-6291 deploys, read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
 | 102 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
 | 103 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
@@ -386,7 +387,6 @@ _Last sequenced: 2026-12-07T14:29:27Z · model: claude-opus-5-5 · open: 789_
 | 330 | PAN-6048 | L | low | ok |  |  | Manifest V3 Chrome extensions in browser profiles; needs P8. |
 | 334 | PAN-1479 | M | high | ok |  |  | RTK: Add telemetry to measure token savings from bash output compression |
 | 335 | PAN-6050 | XL | low | ok |  |  | Desktop app native webview with CDP relay, native PiP, tunnel, OS passkey bridges; needs P2 (P6 merged). |
-| 335 | PAN-6051 | L | low | ok |  |  | Mobile app browser: streamed tabs, touch, PiP, open-on-device tunnelled webview; needs P2. |
 | 336 | PAN-2720 | M | high | ok |  |  | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
 | 336 | PAN-6280 | XS | low | ok |  |  | Verify a physical USB FIDO key completes passkey flows in server Chromium; needs real hardware, so operator-run. P10 merged. |
 | 338 | PAN-2358 | M | high | ok |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
@@ -1124,7 +1124,7 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-07T14:29:27Z",
+  "generatedAt": "2026-12-07T14:53:59Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 789,
@@ -3500,6 +3500,21 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "dependsOn": [],
       "why": "Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130.",
       "rationale": "New small UI bug in the id-only-title family (PAN-6118, PAN-6130); visible in tutorial footage, so placed with other S UI fixes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6293",
+      "rank": 98,
+      "size": "XS",
+      "importance": "medium",
+      "score": 44,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6291"
+      ],
+      "why": "After PAN-6291 deploys, read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec.",
+      "rationale": "New follow-up split from PAN-6291: a live-connect check with no expected code change, so medium XS placed after its parent and gated on PAN-6291 landing.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6037,19 +6052,6 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "dependsOn": [],
       "why": "Desktop app native webview with CDP relay, native PiP, tunnel, OS passkey bridges; needs P2 (P6 merged).",
       "rationale": "Rank unchanged; dropped PAN-6042 (P6 agent browser control) from dependsOn because it merged and closed.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6051",
-      "rank": 335,
-      "size": "L",
-      "importance": "low",
-      "score": 36,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Mobile app browser: streamed tabs, touch, PiP, open-on-device tunnelled webview; needs P2.",
-      "rationale": "Rank unchanged; dropped PAN-6038 from dependsOn because it closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12149,13 +12151,6 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
     },
     {
       "from": "PAN-6035",
-      "to": "PAN-6051",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6035",
       "to": "PAN-6071",
       "type": "contains",
       "source": "github-ref",
@@ -12531,6 +12526,13 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6291",
+      "to": "PAN-6293",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-750",

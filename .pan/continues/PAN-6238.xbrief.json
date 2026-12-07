@@ -1,0 +1,155 @@
+{
+  "version": "1",
+  "issueId": "PAN-6238",
+  "created": "2026-12-07T14:31:49.231Z",
+  "updated": "2026-12-07T15:03:57.624Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "sync-skill-antigravity": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6238",
+      "claimedAt": "2026-12-07T14:31:49.231Z",
+      "doneAt": "2026-12-07T14:33:17.011Z"
+    },
+    "sync-skill-antigravity.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:33:17.011Z"
+    },
+    "sync-skill-antigravity.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:33:17.011Z"
+    },
+    "sync-skill-antigravity.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:33:17.011Z"
+    },
+    "sync-pins-antigravity": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6238",
+      "claimedAt": "2026-12-07T14:33:27.415Z",
+      "doneAt": "2026-12-07T14:35:09.745Z"
+    },
+    "sync-pins-antigravity.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:35:09.745Z"
+    },
+    "sync-pins-antigravity.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:35:09.745Z"
+    },
+    "sync-pins-antigravity.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:35:09.745Z"
+    },
+    "antigravity-package": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6238",
+      "claimedAt": "2026-12-07T14:35:17.243Z",
+      "doneAt": "2026-12-07T14:36:14.811Z"
+    },
+    "antigravity-package.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:36:14.811Z"
+    },
+    "antigravity-package.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:36:14.811Z"
+    },
+    "antigravity-package.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:36:14.811Z"
+    },
+    "antigravity-package.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:36:14.811Z"
+    },
+    "antigravity-readme": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6238",
+      "claimedAt": "2026-12-07T14:36:20.109Z",
+      "doneAt": "2026-12-07T14:37:34.005Z"
+    },
+    "antigravity-readme.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:37:34.005Z"
+    },
+    "antigravity-readme.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:37:34.005Z"
+    },
+    "antigravity-readme.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:37:34.005Z"
+    },
+    "antigravity-readme.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:37:34.005Z"
+    },
+    "antigravity-live-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6238",
+      "claimedAt": "2026-12-07T14:37:40.594Z",
+      "doneAt": "2026-12-07T15:02:57.204Z"
+    },
+    "dev-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6238",
+      "claimedAt": "2026-12-07T14:38:34.915Z",
+      "doneAt": "2026-12-07T14:39:39.501Z"
+    },
+    "dev-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:39:39.501Z"
+    },
+    "dev-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:39:39.501Z"
+    },
+    "dev-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:39:39.501Z"
+    },
+    "antigravity-live-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T15:02:57.204Z"
+    },
+    "antigravity-live-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T15:02:57.204Z"
+    },
+    "antigravity-live-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T15:02:57.204Z"
+    },
+    "antigravity-live-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T15:02:57.204Z"
+    },
+    "bots-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6238",
+      "claimedAt": "2026-12-07T15:03:09.614Z",
+      "doneAt": "2026-12-07T15:03:57.623Z"
+    },
+    "bots-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T15:03:57.623Z"
+    },
+    "bots-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T15:03:57.623Z"
+    },
+    "bots-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T15:03:57.623Z"
+    },
+    "bots-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T15:03:57.623Z"
+    }
+  }
+}

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { mcpRequestShape, refusalReason } from '../../../../src/lib/mcp/mcp-refusal.js';
+import { isVersionProbe, mcpHeaderPresence, mcpRequestShape, refusalReason, rpcErrorCodeOf } from '../../../../src/lib/mcp/mcp-refusal.js';
 
 describe('refusalReason', () => {
   it.each([
@@ -64,5 +64,47 @@ describe('mcpRequestShape', () => {
     expect(mcpRequestShape('{}', '2026-06-18').protocolVersion).toBe('2026-06-18');
     expect(mcpRequestShape('{}', 'abc').protocolVersion).toBe('other');
     expect(mcpRequestShape('{}', null).protocolVersion).toBeNull();
+  });
+});
+
+describe('PAN-6291 helpers', () => {
+  const PROBE_BODY = JSON.stringify({
+    jsonrpc: '2.0',
+    id: 0,
+    method: 'server/discover',
+    params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } },
+  });
+
+  it('mcpHeaderPresence reports presence only, never a value', () => {
+    const present = mcpHeaderPresence(new Headers({ 'mcp-session-id': 'abc', accept: 'application/json' }));
+    expect(present).toEqual({ hasSessionId: true, hasAccept: true });
+    expect(JSON.stringify(present)).not.toContain('abc');
+    expect(mcpHeaderPresence(new Headers())).toEqual({ hasSessionId: false, hasAccept: false });
+  });
+
+  it('rpcErrorCodeOf reads the integer error code of a JSON-RPC error body', () => {
+    expect(rpcErrorCodeOf('{"jsonrpc":"2.0","error":{"code":-32000,"message":"x"},"id":null}')).toBe(-32000);
+  });
+
+  it.each(['{"error":{"code":"x"}}', '[]', 'nope', ''])('rpcErrorCodeOf answers null for %j', (text) => {
+    expect(rpcErrorCodeOf(text)).toBeNull();
+  });
+
+  it('isVersionProbe recognises a newer-revision server/discover probe', () => {
+    expect(isVersionProbe(400, 'unsupported-protocol-version', mcpRequestShape(PROBE_BODY, '2026-07-28'))).toBe(true);
+  });
+
+  const toolsList = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  const discoverBatch = JSON.stringify([JSON.parse(PROBE_BODY), { ...JSON.parse(PROBE_BODY), id: 1 }]);
+  it.each([
+    ['status 406', 406, 'unsupported-protocol-version', PROBE_BODY, '2026-07-28'],
+    ['reason invalid-json', 400, 'invalid-json', PROBE_BODY, '2026-07-28'],
+    ['a tools/list body', 400, 'unsupported-protocol-version', toolsList, '2026-07-28'],
+    ['a batch of two server/discover', 400, 'unsupported-protocol-version', discoverBatch, '2026-07-28'],
+    ['header 2025-11-25 (not newer)', 400, 'unsupported-protocol-version', PROBE_BODY, '2025-11-25'],
+    ['header abc', 400, 'unsupported-protocol-version', PROBE_BODY, 'abc'],
+    ['no header', 400, 'unsupported-protocol-version', PROBE_BODY, null],
+  ] as const)('isVersionProbe answers false for %s', (_label, status, reason, body, header) => {
+    expect(isVersionProbe(status, reason, mcpRequestShape(body, header))).toBe(false);
   });
 });

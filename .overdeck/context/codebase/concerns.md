@@ -828,6 +828,11 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   the `/mcp` URL the client used. Any OAuth issuer for `/mcp` must be derived from the request's host
   (checked against `getTrustedOrigins()`), never a fixed `127.0.0.1`. A stock SDK client also requests
   every `scopes_supported` value at once (`auth.js:229`) and may send no `state` (`auth.js:732`).
+- **2026-07-28 MCP clients probe `/mcp` first and expect a 400 from us** (PAN-6291 planning) — claude.ai
+  sends `server/discover` with `MCP-Protocol-Version: 2026-07-28`; SDK 1.x (1.30.1 to 1.32.2) supports
+  only up to `2025-11-25`, so the transport answers 400 (-32000) and the client falls back to
+  `initialize`. That 400 is correct, not a bug. Only SDK v2 (`@modelcontextprotocol/server`, PAN-5082)
+  serves `server/discover`. Don't answer the probe 200 by hand.
 - **One merge path per feature (PAN-4970)** — the UAT reconciler drops features
   `mergePathOwner` (`src/dashboard/server/services/merge-path-owner.ts`) assigns to the
   per-PR train from its ready set before it ever assembles a batch; any new merge path

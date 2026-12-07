@@ -349,14 +349,16 @@ names it.
    If the app registered under another product's name, the page says so: Grok
    Bot registers as Cursor, so its page reads "Cursor (Grok Bot registers as
    Cursor) wants access to this Overdeck."
-2. The dashboard's Needs you panel shows a card with the app's name, the
-   redirect host, and the same approval code, or run `pan mcp oauth pending`
-   from a terminal on this machine. Only this machine's own session can see
-   it: on its desktop layout that's the full card below; on its mobile
-   layout, which has no room for the card, it's "Approve on the desktop"
-   instead. A paired device never receives the pending sign-in at all: there
-   is nothing to approve from someone else's phone. The card, the Bots page
-   and `pan mcp oauth pending` name the app the same way as the sign-in page.
+2. The dashboard's Needs you panel shows a card with the app's name, where the
+   sign-in came from and a box to type the approval code. The card never shows
+   the code: you read it off the app's own sign-in page and type it, so
+   approving proves you saw that page (PAN-6231). Approve only a sign-in you
+   started. Only this machine's own session can see the card: on its desktop
+   layout that's the full card below; on its mobile layout, which has no room
+   for the card, it's "Approve on the desktop" instead. A paired device never
+   receives the pending sign-in at all: there is nothing to approve from
+   someone else's phone. The card, the Bots page and `pan mcp oauth pending`
+   name the app the same way as the sign-in page.
    A waiting sign-in also raises a notification (a toast, and a desktop
    notification when the browser allows them); clicking it opens the Bots
    page, where the sign-in has an Approve button.
@@ -392,10 +394,10 @@ expiry entry; start the sign-in again from the app.
 Manage sign-ins from the terminal:
 
 ```bash
-pan mcp oauth pending                            # sign-ins waiting for you
-pan mcp oauth approve KQZT-MWRB --level operate  # approve the one showing that code
-pan mcp oauth deny KQZT-MWRB                     # refuse it
-pan mcp oauth list                               # active sign-ins
+pan mcp oauth pending                                  # sign-ins waiting for you (shows each id)
+pan mcp oauth approve <id> --code KQZT-MWRB --level operate  # approve one, with the code off its page
+pan mcp oauth deny <id>                                # refuse it
+pan mcp oauth list                                     # active sign-ins
 pan mcp oauth revoke <sign-in id>                # end one
 pan mcp oauth issue --name xAI --level message   # tokens for a client that cannot open a browser
 ```
@@ -526,7 +528,17 @@ the MCP transport refuses a `POST /mcp` (a 4xx answer such as 400), Overdeck
 writes a second entry, `MCP POST /mcp <status> refused: <reason>`, whose
 details give the reason code and the request's shape: the JSON-RPC method
 names, the top-level key names, the id type and the `MCP-Protocol-Version`
-header when it is a date. No entry carries a token, a code or a request body.
+header when it is a date. The details also say whether the request carried an
+`Mcp-Session-Id` and an `Accept` header (never their values) and give the
+JSON-RPC error code of the answer. When the transport refuses a `POST /mcp`,
+the `Public MCP POST /mcp` entry names the reason too, for example
+`Public MCP POST /mcp 400 (refused: invalid-json)`. A client that speaks the
+newer 2026-07-28 MCP revision, such as Claude, may first send a
+`server/discover` probe; Overdeck answers it 400, as the revision it implements
+requires, and the client continues with the older handshake. That entry reads
+`MCP POST /mcp 400 expected version probe: server/discover 2026-07-28` at info
+level, and the public entry reads `Public MCP POST /mcp 400 (version probe)`;
+it is not an error. No entry carries a token, a code or a request body.
 The refusal entry keeps only the JSON-RPC method names that match a safe pattern
 from the body; parameter values, ids and every other body value are left out.
 See
