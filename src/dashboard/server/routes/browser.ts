@@ -8,13 +8,15 @@
  *
  *   GET    /api/browser/status                  BrowserHostStatus
  *   GET    /api/browser/tabs                    ?conversation=<name> | ?issue=<id> | ?floating=1 | ?floatingGroup=<id>, &hidden=1
- *   POST   /api/browser/tabs                    { owner, url?, hidden?, force?, profileId? } → 201 snapshot
+ *   POST   /api/browser/tabs                    { owner, url?, hidden?, force?, profileId?, render?: 'server' } → 201 snapshot
  *   GET    /api/browser/tabs/:tabId             snapshot (counts as a view)
  *   DELETE /api/browser/tabs/:tabId             204
  *   POST   /api/browser/tabs/:tabId/navigate    { url, force? }
  *   POST   /api/browser/tabs/:tabId/reload      { ignoreCache?, force? }
  *   POST   /api/browser/tabs/:tabId/history     { delta: -1 | 1 }
  *   POST   /api/browser/tabs/:tabId/load        { force? }
+ *   POST   /api/browser/tabs/:tabId/render      { render: 'server' | 'desktop' } → 201 snapshot (PAN-6050 FR-6;
+ *                                                 400 same_render, 409 desktop_unavailable)
  *
  * An engine that cannot start answers 503 { error: 'browser_unavailable', reason, message,
  * fixCommand, libraries? }.
@@ -30,6 +32,7 @@ import {
   BrowserNoHistoryError,
   BrowserOwnerNotFoundError,
   BrowserProfileNotFoundError,
+  BrowserRenderError,
   BrowserRequestNotPendingError,
   BrowserTabLimitError,
   BrowserTabNotFoundError,
@@ -92,6 +95,10 @@ export function browserErrorAnswer(error: ServerBrowserError): { readonly status
     const status =
       error.reason === 'machine_not_found' ? 404 : error.reason === 'machine_access_insufficient' || error.reason === 'execution_host_gone' ? 409 : 400;
     return { status, body: { error: error.reason, message: error.message } };
+  }
+  // PAN-6050
+  if (error instanceof BrowserRenderError) {
+    return { status: error.reason === 'same_render' ? 400 : 409, body: { error: error.reason, message: error.message } };
   }
   if (error instanceof BrowserUnavailableError) {
     return {
@@ -235,10 +242,13 @@ const openTabRoute = HttpRouter.add(
     // PAN-6047 D-12: only kind and environmentId are read; the label comes from the link store.
     const executionHost = body.executionHost === undefined ? undefined : parseExecutionHostInput(body.executionHost);
     if (executionHost === null) return badRequest("executionHost must be { kind: 'local' } or { kind: 'linked', environmentId }.");
+    // PAN-6050 D-2 rule 5: only a streamed tab can be asked for; the host decides native render.
+    if (body.render !== undefined && body.render !== 'server') return badRequest("render must be 'server'.");
     const browser = yield* ServerBrowser;
     return yield* answer(
       browser.openTab({
         owner,
+        ...(body.render === 'server' ? { render: 'server' as const } : {}),
         ...(typeof body.profileId === 'string' ? { profileId: body.profileId } : {}),
         ...(executionHost === undefined ? {} : { executionHost }),
         ...(resolved.url === undefined ? {} : { url: resolved.url }),
@@ -335,6 +345,20 @@ const loadRoute = HttpRouter.add(
   })),
 );
 
+/** PAN-6050 FR-6: Stream this tab / Render natively. */
+const renderRoute = HttpRouter.add(
+  'POST',
+  '/api/browser/tabs/:tabId/render',
+  httpHandler(Effect.gen(function* () {
+    const { rejection, body } = yield* guardedBody;
+    if (rejection) return rejection;
+    if (body.render !== 'server' && body.render !== 'desktop') return badRequest("render must be 'server' or 'desktop'.");
+    const tabId = yield* tabIdParam;
+    const browser = yield* ServerBrowser;
+    return yield* answer(browser.renderTab(tabId, body.render), 201);
+  })),
+);
+
 export const browserRouteLayer = Layer.mergeAll(
   getStatusRoute,
   listTabsRoute,
@@ -345,4 +369,5 @@ export const browserRouteLayer = Layer.mergeAll(
   reloadRoute,
   historyRoute,
   loadRoute,
+  renderRoute,
 );

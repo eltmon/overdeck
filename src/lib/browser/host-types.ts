@@ -26,6 +26,7 @@ import type {
   BrowserStreamInput,
   BrowserTabOwner,
   BrowserTabPdf,
+  BrowserTabRender,
   BrowserTabSnapshot,
   BrowserViewerOutput,
   BrowserViewportSetting,
@@ -179,6 +180,10 @@ export interface ServerTab {
   readonly openerTabId: string | undefined;
   readonly page: Page;
   readonly cdp: CDPSession;
+  /** PAN-6050 D-1: `desktop` when the page is a guest in the desktop app, reached through the relay. */
+  readonly render: BrowserTabRender;
+  /** PAN-6050: closes a native page's relay connection and its guest in the desktop app. */
+  readonly native?: { readonly close: () => Promise<void> };
   /** Counts the pages that have backed this tab; Memory Saver's guest id. */
   readonly pageGeneration: number;
   /** The renderer crash this page died of, or the one the page it replaced died of. */
@@ -276,6 +281,8 @@ export interface BrowserHostInternals {
   readonly rememberDormant: (tabId: string, state: { readonly history: RestoredHistory | null; readonly scroll: { readonly x: number; readonly y: number } | null }) => void;
   /** Adds a newly opened tab to the restore list. */
   readonly persistNewTab: (snapshot: BrowserTabSnapshot, url: string | null) => void;
+  /** PAN-6050: starts a live tab's navigation the way an open or load does (site settings first). */
+  readonly startNavigation?: (tab: ServerTab, url: string) => Promise<unknown>;
   readonly warn: (message: string, error?: unknown) => void;
   /** PAN-6039: the browser config (default viewport, zoom, appearance) the chrome features read. */
   readonly readConfig: () => NormalizedBrowserConfig;

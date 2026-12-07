@@ -21,6 +21,7 @@ import { createCertificateProbe, type CertificateDeps } from './certificate-trus
 import { readBrowserConfig } from './config.js';
 import { defaultEngineDeps, type BrowserEngineDeps } from './engine.js';
 import { browserProfilesDir, defaultHostLockDeps, type HostLockDeps } from './host-lock.js';
+import type { DesktopBrowserChannelShape } from './desktop/desktop-channel.js';
 import type { BrowserPasswordHostPort } from './host-types.js';
 import type { MemorySaverOptions } from './memory-saver.js';
 import { sandboxBlocked } from './preview-browser-host.js';
@@ -61,6 +62,12 @@ export interface ServerBrowserDeps {
   readonly profilesDir: () => string;
   readonly createContexts: (options: BrowserContextsOptions) => BrowserContextsPool;
   readonly store: TabStore;
+  /** PAN-6050: the desktop channel (desktop app, local mode); absent renders every tab streamed. */
+  readonly desktopChannel?: DesktopBrowserChannelShape;
+  /** PAN-6050 CP-14.6: whether agent-opened tabs may render natively; absent → the checkpoint's default. */
+  readonly agentTabsNative?: boolean;
+  /** PAN-6050: Playwright's connection to a desktop tab's relay endpoint; a fake in tests. */
+  readonly connectDesktopPage?: (endpoint: string) => Promise<{ readonly browser: { close: () => Promise<void> }; readonly page: Page }>;
   /** PAN-6047: a linked machine's label by environment id; null when it is no longer linked. */
   readonly linkLabel?: (environmentId: string) => string | null;
   /** D-11: whether a conversation owner exists. */

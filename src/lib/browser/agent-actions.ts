@@ -52,6 +52,10 @@ export const toOperationError = (cause: unknown, timeoutMs?: number): BrowserAge
     return new BrowserAgentError('browser_interrupted', 'Browser control changed. Take a new snapshot.', { reason: cause.reason });
   }
   if (cause instanceof BrowserAgentError) return cause;
+  // PAN-6050 D-4: the page went away mid-call (a crash, or a desktop guest that detached).
+  if (cause instanceof Error && cause.name === 'TargetClosedError') {
+    return new BrowserAgentError('browser_interrupted', 'The page closed while acting. Take a new snapshot.');
+  }
   const message = cause instanceof Error ? cause.message : String(cause);
   const firstLine = message.split('\n')[0] ?? message;
   if (cause instanceof Error && cause.name === 'TimeoutError') {

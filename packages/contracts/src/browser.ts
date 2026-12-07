@@ -264,6 +264,8 @@ export const BrowserTabSnapshot = Schema.Struct({
   pdf: Schema.optional(Schema.NullOr(BrowserTabPdf)),
   /** PAN-6050 D-2: decided at open, live only (never persisted). Absent: server. */
   render: Schema.optional(BrowserTabRender),
+  /** PAN-6050 §5: a one-line notice about the render choice, such as the desktop not attaching. Live only. */
+  renderNotice: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 })

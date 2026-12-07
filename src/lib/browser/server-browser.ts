@@ -89,6 +89,8 @@ import { agentPolicyArgs, installAgentTabHooks, makeAdjustTab, makeContextBlocks
 import { BrowserControlBusyError, claimForAgent, runOnSystemLane, type BrowserAgentClaim } from './tab-control.js';
 import { NAVIGATION_TIMEOUT_MS, readTabState, report, wirePage } from './tab-page.js';
 import { createViewer, notifyViewersPageGone, type BrowserViewer, type BrowserViewerInput } from './viewer.js';
+import { desktopTabsOf, type DesktopTabOpener, type ServerBrowserDesktopSeams } from './desktop/desktop-tabs.js';
+import { DesktopBrowserChannel, layer as desktopChannelLayer } from './desktop/desktop-channel.js';
 
 export { BrowserControlBusyError, BrowserInvalidUrlError, BrowserTabNotFoundError };
 
@@ -123,6 +125,9 @@ export interface BrowserOpenTabInput {
   readonly executionHost?: BrowserExecutionHost;
   /** Launch a cold engine even under CPU or memory pressure (D-13). */
   readonly force?: boolean;
+  /** PAN-6050 D-2: `server` streams the tab even in the desktop app; `opener` is who asked. */
+  readonly render?: 'server';
+  readonly opener?: DesktopTabOpener;
 }
 
 export class ServerBrowser extends Context.Service<
@@ -176,7 +181,7 @@ export class ServerBrowser extends Context.Service<
     /** P6 (D-18): P3's `adjust` (viewport setting, appearance) on behalf of an agent. */
     readonly adjustTab: (tabId: string, adjustment: TabAdjustment) => Effect.Effect<void, ServerBrowserError>;
     readonly events: Stream.Stream<BrowserTabEvent>;
-  } & ServerBrowserSiteSeams & ServerBrowserDevToolsSeams
+  } & ServerBrowserSiteSeams & ServerBrowserDevToolsSeams & ServerBrowserDesktopSeams
 >()('overdeck/browser/ServerBrowser') {}
 
 /** Runs host Promise code as an Effect with the host's typed errors. */
@@ -252,7 +257,8 @@ export const make = (deps: ServerBrowserDeps) =>
       void tab.control.close();
       hooks.onTabGone(tab, options.closeTab);
       // A crashed page never answers `beforeunload`; no P1 tab handles dialogs, so none is run.
-      if (!tab.page.isClosed()) void tab.page.close({ runBeforeUnload: false }).catch(() => undefined);
+      if (tab.native) void tab.native.close();
+      else if (!tab.page.isClosed()) void tab.page.close({ runBeforeUnload: false }).catch(() => undefined);
       if (options.closeTab) {
         closedTabIds.add(tab.tabId);
         dormant.delete(tab.tabId);
@@ -349,10 +355,12 @@ export const make = (deps: ServerBrowserDeps) =>
     };
 
     const createTabInPartition: BrowserHostInternals['createTab'] = async (snapshot, options = {}) => {
-      const contexts = await ensureEngine(false);
-      const context =
-        options.adopted?.context() ?? (await openPartition(contexts, snapshot.profileId, options.force === true, snapshot.executionHost));
-      const page = options.adopted ?? (await context.newPage());
+      // PAN-6050 D-1: a native tab's page is a desktop guest reached through the relay.
+      const opened = await desktopTabs.pageFor(snapshot, options, async () => {
+        const context = options.adopted?.context() ?? (await openPartition(await ensureEngine(options.force === true), snapshot.profileId, options.force === true, snapshot.executionHost));
+        return { context, page: options.adopted ?? (await context.newPage()) };
+      });
+      const { context, page } = opened;
       try {
         const cdp = await context.newCDPSession(page);
         page.setDefaultTimeout(NAVIGATION_TIMEOUT_MS);
@@ -360,7 +368,7 @@ export const make = (deps: ServerBrowserDeps) =>
         await presentIdentity(cdp, deps.host, deps.readConfig().identity);
         // D-15: edit tracking for Memory Saver's discard protection, in every document of the page.
         await installDiscardProtectionTracking(cdp).catch((error: unknown) => deps.warn('[browser] edit tracking failed:', error));
-        await page.setViewportSize(snapshot.viewport);
+        if (opened.render === 'server') await page.setViewportSize(snapshot.viewport);
         const previous = options.previous;
         const tab: ServerTab = {
           tabId: snapshot.tabId,
@@ -371,6 +379,8 @@ export const make = (deps: ServerBrowserDeps) =>
           openerTabId: snapshot.openerTabId,
           page,
           cdp,
+          render: opened.render,
+          ...(opened.native ? { native: opened.native } : {}),
           pageGeneration: (previous?.pageGeneration ?? 0) + 1,
           crash: previous?.crash,
           crashedUrl: options.crashedUrl,
@@ -435,7 +445,8 @@ export const make = (deps: ServerBrowserDeps) =>
         hooks.onTabLive(tab);
         return tab;
       } catch (error) {
-        if (!options.adopted) await page.close().catch(() => undefined);
+        if (opened.native) await opened.native.close();
+        else if (!options.adopted) await page.close().catch(() => undefined);
         throw error;
       }
     };
@@ -496,6 +507,7 @@ export const make = (deps: ServerBrowserDeps) =>
       atTabLimit: () => atTabLimit(),
       rememberDormant: (tabId, state) => void dormant.set(tabId, state),
       persistNewTab,
+      startNavigation,
       warn: deps.warn,
       readConfig: deps.readConfig,
       siteDisplay: deps.siteDisplay,
@@ -508,6 +520,7 @@ export const make = (deps: ServerBrowserDeps) =>
     };
 
     const adoptPopup = createPopupAdopter(internals);
+    const desktopTabs = desktopTabsOf(internals, deps, (tab) => hooks.onCrash(tab));
     const recovery = createRecovery(internals, { ...deps.recovery, isStopping: () => stopping });
     const memorySaver = createMemorySaver(internals, {
       ...defaultMemorySaverOptions(() => memorySaverPolicyFrom(deps.readConfig().memorySaver)),
@@ -617,8 +630,11 @@ export const make = (deps: ServerBrowserDeps) =>
         if (reserved) pendingOpens -= 1;
         reserved = false;
       };
+      const opener = input.opener ?? 'person';
+      const render = desktopTabs.decide({ opener, url: url ?? null, ...(input.render ? { requested: input.render } : {}) });
       try {
-        await ensureEngine(input.force === true);
+        // A native tab needs no engine (D-1); a desktop that does not attach falls back through createTab.
+        if (render === 'server') await ensureEngine(input.force === true);
         if (input.profileId !== undefined && !(await deps.profileExists(input.profileId))) {
           throw new BrowserProfileNotFoundError({ profileId: input.profileId });
         }
@@ -629,7 +645,7 @@ export const make = (deps: ServerBrowserDeps) =>
             ? (deps.resolveExecutionHost?.(owner, profileId) ?? LOCAL_BROWSER_EXECUTION_HOST)
             : validateHost(input.executionHost, profileId);
         const snapshot = await run(
-          manager.open({ owner, profileId, executionHost, ...(url === undefined ? {} : { url }), hidden: input.hidden === true }),
+          manager.open({ owner, profileId, executionHost, render, ...(url === undefined ? {} : { url }), hidden: input.hidden === true, beforePublish: (opened) => desktopTabs.noteOpener(opened.tabId, opener) }),
         );
         release();
         let tab: ServerTab;
@@ -671,7 +687,7 @@ export const make = (deps: ServerBrowserDeps) =>
         await run(manager.reportStatus({ tabId, navStatus: { _tag: 'LoadFailed', url, title: '', code: -130, description: EXECUTION_HOST_GONE_MESSAGE }, canGoBack: snapshot.canGoBack, canGoForward: snapshot.canGoForward }));
         throw new BrowserExecutionHostError({ reason: 'execution_host_gone', detail: EXECUTION_HOST_GONE_MESSAGE });
       }
-      await ensureEngine(force);
+      if (desktopTabs.needsEngine(snapshot)) await ensureEngine(force);
       const again = tabs.get(tabId);
       if (again) return again;
       const saved = dormant.get(tabId);
@@ -777,6 +793,7 @@ export const make = (deps: ServerBrowserDeps) =>
       activeLinkSeam = null;
       stopping = true;
       recovery.dispose();
+      desktopTabs.dispose();
       memorySaver.dispose();
       partitions.dispose();
       for (const timer of saveTimers.values()) clearTimeout(timer);
@@ -840,6 +857,7 @@ export const make = (deps: ServerBrowserDeps) =>
       });
 
     return ServerBrowser.of({
+      ...desktopTabs.seams,
       status,
       openTab: (input) => attempt(() => openTab(input)),
       listTabs: (filter) => manager.list(filter),
@@ -964,5 +982,7 @@ export const activeServerBrowser = (): ServerBrowser['Service'] | null => active
 
 export const layer = Layer.effect(
   ServerBrowser,
-  Effect.suspend(() => make(defaultServerBrowserDeps())).pipe(Effect.tap((service) => Effect.sync(() => void (activeService = service)))),
-).pipe(Layer.provide(tabManagerLayer));
+  Effect.gen(function* () {
+    return yield* make({ ...defaultServerBrowserDeps(), desktopChannel: yield* DesktopBrowserChannel });
+  }).pipe(Effect.tap((service) => Effect.sync(() => void (activeService = service)))),
+).pipe(Layer.provide(tabManagerLayer), Layer.provide(desktopChannelLayer));

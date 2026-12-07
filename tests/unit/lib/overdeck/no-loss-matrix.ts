@@ -856,6 +856,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/browser/tabs/:tabId/reload',              kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host (PAN-6037)' },
   { surface: 'POST /api/browser/tabs/:tabId/history',             kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host (PAN-6037)' },
   { surface: 'POST /api/browser/tabs/:tabId/load',                kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host (PAN-6037)' },
+  { surface: 'POST /api/browser/tabs/:tabId/render',              kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host, render mode (PAN-6050)' },
   { surface: 'GET /api/browser/profiles',                         kind: 'http', disposition: 'READ',       door: 'BrowserProfiles (PAN-6044)' },
   { surface: 'POST /api/browser/profiles',                        kind: 'http', disposition: 'WRITE',      door: 'BrowserProfiles (PAN-6044)' },
   { surface: 'PATCH /api/browser/profiles/:profileId',            kind: 'http', disposition: 'WRITE',      door: 'BrowserProfiles (PAN-6044)' },
