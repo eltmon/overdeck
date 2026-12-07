@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6239",
   "created": "2026-12-06T23:26:02.316Z",
-  "updated": "2026-12-07T04:53:31.276Z",
+  "updated": "2026-12-07T04:53:32.478Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -299,6 +299,11 @@
     "retire-add-skills-dialog.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T04:53:31.276Z"
+    },
+    "skills-panel-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6239",
+      "claimedAt": "2026-12-07T04:53:32.478Z"
     }
   }
 }
