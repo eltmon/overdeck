@@ -9,10 +9,13 @@
  */
 import { homedir } from 'node:os';
 
+import { isBrowserExtensionId, type BrowserTabOwner, type BrowserTabSnapshot } from '@overdeck/contracts';
 import { Effect } from 'effect';
 import type { BrowserContext } from 'playwright-core';
 
+import { BrowserExtensionError } from './extensions/errors.js';
 import { createSqliteExtensionInstallStore, browserExtensionsDir } from './extensions/install-store.js';
+import { resolveInsideExtensionDirectory } from './extensions/manifest.js';
 import { writeManagerExtension } from './extensions/manager-extension.js';
 import {
   ineligiblePartitionRuntime,
@@ -32,6 +35,28 @@ export interface ServerBrowserExtensionSeams {
   readonly extensionRuntime: (profileId: string) => Effect.Effect<PartitionExtensionRuntime | null>;
   /** Every open partition's runtime. */
   readonly extensionRuntimes: Effect.Effect<readonly PartitionExtensionRuntime[]>;
+  /**
+   * §5.11: opens one of an extension's pages (its options page) in a new tab of `owner` and
+   * `profileId`. Refuses `not_found` when the extension is not on in the profile and `invalid_input`
+   * when `page` leaves the extension.
+   */
+  readonly openExtensionPage: (input: OpenExtensionPageInput) => Effect.Effect<BrowserTabSnapshot, BrowserExtensionError>;
+}
+
+export interface OpenExtensionPageInput {
+  readonly owner: BrowserTabOwner;
+  readonly profileId: string;
+  readonly extensionId: string;
+  /** A path inside the extension, such as the manifest's options page. */
+  readonly page: string;
+}
+
+/** `chrome-extension://<id>/<page>` when `page` stays inside the extension, else null. */
+export function extensionPageUrl(extensionId: string, page: string): string | null {
+  const root = '/extension-root';
+  const target = resolveInsideExtensionDirectory(root, page);
+  if (target === null || !isBrowserExtensionId(extensionId)) return null;
+  return `chrome-extension://${extensionId}/${target.slice(root.length + 1).split('/').map(encodeURIComponent).join('/')}`;
 }
 
 export interface ExtensionSeams {
@@ -77,6 +102,29 @@ export function makeExtensionSeams(ctx: ExtensionSeamsContext): ExtensionSeams {
     await runtime.close();
   };
 
+  const openExtensionPage = async (input: OpenExtensionPageInput): Promise<BrowserTabSnapshot> => {
+    const url = extensionPageUrl(input.extensionId, input.page);
+    if (url === null) throw new BrowserExtensionError('invalid_input', `The page ${JSON.stringify(input.page)} is not inside the extension.`);
+    const on =
+      (await deps.store.getInstall(input.extensionId)) !== null &&
+      (await deps.store.getProfileState(input.profileId, input.extensionId))?.enabled === true;
+    if (!on) throw new BrowserExtensionError('not_found', `It is not turned on in this profile.`);
+    const internals = deps.adoption?.internals() ?? null;
+    if (internals === null) throw new BrowserExtensionError('load_failed', 'The browser is not running.');
+    const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
+    const snapshot = await run(internals.manager.open({ owner: input.owner, profileId: input.profileId }));
+    try {
+      const tab = await internals.createTab(snapshot);
+      internals.persistNewTab(snapshot, url);
+      // The omnibox's normalizePreviewUrl refuses chrome-extension: addresses, so the seam navigates itself.
+      await tab.page.goto(url, { waitUntil: 'commit' }).catch((error: unknown) => ctx.warn(`[browser] could not open ${url}:`, error));
+      return snapshot;
+    } catch (error) {
+      await run(Effect.ignore(internals.manager.close(snapshot.tabId)));
+      throw new BrowserExtensionError('load_failed', error instanceof Error ? error.message : String(error));
+    }
+  };
+
   const settled = async () =>
     (await Promise.all([...runtimes.values()].map((pending) => pending.catch(() => null)))).filter(
       (runtime): runtime is PartitionExtensionRuntime => runtime !== null,
@@ -96,6 +144,12 @@ export function makeExtensionSeams(ctx: ExtensionSeamsContext): ExtensionSeams {
     service: {
       extensionRuntime: (profileId) => Effect.promise(async () => (await runtimes.get(profileId)?.catch(() => null)) ?? null),
       extensionRuntimes: Effect.promise(settled),
+      openExtensionPage: (input) =>
+        Effect.tryPromise({
+          try: () => openExtensionPage(input),
+          catch: (cause) =>
+            cause instanceof BrowserExtensionError ? cause : new BrowserExtensionError('load_failed', cause instanceof Error ? cause.message : String(cause)),
+        }),
     },
   };
 }
