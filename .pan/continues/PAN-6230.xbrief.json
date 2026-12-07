@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6230",
   "created": "2026-12-06T22:16:49.831Z",
-  "updated": "2026-12-07T00:04:39.525Z",
+  "updated": "2026-12-07T00:05:58.508Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -416,9 +416,26 @@
       "doneAt": "2026-12-07T00:04:31.241Z"
     },
     "docs-rename-key-and-mcp": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6230",
-      "claimedAt": "2026-12-07T00:04:39.525Z"
+      "claimedAt": "2026-12-07T00:04:39.525Z",
+      "doneAt": "2026-12-07T00:05:58.507Z"
+    },
+    "docs-rename-key-and-mcp.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:05:58.507Z"
+    },
+    "docs-rename-key-and-mcp.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:05:58.507Z"
+    },
+    "docs-rename-key-and-mcp.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:05:58.507Z"
+    },
+    "docs-rename-key-and-mcp.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:05:58.507Z"
     }
   }
 }
