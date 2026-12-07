@@ -4,17 +4,17 @@
     "created": "2026-12-07T18:30:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6244: Shared MCP address S-C: the Overdeck plugin for the ChatGPT and Codex directory, submission kit, openWorldHint on every tool",
-    "updated": "2026-12-07T17:28:09.813Z"
+    "updated": "2026-12-07T17:29:34.130Z"
   },
   "plan": {
     "id": "pan-6244",
     "title": "Shared MCP address S-C: the Overdeck plugin for the ChatGPT and Codex directory, submission kit, openWorldHint on every tool",
-    "status": "proposed",
+    "status": "running",
     "uid": "64d954e7-fe64-44bf-bc18-309c0d809f75",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-07T18:30:00Z",
-    "updated": "2026-12-07T17:28:09.813Z",
+    "updated": "2026-12-07T17:29:34.130Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6244",
@@ -686,5 +686,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
