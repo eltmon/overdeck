@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T09:54:42.298Z",
+  "updated": "2026-12-07T09:54:48.415Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,6 +84,11 @@
     "wi-4-manifest-warnings.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T09:54:42.298Z"
+    },
+    "wi-5-crx-archive": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T09:54:48.415Z"
     }
   }
 }
