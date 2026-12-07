@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6243",
   "created": "2026-12-07T14:38:10.877Z",
-  "updated": "2026-12-07T15:36:14.521Z",
+  "updated": "2026-12-07T15:37:59.103Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -440,6 +440,11 @@
     "gateway-loopback.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T15:36:14.521Z"
+    },
+    "gateway-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6243",
+      "claimedAt": "2026-12-07T15:37:59.103Z"
     }
   }
 }
