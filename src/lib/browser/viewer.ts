@@ -205,6 +205,7 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
       scrolledAt: 0,
       activatedAt: 0,
       selectMenu: null,
+      contextPoint: null,
       pressedKeys: new Map(),
       pressedButtons: new Map(),
       selectPress: null,

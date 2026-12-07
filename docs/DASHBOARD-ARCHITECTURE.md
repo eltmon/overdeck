@@ -42,6 +42,9 @@ at once. Revisit this if the steady-state heap passes 1 GiB.
 - `/ws/browser?tabId=<id>` — Effect route (`routes/browser-stream.ts`, PAN-6038): one server
   browser tab as JPEG frames (binary) plus JSON control, tab and prompt messages; viewer input
   back. Needs the `admin` scope. See [BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md#stream-protocol).
+- `/ws/browser-devtools?tabId=<id>` — Effect route (`routes/browser-devtools.ts`, PAN-6049): the
+  CDP relay for docked DevTools, between the DevTools frontend and the tab's page. Needs the
+  `admin` scope. See [BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md#devtools-p13).
 
 Every upgrade passes `authorizeDashboardUpgrade` (`ws-auth.ts`): trusted-or-absent
 Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBOARD-AUTH.md).

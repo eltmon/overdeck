@@ -103,7 +103,7 @@ export const makeViewerCounts = (tabs: ReadonlyMap<string, ServerTab>) =>
 
 
 /** The viewer an agent's `adjust` goes through: it receives nothing; P3 tells the real viewers. */
-const AGENT_ADJUSTER: ViewerHandle = { id: 'agent', canOperate: true, push: () => undefined, selectMenu: null };
+const AGENT_ADJUSTER: ViewerHandle = { id: 'agent', canOperate: true, push: () => undefined, selectMenu: null, contextPoint: null };
 
 export interface TabAdjustment {
   readonly viewport?: BrowserViewportSetting;

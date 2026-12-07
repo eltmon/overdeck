@@ -20,6 +20,8 @@
 // `presentAsChrome`/`chromeIdentity` became `presentIdentity`/`identityFor` (site-identity.ts):
 // the identity mode chooses whether the Google Chrome brand is added; the launch
 // `--user-agent` flag is unchanged.
+//
+// PAN-6049: scratchPage takes context options (the DevTools reader page sets javaScriptEnabled: false).
 import { constVoid } from "effect/Function";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeModule from "node:module";
@@ -342,9 +344,9 @@ export class ServerBrowserContexts {
     return context;
   }
 
-  async scratchPage() {
+  async scratchPage(options?: Parameters<Browser["newContext"]>[0]) {
     if (this.closing) throw new Error("The preview browser is closed.");
-    const context = await this.sharedContext();
+    const context = await this.sharedContext(options);
     try {
       const page = await context.newPage();
       page.once("close", () => void context.close().catch(constVoid));

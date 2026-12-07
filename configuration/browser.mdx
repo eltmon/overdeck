@@ -227,6 +227,13 @@ the same as the tab routes, so a dashboard session can view tabs and an agent to
 agent browser access arrives. One person or agent controls a tab at a time; see
 [Browser](/features/browser#control).
 
+Opening [DevTools](/features/browser#devtools) for a tab also needs the `admin` scope, so agent
+tokens cannot open it. Overdeck never opens a Chromium debugging port for DevTools: the dashboard
+relays DevTools' protocol messages to the tab over its own connection to the engine. The DevTools
+frontend is read from the engine itself into `~/.overdeck/browser/devtools-frontend/<revision>/`.
+That folder is a cache of files the engine already contains, and only the current engine
+revision's folder is kept.
+
 A tab opened from a conversation's **Browser** button or from an issue belongs to that
 conversation or issue and stays open when you close its pane. A tab opened from the Stage **+**
 menu or the project home belongs to nobody, and closing its pane closes the tab, so floating tabs

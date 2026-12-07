@@ -377,6 +377,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/tabs/:tabId/permission', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/certificate/trust', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/file-chooser/:chooserId', scope: 'admin' },
+  // PAN-6049: docked DevTools. GET /api/browser/devtools/:revision/* (frontend files) cannot be
+  // listed: a :param matches one segment and the table has no wildcard, so it falls to the admin
+  // default below, which is its intended scope. /ws/browser-devtools needs admin like every /ws/*.
+  { method: 'POST', path: '/api/browser/tabs/:tabId/devtools', scope: 'admin' },
   // PAN-6042: agent browser control (P6). Reads read:state, writes tell; the handler admits only agent tokens and root (D-3).
   { method: 'GET', path: '/api/browser/agent/status', scope: 'read:state' },
   { method: 'GET', path: '/api/browser/agent/tabs', scope: 'read:state' },

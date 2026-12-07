@@ -2,7 +2,7 @@
  * The ⋯ toolbar menu (PAN-6039 WI-22, FR-10, SPEC pane.menu): every pane action in one place, so
  * nothing is lost when the toolbar is narrow. Each item runs one chrome action and closes the
  * menu, except the zoom and appearance controls, which stay open to be pressed again. Open
- * DevTools is shown disabled until P13.
+ * DevTools (PAN-6049) docks DevTools for the shown tab; while they are open it reads Close DevTools.
  */
 import type { BrowserAppearance } from '@overdeck/contracts'
 import { Minus, MoreHorizontal, Plus } from 'lucide-react'
@@ -22,8 +22,6 @@ const APPEARANCES: ReadonlyArray<{ readonly value: BrowserAppearance; readonly l
   { value: 'dark', label: 'Dark' },
 ]
 
-export const DEVTOOLS_NOTE = 'Coming with P13'
-
 /** Closes the menu on an outside press. */
 function useOutsideClose(open: boolean, root: React.RefObject<HTMLElement | null>, close: () => void) {
   useEffect(() => {
@@ -37,7 +35,7 @@ function useOutsideClose(open: boolean, root: React.RefObject<HTMLElement | null
 }
 
 export function BrowserMenu() {
-  const { snapshot, tabId, owner, deckKey, recording, documentPage, actions } = useBrowserChromeContext()
+  const { snapshot, tabId, owner, deckKey, recording, documentPage, actions, ui } = useBrowserChromeContext()
   const [sharing, setSharing] = useState(false)
   const captureTarget = { tabId, owner, deckKey }
   const [open, setOpen] = useState(false)
@@ -52,6 +50,7 @@ export function BrowserMenu() {
   const zoom = snapshot?.zoomPercent ?? 100
   const appearance = snapshot?.appearance ?? 'system'
   const muted = snapshot?.muted === true
+  const devtoolsOpen = tabId !== null && ui.devtools.tabIds.has(tabId)
   return (
     <div ref={rootRef} className={styles.root}>
       <button
@@ -121,8 +120,8 @@ export function BrowserMenu() {
           <MenuSeparator />
           <MenuItemButton onClick={run(() => actions.reload(true))}>Hard reload</MenuItemButton>
           <MenuItemButton onClick={run(() => actions.openInSystemBrowser())}>Open in system browser</MenuItemButton>
-          <MenuItemButton disabled title={DEVTOOLS_NOTE}>
-            Open DevTools
+          <MenuItemButton disabled={!tabId} onClick={run(actions.toggleDevTools)}>
+            {devtoolsOpen ? 'Close DevTools' : 'Open DevTools'}
           </MenuItemButton>
           <MenuItemButton onClick={run(actions.openBrowserSettings)}>Browser settings…</MenuItemButton>
         </MenuSurface>

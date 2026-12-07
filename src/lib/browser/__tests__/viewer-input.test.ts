@@ -229,6 +229,7 @@ describe('viewer activation stamp', () => {
       canOperate: true,
       push: () => {},
       selectMenu: null,
+      contextPoint: null,
       scrolledAt: 0,
       activatedAt: 7,
       pressedKeys: new Map(),
@@ -278,6 +279,15 @@ describe('viewer activation stamp', () => {
     await dispatch(key('down', 'a', 'a'));
     await dispatch(key('up', 'Enter'));
     expect(viewer.activatedAt).toBe(7);
+  });
+
+  it('records a right-button press as the context point and leaves it for other presses (PAN-6049)', async () => {
+    const { viewer, dispatch } = stampedViewer();
+    await dispatch({ ...mouse('down', 10, 20), button: 'right' });
+    expect(viewer.contextPoint).toEqual({ x: 10, y: 20 });
+    await dispatch(mouse('down', 30, 40, 'left'));
+    await dispatch({ ...mouse('up', 50, 60), button: 'right' });
+    expect(viewer.contextPoint).toEqual({ x: 10, y: 20 });
   });
 });
 

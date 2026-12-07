@@ -9,7 +9,7 @@
 import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
 import type { BrowserTabOwner } from '@overdeck/contracts';
 import { Effect } from 'effect';
-import type { BrowserContext } from 'playwright-core';
+import type { BrowserContext, Page } from 'playwright-core';
 
 import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
 import { createCertificateProbe, type CertificateDeps } from './certificate-trust.js';
@@ -37,6 +37,8 @@ export interface BrowserContextsPool {
   contextFor(profileId: string, isolationKey?: string): Promise<BrowserContext>;
   /** Closes one partition without deleting files (PAN-6044). */
   closeContext(profileId: string): Promise<unknown>;
+  /** A page in a fresh shared (non-persistent) context; closing the page closes the context. */
+  scratchPage(options?: { readonly javaScriptEnabled?: boolean }): Promise<Page>;
   close(): Promise<void>;
 }
 

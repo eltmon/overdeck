@@ -309,6 +309,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/browser/tabs/:tabId",
   "/api/browser/tabs/:tabId/certificate/trust",
   "/api/browser/tabs/:tabId/design/capture",
+  "/api/browser/tabs/:tabId/devtools",
   "/api/browser/tabs/:tabId/downloads/:downloadId",
   "/api/browser/tabs/:tabId/downloads/:downloadId/cancel",
   "/api/browser/tabs/:tabId/downloads/:downloadId/reveal",
