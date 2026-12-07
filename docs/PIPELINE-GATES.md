@@ -1998,6 +1998,69 @@ and notes) and raised as a warning in the activity feed. The agent is told to
 record no verdict, post its findings as a plain PR comment for the operator,
 and exit.
 
+## Contract gates in `pan done` (PAN-6299)
+
+A repository can have `scripts/contract-gates.json` at its root: a table of
+repo-wide contract checks that only fail when a change touches a shared
+surface (the telemetry contract, frontend components, the CLI command
+registry), so nothing catches them before CI. A repository without the file
+has no contract gates. Format:
+
+```json
+{
+  "gates": [
+    {
+      "id": "telemetry-docs",
+      "description": "docs/TELEMETRY.md matches the telemetry contract",
+      "paths": ["packages/contracts/src/telemetry.ts", "docs/TELEMETRY.md"],
+      "command": "npx vitest run tests/unit/telemetry-docs.test.ts",
+      "hint": "What to change when the check fails."
+    }
+  ]
+}
+```
+
+Every field is required and a non-empty string (`paths` a non-empty array of
+non-empty strings); `id` matches `^[a-z0-9][a-z0-9-]*$` and is unique. `paths`
+are glob patterns compiled with `compileGlob` (`src/lib/xbrief/dag.ts`): `*`
+matches inside one path segment, `**` across segments, `?` one character, and
+a pattern ending in `/**` also matches the directory itself. Braces are not
+expanded — list `.ts` and `.tsx` separately, or use `dir/**`.
+
+`pan done`'s preflight (`src/lib/work/contract-gates.ts`,
+`runContractGateCheck`) runs this check last, only once the open-items,
+uncommitted-changes and test-requirement checks have produced no failure
+lines, and only for the rows whose paths the branch's changed files match
+(`git diff --name-only --no-renames origin/<targetBranch>...HEAD` per repo
+root). A matching refusal means no PR is opened and no review is requested,
+so no verification attempt is spent.
+
+Every row result other than a pass refuses `pan done`: a non-zero exit, a
+timeout, a failed admission, or a command that cannot start. Only an
+unresolvable diff base (no `origin/<targetBranch>` ref) warns and skips that
+repo root. Rows run through the same gate runner as every other local gate
+(`runQualityGates`, `src/lib/cloister/validation.ts`) and its admission
+queue, so `pan done` may wait for a free slot — the `[quality-gate] …`
+progress lines show it waiting rather than hanging — with the usual 20-minute
+execution timeout per row. Because a row can wait on that queue, a `pan done`
+run as a self job (the MCP `done` tool or a forwarded verb) gets the 24-hour
+long-running job timeout instead of the ordinary 15 minutes.
+
+The check runs on the tree as committed, before `pan done` rebases onto the
+target branch and pushes; a contract that only breaks after the rebase is
+left to CI.
+
+The overdeck repo's three current rows:
+
+| id | trigger paths | command | fix |
+| --- | --- | --- | --- |
+| `telemetry-docs` | `packages/contracts/src/telemetry.ts`, `docs/TELEMETRY.md`, `docs.json`, `configuration/telemetry.mdx`, `reference/posthog-agents.mdx`, `tests/unit/telemetry-docs.test.ts` | `npx vitest run tests/unit/telemetry-docs.test.ts` | Document every event, property and allowed value in `packages/contracts/src/telemetry.ts` in the tables of `docs/TELEMETRY.md`, then commit. |
+| `react-compiler-coverage` | `src/dashboard/frontend/src/**`, `src/dashboard/frontend/reactCompiler.ts`, `src/dashboard/frontend/scripts/reactCompilerCoverage.ts`, `scripts/react-compiler-skip-baseline.txt` | `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check` | A new or raised skip: change the component so the React Compiler compiles it; the baseline never grows. A stale row: run `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update` and commit the baseline file. |
+| `slash-command-manifest` | `src/cli/**`, `scripts/slash-commands-curation.json`, `scripts/generate-slash-commands.mjs`, `packages/contracts/src/composer-commands.generated.ts` | `bash scripts/lint-slash-commands.sh --from-source` | Run `node scripts/generate-slash-commands.mjs --from-source` and commit `packages/contracts/src/composer-commands.generated.ts`. |
+
+To add a contract gate: add a row to `scripts/contract-gates.json`, and add a
+case to `tests/unit/contract-gates-table.test.ts`.
+
 ## Plan-freshness preflight (PAN-3917, PAN-4212)
 
 Right before `pan start` spawns a work agent, it reads the workspace xBRIEF
