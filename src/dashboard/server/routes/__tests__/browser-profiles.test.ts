@@ -23,6 +23,7 @@ import {
   saveBrowserProfileSettings,
   type BrowserProfileSettings,
 } from '../../../../lib/browser/settings.js';
+import { DEFAULT_BROWSER_NETWORK } from '../../../../lib/config-yaml/browser-network.js';
 import { AGENT_TOKEN_SCOPES } from '../../../../lib/mcp/agent-token.js';
 import { createSqliteSiteStore } from '../../../../lib/browser/site-store.js';
 import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
@@ -120,6 +121,7 @@ beforeEach(() => {
     downloadsDir: DEFAULT_NORMALIZED_BROWSER.downloadsDir,
     executable: null,
     keepSessionCookies: true,
+    network: DEFAULT_BROWSER_NETWORK,
   };
   harness = hostHarness({ deps: { profileExists: async (id) => ['default', 'incognito'].includes(id) || id.startsWith('p-') } });
   service = null;
@@ -227,6 +229,17 @@ describe('browser profile routes (PAN-6044, §5.13)', () => {
       body: { keepSessionCookies: false },
     });
     expect(await callRoute('GET', '/api/browser/settings')).toMatchObject({ status: 200, body: { keepSessionCookies: false } });
+  });
+
+  it('reads and writes network settings and refuses a non-proxy URL scheme (PAN-6047)', async () => {
+    expect(await callRoute('GET', '/api/browser/settings')).toMatchObject({ status: 200, body: { network: DEFAULT_BROWSER_NETWORK } });
+    expect(await callRoute('PUT', '/api/browser/settings', { network: { localhostLabels: true } })).toMatchObject({
+      status: 200,
+      body: { network: { ...DEFAULT_BROWSER_NETWORK, localhostLabels: true } },
+    });
+    const bad = await callRoute('PUT', '/api/browser/settings', { network: { upstreamProxy: { url: 'ftp://x' } } });
+    expect(bad).toMatchObject({ status: 400, body: { error: 'invalid_settings' } });
+    expect(String(bad.body.message)).toMatch(/upstreamProxy\.url/);
   });
 
   it.each(Object.entries(AGENT_TOKEN_SCOPES))('refuses a %s agent token PUT with 403 and leaves config.yaml alone', async (role, scopes) => {

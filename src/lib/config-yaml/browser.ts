@@ -17,6 +17,13 @@ import {
   type BrowserViewportSetting,
 } from '@overdeck/contracts';
 
+import {
+  DEFAULT_BROWSER_NETWORK,
+  normalizeBrowserNetwork,
+  type NormalizedBrowserNetwork,
+  type YamlBrowserNetworkConfig,
+} from './browser-network.js';
+
 /**
  * Raw `browser:` block in ~/.overdeck/config.yaml (PAN-6037). Global layer only:
  * `stripProjectSecurity` drops it from project files, so a committed file can never
@@ -58,6 +65,8 @@ export interface YamlBrowserConfig {
   cookie_import?: boolean;
   /** Snapshot session cookies so they survive engine restarts (PAN-6045 D-7). */
   keep_session_cookies?: boolean;
+  /** Dev-server discovery, localhost labels, linked routing, the bridge and the upstream proxy (PAN-6047). */
+  network?: YamlBrowserNetworkConfig;
 }
 
 /** Which private addresses agents may load (PAN-6042 D-8). */
@@ -99,6 +108,7 @@ export interface NormalizedBrowserConfig {
   /** Whether config.yaml sets `cookie_import`; an unlocked managed-policy value applies only when it does not (D-10). */
   cookieImportSet: boolean;
   keepSessionCookies: boolean;
+  network: NormalizedBrowserNetwork;
 }
 
 export const BROWSER_ENGINE_SETTINGS: readonly BrowserEngineSetting[] = ['auto', 'bundled', 'external'];
@@ -183,6 +193,7 @@ export const DEFAULT_NORMALIZED_BROWSER: NormalizedBrowserConfig = {
   cookieImport: true,
   cookieImportSet: false,
   keepSessionCookies: true,
+  network: DEFAULT_BROWSER_NETWORK,
 };
 
 function isMapping(value: unknown): value is Record<string, unknown> {
@@ -296,6 +307,8 @@ export function normalizeBrowserConfig(
     next.cookieImport = cookieImport;
     next.cookieImportSet = true;
   }
+  // PAN-6047: an invalid network value falls back with a warning instead of failing the load.
+  next.network = normalizeBrowserNetwork(block.network, current.network);
   return normalizeGeneralSettings(block, next);
 }
 

@@ -13,7 +13,8 @@
  *   PUT    /api/browser/profile-bindings                  { scope, profileId: string | null } → { ok: true }
  *   GET    /api/browser/settings                          → { defaultProfileId, scope, identity, ...General, executable }
  *   PUT    /api/browser/settings                          partial of the same → same (PAN-6039 adds the General keys
- *                                                         and executable; a bad value is 400 invalid_settings naming it)
+ *                                                         and executable, PAN-6047 a partial `network`; a bad value
+ *                                                         is 400 invalid_settings naming it)
  *   POST   /api/browser/tabs/:tabId/reopen                { profileId } → 201 snapshot
  *
  * Errors: 400 invalid_name / same_profile / bad_request / invalid_settings, 404

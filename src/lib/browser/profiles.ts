@@ -34,6 +34,7 @@ import {
   type BrowserProfileView,
   type BrowserAppearance,
   type BrowserGeneralSettings,
+  type BrowserNetworkSettings,
   type BrowserSitePermission,
   type BrowserSiteSettings,
   type BrowserTabSnapshot,
@@ -149,6 +150,8 @@ export interface BrowserProfileSettingsView extends BrowserGeneralSettings {
   readonly identity: BrowserIdentityMode;
   /** Absolute path of an external Chromium, or null for the bundled engine. */
   readonly executable: string | null;
+  /** PAN-6047: `browser.network`. A write takes any subset of its fields. */
+  readonly network: BrowserNetworkSettings;
 }
 
 /** PAN-6039: the settings keys the routes pass to the door under their own names. */
@@ -163,6 +166,7 @@ export const BROWSER_GENERAL_SETTING_KEYS = [
   'downloadsDir',
   'executable',
   'keepSessionCookies',
+  'network',
 ] as const satisfies ReadonlyArray<keyof BrowserProfileSettingsView>;
 
 export interface BrowserProfilesDeps {
@@ -427,6 +431,7 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     downloadsDir: settings.downloadsDir,
     executable: settings.executable,
     keepSessionCookies: settings.keepSessionCookies,
+    network: settings.network,
   });
 
   /** Deletes a profile: tabs, partition, directories, rows, and the default setting naming it. */
