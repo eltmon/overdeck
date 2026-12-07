@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T04:38:33.974Z",
+  "updated": "2026-12-07T04:39:01.862Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,9 +102,26 @@
       "doneAt": "2026-12-07T04:32:35.448Z"
     },
     "stop-server": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6047",
-      "claimedAt": "2026-12-07T04:38:33.974Z"
+      "claimedAt": "2026-12-07T04:38:33.974Z",
+      "doneAt": "2026-12-07T04:39:01.862Z"
+    },
+    "stop-server.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:39:01.862Z"
+    },
+    "stop-server.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:39:01.862Z"
+    },
+    "stop-server.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:39:01.862Z"
+    },
+    "stop-server.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:39:01.862Z"
     }
   }
 }
