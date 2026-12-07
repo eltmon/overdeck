@@ -120,6 +120,9 @@ beforeEach(() => {
     downloadsDir: DEFAULT_NORMALIZED_BROWSER.downloadsDir,
     executable: null,
     keepSessionCookies: true,
+    captureRetentionDays: 30,
+    recordingFrameRate: 30,
+    recordingShowInput: true,
   };
   harness = hostHarness({ deps: { profileExists: async (id) => ['default', 'incognito'].includes(id) || id.startsWith('p-') } });
   service = null;
@@ -219,6 +222,17 @@ describe('browser profile routes (PAN-6044, §5.13)', () => {
     const bad = await callRoute('PUT', '/api/browser/settings', { defaultZoom: 33.3 });
     expect(bad).toMatchObject({ status: 400, body: { error: 'invalid_settings' } });
     expect(String(bad.body.message)).toMatch(/^defaultZoom /);
+  });
+
+  it('reads and writes the Captures keys (PAN-6052)', async () => {
+    expect(await callRoute('GET', '/api/browser/settings')).toMatchObject({
+      status: 200,
+      body: { captureRetentionDays: 30, recordingFrameRate: 30, recordingShowInput: true },
+    });
+    expect(await callRoute('PUT', '/api/browser/settings', { recordingFrameRate: 60, captureRetentionDays: 7, recordingShowInput: false })).toMatchObject({
+      status: 200,
+      body: { recordingFrameRate: 60, captureRetentionDays: 7, recordingShowInput: false },
+    });
   });
 
   it('reads and writes keepSessionCookies (PAN-6045)', async () => {

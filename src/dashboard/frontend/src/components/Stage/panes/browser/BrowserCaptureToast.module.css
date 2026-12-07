@@ -1,0 +1,60 @@
+/* The saved-capture toast (PAN-6052, D-15). A floating surface, so it may carry a shadow; its
+   actions are monochrome text buttons (one style, no signal colour). */
+.toast {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 340px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-overlay);
+  border-radius: var(--radius);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-floating);
+  font-size: 12.5px;
+  color: var(--body-foreground);
+}
+
+.title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.note {
+  color: var(--muted-foreground);
+}
+
+.name {
+  overflow: hidden;
+  font-family: var(--font-mono-ui);
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.action {
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  font-weight: 500;
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.action:hover:not(:disabled) {
+  background: var(--secondary);
+}
+
+.action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

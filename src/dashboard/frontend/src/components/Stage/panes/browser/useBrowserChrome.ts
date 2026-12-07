@@ -19,10 +19,11 @@ import {
   type BrowserViewerOutput,
 } from '@overdeck/contracts'
 import { useReducer, useState, type RefObject } from 'react'
+import { toast } from 'sonner'
 
 import { useBrowserFloatingStore } from '../../../../lib/browserFloatingStore'
 import type { BrowserStreamControl } from '../../../../lib/browserStream'
-import { closeBrowserTab, openBrowserTab } from '../../../../lib/browserTabsApi'
+import { closeBrowserTab, navigateBrowserTab, openBrowserTab } from '../../../../lib/browserTabsApi'
 import { usePanesStore, type WorkspacePane } from '../../../../lib/panesStore'
 import { openSettingsSection } from '../../../../lib/settingsSection'
 import { useBrowserSettings } from '../../../Settings/browser/browserSettingsApi'
@@ -32,7 +33,10 @@ import type {
   BrowserChromePanel,
   BrowserChromeUi,
   BrowserContextMenuOffer,
+  BrowserDocumentPage,
+  BrowserTabRecording,
 } from './browserChromeContext'
+import { showCaptureToast } from './BrowserCaptureToast'
 import { startPictureInPicture } from './browserPictureInPicture'
 import type { BrowserStreamHandle } from './BrowserStreamView'
 import {
@@ -62,7 +66,7 @@ export interface UseBrowserChromeInput {
 
 export interface BrowserChrome {
   readonly value: BrowserChromeContextValue
-  /** Takes the chrome outputs of the stream (`tabs`, `linkHover`, `downloads`, `findResult`, `contextMenu`, `shortcut`). */
+  /** Takes the chrome outputs of the stream (`tabs`, `linkHover`, `downloads`, `findResult`, `contextMenu`, `shortcut`, `recordingState`, `documentPage`, `documentNotice`). */
   readonly handleOutput: (output: BrowserViewerOutput) => void
 }
 
@@ -147,6 +151,8 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
   const [linkHover, setLinkHover] = useState<string | null>(null)
   const [downloads, setDownloads] = useState<readonly BrowserDownloadItem[]>([])
   const [findResult, setFindResult] = useState<BrowserFindResult | null>(null)
+  const [recording, setRecording] = useState<BrowserTabRecording | null>(null)
+  const [documentPage, setDocumentPage] = useState<BrowserDocumentPage | null>(null)
   const [closedTabs, setClosedTabs] = useState<readonly { readonly url: string | null; readonly owner: BrowserTabOwner }[]>([])
   const [ui, dispatch] = useReducer(uiReducer, undefined, initialUi)
   // A mute asked for a tab that is not shown: it applies once that tab's stream can take input.
@@ -161,6 +167,8 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
     setLinkHover(null)
     setDownloads([])
     setFindResult(null)
+    setRecording(null)
+    setDocumentPage(null)
     dispatch({ type: 'contextMenu', menu: null })
   }
 
@@ -187,7 +195,9 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
   const closeTab = (closing: string) => {
     const index = ownerTabs.findIndex((tab) => tab.tabId === closing)
     const closed = ownerTabs[index] ?? (closing === tabId ? snapshot : null)
-    setClosedTabs((stack) => [...stack, { url: urlOf(closed), owner }].slice(-BROWSER_CLOSED_TABS_KEPT))
+    // PAN-6052: a closed document's grant is revoked, so it reopens from its file address.
+    const closedUrl = closing === tabId && documentPage ? documentPage.address : urlOf(closed)
+    setClosedTabs((stack) => [...stack, { url: closedUrl, owner }].slice(-BROWSER_CLOSED_TABS_KEPT))
     void closeBrowserTab(closing).catch((error: unknown) => onError(`Could not close the tab: ${messageOf(error)}`))
     const remaining = ownerTabs.filter((tab) => tab.tabId !== closing)
     setOwnerTabs(remaining)
@@ -230,10 +240,14 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
       activateTab(target)
     },
     focusOmnibox: () => dispatch({ type: 'focusOmnibox' }),
+    // PAN-6052 (D-16a): the one place text becomes a navigation. A local document goes through
+    // the tab routes (which mint its grant and answer a refusal with a message); the stream would
+    // drop a file: URL without one.
     navigate: (text) => {
       const template = resolveSearchUrlTemplate(settings ?? DEFAULT_SEARCH)
-      const { url } = resolveAddressInput(text, template)
+      const { kind, url } = resolveAddressInput(text, template)
       if (tabId === null) newTab(url)
+      else if (kind === 'document') navigateBrowserTab(tabId, url).catch((error: unknown) => toast(messageOf(error)))
       else send({ type: 'navigate', url })
     },
     back: () => void send({ type: 'history', delta: -1 }),
@@ -247,6 +261,8 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
     setViewport: (setting) => void send({ type: 'adjust', viewport: setting }),
     // The desktop app's own browser opener when present, else a new tab of this browser.
     openInSystemBrowser: (url) => {
+      // PAN-6052: a local document exists only on the dashboard's machine, in this browser.
+      if (url === undefined && documentPage) return onError('A local document opens only in the Overdeck browser.')
       const target = url ?? urlOf(snapshot)
       if (!target) return
       const bridge = window.overdeckBridge
@@ -306,6 +322,26 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
           setPendingMute(null)
         }
         return
+      // PAN-6052: the tab's recording; a size, time, close or crash end shows the saved capture.
+      case 'recordingState':
+        setRecording(output.recording)
+        if (output.ended?.capture) {
+          showCaptureToast({
+            capture: output.ended.capture,
+            truncated: output.ended.capture.truncated === true,
+            note: output.ended.message,
+            owner,
+            deckKey,
+          })
+        } else if (output.ended) onError(output.ended.message)
+        return
+      // PAN-6052: the local document the tab shows, and what it was refused.
+      case 'documentPage':
+        setDocumentPage(output.document)
+        return
+      case 'documentNotice':
+        toast(output.message)
+        return
       case 'shortcut':
         if (output.action === 'find') dispatch({ type: 'panel', panel: 'find' })
         else actions.zoom(output.action === 'zoomIn' ? 'in' : output.action === 'zoomOut' ? 'out' : 'reset')
@@ -329,6 +365,8 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
       downloads,
       findResult,
       settings,
+      recording,
+      documentPage,
       send,
       stream: () => streamRef.current,
       ui,

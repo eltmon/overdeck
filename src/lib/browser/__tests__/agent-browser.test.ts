@@ -19,7 +19,7 @@ import { AgentSessions } from '../agent-sessions.js';
 import { emulate, environmentOf } from '../agent-environment.js';
 import { harCapture } from '../agent-har.js';
 import { intercept } from '../agent-intercept.js';
-import { runningRecordings } from '../agent-recording-state.js';
+import { setRecordingForTests } from '../captures/tab-recording.js';
 import type { BrowserHostInternals, ServerTab } from '../host-types.js';
 import { feature as tabDownloads, saveBufferAsDownload } from '../tab-downloads.js';
 import { buildNavigationPolicyInput } from '../navigation-policy.js';
@@ -329,7 +329,7 @@ describe('status downloads and environment (PAN-6043 D-18)', () => {
     await emulate(rt, agentA, { offline: true, headers: { 'X-Test': 'header-secret' }, credentials: { username: 'u', password: 'pw-secret' } });
     await intercept(rt, agentA, { action: 'enable', patterns: ['**/a', '**/b'] });
     await harCapture(rt, agentA, { action: 'start' });
-    runningRecordings.set(live.tab, { owner: 'agent-pan-1', encoder: {} as never, session: {} as never, startedAt: 'rec-start', framesInFlight: new Set() });
+    setRecordingForTests(live.tab, { by: 'agent', owner: 'agent-pan-1', encoder: { evaluate: async () => undefined } as never, startedAt: 'rec-start' });
     const status = await browser.status(agentA, tabId);
     expect(status.environment).toEqual({
       offline: true,
@@ -342,7 +342,7 @@ describe('status downloads and environment (PAN-6043 D-18)', () => {
       recording: { startedAt: 'rec-start' },
     });
     expect(JSON.stringify(status)).not.toMatch(/header-secret|pw-secret/);
-    runningRecordings.delete(live.tab);
+    setRecordingForTests(live.tab, null);
   });
 
   it('reports nothing live on an untouched tab', async () => {

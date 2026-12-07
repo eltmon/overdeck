@@ -1,0 +1,484 @@
+{
+  "version": "1",
+  "issueId": "PAN-6052",
+  "created": "2026-12-07T04:34:02.978Z",
+  "updated": "2026-12-07T08:09:07.904Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T08:05Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-07T08:05:14.421Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T08:09Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-07T08:09:07.903Z"
+    }
+  ],
+  "items": {
+    "p16-contracts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T04:34:02.978Z",
+      "doneAt": "2026-12-07T04:41:48.299Z"
+    },
+    "p16-contracts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:41:48.299Z"
+    },
+    "p16-contracts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:41:48.299Z"
+    },
+    "p16-contracts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:41:48.299Z"
+    },
+    "capture-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T04:41:54.402Z",
+      "doneAt": "2026-12-07T04:48:30.363Z"
+    },
+    "capture-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:48:30.363Z"
+    },
+    "capture-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:48:30.363Z"
+    },
+    "capture-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:48:30.363Z"
+    },
+    "capture-settings": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T04:48:34.132Z",
+      "doneAt": "2026-12-07T04:52:49.871Z"
+    },
+    "capture-settings.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:52:49.871Z"
+    },
+    "capture-settings.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:52:49.871Z"
+    },
+    "capture-settings.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:52:49.871Z"
+    },
+    "recording-core": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T04:52:54.564Z",
+      "doneAt": "2026-12-07T05:03:28.149Z"
+    },
+    "recording-core.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:03:28.149Z"
+    },
+    "recording-core.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:03:28.149Z"
+    },
+    "recording-core.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:03:28.149Z"
+    },
+    "recording-core.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:03:28.149Z"
+    },
+    "recording-core.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:03:28.149Z"
+    },
+    "document-grants-and-reader": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T05:03:33.492Z",
+      "doneAt": "2026-12-07T05:08:50.510Z"
+    },
+    "document-grants-and-reader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:08:50.510Z"
+    },
+    "document-grants-and-reader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:08:50.510Z"
+    },
+    "document-grants-and-reader.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:08:50.510Z"
+    },
+    "document-grants-and-reader.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:08:50.510Z"
+    },
+    "document-grants-and-reader.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:08:50.510Z"
+    },
+    "document-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T05:08:56.393Z",
+      "doneAt": "2026-12-07T05:25:41.735Z"
+    },
+    "document-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:25:41.735Z"
+    },
+    "document-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:25:41.735Z"
+    },
+    "document-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:25:41.735Z"
+    },
+    "document-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:25:41.735Z"
+    },
+    "document-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:25:41.735Z"
+    },
+    "user-screenshot": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T05:25:46.990Z",
+      "doneAt": "2026-12-07T05:29:47.026Z"
+    },
+    "user-screenshot.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:29:47.026Z"
+    },
+    "user-screenshot.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:29:47.026Z"
+    },
+    "user-screenshot.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:29:47.026Z"
+    },
+    "document-address": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T05:29:52.739Z",
+      "doneAt": "2026-12-07T05:36:51.053Z"
+    },
+    "document-address.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:36:51.053Z"
+    },
+    "document-address.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:36:51.053Z"
+    },
+    "document-address.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:36:51.053Z"
+    },
+    "document-address.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:36:51.053Z"
+    },
+    "document-address.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:36:51.053Z"
+    },
+    "user-recording": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T05:36:56.219Z",
+      "doneAt": "2026-12-07T05:44:34.222Z"
+    },
+    "user-recording.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:44:34.222Z"
+    },
+    "user-recording.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:44:34.222Z"
+    },
+    "user-recording.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:44:34.222Z"
+    },
+    "user-recording.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:44:34.222Z"
+    },
+    "user-recording.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:44:34.222Z"
+    },
+    "agent-recording-core": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T05:44:39.054Z",
+      "doneAt": "2026-12-07T05:54:40.594Z"
+    },
+    "agent-recording-core.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:54:40.594Z"
+    },
+    "agent-recording-core.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:54:40.594Z"
+    },
+    "agent-recording-core.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:54:40.594Z"
+    },
+    "capture-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T05:54:47.343Z",
+      "doneAt": "2026-12-07T06:04:10.592Z"
+    },
+    "capture-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:04:10.592Z"
+    },
+    "capture-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:04:10.592Z"
+    },
+    "capture-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:04:10.592Z"
+    },
+    "document-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T06:04:16.773Z",
+      "doneAt": "2026-12-07T06:11:00.342Z"
+    },
+    "document-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:11:00.342Z"
+    },
+    "document-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:11:00.342Z"
+    },
+    "document-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:11:00.342Z"
+    },
+    "captures-cli": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T06:11:05.990Z",
+      "doneAt": "2026-12-07T06:16:22.098Z"
+    },
+    "captures-cli.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:16:22.098Z"
+    },
+    "captures-cli.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:16:22.098Z"
+    },
+    "captures-cli.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:16:22.098Z"
+    },
+    "capture-pane-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T06:49:26.219Z",
+      "doneAt": "2026-12-07T06:53:40.216Z"
+    },
+    "capture-pane-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:53:40.216Z"
+    },
+    "capture-pane-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:53:40.216Z"
+    },
+    "capture-pane-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:53:40.216Z"
+    },
+    "capture-pane-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:53:40.216Z"
+    },
+    "captures-settings-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T06:53:45.622Z",
+      "doneAt": "2026-12-07T07:00:39.027Z"
+    },
+    "captures-settings-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:00:39.027Z"
+    },
+    "captures-settings-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:00:39.027Z"
+    },
+    "captures-settings-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:00:39.027Z"
+    },
+    "omnibox-and-history-documents": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T07:00:45.850Z",
+      "doneAt": "2026-12-07T07:06:22.941Z"
+    },
+    "omnibox-and-history-documents.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:06:22.941Z"
+    },
+    "omnibox-and-history-documents.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:06:22.941Z"
+    },
+    "omnibox-and-history-documents.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:06:22.941Z"
+    },
+    "omnibox-and-history-documents.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:06:22.941Z"
+    },
+    "explorer-open-in-browser": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T07:06:28.931Z",
+      "doneAt": "2026-12-07T07:10:16.477Z"
+    },
+    "explorer-open-in-browser.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:10:16.477Z"
+    },
+    "explorer-open-in-browser.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:10:16.477Z"
+    },
+    "explorer-open-in-browser.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:10:16.477Z"
+    },
+    "explorer-file-drop": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T07:10:21.993Z",
+      "doneAt": "2026-12-07T07:13:03.788Z"
+    },
+    "explorer-file-drop.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:13:03.788Z"
+    },
+    "explorer-file-drop.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:13:03.788Z"
+    },
+    "explorer-file-drop.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:13:03.788Z"
+    },
+    "share-artifact-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T07:13:09.194Z",
+      "doneAt": "2026-12-07T07:15:08.912Z"
+    },
+    "share-artifact-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:15:08.912Z"
+    },
+    "share-artifact-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:15:08.912Z"
+    },
+    "share-artifact-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:15:08.912Z"
+    },
+    "user-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T07:18:01.122Z",
+      "doneAt": "2026-12-07T07:19:09.053Z"
+    },
+    "user-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:19:09.053Z"
+    },
+    "user-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:19:09.053Z"
+    },
+    "user-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:19:09.053Z"
+    },
+    "dev-docs-and-ledger": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T07:19:13.915Z",
+      "doneAt": "2026-12-07T07:20:59.024Z"
+    },
+    "dev-docs-and-ledger.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:20:59.024Z"
+    },
+    "dev-docs-and-ledger.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:20:59.024Z"
+    },
+    "dev-docs-and-ledger.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:20:59.024Z"
+    },
+    "uat": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T07:21:05.778Z",
+      "doneAt": "2026-12-07T07:29:49.580Z"
+    },
+    "uat.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:29:49.580Z"
+    },
+    "uat.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:29:49.580Z"
+    },
+    "uat.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T07:29:49.580Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T08:05:14Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6052\n\nPull request: https://github.com/eltmon/overdeck/pull/6276 (head `22671417`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146482482867/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47775746496/job/146482482867  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/telemetry-docs.test.ts\u001b[2m > \u001b[22mtelemetry documentation\u001b[2m > \u001b[22mkeeps every event, property, and allowed value domain in exact contract sync\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/telemetry-docs.test.ts\u001b[2m > \u001b[22mtelemetry documentation\u001b[2m > \u001b[22mkeeps every event, property, and allowed value domain in exact contract sync\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected { events: { …(31) }, …(1) } to deeply equal { events: { …(31) }, …(1) }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[33m@@ -176,14 +176,10 @@\u001b[39m\n\u001b[2m        \"/api/browser/agent/snapshot\",\u001b[22m\n\u001b[2m        \"/api/browser/agent/status\",\u001b[22m\n\u001b[2m        \"/api/browser/agent/storage\",\u001b[22m\n\u001b[2m        \"/api/browser/agent/tabs\",\u001b[22m\n\u001b[2m        \"/api/browser/agent/wait\",\u001b[22m\n\u001b[32m-       \"/api/browser/captures\",\u001b[39m\n\u001b[32m-       \"/api/browser/captures/:name\",\u001b[39m\n\u001b[32m-       \"/api/browser/captures/:name/reveal\",\u001b[39m\n\u001b[32m-       \"/api/browser/captures/prune\",\u001b[39m\n\u001b[2m        \"/api/browser/cookie-import/:checkId\",\u001b[22m\n\u001b[2m        \"/api/browser/cookie-import/:checkId/run\",\u001b[22m\n\u001b[2m        \"/api/browser/cookie-import/check\",\u001b[22m\n\u001b[2m        \"/api/browser/cookie-import/open-full-disk-access\",\u001b[22m\n\u001b[2m        \"/api/browser/cookie-import/sources\",\u001b[22m\n\u001b[33m@@ -215,15 +211,12 @@\u001b[39m\n\u001b[2m        \"/api/browser/tabs/:tabId/notes\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId/notes/:noteId\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId/notes/:noteId/screenshot\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId/notes/prepare\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId/permission\",\u001b[22m\n\u001b[32m-       \"/api/browser/tabs/:tabId/recording\",\u001b[39m\n\u001b[2m        \"/api/browser/tabs/:tabId/reload\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId/reopen\",\u001b[22m\n\u001b[32m-       \"/api/browser/tabs/:tabId/\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m871 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (873)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-07T08:09:07Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6052\n\n# Review — PAN-6052\n## Verdict: CHANGES REQUESTED — a document page leaves its exit block by hopping through a same-origin blob: URL (AC-7/FR-7)\n\nOne blocking finding: the document exit block keys on the frame's URL shape, so a document script can navigate to a same-origin `blob:` page and from there to any other origin, with no click. That breaks AC-7 and FR-7, the core of the D-12 document sandbox. Everything else (grants, file reader, binding, capture name checks, the streamed file route, the recording lifecycle) holds up under tracing. Five non-blocking findings follow.\n\n## Context\n- Run ID: agent-pan-6052-review-22671417\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6052/.pan/review/agent-pan-6052-review-22671417/context.json (its acceptanceCriteria list is empty, so the ACs here are PRD `.pan/drafts/PAN-6052.md` §10, AC-1 to AC-13)\n- Branch / workspace: feature/pan-6052 / workspaces/feature-pan-6052, PR #6276\n- HEAD reviewed: code at 22671417839b35019b2ee16e9dfe02bfcc4c337a (the dispatched head). The branch moved to 3b5e61143a0f8b894f83366c9213abb9fcb38cfd during the review; the two new commits (4781c928306, 3b5e61143a0) change only `docs/TELEMETRY.md` (adds the P16 client routes) and `.pan/continues/PAN-6052.xbrief.json`. Both were read; every finding applies unchanged to 3b5e61143a0.\n- Base / prior cycle SHA: merge-base c99f4dac5c5 (= origin/main at review time); first review cycle\n\n## Blocking Findings\n\n### [security] Document script leaves through a same-origin blob: page — `src/lib/browser/documents/document-route.ts:119`\n- Severity: !\n- Classification / requirement scope: implementation defect, in_pr_scope (fails AC-7 and FR-7; D-12 \"a main-frame navigation request whose page currently shows a document origin\")\n- Trigger and changed-code connection: `handleDocumentRequest` blocks an exit only when `isDocumentUrl(frame?.url() ?? '')`. `parseDocumentUrl` (`document-grants.ts`) returns null for any URL whose protocol is not `https:`. A document script runs `location.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }))`. Chromium allows this top-level navigation under the D-12 CSP sandbox (`allow-scripts allow-same-origin`), and the context route never sees blob: requests. The blob page has the document's origin. Its script then sets `location.href` to any other origin. That main-frame request has `frame.url() === 'blob:https://<grant>.doc.overdeck.invalid/<uuid>'`, so `isDocumentUrl` is false, the code takes the `else if (mainFrameTab)` branch and `route.fallback()`, and no exit pass is needed.\n- Expected / observed / impact: expected a 204 and the document to stay (AC-7: \"A document page's script navigation … reach no other origin\"). Observed: the request reached the outside server and the tab left the document. Because a document may `fetch` any file in its folder tree (connect-src 'self'), a hostile or generated local HTML file can read a sibling file and send it out in the exit URL's query string. Stopping that is the purpose of the D-12 exit block.\n- Evidence: isolated probe, real Chromium chromium-1243 headless, playwright-core 1.63.0, scratch script with no repo imports (`/home/eltmon/.overdeck/tmp/claude-1000/s/073447576078/scratchpad/blobprobe/probe.mjs`). It fulfils `https://aaaa…(32).doc.overdeck.invalid/` with `DOCUMENT_CONTENT_SECURITY_POLICY` and a context route that applies the same check as line 119 (block a main-frame non-document request when the frame URL is `https:` on the document suffix). Log: navigated to the document → navigated to `blob:https://aaaa….doc.overdeck.invalid/8db414bc-…` → main-frame request `http://127.0.0.1:35923/leaked` with that blob frame URL, not blocked → the loopback server recorded `GET /leaked`, final URL `http://127.0.0.1:35923/leaked`. Static check: `new URL('blob:https://…').protocol` is `blob:`, so `parseDocumentUrl` returns null. Real-host reachability: `document-route.slow.test.ts` (lines 161–169) shows that after the document route falls back, P6's blocks and P8's gate let a human tab reach the same kind of loopback fixture (`GET /clicked`). Limit: not reproduced through the full ServerBrowser host; the route logic was replicated in the probe, not imported.\n- Fix: decide \"this page shows a document\" from the frame's origin, not its URL shape. `new URL(frame.url()).origin` unwraps `blob:` (it gives `https://<grant>.doc.overdeck.invalid`), so test that origin's host suffix and grant format (for example an `isDocumentOrigin(url)` helper in `document-grants.ts`, used at line 119). Optionally also track the tab's committed document state (set on a document-origin commit, cleared on a non-document commit), so a later scheme cannot slip past. Add a `document-route.test.ts` case with a `blob:https://<grant>.doc.overdeck.invalid/x` frame URL (expect 204) and a step in `document-route.slow.test.ts` that does the blob hop and asserts the fixture gets no request.\n\n## Non-blocking Findings\n\n### [correctness] Reopening a closed background document tab lands on the expired page — `src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserChrome.ts:159`\n- Severity: ~\n- Classification / scope: implementation defect, in_pr_scope (minor)\n- Trigger and changed-code connection: `closeTab` keeps the file address only when the closed tab is the shown tab (`closing === tabId && documentPage`). A document tab closed from the tab strip while another tab is shown stores its grant URL. The server then calls `revokeTabGrants` on close (`server-browser.ts:527`). \"Reopen closed tab\" calls `newTab(grantUrl)`. `resolveDocumentInput` sees `documentAddressOf(url) === null` (the grant is gone), passes the grant URL through, and the route answers the expired page.\n- Expected / observed / impact: expected the document to reopen; observed (static trace) the \"This document link has expired\" page. The workaround is to reopen from the explorer or the omnibox.\n- Evidence: static trace through `useBrowserChrome.ts:155-183`, `browser-documents.ts` `resolveDocumentInput`, `document-grants.ts` `revokeTabGrants`. Not reproduced live.\n- Fix: keep the address for every closed document tab. The tab list snapshot carries the grant URL, so either keep a per-tab address map on the client from `documentPage` outputs, or have the server put the document address in `BrowserTabSnapshot` (or in the close answer).\n\n### [performance] Share-artifact route never closes its SQLite handle — `src/dashboard/server/routes/browser-documents.ts:100`\n- Severity: ~\n- Classification / scope: implementation defect, in_pr_scope\n- Trigger: each `POST /api/browser/tabs/:tabId/share-artifact` runs `new ArtifactIndexRepository()` (opens the artifact index DB, `index-store.ts:103-110`) and never calls `repository.close()`. The existing server callers (`services/artifact-index-jobs.ts`) and the CLI (`cli/commands/artifacts.ts:225,253,410`) all close it in `finally`.\n- Impact: one leaked DB handle (file descriptor and statement cache) per share click in the long-running dashboard. Clicks are human-paced, so the leak is small.\n- Fix: `try { … } finally { if (!deps.repository) repository.close() }` in `shareDocument`, matching the CLI.\n\n### [requirements/UX] A failed recording says \"The screenshot failed\" — `packages/contracts/src/browser-capture.ts:129`\n- Severity: ≉\n- Classification: implementation defect (copy), in_pr_scope\n- Trigger: `finishRecording` throws `capture_failed` with the reason \"the recording captured no frames\" (`tab-recording.ts`), and its copy is \"The screenshot failed: {reason}.\" The person who stopped a recording sees \"The screenshot failed: the recording captured no frames.\"\n- Fix: a `recording_failed` code, or neutral copy (\"The capture failed: {reason}.\").\n\n### [security] Key-label sensitivity check can race a fast focus change — `src/lib/browser/captures/tab-recording.ts:768`\n- Severity: ?\n- Classification: spec concern / unconfirmed hypothesis\n- The check runs after `Input.dispatchKeyEvent` and is not awaited, so a quick key and then Tab out of a password field may evaluate focus after it has moved, and the key typed into the password field could get a label. This follows PRD D-7 as written (\"returns void at once and is never awaited\"), so it is not an implementation failure. To establish impact: a real-Chromium test that types a character into a password field and presses Tab within a few ms while recording with show-input on. A spec-level fix is to capture the focus state for each key inside the `human` lane before the next input is dispatched.\n\n### [requirements/UX] Any text starting with `/` is now a document — `packages/contracts/src/browser-chrome.ts:372`\n- Severity: ?\n- Classification: spec concern (follows WI-B6 \"a POSIX absolute path\")\n- Typing `/r/programming` or `/usr/share/doc` in the omnibox now posts a REST navigate and toasts \"Overdeck opens .html, .htm, .pdf and .svg files.\" Before, it did not. This is what the spec asked for. Consider treating a `/` path without a document extension as a search or URL instead.\n\n### Pre-existing / advisory notes\n- `browser-captures.ts` reads settings through `readBrowserConfig()` → `loadConfigSync()` on each capture request. This is an mtime-cached sync stat. Other server code already uses the same helper (`navigation-gate.ts` on every navigation), so it is pre-existing debt.\n- Bound document grants are never evicted (`evictOldestUnbound` skips them), so a long-lived tab that opens many documents keeps its grants until it closes. Each grant is a few strings, and only human opens create them, so the growth is bounded in practice.\n- Documents opened through an explorer root outside registered projects (scratch workspaces) restore as the expired page after a restart, because the restore path checks registered projects only. This matches D-13 (\"moved out of every project → expired\").\n- Baseline check: `makeContextBlocks` (`agent-host-seams.ts:149`) already routes `**/*` on every context and every profile, so the document route adds one more JS hop per request. It does not newly turn on interception or disable the cache.\n\n## Coverage\n\n### Changed-file ledger\nRead in full or in the changed regions:\n- `src/lib/browser/documents/document-route.ts`, `document-exit.ts`, `document-grants.ts`, `document-reader.ts`, `document-address.ts`: reviewed (segment checks, real-path containment, binding, subresource origin check, exit pass consumption, restore-store invariant that `listRows` never returns `file:`).\n- `src/lib/browser/captures/capture-store.ts`, `user-screenshot.ts`, `user-recording.ts`, `tab-recording.ts` (host side and encoder script): reviewed.\n- `src/lib/browser/agent-recording.ts`, `agent-recording-state.ts`: reviewed (agent stop/endRecording touch only agent recordings; user start on an agent tab → `recording_active`).\n- `src/lib/browser/server-browser.ts` (969 lines, ≤ 1000), `server-browser-deps.ts`, `tab-guards.ts`, `viewer-input.ts`, `tab-chrome.ts`, `viewer.ts`, `profiles.ts`: reviewed (seam diffs).\n- `src/lib/config-yaml/browser.ts`, `src/lib/browser/settings.ts`: reviewed.\n- `src/dashboard/server/routes/browser-captures.ts`, `browser-documents.ts`, `browser.ts`, `route-scopes.ts`, `server.ts`: reviewed. All new routes are `admin`; mutations pass `guardedBody`/`rejectUnsafeDashboardMutationRequest`.\n- `tests/unit/lib/overdeck/no-loss-matrix.ts`, `packages/contracts/src/telemetry.ts`: reviewed (rows present for all 8 new routes).\n- `packages/contracts/src/browser-capture.ts` (pattern, failure copy), `browser-chrome.ts` (`documentAddressForInput`), `browser-stream.ts`, `index.ts`, `composer-commands.generated.ts`: reviewed (browser-stream diff-skimmed).\n- `src/cli/commands/browser-captures.ts`, `browser.ts`: reviewed.\n- Frontend: `useBrowserChrome.ts`, `browserChromeContext.ts`, `BrowserMenu.tsx`, `BrowserToolbar.tsx`, `BrowserStreamView.tsx`, `BrowserCaptureButton.tsx`, `BrowserCaptureToast.tsx`, `useBrowserDrop.ts`, `BrowserOmnibox.tsx`, `browserOmniboxSuggestions.ts`, `browserCapturesApi.ts`, `browserTabsApi.ts`, `browserDocuments.ts`, `browserLinkRouting.ts`, `ExplorerPane.tsx`, `ExplorerContextMenu.tsx`, `BrowserPane.tsx`: reviewed. `CapturesSection.tsx` (first 80 lines read; rest diff-skimmed), `BrowserShareArtifactDialog.tsx` (Modal use and no \"public\" wording verified; body diff-skimmed), `AgentsPanel.tsx`, `browserSettingsApi.ts`, `BrowserHomeCard.tsx`, `palette-browser-actions.ts`, CSS modules, `test-utils/browserChrome.tsx`: diff-skimmed.\n- Tests: new unit, route and slow tests read where they back an AC. Modified existing tests (`agent-recording`, `agent-browser`, `agent-sessions`, `viewer`) checked. The one removed `ENOENT` assertion became an equivalent \"agent folder is empty\" assertion, because the part file is now created at start.\n- `sync-sources/hooks/record-cost-event.js`: not applicable to review; a regenerated bundle (`lint:hook-bundles`) because it inlines the extended contracts.\n- `sync-sources/skills/pan-browser/SKILL.md`, `cli/core-commands.mdx`, `features/browser.mdx`, `configuration/browser.mdx`, `docs/BROWSER-ARCHITECTURE.md`, `docs/research/browser/UPSTREAM.md`, `scripts/upstream-ports.json`, `changelog.d/pan-6052.md`, `.pan/drafts/pan-6035.md`: section presence checked; prose diff-skimmed.\n- `.pan/**` plan artifacts, `scripts/frontend-test-subset.txt`, `tests/fixtures/browser/pan-6052-uat-site/*`: not applicable (plan data, test list and fixtures); the subset list adds all 7 new frontend test files.\n\n### Four dimensions\n- **Correctness:** traced the document request path (frame → tab → grant bind → origin check → reader), exits (host pass via `prepare`, stream `navigate`, `stepTabHistory`; controller activation within 2 s, each used once; any other main-frame navigation drops the pass), the recording lifecycle (one user recording server-wide reserved before the first await, one recording per tab across people and agents, drain serialization, stop deadline, close/crash end, protect/release), and restore/history wrapping. One minor defect found (reopen closed background tab).\n- **Security:** grant ids are 128-bit random; grants bind to the first tab; cross-tab, worker and cross-origin subresource reads get 404; dot segments, `..`, NUL and backslash are refused; real-path containment fails closed; the CSP sandbox blocks popups, forms and fetches to other origins; `Referrer-Policy: no-referrer`. File opens require a registered project (or the explorer root for `{root, path}`). Capture names are pattern-checked and real-path-checked; the file route opens with `O_NONBLOCK`, re-checks `isFile`, and sends `nosniff`/CSP. All routes are `admin`. Agents get no new capture or document routes; `browser_navigate` is unchanged. One break in the document sandbox: the blob: exit bypass (blocking finding). Other exit variants considered: top-level `data:` navigation is refused by Chromium; same-origin iframes cannot navigate the top frame (sandbox without `allow-top-navigation`), and `frame-src 'self'` does not admit `blob:` frames.\n- **Performance:** no new `*Sync` or `execSync` in changed server code. One new pass through `lifecycle.ts`: it uses only async fs; `ArtifactIndexRepository` opens SQLite synchronously like the existing server jobs (pre-existing pattern), and it leaks one handle per share (finding above). Recording memory is bounded by the 2 s drain (≤ 8 chunks per call, looped). `listRows` minting runs only at restore (`readStoredTabs`). The document route adds a JS hop to a route the context already had.\n- **Requirements/UX:** see the AC matrix. NFR-5 copy is present for every refusal. Labels match D-15. No stub UI exposed.\n\n### AC-to-evidence matrix (PRD §10)\n| AC | Status | Evidence |\n|---|---|---|\n| AC-1 screenshot route writes a pattern-named PNG | met | `user-screenshot.ts`, `capture-store.ts writeCapture` (pattern check, 0600, `wx`); `user-screenshot.test.ts`, `browser-captures.test.ts` pass locally |\n| AC-2 recording start/stop returns a non-empty video; second user start → 409 `recording_busy` | met | `user-recording.ts` (global `active`), `finishRecording` refuses 0 bytes; `user-recording.test.ts`; real-Chromium `user-recording.slow.test.ts` reported by author (CP-16B: 129/245 frames) — slow test not re-run here |\n| AC-3 no key labels in sensitive focus, on error or timeout | met (with the D-7 race hypothesis above) | `RECORDING_KEYS_SENSITIVE_SCRIPT`, `keysAreSensitive` fail-closed at 250 ms; `tab-recording.test.ts` |\n| AC-4 prune deletes old user and agent captures; bad names → 404 | met | `pruneCaptures`, `capturePath`; `capture-store.test.ts`, `browser-captures.test.ts` |\n| AC-5 Settings shows three controls with defaults 30/30/on and 10 newest | met | `config-yaml/browser.ts` defaults, `CapturesSection.tsx`; `CapturesSection.test.tsx`, `browser-config.test.ts`, `settings.test.ts` |\n| AC-6 open `{root,path}` with CSS; omnibox shows `file:///`; restore after restart; gone file → expired; `listRows` never `file:` | met (restore half author-reported) | `document-address.ts documentAwareTabStore`; `document-address.test.ts`; `BrowserOmnibox.tsx` uses `documentPage.address`; the PR body's UAT reports \"Dashboard restart — Pass. The document tab came back from its stored `file:///` address.\" The gone-file → expired case is unit-tested only |\n| AC-7 script nav, form post, `window.open` reach no other origin; other tab → 404 | **unmet** | direct script navigation, form post, `window.open` and the other-tab 404 hold (`document-route.test.ts`, CP-16A as reported by the author); a script navigation through a same-origin `blob:` page reaches another origin (blocking finding, real-Chromium probe) |\n| AC-8 `file://` outside projects → 403 `document_outside_projects` | met | `resolveDocumentFile`; `document-address.test.ts`, `browser-documents.test.ts` |\n| AC-9 two explorer files → one ticketed drop | met at unit level | `useBrowserDrop.ts onDropExplorer`; unit-tested (`useBrowserDrop.test.ts`); end-to-end unverified (the UAT has no drag step) |\n| AC-10 share returns `/s/<slug>`; relative asset → finding listed | met | `browser-documents.ts shareDocument`; `browser-documents.test.ts`, `BrowserShareArtifactDialog.test.tsx`; the UAT reports the `style.css` finding on `index.html` and a `/s/jyFYLhhe` link for `standalone.html` |\n| AC-11 `pan browser captures --json` / `--prune` | met | `browser-captures.ts` CLI; `browser-captures.test.ts` (CLI) |\n| AC-12 docs sections, changelog, upstream-ports lint | met | sections present in `features/browser.mdx` (L103, L123, L428), `configuration/browser.mdx` (L380, L403, L420), `cli/core-commands.mdx`, `docs/BROWSER-ARCHITECTURE.md` (CP-16 rows); CI `lint-group (core)`/`lint` pass |\n| AC-13 `server-browser.ts` ≤ 1000 lines, lint passes | met | 969 lines; CI `lint` and `lint-group (*)` pass |\n\n## Verification\n- Focused server/contracts/CLI tests (13 files, 100 tests): `npx vitest run` on capture-store, document-address/grants/reader/route, tab-recording, user-recording, user-screenshot, agent-recording, browser-captures and browser-documents routes, CLI browser-captures, contracts browser-capture — **pass**.\n- Focused frontend tests (13 files, 73 tests): CapturesSection, BrowserCaptureButton, BrowserCaptureToast, BrowserShareArtifactDialog, useBrowserChrome, useBrowserDrop, browserDocuments, BrowserMenu, BrowserOmnibox, browserOmniboxSuggestions, ExplorerContextMenu, palette-browser-actions, AgentsPanel — **pass**.\n- `npm run lint:effect-diagnostics` at HEAD: **pass**, \"227 known findings; none new\". CI `lint-group (effect)` also passes.\n- CI on PR #6276 for 22671417839 (before the docs-only push): pass — build (22), lint, lint-group core/effect/skills/state, test-shard 3/4 and 4/4, Non-blocking flake lane, Clean install + server smoke, integrations, mobile-android, `overdeck/test` (verification gate: typecheck + lint); test-shard 1/4, 2/4 and test-e2e were still pending. CI for 3b5e61143a0 at signal time: Prompt change trailer gate, integrations, bare-host-changes pass; every test shard, test-e2e, build and lint group **pending, so unverified**.\n- Blob-hop probe (blocking finding): isolated scratch Playwright script, real Chromium 1243 headless; the outside loopback server received `GET /leaked`.\n- Not run: the full suite (CI owns it); the slow real-Chromium tests (`document-route.slow.test.ts`, `user-recording.slow.test.ts`); CP-16A/B/C results and the UAT are the author's records in `docs/BROWSER-ARCHITECTURE.md` and the PR body. No live endpoint check: the author reports that the Alpine workspace container cannot run Playwright Chromium.\n\n## Scope Note\nNone. The PR is large (114 files) but stays inside the PRD's work items; non-goals hold (no agent capture or document routes, `getDisplayMedia` stays refused, no audio, `sent/` retention unchanged, `server-browser.ts` under 1000 lines, file-size allowlist not raised).\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6052/.pan/review/agent-pan-6052-review-22671417/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6052 -m \"Fixed review issues\"`"
+    }
+  ]
+}

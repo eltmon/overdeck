@@ -13,6 +13,7 @@ import type { ServerTab, TabGuards } from './host-types.js';
 import { installNavigationGate, type NavigationGateDeps } from './navigation-gate.js';
 import { installPermissionShim } from './permission-shim.js';
 import { siteKey } from './site-display.js';
+import { grantDocumentExit } from './documents/document-exit.js';
 import type { IdentityKind } from './site-identity.js';
 import {
   applyPartitionPermissions,
@@ -94,7 +95,11 @@ export async function installTabGuards(tab: ServerTab, deps: TabGuardDeps): Prom
   };
 
   const guards: TabGuards = {
-    prepare: gate?.prepare ?? (async () => undefined),
+    // PAN-6052 (D-12): every navigation the host starts may leave a document page.
+    prepare: async (url) => {
+      grantDocumentExit(tab);
+      await gate?.prepare(url);
+    },
     refreshDisplay: gate?.refreshDisplay ?? (async () => undefined),
     answerPermission: shim?.answer ?? (async () => false),
     continuesPausedRequests: gate !== null,

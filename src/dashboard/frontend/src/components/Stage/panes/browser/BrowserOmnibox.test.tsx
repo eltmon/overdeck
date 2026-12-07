@@ -7,6 +7,12 @@ import { BrowserOmnibox } from './BrowserOmnibox'
 
 // PAN-6039 (WI-21, FR-2): the omnibox.
 
+const explorer = vi.hoisted(() => ({
+  listDir: vi.fn(async () => ({ entries: [], truncated: false, absPath: '/w/feature-pan-1' })),
+  searchFiles: vi.fn(async () => ({ paths: [] as string[] })),
+}))
+vi.mock('../../../explorer/explorer-rpc', () => explorer)
+
 vi.mock('../../../../lib/wsTransport', () => ({
   ensureDashboardSession: vi.fn(async () => {}),
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
@@ -118,5 +124,20 @@ describe('BrowserOmnibox', () => {
   it('is disabled unless this viewer controls the tab', () => {
     renderWithBrowserChrome(<BrowserOmnibox />, fakeBrowserChrome({ canOperate: false }), client())
     expect((screen.getByRole('combobox', { name: 'Address' }) as HTMLInputElement).disabled).toBe(true)
+  })
+})
+
+describe('BrowserOmnibox documents (PAN-6052)', () => {
+  it("shows a document page's file address and navigates a document row with its address", async () => {
+    explorer.searchFiles.mockResolvedValueOnce({ paths: ['site/index.html', 'src/a.ts'] })
+    const document = { address: 'file:///w/feature-pan-1/site/index.html', name: 'index.html', shareable: true }
+    const chrome = fakeBrowserChrome({ documentPage: document })
+    renderWithBrowserChrome(<BrowserOmnibox />, chrome, client())
+    expect(screen.getByRole('combobox', { name: 'Address' })).toHaveValue('file:///w/feature-pan-1/site/index.html')
+    type('index')
+    const row = await screen.findByText('site/index.html')
+    expect(explorer.searchFiles).toHaveBeenCalledWith('issue:PAN-1', 'index', 50)
+    fireEvent.click(row)
+    expect(chrome.actions.navigate).toHaveBeenCalledWith('file:///w/feature-pan-1/site/index.html')
   })
 })

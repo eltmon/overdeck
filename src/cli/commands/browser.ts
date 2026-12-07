@@ -11,6 +11,7 @@ import { registerBrowserObserveCommands } from './browser-observe.js';
 import { registerBrowserProfileCommands } from './browser-profiles.js';
 import { registerBrowserImportCookiesCommand } from './browser-import-cookies.js';
 import { registerBrowserSiteCommands } from './browser-sites.js';
+import { registerBrowserCaptureCommands } from './browser-captures.js';
 import { browserRequest, printFailure, tabLine, tabPath, tabVerb, type TabSnapshot } from './browser-request.js';
 
 export { browserRequest, printFailure, tabLine, tabPath, tabVerb, type TabSnapshot };
@@ -215,4 +216,5 @@ export function registerBrowserCommands(program: Command): void {
   registerBrowserProfileCommands(browser);
   registerBrowserImportCookiesCommand(browser);
   registerBrowserSiteCommands(browser);
+  registerBrowserCaptureCommands(browser);
 }

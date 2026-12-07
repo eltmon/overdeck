@@ -13,6 +13,7 @@ import type {
   BrowserProfileList,
   BrowserProfileScope,
   BrowserProfileView,
+  BrowserRecordingFrameRate,
   BrowserSitePermission,
   BrowserSiteSettings,
 } from '@overdeck/contracts';
@@ -30,6 +31,10 @@ export interface BrowserSettingsView extends BrowserGeneralSettings {
   readonly identity: BrowserIdentityMode;
   /** Absolute path of an external Chromium, or null for the bundled engine. */
   readonly executable: string | null;
+  // PAN-6052: Agents & memory → Captures.
+  readonly captureRetentionDays: number;
+  readonly recordingFrameRate: BrowserRecordingFrameRate;
+  readonly recordingShowInput: boolean;
 }
 
 /** A browser route answered with an error. */

@@ -123,7 +123,16 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/lib/browser/agent-cookies.ts`, `agent-web-storage.ts`, `agent-clipboard.ts`, `tab-clipboard.ts` | Cookies, local and session storage, clipboard read and write, the tab's clipboard record. |
 | `src/lib/browser/agent-pdf.ts`, `tab-print.ts`, `agent-full-page.ts` | `browser_pdf`, the `window.print` shim (chrome feature), the full-page screenshot (Orca structure port). |
 | `src/lib/browser/agent-download.ts`, `tab-downloads.ts` | `browser_download`; agent downloads in the agent folder, `awaitTabDownload`, `saveBufferAsDownload`. |
-| `src/lib/browser/agent-recording.ts`, `agent-recording-state.ts` | `browser_record` (t3code port) and the running-recording leaf `pointerFor` draws into. |
+| `src/lib/browser/agent-recording.ts`, `agent-recording-state.ts` | `browser_record` (t3code port) on the shared recording core (P16), and the leaf `pointerFor` and `browser_status` read through. |
+| `packages/contracts/src/browser-capture.ts` | P16 capture and document schemas: capture name pattern, limits, frame rates, retention range, `BrowserCapture`, recording bodies, `BrowserDocumentRef`, document types and host suffix, route failure copy. |
+| `src/lib/browser/captures/capture-store.ts` | The captures folder: names, write, list, path guard, delete, `.part` files and retention over user and agent captures. |
+| `src/lib/browser/captures/tab-recording.ts` | The one recording core of a tab (t3code port): encoder page, screencast, drain, person and agent cursors, press ring, key badge, sensitivity check; `recordViewerInput`. |
+| `src/lib/browser/captures/user-screenshot.ts`, `user-recording.ts` | A person's screenshot; a person's recording with its limits, lifecycle and the `recordingState` chrome feature. |
+| `src/lib/browser/documents/document-grants.ts`, `document-reader.ts` | Document grants (Orca port) and local file reads with the CSP (Orca port). |
+| `src/lib/browser/documents/document-route.ts`, `document-exit.ts` | The context route that serves document origins and blocks document exits, and the exit passes. |
+| `src/lib/browser/documents/document-address.ts` | `file:///` addresses: resolution, the restore-list and history wrappers, the `tabDocument` chrome feature. |
+| `src/dashboard/server/routes/browser-captures.ts`, `browser-documents.ts`, `src/cli/commands/browser-captures.ts` | The capture routes, document resolution for the tab routes and Share as artifact, `pan browser captures`. |
+| `src/dashboard/frontend/src/lib/browserCapturesApi.ts`, `browserDocuments.ts`, `components/Stage/panes/browser/BrowserCaptureButton.tsx`, `BrowserCaptureToast.tsx`, `BrowserShareArtifactDialog.tsx`, `components/Settings/browser/CapturesSection.tsx` | The pane's capture button, toast and share dialog, Open in browser from the explorer, and Settings → Browser → Agents & memory → Captures. |
 | `src/dashboard/server/routes/browser-agent-observe.ts`, `src/lib/mcp/tools-browser-observe.ts`, `src/cli/commands/browser-observe.ts` | The eleven observe routes, the `browser_*` observe tools, the `pan browser` observe verbs. |
 | `src/dashboard/frontend/src/components/Stage/panes/browser/AgentBrowserCursor.tsx`, `BrowserAgentBadge.tsx`, `src/dashboard/frontend/src/lib/uiCommands/revealBrowserTab.ts`, `Settings/browser/AgentsPanel.tsx` | The agent cursor (t3code port), the badge, reveal, and Settings → Browser → Agents & memory. |
 
@@ -196,6 +205,14 @@ Chromium cannot inject history entries over CDP, so a reloaded tab has one real 
 | `GET /api/browser/tabs/:tabId/notes/:noteId/screenshot` | `admin` | 200 `image/png`; 404 |
 | `POST /api/browser/tabs/:tabId/note-images` | `admin` | multipart, one PNG, JPEG, GIF or WebP image (≤ 10 MiB) → 201 `{ id, name, path, mimeType }`; 400, 413 |
 | `POST /api/browser/tabs/:tabId/notes/prepare` | `admin` | `BrowserNotesPrepareRequest` → 200 `BrowserNotesPrepared` (PAN-6041, see [Delivery (P5)](#delivery-p5)); 400 `bad_request`, 404 `tab_not_found` / `conversation_not_found` / `agent_not_found`, 409 `notes_gone` / `too_many_files` |
+| `POST /api/browser/tabs/:tabId/screenshot` | `admin` | 201 `BrowserCapture`; 404 `tab_not_found`, 409 `tab_not_live`, 503 `capture_timeout` / `capture_failed` (P16) |
+| `POST /api/browser/tabs/:tabId/recording` | `admin` | `{ action: 'start', keyStyle }` → 201 `{ startedAt, endsAt, frameRate, showInput }`; `{ action: 'stop' }` → 200 `{ capture, truncated }`; 409 `recording_active`, `recording_busy`, `recording_not_active`, `tab_not_live` (P16) |
+| `GET /api/browser/captures` | `admin` | `BrowserCaptureList`, newest first, at most 200 (P16) |
+| `GET /api/browser/captures/:name` | `admin` | the file streamed inline, single `Range`, `nosniff`, CSP `default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'`; 404 `capture_not_found` (P16) |
+| `DELETE /api/browser/captures/:name` | `admin` | 204; 404 (P16) |
+| `POST /api/browser/captures/:name/reveal` | `admin` | 204 after revealing the file on the host; 404 (P16) |
+| `POST /api/browser/captures/prune` | `admin` | `{ removed }` (P16) |
+| `POST /api/browser/tabs/:tabId/share-artifact` | `admin` | 200 `{ slug, url, created }`; 409 `not_a_document`, 422 `artifact_invalid` with `findings` (P16) |
 
 P8 routes (all `admin`):
 
@@ -218,6 +235,12 @@ P8 routes (all `admin`):
 
 `POST /api/browser/tabs` also takes `profileId` (404 `profile_not_found` when unknown).
 
+P16: `POST /api/browser/tabs` and `POST /api/browser/tabs/:tabId/navigate` also take
+`{ document: { root, path } }` (an explorer root) or a `file://` `url`, which open a local document:
+400 `invalid_document`, 403 `document_outside_projects`, 404 `document_not_found`; `url` and
+`document` together is 400. `GET`/`PUT /api/browser/settings` also carry `captureRetentionDays`,
+`recordingFrameRate` and `recordingShowInput`.
+
 Every mutation calls the dashboard mutation guard. The tab routes above stay `admin`: they are the operator's and the pane's. Agents use the agent routes below.
 
 ## Seams for later pillars
@@ -225,7 +248,7 @@ Every mutation calls the dashboard mutation guard. The tab routes above stay `ad
 - **P2 (stream viewer, done in PAN-6038):** `ServerBrowser.attachViewer({ tabId, canOperate, maxWidth, maxHeight, quality })` returns a scoped `BrowserViewer { output, input }`; while any viewer is attached the tab is never freed. Tab events reach viewers as `tab`, `popup` and `gone` outputs.
 - **P6 (agent browser tools, done in PAN-6042):** see [Agent browser control](#agent-browser-control-p6).
 - **P7 (agent observe and environment, done in PAN-6043):** see [Agent observe and environment](#agent-observe-and-environment-p7).
-- **P16 (retention):** capture and download folder retention, and the recording frame-rate and key-press settings (SPEC state 48).
+- **P16 (captures and documents, done in PAN-6052):** see [Captures (P16)](#captures-p16) and [Documents (P16)](#documents-p16).
 - **P8 (profiles):** every tab has a `profileId`, fixed at open. P8 added profiles, partitions and site settings; see below.
 
 ## Profiles and site settings (P8)
@@ -258,7 +281,7 @@ A partition is one Chromium user-data directory: the pair (profile, execution ho
 `installTabGuards` (`tab-guards.ts`) runs for every new page, after the identity is applied. A guard that fails to install is logged and never fails the tab; the others still install. Its handle is `tab.guards`.
 
 - **Navigation gate** (`navigation-gate.ts`, D-6). `Fetch.enable` for `Document` requests at the request stage on the tab's own CDP session. A paused main-frame request gets the site rule's identity (`Emulation.setUserAgentOverride`), the site's stored appearance (`Emulation.setEmulatedMedia`, `prefers-color-scheme`) and zoom, then continues with matching identity headers. A paused subframe request continues with rewritten headers only when the site rule differs from the mode (Chase iframes in `standard`). Every paused request is continued exactly once. Chromium holds renderer-bound Emulation commands during a navigation and delivers them at commit, so the gate sends them, continues, then awaits them (awaiting first deadlocks the navigation); `framenavigated` applies the display again. Before every navigation the host starts itself (`openTab`, `navigate`, `loadTab`) it calls `tab.guards.prepare(url)`, which applies the destination's settings while no navigation is in flight, so that document's first script sees them (CP-A, below).
-- **Permission shim** (`permission-shim.ts`, D-7). `Runtime.addBinding` with a per-process random name, and `Page.addScriptToEvaluateOnNewDocument` (`runImmediately`) of a page-world script that wraps `getUserMedia`, `getCurrentPosition`/`watchPosition`, `Notification.requestPermission` and `clipboard.read`/`readText`, and rejects `getDisplayMedia` with `NotAllowedError`. Each wrapper calls the binding with `{ id, permission }` and waits; the host answers by calling the per-process resolver in the caller's execution context, then the wrapper calls the original API. The host takes the origin from the main frame's URL, never from the payload. A stored or session decision answers at once; otherwise the request joins the tab's FIFO queue (duplicates join), the head is published as the snapshot's `permissionRequest` and a `siteState` event, and it is dismissed after 60 s or when the main frame loads a new document. Decisions are applied with Playwright grants (`site-permissions.ts`): `clearPermissions`, the `clipboard-write` baseline, one `grantPermissions` per allow, when a partition context first opens and after every change. Session decisions live until the partition closes.
+- **Permission shim** (`permission-shim.ts`, D-7). `Runtime.addBinding` with a per-process random name, and `Page.addScriptToEvaluateOnNewDocument` (`runImmediately`) of a page-world script that wraps `getUserMedia`, `getCurrentPosition`/`watchPosition`, `Notification.requestPermission` and `clipboard.read`/`readText`, and rejects `getDisplayMedia` with `NotAllowedError` (P16 keeps this: people capture on the host, pages never capture). Each wrapper calls the binding with `{ id, permission }` and waits; the host answers by calling the per-process resolver in the caller's execution context, then the wrapper calls the original API. The host takes the origin from the main frame's URL, never from the payload. A stored or session decision answers at once; otherwise the request joins the tab's FIFO queue (duplicates join), the head is published as the snapshot's `permissionRequest` and a `siteState` event, and it is dismissed after 60 s or when the main frame loads a new document. Decisions are applied with Playwright grants (`site-permissions.ts`): `clearPermissions`, the `clipboard-write` baseline, one `grantPermissions` per allow, when a partition context first opens and after every change. Session decisions live until the partition closes.
 - **Certificate failures** (`certificate-trust.ts`, D-8). Every certificate error is cancelled on the tab's own session (`Security.setOverrideCertificateErrors`). A cancelled URL is remembered for 10 s, and `tab-page.ts` turns a main-frame `ERR_ABORTED` that matches one into `LoadFailed { description: 'net::<error>' }` and the snapshot's `certificateError`, whose details (issuer, subject, validity, SHA-256 fingerprint, base64 SHA-256 SPKI hash) come from the fingerprint probe (`tls.connect`, verification off, 5 s timeout, a cache of at most 64 origins for 60 s). The next main-frame navigation clears it. **Trusting a certificate is not available in P8** (operator decision 2026-12-05, after the security re-check of PR #6105; follow-up #6138): every failure reports `trustable: false` with a reason, and the trust route answers 409 `certificate_trust_unavailable`. Trust must be bound to the exact certificate Chromium received, for one (profile, origin, error), and P8 has no way to do that: CDP shows no certificate while a certificate error is pending (`Network.getCertificate` returns nothing then, and hangs while a document response is held at the Fetch response stage; Chromium reports the certificate only after the page commits), and `--ignore-certificate-errors-spki-list` is unsafe as a trust store — `services/network/ignore_errors_cert_verifier.cc` hashes every certificate the server presents (intermediates included), checks before normal verification, clears every error on a match and ignores the hostname. The trust store, forget route and Settings table stay as seams for #6138.
 
 **Hazard for P2 and P3.** `page.setViewportSize` drops the zoom override that `applyZoom` sets with `Emulation.setDeviceMetricsOverride`. Any code that calls `page.setViewportSize` must call `applyZoom(tab, tab.zoomFactor * 100)` afterwards, as t3code's `applySetting` does.
@@ -920,3 +943,93 @@ New error codes: `browser_profile_data_denied`, `browser_write_path_denied`,
 The table is kept in `src/lib/browser/__tests__/agent-observe.slow.test.ts`. Also observed: the
 print shim is in place only once the tab's chrome features finish installing after the page
 opens, so a page that prints during its first load is not caught.
+
+## Captures (P16)
+
+A person's screenshots and recordings are taken on the host (PAN-6052). Pages never capture:
+`getDisplayMedia` stays refused (P8).
+
+- **Folder (D-2, D-3).** `capture-store.ts` keeps them in `~/.overdeck/browser/captures/` (0700,
+  files 0600), named `browser-<kind>-<site>-<UTC yyyymmddThhmmssZ>-<8 hex>.<ext>`. There is no
+  table: list, kind, size and date come from the folder. Every route refuses a name outside
+  `BROWSER_CAPTURE_NAME_PATTERN` and a real path outside the folder (404). Retention
+  (`browser.capture_retention_days`) deletes user and agent captures older than the setting and
+  `.part` files older than an hour; it runs at dashboard start (every `.part` file then), before
+  each new capture, and on `POST /api/browser/captures/prune`. It unlinks regular files only and
+  never follows a symlink.
+- **Screenshot (D-4).** Two animation frames in the chrome world (1 s, failures ignored), then P6's
+  `captureViewport` (PNG, 5 s), or P4's clean capture while Design Mode is on.
+- **Recording core (D-5 to D-7).** `tab-recording.ts` is the one recording of a tab, for people and
+  agents. The encoder page is a helper page of the tab's context (CP-7D); the screencast
+  (`jpeg`, quality 90) runs on the recording's own CDP session. The host calls `drain()` every 2 s
+  and appends finished chunks to a `.part` file, counting bytes itself, so the encoder page holds
+  only a few seconds of video. The encoder draws a person's arrow always, and the press ring and
+  key badge when `showInput` is on; a key label is drawn only after the chrome-world sensitivity
+  check answers "not sensitive" within 250 ms (password field, iframe or custom element, an error
+  or a timeout: no label). `recordViewerInput` returns at once and is never awaited, so input never
+  waits in the `human` lane.
+- **User recordings (D-8, D-8a).** At most one per server (`recording_busy`), one recording per tab
+  across people and agents (`recording_active`; an agent gets `browser_recording_active`). A start
+  takes a Memory Saver protection (`recording`).
+
+  | Event | Result |
+  | --- | --- |
+  | Viewer leaves, someone else takes control | The recording continues. |
+  | Stop | Saved; the route answers `{ capture, truncated }` (stop deadline 30 s: the drained prefix is saved, `truncated`). |
+  | 500 MiB or 30 minutes | Saved; viewers get `recordingState.ended` with `size_limit` / `duration_limit`. |
+  | Tab closes, page crashes | Saved; `tab_closed` / `page_replaced`. |
+  | Dashboard shutdown | Lost; the `.part` file is deleted at the next start. |
+
+- **Agent recordings.** `agent-recording.ts` keeps P7's rules on the core: 50 MiB, a 50 s stop that
+  discards with `browser_timeout`, files in the agent capture folder; ending a claim discards only
+  an agent recording.
+- **Viewers.** `recordingState` (on attach and every change) and the pane's toast, which offers
+  Attach to chat for a conversation tab's screenshot up to 5 MiB.
+
+### P16 capture checkpoint results
+
+| Check | Result |
+| --- | --- |
+| CP-16B 60 fps | Holds (2026-12-07, chromium-1243, ffprobe 6.1.1): 3 s of a page repainting every frame recorded 129 frames at 30 fps and 245 at 60; the encoder chose `video/mp4`. No fallback. Kept in `user-recording.slow.test.ts`. |
+| CP-16C MediaRecorder in a helper page | Holds: the same helper page as CP-7D; the CP-16B runs wrote non-empty videos. |
+| Capture file in a tab | `default-src 'none'` alone blocked Chromium's media document from playing a recording (CSP console error); the capture route adds `img-src 'self'; media-src 'self'; style-src 'unsafe-inline'`. |
+
+## Documents (P16)
+
+Local `.html`, `.htm`, `.pdf` and `.svg` files open in a tab (PAN-6052).
+
+- **Grants (D-11, D-12).** `document-grants.ts` mints a grant per open: a 32-hex id, the document's
+  own folder (real path) as root, the entry, and the tab bound by the first request. At most 1,000;
+  the oldest unbound grant is evicted. Grants live in memory only.
+- **Route.** `document-route.ts` adds a `context.route('**/*')` after P6's blocks (so it runs
+  first). It answers `https://<grant>.doc.overdeck.invalid/<path>` from disk through
+  `document-reader.ts`: unsafe segments and real paths outside the root are refused; whole files
+  up to 50 MiB; media by single range (206, at most 8 MiB). Other tabs, frameless requests and
+  subresources from frames on another origin get 404; an unknown grant gets the expired page.
+  Every response carries `Content-Security-Policy: default-src 'self'; script-src 'self'
+  'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'
+  data:; media-src 'self' blob:; connect-src 'self'; frame-src 'self'; object-src 'none';
+  form-action 'self'; base-uri 'self'; sandbox allow-scripts allow-same-origin allow-modals`,
+  `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`.
+- **Exits.** "A document page" is decided by the frame's origin, which unwraps `blob:` (a
+  document's same-origin blob page is still a document page; P3's external-app guard also refuses
+  a page's own top-level `blob:` navigation). A main-frame navigation from a document page to another origin is answered 204 unless
+  `document-exit.ts` gives a pass: a host navigation (`prepare`, `stepTabHistory`, the viewer's
+  `navigate`) within 5 s, or the controller's click or Enter within `HANDOFF_CLICK_WINDOW_MS`; each
+  pass is used once, and any main-frame navigation uses up a host pass. After a blocked exit the
+  route re-reports the committed page (`reportLoaded`, CP-16A fallback c).
+- **Addresses (D-13).** `document-address.ts` resolves a `file:///` address (document type, the file
+  exists, inside a registered project or its workspaces folder) to a fresh grant URL. The restore
+  list and history store addresses; `listRows` never returns a `file:` URL (a file that is gone
+  restores as `EXPIRED_DOCUMENT_URL`). The `tabDocument` chrome feature sends `documentPage` and up
+  to 3 `documentNotice` per load. The pane turns typed paths into `file:///` addresses
+  (`resolveAddressInput` kind `document`) and opens them through the tab routes only.
+- **Residual risks (accepted).** CSP does not cover DNS prefetch or WebRTC; for 2 s after a person's
+  click or Enter the page's own handler can navigate the tab. Agents cannot open `file:` addresses.
+
+### P16 document checkpoint results
+
+| Check | Result |
+| --- | --- |
+| CP-16A in the real host | The document and its CSS load (no fallback b). A script `location.href` reached nothing, but the tab stayed `Loading`; fallback (c) re-reports the committed page. `window.open` returns null; a viewer click on a link leaves. Recorded: preconnect and STUN to a loopback fixture sent nothing. Kept in `document-route.slow.test.ts`. |
+
