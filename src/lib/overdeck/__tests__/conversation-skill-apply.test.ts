@@ -68,6 +68,7 @@ function harness(rows: LegacyConversation[], overrides: Partial<SkillApplyDeps> 
     hotApplyPrecheck: vi.fn(async () => READY),
     hotApplyRun: vi.fn(async () => ({ kind: 'applied' as const, outcome: 'hot' as const, warnings: ['run warning'] })),
     resumeApply: vi.fn(async () => 200),
+    recordHotApply: vi.fn(async () => undefined),
     ...overrides,
   };
   return { deps, writes };
@@ -142,6 +143,50 @@ describe('applyConversationSkills outcomes', () => {
     const noPluginDir = harness([conv()], { hotApplyPrecheck: async () => ({ kind: 'not-hot', reason: 'no-plugin-dir' }) });
     expect((await applyConversationSkills('conv-a', request({ skills: ['mattpocock/tdd'], restart: true }), { self: false }, noPluginDir.deps)).body)
       .toEqual({ outcome: 'restarted', added: ['mattpocock/tdd'], warnings: [NO_PLUGIN_DIR_WARNING] });
+  });
+});
+
+describe('applyConversationSkills launch record (PAN-6239)', () => {
+  const ready: HotApplyReady = {
+    kind: 'ready',
+    selection: { packs: [{ id: 'mattpocock', skills: [{ name: 'tdd' }, { name: 'grilling' }] }] } as unknown as HotApplyReady['selection'],
+    mounted: new Map(),
+    warnings: [],
+  };
+  const run = (outcome: 'hot' | 'sent' | 'queued') => vi.fn(async () => ({ kind: 'applied' as const, outcome, warnings: [] }));
+
+  it('records the selection\'s packs after a hot apply answers hot', async () => {
+    const { deps } = harness([conv()], { hotApplyPrecheck: vi.fn(async () => ready), hotApplyRun: run('hot') });
+    await applyConversationSkills('conv-a', request({ skills: ['mattpocock/tdd'] }), { self: false }, deps);
+    expect(deps.recordHotApply).toHaveBeenCalledTimes(1);
+    expect(deps.recordHotApply).toHaveBeenCalledWith('conv-a', { mattpocock: ['grilling', 'tdd'] }, 'hot');
+  });
+
+  it('records a queued apply as queued', async () => {
+    const { deps } = harness([conv()], { hotApplyPrecheck: vi.fn(async () => ready), hotApplyRun: run('queued') });
+    await applyConversationSkills('conv-a', request({ skills: ['mattpocock/tdd'] }), { self: false }, deps);
+    expect(deps.recordHotApply).toHaveBeenCalledWith('conv-a', { mattpocock: ['grilling', 'tdd'] }, 'queued');
+  });
+
+  it('never records a needs-restart or next-launch answer', async () => {
+    const restart = harness([conv()]);
+    expect((await applyConversationSkills('conv-a', request({ skills: ['codebase-design'] }), { self: false }, restart.deps)).body)
+      .toMatchObject({ outcome: 'needs-restart' });
+    expect(restart.deps.recordHotApply).not.toHaveBeenCalled();
+    const stopped = harness([conv()], { isAlive: async () => STOPPED });
+    expect((await applyConversationSkills('conv-a', request({ skills: ['mattpocock/tdd'] }), { self: false }, stopped.deps)).body)
+      .toMatchObject({ outcome: 'next-launch' });
+    expect(stopped.deps.recordHotApply).not.toHaveBeenCalled();
+  });
+
+  it('keeps the hot answer when the record update throws', async () => {
+    const { deps } = harness([conv()], {
+      hotApplyPrecheck: vi.fn(async () => ready),
+      hotApplyRun: run('hot'),
+      recordHotApply: vi.fn(async () => { throw new Error('disk full'); }),
+    });
+    const result = await applyConversationSkills('conv-a', request({ skills: ['mattpocock/tdd'] }), { self: false }, deps);
+    expect(result).toEqual({ status: 200, body: { outcome: 'hot', added: ['mattpocock/tdd'], warnings: [] } });
   });
 });
 

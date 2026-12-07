@@ -15,6 +15,11 @@
  * existing skill map, and never writes the row (D-2). When the mount already
  * holds exactly that selection it answers `unchanged` without a reload.
  *
+ * PAN-6239: a hot apply updates the conversation's launch record (`packs`
+ * after a confirmed `hot`, `pendingPacks` after `sent` or `queued`), so the
+ * Skills panel's live state follows it. A failed record update never changes
+ * the apply answer.
+ *
  * `readConversationSkills` answers FR-7 for the dashboard dialog. Every effect
  * is injectable through `SkillApplyDeps`.
  */
@@ -26,6 +31,7 @@ import {
   expandConversationSkillFlags,
   parseSkillFlagList,
 } from '../skill-overrides/conversation-flags.js';
+import { packsOfSelection } from '../skill-overrides/launch-record.js';
 import { skillPackLinkPath } from '../skill-overrides/launcher-lines.js';
 import { isCoreSkill, isPackSkillId } from '../skill-overrides/resolve.js';
 import { SHUTDOWN_REFUSAL, isShutdownDrainingSync } from '../shutdown/drain-record.js';
@@ -72,6 +78,8 @@ export interface SkillApplyDeps {
   hotApplyRun: typeof hotApplyRun;
   /** Stop the harness and resume the same conversation (as native compaction does); returns the resume status. */
   resumeApply: (head: LegacyConversation) => Promise<number>;
+  /** PAN-6239: update the launch record of `launchKey` after a hot apply. */
+  recordHotApply: (launchKey: string, packs: Record<string, string[]>, outcome: 'hot' | 'sent' | 'queued') => Promise<void>;
 }
 
 export const NOTHING_TO_ADD = 'Nothing to add';
@@ -109,6 +117,11 @@ const defaultDeps: SkillApplyDeps = {
       resumeCause: 'system',
     });
     return resumed.status;
+  },
+  recordHotApply: async (launchKey, packs, outcome) => {
+    const { launchRecordPath, recordHotApply } = await import('../skill-overrides/launch-record.js');
+    const path = launchRecordPath(launchKey);
+    if (path) await recordHotApply(path, packs, outcome);
   },
 };
 
@@ -254,6 +267,11 @@ async function applyToHead(
   if (request.refresh && mountedMatchesSelection(precheck.mounted, precheck.selection)) return answer('unchanged', precheck.warnings);
   write();
   const result = await deps.hotApplyRun(head, precheck, { link, assumeBusy: opts.self });
+  try {
+    await deps.recordHotApply(head.tmuxSession, packsOfSelection(precheck.selection), result.outcome);
+  } catch {
+    // PAN-6239: the record only feeds live state; a failed update never changes the answer.
+  }
   return answer(result.outcome, [...precheck.warnings, ...result.warnings]);
 }
 
