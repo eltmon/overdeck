@@ -226,11 +226,11 @@ const EditCommandInput = Schema.Struct({
   command: Schema.Literals(["undo", "redo", "cut", "copy", "paste", "selectAll"]),
 })
 
-/** An image action of the context menu `menuId`. */
+/** An image action, or Inspect (PAN-6049), of the context menu `menuId`. */
 const ContextActionInput = Schema.Struct({
   type: Schema.Literal("contextAction"),
   menuId: Schema.String,
-  action: Schema.Literals(["copyImage", "saveImage"]),
+  action: Schema.Literals(["copyImage", "saveImage", "inspect"]),
 })
 
 /** A rich paste from the viewer's clipboard. */
