@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6240",
   "created": "2026-12-06T23:56:35.892Z",
-  "updated": "2026-12-07T00:27:14.977Z",
+  "updated": "2026-12-07T00:27:22.521Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -122,6 +122,11 @@
     "wi5-binding.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T00:27:14.976Z"
+    },
+    "wi6-auto-approve": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6240",
+      "claimedAt": "2026-12-07T00:27:22.521Z"
     }
   }
 }
