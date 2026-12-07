@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6264",
   "created": "2026-12-07T02:31:42.512Z",
-  "updated": "2026-12-07T02:52:50.669Z",
+  "updated": "2026-12-07T02:56:26.509Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,9 +76,22 @@
       "doneAt": "2026-12-07T02:52:41.154Z"
     },
     "tts-gate": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6264",
-      "claimedAt": "2026-12-07T02:52:50.668Z"
+      "claimedAt": "2026-12-07T02:52:50.668Z",
+      "doneAt": "2026-12-07T02:56:26.508Z"
+    },
+    "tts-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T02:56:26.508Z"
+    },
+    "tts-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T02:56:26.508Z"
+    },
+    "tts-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T02:56:26.508Z"
     }
   }
 }
