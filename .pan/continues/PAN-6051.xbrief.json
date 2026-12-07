@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6051",
   "created": "2026-12-07T10:49:16.723Z",
-  "updated": "2026-12-07T13:01:03.486Z",
+  "updated": "2026-12-07T13:12:17.581Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -428,6 +428,11 @@
     "docs.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T13:01:03.486Z"
+    },
+    "ios-plugin": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6051",
+      "claimedAt": "2026-12-07T13:12:17.581Z"
     }
   }
 }
