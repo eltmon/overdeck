@@ -17,6 +17,7 @@ vi.mock('../../../src/lib/config.js', () => ({ getDashboardApiUrl: () => 'http:/
 const { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken, revokeAccessToken } = await import('../../../src/lib/access-tokens.js');
 const { runMcpServe } = await import('../../../src/cli/commands/mcp.js');
 const { McpUsageTelemetry } = await import('../../../src/lib/telemetry/mcp.js');
+const { _setAgentIsolationEnabledForTests } = await import('../../../src/lib/agent-isolation/config.js');
 
 const originalHome = process.env.OVERDECK_HOME;
 let home: string;
@@ -210,5 +211,41 @@ describe('pan mcp serve usage telemetry (PAN-5083 W-6)', () => {
     expect(capture.mock.calls).toEqual([
       ['mcp_session_seen', { mcp_surface: 'stdio', mcp_protocol: '2025-06-18', mcp_client: 'other', mcp_auth: 'agent_token' }],
     ]);
+  });
+});
+
+describe('pan mcp serve isolated-token tool visibility (PAN-6304)', () => {
+  afterEach(() => {
+    _setAgentIsolationEnabledForTests(null);
+  });
+
+  it('with isolation on, a work-role agent token omits search_conversations and list_pending_input, a conversation-role one keeps both', async () => {
+    _setAgentIsolationEnabledForTests(true);
+    const { token: workToken } = await createAccessToken({
+      name: 'work', scopes: ['read:conversations'], kind: 'token', agentId: 'agent-pan-1', agentKind: 'agent', role: 'work',
+    });
+    const work = await exchangeToolsList(io({ OVERDECK_MCP_TOKEN: workToken }));
+    await expect(work.names).resolves.not.toContain('search_conversations');
+    await expect(work.names).resolves.not.toContain('list_pending_input');
+    await expect(work.serving).resolves.toBe(0);
+
+    const { token: conversationToken } = await createAccessToken({
+      name: 'conv', scopes: ['read:conversations'], kind: 'token', agentId: 'conv-1', agentKind: 'conversation', role: 'conversation',
+    });
+    const conversation = await exchangeToolsList(io({ OVERDECK_MCP_TOKEN: conversationToken }));
+    await expect(conversation.names).resolves.toContain('search_conversations');
+    await expect(conversation.names).resolves.toContain('list_pending_input');
+    await expect(conversation.serving).resolves.toBe(0);
+  });
+
+  it('with isolation off, a work-role agent token still sees search_conversations and list_pending_input', async () => {
+    _setAgentIsolationEnabledForTests(false);
+    const { token } = await createAccessToken({
+      name: 'work', scopes: ['read:conversations'], kind: 'token', agentId: 'agent-pan-1', agentKind: 'agent', role: 'work',
+    });
+    const { names, serving } = await exchangeToolsList(io({ OVERDECK_MCP_TOKEN: token }));
+    await expect(names).resolves.toContain('search_conversations');
+    await expect(names).resolves.toContain('list_pending_input');
+    await expect(serving).resolves.toBe(0);
   });
 });
