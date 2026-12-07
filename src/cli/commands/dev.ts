@@ -525,7 +525,7 @@ export async function devCommand(options: { skipTraefik?: boolean; deacon?: bool
     PAN_DEV_RELOAD_SIGNAL: reloadSignalPath,
   };
   // PAN-6231: loopback unless Traefik has to reach the UI; the same rule vite.config.ts applies.
-  const uiHost = resolveDevUiHost(viteEnv, viteEnv.CONTAINER_MODE === 'true' || existsSync('/.dockerenv'));
+  const uiHost = resolveDevUiHost(viteEnv, process.env.CONTAINER_MODE === 'true' || existsSync('/.dockerenv'));
   const uiProbeHost = devUiProbeHost(uiHost);
   const startVite = (): ChildProcess => {
     const child = spawn('npx', ['vite', '--host', uiHost, '--port', String(config.dashboardPort)], {
