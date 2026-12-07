@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-07T20:33:49Z · model: claude-opus-5-5 · open: 794_
+_Last sequenced: 2026-12-07T21:03:46Z · model: claude-opus-5-5 · open: 792_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
-| 2 | PAN-6299 | M | critical | ok |  |  | Run repo-wide contract tests (telemetry docs, React Compiler baseline, slash-command manifest) locally when a diff touches their paths. |
 | 6 | PAN-6236 | L | high | ok |  |  | Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6235 | L | medium | ok |  |  | Overdeck plugins for local assistants (Claude Code, Codex, Grok Build, Gemini CLI) using the stdio connector; no relay needed. |
@@ -390,7 +389,6 @@ _Last sequenced: 2026-12-07T20:33:49Z · model: claude-opus-5-5 · open: 794_
 | 329 | PAN-1452 | M | high | ok |  |  | PAN-1381 follow-up: per-reviewer restart with model override (architectural mismatch with PAN-1048) |
 | 330 | PAN-1553 | M | high | ok |  |  | Investigate Claude Code Fast mode support (and fast-tier pricing) |
 | 334 | PAN-1479 | M | high | ok |  |  | RTK: Add telemetry to measure token savings from bash output compression |
-| 335 | PAN-6050 | XL | low | ok |  |  | Merged via PR #6311 on 2026-12-07 and closed out; verifying on main. Native tab dialog limit tracked in PAN-6310. |
 | 336 | PAN-2720 | M | high | ok |  |  | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
 | 336 | PAN-6280 | XS | low | ok |  |  | Verify a physical USB FIDO key completes passkey flows in server Chromium; needs real hardware, so operator-run. P10 merged. |
 | 336 | PAN-6310 | M | medium | ok |  |  | Native desktop tabs: Electron cancels confirm/alert/prompt; bridge them to the person or agent. P14 (PAN-6050) merged. |
@@ -806,10 +804,6 @@ _Last sequenced: 2026-12-07T20:33:49Z · model: claude-opus-5-5 · open: 794_
 
 New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.
 
-### PAN-6299 (rank 2)
-
-New in-pipeline substrate issue, placed in free rank 2. Five recent PRs failed CI on contract tests that agents never run locally, and two agents paused at 3/3 verification, so a path-mapped local gate saves verification cycles across all work.
-
 ### PAN-6236 (rank 6)
 
 New in-pipeline issue that takes the unowned fixes from friction log PAN-6227; it is the next step of the bot-connection work the operator is driving, so it sits with the other new in-pipeline items near the top.
@@ -1122,6 +1116,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 
 New substrate issue: small change that removes an admission wait from about 17% of verifications.
 
+### PAN-6116 (rank 19)
+
+New substrate issue: typecheck lanes are the largest local CPU and memory consumer, and reruns are common, so a small change has broad effect.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1129,10 +1127,10 @@ New substrate issue: small change that removes an admission wait from about 17% 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-07T20:33:49Z",
+  "generatedAt": "2026-12-07T21:03:46Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 794,
+  "openCount": 792,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1144,19 +1142,6 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "dependsOn": [],
       "why": "Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design.",
       "rationale": "New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6299",
-      "rank": 2,
-      "size": "M",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Run repo-wide contract tests (telemetry docs, React Compiler baseline, slash-command manifest) locally when a diff touches their paths.",
-      "rationale": "New in-pipeline substrate issue, placed in free rank 2. Five recent PRs failed CI on contract tests that agents never run locally, and two agents paused at 3/3 verification, so a path-mapped local gate saves verification cycles across all work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6096,19 +6081,6 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "condition": "ok",
       "dependsOn": [],
       "why": "RTK: Add telemetry to measure token savings from bash output compression",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6050",
-      "rank": 335,
-      "size": "XL",
-      "importance": "low",
-      "score": 36,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged via PR #6311 on 2026-12-07 and closed out; verifying on main. Native tab dialog limit tracked in PAN-6310.",
-      "rationale": "Rank kept; PR #6311 merged 2026-12-07 and the issue closed out, so nothing left to pick up here and PAN-6310 is now unblocked.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12204,13 +12176,6 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6035",
-      "to": "PAN-6050",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6035",
