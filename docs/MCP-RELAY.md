@@ -7,7 +7,7 @@ The MCP relay gives a machine a public HTTPS URL for Public MCP, `https://<label
 - **Passthrough by SNI.** The relay reads the clear TLS ClientHello of each public connection, takes the server name (SNI), and copies every byte, the ClientHello included, unchanged to the machine that holds a tunnel for that hostname. The TLS session runs between the bot and the machine.
 - **It never decrypts a user hostname.** The relay never holds a key or a certificate for `<label>.mcp.overdeck.ai`. The machine terminates that TLS with its own certificate.
 - **It terminates TLS for one name only:** its control host `mcp-relay.overdeck.ai`, with a certificate it obtains itself through ACME TLS-ALPN-01. Machines reach the tunnel and stream endpoints there, and `/healthz` lives there.
-- **Privacy (PAN-5058 D-18).** overdeck.ai forwards encrypted bytes and cannot read MCP traffic without a detectable attack. The relay sees the hostname, the bot's IP address, timing and byte counts, as the TURN relay does. Overdeck controls the `mcp.overdeck.ai` DNS zone, so it could obtain a certificate for a user hostname and intercept; Certificate Transparency logs would expose that, and the machine watches them (S-G). Relay hostnames are public in CT logs; the random label reveals nothing about the user.
+- **Privacy (PAN-5058 D-18, PAN-6240).** At a machine's own address `https://<label>.mcp.overdeck.ai/mcp`, overdeck.ai forwards encrypted bytes and cannot read MCP traffic without a detectable attack. The shared address `https://mcp.overdeck.ai/mcp` is different: TLS ends at the relay, so overdeck.ai can read the MCP traffic that goes through it (see "Shared address `mcp.overdeck.ai`" below). A machine reaches the shared address only after its owner turns it on. The relay sees the hostname, the bot's IP address, timing and byte counts, as the TURN relay does. Overdeck controls the `mcp.overdeck.ai` DNS zone, so it could obtain a certificate for a user hostname and intercept; Certificate Transparency logs would expose that, and the machine watches them (S-G). Relay hostnames are public in CT logs; the random label reveals nothing about the user.
 - **Shape.** One Node 22 process, one public TCP port, no build step: `node services/mcp-relay/src/main.ts` runs the TypeScript sources by Node type stripping. It runs as exactly one Fly.io machine, because the tunnel registry is in process memory.
 
 | File | Role |
@@ -27,8 +27,11 @@ The MCP relay gives a machine a public HTTPS URL for Public MCP, `https://<label
 All paths are on `wss://mcp-relay.overdeck.ai`. Frames are JSON text messages of at most 4 KiB (`MAX_CONTROL_FRAME_BYTES`); the contracts file decodes them with `decodeControlFrame`.
 
 1. **Tunnel.** The machine opens `wss://mcp-relay.overdeck.ai/v1/tunnel` (`RELAY_TUNNEL_PATH`) and sends `{"type":"hello","v":1,"ticket":"…"}` within 10 s. The ticket is the account service's relay ticket (`docs/ACCOUNT-SERVICE.md`), HMAC-signed with `MCP_RELAY_TICKET_KEY`; the relay verifies it with `verifyRelayTicket`. On success the relay answers `{"type":"ready","hostname":"<label>.mcp.overdeck.ai"}`.
+   - **`hello.shared` (PAN-6240).** A machine that opts in to the shared address adds `"shared":{"label":"<display label>"}`. The label is 1 to 64 characters with no C0 or C1 control character and no leading or trailing whitespace (`isSharedLabel`, `MAX_SHARED_LABEL_CHARS`). A `shared` value of any other shape makes the whole frame a bad frame, so a malformed declaration never reads as "not shared". `refresh` does not carry it: changing the switch restarts the tunnel and sends a new `hello`.
+   - **`ready.gateway` (PAN-6240).** The relay adds `"gateway":true` only while it runs the shared-address gateway. Any other value makes the frame a bad frame. The machine reports it as `sharedAvailable`, and the dashboard shows the shared switch only while it holds or the switch is already on.
 2. **Refresh.** Before the ticket expires the machine sends `{"type":"refresh","ticket":"…"}` with a new ticket. A refresh must carry the same hostname (hostnames are per device and never reassigned); it re-arms the tunnel's expiry at the new `exp` plus 30 s (`TICKET_GRACE_MS`). Without a valid refresh, the tunnel closes 30 s after its latest ticket's `exp`.
 3. **Open.** For each public connection to the tunnel's hostname, the relay sends `{"type":"open","streamId":"<32 hex>","clientIp":"…","clientPort":…}` on the tunnel. The stream id is 128 random bits, sent only on that tunnel, single use, and valid for 10 s (`STREAM_OPEN_TIMEOUT_MS`).
+   - **`open.via` (PAN-6240).** A stream the shared-address gateway opened carries `"via":"gateway"`. Any other value makes the frame a bad frame; a passthrough stream has no `via`.
 4. **Stream.** The machine dials `wss://mcp-relay.overdeck.ai/v1/stream/<streamId>` (`RELAY_STREAM_PATH_PREFIX`). The relay writes the ClientHello bytes it already read, then copies both directions unchanged as binary WebSocket messages. An unknown, expired or already claimed id gets HTTP 404.
 5. **Error.** Before a protocol close, the relay sends `{"type":"error","code":"…"}`.
 
@@ -68,7 +71,7 @@ The dashboard side of the relay lives in the MIT-licensed tree and shares no cod
 | `src/lib/mcp/relay/ct-state.ts` | `ct-watch.json` and `readRelayCtAlert` (PAN-5496). |
 | `src/lib/mcp/relay/ct-watch.ts` | `runCtCheck`, `RelayCtWatch`, `createDefaultRelayCtWatch` (PAN-5496). |
 | `src/dashboard/server/services/mcp-relay-service.ts` | The process singleton: start, stop, restart and status on a primary dashboard; `applyMcpRelayConfig()` after a config write (PAN-5494). |
-| `src/dashboard/server/routes/mcp-relay.ts` | GET/PUT /api/mcp/relay: the Settings switch, the enable flow and the route status (PAN-5494). |
+| `src/dashboard/server/routes/mcp-relay.ts` | GET/PUT /api/mcp/relay: the Settings switch, the enable flow and the route status (PAN-5494); the shared-address switch (PAN-6240). |
 
 **Tunnel client.** The client fetches a ticket from the account service (`getMcpRelayTicket`; the device token never reaches the relay), opens `/v1/tunnel` and sends `hello`. On `ready` it is `online`; a `ready` or a ticket for any other hostname stops it with `hostname_mismatch`. Every 300 s (`TICKET_REFRESH_MS`) it fetches a new ticket and sends `refresh`; a transient failure retries after 30 s while the tunnel stays open. For each `open` frame it dials `/v1/stream/<streamId>` with no `await` before the WebSocket stream exists, so the ClientHello the relay writes first is never lost. It keeps at most 32 streams, dials in flight included; a further `open` is ignored and the relay drops that connection after 10 s. It pings every 30 s and terminates a socket that missed a pong. A dropped socket reconnects after `min(60 s, 1 s × 2^(n−1))` with ±20 % jitter (1 s, 2 s, 4 s … 60 s); `ready` resets the count. It stops, with no reconnect, on close 4011 (`replaced`: another dashboard for this device took the hostname) and on a fatal ticket refusal: `relay_addon_required`, `unauthorized`, or a `refused` status below 500 other than 429 (`no_hostname`, `grant_expired`). A 429, a 5xx and `unreachable` are retried with back-off. Each socket event and each `await` checks a generation counter, so a replaced socket or a `stop()` during a ticket fetch changes nothing.
 
@@ -82,11 +85,21 @@ The handshake must finish within 10 s. The certificate slot (`relayCertificateSl
 
 **Control URL.** `OVERDECK_MCP_RELAY_URL` overrides `wss://mcp-relay.overdeck.ai` for a staging or loopback relay. It must be `wss:` (or `ws:` for `127.0.0.1`, `localhost` or `[::1]`) with path `/` and no credentials, query or fragment; anything else puts the service in error `bad_relay_url` without connecting.
 
-**Service and status.** A primary dashboard starts the tunnel from `startAnywhere` when `isPublicIngressOpen('relay')` holds and an account is signed in; `stopAnywhere` stops it and destroys every relay socket it delivered. `getMcpRelayTunnelStatus()` returns `{ state: 'off' | 'connecting' | 'online' | 'error', error: { code, message } | null, hostname, hasCertificate }`. Error codes: `signed_out`, `account_unreadable`, `bad_relay_url`, `hostname_mismatch`, `replaced`, `relay_addon_required` (with the account service's message), `unauthorized`, and `refused:<error>`. No ticket, token or key appears in a status message or a log line; the service logs `[mcp-relay] state=<state> code=<code>` only.
+**Service and status.** A primary dashboard starts the tunnel from `startAnywhere` when `isPublicIngressOpen('relay')` holds and an account is signed in; `stopAnywhere` stops it and destroys every relay socket it delivered. `getMcpRelayTunnelStatus()` returns `{ state: 'off' | 'connecting' | 'online' | 'error', error: { code, message } | null, hostname, hasCertificate, gatewayAvailable }`; `gatewayAvailable` is the last `ready`'s `gateway` and is false whenever the tunnel is not online. Error codes: `signed_out`, `account_unreadable`, `bad_relay_url`, `hostname_mismatch`, `replaced`, `relay_addon_required` (with the account service's message), `unauthorized`, and `refused:<error>`. No ticket, token or key appears in a status message or a log line; the service logs `[mcp-relay] state=<state> code=<code>` only.
 
 `tests/unit/lib/mcp/relay/relay-loopback.test.ts` runs this service's `startRelay` and the machine side together on loopback with a test CA, which proves wire compatibility without a deploy.
 
 `tests/integration/mcp-relay/loopback.test.ts` (PAN-5494) runs the whole chain on loopback: the relay, the relay service with a real certificate manager and a test CA, the request gate, OAuth and `/mcp`. An OAuth client signs in and calls `initialize` and `tools/list` through the relay, and the test checks that the bytes the relay forwarded hold no plaintext.
+
+**Shared address on the machine (PAN-6240).** These rules let the relay's gateway reach the machine at `mcp.overdeck.ai` without weakening the machine's own address.
+
+- **The switch.** `mcp.public.relay.shared` (default `false`), written by `savePublicMcpRelay({ shared })`; a patch without `shared` keeps it. It needs the relay switch: `isPublicIngressOpen('gateway')` holds only when `isPublicIngressOpen('relay')` does and `shared` is on. Turning the relay off takes the machine off the shared address and keeps the saved `shared` for next time.
+- **The declaration.** While the switch is on, the tunnel client asks `shared()` before each connect and sends `hello.shared` with the machine's display label (`directoryLabel` of the environment identity). An unreadable identity sends no `shared` and logs `[mcp-relay] shared label unavailable` once.
+- **Gateway refusal.** A stream with `open.via: "gateway"` while `isPublicIngressOpen('gateway')` is false is destroyed before a byte is read, and the service logs `[mcp-relay] gateway stream refused: shared off` (no IP).
+- **Gateway tag.** Otherwise the TLS ingress runs as for passthrough, and the delivered socket is tagged `via: 'gateway'` (`markRelaySocket`; a passthrough socket is `via: 'passthrough'`). `publicIngressOf` then answers `gateway`. A gateway socket is still a relay socket, so the upgrade guard answers 403, the remote request gate admits only the nine Public MCP surfaces (and only while `isPublicIngressOpen('gateway')` holds), it is never a trusted local caller, and OAuth metadata uses the machine's own issuer `https://<label>.mcp.overdeck.ai`.
+- **Binding (D-8).** A client registered over gateway ingress is stored with `ingress: "gateway"` in `mcp-oauth.json`, and every access token minted for it carries `publicIngress: "gateway"`. `POST /mcp` answers 401 `{"error":"invalid_token"}` with `WWW-Authenticate: Bearer error="invalid_token"` for a gateway token on any other ingress (the relay's own address, Funnel or the local dashboard) and for any other token on gateway ingress (`gatewayBindingRefused`). The authorize page, the approval card and the Sign-ins list name such a sign-in as coming through mcp.overdeck.ai and say that overdeck.ai can read its MCP traffic.
+- **Standing approval (D-16).** `mcp.public.relay.shared_auto_approve` (`read`, `message` or `operate`; any other value, `approve` included, reads as unset) approves sign-ins from gateway clients at that level without a person, and writes one `warn` activity entry "MCP sign-in approved automatically through the shared address (level <level>)". It has no write door: set it in `~/.overdeck/config.yaml`, and only on a review machine with sample data. A client registered outside the gateway is never approved automatically.
+- **Route.** `GET /api/mcp/relay` also answers `shared` (the saved switch, also while the relay is off), `sharedAvailable`, `sharedUrl` (`https://mcp.overdeck.ai/mcp`) and `sharedAutoApprove`. `PUT` takes `{ "enabled"?: boolean, "shared"?: boolean }` with at least one (400 otherwise). `shared: true` when the relay is off after the request answers 409 `relay_off` and writes nothing; `{ "shared": … }` alone saves only the shared switch and applies once.
 
 **Dashboard switch (PAN-5494).** Settings → Anywhere → "Public MCP through overdeck.ai" drives `GET`/`PUT /api/mcp/relay` (`routes/mcp-relay.ts`). Both answer only the internal token or the root session (no `route-scopes.ts` row, so the remote gate keeps them `admin`), and a `PUT` on a dashboard that is not the primary one answers 409 `not_primary` and writes nothing, because only the primary runs the tunnel. `PUT { "enabled": true }` reads the signed-in account, claims the hostname from the account service (always, so a re-registered device gets its new hostname), saves `mcp.public.relay` with the claimed hostname, and calls `applyMcpRelayConfig()`. `PUT { "enabled": false }` saves the switch off, keeps the hostname, applies, and never reads the account. `PUT`s run one at a time. `applyMcpRelayConfig()` restarts the service with the deps `startAnywhere` gave it, and does nothing until a start with a certificate factory has run, so a config write never starts a tunnel without one. `PUT /api/mcp/public` also calls it after its save, so turning Public MCP off stops the tunnel and the certificate manager, and turning it on restarts them while `mcp.public.relay.enabled` is still true; a failed apply is logged as `[mcp-relay] apply failed` and the route still answers 200.
 
@@ -180,7 +193,7 @@ Let's Encrypt allows 50 new certificates per 7 days for all of `overdeck.ai`, an
 
 ## Certificate Transparency watch (PAN-5496)
 
-Overdeck controls the `mcp.overdeck.ai` DNS zone, so it could obtain a certificate for a user's relay hostname and decrypt that user's MCP traffic at the relay. Every publicly trusted certificate is logged in Certificate Transparency (CT) logs, so such a certificate is public evidence. The machine looks for that evidence once a day and warns the user. This watch is what makes the privacy claim "overdeck.ai cannot read MCP traffic without a detectable attack" true.
+Overdeck controls the `mcp.overdeck.ai` DNS zone, so it could obtain a certificate for a user's relay hostname and decrypt that user's MCP traffic at the relay. Every publicly trusted certificate is logged in Certificate Transparency (CT) logs, so such a certificate is public evidence. The machine looks for that evidence once a day and warns the user. This watch is what makes the privacy claim "at a machine's own address, overdeck.ai cannot read MCP traffic without a detectable attack" true. It does not cover the shared address `mcp.overdeck.ai`, where overdeck.ai holds the certificate and can read the traffic by design; that certificate names only `mcp.overdeck.ai`, so the watch never counts it (PAN-6240 D-20).
 
 **Two queries.** Each run asks crt.sh for `https://crt.sh/?q=<hostname>&output=json` and for `https://crt.sh/?q=*.mcp.overdeck.ai&output=json` (the zone wildcard, `'*.' + hostname.slice(hostname.indexOf('.') + 1)`). An exact-hostname query does not return a wildcard certificate that covers the hostname, and a `*.mcp.overdeck.ai` certificate would be the cheapest interception for the zone owner (one certificate for every user), so the wildcard needs its own query. No legitimate Overdeck component obtains a zone wildcard: machines order one exact name each, and the relay's own certificate is for `mcp-relay.overdeck.ai`, outside the zone. Requests carry only `User-Agent: overdeck-ct-watch` and `Accept: application/json`; both names sent are already public in CT logs.
 
@@ -210,6 +223,46 @@ Overdeck controls the `mcp.overdeck.ai` DNS zone, so it could obtain a certifica
 **Wiring.** `startAnywhere` passes `createDefaultRelayCtWatch` to `startMcpRelayTunnel` as `deps.ctWatch`; the service starts the watch after the certificate manager and stops it in `stopMcpRelayTunnel`. Without the factory nothing queries crt.sh, so tests never reach it.
 
 **False alarms and no dismiss.** Two rare cases make the machine's own certificate look unknown. An order that failed with `order_timeout` but was issued later by the CA, or a process killed between issuance and the `issued.json` write, leaves no `issued.json` entry: the certificate's issuer is Let's Encrypt and its `notBefore` is near a `cert=failed code=order_timeout` log line. And a lost `issued.json`, followed by a new order, keeps only the newest serial. There is no acknowledge button: the warning clears when that certificate expires (at most 90 days for Let's Encrypt). Anything else, above all a `*.mcp.overdeck.ai` certificate or an issuer that is not Let's Encrypt, is a real alarm.
+
+## Shared address `mcp.overdeck.ai` (PAN-6240)
+
+Catalogs such as the ChatGPT and Codex directory need one fixed HTTPS endpoint for every user. The shared address `https://mcp.overdeck.ai/mcp` is that endpoint: the relay ends TLS there, runs a gateway with its own OAuth server, and forwards each request to the user's chosen machine over that machine's tunnel. The design is `.pan/drafts/PAN-6240.md`; the gateway itself is built in #6243, which carries its own reference. This issue ships the wire fields and every machine-side rule (see "Shared address on the machine" above).
+
+**Request path.**
+
+```
+ChatGPT ──TLS──▶ mcp.overdeck.ai:443 (relay, TLS ends here, gateway)
+                    │  POST /mcp with the gateway's own token
+                    │  1. verify the token; label and account from it
+                    │  2. a tunnel for the label exists, declared shared, and belongs to the account
+                    │  3. open a stream to the machine with via: "gateway"
+                    ▼
+machine tunnel ◀── open {streamId, clientIp, clientPort, via:"gateway"}
+machine ──wss──▶ /v1/stream/<id>          (the machine dials, as for passthrough)
+gateway ──TLS client (SNI <label>.mcp.overdeck.ai, public CA check)──▶ machine TLS ingress
+                    │  POST /mcp with the machine's token
+                    ▼
+machine: gateway ingress admits only Public MCP while the shared switch holds; the token must be a gateway sign-in's token
+```
+
+**Sign-in sequence.**
+
+1. The client registers at the gateway (`POST /oauth/register`).
+2. The client opens the gateway's `GET /oauth/authorize`; the browser signs in to overdeck.ai with GitHub through the account service (#6242).
+3. The gateway shows the account's machines whose tunnel declared `shared`; the user picks one.
+4. The gateway registers an OAuth client at that machine over a gateway stream, so the machine stores it with `ingress: "gateway"`, and sends the browser through the machine's own authorize page. The owner approves in the dashboard (or `shared_auto_approve` approves).
+5. The machine redirects to `https://mcp.overdeck.ai/oauth/machine-callback`; the gateway exchanges the machine's code at the machine's token endpoint and returns its own tokens to the client.
+
+**Rules in short.**
+
+- **Gateway to machine (D-5).** One stream per forwarded request. The machine is the TLS server with its own certificate; the gateway checks it against the public CAs. Every request is authorized by a machine-issued OAuth token.
+- **Unreachable machine (D-13).** No tunnel, a tunnel without `shared`, or a tunnel for another account: `POST /mcp` answers 503 with `Retry-After: 30`; token and refresh answer 503 `temporarily_unavailable`.
+- **Rate limits (D-14).** In gateway memory: per client IP for register, authorize and token; per machine hostname 120 `POST /mcp` per minute and at most 16 concurrent forwarded requests, so passthrough keeps half of the 32 streams.
+- **Logs (D-15).** One `gateway_request` line per request (see "Logs").
+- **Cost (D-21).** Forwarded bytes cross the relay twice, as for passthrough, and are not metered against the relay allowance in this release.
+- **What overdeck.ai can read.** At `https://<label>.mcp.overdeck.ai/mcp` it sees only the hostname, client IP, timing and byte counts. At `https://mcp.overdeck.ai/mcp` it can read every MCP request and response, the account, and the email at sign-in.
+
+**Chosen labels (not built).** A chosen label such as `mybrand.mcp.overdeck.ai` would need: an allocation rule in the account service (uniqueness across accounts, a reserved-word and trademark list beyond `RESERVED_RELAY_LABELS`, a rename policy that never reuses a released name for another account), a wider `RELAY_HOSTNAME_RE` in contracts and in the relay, and nothing new for certificates because each machine already orders its own exact-name certificate (renaming means a new order and a CT entry under the new name). A chosen name is public in CT logs, so the UI must say so. Operator priority 2026-12-06: very low. Nothing is built.
 
 ## Routing
 
@@ -262,9 +315,9 @@ Environment variables only; `main.ts` prints one `mcp-relay: <problem>` line per
 
 One JSON object per line on stdout: `{"ts":"<ISO time>","event":"…",…}`.
 
-- **Events:** `listening`, `tunnel_open`, `tunnel_close`, `stream_end`, `conn_refused`, `cert_loaded`, `cert_issued`, `cert_failed`, `shutdown`.
-- **Allowed fields:** `ts`, `event`, `hostname`, `streamId`, `bytesIn`, `bytesOut`, `durationMs`, `outcome`, `tunnels`, `port`, `expiresAt`. The `LogFields` type in `src/log.ts` is the allow-list, so nothing else compiles.
-- **Never logged:** a ticket, a key, a certificate, a client IP address, a user id or a device id.
+- **Events:** `listening`, `tunnel_open`, `tunnel_close`, `stream_end`, `conn_refused`, `cert_loaded`, `cert_issued`, `cert_failed`, `shutdown`; with the shared-address gateway (#6243), `gateway_request`.
+- **Allowed fields:** `ts`, `event`, `hostname`, `streamId`, `bytesIn`, `bytesOut`, `durationMs`, `outcome`, `tunnels`, `port`, `expiresAt`. The `LogFields` type in `src/log.ts` is the allow-list, so nothing else compiles. `gateway_request` (PAN-6240 D-15) carries `route` (a fixed route name, never the raw path), `status`, `durationMs`, `bytesIn`, `bytesOut`, `outcome`, and when known `hostname` and `accountId`.
+- **Never logged:** a ticket, a key, a certificate, a client IP address, a user id (except the account id on `gateway_request`) or a device id. A gateway line also never carries a body, a token, a code, a sealed value, an email, a query string or a header value.
 - **`stream_end`** carries `bytesIn` (public to machine, the ClientHello included), `bytesOut`, `durationMs` and `outcome` (`closed`, `idle_timeout` or `error`). There is no metering beyond this line.
 - **`conn_refused` outcomes:** `bad_proxy`, `bad_hello`, `hello_timeout`, `closed_early`, `no_sni`, `unknown_host`, `no_tunnel`, `busy`, `stream_timeout`, `no_cert`, `no_challenge`.
 
@@ -304,6 +357,8 @@ Operator-only. **No agent deploys**, and no agent runs any `fly` command that cr
 7. **Scale to one.** `fly scale count 1 --app overdeck-mcp-relay`. Expected: `fly status` lists exactly one machine. Never scale above 1: tunnels live in one process's memory and the volume pins the machine.
 8. **Staging cleanup, after CP-3 passes.** `fly ssh console --app overdeck-mcp-relay -C "rm -rf /data/control"`, then redeploy with step 6's command without the `--env MCP_RELAY_ACME_DIRECTORY=…` override. Expected: `fly logs` shows a new `cert_issued` from Let's Encrypt production, and `curl -sv https://mcp-relay.overdeck.ai/healthz` verifies the certificate without `-k`.
 9. **Let's Encrypt override.** Before launch, file the rate-limit override for `overdeck.ai` with the form linked from https://letsencrypt.org/docs/rate-limits/ (machines obtain their own certificates for `*.mcp.overdeck.ai` names). Expected: Let's Encrypt confirms the override for the registered domain.
+
+**Shared address DNS (a later step, with #6243).** Only when the shared-address gateway is deployed: in the `overdeck.ai` zone, DNS only, add `A mcp` to the dedicated IPv4 and `AAAA mcp` to the IPv6 (PAN-6240 D-19). `*.mcp.overdeck.ai` does not cover `mcp.overdeck.ai` itself. Expected: `dig +short mcp.overdeck.ai` prints the IPv4. Do not add these records before #6243 is deployed.
 
 ## CP-3: Fly raw TCP on 443 (operator checkpoint)
 

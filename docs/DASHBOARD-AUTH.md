@@ -628,7 +628,7 @@ same thing without HTTP (`channel-listener.ts` reads the first byte; `0x00` is
 a channel). Everything that then travels inside the channel, including these
 four upgrades, passes this gate like any other connection, with the channel
 marker as its credential context. An upgrade on an overdeck.ai relay socket
-never gets this far: `setupRelayIngressGuard`
+(`relay` or `gateway` ingress) never gets this far: `setupRelayIngressGuard`
 (`src/dashboard/server/relay-ingress-guard.ts`, the first raw handler) answers
 it with **403** before any other upgrade listener runs (PAN-5492). It runs four
 checks in order:
@@ -1044,6 +1044,10 @@ reach any route at all:
      `mcp.public.relay.hostname` all hold (`isPublicIngressOpen('relay')`).
      `POST /hooks/*` is **404** over the relay. Its upgrades never reach the
      gate: `setupRelayIngressGuard` refuses them with **403** first.
+   - A `gateway` request (a relay socket whose stream the shared-address
+     gateway `mcp.overdeck.ai` opened, `open.via: "gateway"`, PAN-6240) follows
+     the same rule as `relay` and also needs `mcp.public.relay.shared`
+     (`isPublicIngressOpen('gateway')`).
 1. The path is not under `/api/` or `/events/` (the static SPA): pass.
 2. `METHOD path` is on `REMOTE_GATE_ALLOWLIST`: pass. The list is
    `GET /api/health`, `GET /api/environment`, `OPTIONS` and
@@ -1150,8 +1154,9 @@ stay 404. The switch is read from the operator's global `config.yaml` only
   public `/mcp` URL.
 - `GET`/`PUT /api/mcp/relay` (`routes/mcp-relay.ts`, internal token or root
   session only, primary dashboard only) report and set the overdeck.ai relay
-  switch; enabling claims the relay hostname from the account service. Over the
-  relay itself these routes are 404 like every non-public path.
+  switch; enabling claims the relay hostname from the account service. They also
+  report and set the shared-address switch `mcp.public.relay.shared` (PAN-6240).
+  Over the relay itself these routes are 404 like every non-public path.
 
 **Public MCP over the overdeck.ai relay (PAN-5492).** The relay forwards a whole
 TLS connection and this dashboard terminates it, so a relay visitor controls
@@ -1165,7 +1170,7 @@ and never to `POST /hooks/*`. `isTrustedLocalCaller`, `isTrustedLocalNodeRequest
 and `isLoopbackPeer` are false for it, and its socket never reports a loopback
 address. `public-mcp-funnel.ts` rate-limits it on the tag's client IP (from the
 relay's `open` frame), never on `X-Forwarded-For`, and every audit entry's
-`details` carry `"ingress":"funnel"` or `"ingress":"relay"`. `/mcp` accepts only
+`details` carry `"ingress":"funnel"`, `"ingress":"relay"` or `"ingress":"gateway"`. `/mcp` accepts only
 OAuth tokens (**403** `PUBLIC_OAUTH_ONLY`), and the OAuth issuer is
 `https://<mcp.public.relay.hostname>`, never derived from `Host`. Because the
 relay exposes every path, the raw Node handlers refuse it too:
@@ -1173,6 +1178,16 @@ relay exposes every path, the raw Node handlers refuse it too:
 upgrade listener runs, the knowledge viewer proxy never proxies it, the wake
 host answers **404**, and the account sign-in callback answers **404**. The
 machine side is described in [MCP-RELAY.md](MCP-RELAY.md) ("Machine side").
+
+**The shared-address gateway (PAN-6240).** A stream the relay's gateway at
+`mcp.overdeck.ai` opened is tagged `via: 'gateway'`, and `publicIngressOf`
+answers `gateway` for it. Every relay rule above applies to it unchanged
+(`isRelaySocket` is true, so the raw handlers refuse it the same way, and the
+OAuth issuer is the machine's own `https://<mcp.public.relay.hostname>`). Two
+rules are added: rule 0 also needs `mcp.public.relay.shared`, and `/mcp` refuses
+with **401** `invalid_token` a token whose sign-in came through the gateway on
+any other ingress, and any other token on gateway ingress (`gatewayBindingRefused`,
+D-8 in [MCP-RELAY.md](MCP-RELAY.md)).
 
 ## Threat model
 

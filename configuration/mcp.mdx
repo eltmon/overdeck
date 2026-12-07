@@ -527,9 +527,11 @@ You do not have to turn it on here: connecting a hosted bot on the
 [Bots page](/configuration/bots#the-bots-page) turns on Public MCP and the relay
 after a consent dialog, and the page's status line turns both off again.
 
-overdeck.ai forwards the encrypted bytes and cannot read MCP traffic without a
-detectable attack. TLS ends on this machine, which holds the only key for the
-hostname. The relay sees the hostname, the bot's IP address, timing and byte
+At this machine's own address, overdeck.ai forwards the encrypted bytes and
+cannot read MCP traffic without a detectable attack. TLS ends on this machine,
+which holds the only key for the hostname. The
+[shared address mcp.overdeck.ai](#the-shared-address-mcpoverdeckai) is
+different: overdeck.ai can read the traffic that goes through it. The relay sees the hostname, the bot's IP address, timing and byte
 counts, as the TURN relay does. Overdeck controls the `mcp.overdeck.ai` DNS
 zone, so it could obtain a certificate for your hostname; every public
 certificate appears in Certificate Transparency logs, so that would be visible
@@ -578,6 +580,62 @@ the relay, `POST /hooks/*` included.
 
 **Turning it off** stops the tunnel and keeps the hostname. It ends no sign-in.
 Turning off "Public MCP for hosted bots" also stops the relay.
+
+## The shared address mcp.overdeck.ai
+
+Some assistants, such as ChatGPT through the ChatGPT and Codex directory, need
+one fixed address for every user. They cannot take this machine's own
+`https://<label>.mcp.overdeck.ai/mcp`. The shared address
+`https://mcp.overdeck.ai/mcp` is that one address: overdeck.ai receives the
+request, you pick this machine when you sign in, and overdeck.ai passes each
+request on to this machine through its relay tunnel.
+
+**What overdeck.ai can read.** TLS for the shared address ends at overdeck.ai,
+not on this machine. overdeck.ai can read the MCP traffic that goes through
+https://mcp.overdeck.ai/mcp: every tool call and its result, the overdeck.ai
+account that signed in, and its email address at sign-in. It does not keep
+request or response bodies in its logs. This machine's own address stays
+encrypted end to end, and overdeck.ai cannot read it.
+
+| Address | TLS ends at | overdeck.ai can see |
+| --- | --- | --- |
+| `https://<label>.mcp.overdeck.ai/mcp` | this machine | the hostname, the client's IP address, timing and byte counts |
+| `https://mcp.overdeck.ai/mcp` | overdeck.ai | everything in the MCP requests and responses, the account, and the email at sign-in |
+
+**Who it is for.** Assistants that need one address for every user. Use this
+machine's own address for every assistant that can take it.
+
+**Turn it on** in Settings → Anywhere, under "Public MCP through overdeck.ai":
+the row "Reachable through mcp.overdeck.ai" has the switch. The Bots page shows
+the same row. The row appears only while the relay switch is on and the
+overdeck.ai relay offers the shared address; until then there is nothing to
+turn on. You can also send `PUT /api/mcp/relay` with `{ "shared": true }` (root
+credentials only). The setting is `mcp.public.relay.shared` in
+`~/.overdeck/config.yaml`. With the relay off, turning it on is refused with
+"Turn on Public MCP through overdeck.ai first. The shared address reaches this
+machine through it."
+
+**You still approve every sign-in.** A sign-in through the shared address waits
+for your approval in the dashboard, like any other. The approval card and the
+sign-in page say "Through mcp.overdeck.ai. overdeck.ai can read this sign-in's
+MCP traffic.", and Settings → Anywhere → Sign-ins marks the sign-in "via
+mcp.overdeck.ai". A sign-in through the shared address works only through the
+shared address, and a sign-in made at this machine's own address does not work
+through it.
+
+**Standing approval for a review machine.** A machine set up only for an app
+review, with sample data, can approve sign-ins through the shared address
+without a person: set `mcp.public.relay.shared_auto_approve` to `read`,
+`message` or `operate` in `~/.overdeck/config.yaml` (there is no switch for it
+in the dashboard). Every automatic approval writes a warning to the activity
+feed, and Settings → Anywhere shows a warning while it is set. Do not set it on
+a machine with your own data.
+
+**Turning it off** takes this machine off the shared address at once: the relay
+gets no new requests for it, and this machine refuses any that arrive. Turning
+the relay off also takes the machine off the shared address and keeps the
+setting for next time. Sign-ins made through the shared address stay listed
+until you revoke them.
 
 ## Agents get these tools
 
