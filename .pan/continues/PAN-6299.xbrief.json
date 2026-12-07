@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6299",
   "created": "2026-12-07T17:41:27.252Z",
-  "updated": "2026-12-07T18:21:20.621Z",
+  "updated": "2026-12-07T18:21:27.191Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -106,6 +106,11 @@
     "preflight-wiring.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T18:21:20.621Z"
+    },
+    "done-job-timeout": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6299",
+      "claimedAt": "2026-12-07T18:21:27.191Z"
     }
   }
 }
