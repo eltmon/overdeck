@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6051",
   "created": "2026-12-07T10:49:16.723Z",
-  "updated": "2026-12-07T11:20:32.718Z",
+  "updated": "2026-12-07T11:20:38.200Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -162,6 +162,11 @@
     "device-tunnel.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T11:20:32.718Z"
+    },
+    "mobile-route-tabs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6051",
+      "claimedAt": "2026-12-07T11:20:38.200Z"
     }
   }
 }
