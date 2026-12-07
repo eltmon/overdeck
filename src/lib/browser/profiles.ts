@@ -30,6 +30,7 @@ import {
   type BrowserProfileBindingScope,
   type BrowserProfileList,
   type BrowserProfileScope,
+  type BrowserProfileSource,
   type BrowserProfileView,
   type BrowserAppearance,
   type BrowserGeneralSettings,
@@ -259,6 +260,8 @@ export class BrowserProfiles extends Context.Service<
     readonly create: (input: {
       readonly name: string;
       readonly bindTo?: BrowserProfileBindingScope;
+      /** PAN-6045: where an imported profile's cookies came from; with it the kind is `imported`. */
+      readonly source?: BrowserProfileSource;
     }) => Effect.Effect<BrowserProfileView, BrowserProfilesError>;
     readonly rename: (profileId: string, name: string) => Effect.Effect<BrowserProfileView, BrowserProfilesError>;
     /** Closes the profile's tabs and partitions, deletes its directories and rows. */
@@ -506,7 +509,9 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
       let profileId = deps.newProfileId();
       while (stored.some((profile) => profile.profileId === profileId)) profileId = deps.newProfileId();
       const now = deps.now();
-      await deps.profiles.insertProfile({ profileId, name, kind: 'persistent', owner: null, source: null, createdAt: now, updatedAt: now });
+      const source = input.source ?? null;
+      const kind = source === null ? 'persistent' : 'imported';
+      await deps.profiles.insertProfile({ profileId, name, kind, owner: null, source, createdAt: now, updatedAt: now });
       if (input.bindTo !== undefined) await deps.profiles.setBinding(input.bindTo, profileId);
       return viewOf(profileId);
     });

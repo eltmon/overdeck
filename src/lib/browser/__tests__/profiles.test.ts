@@ -117,6 +117,14 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
     expect(list).toMatchObject({ defaultProfileId: 'default', scope: 'shared', identity: 'standard', limits: { maxProfiles: 24, nameMaxLength: 48 } });
   });
 
+  it('creates an imported profile that records its source (PAN-6045)', async () => {
+    const profilesService = await service();
+    const source = { browserFamily: 'Chrome', profileName: 'Personal', importedAt: '2026-12-06T12:00:00.000Z' };
+    const created = await runP(profilesService.create({ name: 'ACME', source }));
+    expect(created).toMatchObject({ name: 'ACME', kind: 'imported', source });
+    expect(await profiles.getProfile(created.id)).toMatchObject({ kind: 'imported', source });
+  });
+
   it('refuses a 25th user profile', async () => {
     const profilesService = await service();
     for (let index = 0; index < 24; index += 1) await runP(profilesService.create({ name: `Profile ${index}` }));

@@ -35,6 +35,7 @@ import { OpenRouterServiceLive } from './services/openrouter-service.js';
 import { PanOpenLive } from './services/open.js';
 import { layer as ServerBrowserLive } from '../../lib/browser/server-browser.js';
 import { layer as BrowserProfilesBaseLive } from '../../lib/browser/profiles.js';
+import { layer as BrowserCookieImportBaseLive } from '../../lib/browser/cookie-import/service.js';
 import { setupTerminalWebSocket } from './ws-terminal.js';
 import { setupLinkedWebSocket } from './ws-linked.js';
 import { setupForwardWebSocket } from './ws-forward.js';
@@ -654,6 +655,10 @@ const IssueLifecycleServiceLive = IssueLifecycleLive.pipe(
 
 // PAN-6044: BrowserProfiles reads the same ServerBrowser instance (layers are memoized).
 const BrowserProfilesLive = BrowserProfilesBaseLive.pipe(Layer.provide(ServerBrowserLive));
+// PAN-6045: cookie import over the same host and profiles.
+const BrowserCookieImportLive = BrowserCookieImportBaseLive.pipe(
+  Layer.provide(Layer.mergeAll(ServerBrowserLive, BrowserProfilesLive)),
+);
 
 const DomainServicesLive = Layer.mergeAll(
   ReadModelWithOverdeckLive,
@@ -669,6 +674,7 @@ const DomainServicesLive = Layer.mergeAll(
   OverdeckCostResolverLive,
   ServerBrowserLive, // PAN-6037: browser host; construction never launches Chromium
   BrowserProfilesLive, // PAN-6044: browser profiles over the host
+  BrowserCookieImportLive, // PAN-6045: cookie import from installed browsers and JSON files
 );
 
 // ─── Full server layer ────────────────────────────────────────────────────────
