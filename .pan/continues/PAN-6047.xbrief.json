@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T07:45:00.978Z",
+  "updated": "2026-12-07T09:29:24.784Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T09:29Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-07T09:29:24.784Z"
+    }
+  ],
   "items": {
     "port-listeners": {
       "status": "completed",
@@ -631,5 +637,14 @@
       "status": "completed",
       "doneAt": "2026-12-07T07:45:00.977Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T09:29:24Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6047\n\nPull request: https://github.com/eltmon/overdeck/pull/6278 (head `68ea73a7`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146525873617/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47788881742/job/146525873617  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/isolated-agent-fence.test.ts\u001b[2m > \u001b[22mevery write an agent token can reach is classified for isolated tokens (PAN-5754)\u001b[2m > \u001b[22mhas a class for each row\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/isolated-agent-fence.test.ts\u001b[2m > \u001b[22mevery write an agent token can reach is classified for isolated tokens (PAN-5754)\u001b[2m > \u001b[22mhas a class for each row\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ Array(1) ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"POST /api/machines/dev-servers/stop\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/__tests__/isolated-agent-fence.test.ts:\u001b[2m286:108\u001b[22m\u001b[39m\n    \u001b[90m284|\u001b[39m\n    \u001b[90m285|\u001b[39m   \u001b[34mit\u001b[39m(\u001b[32m'has a class for each row'\u001b[39m\u001b[33m,\u001b[39m () \u001b[33m=>\u001b[39m {\n    \u001b[90m286|\u001b[39m     expect(rows.map((row) => `${row.method} ${row.path}`).filter((key)…\n    \u001b[90m   |\u001b[39m                                                                                                            \u001b[31m^\u001b[39m\n\n    \u001b[90m287|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m288|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/isolated-agent-fence.test.ts\u001b[2m > \u001b[22mevery write an agent token can reach is classified for isolated tokens (PAN-5754)\u001b[2m > \u001b[22mfences each fenced and target row for a session that is not an allowed target\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/isolated-agent-fence.test.ts\u001b[2m > \u001b[22mevery write an agent token can reach is classified for isolated tokens (PAN-5754)\u001b[2m > \u001b[22mfences each fenced and target row for a session that is not an allowed target\n\u001b[31m\u001b[1mAss\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m878 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (880)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
