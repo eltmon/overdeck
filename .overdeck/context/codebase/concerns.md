@@ -1131,4 +1131,14 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   settled-TTL, single-flight read (`createSettledTtlPromiseCache`, `src/lib/concurrency.ts`) keyed
   by repo or issue, through `execFile`; stash lists are per common git dir, not per worktree.
   Background jobs that stamp due times from one tick (the disk collector) re-burst every cycle.
+- **Indeterminate liveness means "not dead", never "exists"** (found planning PAN-6316) —
+  `isConfirmedDead` treats `runtime-indeterminate` as not dead, which is right for guards that
+  must not kill or relaunch. A display path that reads `!isConfirmedDead` as "a session exists"
+  shows phantom sessions whenever a Herdr/tmux probe times out under load (the Plan dialog's
+  status route did). Display paths need positive evidence: `alive`, a launch window, or an
+  agent record that says the agent was started.
+- **`logAgentLifecycle` creates `agents/<id>/`** (found planning PAN-6316) — any read path that
+  logs through it for an id that never ran grows a phantom agent folder; the transcript
+  resolver's failure line made ~800 of them (`agent-*-test`, `agent-*-review`, `planning-*-state`).
+  Read paths log only to agent folders that already exist.
 <!-- last-verified: 2026-11-04 -->

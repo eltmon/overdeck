@@ -4,17 +4,17 @@
     "created": "2026-12-07T22:38:10Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6316: Plan dialog shows a fake 'Planning Active' session on unplanned issues (indeterminate liveness counts as live)",
-    "updated": "2026-12-07T22:41:29.054Z"
+    "updated": "2026-12-07T22:42:59.679Z"
   },
   "plan": {
     "id": "pan-6316",
     "title": "Plan dialog shows a fake 'Planning Active' session on unplanned issues (indeterminate liveness counts as live)",
-    "status": "proposed",
+    "status": "running",
     "uid": "84a82ae3-4349-41ac-84e6-542b539a9e75",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-07T22:38:10Z",
-    "updated": "2026-12-07T22:41:29.054Z",
+    "updated": "2026-12-07T22:42:59.679Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6316",
@@ -263,5 +263,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
