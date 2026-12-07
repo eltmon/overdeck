@@ -4,17 +4,17 @@
     "created": "2026-12-06T22:16:34Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6236: Connect a bot fixes from the live runs: Add to Claude link, corrected steps, client naming, unapproved sign-ins, the 400s",
-    "updated": "2026-12-06T22:23:13.007Z"
+    "updated": "2026-12-06T22:26:36.253Z"
   },
   "plan": {
     "id": "pan-6236",
     "title": "Connect a bot fixes from the live runs: Add to Claude link, corrected steps, client naming, unapproved sign-ins, the 400s",
-    "status": "proposed",
+    "status": "running",
     "uid": "271d21c3-95ba-4750-8151-8a1b72bbf454",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T22:16:34Z",
-    "updated": "2026-12-06T22:23:13.007Z",
+    "updated": "2026-12-06T22:26:36.253Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6236",
@@ -1311,5 +1311,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
