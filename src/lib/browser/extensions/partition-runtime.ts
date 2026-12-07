@@ -17,36 +17,19 @@
  * Playwright's root session.
  */
 import type { BrowserExtensionFailure, BrowserExtensionPartitionState } from '@overdeck/contracts';
-import type { BrowserContext, CDPSession, Worker } from 'playwright-core';
+import type { BrowserContext, Worker } from 'playwright-core';
 
+import { limitBrowserSession, type BrowserExtensionSession } from './browser-session.js';
 import { BrowserExtensionError } from './errors.js';
+import { watchExtensionWorkers, type ExtensionWorkers } from './extension-workers.js';
 import { MANAGER_EXTENSION_ID } from './manager-extension.js';
 import type { ExtensionsDecision } from './policy.js';
 import type { PrepareExtensionInput, PreparedExtension } from './prepare.js';
 import { EMPTY_EXTENSION_GRANTS, pristineExtensionDirectory, type ExtensionInstallStore } from './install-store.js';
+import { createTabIdentity, type TabIdentityResolver } from './tab-identity.js';
 
 /** How long the runtime waits for an extension's service worker to appear. */
 export const EXTENSION_WORKER_WAIT_MS = 10_000;
-
-const ALLOWED_BROWSER_METHODS = /^(Extensions\.[A-Za-z]+|Target\.getTargets|Target\.closeTarget)$/;
-
-/** The partition's browser CDP session, limited to the methods D-14 allows. */
-export interface BrowserExtensionSession {
-  readonly send: (method: string, params?: Record<string, unknown>) => Promise<unknown>;
-  readonly detach: () => Promise<void>;
-}
-
-export function limitBrowserSession(session: Pick<CDPSession, 'send' | 'detach'>): BrowserExtensionSession {
-  return {
-    send: (method, params) => {
-      if (!ALLOWED_BROWSER_METHODS.test(method)) {
-        return Promise.reject(new Error(`The extension browser session does not send ${method}.`));
-      }
-      return (session.send as (method: string, params?: Record<string, unknown>) => Promise<unknown>)(method, params);
-    },
-    detach: () => session.detach(),
-  };
-}
 
 /** One extension's state in this partition. */
 export interface PartitionExtension {
@@ -74,6 +57,10 @@ export interface PartitionExtensionRuntime {
   readonly session: () => BrowserExtensionSession | null;
   /** The manager extension's worker, loaded again when it went away. */
   readonly managerWorker: () => Promise<Worker>;
+  /** The partition's extension workers (§5.8); null where extensions never run. */
+  readonly workers: () => ExtensionWorkers | null;
+  /** Maps an Overdeck tab to its `chrome.tabs` id and tab target (D-12). */
+  readonly tabIdentity: TabIdentityResolver;
   /** Runs `work` alone among this partition's extension operations (D-12). */
   readonly withLock: <A>(work: () => Promise<A>) => Promise<A>;
   /** Loads it (first time in this partition) or turns it back on. */
@@ -115,6 +102,8 @@ export function ineligiblePartitionRuntime(context: BrowserContext, profileId: s
     extensions: () => [],
     session: () => null,
     managerWorker: refuse,
+    workers: () => null,
+    tabIdentity: { resolve: refuse, lastActivatedTabId: () => null, forget: () => undefined },
     withLock: (work) => work(),
     enable: refuse,
     disable: refuse,
@@ -234,11 +223,16 @@ export async function openPartitionRuntime(
     }
   };
 
+  const tabIdentity = createTabIdentity({ withLock, session: () => session, managerWorker });
+  let workers: ExtensionWorkers | null = null;
+
   // ── Open sequence (§5.4) ────────────────────────────────────────────────
   try {
     const browser = context.browser();
     if (browser === null) throw new Error('The partition has no browser connection.');
     session = limitBrowserSession(await browser.newBrowserCDPSession());
+    // Watching starts before any extension loads, so no worker's first events are missed.
+    workers = watchExtensionWorkers(context, { warn: deps.warn });
     managerDirectory = await deps.writeManager(deps.root);
     await loadUnpacked(managerDirectory, MANAGER_EXTENSION_ID);
   } catch (error) {
@@ -267,6 +261,8 @@ export async function openPartitionRuntime(
     extensions: () => [...loaded.values()],
     session: () => session,
     managerWorker,
+    workers: () => workers,
+    tabIdentity,
     withLock,
     enable: (extensionId) =>
       withLock(async () => {
@@ -309,6 +305,8 @@ export async function openPartitionRuntime(
     close: async () => {
       const closing = session;
       session = null;
+      workers?.close();
+      workers = null;
       await closing?.detach().catch(() => undefined);
     },
   };

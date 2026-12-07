@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { makeExtensionSeams } from '../../host-extension-seams.js';
 import { MANAGER_EXTENSION_ID } from '../manager-extension.js';
-import { limitBrowserSession, openPartitionRuntime, type PartitionRuntimeDeps } from '../partition-runtime.js';
+import { limitBrowserSession } from '../browser-session.js';
+import { openPartitionRuntime, type PartitionRuntimeDeps } from '../partition-runtime.js';
 import type { StoredExtension, StoredProfileExtension } from '../install-store.js';
 
 // PAN-6048 WI-8: the partition extension runtime (§5.4) with a fake browser session.
@@ -64,6 +65,7 @@ function fakePartition(options: { failLoads?: ReadonlySet<string> } = {}) {
       return workers[0];
     }),
     on: (event: string, listener: () => void) => events.on(event, listener),
+    off: (event: string, listener: () => void) => events.off(event, listener),
     close: () => events.emit('close'),
   };
   return {
