@@ -34,5 +34,7 @@ export const BrowserNetworkSettings = Schema.Struct({
   remoteAgentsExceptions: Schema.Array(Schema.String),
   /** Proxy the machine that dials uses (ORCA-30). */
   upstreamProxy: BrowserUpstreamProxy,
+  /** Let paired phones open this machine's loopback dev servers natively (PAN-6051 T3-41). */
+  phoneTunnel: Schema.Boolean,
 })
 export type BrowserNetworkSettings = typeof BrowserNetworkSettings.Type

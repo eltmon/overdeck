@@ -19,6 +19,7 @@ const NETWORK = {
   remoteAgents: true,
   remoteAgentsExceptions: [],
   upstreamProxy: { url: '', bypass: '' },
+  phoneTunnel: true,
 };
 
 const MACHINES = [
@@ -66,6 +67,14 @@ describe('NetworkPanel (PAN-6047)', () => {
     const writes = renderPanel();
     fireEvent.click(await screen.findByRole('switch', { name: 'Open dev servers at *.preview.localhost names' }));
     await waitFor(() => expect(writes).toContainEqual({ network: { localhostLabels: true } }));
+  });
+
+  it('saves the phone switch off through network.phoneTunnel (PAN-6051)', async () => {
+    const writes = renderPanel();
+    const toggle = await screen.findByRole('switch', { name: 'Let paired phones open dev servers natively' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(toggle);
+    await waitFor(() => expect(writes).toContainEqual({ network: { phoneTunnel: false } }));
   });
 
   it('lists one row per linked machine in each checklist and saves a checked exception', async () => {
