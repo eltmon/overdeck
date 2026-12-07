@@ -51,17 +51,26 @@ export interface ResolveJsonlPathOptions {
 
 const transcriptResolutionSignatures = new Map<string, string>();
 
-function logTranscriptResolution(
+/**
+ * PAN-6316: a read path (listing agents, opening an issue drawer) must never
+ * create `agents/<id>/` just by logging a resolution failure through
+ * `logAgentLifecycle`, which mkdirs it. Skip the default logger when the
+ * agent folder does not already exist; a caller-supplied `logDiagnostic`
+ * (tests, or a caller that wants every attempt) is never skipped this way.
+ */
+async function logTranscriptResolution(
   agentId: string,
   signature: string,
   message: string,
   opts: ResolveJsonlPathOptions,
-): void {
+): Promise<void> {
   const signatureKey = `${agentId}:${opts.agentsDirOverride ?? 'live'}`;
   if (transcriptResolutionSignatures.get(signatureKey) === signature) return;
-  transcriptResolutionSignatures.set(signatureKey, signature);
   const logger = opts.logDiagnostic ?? (opts.agentsDirOverride ? undefined : logAgentLifecycle);
-  logger?.(agentId, `transcript resolution: ${message}`);
+  if (!logger) return;
+  if (!opts.logDiagnostic && !(await pathExists(join(agentsRoot(opts), agentId)))) return;
+  transcriptResolutionSignatures.set(signatureKey, signature);
+  logger(agentId, `transcript resolution: ${message}`);
 }
 
 async function pathExists(path: string): Promise<boolean> {
@@ -306,7 +315,7 @@ export async function resolveAgentTranscriptCandidate(
 ): Promise<TranscriptCandidate | null> {
   for (const candidate of candidates ?? await listAgentTranscriptCandidates(agentId, workspacePath, opts)) {
     if (await pathExists(candidate.path)) {
-      logTranscriptResolution(
+      await logTranscriptResolution(
         agentId,
         `resolved:${candidate.path}`,
         `resolved kind=${candidate.kind} path=${candidate.path}`,
@@ -327,6 +336,6 @@ export async function resolveJsonlPath(
   const resolved = await resolveAgentTranscriptCandidate(agentId, workspacePath, opts, candidates);
   if (resolved) return resolved.path;
   const checked = candidates.map(({ path }) => path).join(',');
-  logTranscriptResolution(agentId, `missing:${checked}`, `failed checked=${checked}`, opts);
+  await logTranscriptResolution(agentId, `missing:${checked}`, `failed checked=${checked}`, opts);
   return null;
 }
