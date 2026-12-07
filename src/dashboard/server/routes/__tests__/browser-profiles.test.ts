@@ -120,6 +120,9 @@ beforeEach(() => {
     downloadsDir: DEFAULT_NORMALIZED_BROWSER.downloadsDir,
     executable: null,
     keepSessionCookies: true,
+    captureRetentionDays: 30,
+    recordingFrameRate: 30,
+    recordingShowInput: true,
   };
   harness = hostHarness({ deps: { profileExists: async (id) => ['default', 'incognito'].includes(id) || id.startsWith('p-') } });
   service = null;

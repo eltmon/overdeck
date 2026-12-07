@@ -10,6 +10,9 @@
  * is validated by the config normalizer itself, and an error names the field.
  *
  * PAN-6045 adds `keep_session_cookies` as one more General key.
+ *
+ * PAN-6052 (P16) adds the Captures keys `capture_retention_days`, `recording_frame_rate` and
+ * `recording_show_input`, validated the same way.
  */
 import { readFile } from 'node:fs/promises';
 import {
@@ -18,6 +21,7 @@ import {
   type BrowserIdentityMode,
   type BrowserOpenLinksIn,
   type BrowserProfileScope,
+  type BrowserRecordingFrameRate,
   type BrowserSearchEngine,
 } from '@overdeck/contracts';
 import { Option, Schema } from 'effect';
@@ -56,6 +60,10 @@ export interface BrowserProfileSettings {
   readonly executable: string | null;
   // PAN-6045 Session & cookies.
   readonly keepSessionCookies: boolean;
+  // PAN-6052 Captures.
+  readonly captureRetentionDays: number;
+  readonly recordingFrameRate: BrowserRecordingFrameRate;
+  readonly recordingShowInput: boolean;
 }
 
 export type BrowserProfileSettingsInput = Partial<BrowserProfileSettings>;
@@ -90,6 +98,9 @@ const KEY_PATHS = {
   downloadsDir: 'downloads_dir',
   executable: 'executable',
   keepSessionCookies: 'keep_session_cookies',
+  captureRetentionDays: 'capture_retention_days',
+  recordingFrameRate: 'recording_frame_rate',
+  recordingShowInput: 'recording_show_input',
 } as const satisfies Record<keyof BrowserProfileSettings, keyof YamlBrowserConfig>;
 
 /** PAN-6039: keys the config normalizer validates; their view reads the normalized value. */
@@ -104,6 +115,9 @@ const GENERAL_KEYS = [
   'downloadsDir',
   'executable',
   'keepSessionCookies',
+  'captureRetentionDays',
+  'recordingFrameRate',
+  'recordingShowInput',
 ] as const satisfies ReadonlyArray<keyof BrowserProfileSettings & keyof NormalizedBrowserConfig>;
 type GeneralKey = (typeof GENERAL_KEYS)[number];
 
@@ -188,6 +202,9 @@ function viewFromDocument(doc: Document): BrowserProfileSettings {
     downloadsDir: normalizedKey('downloadsDir', raw),
     executable: normalizedKey('executable', raw),
     keepSessionCookies: normalizedKey('keepSessionCookies', raw),
+    captureRetentionDays: normalizedKey('captureRetentionDays', raw),
+    recordingFrameRate: normalizedKey('recordingFrameRate', raw),
+    recordingShowInput: normalizedKey('recordingShowInput', raw),
   };
 }
 
