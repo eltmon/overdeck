@@ -471,7 +471,7 @@ The plugin's `mcp.json` reads the public URL from the `OVERDECK_MCP_URL`
 plugin variable, which you set in Grok Bot's plugin settings. Use Public MCP for Grok Bot: the connector route fails
 from Grok Bot's sandbox, which has no WebRTC egress
 ([PAN-5242](https://github.com/eltmon/overdeck/issues/5242)).
-Public MCP with Grok Bot has not been verified live yet. Grok Bot signs in with OAuth on first use. The xAI API
+Public MCP with Grok Bot was verified live over the overdeck.ai relay on 2026-12-06 (see [Connect a bot](/configuration/bots#grok-bot)). Grok Bot signs in with OAuth on first use. The xAI API
 cannot open a browser, so mint its token with
 `pan mcp oauth issue --name xai-api --level read` and
 pass the access token in the `authorization` field of an `mcp` tool, with
@@ -484,7 +484,7 @@ and pick its access level. Claude connects only on port 443, so it needs the
 overdeck.ai relay URL rather than the Funnel URL on port 8443. Only Streamable
 HTTP (`POST /mcp`) is served. The steps for each app are in
 [Connect a bot](/configuration/bots#chatgpt). ChatGPT and Claude were verified live over the
-overdeck.ai relay on 2026-12-06; other apps have not been
+overdeck.ai relay on 2026-12-06; other apps have not been verified live
 ([#5602](https://github.com/eltmon/overdeck/issues/5602)).
 
 **What is reachable.** While the switch is on, a Funnel request reaches only

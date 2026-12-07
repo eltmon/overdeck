@@ -21,16 +21,29 @@ Recorded 2026-11-22 (PAN-5486). Only a dated live run counts as a result.
 | `mcp.json` runs the connector over stdio, not one https server (PAN-5072, v0.78.0) | Package structure | The 2026-11-04 "one https server" row is out of date. Since PAN-6237, `tests/unit/integrations/grok-bot.test.ts` checks that `mcp.json` holds the remote URL through `${OVERDECK_MCP_URL}` and that `plugin.json` declares that variable. |
 | One-paste connect: **Copy for Grok Bot** (PAN-5070, v0.78.0) running `mcp connector connect` (v0.75.0) | Grok Bot runs the copied command and pairs | Failed 2026-11-14: three runs, each `retry` / `machine-unreachable`; the recorded cause is no WebRTC egress from Grok Bot's sandbox (PAN-5242). |
 | `no-webrtc-egress` connect error (PAN-5242, v0.85.0) | Grok Bot gets `no-webrtc-egress` and switches to Public MCP | Not run. |
-| Grok Bot defaults to Public MCP in Connect a bot (PAN-5486) | CP-8a Grok Bot over Public MCP, OAuth sign-in, list_conversations | Not run: the live run is PAN-5058 checkpoint CP-1. |
+| Grok Bot defaults to Public MCP in Connect a bot (PAN-5486) | CP-8a Grok Bot over Public MCP, OAuth sign-in, list_conversations | Passed on 2026-12-06; see "Live run 2026-12-06 (PAN-5058 CP-1, relay)". |
 | `mcp.json` uses the remote address through `${OVERDECK_MCP_URL}` (PAN-6237, variant A) | Grok Bot install, Configure shows OVERDECK_MCP_URL, sign-in, list_conversations | Not run: the lead conversation runs it ([url-variable-checkpoint.md](url-variable-checkpoint.md); request: https://github.com/eltmon/overdeck/issues/6237#issuecomment-7467450662). |
 | `mcp.json` uses the relay label through `${OVERDECK_LABEL}` (PAN-6237, variant B in `variants/label/`) | Grok Bot install, Configure shows OVERDECK_LABEL, sign-in, list_conversations | Not run: the lead conversation runs it ([url-variable-checkpoint.md](url-variable-checkpoint.md)). |
 
+## Live run 2026-12-06 (PAN-5058 CP-1, relay)
+
+Run by the lead conversation against `https://<label>.mcp.overdeck.ai/mcp`, 20:42 to 20:43 UTC ([result](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7464622805)). Grok Bot version or app date: Grok Bot desktop 1.6.0 (Linux). The connector was added through Connect apps → Add a custom connector, type Remote HTTPS. This run went over the overdeck.ai relay; it does not verify Funnel.
+
+| Check | Result |
+| --- | --- |
+| Dynamic client registration | Not run: not reported in the 2026-12-06 result comment. Grok Bot reused the registration from its first attempt earlier that day, so no `POST /oauth/mcp/register` appeared in this run. The sign-in named the client Cursor and the return address `www.cursor.com` (https); no refusal was seen. |
+| PKCE method in the authorize URL | Not run: not reported in the 2026-12-06 result comment. The authorize URL carried a `code_challenge` (PKCE); the comment does not give the method. |
+| Approval and token exchange | Passed: the sign-in was approved at level `message`, and `Public MCP POST /oauth/mcp/token 200` followed at 20:42:14 UTC. |
+| Token form (`authScheme` of `Public MCP POST /mcp`, ingress `relay`) | bearer |
+| `list_conversations` | Passed: asked to list the Overdeck conversations, Grok Bot listed the five most recent titles (six `Public MCP POST /mcp 200` entries, 20:42:15 to 20:43:19 UTC). |
+| "redirect_uri not allowed" shown | No: the redirect was accepted, and no custom-scheme (`cursor://`) redirect was seen. |
+
 ## Running the live checks
 
-1. Turn Public MCP on and run the three `tailscale funnel` commands from
-   Settings → Anywhere.
-2. Confirm `curl https://<host>:8443/.well-known/oauth-authorization-server`
-   answers from outside the tailnet.
+1. Turn on Settings → Anywhere → "Public MCP through overdeck.ai" (or
+   publish Public MCP with Tailscale Funnel).
+2. Confirm `curl https://<label>.mcp.overdeck.ai/.well-known/oauth-authorization-server`
+   answers JSON from outside this machine.
 3. Install the plugin with the real URL, sign in, approve the sign-in, and
    ask for the conversation list.
 4. Run `pan mcp oauth issue --name xai-api --level read`, export the

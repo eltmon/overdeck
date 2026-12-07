@@ -455,7 +455,16 @@ PAN-5058 CP-3: confirm that a dedicated IPv4 with a handler-less `proxy_proto` v
 - **(c) No tunnel.** `openssl s_client -connect <ipv4>:443 -servername abcdefghijk2.mcp.overdeck.ai </dev/null`. Pass: the connection closes with no certificate presented, and `fly logs` shows `"event":"conn_refused"` with `"hostname":"abcdefghijk2.mcp.overdeck.ai"` and `"outcome":"no_tunnel"`, which proves both the PROXY header and the SNI reached the relay.
 - **(d) No PROXY errors.** Pass: `fly logs` has no `"outcome":"bad_proxy"` line for the connections in (b) and (c).
 
-Result: not run yet. Record the dated result here (date, IPv4, pass or fail per check).
+Result, 2026-12-05 22:37 UTC, IPv4 `149.248.220.45`, ACME staging ([#5602 comment](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7446969271)):
+
+| Check | Result |
+| --- | --- |
+| (a) Certificate | Passed: `cert_issued` for `mcp-relay.overdeck.ai` at 22:37:29Z, issuer `(STAGING) Baloney Bulgur YE2`. |
+| (b) Health | Passed: `{"ok":true,"tunnels":0}` over IPv4 and IPv6. |
+| (c) No tunnel | Passed: no peer certificate; `conn_refused` for `abcdefghijk2.mcp.overdeck.ai` with `no_tunnel` at 22:37:51Z. |
+| (d) No PROXY errors | Passed: no `bad_proxy` line. |
+
+Step 8 followed at 22:38:54Z: a production `cert_issued`, `curl -s https://mcp-relay.overdeck.ai/healthz` verifies without `-k`, issuer Let's Encrypt `YE2`, valid to 2027-03-05. Deviation from step 4: no CAA records were added, because `overdeck.ai` has none today and a CAA set naming only `letsencrypt.org` and `pki.goog` could block the certificates of the zone's other hosts (apex and `www` on Vercel, `docs` on Mintlify). Step 9 (the Let's Encrypt override) is still the operator's.
 
 **Fallback (VPS).** If CP-3 fails on Fly, use any small VPS with a public IPv4 and Docker. Build the same image (Local development), then run it under Docker's restart policy (or a systemd unit that runs the same command):
 
@@ -489,7 +498,21 @@ Operator only. Agents never run these steps (PAN-5058 NFR-9, D-17). Prerequisite
 6. Turn the switch off. Pass: the panel shows `Off. The relay sends nothing to this machine.`, `fly logs` shows the tunnel closed, the same `openssl` command gets no certificate, and turning it on again shows the same URL.
 7. On an account without the add-on, turn the switch on. Pass: the panel shows the add-on message and the switch stays off.
 
-Record each check with its date and pass or fail here. CP-4 cannot gate `pan done`.
+Results, recorded from the #5602 result comments:
+
+| Step | Date | Result |
+| --- | --- | --- |
+| 0 | 2026-12-07 | Not run: it needs a dashboard restart with a staging ACME override, and only the operator may restart the dashboard. Set at the 2026-12-07 22:00 UTC cutoff ([comment](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7497964752)). |
+| 0b | 2026-12-07 | Not run: not reported in any #5602 result comment up to the 2026-12-07 22:00 UTC cutoff. This step is PAN-5495's CP-F check. |
+| 1 | 2026-12-06 | Passed, about 15:14 UTC: the panel showed `Online.`, the URL and `Certificate expires 3/6/2027`; `fly logs` showed `tunnel_open` for the hostname ([comment](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7464267805)). |
+| 2 | 2026-12-06 | Passed, 20:22 UTC: the issuer is Let's Encrypt `YE2` (production), and `issued.json` holds the same serial with `"ca": "acme-v02.api.letsencrypt.org"` ([comment](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7464267805)). |
+| 3 | 2026-12-06 | Passed, 20:22 UTC: the metadata `issuer` is `https://<label>.mcp.overdeck.ai` and `/api/health` returns `404`, from a machine without Tailscale ([comment](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7464267805)). |
+| 4 | 2026-12-06 | Passed, 20:42 to 20:43 UTC: Grok Bot listed conversations, with `Public MCP POST /mcp 200` and ingress `relay`. This is the CP-1 run ([comment](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7464622805)). |
+| 5 | 2026-12-06 | Passed, 20:22 UTC: `stream_end` lines for the hostname with `"outcome":"closed"`, and no line holds a token ([comment](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7464267805)). |
+| 6 | 2026-12-06 | Passed, 20:47 to 20:49 UTC: off showed `Off. The relay sends nothing to this machine.`, `fly logs` showed `tunnel_close` and `openssl` got no certificate; on again showed the same URL and certificate ([comment](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7464676670)). |
+| 7 | 2026-12-07 | Not run: it needs a second account without the add-on, and creating accounts needs operator approval. Set at the 2026-12-07 22:00 UTC cutoff ([comment](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7497964752)). |
+
+CP-4 cannot gate `pan done`.
 
 ## Troubleshooting
 

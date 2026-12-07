@@ -29,8 +29,8 @@ hardware you control:
   (`https://<label>.mcp.overdeck.ai/mcp`) publishes from this machine. Grok Bot's sandbox cannot
   run the connector: it has no WebRTC egress
   ([PAN-5242](https://github.com/eltmon/overdeck/issues/5242)). Public MCP
-  with ChatGPT and Claude was verified live over the overdeck.ai relay on
-  2026-12-06.
+  with Grok Bot, ChatGPT and Claude was verified live over the overdeck.ai
+  relay on 2026-12-06: all three passed.
 
 At a machine's own address, nothing on overdeck.ai sees a tool call in plain text. The shared address mcp.overdeck.ai is the exception: overdeck.ai can read the traffic that goes through it.
 
@@ -385,9 +385,8 @@ does not connect, add the URL as a custom MCP server. On first use Grok Bot open
 an Overdeck sign-in page that shows an approval code. Approve it from your dashboard's Needs-you card by typing the code the page shows, or run `pan mcp oauth pending` then `pan mcp oauth approve <id> --code <code> --level read`, and choose the access level there
 (see [Sign in with OAuth](/configuration/mcp#sign-in-with-oauth)).
 
-Public MCP with Grok Bot has not been verified live yet; no live run is
-recorded in
-[`integrations/grok-bot/docs/verification.md`](https://github.com/eltmon/overdeck/blob/main/integrations/grok-bot/docs/verification.md).
+Public MCP with Grok Bot was verified live over the overdeck.ai relay on 2026-12-06 (see
+[`integrations/grok-bot/docs/verification.md`](https://github.com/eltmon/overdeck/blob/main/integrations/grok-bot/docs/verification.md)).
 
 The connector route does not work from Grok Bot's sandbox. On 2026-11-14
 Grok Bot ran the one-paste connect command three times and failed each
@@ -466,7 +465,7 @@ advertise it; the shared address does, so ChatGPT returns to
 `https://chatgpt.com/connector_platform_oauth_redirect` there.
 
 ChatGPT was verified live over the overdeck.ai relay on 2026-12-06
-([#5602](https://github.com/eltmon/overdeck/issues/5602)).
+([result](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7465796863)).
 
 ### Claude
 
@@ -509,7 +508,7 @@ Sign-in returns to `https://claude.ai/api/mcp/auth_callback` (Anthropic says it
 may move to `https://claude.com/api/mcp/auth_callback`; Overdeck accepts both).
 
 Claude was verified live over the overdeck.ai relay on 2026-12-06
-([#5602](https://github.com/eltmon/overdeck/issues/5602)).
+([result](https://github.com/eltmon/overdeck/issues/5602#issuecomment-7465796863)).
 
 ### Other MCP app
 

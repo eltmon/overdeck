@@ -8,7 +8,8 @@ prompts.
 Grok Bot runs on xAI's servers. Use Public MCP for it: the connector route
 does not work from Grok Bot's sandbox, which has no WebRTC egress
 ([PAN-5242](https://github.com/eltmon/overdeck/issues/5242)). Public MCP with
-Grok Bot has not been verified live yet; see
+Grok Bot was verified live over the overdeck.ai relay on 2026-12-06, with the
+URL added as a custom connector; see
 [`docs/verification.md`](docs/verification.md).
 
 ## Before you start
@@ -194,9 +195,11 @@ the new message.
 Version 0.1.0. Not published or listed in any catalog. What was checked
 before this release is recorded in [`docs/verification.md`](docs/verification.md).
 The connector route failed live from Grok Bot on 2026-11-14 (PAN-5242).
-Public MCP with Grok Bot has not been verified live yet. Grok's docs show
-`${VAR}` plugin variables only in `headers` and `env`, so whether Grok Bot
-expands `${OVERDECK_MCP_URL}` in `url` is not yet known; the live test is
+Public MCP with Grok Bot was verified live over the overdeck.ai relay on
+2026-12-06, with the URL added as a custom connector; see
+[`docs/verification.md`](docs/verification.md). Grok's docs show `${VAR}`
+plugin variables only in `headers` and `env`, so whether Grok Bot expands
+`${OVERDECK_MCP_URL}` in this plugin's `url` is not yet known; the live test is
 pending (see [`docs/url-variable-checkpoint.md`](docs/url-variable-checkpoint.md)).
 
 ## What it includes
