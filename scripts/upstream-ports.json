@@ -1402,5 +1402,173 @@
     "upstream": "t3code",
     "path": "apps/server/src/preview/ServerBrowser.ts",
     "commit": "3001ddd865"
+  },
+  {
+    "local": "packages/contracts/src/browser-cookie-import.ts",
+    "upstream": "t3code",
+    "path": "packages/contracts/src/browserImport.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/browser-import/cookieImportWizardLogic.ts",
+    "upstream": "t3code",
+    "path": "apps/web/src/components/settings/browserImportWizard.logic.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/__tests__/chromium-cookies.test.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/ChromiumCookies.test.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/__tests__/chromium-keys.test.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/ChromiumKeys.test.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/__tests__/cookie-database.test.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/CookieDatabase.test.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/__tests__/firefox-cookies.test.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/FirefoxCookies.test.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/__tests__/safari-cookies.test.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/SafariCookies.test.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/__tests__/source-state.test.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/Sources.test.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/__tests__/sources.test.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/Sources.test.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/chromium-cookies.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/ChromiumCookies.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/chromium-cookies.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/sources/browser-cookie-source-partition.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/chromium-keys.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/ChromiumKeys.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/chromium-keys.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/sources/browser-cookie-key.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/cookie-database.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/CookieDatabase.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/firefox-cookies.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/FirefoxCookies.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/import-plan.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/browser-cookie-import-write.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/json-cookies.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/imports/import-cookie-file.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/json-cookies.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/sources/browser-cookie-validation.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/json-cookies.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/sources/browser-cookie-source-partition.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/mutation-lock.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/mutation/cookie-mutation-lock.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/safari-cookies.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/SafariCookies.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/safari-cookies.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/SafariPermission.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/source-state.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/Sources.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/source-state.ts",
+    "upstream": "t3code",
+    "path": "packages/shared/src/HostProcess.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/sources.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/BrowserImport/Sources.ts",
+    "commit": "ea391565b00af800863f97d5ff8feb7e79215aff"
+  },
+  {
+    "local": "src/lib/browser/cookie-import/sources.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/sources/browser-cookie-source-profiles.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/session-cookies.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/session-restore/browser-session-cookie-snapshot-file.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
+  },
+  {
+    "local": "src/lib/browser/session-cookies.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/cookies/session-restore/browser-session-cookie-restore.ts",
+    "commit": "6d07da27398c72f494245f6acc335f596c0feaf9"
   }
 ]
