@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T05:15:56.000Z",
+  "updated": "2026-12-07T05:24:12.093Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -232,6 +232,11 @@
     "host-partitions-extract.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T05:15:55.999Z"
+    },
+    "linked-launch": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6047",
+      "claimedAt": "2026-12-07T05:24:12.093Z"
     }
   }
 }
