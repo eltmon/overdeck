@@ -4,17 +4,17 @@
     "created": "2026-12-08T01:20:23Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6327: Issue view and pickup controls redesign: next-step header, Overview tab, one pickup panel, backlog pickup column and forecast",
-    "updated": "2026-12-08T01:21:20.822Z"
+    "updated": "2026-12-08T01:22:22.542Z"
   },
   "plan": {
     "id": "pan-6327",
     "title": "Issue view and pickup controls redesign: next-step header, Overview tab, one pickup panel, backlog pickup column and forecast",
-    "status": "proposed",
+    "status": "running",
     "uid": "0207caca-a16f-435b-bc42-810b5ff04841",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-08T01:20:23Z",
-    "updated": "2026-12-08T01:21:20.822Z",
+    "updated": "2026-12-08T01:22:22.542Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6327",
@@ -1967,5 +1967,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
