@@ -874,6 +874,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
               <BacklogForecast
                 className="w-full h-full"
                 onSelectIssue={(id) => setSelectedNode(allNodes.find((nn) => nn.issueId === id) ?? null)}
+                statusOf={(id) => pickupById.get(id.toUpperCase())}
               />
             </div>
           )}
