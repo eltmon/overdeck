@@ -132,7 +132,8 @@ describe('BrowserEngineInstall (PAN-6336)', () => {
 
   it('ignores a cached status from before it mounted until its own read answers', async () => {
     statuses = [{ engine: INSTALLING, install: RUNNING(12) }]
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    // The app's QueryClient keeps data fresh for 30 s (main.tsx); the view must still read on mount.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } })
     client.setQueryData(['browser', 'status'], status({ engine: NOT_INSTALLED }))
     render(
       <QueryClientProvider client={client}>
@@ -143,6 +144,7 @@ describe('BrowserEngineInstall (PAN-6336)', () => {
     expect(screen.queryByRole('button', { name: 'Install browser engine' })).toBeNull()
     await flush()
     expect(screen.getByRole('status')).toHaveTextContent('Installing the browser engine… 12%')
+    expect(statusReads()).toBe(1)
   })
 
   it('calls onReady when the engine fails for a reason no install fixes', async () => {

@@ -64,6 +64,8 @@ export function BrowserEngineInstall({
   const status = useQuery({
     queryKey: ['browser', 'status'],
     queryFn: getBrowserHostStatus,
+    // The app's 30 s staleTime would skip the read on mount; this view needs its own answer.
+    refetchOnMount: 'always',
     refetchInterval: (query) => (installRunning(query.state.data) ? POLL_MS : false),
   })
   // After a click, the view stays on installing until the status read after the request says otherwise.
