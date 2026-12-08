@@ -826,7 +826,7 @@ describe('IssueDrawer', () => {
 
     renderDrawer();
 
-    fireEvent.click(await screen.findByTestId('pickup-strip-more'));
+    fireEvent.click(await screen.findByTestId('pickup-chip'));
     fireEvent.keyDown(screen.getByTestId('pickup-strip-popover'), { key: 'Escape' });
 
     expect(screen.queryByTestId('pickup-strip-popover')).toBeNull();

@@ -1,6 +1,6 @@
 import { useDerivedIssueState } from '../../lib/store';
 import { LoadingBoundary } from '../primitives/LoadingBoundary';
-import { PickupGateStrip } from './PickupGateStrip';
+import { PickupChip } from './PickupChip';
 import { PickupPanel } from './PickupPanel';
 import { pickupStageFor, type PickupStage } from './pickupStatus';
 import { usePickupState } from './usePickupState';
@@ -11,6 +11,7 @@ import { usePickupState } from './usePickupState';
 //   - pickupStatus.ts  — the one status function and the stage mapping
 //   - usePickupState.ts — the query (/api/backlog/issue-state) and the mutations
 //   - PickupPanel.tsx   — the full controls ('full' variant, and the popover body)
+//   - PickupChip.tsx    — the issue header's chip ('strip' variant)
 // This file picks the stage, handles loading and errors, and renders the variant.
 
 // PAN-6327: the stage mapping lives with the pickup status function.
@@ -28,7 +29,7 @@ export function PickupGateControls({ issueId, onOpenIssueBrowser, onReadPlan, va
   onOpenIssueBrowser?: (issueId: string) => void;
   /** Optional: open the plan (the issue view switches to its Plan tab). */
   onReadPlan?: () => void;
-  /** 'full': the panel. 'strip': the header control with the panel in a popover. */
+  /** 'full': the panel. 'strip': the header chip with the panel in a popover (D-5). */
   variant?: 'full' | 'strip';
   /** Omitted: `pickupStageFor(useDerivedIssueState(issueId)?.state)` (D-14). */
   stage?: PickupStage;
@@ -46,34 +47,32 @@ export function PickupGateControls({ issueId, onOpenIssueBrowser, onReadPlan, va
       </LoadingBoundary>
     );
   }
-  if (pickup.error || !pickup.loaded) {
-    const failure = <div className="text-[12px] text-destructive-foreground">{pickup.error ? String(pickup.error) : 'No pickup state'}</div>;
-    return variant === 'strip' ? <PickupGateStrip unavailable>{failure}</PickupGateStrip> : failure;
+  if (variant === 'strip') {
+    // `finished` returned above, so the chip's stage is open or picked-up.
+    const chipStage = stage === 'picked-up' ? 'picked-up' : 'open';
+    return (
+      <PickupChip
+        issueId={issueId}
+        pickup={pickup}
+        stage={chipStage}
+        unavailable={!!pickup.error || !pickup.loaded}
+        error={pickup.error}
+        onReadPlan={onReadPlan}
+        onOpenIssueBrowser={onOpenIssueBrowser}
+      />
+    );
   }
-
-  const panel = (
+  if (pickup.error || !pickup.loaded) {
+    return <div className="text-[12px] text-destructive-foreground">{pickup.error ? String(pickup.error) : 'No pickup state'}</div>;
+  }
+  return (
     <PickupPanel
       issueId={issueId}
       pickup={pickup}
       stage={stage}
-      host={variant === 'strip' ? 'issue' : host}
+      host={host}
       onReadPlan={onReadPlan}
       onOpenIssueBrowser={onOpenIssueBrowser}
     />
-  );
-  if (variant === 'full') return panel;
-
-  const { facts } = pickup;
-  return (
-    <PickupGateStrip
-      ready={facts.ready} blocksMain={facts.blocksMain} parked={facts.parked}
-      planned={facts.planned} released={facts.released} objection={facts.objection}
-      busy={pickup.busy} stage={stage === 'picked-up' ? 'picked-up' : 'open'}
-      onToggle={(field, value) => void pickup.toggleLabel(field, value)}
-      onRelease={() => void pickup.toggleLabel('released', true)}
-      onRecall={() => void pickup.toggleLabel('released', false)}
-    >
-      {panel}
-    </PickupGateStrip>
   );
 }
