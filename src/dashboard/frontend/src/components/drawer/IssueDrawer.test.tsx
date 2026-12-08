@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { WS_METHODS } from '@overdeck/contracts';
+import { WS_METHODS, type DashboardSnapshot } from '@overdeck/contracts';
 
 const wsTransportMock = vi.hoisted(() => ({
   subscribe: vi.fn(() => vi.fn()),
@@ -1180,7 +1180,7 @@ describe('conversation switching (PAN-2908 C-DETAIL)', () => {
     } as Parameters<typeof useDashboardStore.setState>[0]);
   }
 
-  it('opens conversation-first by default', () => {
+  it('opens on Conversation before the store is bootstrapped', () => {
     useDashboardStore.getState().openIssue('PAN-1');
     expect(useDashboardStore.getState().drawer.tab).toBe('conversation');
   });
@@ -1213,6 +1213,176 @@ describe('conversation switching (PAN-2908 C-DETAIL)', () => {
 
     expect(useDashboardStore.getState().drawer.tab).toBe('conversation');
     expect(screen.getByTestId('drawer-agent-meta')).toHaveTextContent('agent-pan-1-review-security');
+  });
+});
+
+describe('opening tab (PAN-6326)', () => {
+  const liveAgent = (id: string, overrides: Record<string, unknown> = {}) => ({
+    id,
+    issueId: 'PAN-1',
+    runtime: 'claude-code',
+    harness: 'claude-code',
+    model: 'gpt-5.5',
+    status: 'running',
+    role: 'work',
+    startedAt: '2026-05-18T00:00:00.000Z',
+    consecutiveFailures: 0,
+    killCount: 0,
+    ...overrides,
+  });
+
+  afterEach(() => {
+    useDashboardStore.setState({ bootstrapComplete: false } as Parameters<typeof useDashboardStore.setState>[0]);
+  });
+
+  it('opens a backlog issue on Overview and writes no tab to the URL', () => {
+    useDashboardStore.setState({ bootstrapComplete: true } as Parameters<typeof useDashboardStore.setState>[0]);
+    useDashboardStore.getState().openIssue('PAN-1');
+
+    renderDrawer();
+
+    expect(screen.getByTestId('drawer-tab-overview')).toHaveAttribute('aria-selected', 'true');
+    const params = new URLSearchParams(window.location.search);
+    expect(params.has('tab')).toBe(false);
+    expect(params.get('issue')).toBe('PAN-1');
+  });
+
+  it('opens a planned issue on Plan', () => {
+    useDashboardStore.setState({
+      bootstrapComplete: true,
+      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'planned' } },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    useDashboardStore.getState().openIssue('PAN-1');
+
+    renderDrawer();
+
+    expect(screen.getByTestId('drawer-tab-plan')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('opens an issue with a live agent on Conversation', () => {
+    useDashboardStore.setState({
+      bootstrapComplete: true,
+      agentsById: { 'agent-1': liveAgent('agent-1') },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    useDashboardStore.getState().openIssue('PAN-1');
+
+    renderDrawer();
+
+    expect(screen.getByTestId('drawer-tab-session')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('focuses the waiting agent when one has a pending question', () => {
+    useDashboardStore.setState({
+      bootstrapComplete: true,
+      agentsById: { 'agent-1': liveAgent('agent-1', { hasPendingQuestion: true }) },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    useDashboardStore.getState().openIssue('PAN-1');
+
+    renderDrawer();
+
+    expect(screen.getByTestId('drawer-tab-session')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('drawer-agent-meta')).toHaveTextContent('agent-1');
+  });
+
+  it('keeps a tab the caller named and writes it to the URL', () => {
+    useDashboardStore.setState({ bootstrapComplete: true } as Parameters<typeof useDashboardStore.setState>[0]);
+    useDashboardStore.getState().openIssue('PAN-1', 'tasks');
+
+    renderDrawer();
+
+    expect(screen.getByTestId('drawer-tab-tasks')).toHaveAttribute('aria-selected', 'true');
+    expect(window.location.search).toContain('tab=tasks');
+  });
+
+  it('ignores an unknown tab in the URL', () => {
+    useDashboardStore.setState({ bootstrapComplete: true } as Parameters<typeof useDashboardStore.setState>[0]);
+    window.history.replaceState(null, '', '/?issue=PAN-1&tab=nonsense');
+
+    renderDrawer();
+
+    expect(screen.getByTestId('drawer-tab-overview')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByTestId('drawer-tab-panel-nonsense')).not.toBeInTheDocument();
+  });
+
+  it('writes the tab to the URL after a tab click', () => {
+    useDashboardStore.setState({ bootstrapComplete: true } as Parameters<typeof useDashboardStore.setState>[0]);
+    useDashboardStore.getState().openIssue('PAN-1');
+
+    renderDrawer();
+    fireEvent.click(screen.getByTestId('drawer-tab-tasks'));
+
+    expect(window.location.search).toContain('tab=tasks');
+  });
+
+  it("does not move to another tab when the issue's state changes after open", () => {
+    useDashboardStore.setState({ bootstrapComplete: true } as Parameters<typeof useDashboardStore.setState>[0]);
+    useDashboardStore.getState().openIssue('PAN-1');
+
+    renderDrawer();
+    expect(screen.getByTestId('drawer-tab-overview')).toHaveAttribute('aria-selected', 'true');
+
+    act(() => {
+      useDashboardStore.setState({
+        agentsById: { 'agent-1': liveAgent('agent-1') },
+      } as Parameters<typeof useDashboardStore.setState>[0]);
+    });
+
+    expect(screen.getByTestId('drawer-tab-overview')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('chooses the opening tab once the store is bootstrapped', () => {
+    useDashboardStore.setState({ bootstrapComplete: false } as Parameters<typeof useDashboardStore.setState>[0]);
+    useDashboardStore.getState().openIssue('PAN-1');
+    expect(useDashboardStore.getState().drawer.tabSource).toBe('pending');
+    expect(useDashboardStore.getState().drawer.tab).toBe('conversation');
+
+    renderDrawer();
+
+    const snapshot: DashboardSnapshot = {
+      sequence: 1,
+      agents: [],
+      specialists: [],
+      reviewStatuses: [],
+      issues: [issue],
+      channelPermissionRequests: [],
+      timestamp: '2026-05-18T00:00:00.000Z',
+    };
+    act(() => {
+      useDashboardStore.getState().syncSnapshot(snapshot);
+    });
+
+    const drawer = useDashboardStore.getState().drawer;
+    expect(drawer.tabSource).toBe('auto');
+    expect(drawer.tab).toBe('overview');
+    expect(new URLSearchParams(window.location.search).has('tab')).toBe(false);
+  });
+
+  it('keeps the chosen tab when the drawer syncs from the URL again for the same issue', () => {
+    useDashboardStore.setState({ bootstrapComplete: true } as Parameters<typeof useDashboardStore.setState>[0]);
+    useDashboardStore.getState().openIssue('PAN-1');
+
+    renderDrawer();
+    expect(screen.getByTestId('drawer-tab-overview')).toHaveAttribute('aria-selected', 'true');
+
+    act(() => {
+      useDashboardStore.setState({
+        agentsById: { 'agent-1': liveAgent('agent-1') },
+      } as Parameters<typeof useDashboardStore.setState>[0]);
+      useDashboardStore.getState().syncDrawerFromUrl();
+    });
+
+    expect(screen.getByTestId('drawer-tab-overview')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it("does not write the rule's waiting agent to the URL", () => {
+    useDashboardStore.setState({
+      bootstrapComplete: true,
+      agentsById: { 'agent-1': liveAgent('agent-1', { hasPendingQuestion: true }) },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+
+    useDashboardStore.getState().openIssue('PAN-1');
+
+    expect(new URLSearchParams(window.location.search).has('agent')).toBe(false);
   });
 });
 

@@ -75,7 +75,7 @@ The drawer and the Stage issue tab render one issue view: `IssueTitleRow` and th
 | Frame | `IssueDrawer`: scrim and a 980px slide-over | `Stage/cockpit/IssueMissionControl.tsx`: the Command Deck centre pane, route `/command-deck/:project/:issue` |
 | `IssueDetail` density | `drawer` | `page` |
 | Header | the same three-row header (PAN-6327); the title is an `h2`; trailing: an icon-only tracker link (`Open <ID> on its tracker`) and the close button | the same three-row header; the title is an `h1`; leading: the `project / Issues /` breadcrumb (from a 900px container); trailing: the tracker link with the word **Tracker** |
-| Tab state | the dashboard store and the URL (`?issue=…&tab=…`) | frame state, read once from `?tab=` through `resolveIssueTab` |
+| Tab state | the dashboard store and the URL (`?issue=…`, plus `&tab=…` once a tab is named) | frame state; read from `?tab=` through `resolveIssueTab` and written back on every tab click (`history.replaceState`) |
 | Overview footer | none | the launch composition |
 
 **The header has three rows (PAN-6327 D-1).** `IssueTitleRow` is a container-query root. Row A, the meta row (`data-row="meta"`), holds the breadcrumb (Stage only), the issue id, the derived state badge, a spacer, the cost, the next step, the **Actions** menu, the tracker link and the close button (drawer only); no label in it wraps. Row B is the title alone, clamped at two lines in both shells, with the full title in its `title` attribute. Row C is the pipeline strip in `IssueDetail`: the steps, one status sentence, then the chips.
@@ -99,6 +99,26 @@ The drawer and the Stage issue tab render one issue view: `IssueTitleRow` and th
 | `MERGED` | **Close out** outlined |
 
 A done or cancelled issue shows **Reopen**, outlined. Message agent left the header (D-4): the Conversation composer does the same thing, and the action stays in the Actions menu.
+
+### Opening tab (PAN-6326)
+
+The tab an issue opens on when no tab is named is chosen by one pure function, `openingIssueTab` (`components/issue-detail/issueTabs.ts`), used by both shells. First match wins:
+
+| # | Condition | Opening tab |
+| --- | --- | --- |
+| 1 | an agent of the issue waits for the operator (`attention === 'needs-you'`, or a live agent has `hasPendingQuestion === true`) | conversation |
+| 2 | an agent of the issue is live | conversation |
+| 3 | the derived state is `working`, `in-review` or `changes-requested` | conversation |
+| 4 | the derived state is `planned` | plan |
+| 5 | anything else (`backlog`, `parked`, `ready`, `merged`, `closed`, or no derived state) | overview |
+
+An explicit tab always wins over this rule, in order: the URL's `?tab=`, then a tab a caller passed to `openIssue`, then the rule above.
+
+The URL carries `tab=` only once a tab is explicit; opening an issue with no named tab writes `?issue=<id>` with no `tab=`. A link opened later with no `tab=` therefore chooses the opening tab again, from the issue's state at that time.
+
+Before the store is bootstrapped, a shell with no explicit tab shows Conversation, and chooses the opening tab once bootstrapping completes. A cold page load of a link with no tab can therefore switch from Conversation to another tab one time; this is accepted.
+
+The Stage issue tab ignores, and does not write, a `?tab=` that belongs to another issue's cockpit route, so a newly mounted pane does not inherit the previous issue's tab.
 
 - **Pipeline strip** — `IssuePipelineStrip`, row C of the header. The six phases are compact buttons; a phase is enabled only when an agent with that phase's role exists, and a click opens that agent's conversation. The Review button shows `<done>/<total>` reviewers once review has started. Beside the steps, on every tab, sits the status sentence: the `StatusNarrative` headline in `pipeline-narrative` (PAN-6327). A button's look is its kind; the first match wins:
 
@@ -133,7 +153,7 @@ A done or cancelled issue shows **Reopen**, outlined. Message agent left the hea
 
   **The pickup panel** (`PickupPanel`) states the verdict, then the objection notice when there is one, then "It needs all three" (Ready, Planned, Released, with **Release** and **Recall**), "Your call" (**Its turn**: In order, First, Never; **Park**) and "When it merges" (**Blocks main**: its pull request merges on its own and does not wait for a merge batch). Release and Recall are offered only in the `open` stage; a picked-up issue shows the verdict and the Blocks main row, and a finished issue shows only the verdict. There is no planning-mode control: nothing read it.
 - **Banner slot** — `IssueBannerSlot`, under the strip, above the tabs. It renders exactly one of the following, first match wins: a `NeedsYouSlot` whose top item is a waiting (`awaiting_input`) or stuck (`stuck`) agent; the `PausedBanner`, when any agent of the issue has `paused === true`; a `NeedsYouSlot` for any other item (`blocker`, `pickup_gate`, `ready_for_merge`, `stopped`); or nothing. The paused banner takes the `paused` rung of the existing needs-you priority ladder, because it lists every paused agent with its reason and its own Unpause button.
-- **Tabs** — one tab set, Overview first (PAN-6327 D-8): Overview, Conversation, Tasks, Plan, Changes, Activity, Decisions (Deft issues only), Discussion, Skills. Entry ids: `overview`, `session`, `tasks`, `plan`, `changes`, `activity`, `decisions`, `discussion`, `skills`. Overview was labelled Details; its id and values did not change. The strip scrolls sideways instead of wrapping. There is no second state field: a view is selected by the tab value itself, resolved by the one pure function `resolveIssueTab`, which maps every value either shell has ever accepted to an entry and a view. The Stage tab opens Conversation when no tab is named or the value is unknown (D-4); with no agent, Conversation shows the start surface.
+- **Tabs** — one tab set, Overview first (PAN-6327 D-8); the tab an issue opens on is chosen by `openingIssueTab` (see Opening tab): Overview, Conversation, Tasks, Plan, Changes, Activity, Decisions (Deft issues only), Discussion, Skills. Entry ids: `overview`, `session`, `tasks`, `plan`, `changes`, `activity`, `decisions`, `discussion`, `skills`. Overview was labelled Details; its id and values did not change. The strip scrolls sideways instead of wrapping. There is no second state field: a view is selected by the tab value itself, resolved by the one pure function `resolveIssueTab`, which maps every value either shell has ever accepted to an entry and a view. When no tab is named, or the named value is unknown, both shells open on the tab `openingIssueTab` chooses (see Opening tab); with no agent, Conversation shows the start surface.
 
 | Tab value | Entry | View | Both shells pass |
 | --- | --- | --- | --- |

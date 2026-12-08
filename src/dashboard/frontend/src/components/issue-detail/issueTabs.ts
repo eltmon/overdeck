@@ -66,3 +66,27 @@ export function entryClickValue(entry: IssueTabEntryId, current: string): IssueT
   if (now?.entry === entry) return now.value;
   return ISSUE_TAB_VIEWS[entry]?.[0]?.value ?? (entry as IssueTabValue);
 }
+
+/** What the opening-tab rule needs to know about one issue. */
+export interface OpeningTabInput {
+  /** `DerivedIssueState.state`; null or undefined when the issue has no derived state. */
+  state: string | null | undefined;
+  /** `DerivedIssueState.attention`. */
+  attention: string | null | undefined;
+  /** The issue's agents. `ended` is true when the agent's status is `stopped`, `dead` or `failed`. */
+  agents: ReadonlyArray<{ id: string; ended: boolean; hasPendingQuestion?: boolean }>;
+}
+
+export interface OpeningTab { value: IssueTabValue; agentId?: string }
+
+/** The tab an issue opens on when no tab was named. First match wins. */
+export function openingIssueTab(input: OpeningTabInput): OpeningTab {
+  const live = input.agents.filter((agent) => !agent.ended);
+  const waiting = live.find((agent) => agent.hasPendingQuestion === true);
+  if (waiting) return { value: 'conversation', agentId: waiting.id };
+  if (input.attention === 'needs-you') return { value: 'conversation' };
+  if (live.length > 0) return { value: 'conversation' };
+  if (input.state === 'working' || input.state === 'in-review' || input.state === 'changes-requested') return { value: 'conversation' };
+  if (input.state === 'planned') return { value: 'plan' };
+  return { value: 'overview' };
+}
