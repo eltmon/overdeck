@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6321",
   "created": "2026-12-08T00:02:48.077Z",
-  "updated": "2026-12-08T00:14:14.589Z",
+  "updated": "2026-12-08T00:26:16.541Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,6 +50,10 @@
     "docs-changelog-and-architecture.ac2": {
       "status": "completed",
       "doneAt": "2026-12-08T00:14:14.589Z"
+    },
+    "portal-plan-dialog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-08T00:26:16.540Z"
     }
   }
 }
