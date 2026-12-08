@@ -4,17 +4,17 @@
     "created": "2026-12-08T12:15:01Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6336: Install the browser engine automatically (install, sync, first use, linked machines); replace the 'run pan browser setup' prompt with an Install button",
-    "updated": "2026-12-08T12:29:45.260Z"
+    "updated": "2026-12-08T12:30:28.184Z"
   },
   "plan": {
     "id": "pan-6336",
     "title": "Install the browser engine automatically (install, sync, first use, linked machines); replace the 'run pan browser setup' prompt with an Install button",
-    "status": "proposed",
+    "status": "running",
     "uid": "d93f5ef3-a3f1-4b1d-a463-b0a70734c659",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-08T12:15:01Z",
-    "updated": "2026-12-08T12:29:45.260Z",
+    "updated": "2026-12-08T12:30:28.184Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6336",
@@ -1073,5 +1073,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
