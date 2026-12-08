@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6321",
   "created": "2026-12-08T00:02:48.077Z",
-  "updated": "2026-12-08T00:08:25.637Z",
+  "updated": "2026-12-08T00:08:51.687Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "portal-plan-dialog.ac3": {
       "status": "completed",
       "doneAt": "2026-12-08T00:08:25.636Z"
+    },
+    "drawer-aside-no-transform": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6321",
+      "claimedAt": "2026-12-08T00:08:51.687Z"
     }
   }
 }
