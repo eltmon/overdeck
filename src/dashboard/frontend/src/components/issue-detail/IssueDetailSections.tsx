@@ -44,14 +44,18 @@ export function useDrawerWorkspace(issueId: string) {
   });
 }
 
-export function WorkspaceSection({ issueId }: { issueId: string }) {
+export function WorkspaceSection({ issueId, bare = false }: {
+  issueId: string;
+  /** PAN-6327: inside the Overview's Workspace section, whose heading frames it: no card, no label. */
+  bare?: boolean;
+}) {
   const { data: workspace } = useDrawerWorkspace(issueId);
 
   if (!workspace?.exists || !workspace.path) return null;
 
   return (
-    <section data-testid="drawer-workspace-section" className="rounded-[var(--radius)] border border-border bg-card p-[14px]">
-      <div className="mb-[8px] text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Workspace</div>
+    <section data-testid="drawer-workspace-section" className={bare ? undefined : 'rounded-[var(--radius)] border border-border bg-card p-[14px]'}>
+      {bare ? null : <div className="mb-[8px] text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Workspace</div>}
       <div className="flex items-center justify-between gap-[12px]">
         <div className="min-w-0 truncate font-mono text-[11px] leading-[18px] text-muted-foreground" title={workspace.path}>
           {workspace.path}
