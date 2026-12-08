@@ -225,7 +225,7 @@ function TaskItem({ task, planDoc }: { task: TaskTask; planDoc: XBriefDocument |
   const [expanded, setExpanded] = useState(false);
   const statusBucket = taskStatusBucket(task.status);
   const planItem = planDoc ? findPlanItemForTask(task, planDoc) : undefined;
-  const acs = (planItem?.subItems ?? []).filter(s => s.metadata?.kind === 'acceptance_criterion');
+  const acs = (planItem?.items ?? planItem?.subItems ?? []).filter(s => s.metadata?.kind === 'acceptance_criterion');
   const completedAcs = acs.filter(s => s.status === 'completed').length;
   const hasACs = acs.length > 0;
 
@@ -337,7 +337,7 @@ function PlanItemDetail({ item, doc, tasks }: PlanItemDetailProps) {
 
   const itemById = (id: string) => doc.plan.items.find(i => i.id === id);
 
-  const acs = (item.subItems ?? []).filter(s => s.metadata?.kind === 'acceptance_criterion');
+  const acs = (item.items ?? item.subItems ?? []).filter(s => s.metadata?.kind === 'acceptance_criterion');
   const completedAcs = acs.filter(s => s.status === 'completed').length;
 
   // All narrative fields (not just Action)

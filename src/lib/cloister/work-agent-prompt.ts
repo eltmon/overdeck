@@ -9,6 +9,7 @@ import { resolveVerificationTestsMode } from './verification-tests-mode.js';
 import { getReadableWorkspacePanPaths, readWorkspaceContext, readFeedback, writeWorkspaceContext, resolvePlanningDraftPath } from '../pan-dir/index.js';
 import { findPlanSync, readWorkspacePlanSync, readPlanSync, readWorkspacePlan } from '../xbrief/io.js';
 import { createActiveSlice, getDispatchableItems } from '../xbrief/dag.js';
+import { subItemsOf } from '../xbrief/types.js';
 import { loadConfigSync } from '../config.js';
 import { createJiraTrackerForProject, createTrackerFromConfig } from '../tracker/factory.js';
 import { NotImplementedError } from '../tracker/interface.js';
@@ -477,7 +478,7 @@ export async function writeStoryFeatureContext(workspacePath: string, issueId: s
               item.id.toLowerCase().includes(issueId.toLowerCase()),
             );
             const itemsSection = storyItems.map(item => {
-              const subItems = item.subItems?.map(s => `  - ${s.title} (${s.status})`).join('\n') || '';
+              const subItems = subItemsOf(item).map(s => `  - ${s.title} (${s.status})`).join('\n') || '';
               return `- **${item.id}**: ${item.title} (${item.status})${item.narrative?.Action ? `\n  - Action: ${item.narrative.Action}` : ''}${subItems ? `\n${subItems}` : ''}`;
             }).join('\n');
 

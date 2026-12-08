@@ -46,9 +46,12 @@ export function createOrderPrdLookup(stateRoot: string): (issueId: string) => bo
 
 export function hasOrderIssuePrd(stateRoot: string, issueId: string): boolean {
   const lower = issueId.toLowerCase();
+  const upper = issueId.toUpperCase();
   const draftPaths = [
     join(stateRoot, 'drafts', `${lower}.md`),
     join(stateRoot, '.pan', 'drafts', `${lower}.md`),
+    join(stateRoot, 'drafts', `${upper}.md`),
+    join(stateRoot, '.pan', 'drafts', `${upper}.md`),
   ];
   if (draftPaths.some(hasNonEmptyFile)) return true;
 

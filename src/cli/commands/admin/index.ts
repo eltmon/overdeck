@@ -89,7 +89,7 @@ export async function registerAdminCommands(
   await groups.register('db');
 
   // pan task — canonical beads mutation door (top level: the work-agent
-  // prompts instruct `pan task close|claim|...`; PAN-2564 FR-9/WI-13).
+  // prompts instruct `pan task claim|done|...`; PAN-2564 FR-9/WI-13).
   // Also kept under pan admin beads for the reconcile/migration-gate docs.
 
   // pan admin config — configuration management

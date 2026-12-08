@@ -149,13 +149,18 @@ function findWorkspaceRoot(start: string): string | null {
   }
 }
 
-function readPrdDraftText(workspacePath: string, issueId: string): string | undefined {
-  const path = join(workspacePath, PAN_DIRNAME, 'drafts', `${issueId}.md`);
-  try {
-    return existsSync(path) ? readFileSync(path, 'utf-8') : undefined;
-  } catch {
-    return undefined;
+/** The workspace PRD text for the trace-coverage lint: `pan-123.md` (canonical) or legacy `PAN-123.md`. */
+export function readPrdDraftText(workspacePath: string, issueId: string): string | undefined {
+  const draftsDir = join(workspacePath, PAN_DIRNAME, 'drafts');
+  for (const name of [`${issueId.toLowerCase()}.md`, `${issueId.toUpperCase()}.md`]) {
+    const path = join(draftsDir, name);
+    try {
+      if (existsSync(path)) return readFileSync(path, 'utf-8');
+    } catch {
+      return undefined;
+    }
   }
+  return undefined;
 }
 
 /**
@@ -170,7 +175,7 @@ export function formatPrdGateFailureMessage(
   if (result.reason === 'too-short') {
     return `✗ PRD-first gate: PRD draft too short for ${issueId}. Found ${result.path} (${result.lineCount} lines; minimum is ${MIN_PRD_LINES}). Expand it into a real implementation brief, then re-run finalize. For a genuinely trivial issue use --no-prd.`;
   }
-  const canonical = draftRootHint ? getIssueDraftPath(draftRootHint, issueId) : `.pan/drafts/${issueId}.md`;
+  const canonical = draftRootHint ? getIssueDraftPath(draftRootHint, issueId) : `.pan/drafts/${issueId.toLowerCase()}.md`;
   return `✗ PRD-first gate: no PRD draft found for ${issueId}. Write ${canonical} first (roles/plan.md, Outputs #1), then re-run finalize. For a genuinely trivial issue use --no-prd.`;
 }
 
@@ -231,7 +236,7 @@ export async function runCritiqueStep(
   let result = evaluateCritiqueGate(gateInput);
 
   if (!result.ok && (result.kind === 'missing' || result.kind === 'stale')) {
-    if (!prdPath) return refuse(`critique requires the workspace PRD .pan/drafts/${input.issueId}.md`, result);
+    if (!prdPath) return refuse(`critique requires the workspace PRD .pan/drafts/${input.issueId.toLowerCase()}.md`, result);
     const plannerId = `planning-${input.issueId.toLowerCase()}`;
     let critic: Awaited<ReturnType<typeof resolvePlanCritic>>;
     try {
@@ -489,7 +494,7 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
       console.log(chalk.cyan('Planning is finalized. Promotion skipped (--no-promote).'));
       console.log(chalk.dim('Run `pan plan done ' + issueId + '` or click Done in the dashboard to promote.'));
     } else if (promoted) {
-      console.log(chalk.green('✓ Planning promoted to main — issue is ready for implementation.'));
+      console.log(chalk.green(`✓ Plan committed on the feature branch (feature/${issueId.toLowerCase()}); it reaches main when the PR merges. Issue is ready for implementation.`));
       if (promoteMessage) console.log(chalk.dim('  ' + promoteMessage));
       if (workAgentSpawned) {
         console.log(chalk.green('✓ Work agent spawned — implementation in progress.'));
@@ -525,8 +530,8 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
 
 /**
  * Chain plan-finalize into the dashboard's complete-planning endpoint so the
- * canonical spec is promoted to main and the issue transitions to Planned
- * without requiring a human Done click. The route defers its session kill
+ * canonical spec and PRD are committed on the issue's feature branch and the
+ * issue transitions to Planned without requiring a human Done click. The route defers its session kill
  * until after the response is flushed so callers running inside the planning
  * tmux session still see this response.
  */

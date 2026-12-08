@@ -55,8 +55,9 @@
 ## Planning artifacts (xBRIEF v0.8, PAN-1124; relocated under `.pan/` by PAN-3917)
 - PRD drafts: `<planHome>/.pan/drafts/<issue>.md` (human-mutable narrative), committed on the feature branch.
 - Spec: `<planHome>/.pan/specs/<date>-<ISSUE>-<slug>.xbrief.json` — immutable after planning except `plan.status`.
-- Project continue state: `<planHome>/.pan/continues/<issue>.xbrief.json` (written by `pan task`).
-- Workspace continue state: `<workspace>/.overdeck/continue.json` (gitignored); item status changes go to its `statusOverrides`, never the spec.
+- Project continue state: `<planHome>/.pan/continues/<ISSUE>.xbrief.json` (uppercase id, e.g. `PAN-123.xbrief.json`; written by `pan task`). Its `items` map is the only home for item status and claims; `pan task claim` writes `in_progress`.
+- Workspace continue state: `<workspace>/.overdeck/continue.json` (gitignored): decisions, hazards, git state and `tierOverrides` (read by `readTierOverrides`, `src/lib/xbrief/io.ts`); never item status, never the spec.
+- xBRIEF v0.6+ nests acceptance criteria under `items`; v0.5 used `subItems`. Read both through `subItemsOf()` (`src/lib/xbrief/types.ts`); the frontend has no shared import and inlines `item.items ?? item.subItems ?? []`.
 - Legacy `${OVERDECK_HOME}/state/<project>/…` and the `overdeck-state` branch are retired (branch archived, never delete it).
 - Agent transcripts: `sessions.json` under `~/.overdeck/agents/<id>/` is the append-only session index; `session.id` is gone (PAN-3950). One async resolver, `src/lib/agents/transcript-resolver.ts`, interprets agent directories; per-harness path formulas live only in `src/lib/runtimes/*`. Conversation search: `chunks.session_id` is always the JSONL basename; subagent chunks carry `parent_session_id`; palette hits on unregistered UUIDs are read-only via the exact-UUID fallback in `conversation-reads.ts` (PAN-3982).
 

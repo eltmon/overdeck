@@ -4,7 +4,7 @@ Overdeck uses [xBRIEF](https://github.com/deftai/xBRIEF) for machine-readable wo
 
 ## Task state and concurrency
 
-The xBRIEF checklist is the task source of truth. Completion state lives in `.pan/continues/<issue-lowercase>.xbrief.json`, plus the `Item: <item-id>` trailer on the commit that finished it — nothing is duplicated into a separate pipeline record.
+The xBRIEF checklist is the task source of truth. Completion state lives in `.pan/continues/<ISSUE>.xbrief.json` (uppercase issue id, for example `PAN-123.xbrief.json`), plus the `Item: <item-id>` trailer on the commit that finished it — nothing is duplicated into a separate pipeline record.
 
 Agents use the smallest loop: `pan task next`, `pan task claim <item-id>`, implement and push the change, then `pan task done <item-id>`. `pan task done` verifies the pushed commit carries the `Item:` trailer before recording completion in the continue file. `pan task claim` refuses (exit 1, nothing written) when a running agent holds the item, or holds another item whose `files_scope` overlaps it — a low-confidence `files_scope` on either side counts as overlap, since Overdeck can't prove the two touch different files. Liveness is read live at claim time, never leased or cached. Two concurrent `pan task claim` processes on the same item are serialized by the task-state lock, so exactly one wins; the loser rereads the plan and selects the next dispatchable item. `--steal` is the foreman/operator override for both refusal kinds — a worker should never pass it.
 
@@ -28,7 +28,7 @@ Overdeck emits `"version": "0.8"` for new documents (see the emission rules abov
 
 v0.6+ uses nested `items` for acceptance-criterion child items. Legacy v0.5 `subItems` are still read as an alias, and readers prefer `items` when both fields are present.
 
-The item status enum includes `failed` in addition to `draft`, `proposed`, `approved`, `pending`, `running`, `completed`, `blocked`, and `cancelled`.
+The item status enum includes `failed` in addition to `draft`, `proposed`, `approved`, `pending`, `running`, `completed`, `blocked`, and `cancelled`. Continue-file item statuses may also be `in_progress`, which `pan task claim` writes.
 
 ## Migration from vBRIEF
 
@@ -69,7 +69,7 @@ When origin has moved, the push replays only the `.pan/` commits onto it and pus
   backlog/sequence.md
 ```
 
-The canonical spec is immutable after planning except for lifecycle status changes and explicit re-planning. The verification gate enforces this with the `plan-integrity` check ([PIPELINE-GATES.md](PIPELINE-GATES.md#plan-integrity-gate-pan-1728)). Task claims and completion state live in the matching `continues/<issue>.xbrief.json` file, keyed by commit trailers — never in a separate pipeline record.
+The canonical spec is immutable after planning except for lifecycle status changes and explicit re-planning. The verification gate enforces this with the `plan-integrity` check ([PIPELINE-GATES.md](PIPELINE-GATES.md#plan-integrity-gate-pan-1728)). Task claims and completion state live in the matching `continues/<ISSUE>.xbrief.json` file, keyed by commit trailers — never in a separate pipeline record.
 
 #### Workspace runtime state
 
@@ -92,7 +92,7 @@ PRDs and xBRIEFs are distinct artifacts that flow through the same pipeline:
 1. **PRD drafted** — a human writes a markdown PRD to `.pan/drafts/<issue>.md`, or a planning agent authors a workspace-local draft that gets promoted there. `pan plan finalize` enforces the PRD's existence (PRD-first gate, PAN-2234), never overwriting an existing canonical draft.
 2. **Plan critique (flagged plans)** — a plan is flagged when its issue carries the label `architecture`, `substrate-improvement` or `security`, or when `pan plan finalize --critic` runs (PAN-4341). `roles.plan.sub.critic.model` must name a model from a different family than the planner; it has no default. `pan plan finalize` dispatches one read-only worker (`plan-critic-r<N>`) with `roles/plan-critic.md` and the inlined draft, then writes `.pan/drafts/<stem>-critique.md` (round 2: `<stem>-critique-2.md`). Line 1 of that file is `plan-digest: <sha256>` over the draft without its lifecycle and finalize-stamp fields, so the stamp does not invalidate it. Findings are headings `## blocks-the-design|sharpens-framing|footnote: <title>`; each `blocks-the-design` title needs a `### <title>` heading under `## Critique response` in the PRD. A changed draft makes the critique stale and triggers the next round. After two rounds finalize proceeds, and complete-planning lists unanswered titles under `### Unresolved after two critic rounds` in the PRD. Nothing is stored: each run derives the gate from the critique files, the draft and git history. A refusal exits 5; the Done button and `pan plan done` return 422 when a required critique is missing or unanswered, and never start a critic.
 3. **Planning completes** — the planning agent converts the PRD into a machine-readable workspace xBRIEF, stamps it `status: "proposed"`, and `complete-planning` promotes it into `.pan/specs/` on the feature branch. The finalize commit carries a `Plan-Finalized: <sha256>` trailer (the SHA-256 of the spec's bytes) in the repo that holds the spec; for a polyrepo `pan_records.repo` project that is a second commit in the nested plan-home repo. Complete-planning then pushes `feature/<id>` to origin with an explicit refspec, so the exact destination is independent of local Git defaults and the same-named feature upstream remains unchanged; a failed push is reported as `gitPushed: false`, not an error. For GitHub issues, `complete-planning` then adds the `planned` label, only after the spec is written and only when it is on disk; starting a planning session adds only the `planning` label (PAN-3953). Explicit `--no-promote` leaves the spec at `status: "proposed"` for a human to promote later with `pan plan done <issue-id>`. If the complete-planning POST is not confirmed (an HTTP error, an unreachable dashboard, or the 90 s timeout), `pan plan finalize` tries to write `<workspace>/.overdeck/pending-promotion.json`, emits an error activity entry, and exits 1. No process reads that marker (its reconciler was removed in PAN-3917); the operator finishes promotion with `pan plan done <issue-id>`. Neither CLI command sends `autoSpawn`: the route decides auto-start by reading the consent record (`resolveAutoSpawnOnFinalize` with no request value), which never starts a new consent generation. Finalize reads the same record with `readAutoSpawnOnFinalizeFlagAsync` (`src/lib/planning/auto-spawn-consent.ts`) only to word its output.
-4. **Work starts** — `pan start` sets the spec's top-level `status` to `"active"` and `plan.status` to `"running"` in the issue's base workspace (`<project>/workspaces/feature-<issue>`), uncommitted; it touches only lifecycle status fields, which the `plan-integrity` check allows. `pan task` and `pan done` are what commit it — `pan done` commits any pending `.pan/continues/` and `.pan/specs/` changes before it rebases (PAN-4225). Work agents read the canonical spec via `findPlan()` and track item progress in `.pan/continues/<issue>.xbrief.json`. `pan start --plan skip` (and the dashboard's auto-start spawn) skips planning and synthesizes a minimal one-item spec straight into the issue workspace's plan home, `<project>/workspaces/feature-<issue>/.pan/specs/`, never the primary checkout; it is uncommitted until `pan done` commits it, and `plan-integrity` takes that first branch commit as the plan's reference (`first-add`) (PAN-5316).
+4. **Work starts** — `pan start` sets the spec's top-level `status` to `"active"` and `plan.status` to `"running"` in the issue's base workspace (`<project>/workspaces/feature-<issue>`), uncommitted; it touches only lifecycle status fields, which the `plan-integrity` check allows. `pan task` and `pan done` are what commit it — `pan done` commits any pending `.pan/continues/` and `.pan/specs/` changes before it rebases (PAN-4225). Work agents read the canonical spec via `findPlan()` and track item progress in `.pan/continues/<ISSUE>.xbrief.json`. `pan start --plan skip` (and the dashboard's auto-start spawn) skips planning and synthesizes a minimal one-item spec straight into the issue workspace's plan home, `<project>/workspaces/feature-<issue>/.pan/specs/`, never the primary checkout; it is uncommitted until `pan done` commits it, and `plan-integrity` takes that first branch commit as the plan's reference (`first-add`) (PAN-5316).
 5. **Active plan repair** — if an item's declared scope and verification are mechanically incompatible, stop its running work session and return the issue to planning. Preserve stable item IDs, repair the ownership or verification in the planning draft, and re-finalize it. Planning quality-lints the replacement and rewrites the same canonical filename; matching continue-file state continues to apply.
 6. **Work completes** — close-out does not write the spec: `status` is derived from the merged PR, not recorded by close-out itself (PAN-4225). Because of this, `pan scope restore` refuses for a merged issue — its spec on main stays `active`, which restore treats as already active rather than something to restore from.
 
@@ -111,7 +111,7 @@ draft ──► proposed ──► active ──► completed
 | (new) → draft | `pan plan` starts | PRD written to `.pan/drafts/` |
 | draft → proposed | Planning completes | xBRIEF created in `.pan/specs/` with `status: "proposed"` |
 | proposed → active | `pan start` | Status field updated to `"active"`; agents read through `findPlan()` |
-| active → completed | PR merges | Status field updated to `"completed"` |
+| active → completed | `pan scope complete` (nothing automatic: merging leaves the field alone; the merged PR is the evidence) | Status field updated to "completed" |
 | active → cancelled | Issue closed | Status field updated to `"cancelled"` |
 
 ### Issue-Keyed Filenames
@@ -132,14 +132,14 @@ If `slugify()` receives an empty or all-special-character title, it returns `'pl
 
 ### Workspace Spec (PAN-1124: single-spec-on-main)
 
-There is no workspace-local copy of the spec during work execution. Work agents read the canonical spec directly from `.pan/specs/` via `findPlan()`. Item/subItem status updates are tracked in `.pan/continues/<issue>.xbrief.json`. `readWorkspacePlan()` returns a merged view (canonical spec + continue-file overlay) so callers see a complete document with up-to-date statuses. Planning may write a workspace draft; finalization validates that draft, replaces the canonical document, and leaves the draft non-canonical.
+There is no workspace-local copy of the spec during work execution. Work agents read the canonical spec directly from `.pan/specs/` via `findPlan()`. Item/subItem status updates are tracked in `.pan/continues/<ISSUE>.xbrief.json`. `readWorkspacePlan()` returns a merged view (canonical spec + continue-file overlay) so callers see a complete document with up-to-date statuses. Planning may write a workspace draft; finalization validates that draft, replaces the canonical document, and leaves the draft non-canonical.
 
 ### Concurrency Model
 
 | Resource | Writer | Readers | Contention |
 |----------|--------|---------|------------|
 | `.pan/specs/<file>` | Planning and lifecycle writers only — per-issue writers (finalize promotion, `pan start --plan skip` synthesis, the start-time status flip) write the issue's base workspace copy, never the primary checkout (PAN-4225, PAN-5316) | Dashboard, agents (via `findPlan()`) | None — structure is immutable during work; explicit re-planning may replace the document at the same canonical filename |
-| `.pan/continues/<issue>.xbrief.json` | `pan task claim`/`done`/`block`/`unblock`/`reopen`/`cancel`; also server-side writers (verification/review/CI/UAT feedback, resume/reopen/plan-restart session history) — always the issue's base workspace copy, never the primary checkout, and skipped (nothing written) once that workspace is gone (PAN-4225) | Dashboard, agents — readers check the workspace copy first, then the primary | `pan task` verbs: serialized per issue by the task-state lock (`overdeck-task-state.lock` in the plan home's git dir). Server-side writers take no lock and can race each other's read-modify-write on the same file — a recorded residual lost-update window (PAN-4225) |
+| `.pan/continues/<ISSUE>.xbrief.json` | `pan task claim`/`done`/`block`/`unblock`/`reopen`/`cancel`; also server-side writers (verification/review/CI/UAT feedback, resume/reopen/plan-restart session history) — always the issue's base workspace copy, never the primary checkout, and skipped (nothing written) once that workspace is gone (PAN-4225) | Dashboard, agents — readers check the workspace copy first, then the primary | `pan task` verbs: serialized per issue by the task-state lock (`overdeck-task-state.lock` in the plan home's git dir). Server-side writers take no lock and can race each other's read-modify-write on the same file — a recorded residual lost-update window (PAN-4225) |
 | `.overdeck/continue.json` in a workspace | Pipeline + `updateItemStatus()` | Agent (injected into prompt at session start) | None — one agent per workspace |
 | `.overdeck/sessions.jsonl` in a workspace | Pipeline appends | Dashboard, post-mortems | Minimal — append-only |
 | `.overdeck/feedback/*.md` in a workspace | Pipeline only | Agent (injected into prompt) | None — single writer |
@@ -150,7 +150,7 @@ For N parallel agents on N different issues, each has its own feature branch, wo
 
 ## Workspace Continue State
 
-The workspace continue file is local, gitignored operational context for in-progress work. It lives at `.overdeck/continue.json` and carries `decisions[]`, `hazards[]`, and `gitState` — context that isn't in the xBRIEF narrative but that the work agent, and review/test agents, need. It is not permanent state and is never committed; permanent completion state is `.pan/continues/<issue>.xbrief.json` plus commit trailers (see [Task state and concurrency](#task-state-and-concurrency)).
+The workspace continue file is local, gitignored operational context for in-progress work. It lives at `.overdeck/continue.json` and carries `decisions[]`, `hazards[]`, and `gitState` — context that isn't in the xBRIEF narrative but that the work agent, and review/test agents, need. It is not permanent state and is never committed; permanent completion state is `.pan/continues/<ISSUE>.xbrief.json` plus commit trailers (see [Task state and concurrency](#task-state-and-concurrency)).
 
 ```json
 {
@@ -300,7 +300,7 @@ The `plan.status` field drives lifecycle transitions:
 | `approved` | `specs/` | User approved, ready to start |
 | `pending` | `specs/` | Queued, waiting for resources |
 | `running` | `specs/` | Agent is executing |
-| `completed` | `specs/` | Work done, merged |
+| `completed` | `specs/` | Marked done by `pan scope complete` |
 | `blocked` | `specs/` | Waiting on external dependency |
 | `cancelled` | `specs/` | Abandoned |
 
@@ -407,9 +407,9 @@ Manual lifecycle transition overrides for xBRIEFs. All commands resolve the proj
 2. **Planning agent** converts the PRD into an xBRIEF spec during the discovery session and finalizes it through the canonical state writer.
 3. **`complete-planning`** writes the xBRIEF to `.pan/specs/` with an issue-keyed `.xbrief.json` filename and sets `plan.status` to `proposed`.
 4. **`pan start`** updates `plan.status` to `active`. Work agents read the spec through `findPlan()`.
-5. **Work agent** works through tasks in DAG dependency order (`pan task next <issue>`). Item/subItem status updates are written to `.pan/continues/<issue>.xbrief.json`. `readWorkspacePlan()` returns a merged view with current statuses.
+5. **Work agent** works through tasks in DAG dependency order (`pan task next <issue>`). Item/subItem status updates are written to `.pan/continues/<ISSUE>.xbrief.json`. `readWorkspacePlan()` returns a merged view with current statuses.
 6. **Verification gate** checks all child items with `metadata.kind: "acceptance_criterion"` are `completed` before allowing review.
-7. **Merge** updates `plan.status` to `completed` in the spec.
+7. **Merge** lands the spec and continue file on main; it does not change `plan.status`. `pan scope complete` sets `completed` by hand.
 8. **Dashboard** renders the plan via the Directive Flow (DAG visualization) and xBRIEF viewer (List/DAG/Raw JSON tabs).
 
 ### Dashboard viewer
@@ -426,11 +426,11 @@ The dashboard exposes the same xBRIEF through three entry points:
 
 `findPlan(workspacePath)` in `src/lib/xbrief/io.ts` derives the issue ID from the workspace directory name (`feature-<id>`) and looks for the spec in the workspace's own plan home first, then in the main checkout two levels up (a spec that has already merged), then falls back to the workspace compatibility copy documented in [Migration from vBRIEF](#migration-from-vbrief).
 
-`readWorkspacePlan(workspacePath)` returns a merged view: canonical `.pan/specs/` spec + item status from `.pan/continues/<issue>.xbrief.json`. This is transparent to all callers.
+`readWorkspacePlan(workspacePath)` returns a merged view: canonical `.pan/specs/` spec + item status from `.pan/continues/<ISSUE>.xbrief.json`. This is transparent to all callers. When the issue workspace has no continue file (for example after merge), readers use the main checkout's copy.
 
 `findXBriefByIssue(projectRoot, issueId)` in `lifecycle-io.ts` remains the canonical read-only lifecycle lookup for cross-issue queries.
 
-Canonical continue files live at `.pan/continues/<issue-lowercase>.xbrief.json` in the project repo (or the configured plan-home repo for polyrepo projects), resolved via `pan_records.repo` in `projects.yaml` when set, else the project root. Workspace-side continue state at `<workspace>/.overdeck/continue.json` is separate, local session context (decisions, hazards, git state) — see [Workspace Continue State](#workspace-continue-state).
+Canonical continue files live at `.pan/continues/<ISSUE>.xbrief.json` (uppercase issue id, for example `PAN-123.xbrief.json`) in the project repo (or the configured plan-home repo for polyrepo projects), resolved via `pan_records.repo` in `projects.yaml` when set, else the project root. Workspace-side continue state at `<workspace>/.overdeck/continue.json` is separate, local session context (decisions, hazards, git state) — see [Workspace Continue State](#workspace-continue-state).
 
 Server-side writers into `.pan/continues/` — specialist feedback (verification, review, test, CI, UAT), and session-history appends on resume/reopen/plan-restart — always target the issue's base workspace copy via `resolveIssueWorkspacePlanHome`, never the primary checkout, and write nothing once that workspace no longer exists. These writers take no lock and never commit their own write, so a server-dirtied continue file sitting uncommitted in the workspace is expected, not a bug — `commitPendingIssueArtifacts` (`overdeck/plan-artifact-commit.ts`) commits it at the two points that would otherwise hit `git rebase`'s refusal on a dirty tree: `pan done`'s rebase-and-push step, and the approve route's in-place pre-review rebase. A merge never commits them: its server rebase starts from the reviewed PR head in its own worktree (PAN-5776), and an uncommitted `.pan/` file does not count as a dirty tree there. Readers (`readContinueStateForIssue`) check the workspace copy first, then fall back to the primary checkout (PAN-4225).
 
