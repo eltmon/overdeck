@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6327",
   "created": "2026-12-08T01:24:19.051Z",
-  "updated": "2026-12-08T02:50:16.865Z",
+  "updated": "2026-12-08T02:50:22.718Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -390,6 +390,11 @@
     "backlog-list-pickup-column.ac4": {
       "status": "completed",
       "doneAt": "2026-12-08T02:50:16.865Z"
+    },
+    "backlog-status-filter-chips": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T02:50:22.718Z"
     }
   }
 }
