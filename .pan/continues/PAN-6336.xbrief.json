@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6336",
   "created": "2026-12-08T12:30:47.779Z",
-  "updated": "2026-12-08T12:41:20.090Z",
+  "updated": "2026-12-08T12:46:07.129Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,9 +78,30 @@
       "doneAt": "2026-12-08T12:41:14.527Z"
     },
     "installer-core": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6336",
-      "claimedAt": "2026-12-08T12:41:20.090Z"
+      "claimedAt": "2026-12-08T12:41:20.090Z",
+      "doneAt": "2026-12-08T12:46:07.129Z"
+    },
+    "installer-core.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T12:46:07.129Z"
+    },
+    "installer-core.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T12:46:07.129Z"
+    },
+    "installer-core.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T12:46:07.129Z"
+    },
+    "installer-core.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-08T12:46:07.129Z"
+    },
+    "installer-core.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-08T12:46:07.129Z"
     }
   }
 }
