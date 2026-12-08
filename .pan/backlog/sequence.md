@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-08T03:13:17Z · model: claude-opus-5-5 · open: 794_
+_Last sequenced: 2026-12-08T04:12:33Z · model: claude-opus-5-5 · open: 793_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -171,7 +171,6 @@ _Last sequenced: 2026-12-08T03:13:17Z · model: claude-opus-5-5 · open: 794_
 | 82 | PAN-5997 | M | medium | ok |  |  | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
 | 82 | PAN-6159 | M | medium | ok |  |  | Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog. |
 | 82 | PAN-6213 | M | medium | ok |  |  | Stage remounts the visible pane on a split; composer loses focus and the last ~300 ms of typing, including on agent browser_open reveals. |
-| 82 | PAN-6326 | M | high | ok |  |  | Issue view opens on the tab that fits the issue state; drawer and Stage both keep the tab in the URL. Operator-approved PRD+mockup. |
 | 83 | PAN-3234 | S | critical | needs-refinement |  |  | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
 | 83 | PAN-5642 | M | medium | ok |  |  | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
@@ -1129,10 +1128,10 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-08T03:13:17Z",
+  "generatedAt": "2026-12-08T04:12:33Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 794,
+  "openCount": 793,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -3294,19 +3293,6 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "dependsOn": [],
       "why": "Stage remounts the visible pane on a split; composer loses focus and the last ~300 ms of typing, including on agent browser_open reveals.",
       "rationale": "New UI bug found in PAN-6042 UAT; placed beside comparable operator-UX bugs (PAN-5636, PAN-6211). Clear cause, repro and expected fix.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6326",
-      "rank": 82,
-      "size": "M",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Issue view opens on the tab that fits the issue state; drawer and Stage both keep the tab in the URL. Operator-approved PRD+mockup.",
-      "rationale": "New issue with an operator-approved PRD (2026-12-07) and mockup; ranked with the other operator-facing UI work because UI discoverability is the operator's stated priority, below substrate and pipeline fixes. Independent of PAN-6327, smaller, so it ranks just ahead.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12617,13 +12603,6 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6326",
-      "to": "PAN-6327",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-750",
