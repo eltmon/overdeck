@@ -1,0 +1,55 @@
+/**
+ * PAN-6327 · the issue header's next step (D-3), shared by both shells.
+ *
+ * It looks up the pipeline phase and, before pickup, the pickup status, asks
+ * `issueNextSteps` for the header's buttons, and renders them through
+ * `IssueActionMenu mode="next-step"`: at most one filled button and one
+ * outlined alternative, then the "Actions" menu with every action. A planned
+ * issue that waits for release gets a filled "Release for pickup" button. A
+ * done or cancelled issue shows Reopen, outlined.
+ *
+ * The pickup query shares its key with the header's Pickup chip, so the two
+ * cost one request.
+ */
+import { useDerivedIssueState } from '../../lib/store';
+import { IssueActionMenu } from '../IssueActionMenu/IssueActionMenu';
+import { useIssueActions } from '../IssueActionMenu/useIssueActions';
+import { pickupStageFor, pickupStatus } from '../backlog/pickupStatus';
+import { usePickupState } from '../backlog/usePickupState';
+import { issueNextSteps, type NextStep } from './issueNextSteps';
+
+const RELEASE_CLASS = 'inline-flex h-[28px] shrink-0 items-center gap-[6px] whitespace-nowrap rounded-[var(--radius)] bg-primary px-[10px] text-[12.5px] font-medium text-primary-foreground transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60';
+
+export function IssueNextStep({ issueId }: { issueId: string }) {
+  const actions = useIssueActions(issueId);
+  const derived = useDerivedIssueState(issueId);
+  const stage = pickupStageFor(derived?.state);
+  const pickup = usePickupState(issueId, stage === 'open');
+  const key = stage === 'open' && pickup.loaded
+    ? pickupStatus(pickup.facts, {
+      stage,
+      rank: pickup.rank,
+      autoPickupBacklog: pickup.autoPickupBacklog,
+      activeBookMember: pickup.activeBookMember,
+    }).key
+    : null;
+  // The registry already says a closed issue's one next move is Reopen.
+  const closed = actions.primary.length === 1 && actions.primary[0]?.action.key === 'reopen';
+  const steps: NextStep[] = closed
+    ? [{ kind: 'action', key: 'reopen', style: 'outline' }]
+    : issueNextSteps(actions.phase, key);
+  const release = steps.some((step) => step.kind === 'release') ? (
+    <button
+      type="button"
+      data-testid="issue-next-release"
+      disabled={pickup.busy}
+      title="Let the Flywheel pick this issue up in its turn."
+      onClick={() => void pickup.toggleLabel('released', true)}
+      className={RELEASE_CLASS}
+    >
+      Release for pickup
+    </button>
+  ) : null;
+
+  return <IssueActionMenu issueId={issueId} mode="next-step" steps={steps} leading={release} className="flex items-center gap-[6px]" />;
+}

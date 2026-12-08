@@ -132,7 +132,7 @@ describe('IssueDrawer tracker URL fallback (PAN-4717)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders the identifier with "title unavailable" and an Issue link to the tracker URL for an issue absent from the snapshot', async () => {
+  it('renders the identifier with "title unavailable" and a tracker link to the tracker URL for an issue absent from the snapshot', async () => {
     // issuesRaw holds only PAN-1 — MIN-658 is not in the snapshot.
     vi.stubGlobal('fetch', mockFetch((issueId) => (issueId === 'MIN-658' ? Promise.resolve(new Response(null, { status: 503 })) : null)));
     renderDrawer();
@@ -144,7 +144,7 @@ describe('IssueDrawer tracker URL fallback (PAN-4717)', () => {
     expect(await screen.findByText('title unavailable')).toBeInTheDocument();
     expect(screen.getAllByText('MIN-658').length).toBeGreaterThan(0);
     expect(screen.queryByText('Issue details')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Issue' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /on its tracker/ })).toHaveAttribute(
       'href',
       'https://linear.app/mindyournow/issue/MIN-658/x',
     );
@@ -201,7 +201,7 @@ describe('IssueDrawer tracker URL fallback (PAN-4717)', () => {
     });
 
     expect(useDashboardStore.getState().drawer.trackerUrl).toBe('https://linear.app/mindyournow/issue/MIN-658/x');
-    expect(screen.getByRole('link', { name: 'Issue' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /on its tracker/ })).toHaveAttribute(
       'href',
       'https://linear.app/mindyournow/issue/MIN-658/x',
     );
@@ -212,7 +212,7 @@ describe('IssueDrawer tracker URL fallback (PAN-4717)', () => {
     });
 
     expect(useDashboardStore.getState().drawer.trackerUrl).toBeUndefined();
-    expect(screen.queryByRole('link', { name: 'Issue' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /on its tracker/ })).not.toBeInTheDocument();
   });
 
   it('prefers the issue row url over trackerUrl', async () => {
@@ -222,7 +222,7 @@ describe('IssueDrawer tracker URL fallback (PAN-4717)', () => {
       useDashboardStore.getState().openIssue('PAN-1', 'overview', 'https://github.com/eltmon/overdeck/issues/1');
     });
 
-    expect(screen.getByRole('link', { name: 'Issue' })).toHaveAttribute('href', 'https://example.com/PAN-1');
+    expect(screen.getByRole('link', { name: /on its tracker/ })).toHaveAttribute('href', 'https://example.com/PAN-1');
   });
 
   it('clears trackerUrl when syncDrawerFromUrl rebuilds the drawer from the URL', async () => {

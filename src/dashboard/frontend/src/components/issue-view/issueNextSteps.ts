@@ -39,5 +39,7 @@ export function issueNextSteps(phase: PipelinePhase, pickup: PickupStatusKey | n
     case 'STUCK': return [fill('restartAgent')];
     case 'READY_TO_MERGE': return [fill('merge'), outline('viewPr')];
     case 'MERGED': return [outline('closeOut')];
+    // A phase this table does not know shows nothing; the Actions menu still has every action.
+    default: return [];
   }
 }

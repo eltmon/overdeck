@@ -29,6 +29,8 @@ const queryMocks = vi.hoisted(() => ({
   issueActionState: { hasPlan: true, hasTasks: true },
   /** Adds an enabled "Open pull request" registry action when true. */
   withViewPr: { value: false },
+  /** The pipeline phase the mocked useIssueActions reports. */
+  phase: { value: 'WORK_RUNNING' },
 }))
 
 beforeEach(() => {
@@ -36,6 +38,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/')
   actionInvoke.mockClear()
   queryMocks.withViewPr.value = false
+  queryMocks.phase.value = 'WORK_RUNNING'
   useDashboardStore.setState({
     agentsById: {},
     backendPanesById: {},
@@ -111,7 +114,7 @@ vi.mock('../../IssueActionMenu/useIssueActions', () => ({
       primary: all.slice(0, 2),
       secondary: all.slice(2, 4),
       overflow: all.slice(4),
-      phase: 'WORK_RUNNING',
+      phase: queryMocks.phase.value,
       state: { ...queryMocks.issueActionState, hasBeads: queryMocks.issueActionState.hasTasks },
       activeDialog: null,
     }
@@ -268,14 +271,15 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
     }
   })
 
-  it('renders the shared issue action menu with grouped overflow and no empty Danger disclosure', () => {
+  it('renders the next step and the Actions menu with grouped overflow and no empty Danger disclosure', () => {
     const { container } = renderMissionControl()
 
-    // Phase-primary strip renders inline buttons.
-    expect(screen.getByTestId('issue-action-plan')).toBeInTheDocument()
-    expect(screen.getByTestId('issue-action-startAgent')).toBeInTheDocument()
+    // PAN-6327 D-3: a running work agent has no next step in the header.
+    expect(screen.queryByTestId('issue-action-plan')).toBeNull()
+    expect(screen.queryByTestId('issue-action-startAgent')).toBeNull()
+    expect(screen.getByTestId('issue-action-overflow-button')).toHaveTextContent('Actions')
 
-    // The grouped body lives behind the shared overflow button.
+    // The grouped body lives behind the Actions button.
     fireEvent.click(screen.getByTestId('issue-action-overflow-button'))
 
     expect(container.querySelector('[data-issue-action-section="communicate"]')).toBeInTheDocument()
@@ -291,15 +295,31 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
     expect(screen.queryByTestId('issue-action-disabled-merge')).toBeNull()
   })
 
-  it('pins Open pull request in the action strip', () => {
+  it('lists Open pull request in the Actions menu while a work agent runs', () => {
     queryMocks.withViewPr.value = true
     renderMissionControl()
 
-    const pinned = screen.getByTestId('issue-action-viewPr')
-    expect(pinned).toHaveTextContent('Open pull request')
-    // Pinned, so it sits after the strip's spacer and is not an overflow menu item.
-    expect(screen.getByTestId('issue-action-pin-spacer').compareDocumentPosition(pinned) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByTestId('issue-action-viewPr')).toBeNull()
     fireEvent.click(screen.getByTestId('issue-action-overflow-button'))
-    expect(screen.queryByRole('menuitem', { name: 'Open pull request' })).toBeNull()
+    expect(screen.getAllByRole('menuitem', { name: 'Open pull request' }).length).toBeGreaterThan(0)
+  })
+
+  it('shows Open pull request as the outlined next step while review runs', () => {
+    queryMocks.withViewPr.value = true
+    queryMocks.phase.value = 'REVIEW_RUNNING'
+    renderMissionControl()
+
+    const viewPr = screen.getByTestId('issue-action-viewPr')
+    expect(viewPr).toHaveTextContent('Open pull request')
+    expect(viewPr).toHaveAttribute('data-emphasis', 'outline')
+  })
+
+  it('labels the tracker link Tracker', () => {
+    renderMissionControl()
+    return screen.findByTestId('header-tracker-link').then((link) => {
+      expect(link).toHaveTextContent('Tracker')
+      expect(link).not.toHaveTextContent('Open tracker')
+      expect(link).toHaveAttribute('title', 'Open PAN-1661 on its tracker')
+    })
   })
 })

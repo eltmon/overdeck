@@ -7,12 +7,12 @@
 import { useState, type ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
-import { IssueActionMenu } from '../../IssueActionMenu/IssueActionMenu'
 import { selectAgents, useDerivedIssueState, useDashboardStore } from '../../../lib/store'
 import { IssueDetail } from '../../issue-detail/IssueDetail'
 import { resolveIssueTab } from '../../issue-detail/issueTabs'
 import { IssueView } from '../../issue-view/IssueView'
 import { IssueTitleRow } from '../../issue-view/IssueTitleRow'
+import { IssueNextStep } from '../../issue-view/IssueNextStep'
 import { useIssueRecord } from '../../issue-view/useIssueRecord'
 import { MissionConversationTab } from './MissionConversationTab'
 import type { PaneType } from '../../../lib/panesStore'
@@ -66,16 +66,17 @@ export function IssueMissionControl({ issueId, title, projectName, launcher, age
               {projectName ? <>{projectName} / </> : null}Issues /
             </span>
           )}
-          actions={<IssueActionMenu issueId={issueId} mode="primary-strip" pinRight={['viewPr']} className="flex items-center gap-1" />}
+          actions={<IssueNextStep issueId={issueId} />}
           trailing={trackerHref ? (
             <a
               data-testid="header-tracker-link"
               href={trackerHref}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-[26px] shrink-0 items-center gap-[6px] rounded-[var(--radius)] border border-border px-[9px] text-[12px] font-medium text-body-foreground transition-colors hover:bg-accent hover:text-foreground"
+              title={`Open ${issueId} on its tracker`}
+              className="inline-flex h-[26px] shrink-0 items-center gap-[6px] whitespace-nowrap rounded-[var(--radius)] border border-border px-[9px] text-[12px] font-medium text-body-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
-              <ExternalLink aria-hidden className="h-[14px] w-[14px]" />Open tracker
+              <ExternalLink aria-hidden className="h-[14px] w-[14px]" />Tracker
             </a>
           ) : null}
         />

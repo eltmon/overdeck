@@ -765,7 +765,7 @@ describe('IssueDrawer', () => {
     expect(screen.getByLabelText('Tell agent-PAN-1')).toHaveValue('');
   });
 
-  it('renders action bar with the shared primary-strip menu and pinned merge control', async () => {
+  it('renders the next step in the header: Merge filled, Open pull request outlined, then Actions', async () => {
     useDashboardStore.setState({
       issuesRaw: [{ ...issue, status: 'In Review', state: 'in_review', hasPlan: true, workspacePath: '/tmp/pan-1' }],
       derivedIssueStateByIssueId: {
@@ -783,14 +783,16 @@ describe('IssueDrawer', () => {
     // PAN-5244: the action strip sits in the one-row header; there is no footer.
     expect(screen.getByTestId('issue-drawer').querySelector('header')).toContainElement(screen.getByTestId('drawer-action-bar'));
     expect(screen.getByTestId('issue-drawer').querySelector('footer')).toBeNull();
-    expect(screen.getByTestId('issue-action-menu')).toBeInTheDocument();
-    expect(screen.getByTestId('issue-action-overflow-button')).toBeInTheDocument();
-    expect(screen.getByTestId('issue-action-pin-spacer')).toBeInTheDocument();
-    expect(screen.getByTestId('issue-action-viewPr')).toHaveTextContent('Open pull request');
-    // Merge is a first-class registry action in the primary strip (no bespoke pin).
+    expect(screen.getByTestId('issue-action-menu')).toHaveAttribute('data-mode', 'next-step');
+    expect(screen.getByTestId('issue-action-overflow-button')).toHaveTextContent('Actions');
+    // PAN-6327 D-3: ready to merge shows Merge filled and Open pull request outlined.
+    const viewPr = screen.getByTestId('issue-action-viewPr');
+    expect(viewPr).toHaveTextContent('Open pull request');
+    expect(viewPr).toHaveAttribute('data-emphasis', 'outline');
     await waitFor(() => {
       const mergeButton = screen.getByTestId('issue-action-merge');
       expect(mergeButton).toBeEnabled();
+      expect(mergeButton).toHaveAttribute('data-emphasis', 'fill');
       expect(screen.getByTestId('issue-action-menu')).toContainElement(mergeButton);
       expect(screen.queryByTestId('merge-btn')).toBeNull();
     });
@@ -948,13 +950,13 @@ describe('IssueDrawer', () => {
       {
         "READY_TO_MERGE": [
           "issue-action-merge",
+          "issue-action-viewPr",
           "issue-action-syncMain",
           "issue-action-runOnDeft",
           "issue-action-open",
           "issue-action-tasks",
           "issue-action-resetIssue",
           "issue-action-cancel",
-          "issue-action-viewPr",
         ],
         "WORK_RUNNING": [
           "issue-action-tell",
