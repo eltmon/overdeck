@@ -16,10 +16,12 @@ function internalDashboardOrigin(): string {
 /**
  * PAN-6320: what the start gate refused (the 409 that `POST /api/agents`
  * answers with `lifecycle` when `canStartFresh` is false; no other 409 carries
- * it). `already-running`: the agent's record says starting or running, so the
- * start the caller wanted exists. `live-pane`: a live pane with no running
- * record, which can clear by waiting. `blocked`: anything else, such as a saved
- * resumable session, which waiting does not clear. Null for any other answer.
+ * it). `already-running`: the record says starting or running AND the pane is
+ * live, so the start the caller wanted exists. `live-pane`: a live pane with
+ * no running record, which can clear by waiting. `blocked`: anything else —
+ * a saved resumable session, or a crash (record says running, pane dead) —
+ * which waiting does not clear and which must stay visible, never a
+ * stand-down. Null for any other answer.
  */
 export type StartGateRefusal = 'already-running' | 'live-pane' | 'blocked';
 
@@ -27,8 +29,8 @@ export function classifyStartGateRefusal(status: number, body: Record<string, un
   const lifecycle = body['lifecycle'];
   if (status !== 409 || !lifecycle || typeof lifecycle !== 'object') return null;
   const { agentStatus, hasLivePane } = lifecycle as { agentStatus?: unknown; hasLivePane?: unknown };
-  if (agentStatus === 'starting' || agentStatus === 'running') return 'already-running';
-  return hasLivePane === true ? 'live-pane' : 'blocked';
+  if (hasLivePane !== true) return 'blocked';
+  return agentStatus === 'starting' || agentStatus === 'running' ? 'already-running' : 'live-pane';
 }
 
 function classifySpawnSkip(status: number, body: Record<string, unknown>): string {

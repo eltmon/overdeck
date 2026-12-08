@@ -2177,8 +2177,8 @@ Auto-resume is intentionally suppressible:
   The planning auto-start reads the start gate's 409 (the one that carries
   `lifecycle`) through `classifyStartGateRefusal`
   (`src/lib/cloister/work-agent-start.ts`):
-  - **Record says `starting` or `running`:** someone started the work agent
-    first. complete-planning reports `already-running` and journals
+  - **Record says `starting` or `running` and the pane is live:** someone
+    started the work agent first. complete-planning reports `already-running` and journals
     `handoff.abandoned` with `outcome: 'stood-down'`, with no
     `planning.failed`, so the board shows no stall next to the live agent.
     deacon-lite's retry classifies the same 409 as `already-running` and
@@ -2189,12 +2189,15 @@ Auto-resume is intentionally suppressible:
     for up to 2 hours) after the finalize response is sent. A give-up is
     `handoff.abandoned` with `outcome: 'gave-up'` plus `planning.failed`, which
     the dashboard shows as "Work agent not started" and the Flywheel raises
-    as `work-not-started` attention. deacon-lite stands the deferral down on
-    its next pass if the backend inventory still lists the pane as
-    `agent-<issue>`, because it treats a listed pane as a running work agent.
-  - **Anything else (a saved resumable session):** a plain failure
-    (`skipReason: 'start-blocked'`, `outcome: 'failed'`), because waiting does
-    not clear it.
+    as `work-not-started` attention. For this reason only, deacon-lite does
+    not treat `agent-<issue>` in the backend inventory as a running work
+    agent, because that pane is what it waits out. It stands down only when
+    the record also says `starting` or `running`, or on its usual checks
+    (paused, started or stopped after the deferral, planning restarted).
+  - **Anything else:** a plain failure (`skipReason: 'start-blocked'`,
+    `outcome: 'failed'`, `planning.failed`), because waiting does not clear
+    it. This covers a saved resumable session and a crash (the record says
+    `running` but the pane is dead), which must never read as a stand-down.
 - **Operator-stop gate:** `stoppedByUser` blocks autonomous re-drive when no
   completed handoff exists and emits one durable needs-you trip. Only an
   operator-initiated stop sets the flag (PAN-3324) — `pan kill`, `pan

@@ -345,7 +345,29 @@ describe('retryDeferredHandoffs', () => {
       }));
     });
 
-    it('gives up after two hours as gave-up, which the work-start read shows as not started', async () => {
+    // The deferral exists because agent-<issue> has a live pane with no
+    // running record, so the inventory listing that pane must not end it.
+    it('keeps retrying while the inventory lists agent-<issue> and no record says running', async () => {
+      liveAgentInventory.mockResolvedValue({ backend: 'herdr', panes: [{ agentId: 'agent-pan-4155' }] });
+
+      await tick(2);
+
+      expect(spawn).toHaveBeenCalledTimes(1);
+      expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.retried', data: { attempt: 1, reason: 'start-blocked' } });
+    });
+
+    it('stands down when the inventory lists the pane and the record says running', async () => {
+      liveAgentInventory.mockResolvedValue({ backend: 'herdr', panes: [{ agentId: 'agent-pan-4155' }] });
+      getAgentState.mockImplementation((id: string) => (id === 'agent-pan-4155' ? { id, status: 'running', startedAt: '2026-09-24T09:00:00.000Z' } : null));
+
+      await tick(2);
+
+      expect(spawn).not.toHaveBeenCalled();
+      expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'stood-down' } });
+    });
+
+    it('gives up after two hours as gave-up, even with the pane listed the whole time', async () => {
+      liveAgentInventory.mockResolvedValue({ backend: 'herdr', panes: [{ agentId: 'agent-pan-4155' }] });
       spawn.mockResolvedValue({ spawned: false, skippedReason: 'guardrails', error: 'its pane is still live' });
 
       for (let minute = 0; minute < 125; minute += 1) await tick(1);

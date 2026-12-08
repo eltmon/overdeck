@@ -164,15 +164,24 @@ function operatorStandDownReason(
   deferredAtMs: number,
   liveAgentIds: ReadonlySet<string>,
   readAgentState: typeof getAgentState,
+  reason: DeferredHandoffReason,
 ): string | null {
   const issueLower = issueId.toLowerCase();
   const workAgentId = `agent-${issueLower}`;
-  if (liveAgentIds.has(workAgentId)) return 'a work agent is already running';
+  const work = readAgentState(workAgentId);
+  // PAN-6320: a start-blocked deferral exists BECAUSE a pane for agent-<issue>
+  // is live with no running record, so a listed pane alone is the condition
+  // being waited out, not a running agent. It stands down only when the
+  // record also says starting or running (or on the checks below); otherwise
+  // the retries go on and end in a visible give-up.
+  const recordSaysLive = work?.status === 'starting' || work?.status === 'running';
+  if (liveAgentIds.has(workAgentId) && (reason !== 'start-blocked' || recordSaysLive)) {
+    return 'a work agent is already running';
+  }
   const after = (value: string | undefined): boolean => {
     const at = value ? Date.parse(value) : Number.NaN;
     return !Number.isNaN(at) && at > deferredAtMs;
   };
-  const work = readAgentState(workAgentId);
   if (work) {
     if (work.paused === true) return 'the issue is paused';
     if (after(work.startedAt)) return 'the work agent was started after the deferral';
@@ -274,7 +283,7 @@ async function retryOne(input: {
   const { issueId, workspacePath, schedule, now, emitActivity, deps } = input;
   const deferredAtMs = Date.parse(schedule.deferredAt);
 
-  const standDown = operatorStandDownReason(issueId, deferredAtMs, input.liveAgentIds, input.readAgentState)
+  const standDown = operatorStandDownReason(issueId, deferredAtMs, input.liveAgentIds, input.readAgentState, schedule.reason)
     ?? (await (deps.readConsent ?? readAutoSpawnOnFinalizeFlagAsync)(issueId).catch(() => false)
       ? null
       : 'auto-start consent is no longer granted');
