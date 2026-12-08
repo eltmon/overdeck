@@ -5,7 +5,7 @@ import { ListOrdered, GitFork, RefreshCw, Filter, Play, Trash2, TriangleAlert, F
 import { BacklogDAG, RationaleSidePanel, type SequenceNode } from '../components/backlog/BacklogDAG';
 import { BacklogForecast } from '../components/backlog/BacklogForecast';
 import { BacklogPickupCell } from '../components/backlog/BacklogPickupCell';
-import { pickupStageFor, pickupStatus, type PickupStatus } from '../components/backlog/pickupStatus';
+import { pickupStageFor, pickupStatus, type PickupStatus, type PickupStatusKey } from '../components/backlog/pickupStatus';
 import { useDashboardStore } from '../lib/store';
 import { BacklogRowContextMenu } from '../components/backlog/BacklogRowContextMenu';
 import { SortableHeader } from '../components/backlog/SortableHeader';
@@ -69,6 +69,20 @@ const CHIP_DOT = {
 
 const DAG_NODE_BUDGET = 150;
 
+// PAN-6327: one filter chip per pickup status, in the issue view's words.
+type PickupFilter = PickupStatusKey | 'all';
+const PICKUP_FILTERS: Array<{ key: PickupFilter; label: string; tone: keyof typeof CHIP_ON }> = [
+  { key: 'all', label: 'All', tone: 'neutral' },
+  { key: 'flight', label: 'In flight', tone: 'info' },
+  { key: 'pickable', label: 'Pickable', tone: 'success' },
+  { key: 'needsrelease', label: 'Needs release', tone: 'warning' },
+  { key: 'needsplan', label: 'Needs plan', tone: 'neutral' },
+  { key: 'notready', label: 'Not ready', tone: 'neutral' },
+  { key: 'parked', label: 'Parked', tone: 'warning' },
+  { key: 'vetoed', label: 'Vetoed', tone: 'neutral' },
+  { key: 'objection', label: 'Objection', tone: 'warning' },
+];
+
 export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProps = {}) {
   const queryClient = useQueryClient();
   const [view, setView] = useState<View>('list');
@@ -84,6 +98,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   const [spawnError, setSpawnError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [hasPrdOnly, setHasPrdOnly] = useState(false);
+  const [pickupFilter, setPickupFilter] = useState<PickupFilter>('all');
   const [selectedNode, setSelectedNode] = useState<SequenceNode | null>(null);
   const [promotionIssueId, setPromotionIssueId] = useState<string | null>(null);
   const [promotingIssueId, setPromotingIssueId] = useState<string | null>(null);
@@ -187,13 +202,23 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
       // promote gate. (The old check compared gate==='ready', so it filtered nothing.)
       if (readyOnly && !(n.state?.ready ?? false)) return false;
       if (hasPrdOnly && !n.hasPrd) return false;
+      if (pickupFilter !== 'all' && pickupById.get(n.issueId.toUpperCase())?.key !== pickupFilter) return false;
       if (searchQuery) {
         const q = searchQuery.toLowerCase();
         if (!n.issueId.toLowerCase().includes(q) && !n.why.toLowerCase().includes(q)) return false;
       }
       return true;
     });
-  }, [allNodes, importanceFilter, conditionFilter, inPipelineOnly, readyOnly, hasPrdOnly, searchQuery]);
+  }, [allNodes, importanceFilter, conditionFilter, inPipelineOnly, readyOnly, hasPrdOnly, pickupFilter, pickupById, searchQuery]);
+
+  // Counts per pickup status; "Pickable" counts both of its labels (one key).
+  const pickupCounts = useMemo(() => {
+    const counts: Record<PickupFilter, number> = {
+      all: allNodes.length, done: 0, flight: 0, vetoed: 0, parked: 0, objection: 0, notready: 0, needsplan: 0, needsrelease: 0, pickable: 0,
+    };
+    for (const status of pickupById.values()) counts[status.key] += 1;
+    return counts;
+  }, [allNodes, pickupById]);
 
   const [sort, setSort] = useState<BacklogSort>(DEFAULT_BACKLOG_SORT);
   const sortedListNodes = sortBacklogNodes(filteredNodes, sort);
@@ -578,6 +603,24 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
             <span className={`w-2 h-2 rounded-full shrink-0 ${CHIP_DOT.neutral}`} />
             Has PRD <b className="font-mono font-medium text-foreground">{hasPrdCount}</b>
           </button>
+          <div role="group" aria-label="Pickup status" className="flex flex-wrap gap-2">
+            {PICKUP_FILTERS.map((chip) => {
+              const selected = pickupFilter === chip.key;
+              const count = pickupCounts[chip.key];
+              return (
+                <button
+                  key={chip.key}
+                  type="button"
+                  aria-pressed={selected}
+                  data-testid={`backlog-pickup-filter-${chip.key}`}
+                  onClick={() => setPickupFilter(chip.key)}
+                  className={`${CHIP_BASE} ${selected ? CHIP_ON[chip.tone] : CHIP_OFF} ${count === 0 ? 'opacity-60' : ''}`}
+                >
+                  {chip.label} <b className="font-mono font-medium text-foreground">{count}</b>
+                </button>
+              );
+            })}
+          </div>
           {refineNodes.length > 0 && (
             <button
               onClick={() => setConditionFilter((p) => (p === 'needs-refinement' ? 'all' : 'needs-refinement'))}

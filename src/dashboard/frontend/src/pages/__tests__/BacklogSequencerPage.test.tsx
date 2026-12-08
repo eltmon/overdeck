@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BacklogSequencerPage } from '../BacklogSequencerPage';
@@ -154,6 +154,49 @@ describe('BacklogSequencerPage Pickup column (PAN-6327)', () => {
     }));
     renderPage();
     expect(await badgeFor(node.issueId)).toHaveTextContent('Pickable');
+  });
+
+  it('filters the list by pickup status', async () => {
+    stubSequence([
+      { ...node, issueId: 'PAN-11', rank: 1, state: STATE },
+      { ...node, issueId: 'PAN-12', rank: 2, state: { ...STATE, released: true } },
+      { ...node, issueId: 'PAN-13', rank: 3, state: { ...STATE, parked: true } },
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    await screen.findByText('PAN-13');
+
+    fireEvent.click(screen.getByTestId('backlog-pickup-filter-needsrelease'));
+    await waitFor(() => expect(screen.queryByText('PAN-12')).toBeNull());
+    expect(screen.getByTestId('backlog-pickup-filter-needsrelease')).toHaveAttribute('aria-pressed', 'true');
+    const badges = screen.getAllByTestId('backlog-pickup-badge');
+    expect(badges.map((badge) => badge.textContent)).toEqual(['Needs release']);
+    expect(screen.getByText('PAN-11')).toBeInTheDocument();
+    expect(screen.queryByText('PAN-13')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('backlog-pickup-filter-all'));
+    await waitFor(() => expect(screen.getAllByTestId('backlog-pickup-badge')).toHaveLength(3));
+  });
+
+  it('shows a count on each status chip', async () => {
+    stubSequence([
+      { ...node, issueId: 'PAN-21', rank: 1, state: { ...STATE, released: true } },
+      { ...node, issueId: 'PAN-22', rank: 2, state: { ...STATE, released: true, gate: 'promote' } },
+      { ...node, issueId: 'PAN-23', rank: 3, state: { ...STATE, parked: true } },
+    ]);
+    renderPage();
+    const pickable = await screen.findByTestId('backlog-pickup-filter-pickable');
+    expect(pickable).toHaveTextContent('Pickable 2');
+    expect(screen.getByTestId('backlog-pickup-filter-parked')).toHaveTextContent('Parked 1');
+    expect(screen.getByTestId('backlog-pickup-filter-all')).toHaveTextContent('All 3');
+    const vetoed = screen.getByTestId('backlog-pickup-filter-vetoed');
+    expect(vetoed).toHaveTextContent('Vetoed 0');
+    expect(vetoed).toHaveClass('opacity-60');
+    expect(vetoed).toBeEnabled();
+    const group = screen.getByRole('group', { name: 'Pickup status' });
+    expect(within(group).getAllByRole('button').map((chip) => chip.textContent?.replace(/\s*\d+$/, ''))).toEqual([
+      'All', 'In flight', 'Pickable', 'Needs release', 'Needs plan', 'Not ready', 'Parked', 'Vetoed', 'Objection',
+    ]);
   });
 
   it('shows Blocks main as a second badge', async () => {
