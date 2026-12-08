@@ -177,7 +177,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
     if (!node.state) continue;
     const id = node.issueId.toUpperCase();
     const derived = derivedById[node.issueId] ?? derivedById[id];
-    pickupById.set(id, pickupStatus({ ...node.state, epic: node.isEpic === true }, {
+    pickupById.set(id, pickupStatus({ ...node.state, epic: node.isEpic === true || node.state.epic === true }, {
       stage: pickupStageFor(derived?.state),
       rank: node.rank,
       autoPickupBacklog,

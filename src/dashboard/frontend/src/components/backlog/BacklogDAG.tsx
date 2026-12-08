@@ -32,6 +32,8 @@ export interface PipelineState {
   /** PAN-2059: AI raised a written objection in place of planning. */
   objection: boolean;
   gate: 'auto' | 'promote' | 'vetoed';
+  /** An epic (title prefix or `epic` label): a container, never picked up itself. */
+  epic?: boolean;
 }
 
 export interface SequenceNode {

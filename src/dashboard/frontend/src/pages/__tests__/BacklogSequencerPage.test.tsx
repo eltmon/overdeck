@@ -225,6 +225,14 @@ describe('BacklogSequencerPage Pickup column (PAN-6327)', () => {
     expect(screen.getByTestId('backlog-pickup-filter-needsrelease')).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('shows Epic for a label epic the sequencer did not flag', async () => {
+    stubSequence([{ ...node, isEpic: false, state: { ...STATE, released: true, epic: true } }]);
+    renderPage();
+    const badge = await badgeFor(node.issueId);
+    expect(badge).toHaveTextContent('Epic');
+    expect(badge).toHaveAttribute('data-status', 'notready');
+  });
+
   it('shows Blocks main as a second badge', async () => {
     stubSequence([{ ...node, state: { ...STATE, blocksMain: true } }]);
     renderPage();
