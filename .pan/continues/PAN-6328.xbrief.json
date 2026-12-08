@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6328",
   "created": "2026-12-08T01:20:16.791Z",
-  "updated": "2026-12-08T01:25:17.708Z",
+  "updated": "2026-12-08T01:29:48.679Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,22 @@
       "doneAt": "2026-12-08T01:25:13.711Z"
     },
     "tint-contrast-guard": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6328",
-      "claimedAt": "2026-12-08T01:25:17.708Z"
+      "claimedAt": "2026-12-08T01:25:17.708Z",
+      "doneAt": "2026-12-08T01:29:48.679Z"
+    },
+    "tint-contrast-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:29:48.679Z"
+    },
+    "tint-contrast-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:29:48.679Z"
+    },
+    "tint-contrast-guard.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:29:48.679Z"
     }
   }
 }
