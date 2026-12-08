@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6336",
   "created": "2026-12-08T12:30:47.779Z",
-  "updated": "2026-12-08T13:06:54.904Z",
+  "updated": "2026-12-08T13:07:06.078Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -252,6 +252,11 @@
     "settings-install-ui.ac2": {
       "status": "completed",
       "doneAt": "2026-12-08T13:06:54.903Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6336",
+      "claimedAt": "2026-12-08T13:07:06.078Z"
     }
   }
 }
