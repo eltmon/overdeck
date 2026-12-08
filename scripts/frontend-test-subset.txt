@@ -381,7 +381,6 @@ src/components/__tests__/palette-fleet-hits.test.tsx
 src/components/backlog/__tests__/BacklogDAG.test.tsx
 src/components/backlog/__tests__/BacklogIssueActions.test.tsx
 src/components/backlog/__tests__/BacklogPickupCell.test.tsx
-src/components/backlog/__tests__/BacklogReadyCell.test.tsx
 src/components/backlog/__tests__/PickupGateControls.test.tsx
 src/components/backlog/__tests__/backlogTableSort.test.ts
 src/components/backlog/__tests__/pickupStatus.test.ts

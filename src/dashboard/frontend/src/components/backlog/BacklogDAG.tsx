@@ -64,6 +64,8 @@ interface SequenceEdge {
 export interface SequenceResponse {
   nodes: SequenceNode[];
   edges: SequenceEdge[];
+  /** PAN-6327: the Flywheel auto-pickup setting; it counts as released. */
+  autoPickupBacklog?: boolean;
 }
 
 // ── Size → node dimensions ──
