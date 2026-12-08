@@ -18047,7 +18047,37 @@ const BrowserEngineFailureReason = Literals([
 	"running_as_root",
 	"profile_in_use",
 	"resource_pressure",
-	"launch_failed"
+	"launch_failed",
+	"engine_installing"
+]);
+/** PAN-6336: why an engine install job started. */
+const BrowserEngineInstallTrigger = Literals([
+	"first-use",
+	"button",
+	"boot"
+]);
+/** PAN-6336: the browser engine install job on the machine that answers. */
+const BrowserEngineInstall = Union([
+	TaggedStruct("Idle", {}),
+	TaggedStruct("Running", {
+		trigger: BrowserEngineInstallTrigger,
+		startedAt: String$1,
+		/** 0-100 once the download prints progress, else null. */
+		progress: NullOr(NonNegativeInt$7)
+	}),
+	TaggedStruct("Succeeded", {
+		trigger: BrowserEngineInstallTrigger,
+		startedAt: String$1,
+		finishedAt: String$1,
+		/** Root-only host setup still needed (Linux), in one sentence; null when none. */
+		followUp: NullOr(String$1)
+	}),
+	TaggedStruct("Failed", {
+		trigger: BrowserEngineInstallTrigger,
+		startedAt: String$1,
+		finishedAt: String$1,
+		message: String$1
+	})
 ]);
 /** What a tab belongs to: a conversation, an issue workspace, or nobody. */
 const BrowserTabOwner = Union([
@@ -18237,7 +18267,9 @@ Struct({
 	memorySaver: Struct({
 		enabled: Boolean$1,
 		idleHours: PositiveInt$4
-	})
+	}),
+	/** PAN-6336: the engine install job; absent when the host has no installer. */
+	install: optional(BrowserEngineInstall)
 });
 //#endregion
 //#region ../../packages/contracts/src/ui-commands.ts
