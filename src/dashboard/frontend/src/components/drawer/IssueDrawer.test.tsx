@@ -1362,7 +1362,10 @@ describe('opening tab (PAN-6326)', () => {
       useDashboardStore.getState().syncSnapshot(snapshot);
     });
 
-    expect(useDashboardStore.getState().drawer.tabSource).toBe('auto');
+    const drawer = useDashboardStore.getState().drawer;
+    expect(drawer.tabSource).toBe('auto');
+    expect(drawer.tab).toBe('overview');
+    expect(new URLSearchParams(window.location.search).has('tab')).toBe(false);
   });
 
   it('keeps the chosen tab when the drawer syncs from the URL again for the same issue', () => {
