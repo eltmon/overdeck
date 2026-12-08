@@ -520,6 +520,9 @@ USE:   bg-primary, text-primary
 
 NEVER: #22c55e, #ef4444, #f59e0b (hardcoded hex in components)
 USE:   text-success, text-destructive, text-warning (semantic tokens)
+
+NEVER: bg-signal-review text-signal-review-foreground (text token on the solid fill)
+USE:   border badge-bg-signal-review badge-border-signal-review text-signal-review-foreground
 ```
 
 ### Broadsheet Color, Surface, and Text-Tier Values (PAN-3706 F-1/F-2/F-3/F-8)
@@ -775,6 +778,7 @@ Variants:
   Outline:     border border-input bg-background hover:bg-accent
   Destructive: bg-destructive text-white
   Link:        text-primary underline-offset-4 hover:underline
+  Signal:      border badge-bg-{signal} badge-border-{signal} hover:border-{signal} text-{signal}-foreground
 
 Sizes:
   xs:      h-7  px-2  text-xs

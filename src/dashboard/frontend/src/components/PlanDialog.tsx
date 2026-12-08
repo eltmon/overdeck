@@ -740,7 +740,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                         </button>
                         <button
                           onClick={() => handleStartPlanning()}
-                          className="flex items-center gap-2 px-6 py-3 bg-signal-review hover:bg-signal-review/90 text-signal-review-foreground rounded-lg transition-colors font-medium"
+                          className="flex items-center gap-2 px-6 py-3 border badge-border-signal-review badge-bg-signal-review hover:border-signal-review text-signal-review-foreground rounded-lg transition-colors font-medium"
                         >
                           <Play className="w-5 h-5" />
                           Resume Planning
@@ -873,7 +873,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                       <div className="flex gap-3">
                         <button
                           onClick={() => handleStartPlanning()}
-                          className="flex items-center gap-2 px-6 py-3 bg-signal-review hover:bg-signal-review/90 text-signal-review-foreground rounded-lg transition-colors font-medium"
+                          className="flex items-center gap-2 px-6 py-3 border badge-border-signal-review badge-bg-signal-review hover:border-signal-review text-signal-review-foreground rounded-lg transition-colors font-medium"
                         >
                           <Play className="w-5 h-5" />
                           Plan with me
@@ -1056,7 +1056,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                         startPlanningMutation.mutate();
                       }}
                       disabled={startPlanningMutation.isPending}
-                      className="flex items-center gap-2 px-4 py-2 bg-signal-review hover:bg-signal-review/90 text-signal-review-foreground rounded-lg transition-colors disabled:opacity-50"
+                      className="flex items-center gap-2 px-4 py-2 border badge-border-signal-review badge-bg-signal-review hover:border-signal-review text-signal-review-foreground rounded-lg transition-colors disabled:opacity-50"
                     >
                       <RefreshCw className="w-4 h-4" />
                       {startPlanningMutation.isPending ? 'Retrying...' : 'Retry'}
