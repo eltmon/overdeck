@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6327",
   "created": "2026-12-08T01:24:19.051Z",
-  "updated": "2026-12-08T02:35:19.884Z",
+  "updated": "2026-12-08T02:37:08.506Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -298,9 +298,18 @@
       "doneAt": "2026-12-08T02:35:18.650Z"
     },
     "uat-panel-bare": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6327",
-      "claimedAt": "2026-12-08T02:35:19.883Z"
+      "claimedAt": "2026-12-08T02:35:19.883Z",
+      "doneAt": "2026-12-08T02:37:08.506Z"
+    },
+    "uat-panel-bare.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:37:08.506Z"
+    },
+    "uat-panel-bare.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:37:08.506Z"
     }
   }
 }
