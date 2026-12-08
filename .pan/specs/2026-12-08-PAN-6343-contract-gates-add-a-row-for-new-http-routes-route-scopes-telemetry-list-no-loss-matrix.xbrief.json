@@ -1,0 +1,254 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-08T14:06:39Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6343: Contract gates: add a row for new HTTP routes (route-scopes telemetry list, no-loss matrix)",
+    "updated": "2026-12-08T14:17:54.566Z"
+  },
+  "plan": {
+    "id": "pan-6343",
+    "title": "Contract gates: add a row for new HTTP routes (route-scopes telemetry list, no-loss matrix)",
+    "status": "running",
+    "uid": "31dfb8b3-d0c4-4768-89e8-a8ac8b60d48c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-08T14:06:39Z",
+    "updated": "2026-12-08T14:17:54.566Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6343",
+        "label": "PAN-6343",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6343.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "pan-done",
+      "contract-gates",
+      "pipeline-gates",
+      "routes",
+      "telemetry"
+    ],
+    "narratives": {
+      "Problem": "PR #6342 (PAN-6336) added POST /api/browser/engine/install with a ROUTE_SCOPES row but no TELEMETRY_CLIENT_ROUTES entry, and CI failed route-scopes.test.ts. scripts/contract-gates.json (PAN-6299) has no row for route changes, so pan done never runs the route contract tests (route-scopes, no-loss matrix, telemetry client-route) before pushing and CI is the first place a new route breaks them.",
+      "Proposal": "Append one contract-gate row, http-route-lists, to scripts/contract-gates.json. Its paths are exactly the files the three route contract tests read (top-level src/dashboard/server/routes/*.ts, route-scopes.ts, packages/contracts/src/rpc.ts, packages/contracts/src/telemetry.ts, tests/unit/lib/overdeck/no-loss-matrix.ts) plus the three test files; its command runs route-scopes.test.ts, no-loss-matrix.test.ts and telemetry-client-route.test.ts; its hint names every list a new route must join and where it lives. Cover the row in tests/unit/contract-gates-table.test.ts, document it in docs/PIPELINE-GATES.md and CLAUDE.md, and add changelog.d/pan-6343.md. The PRD (.pan/drafts/PAN-6343.md) holds the verbatim JSON row, test code and doc text.",
+      "NonGoals": "- Making the no-loss matrix scanner recursive into src/dashboard/server/routes subdirectories (follow-up PAN-6344, which also widens this row's glob).\n- Gating REMOTE_GATE_ALLOWLIST (remote-request-gate.test.ts), usage.test.ts or system-health-no-loss.test.ts; they read NO_LOSS_MATRIX for their own checks and are not lists a new route must join.\n- Running tests/unit/dashboard/no-loss-audit.test.ts in the row (it audits frontend tab paths, not HTTP routes).\n- Auto-generating TELEMETRY_CLIENT_ROUTES or NO_LOSS_MATRIX from source.\n- Any change to src/lib/work/contract-gates.ts, done-preflight.ts or other runner code, including its stale header comment.\n- Adding a real route, route-scopes row or telemetry value to the repository."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Run tests/unit/lib/overdeck/no-loss-matrix.test.ts, not the issue's tests/unit/dashboard/no-loss-audit.test.ts.",
+        "rationale": "no-loss-audit.test.ts is a jsdom audit of frontend TAB_PATHS and never reads NO_LOSS_MATRIX; no-loss-matrix.test.ts is the scanner that fails on a route with no matrix row. The issue asks the planner to confirm the exact files."
+      },
+      {
+        "summary": "Also run tests/unit/contracts/telemetry-client-route.test.ts in the row.",
+        "rationale": "It fails when a new matrix row's /api/<area> segment is missing from TELEMETRY_CLIENT_ROUTE_AREAS, the same new-route class; the three files run together in about 15 s."
+      },
+      {
+        "summary": "One row (id http-route-lists), not two.",
+        "rationale": "The three tests share the trigger and fix site; one row pays vitest global setup once. The issue allows a row or two."
+      },
+      {
+        "summary": "Trigger on src/dashboard/server/routes/*.ts (top level), not routes/**.",
+        "rationale": "The no-loss scanner reads only top-level .ts files (readdirSync, not recursive); routes/** would also fire on routes/__tests__ and subdirectories these tests never read. The issue asks to keep paths narrow."
+      },
+      {
+        "summary": "Include packages/contracts/src/rpc.ts and packages/contracts/src/telemetry.ts in the row's paths.",
+        "rationale": "no-loss-matrix.test.ts fails on a pan.* RPC method without a matrix row; telemetry.ts holds TELEMETRY_CLIENT_ROUTES and TELEMETRY_CLIENT_ROUTE_AREAS, the telemetry list the issue names. telemetry.ts then matches both telemetry-docs and http-route-lists."
+      },
+      {
+        "summary": "No automated end-to-end test that adds a route; prove the row catches the failure with an uncommitted probe checkpoint.",
+        "rationale": "src/lib/work/__tests__/contract-gates.test.ts (PAN-6299) already proves a failing row refuses pan done with its hint; committing a probe route would itself break the contract."
+      }
+    ],
+    "items": [
+      {
+        "id": "gate-row",
+        "title": "Add the http-route-lists row to scripts/contract-gates.json with its table-test coverage",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-08T14:06:39Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6343",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/contract-gates.json",
+            "tests/unit/contract-gates-table.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/contract-gates-table.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts"
+          ],
+          "expected_outputs": [
+            "tests/unit/contract-gates-table.test.ts: 3 tests passed",
+            "Test Files 3 passed (3) for the row's own command"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "acJustification": "Four ACs: row content, matching, narrowness, and the uncommitted probe checkpoint each need their own check."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. (1) Append the verbatim http-route-lists object from the PRD as the last element of gates[] in scripts/contract-gates.json; change no other row or the $comment. (2) In tests/unit/contract-gates-table.test.ts: rename the first test to 'exactly the four overdeck rows' and append 'http-route-lists' to its expected id list; change the telemetry.ts expectation on line 29 to ['telemetry-docs', 'http-route-lists']; add the PRD's third test 'maps route-list changes to http-route-lists and nothing broader (PAN-6343)', including its hint and command string assertions. Commit both files together (the table test asserts the exact row list). (3) Run the row's command and the table test. (4) Checkpoint, never committed: add { method: 'POST', path: '/api/pan-6343-probe', scope: 'admin' }, after the /api/telemetry/client-config row in src/dashboard/server/route-scopes.ts, run the row's command, confirm a non-zero exit naming /api/pan-6343-probe, then git restore src/dashboard/server/route-scopes.ts. Record the probe command, its exit code and the failing assertion line in the gate-row commit body. If the command passes with the probe present, stop and raise it with pan ask."
+        },
+        "items": [
+          {
+            "id": "gate-row.ac1",
+            "title": "Given scripts/contract-gates.json, when parseContractGateTable reads it, then it returns ok: true with row ids [telemetry-docs, react-compiler-coverage, slash-command-manifest, http-route-lists] and the http-route-lists row's paths, command and hint equal the PRD WI-1 text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-row.ac2",
+            "title": "Given the table, when matchContractGates gets src/dashboard/server/route-scopes.ts, src/dashboard/server/routes/browser-agent.ts, packages/contracts/src/rpc.ts or tests/unit/lib/overdeck/no-loss-matrix.ts, then it returns ['http-route-lists']; for packages/contracts/src/telemetry.ts it returns ['telemetry-docs', 'http-route-lists']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-row.ac3",
+            "title": "Given the table, when matchContractGates gets src/dashboard/server/routes/__tests__/usage.test.ts, src/dashboard/server/routes/agents/index.ts or src/dashboard/server/server.ts, then it returns []; and the http-route-lists hint contains tests/unit/lib/overdeck/no-loss-matrix.ts, packages/contracts/src/telemetry.ts, TELEMETRY_CLIENT_ROUTES, TELEMETRY_CLIENT_ROUTE_AREAS and docs/TELEMETRY.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-row.ac4",
+            "title": "The PAN-6343 table test asserts the http-route-lists command contains route-scopes.test.ts, no-loss-matrix.test.ts and telemetry-client-route.test.ts; the gate-row commit body records the probe run (command, non-zero exit, failing assertion line naming /api/pan-6343-probe) and the branch diff contains no change to src/dashboard/server/route-scopes.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gate-docs",
+        "title": "Document the http-route-lists row in docs/PIPELINE-GATES.md and CLAUDE.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T14:06:39Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6343",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "CLAUDE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'four current rows' docs/PIPELINE-GATES.md",
+            "grep -n 'http-route-lists' docs/PIPELINE-GATES.md",
+            "grep -n 'slash-command manifest, HTTP route lists' CLAUDE.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "each grep prints one matching line",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In docs/PIPELINE-GATES.md section '## Contract gates in `pan done` (PAN-6299)': change 'three current rows' to 'four current rows'; append the PRD's verbatim http-route-lists table row after the slash-command-manifest row; extend the opening paragraph's list (it wraps across two lines, 'the CLI command' / 'registry)') to '(the telemetry contract, frontend components, the CLI command registry, the HTTP route lists)'. In CLAUDE.md line 30 change '(telemetry docs, React Compiler baseline, slash-command manifest)' to '(telemetry docs, React Compiler baseline, slash-command manifest, HTTP route lists)' and nothing else."
+        },
+        "items": [
+          {
+            "id": "gate-docs.ac1",
+            "title": "docs/PIPELINE-GATES.md's contract-gates section reads 'four current rows' and its table shows an http-route-lists row whose fix column names NO_LOSS_MATRIX, TELEMETRY_CLIENT_ROUTES and docs/TELEMETRY.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-docs.ac2",
+            "title": "CLAUDE.md's Quality gates bullet lists 'HTTP route lists' after 'slash-command manifest', and git diff shows no other CLAUDE.md change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changelog",
+        "title": "Add changelog.d/pan-6343.md",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-08T14:06:39Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6343",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-6343.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Create changelog.d/pan-6343.md with the PRD WI-3 text verbatim: one '#### Improved' heading and one bullet linking https://github.com/eltmon/overdeck/issues/6343. Do not edit changelog.mdx."
+        },
+        "items": [
+          {
+            "id": "changelog.ac1",
+            "title": "changelog.d/pan-6343.md exists with exactly one '#### Improved' heading and one bullet linking #6343, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changelog.ac2",
+            "title": "git diff shows changelog.mdx unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-08-PAN-6343-contract-gates-add-a-row-for-new-http-routes-route-scopes-telemetry-list-no-loss-matrix.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
