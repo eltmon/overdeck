@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-08T04:36:32Z · model: claude-opus-5-5 · open: 793_
+_Last sequenced: 2026-12-08T05:06:37Z · model: claude-opus-5-5 · open: 792_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -797,7 +797,6 @@ _Last sequenced: 2026-12-08T04:36:32Z · model: claude-opus-5-5 · open: 793_
 | 910 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
 | 910 | PAN-5973 | XS | low | ok |  |  | God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains. |
 | 911 | PAN-6069 | XS | low | ok |  |  | Fix already on main (b8ed38b): needs-you Flywheel rows open their card, not the external link; verify and close. |
-| 912 | PAN-6327 | L | low | ok |  |  | Already merged (#6331) and closed; labeled verifying-on-main. Nothing left to pick up; listed only because the manifest still has it. |
 
 ## Rationale detail
 
@@ -1128,10 +1127,10 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-08T04:36:32Z",
+  "generatedAt": "2026-12-08T05:06:37Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 793,
+  "openCount": 792,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -11158,19 +11157,6 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "condition": "ok",
       "dependsOn": [],
       "why": "Fix already on main (b8ed38b): needs-you Flywheel rows open their card, not the external link; verify and close.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6327",
-      "rank": 912,
-      "size": "L",
-      "importance": "low",
-      "score": 5,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Already merged (#6331) and closed; labeled verifying-on-main. Nothing left to pick up; listed only because the manifest still has it.",
-      "rationale": "New to the manifest since the prior run, but its PR #6331 merged on main and the GitHub issue is closed, so it ranks last and carries no edges.",
       "gate": "auto",
       "planning": "auto"
     }
