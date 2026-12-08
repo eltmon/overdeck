@@ -239,7 +239,15 @@ Each has a `-foreground` text variant (≥ 4.5:1 on every surface, enforced by
 - Tint formula: **8% background / 32% border**
   (`bg-{signal}/8 border-{signal}/32 text-{signal}-foreground`) — identical
   in both themes (D-11, unchanged). No pills (`rounded-full`) for status
-  badges.
+  badges. The working classes are `badge-bg-{signal}`/`badge-border-{signal}`
+  from `index.css`, not the `/N` opacity utilities: Tailwind 3 drops a `/N`
+  modifier on a `var()`-based color, so `bg-{signal}/8` emits no CSS at all
+  (PAN-6328).
+- A `-foreground` token is text for its 8% tint only. Never put it on the
+  solid `bg-{signal}` fill: purple-on-purple measures 1.5–1.8:1, and white on
+  `--signal-review` is only 3.96:1. A signal-colored button uses the tint:
+  `border badge-bg-{signal} badge-border-{signal} hover:border-{signal}
+  text-{signal}-foreground` (PAN-6328).
 - Radius: `rounded-sm` under Ledger, `rounded-md` under Broadsheet — the one
   deliberate radius-*tier* change from PAN-3410, layered on top of PAN-3706's
   smaller Broadsheet base `--radius` (10px Ledger / 6px Broadsheet), which
@@ -304,6 +312,7 @@ bg-gray-800 / text-white / border-gray-700   → bg-card / text-foreground / bor
 bg-blue-600 / text-blue-400                  → bg-primary / text-primary
 hardcoded hex (#22c55e, #ef4444, …)          → semantic tokens
 slate-* grays (cold)                         → neutral-* (warm) — everywhere
+bg-signal-review text-signal-review-foreground  → badge-bg-signal-review badge-border-signal-review border text-signal-review-foreground
 ```
 
 Surfaces: depth via tonal layering (`--card`, `--card-2`), not shadows —
