@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6327",
   "created": "2026-12-08T01:24:19.051Z",
-  "updated": "2026-12-08T01:34:18.368Z",
+  "updated": "2026-12-08T01:38:50.802Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -66,9 +66,26 @@
       "doneAt": "2026-12-08T01:34:14.057Z"
     },
     "use-pickup-state-hook": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6327",
-      "claimedAt": "2026-12-08T01:34:18.368Z"
+      "claimedAt": "2026-12-08T01:34:18.368Z",
+      "doneAt": "2026-12-08T01:38:50.802Z"
+    },
+    "use-pickup-state-hook.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:38:50.802Z"
+    },
+    "use-pickup-state-hook.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:38:50.802Z"
+    },
+    "use-pickup-state-hook.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:38:50.802Z"
+    },
+    "use-pickup-state-hook.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:38:50.802Z"
     }
   }
 }
