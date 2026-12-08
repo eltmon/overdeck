@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6327",
   "created": "2026-12-08T01:24:19.051Z",
-  "updated": "2026-12-08T02:03:57.887Z",
+  "updated": "2026-12-08T02:03:59.242Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -172,6 +172,11 @@
     "next-steps-fn.ac3": {
       "status": "completed",
       "doneAt": "2026-12-08T02:03:57.886Z"
+    },
+    "action-menu-next-step-mode": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T02:03:59.242Z"
     }
   }
 }
