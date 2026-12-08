@@ -1,12 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-08T13:51:24Z · model: claude-opus-5-5 · open: 801_
+_Last sequenced: 2026-12-08T14:21:31Z · model: claude-opus-5-5 · open: 803_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
 | 1 | PAN-6336 | L | high | ok |  |  | Install the browser engine automatically (install, sync, first use, linked machines); Install button replaces the copy-a-command prompt. |
+| 1 | PAN-6343 | S | high | ok |  |  | pan done contract gate row for route changes, so a new route missing its telemetry-list or no-loss row fails before push, not on CI. |
 | 6 | PAN-6236 | L | high | ok |  |  | Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6235 | L | medium | ok |  |  | Overdeck plugins for local assistants (Claude Code, Codex, Grok Build, Gemini CLI) using the stdio connector; no relay needed. |
@@ -32,6 +33,7 @@ _Last sequenced: 2026-12-08T13:51:24Z · model: claude-opus-5-5 · open: 801_
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 12 | PAN-6341 | S | high | ok |  |  | Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round. |
+| 12 | PAN-6344 | M | high | ok |  | PAN-6343 | No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen PAN-6343's gate row. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
@@ -817,6 +819,10 @@ New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). 
 
 New in-pipeline substrate-improvement bug, pinned at rank 1 beside PAN-6218 because the pipeline already picked it up. It enforces the standing rule that Overdeck installs what a feature needs, and it removes a dead end in the browser pane on linked machines such as the Mac.
 
+### PAN-6343 (rank 1)
+
+New in-pipeline substrate-improvement bug, pinned at rank 1 with the other in-pipeline work because the pipeline already picked it up. It closes a recurring class where a new HTTP route turns CI red (it just broke #6342 for PAN-6336), and PAN-6344 widens the row it adds.
+
 ### PAN-6236 (rank 6)
 
 New in-pipeline issue that takes the unowned fixes from friction log PAN-6227; it is the next step of the bot-connection work the operator is driving, so it sits with the other new in-pipeline items near the top.
@@ -916,6 +922,10 @@ Rank kept; its dependency PAN-5964 (GitLab deleted-branch merge detection) merge
 ### PAN-6341 (rank 12)
 
 New issue, ranked beside PAN-6338: four dashboard route guards and the committed hook-bundle check caught most browser-epic PRs only in CI, each costing a CI round toward the verification-stuck streak. It is a small table-driven change with clear acceptance criteria, and its hook-bundle row becomes moot once PAN-6079 removes the committed bundle.
+
+### PAN-6344 (rank 12)
+
+New contract-test gap found while planning PAN-6343: the scanner reads only top-level route files, so routes in nested modules escape the no-loss audit. Ranked beside PAN-6341 (the sibling contract-gate rows issue) and after PAN-6343, whose http-route-lists gate row this issue widens.
 
 ### PAN-4710 (rank 13)
 
@@ -1121,14 +1131,6 @@ PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside P
 
 PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PAN-6237 (tool titles and hints), so rank stays at 18.
 
-### PAN-4544 (rank 19)
-
-Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
-
-### PAN-5969 (rank 19)
-
-New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1136,10 +1138,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-08T13:51:24Z",
+  "generatedAt": "2026-12-08T14:21:31Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 801,
+  "openCount": 803,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1164,6 +1166,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "Install the browser engine automatically (install, sync, first use, linked machines); Install button replaces the copy-a-command prompt.",
       "rationale": "New in-pipeline substrate-improvement bug, pinned at rank 1 beside PAN-6218 because the pipeline already picked it up. It enforces the standing rule that Overdeck installs what a feature needs, and it removes a dead end in the browser pane on linked machines such as the Mac.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6343",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "pan done contract gate row for route changes, so a new route missing its telemetry-list or no-loss row fails before push, not on CI.",
+      "rationale": "New in-pipeline substrate-improvement bug, pinned at rank 1 with the other in-pipeline work because the pipeline already picked it up. It closes a recurring class where a new HTTP route turns CI red (it just broke #6342 for PAN-6336), and PAN-6344 widens the row it adds.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1489,6 +1504,21 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round.",
       "rationale": "New issue, ranked beside PAN-6338: four dashboard route guards and the committed hook-bundle check caught most browser-epic PRs only in CI, each costing a CI round toward the verification-stuck streak. It is a small table-driven change with clear acceptance criteria, and its hook-bundle row becomes moot once PAN-6079 removes the committed bundle.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6344",
+      "rank": 12,
+      "size": "M",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6343"
+      ],
+      "why": "No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen PAN-6343's gate row.",
+      "rationale": "New contract-test gap found while planning PAN-6343: the scanner reads only top-level route files, so routes in nested modules escape the no-loss audit. Ranked beside PAN-6341 (the sibling contract-gate rows issue) and after PAN-6343, whose http-route-lists gate row this issue widens.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12778,6 +12808,20 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6343",
+      "to": "PAN-6341",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6343",
+      "to": "PAN-6344",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
     },
     {
       "from": "PAN-750",
