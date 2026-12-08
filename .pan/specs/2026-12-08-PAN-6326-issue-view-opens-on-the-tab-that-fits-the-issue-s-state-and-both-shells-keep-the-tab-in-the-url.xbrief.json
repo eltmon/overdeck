@@ -4,17 +4,17 @@
     "created": "2026-12-08T01:20:05Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6326: Issue view opens on the tab that fits the issue's state, and both shells keep the tab in the URL",
-    "updated": "2026-12-08T01:27:37.147Z"
+    "updated": "2026-12-08T01:28:44.980Z"
   },
   "plan": {
     "id": "pan-6326",
     "title": "Issue view opens on the tab that fits the issue's state, and both shells keep the tab in the URL",
-    "status": "proposed",
+    "status": "running",
     "uid": "71c36f41-002e-4cf0-a979-c2b51cf76432",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-08T01:20:05Z",
-    "updated": "2026-12-08T01:27:37.147Z",
+    "updated": "2026-12-08T01:28:44.980Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6326",
@@ -744,5 +744,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
