@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6336",
   "created": "2026-12-08T12:30:47.779Z",
-  "updated": "2026-12-08T12:52:08.570Z",
+  "updated": "2026-12-08T12:52:12.353Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -146,6 +146,11 @@
     "install-route.ac4": {
       "status": "completed",
       "doneAt": "2026-12-08T12:52:08.570Z"
+    },
+    "desktop-boot-install": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6336",
+      "claimedAt": "2026-12-08T12:52:12.353Z"
     }
   }
 }
