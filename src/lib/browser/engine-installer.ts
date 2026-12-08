@@ -83,6 +83,28 @@ export function parseInstallProgress(line: string): number | null {
   return match ? Math.min(100, Number(match[1])) : null;
 }
 
+const ANSI_COLOUR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
+
+/**
+ * Tracks a setup run's output for its failure message: Playwright's first `Error:` line (the root
+ * cause, such as `Error: connect ECONNREFUSED`), else the last non-empty line. Colour codes are
+ * stripped. `line` answers the cleaned text, or null for a blank line.
+ */
+export function setupOutputTracker(): { readonly line: (raw: string) => string | null; readonly failure: () => string } {
+  let firstError = '';
+  let lastLine = '';
+  return {
+    line: (raw) => {
+      const text = raw.replace(ANSI_COLOUR, '').trim();
+      if (text === '') return null;
+      lastLine = text;
+      if (firstError === '' && text.startsWith('Error: ')) firstError = text;
+      return text;
+    },
+    failure: () => firstError || lastLine,
+  };
+}
+
 /** The `engine_installing` failure an operation answers while a job runs. */
 export function installingFailure(install: BrowserEngineInstall): BrowserEngineFailure {
   const progress = install._tag === 'Running' ? install.progress : null;
@@ -116,11 +138,10 @@ export function createEngineInstaller(deps: EngineInstallerDeps): BrowserEngineI
   };
 
   const job = async (trigger: BrowserEngineInstallTrigger, startedAt: string) => {
-    let lastLine = '';
+    const output = setupOutputTracker();
     const onLine = (line: string) => {
-      const text = line.trim();
-      if (text === '') return;
-      lastLine = text;
+      const text = output.line(line);
+      if (text === null) return;
       const progress = parseInstallProgress(text);
       if (progress !== null && current._tag === 'Running') current = { ...current, progress };
     };
@@ -131,7 +152,7 @@ export function createEngineInstaller(deps: EngineInstallerDeps): BrowserEngineI
       const finishedAt = new Date(deps.now()).toISOString();
       finished = resolved.ok
         ? { _tag: 'Succeeded', trigger, startedAt, finishedAt, followUp: result.needsRoot ? ROOT_FOLLOW_UP : null }
-        : { _tag: 'Failed', trigger, startedAt, finishedAt, message: lastLine || resolved.message };
+        : { _tag: 'Failed', trigger, startedAt, finishedAt, message: output.failure() || resolved.message };
     } catch (error) {
       finished = {
         _tag: 'Failed',

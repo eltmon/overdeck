@@ -26,6 +26,7 @@ import {
   parseInstallProgress,
   resolveHostEngine,
   runPipedSetup,
+  setupOutputTracker,
   writeEngineInstallRecord,
 } from './engine-installer.js';
 import type { BrowserEngineReady, BrowserEngineResolution } from './engine.js';
@@ -140,11 +141,10 @@ export async function ensureBrowserEngineStep(
       return;
     }
 
-    let lastLine = '';
+    const output = setupOutputTracker();
     const onLine = (line: string) => {
-      const text = line.trim();
-      if (text === '') return;
-      lastLine = text;
+      const text = output.line(line);
+      if (text === null) return;
       const progress = parseInstallProgress(text);
       if (progress !== null && !before.ok) spinner.start(`${INSTALLING} ${progress}%`);
     };
@@ -165,7 +165,7 @@ export async function ensureBrowserEngineStep(
       result = await deps.runSetup(onLine);
       const after = await deps.resolve();
       if (!after.ok) {
-        const message = lastLine || after.message;
+        const message = output.failure() || after.message;
         spinner.warn(`Browser engine install failed: ${message}`);
         await record(deps, { finishedAt: new Date().toISOString(), trigger: mode, ok: false, message });
         return;
@@ -220,11 +220,9 @@ async function runRootSteps(
       return;
     }
   }
-  let lastLine = '';
+  const output = setupOutputTracker();
   spinner.start('Checking the browser engine host setup...');
-  const again = await deps.runSetup((line) => {
-    if (line.trim() !== '') lastLine = line.trim();
-  });
+  const again = await deps.runSetup((line) => void output.line(line));
   if (again.exitCode === 0 && !again.needsRoot) spinner.succeed('Browser engine ready, host setup done');
-  else spinner.warn(`Browser engine host setup is not finished: ${lastLine || 'setup reported more root-only work'}`);
+  else spinner.warn(`Browser engine host setup is not finished: ${output.failure() || 'setup reported more root-only work'}`);
 }

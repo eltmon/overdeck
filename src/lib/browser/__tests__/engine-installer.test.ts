@@ -21,6 +21,7 @@ import {
   pipedSetupRun,
   readEngineInstallRecord,
   ROOT_FOLLOW_UP,
+  setupOutputTracker,
   writeEngineInstallRecord,
 } from '../engine-installer.js';
 import type { BrowserEngineFailure, BrowserEngineResolution } from '../engine.js';
@@ -131,6 +132,7 @@ describe('engine installer: first use (PAN-6336)', () => {
     const installer = createEngineInstaller(h.deps);
     installer.onEngineMissing(NOT_INSTALLED);
     h.line('Error: download failed: getaddrinfo ENOTFOUND');
+    h.line('Could not download Chromium: /usr/bin/node exited with 1');
     await h.finish(NOT_INSTALLED, { exitCode: 1, ready: false });
     expect(installer.state()).toMatchObject({ _tag: 'Failed', trigger: 'first-use', message: 'Error: download failed: getaddrinfo ENOTFOUND' });
 
@@ -309,6 +311,30 @@ describe('engine installer: desktop boot (PAN-6336)', () => {
     });
     await expect(installer.startAtBoot()).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('setupOutputTracker (PAN-6336)', () => {
+  it("reports Playwright's first Error line over setup's own summary line", () => {
+    const output = setupOutputTracker();
+    for (const line of [
+      '\u001b[2mDownloading Chrome for Testing 153.0 from http://127.0.0.1:9/\u001b[22m',
+      'Error: connect ECONNREFUSED 127.0.0.1:9',
+      '    at TCPConnectWrap.afterConnect',
+      'Error: Failed to download Chrome for Testing 153.0',
+      'Could not download Chromium: /usr/bin/node exited with 1',
+      '',
+    ]) {
+      output.line(line);
+    }
+    expect(output.failure()).toBe('Error: connect ECONNREFUSED 127.0.0.1:9');
+  });
+
+  it('falls back to the last line and strips colour codes', () => {
+    const output = setupOutputTracker();
+    expect(output.line('   ')).toBeNull();
+    expect(output.line('\u001b[31mNo space left on device\u001b[39m')).toBe('No space left on device');
+    expect(output.failure()).toBe('No space left on device');
   });
 });
 
