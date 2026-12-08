@@ -1248,12 +1248,11 @@ describe('opening tab (PAN-6326)', () => {
 
   it('opens a backlog issue on Overview and writes no tab to the URL', () => {
     useDashboardStore.setState({ bootstrapComplete: true } as Parameters<typeof useDashboardStore.setState>[0]);
-
     useDashboardStore.getState().openIssue('PAN-1');
 
-    const drawer = useDashboardStore.getState().drawer;
-    expect(drawer.tab).toBe('overview');
-    expect(drawer.tabSource).toBe('auto');
+    renderDrawer();
+
+    expect(screen.getByTestId('drawer-tab-overview')).toHaveAttribute('aria-selected', 'true');
     const params = new URLSearchParams(window.location.search);
     expect(params.has('tab')).toBe(false);
     expect(params.get('issue')).toBe('PAN-1');
@@ -1264,10 +1263,11 @@ describe('opening tab (PAN-6326)', () => {
       bootstrapComplete: true,
       derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'planned' } },
     } as Parameters<typeof useDashboardStore.setState>[0]);
-
     useDashboardStore.getState().openIssue('PAN-1');
 
-    expect(useDashboardStore.getState().drawer.tab).toBe('plan');
+    renderDrawer();
+
+    expect(screen.getByTestId('drawer-tab-plan')).toHaveAttribute('aria-selected', 'true');
   });
 
   it('opens an issue with a live agent on Conversation', () => {
@@ -1275,10 +1275,11 @@ describe('opening tab (PAN-6326)', () => {
       bootstrapComplete: true,
       agentsById: { 'agent-1': liveAgent('agent-1') },
     } as Parameters<typeof useDashboardStore.setState>[0]);
-
     useDashboardStore.getState().openIssue('PAN-1');
 
-    expect(useDashboardStore.getState().drawer.tab).toBe('conversation');
+    renderDrawer();
+
+    expect(screen.getByTestId('drawer-tab-session')).toHaveAttribute('aria-selected', 'true');
   });
 
   it('focuses the waiting agent when one has a pending question', () => {
@@ -1286,20 +1287,21 @@ describe('opening tab (PAN-6326)', () => {
       bootstrapComplete: true,
       agentsById: { 'agent-1': liveAgent('agent-1', { hasPendingQuestion: true }) },
     } as Parameters<typeof useDashboardStore.setState>[0]);
-
     useDashboardStore.getState().openIssue('PAN-1');
 
-    const drawer = useDashboardStore.getState().drawer;
-    expect(drawer.tab).toBe('conversation');
-    expect(drawer.agentId).toBe('agent-1');
+    renderDrawer();
+
+    expect(screen.getByTestId('drawer-tab-session')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('drawer-agent-meta')).toHaveTextContent('agent-1');
   });
 
   it('keeps a tab the caller named and writes it to the URL', () => {
     useDashboardStore.setState({ bootstrapComplete: true } as Parameters<typeof useDashboardStore.setState>[0]);
-
     useDashboardStore.getState().openIssue('PAN-1', 'tasks');
 
-    expect(useDashboardStore.getState().drawer.tab).toBe('tasks');
+    renderDrawer();
+
+    expect(screen.getByTestId('drawer-tab-tasks')).toHaveAttribute('aria-selected', 'true');
     expect(window.location.search).toContain('tab=tasks');
   });
 
@@ -1309,7 +1311,7 @@ describe('opening tab (PAN-6326)', () => {
 
     renderDrawer();
 
-    expect(useDashboardStore.getState().drawer.tab).toBe('overview');
+    expect(screen.getByTestId('drawer-tab-overview')).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByTestId('drawer-tab-panel-nonsense')).not.toBeInTheDocument();
   });
 
@@ -1326,13 +1328,17 @@ describe('opening tab (PAN-6326)', () => {
   it("does not move to another tab when the issue's state changes after open", () => {
     useDashboardStore.setState({ bootstrapComplete: true } as Parameters<typeof useDashboardStore.setState>[0]);
     useDashboardStore.getState().openIssue('PAN-1');
-    expect(useDashboardStore.getState().drawer.tab).toBe('overview');
 
-    useDashboardStore.setState({
-      agentsById: { 'agent-1': liveAgent('agent-1') },
-    } as Parameters<typeof useDashboardStore.setState>[0]);
+    renderDrawer();
+    expect(screen.getByTestId('drawer-tab-overview')).toHaveAttribute('aria-selected', 'true');
 
-    expect(useDashboardStore.getState().drawer.tab).toBe('overview');
+    act(() => {
+      useDashboardStore.setState({
+        agentsById: { 'agent-1': liveAgent('agent-1') },
+      } as Parameters<typeof useDashboardStore.setState>[0]);
+    });
+
+    expect(screen.getByTestId('drawer-tab-overview')).toHaveAttribute('aria-selected', 'true');
   });
 
   it('chooses the opening tab once the store is bootstrapped', () => {
@@ -1362,14 +1368,18 @@ describe('opening tab (PAN-6326)', () => {
   it('keeps the chosen tab when the drawer syncs from the URL again for the same issue', () => {
     useDashboardStore.setState({ bootstrapComplete: true } as Parameters<typeof useDashboardStore.setState>[0]);
     useDashboardStore.getState().openIssue('PAN-1');
-    expect(useDashboardStore.getState().drawer.tab).toBe('overview');
 
-    useDashboardStore.setState({
-      agentsById: { 'agent-1': liveAgent('agent-1') },
-    } as Parameters<typeof useDashboardStore.setState>[0]);
-    useDashboardStore.getState().syncDrawerFromUrl();
+    renderDrawer();
+    expect(screen.getByTestId('drawer-tab-overview')).toHaveAttribute('aria-selected', 'true');
 
-    expect(useDashboardStore.getState().drawer.tab).toBe('overview');
+    act(() => {
+      useDashboardStore.setState({
+        agentsById: { 'agent-1': liveAgent('agent-1') },
+      } as Parameters<typeof useDashboardStore.setState>[0]);
+      useDashboardStore.getState().syncDrawerFromUrl();
+    });
+
+    expect(screen.getByTestId('drawer-tab-overview')).toHaveAttribute('aria-selected', 'true');
   });
 
   it("does not write the rule's waiting agent to the URL", () => {
