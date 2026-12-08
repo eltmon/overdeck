@@ -2,7 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { Phase, PhaseRailState, PhaseStepState } from '../../lib/simple/phases';
-import { PipelineStripView, pipelineStepKind, type PipelineStepKind } from './IssuePipelineStrip';
+import type { Agent } from '../../types';
+import { PipelineStripView, pipelineStepKind, waitingPhasesFor, type PipelineStepKind } from './IssuePipelineStrip';
 
 const RAIL: PhaseRailState = {
   plan: 'done',
@@ -30,6 +31,31 @@ describe('pipelineStepKind', () => {
     ['test', 'pending', false, false, 'pending'],
   ])('pipelineStepKind follows the D-6 table: (%s, %s, live=%s, paused=%s) -> %s', (phase, state, live, paused, kind) => {
     expect(pipelineStepKind(phase, state, live, paused)).toBe(kind);
+  });
+
+  it('paused wins over waiting, waiting wins over live', () => {
+    expect(pipelineStepKind('work', 'current', true, true, true)).toBe('paused');
+    expect(pipelineStepKind('work', 'current', true, false, true)).toBe('waiting');
+    expect(pipelineStepKind('review', 'attention', false, false, true)).toBe('waiting');
+  });
+});
+
+describe('waitingPhasesFor', () => {
+  function agent(overrides: Partial<Agent>): Agent {
+    return {
+      id: 'agent-pan-1', issueId: 'PAN-1', runtime: 'claude-code', model: 'claude-opus-5', status: 'running',
+      startedAt: '2026-12-07T00:00:00.000Z', consecutiveFailures: 0, killCount: 0, role: 'work',
+      ...overrides,
+    };
+  }
+
+  it('collects the phase of each live agent that waits for an answer', () => {
+    const phases = waitingPhasesFor([
+      agent({ id: 'a', role: 'work', hasPendingQuestion: true }),
+      agent({ id: 'b', role: 'review', hasPendingQuestion: false }),
+      agent({ id: 'c', role: 'plan', hasPendingQuestion: true, status: 'stopped' }),
+    ]);
+    expect([...phases]).toEqual(['work']);
   });
 });
 
@@ -69,6 +95,25 @@ describe('PipelineStripView', () => {
     expect(work).toHaveAttribute('data-kind', 'paused');
     expect(within(work).queryByTestId('pipeline-step-pulse')).toBeNull();
     expect(work.title).toContain('Work agent is paused');
+  });
+
+  it('marks a phase whose agent waits for an answer as waiting', () => {
+    render(
+      <PipelineStripView
+        rail={RAIL}
+        agents={{ work: { name: 'agent-pan-1', live: true, hasConversation: true } }}
+        waitingPhases={waitingPhasesFor([{
+          id: 'agent-pan-1', issueId: 'PAN-1', runtime: 'claude-code', model: 'claude-opus-5', status: 'running',
+          startedAt: '2026-12-07T00:00:00.000Z', consecutiveFailures: 0, killCount: 0, role: 'work', hasPendingQuestion: true,
+        }])}
+      />,
+    );
+    const work = phaseButton('work');
+    expect(work).toHaveAttribute('data-kind', 'waiting');
+    expect(work).toHaveClass('text-warning-foreground');
+    expect(work).not.toHaveClass('text-destructive-foreground');
+    expect(within(work).queryByTestId('pipeline-step-pulse')).toBeNull();
+    expect(work.title).toContain('Work agent is waiting for your answer');
   });
 
   it('a finished phase puts its date in the title', () => {

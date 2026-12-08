@@ -11,10 +11,11 @@
  * `IssueDetailShell` or `DrawerAgentSession` (conformance gate).
  */
 import { Fragment, useMemo, type ReactNode } from 'react';
-import { Check, CircleAlert, Pause } from 'lucide-react';
+import { Check, CircleAlert, MessageSquare, Pause } from 'lucide-react';
 import { presenceForPaneState } from '@overdeck/contracts';
 
 import type { Agent } from '../../types';
+import { isEndedAgent } from '../../lib/agentConversation';
 import { cn } from '../../lib/utils';
 import { derivePipelineState } from '../../lib/issuePipelineState';
 import { PHASES, phaseLabel, phaseRailState, type Phase, type PhaseRailState, type PhaseStepState } from '../../lib/simple/phases';
@@ -24,11 +25,16 @@ import { LEGACY_WHEN_TO_PHASE, ROLE_TO_PHASE, agentPhaseInfo, pickPhaseAgent } f
 import { deriveSpecialistChips } from '../issue-detail/deriveSpecialists';
 import { useReviewSessions } from '../issue-detail/useReviewSessions';
 
-export type PipelineStepKind = 'done' | 'live' | 'paused' | 'attention' | 'next' | 'pending';
+export type PipelineStepKind = 'done' | 'live' | 'paused' | 'waiting' | 'attention' | 'next' | 'pending';
 
-/** D-6: the look of one phase button. First match wins. */
-export function pipelineStepKind(phase: Phase, state: PhaseStepState, live: boolean, paused: boolean): PipelineStepKind {
+/**
+ * D-6: the look of one phase button. First match wins. PAN-6327 D-11: an agent
+ * that waits for the operator's answer is amber ('waiting'), after paused and
+ * before live; red stays for broken or stuck.
+ */
+export function pipelineStepKind(phase: Phase, state: PhaseStepState, live: boolean, paused: boolean, waiting = false): PipelineStepKind {
   if (paused) return 'paused';
+  if (waiting) return 'waiting';
   if (live) return 'live';
   if (state === 'attention') return 'attention';
   if (state === 'done') return 'done';
@@ -60,6 +66,7 @@ export function usePipelineRail(issueId: string) {
 
 const KIND_TEXT: Record<PipelineStepKind, string> = {
   paused: 'text-warning-foreground font-medium',
+  waiting: 'text-warning-foreground font-medium',
   live: 'text-info-foreground font-medium',
   attention: 'text-destructive-foreground font-medium',
   done: 'text-body-foreground font-medium',
@@ -71,6 +78,8 @@ function glyph(kind: PipelineStepKind): ReactNode {
   switch (kind) {
     case 'paused':
       return <Pause className="h-3 w-3" />;
+    case 'waiting':
+      return <MessageSquare className="h-3 w-3" />;
     case 'live':
       return <span data-testid="pipeline-step-pulse" className="h-2 w-2 animate-pulse rounded-full bg-info motion-reduce:animate-none" />;
     case 'attention':
@@ -90,6 +99,9 @@ function stepTitle(phase: Phase, kind: PipelineStepKind, state: PhaseStepState, 
   switch (kind) {
     case 'paused':
       title = `${label} agent is paused`;
+      break;
+    case 'waiting':
+      title = `${label} agent is waiting for your answer`;
       break;
     case 'live':
       title = `${label} is running`;
@@ -116,6 +128,8 @@ export interface PipelineStripViewProps {
   rail: PhaseRailState;
   agents?: Partial<Record<Phase, PhaseAgentInfo>>;
   pausedPhases?: ReadonlySet<Phase>;
+  /** PAN-6327 D-11: phases whose agent waits for the operator's answer. */
+  waitingPhases?: ReadonlySet<Phase>;
   /** Phases with a live backend pane of that role, agent or not (D-13, FR-7). */
   livePhases?: ReadonlySet<Phase>;
   meta?: Partial<Record<Phase, string>>;
@@ -128,7 +142,7 @@ export interface PipelineStripViewProps {
   className?: string;
 }
 
-export function PipelineStripView({ rail, agents, pausedPhases, livePhases, meta, activePhase, reviewCount, onSelectPhase, children, className }: PipelineStripViewProps) {
+export function PipelineStripView({ rail, agents, pausedPhases, waitingPhases, livePhases, meta, activePhase, reviewCount, onSelectPhase, children, className }: PipelineStripViewProps) {
   return (
     <div
       data-component="pipeline-strip"
@@ -139,7 +153,7 @@ export function PipelineStripView({ rail, agents, pausedPhases, livePhases, meta
         {PHASES.map((phase, index) => {
           const state = rail[phase];
           const info = agents?.[phase];
-          const kind = pipelineStepKind(phase, state, info?.live === true || livePhases?.has(phase) === true, pausedPhases?.has(phase) === true);
+          const kind = pipelineStepKind(phase, state, info?.live === true || livePhases?.has(phase) === true, pausedPhases?.has(phase) === true, waitingPhases?.has(phase) === true);
           const clickable = !!onSelectPhase && info?.hasConversation === true;
           const selected = activePhase === phase;
           return (
@@ -184,6 +198,16 @@ export function PipelineStripView({ rail, agents, pausedPhases, livePhases, meta
   );
 }
 
+/** PAN-6327 D-11: the phases whose agent is not ended and waits for an answer. */
+export function waitingPhasesFor(agents: readonly Agent[]): Set<Phase> {
+  const out = new Set<Phase>();
+  for (const agent of agents) {
+    const phase = ROLE_TO_PHASE[agent.role ?? ''];
+    if (phase && agent.hasPendingQuestion === true && !isEndedAgent(agent)) out.add(phase);
+  }
+  return out;
+}
+
 export interface IssuePipelineStripProps {
   issueId: string;
   agents: Agent[];
@@ -206,6 +230,7 @@ export function IssuePipelineStrip({ issueId, agents, activeAgentId, onOpenAgent
     }
     return out;
   }, [agents]);
+  const waitingPhases = useMemo(() => waitingPhasesFor(agents), [agents]);
   const livePhases = useMemo(() => {
     const out = new Set<Phase>();
     for (const pane of panes) {
@@ -236,6 +261,7 @@ export function IssuePipelineStrip({ issueId, agents, activeAgentId, onOpenAgent
       rail={rail}
       agents={phaseAgents}
       pausedPhases={pausedPhases}
+      waitingPhases={waitingPhases}
       livePhases={livePhases}
       meta={meta}
       activePhase={activePhase}
