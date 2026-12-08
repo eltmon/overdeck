@@ -1,0 +1,181 @@
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
+import type { PickupFacts } from './pickupStatus';
+
+// PAN-6327: the pickup state of ONE issue and its mutations, in one hook.
+// It fetches GET /api/backlog/issue-state (query key ['backlog-issue-state', id],
+// shared by the header chip, the next-step button and the pickup panel, so one
+// request serves all three), keeps an optimistic copy of the operator labels and
+// the gate, and invalidates both its own cache and ['backlog-sequence'] after a
+// change so every surface stays in sync. Moved from PickupGateControls.tsx; the
+// optimistic copy is a patch over the server response instead of a sync effect.
+
+interface IssueStateFacts {
+  ready: boolean; planned: boolean; parked: boolean; vetoed: boolean;
+  blocksMain: boolean; inPipeline: boolean; released: boolean; objection: boolean;
+  gate: 'auto' | 'promote' | 'vetoed';
+  epic?: boolean;
+}
+
+export interface IssueStateResponse {
+  issueId: string; state: IssueStateFacts; gate: string; planning: string | null; inSequence: boolean;
+  rank: number | null; autoPickupBacklog: boolean; activeBookMember: boolean;
+}
+
+function isIssueStateBody(value: unknown): value is Omit<IssueStateResponse, 'rank' | 'autoPickupBacklog' | 'activeBookMember'> & Partial<IssueStateResponse> {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Partial<IssueStateResponse>;
+  return (
+    typeof candidate.issueId === 'string' &&
+    !!candidate.state &&
+    typeof candidate.state === 'object' &&
+    typeof (candidate.state as Partial<IssueStateFacts>).ready === 'boolean' &&
+    typeof (candidate.state as Partial<IssueStateFacts>).planned === 'boolean' &&
+    typeof (candidate.state as Partial<IssueStateFacts>).parked === 'boolean' &&
+    typeof (candidate.state as Partial<IssueStateFacts>).blocksMain === 'boolean' &&
+    typeof (candidate.state as Partial<IssueStateFacts>).released === 'boolean' &&
+    typeof (candidate.state as Partial<IssueStateFacts>).objection === 'boolean' &&
+    typeof candidate.gate === 'string' &&
+    (typeof candidate.planning === 'string' || candidate.planning === null) &&
+    typeof candidate.inSequence === 'boolean'
+  );
+}
+
+/**
+ * Validates the response. A server older than PAN-6327 (seen during a rolling
+ * restart) lacks rank, autoPickupBacklog and activeBookMember: default them.
+ */
+export function parseIssueStateResponse(value: unknown): IssueStateResponse | null {
+  if (!isIssueStateBody(value)) return null;
+  return {
+    ...value,
+    rank: typeof value.rank === 'number' ? value.rank : null,
+    autoPickupBacklog: value.autoPickupBacklog === true,
+    activeBookMember: value.activeBookMember === true,
+  };
+}
+
+function normalizeGate(gate: unknown): PickupFacts['gate'] {
+  return gate === 'promote' || gate === 'vetoed' ? gate : 'auto';
+}
+
+export type PickupLabelField = 'ready' | 'parked' | 'blocksMain' | 'released' | 'objection';
+type OptimisticPatch = Partial<Pick<PickupFacts, PickupLabelField | 'gate'>>;
+
+export interface PickupStateHook {
+  isLoading: boolean; error: unknown; loaded: boolean;
+  facts: PickupFacts;
+  inSequence: boolean; rank: number | null; autoPickupBacklog: boolean; activeBookMember: boolean;
+  busy: boolean;
+  toggleLabel(field: PickupLabelField, value: boolean): Promise<void>;
+  startPlanning(mode: 'auto' | 'interactive'): Promise<void>;
+  setGate(gate: 'auto' | 'promote' | 'vetoed'): Promise<void>;
+  dismissObjection(): Promise<void>;
+  parkOnObjection(): Promise<void>;
+}
+
+export function usePickupState(issueId: string, enabled = true): PickupStateHook {
+  const qc = useQueryClient();
+  const { data, isLoading, error } = useQuery<IssueStateResponse>({
+    queryKey: ['backlog-issue-state', issueId],
+    queryFn: async () => {
+      const r = await fetch(`/api/backlog/issue-state?issueId=${encodeURIComponent(issueId)}`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const parsed = parseIssueStateResponse(await r.json());
+      if (!parsed) throw new Error('Invalid pickup state response');
+      return parsed;
+    },
+    staleTime: 10_000,
+    enabled,
+  });
+
+  const [busy, setBusy] = useState(false);
+  // Optimistic labels and gate. A patch belongs to the server response it was
+  // made against; a newer response from the server replaces it, which is what the
+  // old sync effect did, without setting state inside an effect.
+  const [optimistic, setOptimistic] = useState<{ base: IssueStateResponse | undefined; patch: OptimisticPatch }>({ base: undefined, patch: {} });
+  const patch = optimistic.base === data ? optimistic.patch : {};
+
+  function applyPatch(next: OptimisticPatch) {
+    const base = qc.getQueryData<IssueStateResponse>(['backlog-issue-state', issueId]);
+    setOptimistic((prev) => ({ base, patch: prev.base === base ? { ...prev.patch, ...next } : next }));
+  }
+
+  function invalidate() {
+    void qc.invalidateQueries({ queryKey: ['backlog-issue-state', issueId] });
+    void qc.invalidateQueries({ queryKey: ['backlog-sequence'] });
+  }
+
+  async function toggleLabel(field: PickupLabelField, value: boolean) {
+    applyPatch({ [field]: value });
+    setBusy(true);
+    try {
+      await fetch('/api/backlog/sequence/labels', {
+        method: 'POST', headers: await dashboardMutationJsonHeaders(),
+        body: JSON.stringify({ issueId, [field]: value }),
+      });
+      invalidate();
+    } finally { setBusy(false); }
+  }
+
+  async function startPlanning(mode: 'auto' | 'interactive') {
+    setBusy(true);
+    try {
+      await fetch(`/api/issues/${issueId}/start-planning`, {
+        method: 'POST', headers: await dashboardMutationJsonHeaders(),
+        body: JSON.stringify({ auto: mode === 'auto', autoStart: false }),
+      }).catch(() => {});
+      invalidate();
+    } finally { setBusy(false); }
+  }
+
+  async function parkOnObjection() {
+    await toggleLabel('objection', false);
+    await toggleLabel('parked', true);
+  }
+
+  async function setGate(v: 'auto' | 'promote' | 'vetoed') {
+    applyPatch({ gate: v }); setBusy(true);
+    try {
+      await fetch('/api/backlog/sequence/gate', {
+        method: 'POST', headers: await dashboardMutationJsonHeaders(),
+        body: JSON.stringify({ issueId, gate: v }),
+      });
+      invalidate();
+    } finally { setBusy(false); }
+  }
+
+  const server = data?.state;
+  const gate = patch.gate ?? normalizeGate(server?.gate);
+  // The server's vetoed is "vetoed label OR gate vetoed" (classifyIssue). Keep the
+  // label part and recompute the gate part from the optimistic gate.
+  const vetoedByLabel = server ? server.vetoed && normalizeGate(server.gate) !== 'vetoed' : false;
+  const facts: PickupFacts = {
+    ready: patch.ready ?? server?.ready === true,
+    parked: patch.parked ?? server?.parked === true,
+    blocksMain: patch.blocksMain ?? server?.blocksMain === true,
+    released: patch.released ?? server?.released === true,
+    objection: patch.objection ?? server?.objection === true,
+    gate,
+    planned: server?.planned === true,
+    vetoed: vetoedByLabel || gate === 'vetoed',
+    inPipeline: server?.inPipeline === true,
+    ...(server?.epic === true ? { epic: true } : {}),
+  };
+
+  return {
+    isLoading, error, loaded: !!data,
+    facts,
+    inSequence: data?.inSequence === true,
+    rank: data?.rank ?? null,
+    autoPickupBacklog: data?.autoPickupBacklog === true,
+    activeBookMember: data?.activeBookMember === true,
+    busy,
+    toggleLabel,
+    startPlanning,
+    setGate,
+    dismissObjection: () => toggleLabel('objection', false),
+    parkOnObjection,
+  };
+}

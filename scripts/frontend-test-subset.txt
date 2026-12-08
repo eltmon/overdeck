@@ -381,6 +381,7 @@ src/components/backlog/__tests__/BacklogReadyCell.test.tsx
 src/components/backlog/__tests__/PickupGateControls.test.tsx
 src/components/backlog/__tests__/backlogTableSort.test.ts
 src/components/backlog/__tests__/pickupStatus.test.ts
+src/components/backlog/__tests__/usePickupState.test.tsx
 src/components/bots/__tests__/BotConnectDialog.test.tsx
 src/components/bots/__tests__/BotRow.test.tsx
 src/components/bots/__tests__/BotsPage.test.tsx
