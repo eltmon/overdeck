@@ -160,7 +160,7 @@ describe('ServerBrowser core (PAN-6037)', () => {
     expect(refused).toMatchObject({
       _tag: 'BrowserUnavailableError',
       reason: 'engine_not_installed',
-      fixCommand: 'pan browser setup',
+      fixCommand: null,
     });
     const status = await harness.run(Effect.gen(function* () {
       return yield* (yield* ServerBrowser).status;
