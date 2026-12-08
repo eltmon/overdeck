@@ -107,27 +107,32 @@ export function usePickupState(issueId: string, enabled = true): PickupStateHook
     void qc.invalidateQueries({ queryKey: ['backlog-sequence'] });
   }
 
+  // Busy for the length of one request. Promise.finally, not try/finally: the
+  // React Compiler skips a try without a catch.
+  async function whileBusy(run: () => Promise<void>) {
+    setBusy(true);
+    await run().finally(() => setBusy(false));
+  }
+
   async function toggleLabel(field: PickupLabelField, value: boolean) {
     applyPatch({ [field]: value });
-    setBusy(true);
-    try {
+    await whileBusy(async () => {
       await fetch('/api/backlog/sequence/labels', {
         method: 'POST', headers: await dashboardMutationJsonHeaders(),
         body: JSON.stringify({ issueId, [field]: value }),
       });
       invalidate();
-    } finally { setBusy(false); }
+    });
   }
 
   async function startPlanning(mode: 'auto' | 'interactive') {
-    setBusy(true);
-    try {
+    await whileBusy(async () => {
       await fetch(`/api/issues/${issueId}/start-planning`, {
         method: 'POST', headers: await dashboardMutationJsonHeaders(),
         body: JSON.stringify({ auto: mode === 'auto', autoStart: false }),
       }).catch(() => {});
       invalidate();
-    } finally { setBusy(false); }
+    });
   }
 
   async function parkOnObjection() {
@@ -136,14 +141,14 @@ export function usePickupState(issueId: string, enabled = true): PickupStateHook
   }
 
   async function setGate(v: 'auto' | 'promote' | 'vetoed') {
-    applyPatch({ gate: v }); setBusy(true);
-    try {
+    applyPatch({ gate: v });
+    await whileBusy(async () => {
       await fetch('/api/backlog/sequence/gate', {
         method: 'POST', headers: await dashboardMutationJsonHeaders(),
         body: JSON.stringify({ issueId, gate: v }),
       });
       invalidate();
-    } finally { setBusy(false); }
+    });
   }
 
   const server = data?.state;
