@@ -1017,3 +1017,7 @@ Filed today, not yet started: PAN-6111..6117 (CI/verification speed), PAN-6119, 
 ## 2026-12-08: project key renamed panopticon-cli → overdeck
 
 - `pan project rename-key panopticon-cli overdeck` ran at 04:34 UTC (dashboard stopped with `pan down --skip-traefik`, then `pan up`). Use `--project overdeck` for order books and every other project-scoped verb. The old key reports "Unknown project".
+
+## 2026-12-08: an idle stop must use phase=stopping
+
+- The Deacon's Flywheel watchdog (`src/lib/cloister/flywheel-watchdog.ts:284,319`) stands down only after a tick with `phase=stopping`. A loop that stops "idle — nothing pickable" with `phase=idle` gets `/pan-flywheel` re-sent every 20 minutes for ever. When the pipeline is idle and the loop stops, end with `phase=stopping` (keep `needs-you=pipeline idle — nothing pickable`). The skill text's Phase 2 ("say so with phase=idle and stop the loop") contradicts this.
