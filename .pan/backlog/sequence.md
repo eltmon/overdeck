@@ -1,12 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-08T14:45:40Z · model: claude-opus-5-5 · open: 802_
+_Last sequenced: 2026-12-08T15:28:01Z · model: claude-opus-5-5 · open: 802_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
-| 1 | PAN-6343 | S | high | ok |  |  | pan done contract gate row for route changes, so a new route missing its telemetry-list or no-loss row fails before push, not on CI. |
+| 1 | PAN-6343 | S | high | ok |  |  | Merged: pan done now runs a route contract gate row; verifying on main, no work left. Unblocks PAN-6344, which widens the row. |
 | 6 | PAN-6236 | L | high | ok |  |  | Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6235 | L | medium | ok |  |  | Overdeck plugins for local assistants (Claude Code, Codex, Grok Build, Gemini CLI) using the stdio connector; no relay needed. |
@@ -816,7 +816,7 @@ New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). 
 
 ### PAN-6343 (rank 1)
 
-New in-pipeline substrate-improvement bug, pinned at rank 1 with the other in-pipeline work because the pipeline already picked it up. It closes a recurring class where a new HTTP route turns CI red (it just broke #6342 for PAN-6336), and PAN-6344 widens the row it adds.
+The fix merged and the issue left the pipeline (merged, verifying-on-main), so no work remains; it keeps rank 1 only until it closes, and PAN-6344 is now unblocked.
 
 ### PAN-6236 (rank 6)
 
@@ -1137,7 +1137,7 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-08T14:45:40Z",
+  "generatedAt": "2026-12-08T15:28:01Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 802,
@@ -1163,8 +1163,8 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "score": 74,
       "condition": "ok",
       "dependsOn": [],
-      "why": "pan done contract gate row for route changes, so a new route missing its telemetry-list or no-loss row fails before push, not on CI.",
-      "rationale": "New in-pipeline substrate-improvement bug, pinned at rank 1 with the other in-pipeline work because the pipeline already picked it up. It closes a recurring class where a new HTTP route turns CI red (it just broke #6342 for PAN-6336), and PAN-6344 widens the row it adds.",
+      "why": "Merged: pan done now runs a route contract gate row; verifying on main, no work left. Unblocks PAN-6344, which widens the row.",
+      "rationale": "The fix merged and the issue left the pipeline (merged, verifying-on-main), so no work remains; it keeps rank 1 only until it closes, and PAN-6344 is now unblocked.",
       "gate": "auto",
       "planning": "auto"
     },
