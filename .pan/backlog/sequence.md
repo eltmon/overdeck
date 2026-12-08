@@ -1,11 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-08T11:37:26Z · model: claude-opus-5-5 · open: 796_
+_Last sequenced: 2026-12-08T12:03:32Z · model: claude-opus-5-5 · open: 797_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
+| 1 | PAN-6336 | L | high | ok |  |  | Install the browser engine automatically (install, sync, first use, linked machines); Install button replaces the copy-a-command prompt. |
 | 6 | PAN-6236 | L | high | ok |  |  | Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6235 | L | medium | ok |  |  | Overdeck plugins for local assistants (Claude Code, Codex, Grok Build, Gemini CLI) using the stdio connector; no relay needed. |
@@ -808,6 +809,10 @@ _Last sequenced: 2026-12-08T11:37:26Z · model: claude-opus-5-5 · open: 796_
 
 New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.
 
+### PAN-6336 (rank 1)
+
+New in-pipeline substrate-improvement bug, pinned at rank 1 beside PAN-6218 because the pipeline already picked it up. It enforces the standing rule that Overdeck installs what a feature needs, and it removes a dead end in the browser pane on linked machines such as the Mac.
+
 ### PAN-6236 (rank 6)
 
 New in-pipeline issue that takes the unowned fixes from friction log PAN-6227; it is the next step of the bot-connection work the operator is driving, so it sits with the other new in-pipeline items near the top.
@@ -1120,10 +1125,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 
 New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
 
-### PAN-6115 (rank 19)
-
-New substrate issue: small change that removes an admission wait from about 17% of verifications.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1131,10 +1132,10 @@ New substrate issue: small change that removes an admission wait from about 17% 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-08T11:37:26Z",
+  "generatedAt": "2026-12-08T12:03:32Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 796,
+  "openCount": 797,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1146,6 +1147,19 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "dependsOn": [],
       "why": "Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design.",
       "rationale": "New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6336",
+      "rank": 1,
+      "size": "L",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Install the browser engine automatically (install, sync, first use, linked machines); Install button replaces the copy-a-command prompt.",
+      "rationale": "New in-pipeline substrate-improvement bug, pinned at rank 1 beside PAN-6218 because the pipeline already picked it up. It enforces the standing rule that Overdeck installs what a feature needs, and it removes a dead end in the browser pane on linked machines such as the Mac.",
       "gate": "auto",
       "planning": "auto"
     },
