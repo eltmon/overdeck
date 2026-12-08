@@ -623,6 +623,7 @@ src/components/issue-view/IssuePipelineStrip.test.tsx
 src/components/issue-view/IssueTitleRow.test.tsx
 src/components/issue-view/ShipProgress.test.tsx
 src/components/issue-view/StackDrawer.test.tsx
+src/components/issue-view/VerificationGates.test.tsx
 src/components/issue-view/derivations.test.ts
 src/components/issue-view/issueNextSteps.test.ts
 src/components/issue-view/useIssueRecord.test.tsx
