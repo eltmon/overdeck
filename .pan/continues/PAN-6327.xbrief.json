@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6327",
   "created": "2026-12-08T01:24:19.051Z",
-  "updated": "2026-12-08T02:08:29.264Z",
+  "updated": "2026-12-08T02:23:19.183Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -196,9 +196,30 @@
       "doneAt": "2026-12-08T02:08:19.119Z"
     },
     "issue-next-step-wiring": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6327",
-      "claimedAt": "2026-12-08T02:08:29.264Z"
+      "claimedAt": "2026-12-08T02:08:29.264Z",
+      "doneAt": "2026-12-08T02:23:19.183Z"
+    },
+    "issue-next-step-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:23:19.183Z"
+    },
+    "issue-next-step-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:23:19.183Z"
+    },
+    "issue-next-step-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:23:19.183Z"
+    },
+    "issue-next-step-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:23:19.183Z"
+    },
+    "issue-next-step-wiring.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:23:19.183Z"
     }
   }
 }
