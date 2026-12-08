@@ -4,17 +4,17 @@
     "created": "2026-12-07T23:56:55Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6321: Plan dialog opened from the issue drawer is clipped off-screen (fixed overlay inside a transformed aside)",
-    "updated": "2026-12-08T00:01:26.859Z"
+    "updated": "2026-12-08T00:02:31.857Z"
   },
   "plan": {
     "id": "pan-6321",
     "title": "Plan dialog opened from the issue drawer is clipped off-screen (fixed overlay inside a transformed aside)",
-    "status": "proposed",
+    "status": "running",
     "uid": "33bd1f21-9a01-4a54-9c3d-81029fb80f71",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-07T23:56:55Z",
-    "updated": "2026-12-08T00:01:26.859Z",
+    "updated": "2026-12-08T00:02:31.857Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6321",
@@ -254,5 +254,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
