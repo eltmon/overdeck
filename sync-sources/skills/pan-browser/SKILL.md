@@ -20,12 +20,14 @@ allowed-tools:
 Overdeck runs one Chromium browser on the dashboard's machine. Its tabs belong to a
 conversation, an issue workspace, or nobody. Before the first tab, the host needs Playwright's
 Chromium, and on Linux it may need a sandbox profile, shared libraries and fonts.
-`pan browser setup` does all of it; `pan browser status` shows what is still missing.
+Overdeck installs Chromium itself: `pan install` and `pan sync` download it, and the first tab
+on a machine without it starts the download. `pan browser setup` remains for the Linux steps
+that need root; `pan browser status` shows what is still missing.
 
 ## Quick Command
 
 ```bash
-# Download Chromium as yourself and check the Linux host
+# Linux root-only steps (sandbox profile, libraries, fonts); also downloads Chromium if missing
 pan browser setup
 
 # Engine, tabs and Memory Saver; a failure prints a Fix: line and exits 1
@@ -44,7 +46,8 @@ installs libraries and fonts with `apt-get`. It never downloads as root.
 
 `pan browser status` prints the engine's message, then `Fix: <command>`:
 
-- `engine_not_installed` → `pan browser setup`
+- `engine_not_installed`, `engine_installing` → Overdeck installs it; retry in a minute (the operator can
+  also click **Install browser engine**)
 - `sandbox_blocked`, `missing_libraries` → the printed `sudo ... browser setup` command
 - `running_as_root` → run Overdeck as a normal user, or set `browser.sandbox: false`
 - `resource_pressure` → retry later, or `pan browser open --force`

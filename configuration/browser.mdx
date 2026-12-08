@@ -17,25 +17,35 @@ control and page prompts.
 
 ## Set up the host
 
-Run this once, as yourself:
+Overdeck installs its browser engine itself. `pan install` and `pan sync` download Playwright's
+Chromium when it is missing, and opening the first browser tab downloads it on a machine that
+still lacks it: the pane shows "Installing the browser engine…" with the download percentage and
+opens the tab when it finishes. If a download fails, the pane and **Settings → Browser** show the
+error and an **Install browser engine** button. The desktop app's server also starts the download
+when it boots without the engine. Every dashboard installs its own engine, including one on a
+linked machine or under another `HOME`. `pan doctor` reports the engine and the last failed install
+attempt, which Overdeck records in `~/.overdeck/browser/engine-install.json`.
 
-```bash
-pan browser setup
-```
+`pan browser setup` remains for the Linux steps that need root (see below), and you can still run it
+as yourself to download the engine by hand.
 
-It downloads Playwright's Chromium (about 400 MB on disk) into Playwright's cache, `~/.cache/ms-playwright`
+The engine is Playwright's Chromium (about 400 MB on disk) in Playwright's cache, `~/.cache/ms-playwright`
 on Linux, `~/Library/Caches/ms-playwright` on macOS and `%USERPROFILE%\AppData\Local\ms-playwright`
 on Windows, unless you set `PLAYWRIGHT_BROWSERS_PATH`. On macOS and Windows that is all.
 
-On Linux it also checks three things the browser needs from the system:
+On Linux setup also checks three things the browser needs from the system:
 
 - **Chrome's sandbox.** Ubuntu 23.10 and later block the unprivileged user namespaces the sandbox
   uses unless an AppArmor profile allows them.
 - **Shared libraries** Chromium links against (`libnss3`, `libgbm1` and similar).
 - **System fonts.** Without them pages render no text.
 
-When something needs root, setup prints what is missing and the exact command to run, then exits
-with code 1:
+**Root-only steps.** `pan install` in a terminal runs these steps for you: sudo asks for your password
+once, and Overdeck runs only `install`, `apparmor_parser` and `apt-get` through it. `pan sync`
+never asks for a password, so it only warns that root steps remain; the dashboard cannot ask for one
+either, so a tab that fails with `sandbox_blocked` or `missing_libraries` still shows the command.
+To run them yourself, use `pan browser setup`. When something needs root, setup prints what is
+missing and the exact command to run, then exits with code 1:
 
 ```text
 This needs root. Run:
@@ -45,7 +55,9 @@ This needs root. Run:
 
 Download Chromium first (`pan browser setup` as yourself), because the root steps need its path.
 
-**Running Overdeck as root.** That `sudo` command runs Overdeck itself as root: Node runs
+**Running Overdeck as root.** `pan install` never runs Overdeck itself as root: in a terminal it
+runs only `install`, `apparmor_parser` and `apt-get` through sudo. The warning below is about
+running `sudo pan browser setup` by hand. That `sudo` command runs Overdeck itself as root: Node runs
 `dist/cli/index.js` from wherever Overdeck is installed. With a per-user install, such as the bun
 global directory in your home shown above, those files are writable by you, so any program running
 as you could change what root then runs. Before you run setup under `sudo`, either:
@@ -270,8 +282,9 @@ message, then `Fix: <command>`, and exits 1. The routes answer `503` with
 
 | Reason | What it means | Fix |
 | --- | --- | --- |
-| `driver_missing` | Overdeck could not load `playwright-core`. The desktop app does not bundle it yet. | Run Overdeck from its npm install, or reinstall it. |
-| `engine_not_installed` | No Playwright Chromium and no usable `browser.executable`. | `pan browser setup` |
+| `driver_missing` | Overdeck could not load `playwright-core`, its browser engine driver. | Update or reinstall Overdeck. |
+| `engine_not_installed` | No Playwright Chromium and no usable `browser.executable`. | Overdeck downloads it on first use, or click **Install browser engine**. |
+| `engine_installing` | A download is running; the tab opens when it finishes. | Wait; the pane shows the percentage. |
 | `executable_not_found` | `engine: external`, but `browser.executable` is missing or not executable. | Set `browser.executable` to an absolute path. |
 | `unsupported_platform` | Playwright has no Chromium for this platform (for example Linux on musl, or 32-bit Linux). | Install Chromium yourself and use `engine: external`. |
 | `sandbox_blocked` | The kernel blocks Chrome's sandbox (AppArmor on Ubuntu 23.10 and later). | `sudo pan browser setup` (the exact command is printed) |
