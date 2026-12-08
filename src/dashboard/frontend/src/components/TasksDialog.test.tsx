@@ -82,6 +82,28 @@ const plan = {
           },
         ],
       },
+      {
+        id: 'pending-task',
+        title: 'Pending task',
+        status: 'pending',
+        priority: 'medium',
+        metadata: { difficulty: 'simple' },
+        narrative: { Action: 'Do the thing' },
+        items: [
+          {
+            id: 'criterion-nested-completed',
+            title: 'Completed nested criterion',
+            status: 'completed',
+            metadata: { kind: 'acceptance_criterion' },
+          },
+          {
+            id: 'criterion-nested-pending',
+            title: 'Pending nested criterion',
+            status: 'pending',
+            metadata: { kind: 'acceptance_criterion' },
+          },
+        ],
+      },
     ],
     edges: [],
   },
@@ -145,6 +167,15 @@ describe('TasksDialog', () => {
     expect(within(runningItem!).getByText('Pending merged criterion')).toBeInTheDocument();
     expect(within(runningItem!).getByText('completed')).toHaveAttribute('data-subitem-status', 'completed');
     expect(within(runningItem!).getByText('pending')).toHaveAttribute('data-subitem-status', 'pending');
+  });
+
+  it('renders the AC badge for criteria nested under items (v0.8 plans, PAN-6315)', async () => {
+    installFetch();
+    render(<TasksDialog issueId="PAN-3231" isOpen onClose={vi.fn()} />, { wrapper });
+
+    const pendingItem = (await screen.findByText('Pending task')).closest('[data-status-bucket]');
+    expect(pendingItem).not.toBeNull();
+    expect(within(pendingItem!).getByText('1/2 AC')).toBeInTheDocument();
   });
 
   it('preserves the list/graph toggle and graph item drill-in', async () => {

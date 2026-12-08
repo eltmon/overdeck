@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { OrderBook } from '@overdeck/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ensureOrderIssueStore } from '../../../../src/lib/orders/resolver.js';
-import { createOrderPrdLookup, validateBookForStart } from '../../../../src/lib/orders/validate.js';
+import { createOrderPrdLookup, hasOrderIssuePrd, validateBookForStart } from '../../../../src/lib/orders/validate.js';
 import { getSharedIssueService } from '../../../../src/dashboard/server/services/issue-service-singleton.js';
 
 vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', () => ({
@@ -65,6 +65,28 @@ describe('order book start validation', () => {
     expect(hasPrd('PAN-1')).toBe(true);
     expect(hasPrd('PAN-2')).toBe(true);
     expect(hasPrd('PAN-3')).toBe(false);
+  });
+
+  it('hasOrderIssuePrd accepts an uppercase draft filename (PAN-6315)', () => {
+    const root = fixtureRoot();
+    mkdirSync(join(root, '.pan', 'drafts'), { recursive: true });
+    writeFileSync(join(root, '.pan', 'drafts', 'PAN-77.md'), '# PRD\n', 'utf8');
+
+    expect(hasOrderIssuePrd(root, 'PAN-77')).toBe(true);
+  });
+
+  it('hasOrderIssuePrd accepts a lowercase draft filename (PAN-6315)', () => {
+    const root = fixtureRoot();
+    mkdirSync(join(root, '.pan', 'drafts'), { recursive: true });
+    writeFileSync(join(root, '.pan', 'drafts', 'pan-78.md'), '# PRD\n', 'utf8');
+
+    expect(hasOrderIssuePrd(root, 'PAN-78')).toBe(true);
+  });
+
+  it('hasOrderIssuePrd returns false with no draft and no spec (PAN-6315)', () => {
+    const root = fixtureRoot();
+
+    expect(hasOrderIssuePrd(root, 'PAN-79')).toBe(false);
   });
 
   it('blocks an empty book', () => {

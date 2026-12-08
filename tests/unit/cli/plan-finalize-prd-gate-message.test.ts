@@ -27,6 +27,6 @@ describe('formatPrdGateFailureMessage', () => {
   it('falls back to a bare relative path when there is no draft root hint', () => {
     const message = formatPrdGateFailureMessage('PAN-9', { ok: false, reason: 'missing', searched: [] }, null);
 
-    expect(message).toContain('.pan/drafts/PAN-9.md');
+    expect(message).toContain('.pan/drafts/pan-9.md');
   });
 });

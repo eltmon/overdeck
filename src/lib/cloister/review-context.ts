@@ -268,6 +268,7 @@ interface PanItem {
   id?: string;
   title?: string;
   acceptanceCriteria?: string[];
+  items?: Array<{ title?: string; description?: string }>;
   subItems?: Array<{ title?: string; description?: string }>;
   metadata?: Record<string, unknown>;
 }
@@ -279,8 +280,8 @@ function flattenAC(doc: { plan?: { items?: PanItem[] } }): string[] {
     if (Array.isArray(item.acceptanceCriteria)) {
       acs.push(...item.acceptanceCriteria);
     }
-    // Standard xBRIEF v0.5 sub-items
-    for (const sub of item.subItems ?? []) {
+    // xBRIEF v0.6+ nests ACs under items; v0.5 used subItems
+    for (const sub of item.items ?? item.subItems ?? []) {
       const text = sub.title ?? sub.description ?? '';
       if (text) acs.push(text);
     }

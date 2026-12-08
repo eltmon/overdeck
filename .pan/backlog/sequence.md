@@ -1,13 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-07T23:35:25Z · model: claude-opus-5-5 · open: 795_
+_Last sequenced: 2026-12-08T00:13:44Z · model: claude-opus-5-5 · open: 794_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
 | 1 | PAN-6315 | M | medium | ok |  |  | Planning flow defects: finalize says promoted to main, Tasks tab misses v0.8 criteria, PRD case lookup, closed-issue progress, doc drift. |
-| 2 | PAN-6316 | S | high | ok |  |  | Plan dialog shows a fake 'Planning Active' session on unplanned issues, so planning cannot start from the dialog. In-pipeline. |
+| 1 | PAN-6321 | S | high | ok |  |  | Plan dialog opened from the issue drawer is clipped off-screen (fixed overlay in a transformed aside); fix with a portal to body. |
 | 6 | PAN-6236 | L | high | ok |  |  | Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6235 | L | medium | ok |  |  | Overdeck plugins for local assistants (Claude Code, Codex, Grok Build, Gemini CLI) using the stdio connector; no relay needed. |
@@ -108,7 +108,6 @@ _Last sequenced: 2026-12-07T23:35:25Z · model: claude-opus-5-5 · open: 795_
 | 24 | PAN-6291 | S | high | ok |  |  | One unexplained POST /mcp 400 per hosted-bot session; log the reason, reproduce the connect sequence, fix or downgrade the probe. |
 | 24 | PAN-6301 | S | high | ok |  |  | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
 | 24 | PAN-6302 | XS | high | ok |  |  | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
-| 24 | PAN-6304 | S | high | ok |  |  | search_conversations and list_pending_input are listed to isolated tokens but always 403; hide them so agents stop wasting calls. |
 | 26 | PAN-4555 | XS | medium | ok |  |  | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
 | 27 | PAN-5962 | S | medium | ok |  |  | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
@@ -811,9 +810,9 @@ New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). 
 
 New in-pipeline issue pinned at rank 1 per the in-pipeline rule; it fixes user-visible planning and task display bugs found by the Overdeck 101 video research, with confirmed causes and clear acceptance criteria.
 
-### PAN-6316 (rank 2)
+### PAN-6321 (rank 1)
 
-New in-pipeline bug, pinned at rank 2 next to PAN-6315 (the other planning-flow defect set). It blocks starting any plan from the Plan dialog when the Herdr liveness probe is indeterminate, so it gates the plan-first paved road; the fix is small and scoped to the status route.
+New in-pipeline bug, pinned at rank 1. The issue drawer is the only dashboard route to plan an unplanned issue, and the clipped dialog cannot even be closed, so it blocks planning from the UI; the fix is a small portal change with a named test.
 
 ### PAN-6236 (rank 6)
 
@@ -1130,10 +1129,10 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-07T23:35:25Z",
+  "generatedAt": "2026-12-08T00:13:44Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 795,
+  "openCount": 794,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1162,15 +1161,15 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
-      "issue": "PAN-6316",
-      "rank": 2,
+      "issue": "PAN-6321",
+      "rank": 1,
       "size": "S",
       "importance": "high",
-      "score": 62,
+      "score": 68,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Plan dialog shows a fake 'Planning Active' session on unplanned issues, so planning cannot start from the dialog. In-pipeline.",
-      "rationale": "New in-pipeline bug, pinned at rank 2 next to PAN-6315 (the other planning-flow defect set). It blocks starting any plan from the Plan dialog when the Herdr liveness probe is indeterminate, so it gates the plan-first paved road; the fix is small and scoped to the status route.",
+      "why": "Plan dialog opened from the issue drawer is clipped off-screen (fixed overlay in a transformed aside); fix with a portal to body.",
+      "rationale": "New in-pipeline bug, pinned at rank 1. The issue drawer is the only dashboard route to plan an unplanned issue, and the clipped dialog cannot even be closed, so it blocks planning from the UI; the fix is a small portal change with a named test.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2473,19 +2472,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "dependsOn": [],
       "why": "Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened.",
       "rationale": "New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is non-blocking, so it joins the small-hardening band at 24.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6304",
-      "rank": 24,
-      "size": "S",
-      "importance": "high",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "search_conversations and list_pending_input are listed to isolated tokens but always 403; hide them so agents stop wasting calls.",
-      "rationale": "New PAN-6231 follow-up with a substrate label; it is agent-facing (a listed tool that always fails) but only for isolated tokens, which are off by default, so it ranks in the small-hardening band at 24.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12577,13 +12563,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "confidence": 0.9
     },
     {
-      "from": "PAN-6231",
-      "to": "PAN-6304",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
       "from": "PAN-6235",
       "to": "PAN-6237",
       "type": "informs",
@@ -12633,32 +12612,11 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "confidence": 1
     },
     {
-      "from": "PAN-6301",
-      "to": "PAN-6304",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
-    },
-    {
       "from": "PAN-6302",
       "to": "PAN-6303",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6315",
-      "to": "PAN-6316",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
-    },
-    {
-      "from": "PAN-6316",
-      "to": "PAN-6320",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
     },
     {
       "from": "PAN-6320",

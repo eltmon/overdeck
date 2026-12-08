@@ -108,6 +108,37 @@ describe('assembleUatContextPlanFields', () => {
     ]);
   });
 
+  it('reads acceptance criteria nested under items (xBRIEF v0.6+, PAN-6315)', () => {
+    const doc = makeDoc([
+      {
+        id: 'backend-endpoint',
+        title: 'Add backend endpoint',
+        status: 'completed',
+        narrative: { Action: 'Return acceptance criteria and changed files.' },
+        items: [
+          {
+            id: 'backend-endpoint.ac1',
+            title: 'Endpoint returns UAT checklist',
+            status: 'completed',
+            metadata: { kind: 'acceptance_criterion' },
+          },
+        ],
+      },
+    ]);
+
+    const result = assembleUatContextPlanFields(doc);
+
+    expect(result.acceptanceCriteria).toEqual([
+      {
+        id: 'backend-endpoint.ac1',
+        title: 'Endpoint returns UAT checklist',
+        status: 'completed',
+        itemId: 'backend-endpoint',
+        itemTitle: 'Add backend endpoint',
+      },
+    ]);
+  });
+
   it('returns empty plan fields when no xBRIEF document is available', () => {
     expect(assembleUatContextPlanFields(null)).toEqual({
       acceptanceCriteria: [],

@@ -202,6 +202,76 @@ describe('buildReviewContext', () => {
     expect(written.traces).toEqual(manifest.traces);
   });
 
+  it('includes acceptance criteria nested under items in the manifest (xBRIEF v0.6+, PAN-6315)', async () => {
+    vi.mocked(findPlanSync).mockReturnValue(join(workspace, '.pan', 'spec.vbrief.json'));
+    mockReadPlan.mockReturnValue(Effect.succeed({
+      xBRIEFInfo: { version: '0.8', created: '2026-06-12T00:00:00Z' },
+      plan: {
+        id: issueId.toLowerCase(),
+        title: 'Plan',
+        status: 'proposed',
+        items: [
+          {
+            id: 'wire-command',
+            title: 'Wire command',
+            status: 'pending',
+            items: [
+              { id: 'wire-command.ac1', title: 'Given X when Y then Z', status: 'pending', metadata: { kind: 'acceptance_criterion' } },
+            ],
+          },
+        ],
+        edges: [],
+      },
+    }));
+    mockGitOutput({
+      'rev-parse HEAD': { stdout: 'abc12345\n' },
+      'branch --show-current': { stdout: 'feature-pan-1059\n' },
+      'merge-base origin/main HEAD': { stdout: 'base\n' },
+      '--name-status': { stdout: '' },
+      '--numstat': { stdout: '' },
+      'diff --stat': { stdout: '' },
+    });
+
+    const manifest = await buildReviewContext({ runId, issueId, workspace });
+
+    expect(manifest.acceptanceCriteria).toContain('Given X when Y then Z');
+  });
+
+  it('still returns acceptance criteria from legacy subItems (xBRIEF v0.5)', async () => {
+    vi.mocked(findPlanSync).mockReturnValue(join(workspace, '.pan', 'spec.vbrief.json'));
+    mockReadPlan.mockReturnValue(Effect.succeed({
+      xBRIEFInfo: { version: '0.5', created: '2026-06-12T00:00:00Z' },
+      plan: {
+        id: issueId.toLowerCase(),
+        title: 'Plan',
+        status: 'proposed',
+        items: [
+          {
+            id: 'wire-command',
+            title: 'Wire command',
+            status: 'pending',
+            subItems: [
+              { id: 'wire-command.ac1', title: 'Given A when B then C', status: 'pending', metadata: { kind: 'acceptance_criterion' } },
+            ],
+          },
+        ],
+        edges: [],
+      },
+    }));
+    mockGitOutput({
+      'rev-parse HEAD': { stdout: 'abc12345\n' },
+      'branch --show-current': { stdout: 'feature-pan-1059\n' },
+      'merge-base origin/main HEAD': { stdout: 'base\n' },
+      '--name-status': { stdout: '' },
+      '--numstat': { stdout: '' },
+      'diff --stat': { stdout: '' },
+    });
+
+    const manifest = await buildReviewContext({ runId, issueId, workspace });
+
+    expect(manifest.acceptanceCriteria).toContain('Given A when B then C');
+  });
+
   it('sorts changed files by risk score descending', async () => {
     mockGitOutput({
       'rev-parse HEAD': { stdout: 'abc12345\n' },

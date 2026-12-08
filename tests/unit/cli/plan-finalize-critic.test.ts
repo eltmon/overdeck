@@ -122,6 +122,6 @@ describe('runCritiqueStep', () => {
   it('refuses a flagged plan without a workspace PRD', async () => {
     const d = deps({ loadCritiqueGateInput: vi.fn(async () => ({ gateInput: gateInput({ prdText: null }), prdPath: null })) });
     await expect(runCritiqueStep(INPUT, d)).rejects.toThrow('exit 5');
-    expect(printed(stderr)).toContain('.pan/drafts/PAN-9.md');
+    expect(printed(stderr)).toContain('.pan/drafts/pan-9.md');
   });
 });
