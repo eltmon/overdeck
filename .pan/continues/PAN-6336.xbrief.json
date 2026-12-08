@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6336",
   "created": "2026-12-08T12:30:47.779Z",
-  "updated": "2026-12-08T12:41:14.527Z",
+  "updated": "2026-12-08T12:41:20.090Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,6 +76,11 @@
     "desktop-driver.ac2": {
       "status": "completed",
       "doneAt": "2026-12-08T12:41:14.527Z"
+    },
+    "installer-core": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6336",
+      "claimedAt": "2026-12-08T12:41:20.090Z"
     }
   }
 }
