@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { LoadingBoundary } from '../primitives/LoadingBoundary';
 import { PickupGateStrip } from './PickupGateStrip';
+import type { PickupStage } from './pickupStatus';
 
 // PAN-2059: the operator pickup controls — Plan → Release, AI objection, Ready /
 // Park / Blocks-main, planning mode, and the pickup gate — for ONE issue. This is
@@ -91,14 +92,8 @@ function ToggleRow({ label, hint, on, color, onChange }: {
   );
 }
 
-export type PickupStage = 'open' | 'picked-up' | 'finished';
-
-/** D-10: what the strip variant shows for a derived issue state. */
-export function pickupStageFor(state: string | null | undefined): PickupStage {
-  if (state === 'merged' || state === 'closed') return 'finished';
-  if (state === 'working' || state === 'in-review' || state === 'changes-requested' || state === 'ready') return 'picked-up';
-  return 'open';
-}
+// PAN-6327: the stage mapping lives with the pickup status function.
+export { pickupStageFor, type PickupStage } from './pickupStatus';
 
 const PICKUP_HINT = {
   ready: "Definition of Ready — when off, the Flywheel won't auto-pick it (the entry gate).",
