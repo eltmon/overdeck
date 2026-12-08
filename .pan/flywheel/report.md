@@ -35,3 +35,11 @@ Releases: 0.94.0, 0.94.1, 0.94.2 (all three packages), 0.94.3 (core and contract
 - Repo-wide contract tests fail PRs the agent never ran locally; fixed structurally by PAN-6299.
 - A one-off GitHub `startup_failure` (zero jobs, no workflow change) cannot be re-run; the next merge gives main its verdict.
 - Stacked security PRs: after the base squash-merges, rebase the follow-up with `--onto origin/main <old base head>` before retargeting.
+
+## Since the book closed (2026-12-07 evening to 2026-12-08 10:30 UTC)
+
+Shipped (merged, deployed, closed): PAN-6304 (hide MCP tools isolated agents cannot call), PAN-6315 (planning/task-flow defects), PAN-6316 (Plan dialog false "Planning Active"), PAN-6320 (work agent start after planning: evidence-gated liveness, background retry, visible stall; supervised handoff, three private review rounds), PAN-6321 (Plan dialog clipped in the issue drawer), PAN-6328 (purple button contrast), PAN-6326 and PAN-6327 (issue view tabs and pickup redesign, started by another conversation). Security: #6289, #6306, #6308 merged; the audit write-up #6313 merged; 0.94.3 fully on npm. The project key was renamed `panopticon-cli` → `overdeck` (2026-12-08 04:34 UTC).
+
+Stopped idle at 10:30 UTC: no released backlog (auto_pickup_backlog is off), nothing in flight.
+
+Waiting on the operator: the overdeck.ai sign-in consent choice (#6314 is coded as the confirm page, held unmerged); the Connect and account Worker deploys (`wrangler deploy`, account migrations first).
