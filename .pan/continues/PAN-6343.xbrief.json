@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6343",
   "created": "2026-12-08T14:18:10.130Z",
-  "updated": "2026-12-08T14:37:16.551Z",
+  "updated": "2026-12-08T14:38:37.112Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,18 @@
       "doneAt": "2026-12-08T14:37:12.703Z"
     },
     "gate-docs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6343",
-      "claimedAt": "2026-12-08T14:37:16.551Z"
+      "claimedAt": "2026-12-08T14:37:16.551Z",
+      "doneAt": "2026-12-08T14:38:37.112Z"
+    },
+    "gate-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T14:38:37.112Z"
+    },
+    "gate-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T14:38:37.112Z"
     }
   }
 }
