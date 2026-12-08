@@ -165,9 +165,39 @@ export const BROWSER_ENGINE_FAILURE_REASONS = [
   "profile_in_use",
   "resource_pressure",
   "launch_failed",
+  "engine_installing",
 ] as const
 export const BrowserEngineFailureReason = Schema.Literals(BROWSER_ENGINE_FAILURE_REASONS)
 export type BrowserEngineFailureReason = typeof BrowserEngineFailureReason.Type
+
+/** PAN-6336: why an engine install job started. */
+export const BrowserEngineInstallTrigger = Schema.Literals(["first-use", "button", "boot"])
+export type BrowserEngineInstallTrigger = typeof BrowserEngineInstallTrigger.Type
+
+/** PAN-6336: the browser engine install job on the machine that answers. */
+export const BrowserEngineInstall = Schema.Union([
+  Schema.TaggedStruct("Idle", {}),
+  Schema.TaggedStruct("Running", {
+    trigger: BrowserEngineInstallTrigger,
+    startedAt: Schema.String,
+    /** 0-100 once the download prints progress, else null. */
+    progress: Schema.NullOr(NonNegativeInt),
+  }),
+  Schema.TaggedStruct("Succeeded", {
+    trigger: BrowserEngineInstallTrigger,
+    startedAt: Schema.String,
+    finishedAt: Schema.String,
+    /** Root-only host setup still needed (Linux), in one sentence; null when none. */
+    followUp: Schema.NullOr(Schema.String),
+  }),
+  Schema.TaggedStruct("Failed", {
+    trigger: BrowserEngineInstallTrigger,
+    startedAt: Schema.String,
+    finishedAt: Schema.String,
+    message: Schema.String,
+  }),
+])
+export type BrowserEngineInstall = typeof BrowserEngineInstall.Type
 
 /** What a tab belongs to: a conversation, an issue workspace, or nobody. */
 export const BrowserTabOwner = Schema.Union([
@@ -397,5 +427,7 @@ export const BrowserHostStatus = Schema.Struct({
     enabled: Schema.Boolean,
     idleHours: PositiveInt,
   }),
+  /** PAN-6336: the engine install job; absent when the host has no installer. */
+  install: Schema.optional(BrowserEngineInstall),
 })
 export type BrowserHostStatus = typeof BrowserHostStatus.Type
