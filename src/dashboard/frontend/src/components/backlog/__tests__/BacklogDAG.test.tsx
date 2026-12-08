@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ComponentType, CSSProperties, ReactNode } from 'react';
 import { BacklogDAG, RationaleSidePanel, type SequenceResponse } from '../BacklogDAG';
@@ -10,7 +10,9 @@ vi.mock('reactflow/dist/style.css', () => ({}));
 // tests (BacklogIssueActions.test.tsx, PickupGateControls.test.tsx); these
 // tests only care about the PLANNED flag chip, not their live queries.
 vi.mock('../BacklogIssueActions', () => ({ BacklogIssueActions: () => null }));
-vi.mock('../PickupGateControls', () => ({ PickupGateControls: () => null }));
+vi.mock('../PickupGateControls', () => ({
+  PickupGateControls: (props: { host?: string }) => <div data-testid="mock-pickup-controls" data-host={props.host ?? ''} />,
+}));
 
 vi.mock('@dagrejs/dagre', () => ({
   default: {
@@ -117,5 +119,24 @@ describe('RationaleSidePanel PLANNED flag (PAN-5928)', () => {
     render(withQueryClient(<RationaleSidePanel node={n} onClose={() => {}} />));
 
     expect(screen.getByText('not yet planned')).toBeTruthy();
+  });
+});
+
+describe('RationaleSidePanel pickup and navigation (PAN-6327)', () => {
+  it('renders the Pickup heading and the pickup panel on the backlog host', () => {
+    render(withQueryClient(<RationaleSidePanel node={node('PAN-3', {})} onClose={() => {}} />));
+    expect(screen.getByText('Pickup')).toBeTruthy();
+    expect(screen.getByTestId('mock-pickup-controls')).toHaveAttribute('data-host', 'backlog');
+  });
+
+  it('labels the navigation Stage, Overlay and Tracker without glyphs', () => {
+    const onIssueAction = vi.fn();
+    render(withQueryClient(<RationaleSidePanel node={node('PAN-4', {})} onClose={() => {}} onIssueAction={onIssueAction} />));
+    for (const [name, mode] of [['Stage', 'panel'], ['Overlay', 'modal'], ['Tracker', 'browser']] as const) {
+      const button = screen.getByRole('button', { name });
+      expect(button.textContent).toBe(name);
+      fireEvent.click(button);
+      expect(onIssueAction).toHaveBeenLastCalledWith('PAN-4', mode);
+    }
   });
 });

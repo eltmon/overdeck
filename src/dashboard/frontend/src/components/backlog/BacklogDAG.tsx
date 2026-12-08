@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { BacklogIssueActions } from './BacklogIssueActions';
 import { PickupGateControls } from './PickupGateControls';
+import { ExternalLink, Maximize2, PanelRight } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import ReactFlow, {
   type Node,
@@ -327,9 +328,10 @@ export function RationaleSidePanel({
       {/* PAN-2005: three ways to open the issue — cockpit panel, overlay, browser */}
       {onIssueAction && (
         <div style={{ display: 'flex', gap: 6, margin: `${node.title ? 0 : 10}px 0 14px` }}>
-          <button style={NAV_BTN} onClick={() => onIssueAction(node.issueId, 'panel')} title="Open the full issue cockpit (deep-linked tab)">⛶ Panel</button>
-          <button style={NAV_BTN} onClick={() => onIssueAction(node.issueId, 'modal')} title="Open the issue overlay (quick peek, stays on this page)">▢ Overlay</button>
-          <button style={NAV_BTN} onClick={() => onIssueAction(node.issueId, 'browser')} title="Open the issue on GitHub in a new tab">↗ GitHub</button>
+          {/* PAN-6327: lucide icons and plain words in place of the glyphs. */}
+          <button style={NAV_BTN} onClick={() => onIssueAction(node.issueId, 'panel')} title="Open the full issue cockpit (deep-linked tab)"><PanelRight aria-hidden className="h-3 w-3" />Stage</button>
+          <button style={NAV_BTN} onClick={() => onIssueAction(node.issueId, 'modal')} title="Open the issue overlay (quick peek, stays on this page)"><Maximize2 aria-hidden className="h-3 w-3" />Overlay</button>
+          <button style={NAV_BTN} onClick={() => onIssueAction(node.issueId, 'browser')} title="Open the issue on GitHub in a new tab"><ExternalLink aria-hidden className="h-3 w-3" />Tracker</button>
         </div>
       )}
 
@@ -372,12 +374,15 @@ export function RationaleSidePanel({
         </div>
       )}
 
-      {/* Backlog pickup controls — Plan → Release, AI objection, pipeline state,
-          planning, pickup gate. Shared component (PAN-2059), identical to the one
-          on the issue cockpit + overlay. */}
-      <div style={{ borderTop: '1px solid var(--border)', paddingTop: 13, marginBottom: 13 }}>
+      {/* PAN-6327: the same pickup panel as the issue view. Here Release is the
+          filled button (host="backlog"): the page has no header next step. */}
+      <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10, marginBottom: 13 }}>
+        <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted-foreground)', marginBottom: 8 }}>
+          Pickup
+        </div>
         <PickupGateControls
           issueId={node.issueId}
+          host="backlog"
           onOpenIssueBrowser={onIssueAction ? (id) => onIssueAction(id, 'browser') : undefined}
         />
       </div>
