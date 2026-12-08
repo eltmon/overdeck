@@ -4,17 +4,17 @@
     "created": "2026-12-08T01:16:45Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6328: Plan dialog: solid purple buttons have unreadable text (signal-review-foreground on signal-review fill)",
-    "updated": "2026-12-08T01:18:26.683Z"
+    "updated": "2026-12-08T01:19:21.485Z"
   },
   "plan": {
     "id": "pan-6328",
     "title": "Plan dialog: solid purple buttons have unreadable text (signal-review-foreground on signal-review fill)",
-    "status": "proposed",
+    "status": "running",
     "uid": "a3a1c736-02c2-4dde-b4cb-b3d2ddc82c9c",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-08T01:16:45Z",
-    "updated": "2026-12-08T01:18:26.683Z",
+    "updated": "2026-12-08T01:19:21.485Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6328",
@@ -267,5 +267,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
