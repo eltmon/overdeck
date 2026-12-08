@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6336",
   "created": "2026-12-08T12:30:47.779Z",
-  "updated": "2026-12-08T12:40:11.823Z",
+  "updated": "2026-12-08T12:40:15.626Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,6 +62,11 @@
     "setup-root-plan.ac4": {
       "status": "completed",
       "doneAt": "2026-12-08T12:40:11.823Z"
+    },
+    "desktop-driver": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6336",
+      "claimedAt": "2026-12-08T12:40:15.626Z"
     }
   }
 }
