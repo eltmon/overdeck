@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6336",
   "created": "2026-12-08T12:30:47.779Z",
-  "updated": "2026-12-08T12:40:15.626Z",
+  "updated": "2026-12-08T12:41:14.527Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -64,9 +64,18 @@
       "doneAt": "2026-12-08T12:40:11.823Z"
     },
     "desktop-driver": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6336",
-      "claimedAt": "2026-12-08T12:40:15.626Z"
+      "claimedAt": "2026-12-08T12:40:15.626Z",
+      "doneAt": "2026-12-08T12:41:14.527Z"
+    },
+    "desktop-driver.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T12:41:14.527Z"
+    },
+    "desktop-driver.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T12:41:14.527Z"
     }
   }
 }
