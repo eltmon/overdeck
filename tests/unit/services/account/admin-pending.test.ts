@@ -3,7 +3,7 @@ import { ALLOW_SEMANTICS_MESSAGE } from '../../../../services/account/src/admin/
 import { addGrant, getActiveGrant, getPendingAttempt, recordPendingAttempt } from '../../../../services/account/src/grants.ts';
 import { makeAdminClient } from './helpers/admin.ts';
 import { githubMock } from './helpers/github-mock.ts';
-import { call, dbOf, makeDeps, makeEnv, makeRc, TEST_OWNER_GITHUB_ID } from './helpers/harness.ts';
+import { call, dbOf, makeDeps, makeEnv, makeRc, TEST_BASE_URL, TEST_OWNER_GITHUB_ID } from './helpers/harness.ts';
 
 const NOW = Date.UTC(2026, 9, 1, 12);
 const HOUR = 3_600_000;
@@ -22,7 +22,11 @@ async function pkceSignIn(env: ReturnType<typeof makeEnv>, deps: ReturnType<type
   const start = await call('GET', START, { env, deps });
   const state = /__Host-od_state=([0-9a-f]{64});/.exec(start.headers.get('Set-Cookie') ?? '')?.[1] ?? '';
   const cb = await call('GET', `/auth/github/callback?code=gh&state=${state}`, { env, deps, headers: { Cookie: `__Host-od_state=${state}` } });
-  return new URL(cb.headers.get('Location') ?? '');
+  if (cb.status === 302) return new URL(cb.headers.get('Location') ?? '');
+  // A local sign-in now stops at the Authorize step (PAN-6231); confirm it same-origin and follow the completion page.
+  const token = /name="confirm_token" value="([0-9a-f]{64})"/.exec(await cb.text())?.[1] ?? '';
+  const done = await call('POST', '/auth/confirm', { env, deps, headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: TEST_BASE_URL }, body: `confirm_token=${token}` });
+  return new URL((/content="0; url=([^"]+)"/.exec(await done.text())?.[1] ?? '').replace(/&amp;/g, '&'));
 }
 
 describe('admin screen: pending attempts and deletions (PAN-4293 account-admin-pending-screen)', () => {

@@ -19,6 +19,7 @@ const TABLES = [
   'mcp_hostnames',
   'pending_attempts',
   'rate_limits',
+  'sign_in_confirmations',
   'subscriptions',
   'user_sessions',
   'users',
@@ -46,7 +47,7 @@ function deviceInsert(db: ReturnType<typeof createTestD1>, id: string, user: str
 describe('account service schema (PAN-4293 account-schema)', () => {
   it('applies the migrations on an empty database', () => {
     const { files } = migrated();
-    expect(files).toEqual(['0001_init.sql', '0002_account_page.sql', '0003_device_grant_names.sql', '0004_billing.sql', '0005_device_grant_place.sql', '0006_device_environment_bound.sql', '0007_open_signup.sql', '0008_device_grant_machine.sql', '0009_mcp_hostnames.sql', '0010_device_grant_removal_confirmed.sql', '0011_gateway_codes.sql']);
+    expect(files).toEqual(['0001_init.sql', '0002_account_page.sql', '0003_device_grant_names.sql', '0004_billing.sql', '0005_device_grant_place.sql', '0006_device_environment_bound.sql', '0007_open_signup.sql', '0008_device_grant_machine.sql', '0009_mcp_hostnames.sql', '0010_device_grant_removal_confirmed.sql', '0011_gateway_codes.sql', '0012_sign_in_confirmation.sql']);
   });
 
   it('0006 keeps every existing device holding its environment, and its index refuses a second active holder', async () => {
@@ -153,7 +154,7 @@ describe('account service schema (PAN-4293 account-schema)', () => {
     expect(row).toEqual({ step_token_hash: null, removal_confirmed_at: null });
   });
 
-  it('creates the eleven account tables, the four billing tables, blocked_accounts (PAN-4294, PAN-5455), mcp_hostnames (PAN-5490) and gateway_codes (PAN-6242)', () => {
+  it('creates the twelve account tables, the four billing tables, blocked_accounts (PAN-4294, PAN-5455), mcp_hostnames (PAN-5490), gateway_codes (PAN-6242) and sign_in_confirmations (PAN-6231)', () => {
     const { db } = migrated();
     expect(listTables(db)).toEqual(TABLES);
   });

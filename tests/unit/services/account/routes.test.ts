@@ -123,6 +123,10 @@ describe('account service route table (PAN-4293 account-scaffold)', () => {
     const withParam = await track(call('POST', '/admin/grants/583231/revoke'));
     expect(withParam.status).toBe(200);
     expect(await withParam.text()).toContain('Sign in with GitHub');
+
+    // POST /auth/confirm is wired and reaches its handler; without a same-origin Origin header it is rejected.
+    const confirm = await track(call('POST', '/auth/confirm', form({ confirm_token: 'x'.repeat(64) })));
+    expect(confirm.status).toBe(403);
   });
 
   it('POST /oauth/token with an unsupported grant_type returns 400 unsupported_grant_type', async () => {

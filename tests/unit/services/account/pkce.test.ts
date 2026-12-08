@@ -3,9 +3,9 @@ import { verifyDeviceToken } from '../../../../services/account/src/devices.ts';
 import type { Env } from '../../../../services/account/src/env.ts';
 import type { GitHubIdentity } from '../../../../services/account/src/github.ts';
 import { addGrant, getPendingAttempt, revokeGrant } from '../../../../services/account/src/grants.ts';
-import { AUTH_CODE_TTL_MS, NATIVE_APP_REDIRECT, shareRedirectUri, validateClientRedirect, validateLoopbackRedirect, validateShareRedirect } from '../../../../services/account/src/pkce.ts';
+import { AUTH_CODE_TTL_MS, NATIVE_APP_REDIRECT, shareRedirectUri, SIGN_IN_CONFIRM_TTL_MS, validateClientRedirect, validateLoopbackRedirect, validateShareRedirect } from '../../../../services/account/src/pkce.ts';
 import { githubMock } from './helpers/github-mock.ts';
-import { call, dbOf, form, makeDeps, makeEnv, makeRc, TEST_OWNER_GITHUB_ID, type TestDeps } from './helpers/harness.ts';
+import { call, dbOf, form, makeDeps, makeEnv, makeRc, TEST_BASE_URL, TEST_OWNER_GITHUB_ID, type TestDeps } from './helpers/harness.ts';
 
 // RFC 7636 appendix B vector.
 const VERIFIER = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
@@ -36,14 +36,44 @@ function setup(identity: GitHubIdentity = OWNER, envOverrides: Partial<Env> = {}
   return { env, deps, rc: makeRc({ env, deps }) };
 }
 
-/** GET /auth/start then the GitHub callback; returns the redirect back to the loopback client. */
-async function signIn(env: Env, deps: TestDeps, overrides: Record<string, string | null> = {}) {
-  const start = await call('GET', startQuery(overrides), { env, deps, ip: '192.0.2.1' });
+/** A same-origin browser form POST. */
+const BROWSER = { Origin: TEST_BASE_URL };
+
+/** The confirm_token rendered on the Authorize page. */
+function confirmTokenOf(body: string): string {
+  return /name="confirm_token" value="([0-9a-f]{64})"/.exec(body)?.[1] ?? '';
+}
+
+/** The client URL the completion page navigates to via its meta refresh, with HTML entities decoded. */
+function completionUrl(body: string): string {
+  return (/content="0; url=([^"]+)"/.exec(body)?.[1] ?? '').replace(/&amp;/g, '&');
+}
+
+/** POST /auth/confirm; defaults to a same-origin browser, override `headers` to test the Origin check. */
+function confirm(env: Env, deps: TestDeps, confirmToken: string, headers: Record<string, string> = BROWSER) {
+  const f = form({ confirm_token: confirmToken });
+  return call('POST', '/auth/confirm', { env, deps, ip: '192.0.2.1', headers: { ...f.headers, ...headers }, body: f.body });
+}
+
+/** GET /auth/start then the GitHub callback; returns the raw callback response (a 302, or the 200 Authorize page). */
+async function callback(env: Env, deps: TestDeps, overrides: Record<string, string | null> = {}): Promise<Response> {
+  const start = await call('GET', startQuery(overrides), { env, deps, ip: '192.0.2.1', cf: { city: 'Testville', country: 'US' } });
   expect(start.status).toBe(302);
   const state = /__Host-od_state=([0-9a-f]{64});/.exec(start.headers.get('Set-Cookie') ?? '')?.[1] ?? '';
-  const cb = await call('GET', `/auth/github/callback?code=gh-code&state=${state}`, { env, deps, ip: '192.0.2.1', headers: { Cookie: `__Host-od_state=${state}` } });
-  expect(cb.status).toBe(302);
-  return new URL(cb.headers.get('Location') ?? '');
+  return call('GET', `/auth/github/callback?code=gh-code&state=${state}`, { env, deps, ip: '192.0.2.1', headers: { Cookie: `__Host-od_state=${state}` } });
+}
+
+/**
+ * The full sign-in up to the client redirect. A local client (loopback or native) now passes through the Authorize
+ * step; the share page and a refusal still redirect straight back. Returns the final client URL either way.
+ */
+async function signIn(env: Env, deps: TestDeps, overrides: Record<string, string | null> = {}) {
+  const cb = await callback(env, deps, overrides);
+  if (cb.status === 302) return new URL(cb.headers.get('Location') ?? '');
+  expect(cb.status).toBe(200);
+  const res = await confirm(env, deps, confirmTokenOf(await cb.text()));
+  expect(res.status).toBe(200);
+  return new URL(completionUrl(await res.text()));
 }
 
 function exchange(env: Env, deps: TestDeps, fields: Record<string, string>) {
@@ -323,5 +353,89 @@ describe('PKCE loopback flow (PAN-4293 account-pkce-flow)', () => {
     expect(back.searchParams.get('error')).toBe('access_denied');
     expect(back.searchParams.get('error_description')).toBe('github_denied');
     expect(back.searchParams.get('state')).toBe('client-state-123');
+  });
+
+  it('a local sign-in shows the Authorize step and mints no code until the person confirms (PAN-6231)', async () => {
+    const { env, deps, rc } = setup();
+    const cb = await callback(env, deps);
+    expect(cb.status).toBe(200);
+    const page = await cb.text();
+    expect(page).toContain('Finish signing in');
+    expect(page).toContain('Testville');
+    expect(page).toContain('Authorize');
+    // Nothing is minted at the GitHub callback: the sign-in waits in sign_in_confirmations.
+    expect(await dbOf(env).prepare('SELECT COUNT(*) AS n FROM auth_codes').first<number>('n')).toBe(0);
+    expect(await dbOf(env).prepare('SELECT COUNT(*) AS n FROM sign_in_confirmations').first<number>('n')).toBe(1);
+
+    const token = confirmTokenOf(page);
+    const done = await confirm(env, deps, token);
+    expect(done.status).toBe(200);
+    const back = new URL(completionUrl(await done.text()));
+    expect(back.origin + back.pathname).toBe(REDIRECT);
+    expect(back.searchParams.get('state')).toBe('client-state-123');
+    const code = back.searchParams.get('code') ?? '';
+    expect(code).toMatch(/^odc_[0-9a-f]{64}$/);
+
+    // The confirmation is single use, and the code exchanges to a working token.
+    expect(await dbOf(env).prepare('SELECT COUNT(*) AS n FROM sign_in_confirmations').first<number>('n')).toBe(0);
+    expect((await confirm(env, deps, token)).status).toBe(400);
+    const res = await exchange(env, deps, { code });
+    expect(res.status).toBe(200);
+    expect(await verifyDeviceToken(rc, ((await res.json()) as { access_token: string }).access_token)).toMatchObject({ ok: true });
+  });
+
+  it('POST /auth/confirm from a cross-site origin is refused 403 and leaves the confirmation untouched (PAN-6231)', async () => {
+    const { env, deps } = setup();
+    const token = confirmTokenOf(await (await callback(env, deps)).text());
+    const crossSite = await confirm(env, deps, token, { Origin: 'https://evil.test' });
+    expect(crossSite.status).toBe(403);
+    expect(await dbOf(env).prepare('SELECT COUNT(*) AS n FROM auth_codes').first<number>('n')).toBe(0);
+    // The check runs before the single-use delete, so a genuine same-origin confirm still works.
+    expect((await confirm(env, deps, token)).status).toBe(200);
+    expect(await dbOf(env).prepare('SELECT COUNT(*) AS n FROM auth_codes').first<number>('n')).toBe(1);
+  });
+
+  it('an unknown, malformed or expired confirm token shows the expired page and mints nothing (PAN-6231)', async () => {
+    const { env, deps } = setup();
+    const unknown = await confirm(env, deps, 'a'.repeat(64));
+    expect(unknown.status).toBe(400);
+    expect(await unknown.text()).toContain('expired');
+    expect((await confirm(env, deps, 'not-a-token')).status).toBe(400);
+
+    const token = confirmTokenOf(await (await callback(env, deps)).text());
+    deps.clock.advance(SIGN_IN_CONFIRM_TTL_MS + 1_000);
+    const expired = await confirm(env, deps, token);
+    expect(expired.status).toBe(400);
+    expect(await dbOf(env).prepare('SELECT COUNT(*) AS n FROM auth_codes').first<number>('n')).toBe(0);
+  });
+
+  it('the Authorize step re-checks the allowlist: a grant revoked before confirm yields access_denied and no code (PAN-6231)', async () => {
+    const { env, deps, rc } = setup({ githubId: 100, login: 'alice' });
+    await addGrant(rc, 100, 'alice', {}, 'admin-add');
+    const token = confirmTokenOf(await (await callback(env, deps)).text());
+    await revokeGrant(rc, 100);
+    const res = await confirm(env, deps, token);
+    expect(res.status).toBe(200);
+    const back = new URL(completionUrl(await res.text()));
+    expect(back.searchParams.get('error')).toBe('access_denied');
+    expect(back.searchParams.get('code')).toBeNull();
+    expect(back.searchParams.get('state')).toBe('client-state-123');
+    expect(await dbOf(env).prepare('SELECT COUNT(*) AS n FROM auth_codes').first<number>('n')).toBe(0);
+  });
+
+  it('the native app sign-in also requires the Authorize step (PAN-6231)', async () => {
+    const { env, deps } = setup();
+    const cb = await callback(env, deps, { redirect_uri: NATIVE_APP_REDIRECT, platform: 'ios-arm64' });
+    expect(cb.status).toBe(200);
+    expect(await cb.text()).toContain('Authorize');
+    expect(await dbOf(env).prepare('SELECT COUNT(*) AS n FROM auth_codes').first<number>('n')).toBe(0);
+  });
+
+  it('the share sign-in mints at once, with no Authorize step (PAN-6231)', async () => {
+    const { env, deps } = setup();
+    const cb = await callback(env, deps, { redirect_uri: SHARE_REDIRECT, platform: 'web' });
+    expect(cb.status).toBe(302);
+    expect(new URL(cb.headers.get('Location') ?? '').searchParams.get('code')).toMatch(/^odc_/);
+    expect(await dbOf(env).prepare('SELECT COUNT(*) AS n FROM sign_in_confirmations').first<number>('n')).toBe(0);
   });
 });

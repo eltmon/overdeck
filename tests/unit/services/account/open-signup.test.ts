@@ -55,8 +55,11 @@ async function pkceSignIn(env: Env, deps: TestDeps): Promise<URL> {
   const start = await call('GET', `/auth/start?${q.toString()}`, { env, deps, ip: '192.0.2.1' });
   const state = /__Host-od_state=([0-9a-f]{64});/.exec(start.headers.get('Set-Cookie') ?? '')?.[1] ?? '';
   const cb = await call('GET', `/auth/github/callback?code=gh-code&state=${state}`, { env, deps, ip: '192.0.2.1', headers: { Cookie: `__Host-od_state=${state}` } });
-  expect(cb.status).toBe(302);
-  return new URL(cb.headers.get('Location') ?? '');
+  if (cb.status === 302) return new URL(cb.headers.get('Location') ?? '');
+  // A local sign-in now stops at the Authorize step (PAN-6231); confirm it same-origin and follow the completion page.
+  const f = form({ confirm_token: /name="confirm_token" value="([0-9a-f]{64})"/.exec(await cb.text())?.[1] ?? '' });
+  const done = await call('POST', '/auth/confirm', { env, deps, ip: '192.0.2.1', headers: { ...f.headers, Origin: TEST_BASE_URL }, body: f.body });
+  return new URL((/content="0; url=([^"]+)"/.exec(await done.text())?.[1] ?? '').replace(/&amp;/g, '&'));
 }
 
 describe('SIGNUP_MODE (PAN-5455)', () => {
