@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6327",
   "created": "2026-12-08T01:24:19.051Z",
-  "updated": "2026-12-08T01:25:29.046Z",
+  "updated": "2026-12-08T01:31:50.310Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -38,6 +38,11 @@
     "srv-sequence-autopickup.ac2": {
       "status": "completed",
       "doneAt": "2026-12-08T01:25:29.046Z"
+    },
+    "pickup-status-fn": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T01:31:50.310Z"
     }
   }
 }
