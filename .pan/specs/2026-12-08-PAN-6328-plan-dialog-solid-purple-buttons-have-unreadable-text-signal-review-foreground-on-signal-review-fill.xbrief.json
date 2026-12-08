@@ -1,0 +1,271 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-08T01:16:45Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6328: Plan dialog: solid purple buttons have unreadable text (signal-review-foreground on signal-review fill)",
+    "updated": "2026-12-08T01:18:26.683Z"
+  },
+  "plan": {
+    "id": "pan-6328",
+    "title": "Plan dialog: solid purple buttons have unreadable text (signal-review-foreground on signal-review fill)",
+    "status": "proposed",
+    "uid": "a3a1c736-02c2-4dde-b4cb-b3d2ddc82c9c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-08T01:16:45Z",
+    "updated": "2026-12-08T01:18:26.683Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6328",
+        "label": "PAN-6328",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6328.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "accessibility",
+      "style-guide",
+      "plan-dialog"
+    ],
+    "narratives": {
+      "Problem": "Three buttons in src/dashboard/frontend/src/components/PlanDialog.tsx (\"Resume Planning\" line 743, \"Plan with me\" line 876, \"Retry\" line 1059) put --signal-review-foreground text on the solid --signal-review fill (#a855f7). Contrast is 1.76:1 in light mode and 1.50:1 in dark mode; WCAG AA needs 4.5:1. White text, the issue's example fix, is only 3.96:1 on #a855f7, so the background must change.",
+      "Proposal": "Switch the three buttons to the house tint style: `border badge-bg-signal-review badge-border-signal-review hover:border-signal-review text-signal-review-foreground`, edited in place. The 8% tint gives 4.91:1 or better on every theme/mode card and background surface. Hover changes only the border so contrast does not drop. Guard the tint contrast in the existing postcss-based token test (and add that test to CI's frontend subset), assert the rendered classes in PlanDialog.test.tsx, and record the rule in both style guides plus a changelog entry. Full detail: .pan/drafts/PAN-6328.md.",
+      "NonGoals": "- Do not fix the Stop Planning button (line 651, bg-destructive with text-destructive-foreground); it is a follow-up issue.\n- Do not clean up dropped Tailwind opacity modifiers elsewhere (bg-signal-review/8 and border-signal-review/32 at lines 566, 624, 691; hover:bg-warning/20 on the Abort buttons).\n- Do not add or change color tokens in index.css or tailwind.config.js; no darker solid purple.\n- Do not deepen the background on hover (no hover tint above 8%).\n- Do not measure disabled-state contrast (disabled:opacity-50 is WCAG-exempt).\n- Do not edit the OKF knowledge bundle (../overdeck-knowledge).\n- Do not add lines to PlanDialog.tsx (edit in place)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use the tinted badge style for the three buttons, not white text on the solid fill.",
+        "rationale": "White on #a855f7 measures 3.96:1, which fails the issue's AC1 (4.5:1). The tint is the issue's second named option, measures 4.91:1 or better on all eight theme/mode surfaces, and matches every other use of text-signal-review-foreground in the codebase."
+      },
+      {
+        "summary": "Hover changes only the border (hover:border-signal-review).",
+        "rationale": "Tailwind 3 drops /N modifiers on var() colors, so hover:bg-signal-review/12 emits no CSS; a deeper tint (16%) also fails AA on Broadsheet dark card (4.48:1). A border-only hover emits a real rule and leaves text contrast unchanged."
+      },
+      {
+        "summary": "Accept that \"Plan automatically\" becomes the only solid CTA on the start view.",
+        "rationale": "The style guide allows one solid primary CTA per view. The rejected alternative, a darker solid purple with white text (6.98:1), needs a new token across four CSS scopes, the Tailwind config and both style guides."
+      },
+      {
+        "summary": "Extend state-tokens-contrast.test.ts instead of creating a new test file, and add it to scripts/frontend-test-subset.txt.",
+        "rationale": "It already has the postcss parser, contrast helpers and the four-scope surface table. It is not in CI's subset today, so without the list entry CI would never run the new guard. It passes on this branch (6/6)."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Three small items: one component edit with its render test, one token test, one docs item.",
+      "canonicalFilename": "2026-12-08-PAN-6328-plan-dialog-solid-purple-buttons-have-unreadable-text-signal-review-foreground-on-signal-review-fill.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "tint-buttons",
+        "title": "Switch the three purple Plan dialog buttons to the tinted style, with render tests",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-08T01:16:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6328",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/PlanDialog.tsx",
+            "src/dashboard/frontend/src/components/PlanDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/PlanDialog.test.tsx",
+            "grep -nE '(^|[ \"])bg-signal-[a-z-]+([ \"]|$)' src/dashboard/frontend/src/components/PlanDialog.tsx | grep -E 'text-[a-z-]+-foreground'; test $? -eq 1",
+            "git diff --numstat origin/main -- src/dashboard/frontend/src/components/PlanDialog.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "PlanDialog.test.tsx passes, including the three new PAN-6328 tests",
+            "the grep pipeline prints nothing and the test exits 0",
+            "numstat shows 3 added and 3 removed lines for PlanDialog.tsx",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. In src/dashboard/frontend/src/components/PlanDialog.tsx replace the className strings in place: lines 743 (Resume Planning) and 876 (Plan with me) change `bg-signal-review hover:bg-signal-review/90 text-signal-review-foreground` to `border badge-border-signal-review badge-bg-signal-review hover:border-signal-review text-signal-review-foreground` (both lines hold the identical full string `flex items-center gap-2 px-6 py-3 bg-signal-review hover:bg-signal-review/90 text-signal-review-foreground rounded-lg transition-colors font-medium`, so one replace-all covers them); line 1059 (Retry) gets the same substitution inside `flex items-center gap-2 px-4 py-2 … rounded-lg transition-colors disabled:opacity-50`. Touch no other line. In PlanDialog.test.tsx add describe('PlanDialog — readable purple buttons (PAN-6328)') with the expectTintedReviewButton helper from the PRD and three tests: Plan with me (status Todo, makeFetchMock(..., false)), Resume Planning (default MOCK_ISSUE status 'In Planning', makeFetchMock(..., false)), Retry (status Todo, /start-planning returns { ok: false, status: 500, json: () => Promise.resolve({ error: 'boom' }) }, click Plan with me, then find the Retry button). Implementation checkpoint: with an isolated Playwright profile against a branch-built dashboard, read the computed color and background-color of Plan with me in light and dark mode and save screenshots to .overdeck/uat/pan-6328/; if no branch-built dashboard is reachable, skip it and say so in the PR description."
+        },
+        "items": [
+          {
+            "id": "tint-buttons.ac1",
+            "title": "Given the dialog rendered for an issue in the backlog status, when the test finds \"Plan with me\", then its className includes border, badge-bg-signal-review, badge-border-signal-review, hover:border-signal-review and text-signal-review-foreground and contains no bg-signal-* class",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tint-buttons.ac2",
+            "title": "Given an In Planning issue with an inactive session and, separately, a start-planning request that returns HTTP 500, when the test renders each state, then \"Resume Planning\" and \"Retry\" carry the same five tint classes and no bg-signal-* class",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tint-buttons.ac3",
+            "title": "The grep `grep -nE '(^|[ \"])bg-signal-[a-z-]+([ \"]|$)' PlanDialog.tsx | grep -E 'text-[a-z-]+-foreground'` returns no lines (exit status 1)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tint-buttons.ac4",
+            "title": "Given the finished branch, when `git diff --numstat origin/main -- src/dashboard/frontend/src/components/PlanDialog.tsx` runs, then it reports 3 added and 3 removed lines, and the same diff of index.css and tailwind.config.js returns no output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tint-contrast-guard",
+        "title": "Guard signal-review text contrast on its 8% tint in the token test and add that test to CI's frontend subset",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:16:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6328",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/__tests__/state-tokens-contrast.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/__tests__/state-tokens-contrast.test.ts",
+            "node scripts/run-frontend-test-subset.mjs --dry-run",
+            "bash scripts/lint-source-introspection.sh"
+          ],
+          "expected_outputs": [
+            "state-tokens-contrast.test.ts passes: the 6 existing tests plus the new PAN-6328 tests",
+            "the dry-run args list contains src/__tests__/state-tokens-contrast.test.ts",
+            "lint-source-introspection exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In src/dashboard/frontend/src/__tests__/state-tokens-contrast.test.ts add a tint(fg, bg, p) helper (sRGB alpha blend: fg*p + bg*(1-p) per channel) and a describe('index.css — signal-review text on its 8% tint (PAN-6328)') that reuses the MODES table: it.each(MODES) reads --signal-review and --signal-review-foreground from tokenScope and asserts contrast(fg, tint(signal, surface, 0.08)) >= 4.5 for every surface (collect failures, expect(failures).toEqual([])). Add one header-comment line naming PAN-6328. Insert `src/__tests__/state-tokens-contrast.test.ts` into scripts/frontend-test-subset.txt on its own line directly after `src/__tests__/reactCompilerEnabled.test.tsx`. No it.skip/skipIf/.only."
+        },
+        "items": [
+          {
+            "id": "tint-contrast-guard.ac1",
+            "title": "Given the current index.css, when the new test runs, then it passes for all eight MODES surfaces (tightest: Broadsheet dark --card at about 4.91:1)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tint-contrast-guard.ac2",
+            "title": "Given --signal-review-foreground in .dark were changed to a color below 4.5:1 on any tinted surface (for example #9333ea), when the test runs, then it fails and names the failing surface",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tint-contrast-guard.ac3",
+            "title": "`node scripts/run-frontend-test-subset.mjs --dry-run` prints args that include src/__tests__/state-tokens-contrast.test.ts, listed after src/__tests__/reactCompilerEnabled.test.tsx in scripts/frontend-test-subset.txt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "style-guide-docs",
+        "title": "Record the foreground-on-solid-fill ban and the tinted signal button recipe in both style guides, plus a changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:16:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6328",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/dev-skills/pan-style-guide/SKILL.md",
+            "design/style-guide/STYLE-GUIDE.md",
+            "changelog.d/pan-6328.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'bg-signal-review text-signal-review-foreground' sync-sources/dev-skills/pan-style-guide/SKILL.md design/style-guide/STYLE-GUIDE.md",
+            "grep -n 'hover:border-{signal}' sync-sources/dev-skills/pan-style-guide/SKILL.md design/style-guide/STYLE-GUIDE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0 with changelog.d/pan-6328.md present",
+            "the banned pairing appears in the forbidden-patterns block of both files",
+            "the tinted button recipe appears in both files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. (1) sync-sources/dev-skills/pan-style-guide/SKILL.md, section '### Badges & indicators': add the bullet saying a -foreground token is text for its 8% tint only, never on the solid bg-{signal} fill (purple-on-purple 1.5-1.8:1, white on --signal-review 3.96:1), and that a signal-colored button uses `border badge-bg-{signal} badge-border-{signal} hover:border-{signal} text-{signal}-foreground` (PAN-6328). (2) Same section, tint-formula bullet: add that the working classes are badge-bg-{signal}/badge-border-{signal} from index.css because Tailwind 3 drops a /N modifier on a var() color — CHECKPOINT: only write this after building the frontend (npm run build:dashboard:frontend writes dist/dashboard/public in the workspace) and confirming `grep -o 'bg-signal-review\\\\/8' dist/dashboard/public/assets/*.css` finds nothing; if it finds the rule, omit this sentence. (3) Same file, '### Forbidden patterns (hard bans)' code block: add `bg-signal-review text-signal-review-foreground  → badge-bg-signal-review badge-border-signal-review border text-signal-review-foreground`. (4) design/style-guide/STYLE-GUIDE.md §4 '### Forbidden Patterns': add a NEVER/USE pair for the same pairing; §8 '### Buttons' Variants: add a `Signal:` row with the tinted recipe. (5) Create changelog.d/pan-6328.md with the exact '#### Fixed' bullet from the PRD."
+        },
+        "items": [
+          {
+            "id": "style-guide-docs.ac1",
+            "title": "sync-sources/dev-skills/pan-style-guide/SKILL.md renders a Badges & indicators bullet and a forbidden-patterns line that name the bg-signal-review + text-signal-review-foreground pairing as banned and give the tinted button classes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "style-guide-docs.ac2",
+            "title": "design/style-guide/STYLE-GUIDE.md shows a NEVER/USE pair for the pairing in §4 Forbidden Patterns and a Signal: row in the §8 Buttons variants list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "style-guide-docs.ac3",
+            "title": "changelog.d/pan-6328.md exists with a single '#### Fixed' section linking #6328, and `npm run lint:docs` accepts it (exits 0)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "proposed"
+}
