@@ -48,6 +48,11 @@
   (checked by `src/__tests__/reactCompilerCoverage.test.ts`), `scripts/manual-memo-baseline.txt`
   (`npm run lint:manual-memo`) and `eslint-react-compiler-allowlist.json`. See
   `docs/DASHBOARD-ARCHITECTURE.md` "React Compiler (PAN-4561)".
+- Outside `eslint-react-compiler-allowlist.json`, a `useState` setter inside `useEffect` fails
+  `react-hooks/set-state-in-effect`. Reset or derive state during render under a condition
+  ("storing information from previous renders"); an unconditional setter in render fails too.
+- `npm run lint:circular` (madge) counts type-only imports. `lib/agentConversation.ts` reaches
+  `lib/store.ts` through a type import of `ConversationList.tsx`, so the store must not import it.
 - Every centered modal dialog renders through `components/shared/Modal.tsx`, fields styled by
   `components/shared/ModalForm.module.css` (PAN-4756); popovers, palettes, drawers and full-screen
   viewers do not.

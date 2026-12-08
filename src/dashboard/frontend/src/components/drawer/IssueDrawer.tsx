@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
 import { ExternalLink, X } from 'lucide-react';
-import { useDashboardStore } from '../../lib/store';
+import { selectIsBootstrapped, useDashboardStore } from '../../lib/store';
 import { trackerIssueUrl } from '../../lib/issueLinks';
 import DrawerActionBar from './DrawerActionBar';
 import { IssueDetail, type IssueDetailTabId } from '../issue-detail/IssueDetail';
@@ -31,6 +31,12 @@ export function IssueDrawer() {
   useEffect(() => {
     syncDrawerFromUrl();
   }, [syncDrawerFromUrl]);
+
+  const bootstrapped = useDashboardStore(selectIsBootstrapped);
+  const resolvePendingDrawerTab = useDashboardStore((state) => state.resolvePendingDrawerTab);
+  useEffect(() => {
+    if (bootstrapped && drawer.tabSource === 'pending') resolvePendingDrawerTab();
+  }, [bootstrapped, drawer.tabSource, resolvePendingDrawerTab]);
 
   useEffect(() => {
     if (!drawer.issueId) return;

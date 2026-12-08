@@ -1,0 +1,748 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-08T01:20:05Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6326: Issue view opens on the tab that fits the issue's state, and both shells keep the tab in the URL",
+    "updated": "2026-12-08T01:28:44.980Z"
+  },
+  "plan": {
+    "id": "pan-6326",
+    "title": "Issue view opens on the tab that fits the issue's state, and both shells keep the tab in the URL",
+    "status": "running",
+    "uid": "71c36f41-002e-4cf0-a979-c2b51cf76432",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-08T01:20:05Z",
+    "updated": "2026-12-08T01:28:44.980Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6326",
+        "label": "PAN-6326",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6326/.pan/drafts/pan-6326.md",
+        "label": "PRD draft (.pan/drafts/pan-6326.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "docs/design/mockups/issue-view-rethink-pan-6327.html",
+        "label": "Mockup, sheet 'How the opening tab is chosen'",
+        "type": "design"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "issue-view",
+      "drawer",
+      "stage",
+      "url"
+    ],
+    "narratives": {
+      "Problem": "Every issue opens on the Conversation tab: openIssue defaults tab to 'conversation' (lib/store.ts line 227), so a backlog issue lands on an empty conversation and a planned issue misses its plan. Opening writes tab=conversation into the URL although nobody chose a tab. The Stage issue tab (IssueMissionControl.tsx) reads ?tab= once and never writes a click back, so a reload loses the tab. An unknown ?tab= value shows a placeholder.",
+      "Proposal": "One pure function, openingIssueTab in issueTabs.ts, chooses the opening tab from the derived issue state and the issue's agents (waiting agent -> Conversation on that agent; live agent or working/in-review/changes-requested -> Conversation; planned -> Plan; else Overview). Both shells use it, once per open, and only after the store is bootstrapped (Conversation before that). A known tab from the URL or a caller always wins; unknown values fall through to the rule. The drawer records how its tab was chosen (tabSource 'auto' | 'pending', absent = explicit) and writes tab= to the URL only for an explicit tab. The Stage keeps one tab-state object adjusted during render (no effects, React Compiler safe), ignores ?tab= that belongs to another issue's cockpit path, and writes clicks with history.replaceState. Docs: docs/ISSUE-VIEW.md, features/dashboard-views.mdx, changelog.d/pan-6326.md.",
+      "NonGoals": "- No change to which callers of openIssue pass a tab (D-8)\n- No change to ISSUE_DETAIL_TABS, TAB_TABLE or ISSUE_TAB_VIEWS, the Details label or tab order (PAN-6327 owns them)\n- No history entries for tab clicks; browser Back does not walk through tabs\n- No change to ?agent= handling except that the rule's waiting agent is focused and never written to the URL\n- No change to the mobile app's /m?tab= routes\n- No re-choosing of the tab when the issue's state changes after open\n- No deletion of TabPlaceholder in IssueDetail.tsx\n- No keep-the-tab rule for browser Back/Forward on /issues/:id paths with no ?tab= (the rule chooses again there)\n- No new HTTP route and no new store subscription in the drawer beyond selectIsBootstrapped\n- No additions to eslint-react-compiler-allowlist.json, scripts/react-compiler-skip-baseline.txt or scripts/circular-deps-baseline.txt\n- PAN-1844's other deep-link work (Command Deck selection, activity notifications) stays out of scope"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use the operator-approved PRD decisions D-1 to D-8 unchanged",
+        "rationale": "The issue body says the operator approved them from the mockup on 2026-12-07; auto mode takes documented decisions as given."
+      },
+      {
+        "summary": "store.ts mirrors the ended-status set instead of importing isEndedAgent (WI-2)",
+        "rationale": "madge counts agentConversation.ts's type-only import of ConversationList.tsx, which imports the store; the import would fail lint:circular. useSessionOutcome.ts already mirrors the same check for the same reason."
+      },
+      {
+        "summary": "The Stage adjusts one state object during render instead of using effects (WI-4)",
+        "rationale": "react-hooks/set-state-in-effect is an error for IssueMissionControl.tsx; an eslint probe confirmed the PRD's effect version fails and the render-time version passes."
+      },
+      {
+        "summary": "The Stage builds the rule input from derived and issueAgents via openingTabInputFrom, never getState() in the body",
+        "rationale": "skipCountForSource reported a React Compiler skip for getState() in the component, which would fail the react-compiler-coverage contract gate; the reactive version compiles with 0 skips."
+      },
+      {
+        "summary": "An explicit drawer tab carries no tabSource field (D-9)",
+        "rationale": "Keeps every existing named-tab toEqual assertion valid and limits test churn to opens with no named tab."
+      },
+      {
+        "summary": "The Stage ignores and never writes ?tab= while the path is another issue's cockpit route (D-10)",
+        "rationale": "onCockpitChange replaces the path only in an effect, after a new pane's first render, so a new pane would otherwise inherit the previous issue's tab now that clicks write tab=."
+      },
+      {
+        "summary": "Add store.test.ts, issue-route.test.ts and KanbanBoard.test.tsx to the CI frontend subset; leave FeatureItem.test.tsx out",
+        "rationale": "The first three pass on b38706252f1 and assert drawer behaviour this issue changes; FeatureItem.test.tsx has one unrelated pre-existing failure."
+      },
+      {
+        "summary": "A URL agent with no tab does not imply Conversation",
+        "rationale": "No builder emits agent= without tab= (decisionSubjectPath and homeLinks.ts always pair it with tab=terminal); adding a special case would be speculative."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-08-PAN-6326-issue-view-opens-on-the-tab-that-fits-the-issue-s-state-and-both-shells-keep-the-tab-in-the-url.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "opening-tab-rule",
+        "title": "Add the pure openingIssueTab rule to issueTabs.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6326",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/issueTabs.ts",
+            "src/dashboard/frontend/src/components/issue-detail/issueTabs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/issue-detail/issueTabs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "issueTabs.test.ts passes, including the new describe('openingIssueTab') block",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-9",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6326.md, WI-1. In src/dashboard/frontend/src/components/issue-detail/issueTabs.ts add, after entryClickValue (line 67), the exported OpeningTabInput and OpeningTab interfaces and the pure function openingIssueTab exactly as WI-1 shows (first match wins: a live agent with hasPendingQuestion -> conversation + agentId; attention needs-you -> conversation; any live agent -> conversation; state working/in-review/changes-requested -> conversation; planned -> plan; else overview). The OpeningTabInput.agents comment says ended is true when status is stopped, dead or failed. Add no imports to issueTabs.ts. Add describe('openingIssueTab') to issueTabs.test.ts with the seven tests WI-1 names. Do not touch ISSUE_DETAIL_TABS, TAB_TABLE or ISSUE_TAB_VIEWS (PAN-6327 owns them)."
+        },
+        "items": [
+          {
+            "id": "opening-tab-rule.ac1",
+            "title": "Given an agent that is not ended and has hasPendingQuestion true, openingIssueTab returns { value: 'conversation', agentId: <that agent's id> }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "opening-tab-rule.ac2",
+            "title": "Given attention 'needs-you' and no agent with a pending question, openingIssueTab returns { value: 'conversation' } with no agentId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "opening-tab-rule.ac3",
+            "title": "Given only ended agents and state 'planned', openingIssueTab returns { value: 'plan' }; given state working, in-review or changes-requested it returns 'conversation'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "opening-tab-rule.ac4",
+            "title": "Given state backlog, parked, ready, merged, closed, null or undefined and no live agent, openingIssueTab returns { value: 'overview' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "opening-tab-rule.ac5",
+            "title": "issueTabs.ts still has no import statements (grep -c '^import' prints 0)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "opening-tab-input",
+        "title": "Add openingTabInputFrom and openingTabInputFor to the store",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6326",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/store.ts",
+            "src/dashboard/frontend/src/__tests__/store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npm run lint:circular",
+            "cd src/dashboard/frontend && npx vitest run src/__tests__/store.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle",
+            "store.test.ts passes including describe('openingTabInputFor')"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/dashboard/frontend/src/lib/store.ts, next to useDerivedIssueState (line 330), add the module constant ENDED_AGENT_STATUSES with the cycle comment, and the exported functions openingTabInputFrom(derived, agents) and openingTabInputFor(state, issueId) exactly as WI-2 shows. openingTabInputFor tries derivedIssueStateByIssueId[issueId] then [issueId.toUpperCase()], and filters selectAgents(state) by a case-insensitive issueId match (agent.issueId?.toLowerCase(), keep the ?.), with no cast. Import only the type OpeningTabInput from ../components/issue-detail/issueTabs in this item; drawer-opening-tab adds the openingIssueTab and resolveIssueTab imports when it uses them. Never import from ./agentConversation: madge counts its type-only import of ConversationList.tsx, which imports the store, so lint:circular would fail. No semicolons (store.ts style). Add describe('openingTabInputFor') to src/__tests__/store.test.ts with the two tests WI-2 names."
+        },
+        "items": [
+          {
+            "id": "opening-tab-input.ac1",
+            "title": "Given agents with statuses stopped, dead, failed and running, openingTabInputFor returns ended true for the first three and false for running",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "opening-tab-input.ac2",
+            "title": "Given an agent with issueId 'pan-7', openingTabInputFor(state, 'PAN-7') returns that agent in its agents list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "opening-tab-input.ac3",
+            "title": "npm run lint:circular exits 0 and scripts/circular-deps-baseline.txt is unchanged in the diff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "opening-tab-input.ac4",
+            "title": "lib/store.ts contains no import from './agentConversation'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drawer-opening-tab",
+        "title": "Drawer store opens on the rule's tab, reads only known tabs, and writes tab= only for a named tab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6326",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/store.ts",
+            "src/dashboard/frontend/src/__tests__/store.test.ts",
+            "src/dashboard/frontend/src/__tests__/issue-route.test.ts",
+            "src/dashboard/frontend/src/components/KanbanBoard.test.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npm run lint",
+            "cd src/dashboard/frontend && npx vitest run src/__tests__/store.test.ts src/__tests__/issue-route.test.ts src/components/KanbanBoard.test.tsx src/components/CommandPalette.test.tsx src/components/Pipeline/PipelineView.test.tsx src/components/drawer/IssueDrawer.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx -t \"grows the rail to cockpit\""
+          ],
+          "expected_outputs": [
+            "typecheck and lint complete without errors",
+            "the six listed test files pass",
+            "the FeatureItem test 'grows the rail to cockpit and opens the console drawer without selecting a tab' passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "FR-9",
+            "FR-11",
+            "FR-12",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "drawer-render-tests",
+            "drawer-pending-resolve"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 steps 1-8 and 10, plus D-9. The URL write and the URL read change together in this item: the drawer re-reads the URL on mount (IssueDrawer.tsx lines 31-33), so writing no tab while the old reader still defaults to conversation would undo the rule. In lib/store.ts: add DrawerState.tabSource?: 'auto' | 'pending' with the WI-3 comment (absent means explicit; an explicit tab never gets a tabSource); change replaceDrawerUrl to write tab= and agent= only when tabSource is neither 'auto' nor 'pending', else delete both; add the module helper openingDrawerFields(state, issueId); change create((set) => to create((set, get) =>; rewrite openIssue and openIssueFromRoute to normalise a named tab through resolveIssueTab and use openingDrawerFields when it is absent or unknown (keep a URL agent); give readDrawerFromUrl a state parameter and rewrite it as WI-3 step 6 shows; rewrite syncDrawerFromUrl to keep the current drawer when the URL names the same issue, names no known tab and the current tabSource is not 'pending'; leave setDrawerTab unchanged; replace the two conversation-first comments (line 184, lines 236-237) with one line each describing the rule. Import openingIssueTab and resolveIssueTab from ../components/issue-detail/issueTabs. Update the drawer assertions in KanbanBoard, CommandPalette, FeatureItem, PipelineView, issue-route and store tests exactly as WI-3's table lists (shape { issueId, tab: 'conversation', tabSource: 'pending' }, URL '?issue=<id>' with no tab, and the listed renames). In IssueDrawer.test.tsx rename 'opens conversation-first by default' to 'opens on Conversation before the store is bootstrapped'. Add to src/__tests__/store.test.ts (drawer store slice) store-level tests for: backlog -> overview/auto with no tab in the URL; planned -> plan; live agent -> conversation; waiting agent -> conversation with agentId and no agent in the URL; caller-named tab kept and written; unknown URL tab falls through to the rule; same-issue resync keeps the chosen tab. Tests that set bootstrapComplete true reset it (store.test's beforeEach already resets to emptyState). Add src/__tests__/store.test.ts, src/__tests__/issue-route.test.ts and src/components/KanbanBoard.test.tsx to scripts/frontend-test-subset.txt in sorted position; do not add FeatureItem.test.tsx."
+        },
+        "items": [
+          {
+            "id": "drawer-opening-tab.ac1",
+            "title": "Given a bootstrapped store with no agents and no derived state for PAN-1, when openIssue('PAN-1') runs, then drawer.tab is 'overview', drawer.tabSource is 'auto', and location.search is '?issue=PAN-1' with no tab parameter",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-opening-tab.ac2",
+            "title": "Given a bootstrapped store and an agent of PAN-1 with hasPendingQuestion true, when openIssue('PAN-1') runs, then drawer.tab is 'conversation', drawer.agentId is that agent's id, and the URL has no agent parameter",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-opening-tab.ac3",
+            "title": "Given openIssue('PAN-1', 'tasks'), then drawer equals { issueId: 'PAN-1', tab: 'tasks' } with no tabSource and location.search contains tab=tasks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-opening-tab.ac4",
+            "title": "Given the URL /?issue=PAN-1&tab=nonsense on a bootstrapped store with no agents, when syncDrawerFromUrl runs, then drawer.tab is 'overview'; given a drawer auto-opened on Overview and a live agent added afterwards, a second syncDrawerFromUrl keeps drawer.tab 'overview'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-opening-tab.ac5",
+            "title": "scripts/frontend-test-subset.txt contains src/__tests__/store.test.ts, src/__tests__/issue-route.test.ts and src/components/KanbanBoard.test.tsx, and contains no line for ProjectTree/FeatureItem.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drawer-render-tests",
+        "title": "Rendered drawer tests for the opening tab, the tab click and the unknown tab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6326",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/drawer/IssueDrawer.test.tsx"
+          ],
+          "expected_outputs": [
+            "IssueDrawer.test.tsx passes, including the new opening-tab tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-6",
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 Tests. Add to components/drawer/IssueDrawer.test.tsx, using the file's renderDrawer helper and a store with bootstrapComplete: true (reset to false in afterEach): 'opens a backlog issue on Overview and writes no tab to the URL', 'opens a planned issue on Plan', 'opens an issue with a live agent on Conversation', 'focuses the waiting agent when one has a pending question' (drawer-agent-meta shows that agent), 'keeps a tab the caller named and writes it to the URL', 'ignores an unknown tab in the URL' (no element with data-testid drawer-tab-panel-nonsense), 'writes the tab to the URL after a tab click' (click drawer-tab-tasks), 'does not move to another tab when the issue's state changes after open', 'keeps the chosen tab when the drawer syncs from the URL again for the same issue', 'does not write the rule's waiting agent to the URL'. Test-only item: change no source file."
+        },
+        "items": [
+          {
+            "id": "drawer-render-tests.ac1",
+            "title": "Given a bootstrapped store, a rendered drawer for a backlog PAN-1 renders drawer-tab-overview with aria-selected='true' and location.search has no tab parameter",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-render-tests.ac2",
+            "title": "Given the URL /?issue=PAN-1&tab=nonsense and a rendered drawer, no element has data-testid drawer-tab-panel-nonsense",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-render-tests.ac3",
+            "title": "Given a rendered drawer, when drawer-tab-tasks is clicked, then location.search contains tab=tasks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-render-tests.ac4",
+            "title": "Given a rendered drawer and an agent with hasPendingQuestion true, drawer-agent-meta shows that agent's id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drawer-pending-resolve",
+        "title": "Drawer chooses the opening tab once the store is bootstrapped after a cold load",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6326",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/store.ts",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npm run lint",
+            "cd src/dashboard/frontend && npx vitest run src/components/drawer/IssueDrawer.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "typecheck and lint complete without errors",
+            "IssueDrawer.test.tsx passes",
+            "reactCompilerCoverage --check reports no violation (IssueDrawer.tsx stays at 1)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-8",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 step 9 and the IssueDrawer.tsx change, D-7. Add resolvePendingDrawerTab(): void to the DashboardStore interface and implement it as WI-3 shows (no-op unless the drawer is open, tabSource is 'pending' and the store is bootstrapped; it does not call replaceDrawerUrl). In components/drawer/IssueDrawer.tsx, after the syncDrawerFromUrl effect (lines 31-33) and before the early 'if (!drawer.issueId) return null;' (line 84), add the bootstrapped selector, the resolvePendingDrawerTab selector and the effect WI-3 shows; import selectIsBootstrapped from ../../lib/store. Calling a zustand action in an effect is allowed; do not add a useState setter in an effect. Add the test 'chooses the opening tab once the store is bootstrapped'."
+        },
+        "items": [
+          {
+            "id": "drawer-pending-resolve.ac1",
+            "title": "Given openIssue('PAN-1') before bootstrap, then drawer.tabSource is 'pending' and drawer.tab is 'conversation'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-pending-resolve.ac2",
+            "title": "Given that pending drawer rendered, when a snapshot is applied with syncSnapshot (bootstrapComplete becomes true) for a backlog PAN-1 with no agents, then drawer.tabSource becomes 'auto' and drawer.tab becomes 'overview'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-pending-resolve.ac3",
+            "title": "Given resolvePendingDrawerTab has run, then location.search contains no tab parameter",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-pending-resolve.ac4",
+            "title": "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stage-opening-tab",
+        "title": "Stage issue tab opens on the rule's tab and ignores another issue's ?tab=",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6326",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npm run lint",
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/cockpit/IssueMissionControl.test.tsx src/components/Stage/cockpit/IssueMissionControl.sections.test.tsx src/components/Stage/cockpit/IssueMissionControl.render-count.test.tsx src/components/Stage/cockpit/IssueMissionControl.header-title.test.tsx src/components/Stage/IssueOverview.test.tsx src/lib/__tests__/issue-actions-surface-parity.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "typecheck and lint complete without errors (no react-hooks/set-state-in-effect or set-state-in-render error)",
+            "all six Stage and parity test files pass, render-count unchanged",
+            "reactCompilerCoverage --check reports no violation (IssueMissionControl.tsx stays at 0)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "FR-13",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "stage-tab-url-write"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 steps 1-5 (except the URL write inside selectTab, which the next item adds) and D-10. In components/Stage/cockpit/IssueMissionControl.tsx add urlBelongsTo(issueId) (getCockpitRouteFromPath from ../../../App/routes) and change stageTabFromUrl to take issueId and return the known ?tab= value or null. Add the StageTabState type. Replace the useState tab line (line 49) with the single tabState object adjusted during render under a condition, exactly as WI-4 shows: reset when tabState.issueId !== issueId; else choose once with openingIssueTab(openingTabInputFrom(derived, issueAgents)) when explicit and opening are null and the store is bootstrapped. No useEffect, no useMemo/useCallback, never useDashboardStore.getState() in the component body (the React Compiler then skips the file). selectTab sets explicit (URL write comes in stage-tab-url-write). Pass onSelectTab={selectTab} and focusAgentId={current?.explicit ? undefined : current?.opening?.agentId} to IssueDetail. Add focusAgentId to the IssueDetail mock as data-focus-agent and the FR-9 test WI-4 names. Add the WI-4 tests except the two URL-write tests (writes a tab click..., and the click half of 'ignores a tab in the URL that belongs to another issue's cockpit route')."
+        },
+        "items": [
+          {
+            "id": "stage-opening-tab.ac1",
+            "title": "Given a bootstrapped store, a backlog PAN-1661 and the URL /, when IssueMissionControl renders, then issue-detail-page-mock has data-tab 'overview'; with state 'planned' it has data-tab 'plan'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-opening-tab.ac2",
+            "title": "Given the URL /?tab=files, the Stage renders data-tab 'files'; given /?tab=nonsense, or /command-deck/overdeck/PAN-2?tab=terminal, on a backlog PAN-1661, it renders data-tab 'overview'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-opening-tab.ac3",
+            "title": "Given a rerender with issueId PAN-1662 seeded as planned, the Stage renders data-tab 'plan'; given a state change to working after open, data-tab stays 'overview'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-opening-tab.ac4",
+            "title": "Given a running PAN-1661 agent with hasPendingQuestion true and no ?tab=, the mock renders data-tab 'conversation' and data-focus-agent equal to that agent's id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-opening-tab.ac5",
+            "title": "IssueMissionControl.tsx contains no useEffect and no useDashboardStore.getState(), npm run lint reports no error for it, and IssueMissionControl.render-count.test.tsx passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stage-tab-url-write",
+        "title": "Stage issue tab writes a tab click to the URL with replaceState",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6326",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npm run lint",
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/cockpit/IssueMissionControl.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "typecheck and lint complete without errors",
+            "IssueMissionControl.test.tsx passes",
+            "reactCompilerCoverage --check reports no violation"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 step 3 (the URL half of selectTab) and step 6. In selectTab, after setting the state, return when window is undefined or urlBelongsTo(issueId) is false; otherwise set searchParams tab and call window.history.replaceState(null, '', pathname + search + hash). Update the file header (lines 1-6): the frame owns the Stage route's tab state, chooses the opening tab with openingIssueTab when the URL names none, and writes every tab click to the URL with history.replaceState. Add the tests 'writes a tab click to the URL and keeps the other query parameters' and the click assertion of 'ignores a tab in the URL that belongs to another issue's cockpit route'."
+        },
+        "items": [
+          {
+            "id": "stage-tab-url-write.ac1",
+            "title": "Given the URL /command-deck/overdeck/PAN-1661?foo=1, when the Terminal tab of the mock is clicked, then location.search contains foo=1 and tab=terminal and window.history.length is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-tab-url-write.ac2",
+            "title": "Given the URL /command-deck/overdeck/PAN-2?tab=terminal and the Stage rendering PAN-1661, when Conversation is clicked, then location.search stays '?tab=terminal'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-tab-url-write.ac3",
+            "title": "The IssueMissionControl.tsx header comment (lines 1-6) contains the text history.replaceState and says the frame writes tab clicks to the URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-opening-tab",
+        "title": "Document the opening-tab rule and the URL tab behaviour",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6326",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ISSUE-VIEW.md",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-6326.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n '### Opening tab (PAN-6326)' docs/ISSUE-VIEW.md"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "grep prints the new heading line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. docs/ISSUE-VIEW.md, section 'One view, two shells (PAN-5246)' (line 69): change the Tab state row's Drawer and Stage cells to the WI-6 text; add '### Opening tab (PAN-6326)' after that section's bullet list with the D-1 table, the D-2 order, D-5 and D-7 in two sentences each, and D-10 in one sentence; in the **Tabs** bullet (line 96) apply both WI-6 replacements (drop 'conversation first' and the sentence 'The Stage tab opens Conversation when no tab is named or the value is unknown (D-4)'). features/dashboard-views.mdx, section 'Issue drawer and full issue view' (line 363): after the sentence listing the nine tabs and their views, add the WI-6 sentence starting 'An issue opens on the tab that fits its state' (it uses the current tab label Details, not Overview). Create changelog.d/pan-6326.md with the exact #### Improved entry WI-6 gives. Touch no code files."
+        },
+        "items": [
+          {
+            "id": "docs-opening-tab.ac1",
+            "title": "docs/ISSUE-VIEW.md contains the heading '### Opening tab (PAN-6326)' followed by a table naming conversation, plan and overview as opening tabs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-opening-tab.ac2",
+            "title": "docs/ISSUE-VIEW.md no longer contains the text 'The Stage tab opens Conversation when no tab is named' or 'one tab set, conversation first'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-opening-tab.ac3",
+            "title": "features/dashboard-views.mdx contains 'An issue opens on the tab that fits its state' and names the tabs Conversation, Plan and Details",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-opening-tab.ac4",
+            "title": "changelog.d/pan-6326.md exists with a '#### Improved' heading and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "opening-tab-rule",
+        "to": "opening-tab-input",
+        "type": "blocks"
+      },
+      {
+        "from": "opening-tab-input",
+        "to": "drawer-opening-tab",
+        "type": "blocks"
+      },
+      {
+        "from": "drawer-opening-tab",
+        "to": "drawer-render-tests",
+        "type": "blocks"
+      },
+      {
+        "from": "drawer-opening-tab",
+        "to": "drawer-pending-resolve",
+        "type": "blocks"
+      },
+      {
+        "from": "drawer-render-tests",
+        "to": "drawer-pending-resolve",
+        "type": "blocks"
+      },
+      {
+        "from": "opening-tab-rule",
+        "to": "stage-opening-tab",
+        "type": "blocks"
+      },
+      {
+        "from": "opening-tab-input",
+        "to": "stage-opening-tab",
+        "type": "blocks"
+      },
+      {
+        "from": "stage-opening-tab",
+        "to": "stage-tab-url-write",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
