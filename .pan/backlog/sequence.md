@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-08T04:12:33Z · model: claude-opus-5-5 · open: 793_
+_Last sequenced: 2026-12-08T04:34:40Z · model: claude-opus-5-5 · open: 792_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -174,7 +174,6 @@ _Last sequenced: 2026-12-08T04:12:33Z · model: claude-opus-5-5 · open: 793_
 | 83 | PAN-3234 | S | critical | needs-refinement |  |  | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
 | 83 | PAN-5642 | M | medium | ok |  |  | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
-| 83 | PAN-6327 | L | high | ok |  |  | Issue view redesign: next-step header, Overview tab, one pickup panel, backlog pickup column and forecast. Operator-approved PRD. |
 | 84 | PAN-6002 | M | medium | needs-refinement |  |  | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
 | 85 | PAN-5668 | S | medium | needs-refinement |  |  | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
 | 85 | PAN-6004 | XL | high | ok | ✓ |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
@@ -1128,10 +1127,10 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-08T04:12:33Z",
+  "generatedAt": "2026-12-08T04:34:40Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 793,
+  "openCount": 792,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -3332,19 +3331,6 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "dependsOn": [],
       "why": "Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided.",
       "rationale": "New security follow-up to PAN-5754; the body asks for a decision on how relays are identified, so it needs refinement before work.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6327",
-      "rank": 83,
-      "size": "L",
-      "importance": "high",
-      "score": 64,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Issue view redesign: next-step header, Overview tab, one pickup panel, backlog pickup column and forecast. Operator-approved PRD.",
-      "rationale": "New issue with an operator-approved PRD and interactive mockup; it makes pickup state visible from the issue view, which the operator wants. Larger than PAN-6326 and touches the same shells, so it ranks right after it.",
       "gate": "auto",
       "planning": "auto"
     },
