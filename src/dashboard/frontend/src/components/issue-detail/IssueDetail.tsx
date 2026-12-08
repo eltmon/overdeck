@@ -37,6 +37,8 @@ import { IssueSkillsTabPanel } from '../skills/SkillOverridesSections';
 import { useIssueSkillOverrideCount } from '../skills/useIssueSkillOverrideCount';
 import { IssuePipelineStrip } from '../issue-view/IssuePipelineStrip';
 import { IssueChecksChip } from '../issue-view/IssueChecksChip';
+import { StatusNarrative } from '../Stage/cockpit/StatusNarrative';
+import { useIssueActions } from '../IssueActionMenu/useIssueActions';
 import { PickupGateControls, pickupStageFor } from '../backlog/PickupGateControls';
 import { useDeftIssueSummary } from '../deft/queries';
 import { DeftDecisionsTab } from '../deft/DeftDecisionsTab';
@@ -186,6 +188,12 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     if (skillsUnavailable && tab === 'skills') onSelectTab('conversation');
   }, [skillsUnavailable, tab, onSelectTab]);
 
+  // PAN-6327: the status sentence beside the pipeline steps, computed the way
+  // the Overview Status section does.
+  const hasPlan = useIssueActions(issueId).state.hasPlan;
+  const workRunning = agents.some((agent) => agent.role === 'work' && (agent.status === 'running' || agent.status === 'starting'))
+    || derived?.state === 'working';
+
   const { isDeft } = useDeftIssueSummary(issueId);
   // The current review run's sessions, as the server filters them (PAN-5939).
   const reviewSessions = useReviewSessions(issueId);
@@ -273,9 +281,10 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
             agents={agents}
             activeAgentId={sessionTab ? effectiveAgentId : null}
             onOpenAgentConversation={openAgentConversation}
+            narrative={<StatusNarrative issueId={issueId} hasPlan={hasPlan} workRunning={workRunning} />}
           >
             <IssueChecksChip issueId={issueId} checks={derived?.pr?.checks} />
-            <PickupGateControls issueId={issueId} variant="strip" stage={pickupStageFor(derived?.state)} onOpenIssueBrowser={openIssueOnTracker} />
+            <PickupGateControls issueId={issueId} variant="strip" stage={pickupStageFor(derived?.state)} onOpenIssueBrowser={openIssueOnTracker} onReadPlan={() => onSelectTab('plan')} />
           </IssuePipelineStrip>
         </div>
       </div>

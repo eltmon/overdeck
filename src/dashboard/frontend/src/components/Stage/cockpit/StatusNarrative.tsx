@@ -97,12 +97,18 @@ export function deriveNarrative(args: {
 }
 
 
-export function StatusNarrative({ issueId, workRunning, hasPlan, showNext = false }: {
+export function StatusNarrative({ issueId, workRunning, hasPlan, showNext = false, part = 'headline' }: {
   issueId: string
   workRunning: boolean
   hasPlan: boolean
-  /** Also render the next step as text under the headline (the Details Status section). */
+  /** Also render the next step as text under the headline. */
   showNext?: boolean
+  /**
+   * PAN-6327: 'next' renders only the next-step sentence. The issue header
+   * shows the headline on every tab, so the Overview Status section shows only
+   * what comes next and the headline appears once.
+   */
+  part?: 'headline' | 'next'
 }) {
   const issue = useDerivedIssueState(issueId)
   const row = useDashboardStore((s) => (s.issuesRaw as Issue[]).find((i) => i.identifier.toLowerCase() === issueId.toLowerCase()))
@@ -122,6 +128,9 @@ export function StatusNarrative({ issueId, workRunning, hasPlan, showNext = fals
 
   const model = deriveNarrative({ hasPlan, issue, ci: ci.data, plan: counts, workRunning, trackerClosed })
 
+  const nextLine = <span data-testid="status-narrative-next" className="mt-[2px] block text-[12px] text-muted-foreground">{model.next}</span>
+  if (part === 'next') return nextLine
+
   const headline = (
     <span
       data-testid="status-narrative"
@@ -136,7 +145,7 @@ export function StatusNarrative({ issueId, workRunning, hasPlan, showNext = fals
   return (
     <>
       {headline}
-      <span data-testid="status-narrative-next" className="mt-[2px] block text-[12px] text-muted-foreground">{model.next}</span>
+      {nextLine}
     </>
   )
 }

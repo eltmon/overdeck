@@ -157,6 +157,22 @@ describe('PipelineStripView', () => {
     expect(screen.queryByTestId('pipeline-review-count')).toBeNull();
   });
 
+  it('renders the narrative between the steps and the chips', () => {
+    render(
+      <PipelineStripView rail={RAIL} narrative={<span>The crew is writing code</span>}>
+        <span data-testid="chip">Checks</span>
+      </PipelineStripView>,
+    );
+    const narrative = screen.getByTestId('pipeline-narrative');
+    expect(narrative).toHaveTextContent('The crew is writing code');
+    expect(narrative).toHaveClass('truncate');
+    const steps = screen.getByRole('group', { name: 'Pipeline' });
+    expect(steps.compareDocumentPosition(narrative) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(narrative.compareDocumentPosition(screen.getByTestId('chip')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The narrative takes the free space, so the chips drop ml-auto.
+    expect(screen.getByTestId('chip').parentElement).not.toHaveClass('ml-auto');
+  });
+
   it('renders children in the right-hand cluster', () => {
     render(
       <PipelineStripView rail={RAIL}>

@@ -2,7 +2,8 @@
  * PAN-5244 · the drawer's compact pipeline strip.
  *
  * One row under the drawer title: the six phases as compact buttons on the
- * left, a right-hand cluster (checks chip, pickup controls) on the right. It
+ * left, the status sentence (PAN-6327), and a right-hand cluster (checks
+ * chip, pickup controls) on the right. It
  * replaces the tall phase rail and the always-visible specialist cards in
  * drawer density. A phase button opens that phase's agent conversation.
  *
@@ -137,12 +138,14 @@ export interface PipelineStripViewProps {
   activePhase?: Phase | null;
   reviewCount?: { done: number; total: number } | null;
   onSelectPhase?: (phase: Phase) => void;
+  /** PAN-6327: the status sentence, between the steps and the right-hand cluster. */
+  narrative?: ReactNode;
   /** Right-hand cluster: checks chip, pickup controls. */
   children?: ReactNode;
   className?: string;
 }
 
-export function PipelineStripView({ rail, agents, pausedPhases, waitingPhases, livePhases, meta, activePhase, reviewCount, onSelectPhase, children, className }: PipelineStripViewProps) {
+export function PipelineStripView({ rail, agents, pausedPhases, waitingPhases, livePhases, meta, activePhase, reviewCount, onSelectPhase, narrative, children, className }: PipelineStripViewProps) {
   return (
     <div
       data-component="pipeline-strip"
@@ -193,7 +196,10 @@ export function PipelineStripView({ rail, agents, pausedPhases, waitingPhases, l
           );
         })}
       </div>
-      {children ? <div className="ml-auto flex flex-wrap items-center gap-[6px]">{children}</div> : null}
+      {narrative ? (
+        <div data-testid="pipeline-narrative" className="min-w-[150px] flex-[1_1_0] truncate text-[12.5px] text-muted-foreground">{narrative}</div>
+      ) : null}
+      {children ? <div className={cn('flex flex-wrap items-center gap-[6px]', !narrative && 'ml-auto')}>{children}</div> : null}
     </div>
   );
 }
@@ -214,11 +220,13 @@ export interface IssuePipelineStripProps {
   /** The agent whose conversation is showing; null when no conversation is showing. */
   activeAgentId?: string | null;
   onOpenAgentConversation: (agentId: string) => void;
+  /** PAN-6327: the status sentence beside the steps. */
+  narrative?: ReactNode;
   children?: ReactNode;
   className?: string;
 }
 
-export function IssuePipelineStrip({ issueId, agents, activeAgentId, onOpenAgentConversation, children, className }: IssuePipelineStripProps) {
+export function IssuePipelineStrip({ issueId, agents, activeAgentId, onOpenAgentConversation, narrative, children, className }: IssuePipelineStripProps) {
   const { rail, meta, panes } = usePipelineRail(issueId);
 
   const phaseAgents = useMemo(() => agentPhaseInfo(agents), [agents]);
@@ -267,6 +275,7 @@ export function IssuePipelineStrip({ issueId, agents, activeAgentId, onOpenAgent
       activePhase={activePhase}
       reviewCount={reviewCount}
       onSelectPhase={onSelectPhase}
+      narrative={narrative}
       className={className}
     >
       {children}
