@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BacklogForecast, type ForecastNode, type ForecastResponse } from '../BacklogForecast';
@@ -58,5 +58,36 @@ describe('BacklogForecast', () => {
     expect(await screen.findByText('Needs plan')).toBeInTheDocument();
     expect(screen.queryByText('Needs planning')).toBeNull();
     expect(screen.getByText('Running now')).toBeInTheDocument();
+  });
+});
+
+describe('BacklogForecast empty state (PAN-6327)', () => {
+  it('says how many issues wait for release when nothing is pickable, and asks the page to show them', async () => {
+    const onShowStatus = vi.fn();
+    renderForecast(forecast({ waves: [] }), { counts: { needsrelease: 2, needsplan: 3 }, onShowStatus });
+    expect(await screen.findByTestId('forecast-empty')).toHaveTextContent('Nothing is pickable. 2 planned issues wait for your release.');
+    fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
+    expect(onShowStatus).toHaveBeenCalledWith('needsrelease');
+  });
+
+  it('says how many ready issues have no plan, in the singular for one', async () => {
+    const onShowStatus = vi.fn();
+    renderForecast(forecast({ waves: [] }), { counts: { needsrelease: 0, needsplan: 1 }, onShowStatus });
+    expect(await screen.findByTestId('forecast-empty')).toHaveTextContent('Nothing is pickable. 1 ready issue has no plan.');
+    fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
+    expect(onShowStatus).toHaveBeenCalledWith('needsplan');
+  });
+
+  it('uses the singular for one planned issue', async () => {
+    renderForecast(forecast({ waves: [] }), { counts: { needsrelease: 1, needsplan: 0 } });
+    expect(await screen.findByTestId('forecast-empty')).toHaveTextContent('Nothing is pickable. 1 planned issue waits for your release.');
+  });
+
+  it('says no issue is marked ready when nothing is ready', async () => {
+    const onShowStatus = vi.fn();
+    renderForecast(forecast({ waves: [] }), { onShowStatus });
+    expect(await screen.findByTestId('forecast-empty')).toHaveTextContent('Nothing is pickable. No issue is marked ready.');
+    fireEvent.click(screen.getByRole('button', { name: 'Show the backlog' }));
+    expect(onShowStatus).toHaveBeenCalledWith('notready');
   });
 });

@@ -199,6 +199,32 @@ describe('BacklogSequencerPage Pickup column (PAN-6327)', () => {
     ]);
   });
 
+  it('switches from the forecast to the list filtered to Needs release', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/backlog/sequence') {
+        return Response.json({ nodes: [
+          { ...node, issueId: 'PAN-31', rank: 1, state: STATE },
+          { ...node, issueId: 'PAN-32', rank: 2, state: { ...STATE, ready: false } },
+        ], edges: [] });
+      }
+      if (url.startsWith('/api/backlog/forecast')) {
+        return Response.json({ n: 5, stats: null, inFlight: [], waves: [], lanes: { blocks: [], makespan: 0 }, cohort: [] });
+      }
+      if (url === '/api/backlog/sequencer-status') return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
+      if (url === '/api/orders') return Response.json({ books: [] });
+      return Response.json({});
+    }));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Forecast' }));
+    expect(await screen.findByText('Nothing is pickable. 1 planned issue waits for your release.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
+
+    expect(await screen.findByText('PAN-31')).toBeInTheDocument();
+    expect(screen.queryByText('PAN-32')).toBeNull();
+    expect(screen.getByTestId('backlog-pickup-filter-needsrelease')).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('shows Blocks main as a second badge', async () => {
     stubSequence([{ ...node, state: { ...STATE, blocksMain: true } }]);
     renderPage();

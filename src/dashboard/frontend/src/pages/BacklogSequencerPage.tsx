@@ -167,25 +167,23 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
 
   const allNodes = data?.nodes ?? [];
   const autoPickupBacklog = data?.autoPickupBacklog ?? false;
-  // PAN-6327: every node's pickup status, computed once. The Pickup column, the
-  // status chips, their counts and the forecast all read this map. The stage
-  // comes from the derived issue state (D-14), never from inPipeline.
+  // PAN-6327: every node's pickup status, computed once per render. The Pickup
+  // column, the status chips, their counts and the forecast all read this map.
+  // The stage comes from the derived issue state (D-14), never from inPipeline.
+  // No useMemo (manual-memo ratchet): the map is a cheap pass over the nodes.
   const derivedById = useDashboardStore((s) => s.derivedIssueStateByIssueId);
-  const pickupById = useMemo(() => {
-    const map = new Map<string, PickupStatus>();
-    for (const node of allNodes) {
-      if (!node.state) continue;
-      const id = node.issueId.toUpperCase();
-      const derived = derivedById[node.issueId] ?? derivedById[id];
-      map.set(id, pickupStatus({ ...node.state, epic: node.isEpic === true }, {
-        stage: pickupStageFor(derived?.state),
-        rank: node.rank,
-        autoPickupBacklog,
-        activeBookMember: bookByIssue.has(id) || promotedIssues.has(id),
-      }));
-    }
-    return map;
-  }, [allNodes, derivedById, autoPickupBacklog, bookByIssue, promotedIssues]);
+  const pickupById = new Map<string, PickupStatus>();
+  for (const node of allNodes) {
+    if (!node.state) continue;
+    const id = node.issueId.toUpperCase();
+    const derived = derivedById[node.issueId] ?? derivedById[id];
+    pickupById.set(id, pickupStatus({ ...node.state, epic: node.isEpic === true }, {
+      stage: pickupStageFor(derived?.state),
+      rank: node.rank,
+      autoPickupBacklog,
+      activeBookMember: bookByIssue.has(id) || promotedIssues.has(id),
+    }));
+  }
   const staleNodes = useMemo(() => allNodes.filter((n) => n.condition === 'stale'), [allNodes]);
   const refineNodes = useMemo(() => allNodes.filter((n) => n.condition === 'needs-refinement'), [allNodes]);
 
@@ -212,13 +210,10 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   }, [allNodes, importanceFilter, conditionFilter, inPipelineOnly, readyOnly, hasPrdOnly, pickupFilter, pickupById, searchQuery]);
 
   // Counts per pickup status; "Pickable" counts both of its labels (one key).
-  const pickupCounts = useMemo(() => {
-    const counts: Record<PickupFilter, number> = {
-      all: allNodes.length, done: 0, flight: 0, vetoed: 0, parked: 0, objection: 0, notready: 0, needsplan: 0, needsrelease: 0, pickable: 0,
-    };
-    for (const status of pickupById.values()) counts[status.key] += 1;
-    return counts;
-  }, [allNodes, pickupById]);
+  const pickupCounts: Record<PickupFilter, number> = {
+    all: allNodes.length, done: 0, flight: 0, vetoed: 0, parked: 0, objection: 0, notready: 0, needsplan: 0, needsrelease: 0, pickable: 0,
+  };
+  for (const status of pickupById.values()) pickupCounts[status.key] += 1;
 
   const [sort, setSort] = useState<BacklogSort>(DEFAULT_BACKLOG_SORT);
   const sortedListNodes = sortBacklogNodes(filteredNodes, sort);
@@ -875,6 +870,8 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                 className="w-full h-full"
                 onSelectIssue={(id) => setSelectedNode(allNodes.find((nn) => nn.issueId === id) ?? null)}
                 statusOf={(id) => pickupById.get(id.toUpperCase())}
+                counts={{ needsrelease: pickupCounts.needsrelease, needsplan: pickupCounts.needsplan }}
+                onShowStatus={(status) => { setPickupFilter(status); setView('list'); }}
               />
             </div>
           )}

@@ -95,12 +95,53 @@ function Card({ n, onSelect, epicId, epicTitle, statusOf }: {
   );
 }
 
-export function BacklogForecast({ className, n = 5, onSelectIssue, statusOf }: {
+export type ForecastShowStatus = 'needsrelease' | 'needsplan' | 'notready';
+
+/** PAN-6327: the empty waves state says what is missing, from the page's status counts. */
+function EmptyWaves({ counts, onShowStatus }: {
+  counts?: { needsrelease: number; needsplan: number };
+  onShowStatus?: (status: ForecastShowStatus) => void;
+}) {
+  let text: string;
+  let status: ForecastShowStatus;
+  let action: string;
+  if (counts && counts.needsrelease > 0) {
+    const n = counts.needsrelease;
+    text = n === 1 ? 'Nothing is pickable. 1 planned issue waits for your release.' : `Nothing is pickable. ${n} planned issues wait for your release.`;
+    status = 'needsrelease';
+    action = 'Show them';
+  } else if (counts && counts.needsplan > 0) {
+    const n = counts.needsplan;
+    text = n === 1 ? 'Nothing is pickable. 1 ready issue has no plan.' : `Nothing is pickable. ${n} ready issues have no plan.`;
+    status = 'needsplan';
+    action = 'Show them';
+  } else {
+    text = 'Nothing is pickable. No issue is marked ready.';
+    status = 'notready';
+    action = 'Show the backlog';
+  }
+  return (
+    <div className="bkf-emptywaves" data-testid="forecast-empty">
+      <span>{text}</span>
+      {onShowStatus ? (
+        <button type="button" className="ml-[6px] text-primary-ink underline underline-offset-2 hover:text-foreground" onClick={() => onShowStatus(status)}>
+          {action}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+export function BacklogForecast({ className, n = 5, onSelectIssue, statusOf, counts, onShowStatus }: {
   className?: string;
   n?: number;
   onSelectIssue?: (id: string) => void;
   /** PAN-6327: the page's pickup status for an issue (one map for the list, the chips and the forecast). */
   statusOf?: (issueId: string) => PickupStatus | undefined;
+  /** PAN-6327: how many issues wait for release or need a plan, from the same map. */
+  counts?: { needsrelease: number; needsplan: number };
+  /** PAN-6327: show the backlog list filtered to one status. */
+  onShowStatus?: (status: ForecastShowStatus) => void;
 }) {
   const [sub, setSub] = useState<'waves' | 'lanes'>('waves');
   const { data, isLoading, error } = useQuery<ForecastResponse>({
@@ -185,13 +226,7 @@ export function BacklogForecast({ className, n = 5, onSelectIssue, statusOf }: {
               </div>
             </div>
           ))}
-          {data.waves.length === 0 && (
-            <div className="bkf-emptywaves">
-              No auto-pickable work. An issue must be <b>Ready</b> (marked workable), <b>Planned</b> (has a spec + tasks),
-              <b>and Released</b> (operator reviewed the plan and released it for pickup — PAN-2059) to enter a wave.
-              Plan the ones in <b>Needs planning</b>, then <b>Release</b> the ones in <b>Needs release</b>.
-            </div>
-          )}
+          {data.waves.length === 0 && <EmptyWaves counts={counts} onShowStatus={onShowStatus} />}
         </div>
       )}
 
