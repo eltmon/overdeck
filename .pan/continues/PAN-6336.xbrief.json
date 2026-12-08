@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6336",
   "created": "2026-12-08T12:30:47.779Z",
-  "updated": "2026-12-08T12:38:46.801Z",
+  "updated": "2026-12-08T12:38:49.975Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -40,6 +40,11 @@
     "engine-messages.ac2": {
       "status": "completed",
       "doneAt": "2026-12-08T12:38:46.800Z"
+    },
+    "setup-root-plan": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6336",
+      "claimedAt": "2026-12-08T12:38:49.975Z"
     }
   }
 }
