@@ -21,6 +21,7 @@ import {
   selectMemoryStatus,
   selectPendingInputSubjects,
   selectResetMarkersByScope,
+  openingTabInputFor,
   useDashboardStore,
   type DashboardState,
 } from '../lib/store'
@@ -570,6 +571,41 @@ describe('selectors', () => {
       'perm-1',
       'perm-2',
     ])
+  })
+})
+
+describe('openingTabInputFor', () => {
+  it('marks stopped, dead and failed agents as ended', () => {
+    const state: DashboardState = {
+      ...emptyState,
+      agentsById: {
+        'a-stopped': { ...baseAgent, id: 'a-stopped', issueId: 'PAN-1', status: 'stopped' },
+        'a-dead': { ...baseAgent, id: 'a-dead', issueId: 'PAN-1', status: 'dead' },
+        'a-failed': { ...baseAgent, id: 'a-failed', issueId: 'PAN-1', status: 'failed' },
+        'a-running': { ...baseAgent, id: 'a-running', issueId: 'PAN-1', status: 'running' },
+      },
+    }
+
+    const result = openingTabInputFor(state, 'PAN-1')
+    const endedById = Object.fromEntries(result.agents.map((agent) => [agent.id, agent.ended]))
+    expect(endedById).toEqual({
+      'a-stopped': true,
+      'a-dead': true,
+      'a-failed': true,
+      'a-running': false,
+    })
+  })
+
+  it('matches the issue id without regard to case', () => {
+    const state: DashboardState = {
+      ...emptyState,
+      agentsById: {
+        'a1': { ...baseAgent, id: 'a1', issueId: 'pan-7', status: 'running' },
+      },
+    }
+
+    const result = openingTabInputFor(state, 'PAN-7')
+    expect(result.agents.map((agent) => agent.id)).toEqual(['a1'])
   })
 })
 

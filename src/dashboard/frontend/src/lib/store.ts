@@ -35,6 +35,7 @@ import {
 } from '@overdeck/contracts'
 import { saveSnapshotToCache } from './snapshotCache'
 import type { PermissionPromptView } from './permissionPromptView'
+import type { OpeningTabInput } from '../components/issue-detail/issueTabs'
 
 // ─── State shape ──────────────────────────────────────────────────────────────
 
@@ -329,6 +330,32 @@ export const selectDerivedIssueState =
 /** React hook form of `selectDerivedIssueState` — the issue read model. */
 export function useDerivedIssueState(issueId: string | null | undefined): DerivedIssueState | undefined {
   return useDashboardStore((s) => (issueId ? s.derivedIssueStateByIssueId[issueId] : undefined))
+}
+
+// PAN-6326: deliberately not `isEndedAgent` from `./agentConversation`. That module
+// type-imports `ConversationList.tsx`, which imports this store, and madge counts type
+// imports, so the import would add a cycle that `npm run lint:circular` rejects.
+// Mirrors agentConversation.ts's own check, as useSessionOutcome.ts does.
+const ENDED_AGENT_STATUSES = new Set(['stopped', 'dead', 'failed'])
+
+/** The opening-tab rule's input from an issue's derived state and agents (PAN-6326). */
+export function openingTabInputFrom(
+  derived: DerivedIssueState | undefined,
+  agents: ReadonlyArray<{ id: string; status: string; hasPendingQuestion?: boolean | undefined }>,
+): OpeningTabInput {
+  return {
+    state: derived?.state ?? null,
+    attention: derived?.attention ?? null,
+    agents: agents.map((agent) => ({ id: agent.id, ended: ENDED_AGENT_STATUSES.has(agent.status), hasPendingQuestion: agent.hasPendingQuestion === true })),
+  }
+}
+
+/** The opening-tab rule's input for one issue, read from a store state (PAN-6326). */
+export function openingTabInputFor(state: DashboardState, issueId: string): OpeningTabInput {
+  // The map is keyed by the tracker identifier; a route can carry another case (see WorkspacesSection.tsx line 53).
+  const derived = state.derivedIssueStateByIssueId[issueId] ?? state.derivedIssueStateByIssueId[issueId.toUpperCase()]
+  const wanted = issueId.toLowerCase()
+  return openingTabInputFrom(derived, selectAgents(state).filter((agent) => agent.issueId?.toLowerCase() === wanted))
 }
 
 /** React hook form of `selectBackendPanes` — the issue's rows in the issue tree. */
