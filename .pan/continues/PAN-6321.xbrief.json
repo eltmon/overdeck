@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6321",
   "created": "2026-12-08T00:02:48.077Z",
-  "updated": "2026-12-08T00:26:16.541Z",
+  "updated": "2026-12-08T00:26:42.754Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,6 +54,10 @@
     "portal-plan-dialog.ac4": {
       "status": "completed",
       "doneAt": "2026-12-08T00:26:16.540Z"
+    },
+    "drawer-aside-no-transform.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T00:26:42.754Z"
     }
   }
 }
