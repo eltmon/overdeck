@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { validateExecutionHost } from '../../../../lib/browser/execution-host.js';
 import { ServerBrowser } from '../../../../lib/browser/server-browser.js';
@@ -11,8 +11,13 @@ import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../.
 import { getOverdeckHome } from '../../../../lib/paths.js';
 import { hostHarness, stopServerBrowser, type HostHarness } from '../../../../lib/browser/__tests__/browser-host-fakes.js';
 import { requiredScopeFor } from '../../route-scopes.js';
-import { _setDefaultExecutionHostResolverForTests, browserRouteLayer } from '../browser.js';
-import { _resetDashboardSessionTokenForTests } from '../dashboard-auth.js';
+import { _setBrowserEngineInstallerForTests, _setDefaultExecutionHostResolverForTests, browserRouteLayer } from '../browser.js';
+import {
+  _resetDashboardSessionTokenForTests,
+  DASHBOARD_CSRF_HEADER,
+  DASHBOARD_SESSION_COOKIE,
+  dashboardCsrfToken,
+} from '../dashboard-auth.js';
 import { _resetTrustedOriginsForTests } from '../origin-validation.js';
 
 const AUTHED = { [INTERNAL_TOKEN_HEADER]: 'test-token' };
@@ -73,6 +78,60 @@ describe('browser route scopes (PAN-6037, D-8)', () => {
   });
 });
 
+describe('POST /api/browser/engine/install (PAN-6336)', () => {
+  const RUNNING = { _tag: 'Running', trigger: 'button', startedAt: '2026-12-08T10:00:00.000Z', progress: null };
+
+  afterEach(() => {
+    _setBrowserEngineInstallerForTests(null);
+    delete process.env.OVERDECK_DASHBOARD_SESSION_TOKEN;
+    delete process.env.OVERDECK_DASHBOARD_CSRF_TOKEN;
+    delete process.env.OVERDECK_TRUSTED_ORIGINS;
+    _resetDashboardSessionTokenForTests();
+    _resetTrustedOriginsForTests();
+  });
+
+  it('needs the admin scope', () => {
+    expect(requiredScopeFor('POST', '/api/browser/engine/install')).toBe('admin');
+  });
+
+  it('answers the installer\'s 202 and body for a trusted-origin session request', async () => {
+    process.env.OVERDECK_DASHBOARD_SESSION_TOKEN = 'session-token';
+    process.env.OVERDECK_DASHBOARD_CSRF_TOKEN = 'csrf-token';
+    process.env.OVERDECK_TRUSTED_ORIGINS = 'https://dash.test';
+    _resetDashboardSessionTokenForTests();
+    _resetTrustedOriginsForTests();
+    const request = vi.fn(async () => ({ status: 202 as const, body: { engineReady: false, install: RUNNING } }));
+    _setBrowserEngineInstallerForTests({ request });
+    const res = await callRoute(hostHarness(), 'POST', '/api/browser/engine/install', {}, {
+      Cookie: `${DASHBOARD_SESSION_COOKIE}=session-token`,
+      Origin: 'https://dash.test',
+      [DASHBOARD_CSRF_HEADER]: dashboardCsrfToken(),
+    });
+    expect(res).toEqual({ status: 202, body: { engineReady: false, install: RUNNING } });
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes a 409 through', async () => {
+    const body = { error: 'engine_not_installable', reason: 'unsupported_platform', message: 'No Chromium build here.' };
+    _setBrowserEngineInstallerForTests({ request: async () => ({ status: 409, body }) });
+    const res = await callRoute(hostHarness(), 'POST', '/api/browser/engine/install', {});
+    expect(res).toEqual({ status: 409, body });
+  });
+
+  it('rejects a cross-site request before asking the installer', async () => {
+    process.env.OVERDECK_DASHBOARD_SESSION_TOKEN = 'session-token';
+    _resetDashboardSessionTokenForTests();
+    const request = vi.fn(async () => ({ status: 202 as const, body: {} }));
+    _setBrowserEngineInstallerForTests({ request });
+    const res = await callRoute(hostHarness(), 'POST', '/api/browser/engine/install', {}, {
+      Cookie: `${DASHBOARD_SESSION_COOKIE}=session-token`,
+      Origin: 'https://evil.example',
+    });
+    expect(res).toEqual({ status: 403, body: { error: 'Invalid origin' } });
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
 describe('browser routes (PAN-6037)', () => {
   it('reports an engine that is not installed in status', async () => {
     const harness = hostHarness({
@@ -84,7 +143,7 @@ describe('browser routes (PAN-6037)', () => {
     });
     const res = await callRoute(harness, 'GET', '/api/browser/status');
     expect(res.status).toBe(200);
-    expect(res.body.engine).toMatchObject({ ok: false, reason: 'engine_not_installed', fixCommand: 'pan browser setup' });
+    expect(res.body.engine).toMatchObject({ ok: false, reason: 'engine_not_installed', fixCommand: null });
   });
 
   it('answers 503 browser_unavailable when a tab needs an engine that cannot start', async () => {
@@ -97,7 +156,7 @@ describe('browser routes (PAN-6037)', () => {
     });
     const res = await callRoute(harness, 'POST', '/api/browser/tabs', { owner: { kind: 'floating' } });
     expect(res.status).toBe(503);
-    expect(res.body).toMatchObject({ error: 'browser_unavailable', reason: 'engine_not_installed', fixCommand: 'pan browser setup' });
+    expect(res.body).toMatchObject({ error: 'browser_unavailable', reason: 'engine_not_installed', fixCommand: null });
   });
 
   it('refuses an unknown conversation owner with 404, and an unauthenticated mutation with the guard', async () => {
