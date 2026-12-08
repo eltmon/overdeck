@@ -575,6 +575,16 @@ describe('IssueDrawer', () => {
     expect(screen.getByTestId('issue-drawer')).toBeTruthy();
   });
 
+  it('keeps the drawer aside free of transform utilities at rest (PAN-6321)', () => {
+    useDashboardStore.getState().openIssue('PAN-1', 'overview');
+    renderDrawer();
+
+    const aside = screen.getByTestId('issue-drawer');
+    expect(aside.className).not.toMatch(/(^|\s)(scale|translate|rotate|skew)-|(^|\s)transform(\s|$)/);
+    expect(aside.className).toMatch(/(^|\s)relative(\s|$)/);
+    expect(aside.className).toMatch(/(^|\s)isolate(\s|$)/);
+  });
+
   it('renders most-recent-first activity rail items with phase dots and scroll reset', async () => {
     useDashboardStore.setState({
       recentActivity: [

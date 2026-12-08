@@ -90,12 +90,14 @@ export function IssueDrawer() {
       className="fixed inset-0 z-[100] flex justify-end bg-black/20 backdrop-blur-[2px]"
       onClick={closeIssue}
     >
+      {/* No transform utility at rest: a transformed ancestor, even identity scale-100,
+          becomes the containing block of every position:fixed descendant (PAN-6321). */}
       <aside
         role="dialog"
         aria-modal="true"
         aria-label={issue ? `Issue ${issue.identifier}` : `Issue ${drawer.issueId}`}
         data-testid="issue-drawer"
-        className="flex h-screen w-[min(980px,calc(100vw-48px))] max-w-[calc(100vw-48px)] origin-right scale-100 flex-col overflow-hidden border-l border-border bg-background opacity-100 shadow-[-24px_0_64px_rgb(0_0_0_/_40%)] animate-[issue-drawer-slide-in_200ms_ease-in-out]"
+        className="flex h-screen w-[min(980px,calc(100vw-48px))] max-w-[calc(100vw-48px)] origin-right relative isolate flex-col overflow-hidden border-l border-border bg-background opacity-100 shadow-[-24px_0_64px_rgb(0_0_0_/_40%)] animate-[issue-drawer-slide-in_200ms_ease-in-out]"
         onClick={(event) => event.stopPropagation()}
       >
         <IssueView issueId={drawer.issueId} density="console" className="contents">
