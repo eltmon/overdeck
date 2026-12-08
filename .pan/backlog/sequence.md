@@ -1,13 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-08T00:42:23Z · model: claude-opus-5-5 · open: 795_
+_Last sequenced: 2026-12-08T01:05:26Z · model: claude-opus-5-5 · open: 796_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
-| 1 | PAN-6315 | M | medium | ok |  |  | Merged and closed out (PR #6322); verifying on main. CodeRabbit leftovers tracked in PAN-6323. No further work here. |
-| 1 | PAN-6321 | S | high | ok |  |  | Plan dialog opened from the issue drawer is clipped off-screen (fixed overlay in a transformed aside); fix with a portal to body. |
+| 1 | PAN-6321 | S | high | ok |  |  | Fixed and closed (PR #6325 portals PlanDialog to body); still in the open manifest. No further work here. |
 | 6 | PAN-6236 | L | high | ok |  |  | Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6235 | L | medium | ok |  |  | Overdeck plugins for local assistants (Claude Code, Codex, Grok Build, Gemini CLI) using the stdio connector; no relay needed. |
@@ -174,9 +173,11 @@ _Last sequenced: 2026-12-08T00:42:23Z · model: claude-opus-5-5 · open: 795_
 | 82 | PAN-5997 | M | medium | ok |  |  | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
 | 82 | PAN-6159 | M | medium | ok |  |  | Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog. |
 | 82 | PAN-6213 | M | medium | ok |  |  | Stage remounts the visible pane on a split; composer loses focus and the last ~300 ms of typing, including on agent browser_open reveals. |
+| 82 | PAN-6326 | M | high | ok |  |  | Issue view opens on the tab that fits the issue state; drawer and Stage both keep the tab in the URL. Operator-approved PRD+mockup. |
 | 83 | PAN-3234 | S | critical | needs-refinement |  |  | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
 | 83 | PAN-5642 | M | medium | ok |  |  | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
+| 83 | PAN-6327 | L | high | ok |  |  | Issue view redesign: next-step header, Overview tab, one pickup panel, backlog pickup column and forecast. Operator-approved PRD. |
 | 84 | PAN-6002 | M | medium | needs-refinement |  |  | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
 | 85 | PAN-5668 | S | medium | needs-refinement |  |  | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
 | 85 | PAN-6004 | XL | high | ok | ✓ |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
@@ -807,13 +808,9 @@ _Last sequenced: 2026-12-08T00:42:23Z · model: claude-opus-5-5 · open: 795_
 
 New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.
 
-### PAN-6315 (rank 1)
-
-Rank unchanged: the issue merged and is closed out, so it left the pipeline; its unsettled review findings moved to PAN-6323.
-
 ### PAN-6321 (rank 1)
 
-New in-pipeline bug, pinned at rank 1. The issue drawer is the only dashboard route to plan an unplanned issue, and the clipped dialog cannot even be closed, so it blocks planning from the UI; the fix is a small portal change with a named test.
+Rank unchanged: PR #6325 merged and the issue closed after the manifest was taken, so it has left the pipeline and needs no pickup.
 
 ### PAN-6236 (rank 6)
 
@@ -1123,6 +1120,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 
 Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
 
+### PAN-6094 (rank 19)
+
+New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1130,10 +1131,10 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-08T00:42:23Z",
+  "generatedAt": "2026-12-08T01:05:26Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 795,
+  "openCount": 796,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1149,19 +1150,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
-      "issue": "PAN-6315",
-      "rank": 1,
-      "size": "M",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged and closed out (PR #6322); verifying on main. CodeRabbit leftovers tracked in PAN-6323. No further work here.",
-      "rationale": "Rank unchanged: the issue merged and is closed out, so it left the pipeline; its unsettled review findings moved to PAN-6323.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6321",
       "rank": 1,
       "size": "S",
@@ -1169,8 +1157,8 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "score": 68,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Plan dialog opened from the issue drawer is clipped off-screen (fixed overlay in a transformed aside); fix with a portal to body.",
-      "rationale": "New in-pipeline bug, pinned at rank 1. The issue drawer is the only dashboard route to plan an unplanned issue, and the clipped dialog cannot even be closed, so it blocks planning from the UI; the fix is a small portal change with a named test.",
+      "why": "Fixed and closed (PR #6325 portals PlanDialog to body); still in the open manifest. No further work here.",
+      "rationale": "Rank unchanged: PR #6325 merged and the issue closed after the manifest was taken, so it has left the pipeline and needs no pickup.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3338,6 +3326,19 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
+      "issue": "PAN-6326",
+      "rank": 82,
+      "size": "M",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Issue view opens on the tab that fits the issue state; drawer and Stage both keep the tab in the URL. Operator-approved PRD+mockup.",
+      "rationale": "New issue with an operator-approved PRD (2026-12-07) and mockup; ranked with the other operator-facing UI work because UI discoverability is the operator's stated priority, below substrate and pipeline fixes. Independent of PAN-6327, smaller, so it ranks just ahead.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3234",
       "rank": 83,
       "size": "S",
@@ -3373,6 +3374,19 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "dependsOn": [],
       "why": "Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided.",
       "rationale": "New security follow-up to PAN-5754; the body asks for a decision on how relays are identified, so it needs refinement before work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6327",
+      "rank": 83,
+      "size": "L",
+      "importance": "high",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Issue view redesign: next-step header, Overview tab, one pickup panel, backlog pickup column and forecast. Operator-approved PRD.",
+      "rationale": "New issue with an operator-approved PRD and interactive mockup; it makes pickup state visible from the issue view, which the operator wants. Larger than PAN-6326 and touches the same shells, so it ranks right after it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12633,13 +12647,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "confidence": 0.5
     },
     {
-      "from": "PAN-6315",
-      "to": "PAN-6323",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-6320",
       "to": "PAN-4554",
       "type": "informs",
@@ -12659,6 +12666,13 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6326",
+      "to": "PAN-6327",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-750",
