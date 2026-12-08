@@ -709,9 +709,9 @@ async function installCommand(options: InstallOptions): Promise<void> {
 
   // PAN-6196: Settings never shows an implicit default, so write agents.isolation.enabled when absent.
   await ensureAgentIsolationEnabledExplicit();
+  await ensureBrowserEngineStep('install', spinner); // PAN-6336
   // Last step: agent-isolation prerequisites on Linux (PAN-6073). It may ask for sudo, so it runs
   // after everything else; a declined or interrupted sudo leaves the rest of the install done.
-  await ensureBrowserEngineStep('install', spinner); // PAN-6336
   await installIsolationPrerequisites('install', spinner);
 
   // Done!

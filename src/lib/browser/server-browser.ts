@@ -277,7 +277,7 @@ export const make = (deps: ServerBrowserDeps) =>
         const config = deps.readConfig();
         const engineDeps = deps.engineDeps(config);
         const resolved = await resolveEngine(engineDeps);
-        if (!resolved.ok) throw new BrowserEngineError(deps.engineInstaller?.onEngineMissing(resolved) ?? resolved);
+        if (!resolved.ok || deps.engineInstaller?.state()._tag === 'Running') throw new BrowserEngineError(deps.engineInstaller?.refusal(resolved) ?? (resolved as BrowserEngineFailure));
         if (!lockHeld) {
           const refused = await acquireHostLock(deps.lockDeps());
           if (refused) throw new BrowserEngineError(refused);

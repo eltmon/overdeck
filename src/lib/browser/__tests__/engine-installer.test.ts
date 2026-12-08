@@ -194,6 +194,19 @@ describe('engine installer: first use (PAN-6336)', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
+  it('refuses an engine start while a job runs, even when the engine already resolves', async () => {
+    const h = harness();
+    const installer = createEngineInstaller(h.deps);
+    expect(installer.refusal(READY)).toBeNull();
+    expect(installer.refusal(NOT_INSTALLED)).toMatchObject({ reason: 'engine_installing' });
+    expect(h.runSetup).toHaveBeenCalledTimes(1);
+    expect(installer.refusal(READY)).toMatchObject({ reason: 'engine_installing', fixCommand: null });
+    await h.finish(READY);
+    expect(installer.refusal(READY)).toBeNull();
+    const driverMissing: BrowserEngineFailure = { ok: false, reason: 'driver_missing', message: 'x', fixCommand: null };
+    expect(installer.refusal(driverMissing)).toBe(driverMissing);
+  });
+
   it('answers installing messages with and without progress', () => {
     expect(installingFailure({ _tag: 'Idle' }).message).toBe(
       'Overdeck is installing its browser engine (Chromium). The tab opens when it finishes.',

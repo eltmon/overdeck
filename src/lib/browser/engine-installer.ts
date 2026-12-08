@@ -69,6 +69,12 @@ export interface BrowserEngineInstaller {
   readonly start: (trigger: BrowserEngineInstallTrigger) => BrowserEngineInstall;
   /** FR-2: maps `engine_not_installed` to `engine_installing` and starts a job (D-5 rules). */
   readonly onEngineMissing: (failure: BrowserEngineFailure) => BrowserEngineFailure;
+  /**
+   * Why an engine start must not launch: `engine_installing` while a job runs, even when the
+   * engine already resolves (Playwright extracts before it marks the install complete); else
+   * `onEngineMissing` for a failure; null for a ready engine and no job.
+   */
+  readonly refusal: (resolution: BrowserEngineResolution) => BrowserEngineFailure | null;
   /** The answer of `POST /api/browser/engine/install`. */
   readonly request: () => Promise<EngineInstallAnswer>;
   /** FR-7: resolves with the installer's own deps; starts a `boot` job only when automatic installs are allowed. */
@@ -179,14 +185,20 @@ export function createEngineInstaller(deps: EngineInstallerDeps): BrowserEngineI
     return current;
   };
 
+  const onEngineMissing = (failure: BrowserEngineFailure): BrowserEngineFailure => {
+    if (failure.reason !== 'engine_not_installed') return failure;
+    if (current._tag === 'Running') return installingFailure(current);
+    if (!automaticAllowed() || recentAutomaticFailure()) return failure;
+    return installingFailure(start('first-use'));
+  };
+
   return {
     state: () => current,
     start,
-    onEngineMissing: (failure) => {
-      if (failure.reason !== 'engine_not_installed') return failure;
+    onEngineMissing,
+    refusal: (resolution) => {
       if (current._tag === 'Running') return installingFailure(current);
-      if (!automaticAllowed() || recentAutomaticFailure()) return failure;
-      return installingFailure(start('first-use'));
+      return resolution.ok ? null : onEngineMissing(resolution);
     },
     request: async () => {
       const resolved = await deps.resolve();

@@ -4,7 +4,7 @@ import { Effect } from 'effect';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { installingFailure } from '../engine-installer.js';
-import type { BrowserEngineFailure } from '../engine.js';
+import type { BrowserEngineFailure, BrowserEngineResolution } from '../engine.js';
 import { readHostStatus } from '../host-status.js';
 import { ServerBrowser } from '../server-browser.js';
 import { fakeEngineDeps, hostHarness, stopServerBrowser } from './browser-host-fakes.js';
@@ -90,10 +90,13 @@ describe('ServerBrowser first-use install (PAN-6336)', () => {
   const issue: BrowserTabOwner = { kind: 'issue', issueId: 'PAN-1' };
 
   it('fails openTab with engine_installing and asks the installer once', async () => {
-    const onEngineMissing = vi.fn((failure: BrowserEngineFailure) =>
-      failure.reason === 'engine_not_installed' ? installingFailure(running(null)) : failure,
-    );
-    const fake = { state: () => running(null), onEngineMissing };
+    let installing = false;
+    const refusal = vi.fn((resolution: BrowserEngineResolution) => {
+      if (resolution.ok || resolution.reason !== 'engine_not_installed') return resolution.ok ? null : resolution;
+      installing = true;
+      return installingFailure(running(null));
+    });
+    const fake = { state: (): BrowserEngineInstall => (installing ? running(null) : { _tag: 'Idle' }), refusal };
     const harness = hostHarness({ engine: MISSING, deps: { engineInstaller: fake } });
     const refused = await harness.run(
       Effect.gen(function* () {
@@ -101,8 +104,8 @@ describe('ServerBrowser first-use install (PAN-6336)', () => {
       }).pipe(Effect.flip),
     );
     expect(refused).toMatchObject({ _tag: 'BrowserUnavailableError', reason: 'engine_installing', fixCommand: null });
-    expect(onEngineMissing).toHaveBeenCalledTimes(1);
-    expect(onEngineMissing.mock.calls[0]?.[0]).toMatchObject({ reason: 'engine_not_installed' });
+    expect(refusal).toHaveBeenCalledTimes(1);
+    expect(refusal.mock.calls[0]?.[0]).toMatchObject({ reason: 'engine_not_installed' });
     expect(harness.createContexts).not.toHaveBeenCalled();
 
     const status = await harness.run(
@@ -112,5 +115,21 @@ describe('ServerBrowser first-use install (PAN-6336)', () => {
     );
     expect(status.engine).toMatchObject({ ok: false, reason: 'engine_installing' });
     expect(status.install).toMatchObject({ _tag: 'Running' });
+  });
+
+  it('does not launch an engine that resolves while an install job still runs', async () => {
+    const fake = {
+      state: (): BrowserEngineInstall => running(80),
+      refusal: vi.fn(() => installingFailure(running(80))),
+    };
+    const harness = hostHarness({ deps: { engineInstaller: fake } });
+    const refused = await harness.run(
+      Effect.gen(function* () {
+        return yield* (yield* ServerBrowser).openTab({ owner: issue });
+      }).pipe(Effect.flip),
+    );
+    expect(refused).toMatchObject({ _tag: 'BrowserUnavailableError', reason: 'engine_installing' });
+    expect(fake.refusal.mock.calls[0]?.[0]).toMatchObject({ ok: true });
+    expect(harness.createContexts).not.toHaveBeenCalled();
   });
 });

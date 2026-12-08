@@ -75,7 +75,7 @@ export interface ServerBrowserDeps {
   /** PAN-6047: a linked machine's label by environment id; null when it is no longer linked. */
   readonly linkLabel?: (environmentId: string) => string | null;
   /** PAN-6336: the engine installer (first-use install, status); absent: no install (tests). */
-  readonly engineInstaller?: Pick<BrowserEngineInstaller, 'state' | 'onEngineMissing'>;
+  readonly engineInstaller?: Pick<BrowserEngineInstaller, 'state' | 'refusal'>;
   /** D-11: whether a conversation owner exists. */
   readonly conversationExists: (name: string) => boolean | Promise<boolean>;
   /** Whether Fontconfig finds a system font (status warning `no_fonts`). */
