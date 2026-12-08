@@ -82,7 +82,7 @@ const getBacklogSequenceRoute = HttpRouter.add(
         const { nodes: cachedNodes, edges } = readBacklogSequence(projectRoot);
 
         if (cachedNodes.length === 0) {
-          return jsonResponse({ nodes: [], edges: [] });
+          return jsonResponse({ nodes: [], edges: [], autoPickupBacklog: isFlywheelAutoPickupBacklog() });
         }
 
         // Enrich cached rows with live per-issue status (not stored in the cache).
@@ -144,7 +144,7 @@ const getBacklogSequenceRoute = HttpRouter.add(
           };
         });
 
-        return jsonResponse({ nodes, edges });
+        return jsonResponse({ nodes, edges, autoPickupBacklog: isFlywheelAutoPickupBacklog() });
       },
       catch: (err) => new Error(String(err)),
     });
