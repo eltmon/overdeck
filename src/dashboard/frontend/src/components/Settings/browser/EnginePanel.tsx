@@ -1,12 +1,23 @@
-/** Settings → Browser → Engine (PAN-6039 WI-40). */
+/**
+ * Settings → Browser → Engine (PAN-6039 WI-40). PAN-6336: Overdeck installs its own engine, so a
+ * missing engine shows the Install browser engine button and progress, never a command to copy.
+ */
+import type { BrowserHostStatus } from '@overdeck/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { getBrowserHostStatus } from '../../../lib/browserTabsApi';
+import { BrowserEngineInstall } from '../../Stage/panes/browser/BrowserEngineInstall';
 import { useBrowserSettings, useWriteBrowserSettings } from './browserSettingsApi';
 
-const SETUP_COMMAND = 'pan browser setup';
 const INPUT_CLASS =
   'h-8 w-full max-w-sm rounded-md border border-border bg-background px-2.5 text-sm text-foreground';
+
+function statusHelp(engine: BrowserHostStatus['engine'] | undefined): string {
+  if (engine?.ok !== false) return 'The browser engine runs headless on this machine and streams each tab to the pane.';
+  if (engine.reason === 'engine_installing') return 'Overdeck is installing the browser engine on this machine.';
+  if (engine.reason === 'engine_not_installed') return 'The browser engine is not installed on this machine.';
+  return 'The browser engine cannot start on this machine.';
+}
 
 function Row({ label, help, children }: { label: string; help?: string; children: React.ReactNode }) {
   return (
@@ -57,27 +68,19 @@ export function EnginePanel() {
 
   return (
     <div>
-      <Row
-        label="Status"
-        help={
-          status.data?.engine.ok === false
-            ? 'The browser engine is not installed on this machine.'
-            : 'The browser engine runs headless on this machine and streams each tab to the pane.'
-        }
-      >
+      <Row label="Status" help={statusHelp(status.data?.engine)}>
         {status.isPending ? (
           <span className="text-xs text-muted-foreground">Loading…</span>
         ) : status.data?.engine.ok === false ? (
-          <>
-            <code className="rounded bg-muted px-2 py-1 text-xs">{SETUP_COMMAND}</code>
-            <button
-              type="button"
-              className="rounded-md border border-border px-2.5 py-1 text-xs text-foreground"
-              onClick={() => void navigator.clipboard?.writeText(SETUP_COMMAND)}
-            >
-              Copy
-            </button>
-          </>
+          status.data.engine.reason === 'engine_not_installed' || status.data.engine.reason === 'engine_installing' ? (
+            <BrowserEngineInstall
+              variant="settings"
+              initialReason={status.data.engine.reason}
+              onReady={() => void status.refetch()}
+            />
+          ) : (
+            <span className="max-w-sm text-xs text-muted-foreground">{status.data.engine.message}</span>
+          )
         ) : status.data?.engine.ok === true ? (
           <span className="text-xs text-muted-foreground">
             Chromium {status.data.engine.version ?? 'unknown'} · {status.data.engine.provider} ·{' '}
@@ -86,7 +89,7 @@ export function EnginePanel() {
         ) : null}
       </Row>
 
-      <Row label="Executable override" help={`Leave empty to use the browser engine that ${SETUP_COMMAND} installed.`}>
+      <Row label="Executable override" help="Leave empty to use the browser engine Overdeck installs.">
         <ExecutableOverride
           key={settings.data?.executable ?? ''}
           initialValue={settings.data?.executable ?? ''}

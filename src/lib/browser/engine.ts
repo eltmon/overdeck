@@ -67,7 +67,6 @@ export class BrowserEngineError extends Error {
   }
 }
 
-export const ENGINE_SETUP_COMMAND = 'pan browser setup';
 const VERSION_TIMEOUT_MS = 5_000;
 
 /** Chrome for Testing platform name, or null where no build exists. */
@@ -255,7 +254,7 @@ export async function resolveEngine(deps: BrowserEngineDeps): Promise<BrowserEng
       } catch (error) {
         return failure(
           'driver_missing',
-          `Overdeck could not load its browser engine driver, playwright-core (${firstLine(error)}). The desktop app does not bundle the engine driver yet; run Overdeck from its npm install, or reinstall it.`,
+          `Overdeck could not load its browser engine driver, playwright-core (${firstLine(error)}). Update or reinstall Overdeck.`,
         );
       }
       if (await isExecutable(deps, bundledPath)) found = { provider: 'bundled', executablePath: bundledPath };
@@ -272,11 +271,7 @@ export async function resolveEngine(deps: BrowserEngineDeps): Promise<BrowserEng
   }
   if (found === null) {
     if (!bundledSupported) return unsupportedPlatform(deps);
-    return failure(
-      'engine_not_installed',
-      "Overdeck's browser engine (Chromium) is not installed. Run `pan browser setup` to download it.",
-      ENGINE_SETUP_COMMAND,
-    );
+    return failure('engine_not_installed', "Overdeck's browser engine (Chromium) is not installed on this machine.");
   }
   if (deps.uid === 0 && config.sandbox) return rootFailure();
   const version =

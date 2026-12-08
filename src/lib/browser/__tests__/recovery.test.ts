@@ -126,11 +126,9 @@ describe('engine loss (PAN-6037, ORCA-57)', () => {
       await Effect.runPromise(Effect.flip((await service(harness)).loadTab(a.tabId)));
     }
     await settle();
-    expect((await getTab(harness, a.tabId)).lifecycle).toMatchObject({
-      _tag: 'Unavailable',
-      reason: 'engine_not_installed',
-      fixCommand: 'pan browser setup',
-    });
+    const lifecycle = (await getTab(harness, a.tabId)).lifecycle;
+    expect(lifecycle).toMatchObject({ _tag: 'Unavailable', reason: 'engine_not_installed' });
+    expect(lifecycle).not.toHaveProperty('fixCommand');
   });
 });
 

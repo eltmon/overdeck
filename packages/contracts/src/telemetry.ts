@@ -299,6 +299,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/browser/cookie-import/sources",
   "/api/browser/dev-servers",
   "/api/browser/dev-servers/stop",
+  "/api/browser/engine/install",
   "/api/browser/extensions",
   "/api/browser/extensions/:extensionId",
   "/api/browser/extensions/:extensionId/icon",

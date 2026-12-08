@@ -47,6 +47,7 @@ import { checkMemoryExtraction } from './doctor-memory-provider.js';
 import { checkOllama } from './doctor-ollama.js';
 import { checkSemgrep } from './doctor-semgrep.js';
 import { checkManagedSocat } from './doctor-socat.js';
+import { checkBrowserEngine } from './doctor-browser-engine.js';
 import { checkComputerUse } from './doctor-computer-use.js';
 import { checkFlyToken } from './doctor-fly.js';
 import { checkAnywhereRelay } from './doctor-anywhere-relay.js';
@@ -752,6 +753,7 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
   for (const c of await checkOllama({ config: loadYamlConfig().config })) checks.push(c);
   for (const c of await checkSemgrep({ config: loadYamlConfig().config })) checks.push(c); // PAN-4585: silent unless security.semgrep.enabled
   for (const c of await checkManagedSocat()) checks.push(c); // PAN-6073: Linux only, version + pinned checksum
+  for (const c of await checkBrowserEngine()) checks.push(c); // PAN-6336
   for (const c of await checkComputerUse({ config: loadYamlConfig().config })) checks.push(c); // PAN-5452: silent unless computer_use.enabled
   for (const c of await checkFlyToken()) checks.push(c); // PAN-4748: silent unless remote is enabled or a Fly machine exists
   for (const c of await checkAnywhereRelay()) checks.push(c); // PAN-5242: silent unless signed in with the relay plan

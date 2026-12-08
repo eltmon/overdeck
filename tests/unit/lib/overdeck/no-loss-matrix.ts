@@ -848,6 +848,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
 
   // ── browser.ts ───────────────────────────────────────────────────────────
   { surface: 'GET /api/browser/status',                           kind: 'http', disposition: 'READ',       door: 'ServerBrowser host (PAN-6037)' },
+  { surface: 'POST /api/browser/engine/install',                  kind: 'http', disposition: 'WRITE',      door: 'Browser engine installer (PAN-6336)' },
   { surface: 'GET /api/browser/tabs',                             kind: 'http', disposition: 'READ',       door: 'ServerBrowser host (PAN-6037)' },
   { surface: 'POST /api/browser/tabs',                            kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host (PAN-6037)' },
   { surface: 'GET /api/browser/tabs/:tabId',                      kind: 'http', disposition: 'READ',       door: 'ServerBrowser host (PAN-6037)' },

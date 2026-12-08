@@ -11,14 +11,25 @@ import { join, relative } from "node:path";
 export const SERVER_SKIP_PACKAGES = new Set([
   "@effect/platform-bun", // bun-only dynamic import, never reached under Node
   "playwright", // lazy import, degrades gracefully (PAN-1645)
-  // playwright-core ships (PAN-6050 D-19): native desktop tabs drive their guests over the CDP
-  // relay with it. It carries no browser binary; streamed tabs still need `pan browser setup`.
+  // playwright-core ships: see SERVER_REQUIRED_PACKAGES below.
   // Bundled into dist/dashboard/transformers.node-*.js; the scanner matches a
   // JSDoc `from "@huggingface/transformers"` in that chunk. Installing it drags
   // in ~720 MB of onnxruntime (PAN-5424). The server only reads fact vectors;
   // embedding runs from the CLI runtime, which keeps transformers (PAN-5358).
   "@huggingface/transformers",
 ]);
+
+/**
+ * Packages server/ must install even when scanImportClosure does not find them (PAN-6336).
+ * playwright-core ships (PAN-6050 D-19): native desktop tabs drive their guests over the CDP
+ * relay with it, and streamed tabs launch the browser engine through it. The built server loads
+ * it as `requirePlaywright("playwright-core")`, a renamed local `require` the scanner cannot see,
+ * so it is required here explicitly. It carries no browser binary; Overdeck downloads Chromium.
+ */
+export const SERVER_REQUIRED_PACKAGES = ["playwright-core"];
+
+/** The scanner's externals plus SERVER_REQUIRED_PACKAGES, as a new set (the input is not changed). */
+export const withRequiredServerPackages = (scanned) => new Set([...scanned, ...SERVER_REQUIRED_PACKAGES]);
 
 /** Packages that must never appear in server/node_modules (PAN-5424). */
 export const FORBIDDEN_SERVER_PACKAGES = [

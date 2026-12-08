@@ -95,7 +95,12 @@ const pageMessage = (snapshot: BrowserTabSnapshot | null): BrowserPaneMessageSta
   if (!snapshot) return null
   if (snapshot.lifecycle._tag === 'Crashed') return { kind: 'crashed', crashCount: snapshot.lifecycle.crashCount }
   if (snapshot.lifecycle._tag === 'Unavailable') {
-    return { kind: 'tab-unavailable', message: snapshot.lifecycle.message, fixCommand: snapshot.lifecycle.fixCommand ?? null }
+    return {
+      kind: 'tab-unavailable',
+      reason: snapshot.lifecycle.reason,
+      message: snapshot.lifecycle.message,
+      fixCommand: snapshot.lifecycle.fixCommand ?? null,
+    }
   }
   if (snapshot.navStatus._tag === 'LoadFailed') return { kind: 'load-failed', url: snapshot.navStatus.url, description: snapshot.navStatus.description }
   return null

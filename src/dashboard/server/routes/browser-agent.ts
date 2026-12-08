@@ -140,7 +140,7 @@ export const browserAgentRouteDeps: BrowserAgentRouteDeps = {
   readUploads: (caller, paths) => readUploadFiles(caller, paths),
 };
 
-const ENGINE_MISSING: ReadonlySet<string> = new Set(['engine_not_installed', 'driver_missing', 'executable_not_found']);
+const ENGINE_MISSING: ReadonlySet<string> = new Set(['engine_not_installed', 'engine_installing', 'driver_missing', 'executable_not_found']);
 
 /** PAN-6047 §5.9: the paths a bridge carries; any other answers 501 `browser_bridge_unsupported`. */
 const bridgePaths = (): ReadonlySet<string> => new Set(OPERATIONS.map(([, path]) => String(path)));

@@ -20,6 +20,7 @@ import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
 import { createCertificateProbe, type CertificateDeps } from './certificate-trust.js';
 import { readBrowserConfig } from './config.js';
 import { defaultEngineDeps, type BrowserEngineDeps } from './engine.js';
+import { sharedEngineInstaller, type BrowserEngineInstaller } from './engine-installer.js';
 import { browserProfilesDir, defaultHostLockDeps, type HostLockDeps } from './host-lock.js';
 import type { DesktopBrowserChannelShape } from './desktop/desktop-channel.js';
 import type { BrowserPasswordHostPort } from './host-types.js';
@@ -73,6 +74,8 @@ export interface ServerBrowserDeps {
   readonly connectDesktopPage?: (endpoint: string) => Promise<{ readonly browser: { close: () => Promise<void> }; readonly page: Page }>;
   /** PAN-6047: a linked machine's label by environment id; null when it is no longer linked. */
   readonly linkLabel?: (environmentId: string) => string | null;
+  /** PAN-6336: the engine installer (first-use install, status); absent: no install (tests). */
+  readonly engineInstaller?: Pick<BrowserEngineInstaller, 'state' | 'refusal'>;
   /** D-11: whether a conversation owner exists. */
   readonly conversationExists: (name: string) => boolean | Promise<boolean>;
   /** Whether Fontconfig finds a system font (status warning `no_fonts`). */
@@ -179,6 +182,7 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     // PAN-6048 §5.11: a page of an extension that is gone or off restores blank.
     store: extensionAwareTabStore(documentAwareTabStore(createSqliteTabStore())),
     linkLabel: defaultLinkLabel,
+    engineInstaller: sharedEngineInstaller(),
     conversationExists: defaultConversationExists,
     sandboxBlocked: (executable) => Effect.runPromise(sandboxBlocked(executable).pipe(Effect.provide(NodeServicesLayer))),
     hasFonts: hostHasFonts,

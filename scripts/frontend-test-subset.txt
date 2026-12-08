@@ -336,6 +336,7 @@ src/components/Stage/panes/browser/BrowserDeviceToolbar.test.tsx
 src/components/Stage/panes/browser/BrowserDictation.test.tsx
 src/components/Stage/panes/browser/BrowserDownloadsShelf.test.tsx
 src/components/Stage/panes/browser/BrowserDropOverlay.test.tsx
+src/components/Stage/panes/browser/BrowserEngineInstall.test.tsx
 src/components/Stage/panes/browser/BrowserFindBar.test.tsx
 src/components/Stage/panes/browser/BrowserHistoryDialog.test.tsx
 src/components/Stage/panes/browser/BrowserMenu.test.tsx

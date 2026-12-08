@@ -17,6 +17,9 @@
  *   POST   /api/browser/tabs/:tabId/load        { force? }
  *   POST   /api/browser/tabs/:tabId/render      { render: 'server' | 'desktop' } → 201 snapshot (PAN-6050 FR-6;
  *                                                 400 same_render, 409 desktop_unavailable)
+ *   POST   /api/browser/engine/install          {} → 202 { engineReady: false, install } (job started or
+ *                                                 running), 200 { engineReady: true, install }, 409
+ *                                                 engine_not_installable (PAN-6336; admin only)
  *
  * An engine that cannot start answers 503 { error: 'browser_unavailable', reason, message,
  * fixCommand, libraries? }.
@@ -41,6 +44,7 @@ import {
   type ServerBrowserError,
 } from '../../../lib/browser/server-browser.js';
 import { parseExecutionHostInput, resolveExecutionHost } from '../../../lib/browser/execution-host.js';
+import { sharedEngineInstaller, type BrowserEngineInstaller } from '../../../lib/browser/engine-installer.js';
 import { resolveProfileForOwner } from '../../../lib/browser/profile-resolution.js';
 import { executionHostDeps } from '../../../lib/browser/server-browser-deps.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -168,6 +172,25 @@ const getStatusRoute = HttpRouter.add(
   httpHandler(Effect.gen(function* () {
     const browser = yield* ServerBrowser;
     return jsonResponse(yield* browser.status);
+  })),
+);
+
+let engineInstaller: () => Pick<BrowserEngineInstaller, 'request'> = sharedEngineInstaller;
+
+/** Test seam: the installer the install route asks (PAN-6336). */
+export function _setBrowserEngineInstallerForTests(installer: Pick<BrowserEngineInstaller, 'request'> | null): void {
+  engineInstaller = installer === null ? sharedEngineInstaller : () => installer;
+}
+
+/** PAN-6336 FR-5: the operator's Install browser engine button. */
+const installEngineRoute = HttpRouter.add(
+  'POST',
+  '/api/browser/engine/install',
+  httpHandler(Effect.gen(function* () {
+    const { rejection } = yield* guardedBody;
+    if (rejection) return rejection;
+    const answer = yield* Effect.promise(() => engineInstaller().request());
+    return jsonResponse(answer.body, { status: answer.status });
   })),
 );
 
@@ -365,6 +388,7 @@ const renderRoute = HttpRouter.add(
 
 export const browserRouteLayer = Layer.mergeAll(
   getStatusRoute,
+  installEngineRoute,
   listTabsRoute,
   openTabRoute,
   getTabRoute,

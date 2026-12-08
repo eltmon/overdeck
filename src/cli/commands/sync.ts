@@ -8,6 +8,7 @@ import { loadConfigSync } from '../../lib/config.js';
 import { loadConfigSync as loadYamlConfig } from '../../lib/config-yaml.js';
 import { ensureSemgrepInstalled, formatSemgrepInstallOutcome, SEMGREP_VERSION } from '../../lib/semgrep/install.js';
 import { installIsolationPrerequisites, isolationPrerequisitesReady } from '../../lib/isolation-prereqs/step.js';
+import { ensureBrowserEngineStep } from '../../lib/browser/engine-install-step.js';
 import { isXBriefFilename, parseXBriefFilename } from '../../lib/xbrief/lifecycle.js';
 import { resolveGitHubIssue } from '../../lib/tracker-utils.js';
 import { backupBeforeSync, resolveBackupKeep } from '../../lib/backup.js';
@@ -278,6 +279,7 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
     }
 
     console.log(chalk.cyan('Herdr: would install/verify binary, config, session server, integrations'));
+    console.log(chalk.cyan('Browser engine: would download Chromium (about 170 MB) if it is missing'));
 
     if (loadYamlConfig().config.security.semgrep.enabled) {
       console.log(chalk.cyan(`Semgrep: would install/verify ${SEMGREP_VERSION} at ~/.overdeck/bin/semgrep`));
@@ -919,6 +921,7 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
   time('write-sync-manifest', () => writeSyncManifest());
 
   // PAN-6073: last, so a slow download cannot starve the steps above; bubblewrap is only reported.
+  await timeAsync('browser-engine', () => ensureBrowserEngineStep('sync', ora())); // PAN-6336
   await timeAsync('isolation-prereqs', () => installIsolationPrerequisites('sync', ora()));
 
   printTimings();

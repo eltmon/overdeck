@@ -345,6 +345,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/skills/running-conversations', scope: 'read:conversations' },
   // PAN-6037: browser host (P1). admin until P6 adds agent browser access.
   { method: 'GET', path: '/api/browser/status', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/engine/install', scope: 'admin' },
   { method: 'GET', path: '/api/browser/tabs', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs', scope: 'admin' },
   { method: 'GET', path: '/api/browser/tabs/:tabId', scope: 'admin' },
