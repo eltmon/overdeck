@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6326",
   "created": "2026-12-08T01:29:06.512Z",
-  "updated": "2026-12-08T02:16:00.437Z",
+  "updated": "2026-12-08T02:16:11.199Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "drawer-opening-tab.ac5": {
       "status": "completed",
       "doneAt": "2026-12-08T02:16:00.436Z"
+    },
+    "drawer-render-tests": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6326",
+      "claimedAt": "2026-12-08T02:16:11.199Z"
     }
   }
 }
