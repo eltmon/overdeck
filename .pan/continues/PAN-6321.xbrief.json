@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6321",
   "created": "2026-12-08T00:02:48.077Z",
-  "updated": "2026-12-08T00:02:48.077Z",
+  "updated": "2026-12-08T00:08:25.637Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,22 @@
   "sessionHistory": [],
   "items": {
     "portal-plan-dialog": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6321",
-      "claimedAt": "2026-12-08T00:02:48.077Z"
+      "claimedAt": "2026-12-08T00:02:48.077Z",
+      "doneAt": "2026-12-08T00:08:25.636Z"
+    },
+    "portal-plan-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T00:08:25.636Z"
+    },
+    "portal-plan-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T00:08:25.636Z"
+    },
+    "portal-plan-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T00:08:25.636Z"
     }
   }
 }
