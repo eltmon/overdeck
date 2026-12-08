@@ -1013,3 +1013,7 @@ Filed today, not yet started: PAN-6111..6117 (CI/verification speed), PAN-6119, 
 
 - PAN-6315's post-planning auto-start was blocked: `work-agent-lifecycle.ts:103` counts an indeterminate `isAlive` as live, so `canStartFresh` was false, and planning-promotion never retries a 409. A manual `pan start` worked a minute later. This is the same class as PAN-6316 (planning status route). Filed PAN-6320 with the label needs-handoff (agents runtime, TENET-10). Hand it off after PAN-6316 merges, so it can reuse that helper.
 - Until then, if a planned issue has no work agent, check `agent-<id>/lifecycle.log` for `agent.start_blocked` and re-run `pan start <id>`.
+
+## 2026-12-08: project key renamed panopticon-cli → overdeck
+
+- `pan project rename-key panopticon-cli overdeck` ran at 04:34 UTC (dashboard stopped with `pan down --skip-traefik`, then `pan up`). Use `--project overdeck` for order books and every other project-scoped verb. The old key reports "Unknown project".
