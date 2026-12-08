@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6327",
   "created": "2026-12-08T01:24:19.051Z",
-  "updated": "2026-12-08T01:57:15.375Z",
+  "updated": "2026-12-08T01:57:16.998Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,6 +110,11 @@
     "pickup-panel.ac5": {
       "status": "completed",
       "doneAt": "2026-12-08T01:57:15.374Z"
+    },
+    "pickup-chip": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T01:57:16.998Z"
     }
   }
 }
