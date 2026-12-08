@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6336",
   "created": "2026-12-08T12:30:47.779Z",
-  "updated": "2026-12-08T12:59:29.166Z",
+  "updated": "2026-12-08T12:59:33.562Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -212,6 +212,11 @@
     "cli-install-sync-step.ac7": {
       "status": "completed",
       "doneAt": "2026-12-08T12:59:29.165Z"
+    },
+    "pane-install-ui": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6336",
+      "claimedAt": "2026-12-08T12:59:33.562Z"
     }
   }
 }
