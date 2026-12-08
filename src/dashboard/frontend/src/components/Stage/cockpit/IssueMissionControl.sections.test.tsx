@@ -214,6 +214,7 @@ describe('IssueMissionControl sections (PAN-5246)', () => {
     expect(
       within(screen.getByTestId('drawer-tabs')).getAllByRole('tab').map((button) => button.getAttribute('data-testid')),
     ).toEqual([
+      'drawer-tab-overview',
       'drawer-tab-session',
       'drawer-tab-tasks',
       'drawer-tab-plan',
@@ -221,11 +222,10 @@ describe('IssueMissionControl sections (PAN-5246)', () => {
       'drawer-tab-activity',
       'drawer-tab-discussion',
       'drawer-tab-skills',
-      'drawer-tab-overview',
     ])
   })
 
-  it('the Stage Details tab ends with the launch composition', () => {
+  it('the Stage Overview tab ends with the launch composition', () => {
     window.history.replaceState(null, '', '/?tab=overview')
     renderFrame()
     expect(screen.getByTestId('drawer-details-footer')).toContainElement(screen.getByTestId('launcher'))

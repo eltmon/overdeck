@@ -496,6 +496,20 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     expect(ids.indexOf('drawer-tab-decisions')).toBe(ids.indexOf('drawer-tab-discussion') - 1);
   });
 
+  it('puts Overview first in the tab row', () => {
+    useDeftIssueSummaryMock.mockReturnValue({ isDeft: false, summary: null, isLoading: false });
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
+    );
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs[0]).toHaveAttribute('data-testid', 'drawer-tab-overview');
+    expect(tabs[0]).toHaveTextContent('Overview');
+    expect(tabs.map((button) => button.getAttribute('data-testid'))).toEqual([
+      'drawer-tab-overview', 'drawer-tab-session', 'drawer-tab-tasks', 'drawer-tab-plan', 'drawer-tab-changes',
+      'drawer-tab-activity', 'drawer-tab-discussion', 'drawer-tab-skills',
+    ]);
+  });
+
   it('hides the Decisions tab for a non-Deft issue', () => {
     useDeftIssueSummaryMock.mockReturnValue({ isDeft: false, summary: null, isLoading: false });
     renderDetail(

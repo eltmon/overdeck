@@ -215,12 +215,13 @@ describe('IssueDrawer', () => {
     expect(screen.getByTestId('drawer-tab-tasks-count')).toHaveClass('font-mono-ui', 'text-[10.5px]', 'px-[4px]', 'rounded-[4px]');
     expect(screen.getByTestId('drawer-tab-tasks-count')).not.toHaveClass('rounded-full');
     expect(screen.getByTestId('drawer-tab-session')).toHaveTextContent('Conversation');
-    expect(screen.getByTestId('drawer-tab-overview')).toHaveTextContent('Details');
+    expect(screen.getByTestId('drawer-tab-overview')).toHaveTextContent('Overview');
     expect(screen.getByTestId('drawer-tab-plan')).toHaveTextContent('Plan');
     expect(screen.getByTestId('drawer-tab-changes')).toHaveTextContent('Changes');
     expect(
       within(screen.getByTestId('drawer-tabs')).getAllByRole('tab').map((button) => button.getAttribute('data-testid')),
     ).toEqual([
+      'drawer-tab-overview',
       'drawer-tab-session',
       'drawer-tab-tasks',
       'drawer-tab-plan',
@@ -228,7 +229,6 @@ describe('IssueDrawer', () => {
       'drawer-tab-activity',
       'drawer-tab-discussion',
       'drawer-tab-skills',
-      'drawer-tab-overview',
     ]);
 
     fireEvent.click(screen.getByTestId('drawer-tab-changes'));
@@ -1103,7 +1103,7 @@ describe('IssueDrawer', () => {
 
     renderDrawer();
 
-    // PAN-5244: the Details tab lists the four review specialists.
+    // PAN-5244: the Overview tab lists the four review specialists.
     await waitFor(() => expect(screen.getByTestId('drawer-details-review').querySelectorAll('[data-reviewer]')).toHaveLength(4));
     const review = screen.getByTestId('drawer-details-review');
     expect(review.querySelector('[data-reviewer="security"]')!.getAttribute('data-status')).toBe('running');
