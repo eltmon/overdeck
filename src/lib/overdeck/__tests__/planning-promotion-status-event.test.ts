@@ -114,6 +114,7 @@ vi.mock('../issue-reads.js', () => ({
 }));
 
 import { getAgentState } from '../../agents.js';
+import { isAlive } from '../../agents/liveness.js';
 import { saveAgentStateAndEmitEvent } from '../../../dashboard/server/services/agent-projection.js';
 import { readPipelineJournal } from '../../cloister/pipeline-journal.js';
 import { recordPlanningFinalized } from '../../planning/planner-handoff.js';
@@ -559,5 +560,48 @@ describe('completePlanningForIssue planned label (PAN-3953)', () => {
 
     expect(response.status).toBe(422);
     expect(deps.lifecycle.addLabel).not.toHaveBeenCalled();
+  });
+});
+
+// PAN-6320: "work agent already running" skips the reset to Planned. An
+// indeterminate probe counts as running only when the work agent's own record
+// says starting or running.
+describe('completePlanningForIssue work-agent-already-running check (PAN-6320)', () => {
+  const planningRecord = () => testState.agentState;
+  beforeEach(() => {
+    vi.mocked(isAlive).mockImplementation(async (agentId: string) => (agentId === 'agent-pan-3230'
+      ? { alive: false, reason: 'runtime-indeterminate' }
+      : { alive: false, reason: 'no-session' }));
+  });
+  afterEach(() => {
+    // Put back the file-level mocks' implementations for any later describe.
+    vi.mocked(isAlive).mockImplementation(async () => ({ alive: false, reason: 'no-session' }));
+    vi.mocked(getAgentState).mockImplementation((() => testState.agentState) as never);
+  });
+
+  it('resets the issue to Planned when the probe is indeterminate and no work-agent record exists', async () => {
+    createWorkspace();
+    vi.mocked(getAgentState).mockImplementation(((id: string) => (id === 'agent-pan-3230' ? null : planningRecord())) as never);
+    const deps = serviceDependencies();
+
+    const response = await completePlanningForIssue(deps);
+
+    expect(response.status).toBe(200);
+    expect(responseJson(response as never)['newState']).toBe('Planned');
+    expect(deps.lifecycle.removeLabel).toHaveBeenCalledWith('PAN-3230', 'planning');
+  });
+
+  it('skips the reset when the probe is indeterminate and the work-agent record says running', async () => {
+    createWorkspace();
+    vi.mocked(getAgentState).mockImplementation(((id: string) => (id === 'agent-pan-3230'
+      ? { id, issueId: 'PAN-3230', workspace: '/tmp/x', role: 'work', model: 'test-model', status: 'running', startedAt: '2026-08-01T00:00:00.000Z' }
+      : planningRecord())) as never);
+    const deps = serviceDependencies();
+
+    const response = await completePlanningForIssue(deps);
+
+    expect(response.status).toBe(200);
+    expect(responseJson(response as never)['newState']).toBe('Skipped (already in progress)');
+    expect(deps.lifecycle.removeLabel).not.toHaveBeenCalled();
   });
 });
