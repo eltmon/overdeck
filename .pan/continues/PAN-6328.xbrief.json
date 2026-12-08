@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6328",
   "created": "2026-12-08T01:20:16.791Z",
-  "updated": "2026-12-08T01:20:16.791Z",
+  "updated": "2026-12-08T01:25:13.711Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "tint-buttons": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6328",
-      "claimedAt": "2026-12-08T01:20:16.791Z"
+      "claimedAt": "2026-12-08T01:20:16.791Z",
+      "doneAt": "2026-12-08T01:25:13.711Z"
+    },
+    "tint-buttons.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:25:13.711Z"
+    },
+    "tint-buttons.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:25:13.711Z"
+    },
+    "tint-buttons.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:25:13.711Z"
+    },
+    "tint-buttons.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:25:13.711Z"
     }
   }
 }
