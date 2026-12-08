@@ -38,6 +38,22 @@
       ],
       "command": "bash scripts/lint-slash-commands.sh --from-source",
       "hint": "Run node scripts/generate-slash-commands.mjs --from-source and commit packages/contracts/src/composer-commands.generated.ts."
+    },
+    {
+      "id": "http-route-lists",
+      "description": "Every HTTP route and pan.* RPC method has a no-loss matrix row, and every route-scopes.ts path is a telemetry client route",
+      "paths": [
+        "src/dashboard/server/routes/*.ts",
+        "src/dashboard/server/route-scopes.ts",
+        "packages/contracts/src/rpc.ts",
+        "packages/contracts/src/telemetry.ts",
+        "tests/unit/lib/overdeck/no-loss-matrix.ts",
+        "tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+        "src/dashboard/server/__tests__/route-scopes.test.ts",
+        "tests/unit/contracts/telemetry-client-route.test.ts"
+      ],
+      "command": "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+      "hint": "A new route in a top-level src/dashboard/server/routes/*.ts file, or a new pan.* method in packages/contracts/src/rpc.ts, needs a NO_LOSS_MATRIX row in tests/unit/lib/overdeck/no-loss-matrix.ts with a disposition and a non-empty door. A new ROUTE_SCOPES row in src/dashboard/server/route-scopes.ts also needs its path in TELEMETRY_CLIENT_ROUTES in packages/contracts/src/telemetry.ts (kept sorted; the regenerate command is in the comment above that list). A matrix row whose /api/<area> segment is new needs <area> in TELEMETRY_CLIENT_ROUTE_AREAS in the same file. Add each new telemetry value to the client_route or client_route_area row of docs/TELEMETRY.md as well, or the telemetry-docs gate fails next. Then commit."
     }
   ]
 }
