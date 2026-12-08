@@ -490,9 +490,16 @@ describe('styleguide rendered surface conformance', () => {
     await expect.poll(() => drawer.page.locator('[data-component="drawer-action-bar"]').count(), renderPoll).toBe(1);
     const drawerActionBar = drawer.page.locator('[data-component="drawer-action-bar"]');
     await expect.poll(() => drawerActionBar.locator('[data-testid="issue-action-menu"]').count(), renderPoll).toBe(1);
-    await expect.poll(() => drawerActionBar.locator('[data-testid="issue-action-tell"]').count(), renderPoll).toBe(1);
-    await expect.poll(() => drawerActionBar.locator('[data-testid="issue-action-doneWork"]').count(), renderPoll).toBe(1);
+    // PAN-6327 D-3/D-4: a working issue has no next-step button in the header;
+    // Message agent and Finish work and start review are in the Actions menu.
     await expect.poll(() => drawerActionBar.locator('[data-testid="issue-action-overflow-button"]').count(), renderPoll).toBe(1);
+    await expect.poll(() => drawerActionBar.locator('[data-testid="issue-action-overflow-button"]').textContent(), renderPoll).toContain('Actions');
+    await expect.poll(() => drawerActionBar.locator('[data-testid="issue-action-tell"]').count(), renderPoll).toBe(0);
+    await expect.poll(() => drawerActionBar.locator('[data-testid="issue-action-doneWork"]').count(), renderPoll).toBe(0);
+    await drawerActionBar.locator('[data-testid="issue-action-overflow-button"]').click();
+    const actionsMenu = drawer.page.locator('[data-testid="issue-action-overflow-menu"]');
+    await expect.poll(() => actionsMenu.locator('[data-testid="issue-action-tell"]').count(), renderPoll).toBeGreaterThan(0);
+    await expect.poll(() => actionsMenu.locator('[data-testid="issue-action-doneWork"]').count(), renderPoll).toBeGreaterThan(0);
     await expect.poll(() => drawerActionBar.locator('[data-testid="drawer-action-reset"]').count(), renderPoll).toBe(0);
     await expect.poll(() => drawerActionBar.locator('[data-testid="drawer-action-stop"]').count(), renderPoll).toBe(0);
     await drawer.context.close();
