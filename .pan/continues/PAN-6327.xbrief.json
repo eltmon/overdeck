@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6327",
   "created": "2026-12-08T01:24:19.051Z",
-  "updated": "2026-12-08T02:37:13.615Z",
+  "updated": "2026-12-08T02:40:35.273Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -312,9 +312,22 @@
       "doneAt": "2026-12-08T02:37:08.506Z"
     },
     "overview-drop-active-agent": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6327",
-      "claimedAt": "2026-12-08T02:37:13.615Z"
+      "claimedAt": "2026-12-08T02:37:13.615Z",
+      "doneAt": "2026-12-08T02:40:35.272Z"
+    },
+    "overview-drop-active-agent.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:40:35.272Z"
+    },
+    "overview-drop-active-agent.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:40:35.272Z"
+    },
+    "overview-drop-active-agent.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:40:35.272Z"
     }
   }
 }
