@@ -184,6 +184,8 @@ title here.
 | S-18 | medium | Agent message routes derive no sender | Reproduced; [#6286](https://github.com/eltmon/overdeck/issues/6286) |
 | S-19 | medium | Memory hook routes trust a body-supplied identity | Reproduced; [#6287](https://github.com/eltmon/overdeck/issues/6287) |
 | S-20 | low | Grouped smaller hardening items | [#6288](https://github.com/eltmon/overdeck/issues/6288) |
+| S-21 | medium | A device whose account access was revoked, or whose token was rotated away, could keep its open connect-service directory WebSocket — with live directory presence, relay/TURN reach, and delivery of broadcasts and push events — for as long as the socket stayed idle, because the per-socket device re-check ran only on an incoming client frame: the keepalive `ping` is answered by the workerd runtime without invoking the message handler, and no timer re-checked an idle socket. Fixed: the directory now re-checks every open socket on a timer independent of client frames, retries a failed revocation push, and closes a socket whose device token was rotated away. | Fixed, [#6306](https://github.com/eltmon/overdeck/pull/6306) and [#6308](https://github.com/eltmon/overdeck/pull/6308) (merged, deployed to the hosted connect service 2026-12-08); [GHSA-4wjg-f4hx-3phc](https://github.com/eltmon/overdeck/security/advisories/GHSA-4wjg-f4hx-3phc) |
+| S-22 | medium | The account service's loopback PKCE sign-in (`/auth/start` → GitHub → callback → `code` → `/oauth/token`) minted a device token with no consent step, while the device-code flow and the machine picker both show a confirmation page. A local actor who could both drive the operator's GitHub-signed-in browser through `/auth/start` and receive the code on the loopback redirect (or the native app scheme) could obtain a device token acting as the operator with no consent click — crossing the agent-isolation boundary for an isolated agent with browser control. A remote-only web page cannot read the loopback response, so it is local-actor / isolated-agent scoped. Fixed: after the GitHub step, local (loopback and native app) sign-in shows an Authorize page naming the requesting device and what the token can do, and mints the code only on an explicit same-origin, single-use confirmation. | Fixed, [#6314](https://github.com/eltmon/overdeck/pull/6314) (merged, deployed to the hosted account service 2026-12-08); [GHSA-34mm-8cm9-5vhj](https://github.com/eltmon/overdeck/security/advisories/GHSA-34mm-8cm9-5vhj) |
 
 S-9, S-10 and S-16 to S-20 were reproduced on a throwaway stack but are tracked
 as issues, not same-day fixes: each needs a fix that could break a legitimate
@@ -234,11 +236,32 @@ The three areas the first audit noted as lightly covered were taken further:
 - **Dependencies**: `bun audit` finds one critical advisory (Windows-only, in a
   dev dependency). The runtime-reachable ones are tracked for an update pass.
 
-## Service-side findings (private advisories)
+## Service-side findings
 
-Two overdeck.ai service-side findings were reproduced on throwaway local
-harnesses (the services' own Miniflare and unit test harnesses) and are tracked
-privately: each has a draft security advisory with the mechanism, impact,
-reproduction and a proposed fix, and each fix goes through review before it
-merges and deploys. Detail is withheld here until the fix ships, as with the
-other findings. The dashboard findings are confirmed above (S-14 to S-20).
+Two overdeck.ai service-side findings (S-21, S-22) were reproduced on throwaway
+local harnesses (the services' own Miniflare and unit test harnesses), fixed
+through the normal review path, and deployed to the hosted services on
+2026-12-08. Each has a published security advisory carrying the full mechanism,
+impact, reproduction and resolution:
+
+- **S-21 — connect directory socket re-check**
+  ([GHSA-4wjg-f4hx-3phc](https://github.com/eltmon/overdeck/security/advisories/GHSA-4wjg-f4hx-3phc),
+  medium). A revoked or rotated-away device that held an idle directory socket
+  kept its online presence, relay/TURN reach and event delivery, because the
+  per-socket re-check fired only on an incoming client frame and the keepalive
+  was answered by the runtime without invoking the handler. Fixed by a
+  timer-driven re-check over every open socket, a retried revocation push, and
+  closing a socket whose token was rotated away
+  ([#6306](https://github.com/eltmon/overdeck/pull/6306),
+  [#6308](https://github.com/eltmon/overdeck/pull/6308)).
+- **S-22 — account local sign-in consent**
+  ([GHSA-34mm-8cm9-5vhj](https://github.com/eltmon/overdeck/security/advisories/GHSA-34mm-8cm9-5vhj),
+  medium). The loopback (and native-app-scheme) PKCE sign-in minted a device
+  token with no consent step, so a local actor or an isolated agent with browser
+  control could obtain a token acting as the operator with no consent click.
+  Fixed by an Authorize step on local sign-in that mints the code only on an
+  explicit same-origin, single-use confirmation
+  ([#6314](https://github.com/eltmon/overdeck/pull/6314)).
+
+Both are hosted services, so no user action or upgrade is required. The
+dashboard findings are confirmed above (S-14 to S-20).
