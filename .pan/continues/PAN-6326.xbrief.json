@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6326",
   "created": "2026-12-08T01:29:06.512Z",
-  "updated": "2026-12-08T01:31:45.654Z",
+  "updated": "2026-12-08T01:31:54.901Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "opening-tab-rule.ac5": {
       "status": "completed",
       "doneAt": "2026-12-08T01:31:45.654Z"
+    },
+    "opening-tab-input": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6326",
+      "claimedAt": "2026-12-08T01:31:54.901Z"
     }
   }
 }
