@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6326",
   "created": "2026-12-08T01:29:06.512Z",
-  "updated": "2026-12-08T02:38:37.670Z",
+  "updated": "2026-12-08T02:38:56.874Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "drawer-pending-resolve.ac4": {
       "status": "completed",
       "doneAt": "2026-12-08T02:38:37.670Z"
+    },
+    "stage-opening-tab": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6326",
+      "claimedAt": "2026-12-08T02:38:56.874Z"
     }
   }
 }
