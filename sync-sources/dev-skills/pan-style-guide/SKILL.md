@@ -237,11 +237,11 @@ Each has a `-foreground` text variant (≥ 4.5:1 on every surface, enforced by
 ### Badges & indicators
 
 - Tint formula: **8% background / 32% border**
-  (`bg-{signal}/8 border-{signal}/32 text-{signal}-foreground`) — identical
-  in both themes (D-11, unchanged). No pills (`rounded-full`) for status
-  badges. The working classes are `badge-bg-{signal}`/`badge-border-{signal}`
-  from `index.css`, not the `/N` opacity utilities: Tailwind 3 drops a `/N`
-  modifier on a `var()`-based color, so `bg-{signal}/8` emits no CSS at all
+  (`badge-bg-{signal} badge-border-{signal} text-{signal}-foreground`,
+  declared in `index.css`) — identical in both themes (D-11, unchanged). No
+  pills (`rounded-full`) for status badges. Use these named classes, not
+  `bg-{signal}/8 border-{signal}/32`: Tailwind 3 drops a `/N` modifier on a
+  `var()`-based color, so those opacity utilities emit no CSS at all
   (PAN-6328).
 - A `-foreground` token is text for its 8% tint only. Never put it on the
   solid `bg-{signal}` fill: purple-on-purple measures 1.5–1.8:1, and white on
