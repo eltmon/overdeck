@@ -1,0 +1,258 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-07T23:56:55Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6321: Plan dialog opened from the issue drawer is clipped off-screen (fixed overlay inside a transformed aside)",
+    "updated": "2026-12-08T00:01:26.859Z"
+  },
+  "plan": {
+    "id": "pan-6321",
+    "title": "Plan dialog opened from the issue drawer is clipped off-screen (fixed overlay inside a transformed aside)",
+    "status": "proposed",
+    "uid": "33bd1f21-9a01-4a54-9c3d-81029fb80f71",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-07T23:56:55Z",
+    "updated": "2026-12-08T00:01:26.859Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6321",
+        "label": "PAN-6321",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6321.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "issue-drawer",
+      "plan-dialog",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "The issue drawer's <aside> (src/dashboard/frontend/src/components/drawer/IssueDrawer.tsx line 98) carries Tailwind 3 `scale-100`, which compiles to a permanent identity `transform`. A transformed ancestor is the containing block for position:fixed descendants, so PlanDialog (rendered in place by IssueActionMenu's IssueActionDialogHost inside the drawer header) covers only the drawer and its centred dialog, computed from window size, overflows the right edge at 1600x900; the close X is off-screen. The same trap misplaces the terminal right-click menu (XTerminal.tsx line 1027) and the composer trigger menu (chat/TriggerMenu.tsx, .slashMenu) inside the drawer.",
+      "Proposal": "W1: render both PlanDialog return paths (overlay and minimized pill) through createPortal(..., document.body) at z-[100] (above the drawer scrim z-[100] by body DOM order, and never above the shared Modal's z-index 100 so a confirm opened from PlanDialog stays on top), with tests in PlanDialog.test.tsx that render it inside a transformed container and assert attachment to document.body, and add that test file to scripts/frontend-test-subset.txt so CI runs it. W2: replace `scale-100` with `relative isolate` on the drawer aside so no transform exists at rest while absolute layout and stacking stay as before (the 200 ms slide-in keyframes still use origin-right), fixing every fixed descendant of the drawer, with a class-list test in IssueDrawer.test.tsx. W3: changelog.d/pan-6321.md plus a DASHBOARD-ARCHITECTURE.md section on the drawer overlay and layering rule.",
+      "NonGoals": "- Converting PlanDialog to the shared Modal (components/shared/Modal.tsx) or restructuring PlanDialog beyond wrapping its two returns.\n- Changing Escape handling: Escape with PlanDialog open still closes the drawer (pre-existing behavior).\n- Portaling XTerminal's context menu or TriggerMenu individually; W2 fixes them inside the drawer.\n- The XTerminal right-click menu inside PlanDialog itself, which react-rnd offsets with transform: translate(...); pre-existing and independent of the drawer.\n- Other transformed hosts outside the drawer (virtualized list rows, Rnd windows).\n- Changing the drawer slide-in animation or the issue-drawer-slide-in keyframes in src/index.css.\n- Raising any z-index above 100 for PlanDialog (it would hide confirm dialogs opened from it).\n- Editing scripts/file-size-allowlist.txt."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix PlanDialog by portaling both its overlay and its minimized pill to document.body.",
+        "rationale": "The issue names createPortal as the fix; the minimized pill is a second in-place fixed element in the same component and would otherwise stay inside the drawer and sit under the drawer scrim once the overlay moves."
+      },
+      {
+        "summary": "Use z-[100] for the portaled PlanDialog overlay and pill.",
+        "rationale": "The drawer scrim is z-[100] and the shared Modal scrim (used by useConfirm) is z-index 100. Equal z-index with body DOM order puts PlanDialog above the drawer and a later confirm above PlanDialog; z-50 would hide it under the drawer, anything above 100 would hide confirms."
+      },
+      {
+        "summary": "Also remove the at-rest transform from the drawer aside (scale-100 -> relative isolate) instead of portaling each affected menu.",
+        "rationale": "The issue asks to check the other fixed overlays the drawer can open; the audit found the terminal right-click menu and the composer trigger menu misplaced by the same transform. One class change fixes all drawer descendants; `relative` keeps the aside the containing block for absolute descendants and `isolate` keeps it a stacking context, as the transform did; per-component portals would touch shared components (XTerminal, TriggerMenu) used in many hosts and the composer's focus/caret handling."
+      },
+      {
+        "summary": "Put the new PlanDialog tests in the existing PlanDialog.test.tsx and add that file to scripts/frontend-test-subset.txt.",
+        "rationale": "The file's 12 tests pass on 21cdbc839 and it already has the needed mocks; without the subset line CI never runs it."
+      },
+      {
+        "summary": "Verify the 1600x900 geometry with the test role in a browser, not in unit tests.",
+        "rationale": "Frontend unit tests run in happy-dom, which computes no layout; unit tests assert DOM attachment and class lists instead."
+      }
+    ],
+    "items": [
+      {
+        "id": "portal-plan-dialog",
+        "title": "Portal PlanDialog's overlay and minimized pill to document.body at z-[100]",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T23:56:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6321",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/PlanDialog.tsx",
+            "src/dashboard/frontend/src/components/PlanDialog.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/PlanDialog.test.tsx",
+            "node scripts/run-frontend-test-subset.mjs --dry-run",
+            "bash scripts/lint-file-size.sh",
+            "npm run lint:manual-memo",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "PlanDialog.test.tsx passes with the 12 existing tests plus the 4 new 'PlanDialog — portal (PAN-6321)' tests",
+            "the dry-run output lists src/components/PlanDialog.test.tsx",
+            "file-size guard passes with PlanDialog.tsx at or under 1109 lines",
+            "manual-memo lint passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W1 exactly. In src/dashboard/frontend/src/components/PlanDialog.tsx: add `import { createPortal } from 'react-dom';` after line 1; in the minimized branch (grep `if (minimized) {`) change `return (<div className=\"fixed bottom-4 right-4 z-50 ...\"` to `return createPortal(<div data-testid=\"plan-dialog-minimized\" className=\"fixed bottom-4 right-4 z-[100] ...\" ...>...</div>, document.body);`; in the main return (grep `<div className=\"fixed inset-0 z-50\">`) change to `return createPortal(<div data-testid=\"plan-dialog-overlay\" className=\"fixed inset-0 z-[100]\">...</div>, document.body);`. Change nothing else (no Modal conversion, no memo, no restructuring). Add describe('PlanDialog — portal (PAN-6321)') to PlanDialog.test.tsx with the 4 tests named in the PRD (overlay inside a transform: scale(1) host has parentElement === document.body and the host does not contain it; overlay class has z-[100] and not z-50; minimized pill after clicking overlay.firstElementChild has parentElement === document.body and z-[100]; isOpen=false renders neither testid). Add `src/components/PlanDialog.test.tsx` to scripts/frontend-test-subset.txt in sorted position without reordering other lines. Tests assert on rendered DOM only; never read source files."
+        },
+        "items": [
+          {
+            "id": "portal-plan-dialog.ac1",
+            "title": "Given PlanDialog rendered inside a container styled transform: scale(1), when the dialog opens, then the [data-testid=plan-dialog-overlay] element's parentElement is document.body and the container does not contain it (asserted by a passing test in PlanDialog.test.tsx)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "portal-plan-dialog.ac2",
+            "title": "Given an active planning session, when the backdrop is clicked to minimize, then [data-testid=plan-dialog-minimized] renders with parentElement document.body and a class list containing z-[100]; the overlay's class list contains z-[100] and not z-50 (passing tests)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "portal-plan-dialog.ac3",
+            "title": "scripts/frontend-test-subset.txt contains the line src/components/PlanDialog.test.tsx and `node scripts/run-frontend-test-subset.mjs --dry-run` prints it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "portal-plan-dialog.ac4",
+            "title": "Test role, isolated browser profile, 1600x900 viewport: opening Plan… from an unplanned issue's drawer renders [data-testid=plan-dialog-overlay] with bounding rect x 0, y 0, width 1600, height 900, the dialog's close X rect lies fully inside the viewport, and clicking it removes the overlay (no planning run is started)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drawer-aside-no-transform",
+        "title": "Replace scale-100 with relative isolate on the issue drawer aside",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T23:56:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6321",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/drawer/IssueDrawer.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "IssueDrawer.test.tsx passes, including 'keeps the drawer aside free of transform utilities at rest (PAN-6321)'",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W2. In src/dashboard/frontend/src/components/drawer/IssueDrawer.tsx, in the <aside data-testid=\"issue-drawer\"> className (grep `origin-right scale-100 flex-col`), replace the token `scale-100` with `relative isolate` (relative keeps the aside the containing block for absolute descendants, isolate keeps it a stacking context, as the transform did); keep origin-right, opacity-100 and the animate-[issue-drawer-slide-in_200ms_ease-in-out] token; do not touch src/index.css keyframes. Add a one-line JSX comment above the aside saying it carries no transform utility at rest because a transformed aside becomes the containing block of every position:fixed descendant (PAN-6321). Add the test 'keeps the drawer aside free of transform utilities at rest (PAN-6321)' to IssueDrawer.test.tsx using the file's existing open-drawer render setup: the issue-drawer element's className must not match /(^|\\s)(scale|translate|rotate|skew)-|(^|\\s)transform(\\s|$)/ and must contain both relative and isolate."
+        },
+        "items": [
+          {
+            "id": "drawer-aside-no-transform.ac1",
+            "title": "IssueDrawer.test.tsx renders an open drawer and asserts the [data-testid=issue-drawer] class list has no scale-/translate-/rotate-/skew-/transform token and contains relative and isolate; the test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-aside-no-transform.ac2",
+            "title": "Test role, isolated browser: after the drawer's slide-in finishes, getComputedStyle(document.querySelector('[data-testid=\"issue-drawer\"]')).transform returns none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog-and-architecture",
+        "title": "Add changelog.d/pan-6321.md and the drawer-overlay section in DASHBOARD-ARCHITECTURE.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T23:56:55Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6321",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-6321.md",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0 with changelog.d/pan-6321.md present"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W3. Create changelog.d/pan-6321.md with exactly one `#### Fixed` heading and the bullet given in the PRD (bold lead 'Plan dialog from the issue drawer:', plain sentences, link ([#6321](https://github.com/eltmon/overdeck/issues/6321))). Append to the end of docs/DASHBOARD-ARCHITECTURE.md a section `## Overlays inside the issue drawer (PAN-6321)` in prose: (1) any CSS transform on an ancestor, even identity scale-100, makes it the containing block of position:fixed descendants, so the drawer aside carries no transform utility at rest (relative instead) and only the 200 ms slide-in transforms it; (2) full-window dialogs render through the shared Modal or createPortal(..., document.body), and PlanDialog uses createPortal at z-[100]; (3) layering rule: drawer scrim and shared Modal scrim are both z-index 100, a portaled dialog that must cover the drawer uses z-[100], later body DOM order puts a confirm on top, and a higher z-index would hide confirms opened from it. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-changelog-and-architecture.ac1",
+            "title": "changelog.d/pan-6321.md exists with a single #### Fixed heading whose bullet links [#6321](https://github.com/eltmon/overdeck/issues/6321), and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog-and-architecture.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the heading ## Overlays inside the issue drawer (PAN-6321) and its body names createPortal, z-[100], and the rule that the drawer aside carries no transform at rest",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-08-PAN-6321-plan-dialog-opened-from-the-issue-drawer-is-clipped-off-screen-fixed-overlay-inside-a-transformed-aside.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
