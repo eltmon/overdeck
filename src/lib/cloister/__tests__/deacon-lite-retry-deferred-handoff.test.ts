@@ -319,4 +319,40 @@ describe('retryDeferredHandoffs', () => {
       }));
     });
   });
+
+  // PAN-6320: complete-planning defers a start-gate refusal over a live pane
+  // with no running record. deacon-lite carries the reason, starts the agent
+  // once the pane clears, and a give-up is still a visible stall.
+  describe('a start-blocked deferral', () => {
+    beforeEach(() => {
+      deferred.recordHandoffDeferred({
+        workspacePath: workspace,
+        issueId: ISSUE,
+        error: 'Agent agent-pan-4155 cannot start fresh: its pane is still live (no agent record).',
+        httpStatus: 409,
+        reason: 'start-blocked',
+      });
+    });
+
+    it('starts the work agent once the live pane clears and names it', async () => {
+      spawn.mockResolvedValueOnce({ spawned: true, agentId: 'agent-pan-4155' });
+
+      await tick(2);
+
+      expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.started', data: { attempt: 1 } });
+      expect(emitActivity).toHaveBeenCalledWith(expect.objectContaining({
+        message: expect.stringContaining('after the live pane that blocked it cleared'),
+      }));
+    });
+
+    it('gives up after two hours as gave-up, which the work-start read shows as not started', async () => {
+      spawn.mockResolvedValue({ spawned: false, skippedReason: 'guardrails', error: 'its pane is still live' });
+
+      for (let minute = 0; minute < 125; minute += 1) await tick(1);
+
+      const abandoned = handoffEntries().at(-1)!;
+      expect(abandoned).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'gave-up' } });
+      expect(appended.map((event) => event.type)).toContain('planning.failed');
+    });
+  });
 });

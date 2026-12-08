@@ -59,9 +59,11 @@ export function deferredHandoffDelayMs(attempt: number): number {
 
 /**
  * Why the auto-spawn is pending: a spawn guardrail refused it, an unhealthy
- * workspace Docker stack refused it, or the request never answered (PAN-5498).
+ * workspace Docker stack refused it, the request never answered (PAN-5498),
+ * or the start gate refused it over a live pane with no running record
+ * (PAN-6320).
  */
-export type DeferredHandoffReason = 'guardrails' | 'stack-unhealthy' | 'interrupted';
+export type DeferredHandoffReason = 'guardrails' | 'stack-unhealthy' | 'interrupted' | 'start-blocked';
 
 /** The schedule each `handoff.deferred` / `handoff.retried` entry carries. */
 interface DeferredHandoffSchedule {
@@ -135,13 +137,14 @@ export function recordHandoffRequested(options: {
 /** The deferral reason a journal entry carries, defaulting to `'guardrails'`. */
 function readReason(entry: PipelineJournalEntry): DeferredHandoffReason {
   const reason = entry.data?.['reason'];
-  return reason === 'stack-unhealthy' || reason === 'interrupted' ? reason : 'guardrails';
+  return reason === 'stack-unhealthy' || reason === 'interrupted' || reason === 'start-blocked' ? reason : 'guardrails';
 }
 
 /** Plain words for what held up the hand-off, used in activity messages. */
 function describeCleared(reason: DeferredHandoffReason): string {
   if (reason === 'stack-unhealthy') return 'after the workspace docker stack recovered';
   if (reason === 'interrupted') return 'after the first start request was interrupted';
+  if (reason === 'start-blocked') return 'after the live pane that blocked it cleared';
   return 'after the spawn guardrails cleared';
 }
 
@@ -289,7 +292,9 @@ async function retryOne(input: {
       ? 'the workspace docker stack is still unhealthy'
       : schedule.reason === 'interrupted'
         ? 'the work agent start request never completed'
-        : 'spawn guardrails still refused the work agent');
+        : schedule.reason === 'start-blocked'
+          ? 'a live pane for the work agent still blocked the start'
+          : 'spawn guardrails still refused the work agent');
     giveUpHandoff(workspacePath, issueId, schedule, schedule.reason, message, emitActivity);
     return `gave up after ${schedule.attempt} retries`;
   }

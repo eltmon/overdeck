@@ -16,21 +16,24 @@ export interface CompletePlanningAutoSpawnResult {
   workAgentQueued?: boolean;
   workAgentSession?: string;
   workAgentError?: string;
-  /** `start-blocked` (PAN-6320): the start gate refused it (`canStartFresh` false, the 409 carries `lifecycle`). */
-  workAgentSkipReason?: 'stack-unhealthy' | 'guardrails' | 'paused' | 'troubled' | 'unauthorized' | 'start-blocked' | 'spawn-failed';
+  /**
+   * PAN-6320: the start gate refused it (`canStartFresh` false, the 409
+   * carries `lifecycle`). `already-running`: the work agent's record says
+   * starting or running, so the start exists and nothing failed.
+   * `start-blocked`: anything else; deferred when a live pane caused it.
+   */
+  workAgentSkipReason?: 'stack-unhealthy' | 'guardrails' | 'paused' | 'troubled' | 'unauthorized' | 'already-running' | 'start-blocked' | 'spawn-failed';
   /**
    * PAN-4155: a spawn guardrail refused the start (the response carried a
    * guardrail decision). Deacon-lite retries it later, so the hand-off is
-   * deferred, not failed. Other 409s (start gate, dirty tree) stay failures.
+   * deferred, not failed. PAN-6320: so is a start-gate refusal for a live
+   * pane with no running record. Other 409s (a saved session, dirty tree)
+   * stay failures.
    */
   workAgentDeferred?: boolean;
   workAgentHttpStatus?: number;
   /** PAN-4399: stamped before the `/api/agents` POST, since `pan start` writes its own `startedAt` before the route answers. */
   workAgentRequestedAt?: string;
-  /** PAN-6320: the start-gate refusal named a live pane, so a short wait can clear it (`planning-auto-spawn-retry.ts`). */
-  workAgentBlockedByLivePane?: boolean;
-  /** PAN-6320: set when every bounded retry was refused; the count of attempts made, the first included. */
-  workAgentAttempts?: number;
 }
 
 /**
@@ -63,17 +66,35 @@ export function journalHandoffFailed(workspacePath: string, issueId: string, res
   // Same skip reason and error text as recordPlanningAutoHandoffFailure.
   const skipReason = result.workAgentSkipReason ?? 'spawn-failed';
   const error = result.workAgentError ?? `Work agent startup failed: ${skipReason}`;
-  // PAN-6320: bounded retries that all failed are a give-up, which the
-  // work-start read (`work-start-state.ts`) renders as "not started".
-  const attempts = result.workAgentAttempts;
   appendPipelineEntry(workspacePath, {
     type: 'handoff.abandoned',
     issueId: issueId.toUpperCase(),
     source: 'complete-planning',
-    data: attempts !== undefined
-      ? { outcome: 'gave-up', attempt: attempts, skipReason, error }
-      : { outcome: 'failed', skipReason, error },
+    data: { outcome: 'failed', skipReason, error },
   });
+}
+
+/**
+ * PAN-6320: the start gate refused because the work agent's record says it
+ * is starting or running — someone (the operator, the Flywheel) started it
+ * first. Close the journaled request as stood down, the outcome deacon-lite
+ * writes for `already-running`: no retry, no `planning.failed`, and the
+ * work-start read shows no stall.
+ */
+export function journalHandoffStoodDown(workspacePath: string, issueId: string, result: CompletePlanningAutoSpawnResult): void {
+  appendPipelineEntry(workspacePath, {
+    type: 'handoff.abandoned',
+    issueId: issueId.toUpperCase(),
+    source: 'complete-planning',
+    data: { outcome: 'stood-down', reason: `a work agent is already running: ${result.workAgentError ?? 'the start gate refused a second start'}` },
+  });
+}
+
+/** The words for what deferred a hand-off, in the finalize response ("deferred by …"). */
+export function deferredHandoffCause(skipReason: CompletePlanningAutoSpawnResult['workAgentSkipReason']): string {
+  if (skipReason === 'stack-unhealthy') return 'the workspace docker stack being unhealthy';
+  if (skipReason === 'start-blocked') return 'a live pane for the work agent';
+  return 'spawn guardrails';
 }
 
 /** Default `readDeaconPaused`: the retry hold is advisory, so an unreadable pause flag reads as unpaused. */
@@ -102,8 +123,11 @@ export function recordPlanningAutoHandoffDeferred(options: {
   emitActivity?: typeof emitActivityEntry;
   readDeaconPaused?: () => boolean;
 }): { error: string; deaconPaused: boolean } {
-  const reason: DeferredHandoffReason = options.result.workAgentSkipReason === 'stack-unhealthy' ? 'stack-unhealthy' : 'guardrails';
-  const cause = reason === 'stack-unhealthy' ? 'the workspace docker stack is unhealthy' : 'spawn guardrails';
+  const skipReason = options.result.workAgentSkipReason;
+  const reason: DeferredHandoffReason = skipReason === 'stack-unhealthy' || skipReason === 'start-blocked' ? skipReason : 'guardrails';
+  const cause = reason === 'stack-unhealthy'
+    ? 'the workspace docker stack is unhealthy'
+    : reason === 'start-blocked' ? 'a live pane for the work agent' : 'spawn guardrails';
   const error = options.result.workAgentError ?? `Work agent startup refused by ${cause}`;
   const deaconPaused = (options.readDeaconPaused ?? defaultReadDeaconPaused)();
   recordHandoffDeferred({

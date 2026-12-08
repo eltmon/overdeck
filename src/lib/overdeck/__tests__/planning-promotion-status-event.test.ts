@@ -432,6 +432,63 @@ describe('completePlanningForIssue status event (PAN-3338)', () => {
     }
   });
 
+  // PAN-6320: the operator or the Flywheel started the work agent before
+  // finalize's auto-start reached the start gate. The gate's 409 says the
+  // record is running: no retry, no planning.failed, no stall on the board.
+  it('stands down, without a failure or a retry, when the start gate says the work agent is already running', async () => {
+    const { workspacePath } = createWorkspace();
+    const originalFetch = global.fetch;
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      error: 'Agent agent-pan-3230 is already running. Use \'pan tell\' to message it.',
+      lifecycle: { agentId: 'agent-pan-3230', agentStatus: 'running', hasLivePane: true, canStartFresh: false },
+    }), { status: 409 }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    try {
+      const deps = serviceDependencies();
+      deps.body = { noPrd: false, skipKill: false, autoSpawn: true };
+
+      const response = await completePlanningForIssue(deps);
+
+      expect(response.status).toBe(200);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const body = responseJson(response as never);
+      expect(body).toMatchObject({ workAgentSkipReason: 'already-running', message: 'Planning complete; a work agent is already running for this issue' });
+      const entries = readPipelineJournal(workspacePath).filter((entry) => entry.type.startsWith('handoff.'));
+      expect(entries.map((entry) => entry.type)).toEqual(['handoff.requested', 'handoff.abandoned']);
+      expect(entries[1]).toMatchObject({ data: { outcome: 'stood-down' } });
+      const appended = deps.eventStore.append.mock.calls.map((call) => (call as unknown as [{ type: string }])[0].type);
+      expect(appended).not.toContain('planning.failed');
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  // PAN-6320: a live pane with no running record is deferred to deacon-lite,
+  // which retries after the finalize response is sent.
+  it('defers a live-pane start-gate refusal to deacon-lite instead of failing it', async () => {
+    const { workspacePath } = createWorkspace();
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn(async () => new Response(JSON.stringify({
+      error: 'Agent agent-pan-3230 cannot start fresh: its pane is still live (no agent record).',
+      lifecycle: { agentId: 'agent-pan-3230', agentStatus: 'unknown', hasLivePane: true, canStartFresh: false },
+    }), { status: 409 })) as unknown as typeof fetch;
+    try {
+      const deps = serviceDependencies();
+      deps.body = { noPrd: false, skipKill: false, autoSpawn: true };
+
+      const response = await completePlanningForIssue(deps);
+
+      expect(responseJson(response as never)).toMatchObject({ workAgentSkipReason: 'start-blocked', workAgentDeferred: true });
+      const entries = readPipelineJournal(workspacePath).filter((entry) => entry.type.startsWith('handoff.'));
+      expect(entries.map((entry) => entry.type)).toEqual(['handoff.requested', 'handoff.deferred']);
+      expect(entries[1]).toMatchObject({ data: { reason: 'start-blocked' } });
+      const appended = deps.eventStore.append.mock.calls.map((call) => (call as unknown as [{ type: string }])[0].type);
+      expect(appended).not.toContain('planning.failed');
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
   /**
    * [correctness] review finding — the deferred-kill path (autoSpawn:false,
    * skipKill:false) kills the session 1.5s after the HTTP response, outside

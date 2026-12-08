@@ -2166,22 +2166,35 @@ Auto-resume is intentionally suppressible:
   only when the agent's own record says `starting` or `running`; with no
   record, or a stopped one, no agent exists to be live, so the start goes
   ahead. complete-planning's "work agent already running" check and the
-  planning status route (PAN-6316) read the probe the same way. Kill, reap and
-  GC paths keep `!isConfirmedDead(...)`, because there an unsure probe must
-  not destroy anything. A refusal for a live pane names it in the reason
+  planning status route (PAN-6316) read the probe the same way. Three
+  operator-triggered guards read the same `hasLiveTmuxSession` field and so
+  follow the rule too: the restart-fresh route and the reset-session route
+  (`routes/agents/lifecycle-restart.ts`) and `pan reset-session`
+  (`cli/commands/reset-session.ts`). The machinery's own kill, reap and GC
+  paths keep `!isConfirmedDead(...)`, because there an unsure probe must not
+  destroy anything. A refusal for a live pane names the pane in its reason
   (`recommendedAction: 'none'`).
-  The planning auto-start retries a start-gate refusal that names a live pane
-  (`src/lib/overdeck/planning-auto-spawn-retry.ts`): 3 attempts in all, 20 s
-  apart, before the planner pane closes, each one logged in
-  `agents/agent-<issue>/lifecycle.log` (`agent.start_retry_scheduled`,
-  `agent.start_retry_succeeded`, `agent.start_retry_exhausted`). A refusal for
-  a saved resumable session is not retried, because waiting does not clear
-  it. When every attempt is refused, the journal gets `handoff.abandoned`
-  with `outcome: 'gave-up'` and the attempt count, and the event store gets
-  `planning.failed stage=auto-handoff`. The dashboard's work-start read then
-  shows the issue as not started, and the Flywheel board shows "handoff
-  abandoned". Guardrail and stack refusals are not retried here; deacon-lite
-  defers them (PAN-4155).
+  The planning auto-start reads the start gate's 409 (the one that carries
+  `lifecycle`) through `classifyStartGateRefusal`
+  (`src/lib/cloister/work-agent-start.ts`):
+  - **Record says `starting` or `running`:** someone started the work agent
+    first. complete-planning reports `already-running` and journals
+    `handoff.abandoned` with `outcome: 'stood-down'`, with no
+    `planning.failed`, so the board shows no stall next to the live agent.
+    deacon-lite's retry classifies the same 409 as `already-running` and
+    stands down too.
+  - **A live pane with no running record:** complete-planning journals a
+    `handoff.deferred` with `reason: 'start-blocked'`, and deacon-lite retries
+    it on the deferred hand-off backoff (2, 4, 8, 16, then every 20 minutes,
+    for up to 2 hours) after the finalize response is sent. A give-up is
+    `handoff.abandoned` with `outcome: 'gave-up'` plus `planning.failed`, which
+    the dashboard shows as "Work agent not started" and the Flywheel raises
+    as `work-not-started` attention. deacon-lite stands the deferral down on
+    its next pass if the backend inventory still lists the pane as
+    `agent-<issue>`, because it treats a listed pane as a running work agent.
+  - **Anything else (a saved resumable session):** a plain failure
+    (`skipReason: 'start-blocked'`, `outcome: 'failed'`), because waiting does
+    not clear it.
 - **Operator-stop gate:** `stoppedByUser` blocks autonomous re-drive when no
   completed handoff exists and emits one durable needs-you trip. Only an
   operator-initiated stop sets the flag (PAN-3324) — `pan kill`, `pan

@@ -19,11 +19,14 @@ import { planningHandoffStartedBy } from '../agents/provenance.js';
 import { emitActivityEntry, emitActivityTts } from '../activity-logger.js';
 import { appendPipelineEntry } from '../cloister/pipeline-journal.js';
 import {
+  deferredHandoffCause,
   journalHandoffFailed,
   journalHandoffRequest,
+  journalHandoffStoodDown,
   recordPlanningAutoHandoffDeferred,
   type CompletePlanningAutoSpawnResult,
 } from './planning-handoff-journal.js';
+import { classifyStartGateRefusal } from '../cloister/work-agent-start.js';
 import { createInFlightGuard } from '../cloister/in-flight-guard.js';
 import { saveAgentStateAndEmitEvent } from '../../dashboard/server/services/agent-projection.js';
 import { getInternalToken, INTERNAL_TOKEN_HEADER } from '../internal-token.js';
@@ -39,7 +42,6 @@ import { loadRemoteAgentState } from '../remote/remote-agents.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
 import { agentPaneExists, closeAgentPane } from '../terminal-backends/launch.js';
 import { isAlive, isLiveOnRecordEvidence } from '../agents/liveness.js';
-import { withStartBlockedRetry } from './planning-auto-spawn-retry.js';
 import { findPlan, findWorkspaceDraftPlan, readPlan } from '../xbrief/io.js';
 import { formatPlanFinalizedTrailer, planFinalizedHash } from '../xbrief/plan-finalized.js';
 import { assertPlanQuality, PlanQualityLintError } from '../xbrief/quality-lint.js';
@@ -342,7 +344,8 @@ function classifyAutoSpawnSkip(status: number, body: Record<string, unknown>): N
   if (body['diskLow'] === true) return 'guardrails'; // PAN-4961: retryable once space returns
   if (status === 401 || status === 403) return 'unauthorized';
   // PAN-6320: only the start gate's 409 carries the lifecycle snapshot.
-  if (status === 409 && body['lifecycle'] && typeof body['lifecycle'] === 'object') return 'start-blocked';
+  const startGate = classifyStartGateRefusal(status, body);
+  if (startGate) return startGate === 'already-running' ? 'already-running' : 'start-blocked';
   if (body['stackHealth'] || /workspace docker stack/i.test(error)) return 'stack-unhealthy';
   if (body['paused'] === true) return 'paused';
   if (body['troubled'] === true) return 'troubled';
@@ -369,8 +372,6 @@ export async function recordPlanningAutoHandoffFailure(options: {
   const details = {
     workAgentSkipReason: skipReason,
     workAgentError: error,
-    // PAN-6320: the same field deacon-lite's give-up carries.
-    ...(options.result.workAgentAttempts !== undefined ? { attempts: options.result.workAgentAttempts } : {}),
   };
   // PAN-3977: say it in dashboard.log too. The event store alone left the
   // failure invisible there, and the issue was misdiagnosed from the log.
@@ -475,8 +476,11 @@ export async function completePlanningAutoSpawn(options: {
       workAgentError: error,
       workAgentSkipReason: skipReason,
       workAgentHttpStatus: response.status,
-      ...((skipReason === 'guardrails' && (body['guardrails'] || body['diskLow'] === true)) || skipReason === 'stack-unhealthy' ? { workAgentDeferred: true } : {}),
-      ...(skipReason === 'start-blocked' && (body['lifecycle'] as { hasLivePane?: unknown }).hasLivePane === true ? { workAgentBlockedByLivePane: true } : {}),
+      // PAN-6320: a live pane with no running record can clear by waiting, so
+      // deacon-lite retries it after this response is sent, like a guardrail.
+      ...((skipReason === 'guardrails' && (body['guardrails'] || body['diskLow'] === true))
+        || skipReason === 'stack-unhealthy'
+        || classifyStartGateRefusal(response.status, body) === 'live-pane' ? { workAgentDeferred: true } : {}),
     };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
@@ -504,9 +508,7 @@ export async function completePlanningAutoSpawnAndKill(options: {
    */
   onSessionKilled?: () => void | Promise<void>;
 }): Promise<CompletePlanningAutoSpawnResult | null> {
-  // PAN-6320: a start-gate refusal that names a live pane is retried a few
-  // times before the planner pane is closed; see planning-auto-spawn-retry.ts.
-  const autoSpawnResult = await withStartBlockedRetry(() => completePlanningAutoSpawn({
+  const autoSpawnResult = await completePlanningAutoSpawn({
     issueId: options.issueId,
     autoSpawn: options.autoSpawn,
     fetchImpl: options.fetchImpl,
@@ -515,7 +517,7 @@ export async function completePlanningAutoSpawnAndKill(options: {
     workAgentSpawned: false,
     workAgentError: error instanceof Error ? error.message : String(error),
     workAgentSkipReason: 'spawn-failed',
-  })), { issueId: options.issueId });
+  }));
 
   if (options.skipKill) return autoSpawnResult;
 
@@ -869,14 +871,28 @@ export async function completePlanningForIssue(options: {
     // is killed (PAN-3338). The deferred-kill path additionally corrects the
     // projection via onSessionKilled once the delayed kill actually runs.
     await projectPlanningAgentStopped();
-    const autoHandoffFailed = effectiveAutoSpawn && autoSpawnResult?.workAgentSpawned !== true;
+    // PAN-6320: the start gate refused because the work agent's record says
+    // it is starting or running — someone started it first. Nothing failed:
+    // no retry, no planning.failed, no stall on the board.
+    const autoHandoffAlreadyRunning = effectiveAutoSpawn && autoSpawnResult?.workAgentSpawned !== true
+      && autoSpawnResult?.workAgentSkipReason === 'already-running';
+    const autoHandoffFailed = effectiveAutoSpawn && autoSpawnResult?.workAgentSpawned !== true && !autoHandoffAlreadyRunning;
     // PAN-4155: a guardrail refusal is retried by deacon-lite from the journal,
     // which needs the workspace. Without one it stays a plain failure.
     const autoHandoffDeferred = autoHandoffFailed && autoSpawnResult?.workAgentDeferred === true
       && Boolean(workspacePath) && existsSync(workspacePath);
     let autoHandoffError: string | undefined;
     let autoHandoffDeaconPaused = false;
-    if (autoHandoffDeferred && autoSpawnResult) {
+    if (autoHandoffAlreadyRunning && autoSpawnResult) {
+      if (handoffJournaled) journalHandoffStoodDown(workspacePath, id, autoSpawnResult);
+      console.log(`[complete-planning] ${id} work agent is already running; the auto-start stands down: ${autoSpawnResult.workAgentError ?? ''}`);
+      emitActivityEntry({
+        source: 'plan',
+        level: 'info',
+        message: `${id} planning complete — a work agent is already running`,
+        issueId: id,
+      });
+    } else if (autoHandoffDeferred && autoSpawnResult) {
       const deferred = recordPlanningAutoHandoffDeferred({ issueId: id, workspacePath, result: autoSpawnResult });
       autoHandoffError = deferred.error;
       autoHandoffDeaconPaused = deferred.deaconPaused;
@@ -919,7 +935,7 @@ export async function completePlanningForIssue(options: {
         eventType: 'planning.complete',
       });
     }
-    emitCompletePlanningPhase(id, 'terminal', autoHandoffDeferred ? 'skipped' : resolveCompletePlanningTerminalStatus(effectiveAutoSpawn, autoSpawnResult), autoSpawnResult?.workAgentSpawned ? 'planning complete and work agent spawn requested' : autoSpawnResult?.workAgentSkipReason ?? 'planning complete', {
+    emitCompletePlanningPhase(id, 'terminal', autoHandoffDeferred || autoHandoffAlreadyRunning ? 'skipped' : resolveCompletePlanningTerminalStatus(effectiveAutoSpawn, autoSpawnResult), autoSpawnResult?.workAgentSpawned ? 'planning complete and work agent spawn requested' : autoSpawnResult?.workAgentSkipReason ?? 'planning complete', {
       autoSpawn: effectiveAutoSpawn,
       workAgentSpawned: autoSpawnResult?.workAgentSpawned ?? false,
       workAgentSkipReason: autoSpawnResult?.workAgentSkipReason,
@@ -941,8 +957,10 @@ export async function completePlanningForIssue(options: {
       ...(autoHandoffDeferred && autoHandoffDeaconPaused ? { workAgentRetryHeld: 'deacon-paused' as const } : {}),
       message: autoHandoffDeferred
         ? autoHandoffDeaconPaused
-          ? `Planning complete; work-agent start deferred by ${autoSpawnResult?.workAgentSkipReason === 'stack-unhealthy' ? 'the workspace docker stack being unhealthy' : 'spawn guardrails'} and held while the Deacon is frozen (unfreeze it or run pan start ${id}): ${autoHandoffError}`
-          : `Planning complete; work-agent start deferred by ${autoSpawnResult?.workAgentSkipReason === 'stack-unhealthy' ? 'the workspace docker stack being unhealthy' : 'spawn guardrails'} and retried automatically for up to 2 hours: ${autoHandoffError}`
+          ? `Planning complete; work-agent start deferred by ${deferredHandoffCause(autoSpawnResult?.workAgentSkipReason)} and held while the Deacon is frozen (unfreeze it or run pan start ${id}): ${autoHandoffError}`
+          : `Planning complete; work-agent start deferred by ${deferredHandoffCause(autoSpawnResult?.workAgentSkipReason)} and retried automatically for up to 2 hours: ${autoHandoffError}`
+        : autoHandoffAlreadyRunning
+        ? 'Planning complete; a work agent is already running for this issue'
         : autoHandoffFailed
         ? `Planning complete, but work-agent startup failed (${autoSpawnResult?.workAgentSkipReason ?? 'spawn-failed'}): ${autoHandoffError}`
         : autoSpawnResult?.workAgentSpawned
