@@ -71,7 +71,8 @@ export function BrowserEngineInstall({
   const [requestError, setRequestError] = useState<string | null>(null)
   const readyCalled = useRef(false)
 
-  const fresh = status.data !== undefined && !requesting
+  // Before this view's own first answer, a cached status (from Settings, say) may be stale.
+  const fresh = status.data !== undefined && status.isFetchedAfterMount && !requesting
   const shown: Shown = fresh
     ? shownFrom(status.data!)
     : requesting || initialReason === 'engine_installing'

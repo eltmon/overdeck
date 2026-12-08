@@ -130,6 +130,21 @@ describe('BrowserEngineInstall (PAN-6336)', () => {
     expect(screen.queryByText('The browser engine is not installed on this machine.')).toBeNull()
   })
 
+  it('ignores a cached status from before it mounted until its own read answers', async () => {
+    statuses = [{ engine: INSTALLING, install: RUNNING(12) }]
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(['browser', 'status'], status({ engine: NOT_INSTALLED }))
+    render(
+      <QueryClientProvider client={client}>
+        <BrowserEngineInstall initialReason="engine_installing" onReady={vi.fn()} variant="pane" />
+      </QueryClientProvider>,
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Installing the browser engine…')
+    expect(screen.queryByRole('button', { name: 'Install browser engine' })).toBeNull()
+    await flush()
+    expect(screen.getByRole('status')).toHaveTextContent('Installing the browser engine… 12%')
+  })
+
   it('calls onReady when the engine fails for a reason no install fixes', async () => {
     statuses = [{ engine: { ok: false, reason: 'missing_libraries', message: 'Libraries.', fixCommand: 'sudo pan browser setup' } }]
     const onReady = renderInstall('engine_installing')
