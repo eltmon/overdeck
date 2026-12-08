@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6327",
   "created": "2026-12-08T01:24:19.051Z",
-  "updated": "2026-12-08T02:25:28.668Z",
+  "updated": "2026-12-08T02:25:30.374Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -234,6 +234,11 @@
     "pipeline-waiting-kind.ac2": {
       "status": "completed",
       "doneAt": "2026-12-08T02:25:28.668Z"
+    },
+    "tabs-overview-first": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T02:25:30.374Z"
     }
   }
 }
