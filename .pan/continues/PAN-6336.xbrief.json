@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6336",
   "created": "2026-12-08T12:30:47.779Z",
-  "updated": "2026-12-08T13:10:34.811Z",
+  "updated": "2026-12-08T13:24:38.988Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -278,6 +278,10 @@
     "docs.ac5": {
       "status": "completed",
       "doneAt": "2026-12-08T13:10:34.811Z"
+    },
+    "pane-install-ui.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-08T13:24:38.988Z"
     }
   }
 }
