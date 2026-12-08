@@ -13,11 +13,15 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { closeBrowserTab, getBrowserHostStatus, loadBrowserTab, reopenBrowserTabOn } from '../../../../lib/browserTabsApi'
+import { BrowserEngineInstall, type BrowserEngineInstallReason } from './BrowserEngineInstall'
 import { dashboardMutationJsonHeaders } from '../../../../lib/wsTransport'
 import styles from './BrowserPane.module.css'
 import { parseUrl } from '../../../../lib/parseUrl'
 
 const ENGINE_MISSING = new Set(['engine_not_installed', 'driver_missing', 'executable_not_found'])
+/** PAN-6336: reasons Overdeck fixes itself by installing the engine; the pane shows no command for them. */
+const ENGINE_INSTALLABLE: ReadonlySet<string> = new Set<BrowserEngineInstallReason>(['engine_not_installed', 'engine_installing'])
+const isInstallable = (reason: string): reason is BrowserEngineInstallReason => ENGINE_INSTALLABLE.has(reason)
 
 export type BrowserPaneMessageState =
   | {
@@ -29,7 +33,7 @@ export type BrowserPaneMessageState =
     }
   | { readonly kind: 'load-failed'; readonly url: string; readonly description: string }
   | { readonly kind: 'crashed'; readonly crashCount: number }
-  | { readonly kind: 'tab-unavailable'; readonly message: string; readonly fixCommand: string | null }
+  | { readonly kind: 'tab-unavailable'; readonly reason: string; readonly message: string; readonly fixCommand: string | null }
   | { readonly kind: 'tab-limit'; readonly maxTabs: number }
   | { readonly kind: 'reconnecting' }
   | { readonly kind: 'unauthorized' }
@@ -177,6 +181,13 @@ export function BrowserPaneMessage({ state, tabId, onRetry, onReloadPage, onTabC
 
   switch (state.kind) {
     case 'unavailable': {
+      if (isInstallable(state.reason)) {
+        return (
+          <div className={styles.message} role="alert">
+            <BrowserEngineInstall initialReason={state.reason} onReady={onRetry} variant="pane" />
+          </div>
+        )
+      }
       const missing = ENGINE_MISSING.has(state.reason)
       return (
         <div className={styles.message} role="alert">
@@ -226,6 +237,18 @@ export function BrowserPaneMessage({ state, tabId, onRetry, onReloadPage, onTabC
         </div>
       )
     case 'tab-unavailable':
+      if (isInstallable(state.reason)) {
+        return (
+          <div className={styles.message} role="alert">
+            <BrowserEngineInstall initialReason={state.reason} onReady={reloadTab} variant="pane" />
+            <div className={styles.messageActions}>
+              <button type="button" className={styles.textButton} onClick={closeTab}>
+                Close tab
+              </button>
+            </div>
+          </div>
+        )
+      }
       return (
         <div className={styles.message} role="alert">
           <p className={styles.messageFailure}>{state.message}</p>

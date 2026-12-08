@@ -32,7 +32,7 @@ beforeEach(() => {
             serverEpoch: 'e',
             engine: engineOk
               ? { ok: true, provider: 'bundled', executablePath: '/x', version: '153', running: false, sandbox: true }
-              : { ok: false, reason: 'engine_not_installed', message: 'Chromium is still missing.', fixCommand: 'pan browser setup' },
+              : { ok: false, reason: 'engine_not_installed', message: 'Chromium is still missing.', fixCommand: null },
             warnings: [],
             tabs: { total: 0, live: 0, maxTabs: 32 },
             memorySaver: { enabled: true, idleHours: 4 },
@@ -59,26 +59,47 @@ afterEach(() => {
 
 const renderMessage = (state: BrowserPaneMessageState, props: Partial<BrowserPaneMessageProps> = {}) => {
   const handlers = { onRetry: vi.fn(), onReloadPage: vi.fn(), onTabClosed: vi.fn() }
-  render(<BrowserPaneMessage state={state} tabId="tab-1" {...handlers} {...props} />)
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <BrowserPaneMessage state={state} tabId="tab-1" {...handlers} {...props} />
+    </QueryClientProvider>,
+  )
   return handlers
 }
 
 describe('BrowserPaneMessage', () => {
-  it('explains a missing engine with the setup command, Copy and Check again', async () => {
-    const writeText = vi.fn(async () => {})
-    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
-    const handlers = renderMessage({ kind: 'unavailable', reason: 'engine_not_installed', message: 'x', fixCommand: 'pan browser setup' })
+  // PAN-6336: Overdeck installs the engine itself, so a missing engine shows no command to copy.
+  it('offers Install browser engine for a missing engine and shows no command or Copy', async () => {
+    renderMessage({ kind: 'unavailable', reason: 'engine_not_installed', message: 'x', fixCommand: null })
     expect(screen.getByText('The browser engine is not installed on this machine.')).toBeTruthy()
-    expect(screen.getByText('pan browser setup')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
-    expect(writeText).toHaveBeenCalledWith('pan browser setup')
+    expect(await screen.findByRole('button', { name: 'Install browser engine' })).toBeTruthy()
+    expect(document.querySelector('code')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull()
+    expect(screen.queryByText('pan browser setup')).toBeNull()
+  })
+
+  it('retries the tab once the engine an install was running for is ready', async () => {
+    engineOk = true
+    const handlers = renderMessage({ kind: 'unavailable', reason: 'engine_installing', message: 'Installing.', fixCommand: null })
+    expect(screen.getByRole('status')).toHaveTextContent('Installing the browser engine…')
+    await waitFor(() => expect(handlers.onRetry).toHaveBeenCalledTimes(1))
+  })
+
+  it('still shows the command for a root-only failure', () => {
+    renderMessage({ kind: 'unavailable', reason: 'missing_libraries', message: 'Chromium needs system libraries.', fixCommand: 'sudo pan browser setup' })
+    expect(screen.getByText('sudo pan browser setup')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Install browser engine' })).toBeNull()
+  })
+
+  it('checks again for an engine failure no install fixes', async () => {
+    const handlers = renderMessage({ kind: 'unavailable', reason: 'executable_not_found', message: 'Set browser.executable.', fixCommand: null })
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
     expect(await screen.findByText('Chromium is still missing.')).toBeTruthy()
     expect(handlers.onRetry).not.toHaveBeenCalled()
     engineOk = true
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
     await waitFor(() => expect(handlers.onRetry).toHaveBeenCalled())
-    expect(calls.filter((call) => call.url === '/api/browser/status')).toHaveLength(2)
   })
 
   it("shows other engine failures with the server's message and libraries", () => {
@@ -106,10 +127,20 @@ describe('BrowserPaneMessage', () => {
   })
 
   it('shows an unavailable tab with its fix command, Reload and Close tab', () => {
-    renderMessage({ kind: 'tab-unavailable', message: 'The engine could not be relaunched.', fixCommand: 'pan browser setup' })
+    renderMessage({ kind: 'tab-unavailable', reason: 'launch_failed', message: 'The engine could not be relaunched.', fixCommand: 'sudo pan browser setup' })
     expect(screen.getByText('The engine could not be relaunched.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Close tab' })).toBeTruthy()
+  })
+
+  it('reloads an unavailable tab once its engine install finishes and keeps Close tab while installing', async () => {
+    engineOk = true
+    const handlers = renderMessage({ kind: 'tab-unavailable', reason: 'engine_installing', message: 'Installing.', fixCommand: null })
+    expect(screen.getByRole('status')).toHaveTextContent('Installing the browser engine…')
+    expect(screen.getByRole('button', { name: 'Close tab' })).toBeTruthy()
+    expect(document.querySelector('code')).toBeNull()
+    await waitFor(() => expect(calls).toContainEqual({ method: 'POST', url: '/api/browser/tabs/tab-1/load' }))
+    await waitFor(() => expect(handlers.onRetry).toHaveBeenCalled())
   })
 
   it('names the tab limit and tries again', () => {

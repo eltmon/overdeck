@@ -5,7 +5,7 @@
  * can tell a tab limit (409 `tab_limit_reached`) or an engine that cannot run (503
  * `browser_unavailable`) from other failures.
  */
-import type { BrowserDocumentRef, BrowserExecutionHost, BrowserHostStatus, BrowserTabListResult, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts'
+import type { BrowserDocumentRef, BrowserEngineInstall, BrowserExecutionHost, BrowserHostStatus, BrowserTabListResult, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts'
 
 import { dashboardMutationJsonHeaders } from './wsTransport'
 
@@ -135,4 +135,9 @@ export function revealBrowserDownload(tabId: string, downloadId: string): Promis
 
 export function getBrowserHostStatus(): Promise<BrowserHostStatus> {
   return call<BrowserHostStatus>('/api/browser/status')
+}
+
+/** PAN-6336 FR-5: starts the browser engine install (the Install browser engine button). A 409 rejects. */
+export function startBrowserEngineInstall(): Promise<{ engineReady: boolean; install?: BrowserEngineInstall }> {
+  return call<{ engineReady: boolean; install?: BrowserEngineInstall }>('/api/browser/engine/install', { method: 'POST', body: '{}' })
 }
