@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { entryClickValue, resolveIssueTab } from './issueTabs';
+import { entryClickValue, openingIssueTab, resolveIssueTab } from './issueTabs';
 
 describe('resolveIssueTab', () => {
   it.each([
@@ -46,5 +46,66 @@ describe('entryClickValue', () => {
     expect(entryClickValue('changes', 'conversation')).toBe('files');
     expect(entryClickValue('activity', 'overview')).toBe('activity');
     expect(entryClickValue('overview', 'files')).toBe('overview');
+  });
+});
+
+describe('openingIssueTab', () => {
+  it('opens Conversation on the waiting agent when an agent has a pending question', () => {
+    const result = openingIssueTab({
+      state: 'backlog',
+      attention: null,
+      agents: [
+        { id: 'ended-waiting', ended: true, hasPendingQuestion: true },
+        { id: 'live-quiet', ended: false },
+        { id: 'live-waiting', ended: false, hasPendingQuestion: true },
+      ],
+    });
+    expect(result).toStrictEqual({ value: 'conversation', agentId: 'live-waiting' });
+  });
+
+  it('opens Conversation when attention is needs-you and no agent carries the question', () => {
+    const result = openingIssueTab({ state: 'backlog', attention: 'needs-you', agents: [] });
+    expect(result).toStrictEqual({ value: 'conversation' });
+  });
+
+  it('opens Conversation when an agent is live', () => {
+    const result = openingIssueTab({ state: 'planned', attention: null, agents: [{ id: 'live-1', ended: false }] });
+    expect(result).toStrictEqual({ value: 'conversation' });
+  });
+
+  it('ignores ended agents', () => {
+    const result = openingIssueTab({
+      state: 'planned',
+      attention: null,
+      agents: [{ id: 'ended-waiting', ended: true, hasPendingQuestion: true }],
+    });
+    expect(result).toStrictEqual({ value: 'plan' });
+  });
+
+  it.each([
+    ['working'],
+    ['in-review'],
+    ['changes-requested'],
+  ])('opens Conversation for %s', (state) => {
+    const result = openingIssueTab({ state, attention: null, agents: [] });
+    expect(result).toStrictEqual({ value: 'conversation' });
+  });
+
+  it('opens Plan for planned', () => {
+    const result = openingIssueTab({ state: 'planned', attention: null, agents: [] });
+    expect(result).toStrictEqual({ value: 'plan' });
+  });
+
+  it.each([
+    ['backlog'],
+    ['parked'],
+    ['ready'],
+    ['merged'],
+    ['closed'],
+    [null],
+    [undefined],
+  ])('opens Overview for %s', (state) => {
+    const result = openingIssueTab({ state, attention: null, agents: [] });
+    expect(result).toStrictEqual({ value: 'overview' });
   });
 });
