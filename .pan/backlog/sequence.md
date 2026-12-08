@@ -1,12 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-08T01:05:26Z · model: claude-opus-5-5 · open: 796_
+_Last sequenced: 2026-12-08T01:35:36Z · model: claude-opus-5-5 · open: 796_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
-| 1 | PAN-6321 | S | high | ok |  |  | Fixed and closed (PR #6325 portals PlanDialog to body); still in the open manifest. No further work here. |
+| 1 | PAN-6328 | XS | medium | ok |  |  | Plan dialog's three solid purple buttons use a badge text token (~1.6:1 contrast); give them AA-contrast text in both themes. |
 | 6 | PAN-6236 | L | high | ok |  |  | Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6235 | L | medium | ok |  |  | Overdeck plugins for local assistants (Claude Code, Codex, Grok Build, Gemini CLI) using the stdio connector; no relay needed. |
@@ -808,9 +808,9 @@ _Last sequenced: 2026-12-08T01:05:26Z · model: claude-opus-5-5 · open: 796_
 
 New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.
 
-### PAN-6321 (rank 1)
+### PAN-6328 (rank 1)
 
-Rank unchanged: PR #6325 merged and the issue closed after the manifest was taken, so it has left the pipeline and needs no pickup.
+New in-pipeline issue, pinned at rank 1 with the other active work rather than ranked: a small, well-scoped contrast fix in PlanDialog.tsx with clear acceptance criteria.
 
 ### PAN-6236 (rank 6)
 
@@ -1131,7 +1131,7 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-08T01:05:26Z",
+  "generatedAt": "2026-12-08T01:35:36Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 796,
@@ -1150,15 +1150,15 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "planning": "auto"
     },
     {
-      "issue": "PAN-6321",
+      "issue": "PAN-6328",
       "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 68,
+      "size": "XS",
+      "importance": "medium",
+      "score": 56,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Fixed and closed (PR #6325 portals PlanDialog to body); still in the open manifest. No further work here.",
-      "rationale": "Rank unchanged: PR #6325 merged and the issue closed after the manifest was taken, so it has left the pipeline and needs no pickup.",
+      "why": "Plan dialog's three solid purple buttons use a badge text token (~1.6:1 contrast); give them AA-contrast text in both themes.",
+      "rationale": "New in-pipeline issue, pinned at rank 1 with the other active work rather than ranked: a small, well-scoped contrast fix in PlanDialog.tsx with clear acceptance criteria.",
       "gate": "auto",
       "planning": "auto"
     },
