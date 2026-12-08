@@ -75,10 +75,30 @@ The drawer and the Stage issue tab render one issue view: `IssueTitleRow` and th
 | Frame | `IssueDrawer`: scrim and a 980px slide-over | `Stage/cockpit/IssueMissionControl.tsx`: the Command Deck centre pane, route `/command-deck/:project/:issue` |
 | `IssueDetail` density | `drawer` | `page` |
 | Title row | an `h2`, one row; trailing: the tracker **Issue** link and the close button | an `h1` that wraps in a narrow pane; leading: the `project / Issues /` breadcrumb (from a 900px container); trailing: **Open tracker** |
-| Tab state | the dashboard store and the URL (`?issue=…&tab=…`) | frame state, read once from `?tab=` through `resolveIssueTab` |
+| Tab state | the dashboard store and the URL (`?issue=…`, plus `&tab=…` once a tab is named) | frame state; read from `?tab=` through `resolveIssueTab` and written back on every tab click (`history.replaceState`) |
 | Details footer | none | the launch composition |
 
 Both title rows show the issue id, the title, the derived state badge, the cost, and the shared action strip (`IssueActionMenu mode="primary-strip"`) with **Open pull request** pinned right.
+
+### Opening tab (PAN-6326)
+
+The tab an issue opens on when no tab is named is chosen by one pure function, `openingIssueTab` (`components/issue-detail/issueTabs.ts`), used by both shells. First match wins:
+
+| # | Condition | Opening tab |
+| --- | --- | --- |
+| 1 | an agent of the issue waits for the operator (`attention === 'needs-you'`, or a live agent has `hasPendingQuestion === true`) | conversation |
+| 2 | an agent of the issue is live | conversation |
+| 3 | the derived state is `working`, `in-review` or `changes-requested` | conversation |
+| 4 | the derived state is `planned` | plan |
+| 5 | anything else (`backlog`, `parked`, `ready`, `merged`, `closed`, or no derived state) | overview |
+
+An explicit tab always wins over this rule, in order: the URL's `?tab=`, then a tab a caller passed to `openIssue`, then the rule above.
+
+The URL carries `tab=` only once a tab is explicit; opening an issue with no named tab writes `?issue=<id>` with no `tab=`. A link opened later with no `tab=` therefore chooses the opening tab again, from the issue's state at that time.
+
+Before the store is bootstrapped, a shell with no explicit tab shows Conversation, and chooses the opening tab once bootstrapping completes. A cold page load of a link with no tab can therefore switch from Conversation to another tab one time; this is accepted.
+
+The Stage issue tab ignores, and does not write, a `?tab=` that belongs to another issue's cockpit route, so a newly mounted pane does not inherit the previous issue's tab.
 
 - **Pipeline strip** — `IssuePipelineStrip`, one row under the header. The six phases are compact buttons; a phase is enabled only when an agent with that phase's role exists, and a click opens that agent's conversation. The Review button shows `<done>/<total>` reviewers once review has started. A button's look is its kind; the first match wins:
 
@@ -93,7 +113,7 @@ Both title rows show the issue id, the title, the derived state badge, the cost,
 - **Checks chip** — `IssueChecksChip` renders when the issue has a PR, in every state, and opens the verification gates in a popover. Before a PR exists it is omitted; Details shows the gates in every state.
 - **Pickup strip** — `PickupGateControls variant="strip"`: Ready, Blocks main and Park switch chips, a sliders button whose popover holds the full controls, and the plan control. `pickupStageFor` maps the derived state to a stage: `open` (backlog, parked, planned, unknown) shows the chips, the sliders button and the plan control (an Objection chip, Release, or Released with Recall); `picked-up` (working, in review, changes requested, ready) shows the chips and the sliders button; `finished` (merged, closed) renders nothing and makes no request. Escape inside a strip popover closes the popover, not the drawer. Planned (`state.planned` from `GET /api/backlog/issue-state`, classified against the issue's own project) is true when a spec exists in the main checkout's plan home or, while the issue is still in flight, in `workspaces/feature-<id>/.pan/specs/` (or the `pan_records.repo` sub-repo inside that workspace, for a polyrepo project) — the spec finalize commits to the feature branch before it merges (PAN-5928).
 - **Banner slot** — `IssueBannerSlot`, under the strip, above the tabs. It renders exactly one of the following, first match wins: a `NeedsYouSlot` whose top item is a waiting (`awaiting_input`) or stuck (`stuck`) agent; the `PausedBanner`, when any agent of the issue has `paused === true`; a `NeedsYouSlot` for any other item (`blocker`, `pickup_gate`, `ready_for_merge`, `stopped`); or nothing. The paused banner takes the `paused` rung of the existing needs-you priority ladder, because it lists every paused agent with its reason and its own Unpause button.
-- **Tabs** — one tab set, conversation first: Conversation, Tasks, Plan, Changes, Activity, Decisions (Deft issues only), Discussion, Skills, Details. Entry ids: `session`, `tasks`, `plan`, `changes`, `activity`, `decisions`, `discussion`, `skills`, `overview`. The strip scrolls sideways instead of wrapping. There is no second state field: a view is selected by the tab value itself, resolved by the one pure function `resolveIssueTab`, which maps every value either shell has ever accepted to an entry and a view. The Stage tab opens Conversation when no tab is named or the value is unknown (D-4); with no agent, Conversation shows the start surface.
+- **Tabs** — one tab set; the tab an issue opens on is chosen by `openingIssueTab` (see Opening tab): Conversation, Tasks, Plan, Changes, Activity, Decisions (Deft issues only), Discussion, Skills, Details. Entry ids: `session`, `tasks`, `plan`, `changes`, `activity`, `decisions`, `discussion`, `skills`, `overview`. The strip scrolls sideways instead of wrapping. There is no second state field: a view is selected by the tab value itself, resolved by the one pure function `resolveIssueTab`, which maps every value either shell has ever accepted to an entry and a view. When no tab is named, or the named value is unknown, both shells open on the tab `openingIssueTab` chooses (see Opening tab); with no agent, Conversation shows the start surface.
 
 | Tab value | Entry | View | Both shells pass |
 | --- | --- | --- | --- |
