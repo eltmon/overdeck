@@ -313,3 +313,54 @@ describe('PlanDialog — portal (PAN-6321)', () => {
     expect(screen.queryByTestId('plan-dialog-minimized')).not.toBeInTheDocument();
   });
 });
+
+describe('PlanDialog — readable purple buttons (PAN-6328)', () => {
+  function expectTintedReviewButton(button: HTMLElement) {
+    const classes = button.className.split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining([
+      'border', 'badge-bg-signal-review', 'badge-border-signal-review',
+      'hover:border-signal-review', 'text-signal-review-foreground',
+    ]));
+    expect(classes.filter((c) => /^(hover:)?bg-signal-[a-z-]+(\/\d+)?$/.test(c))).toEqual([]);
+  }
+
+  function makeFailingStartPlanningFetchMock(sessionName = 'planning-pan-503', active = false) {
+    const base = makeFetchMock(sessionName, active);
+    return vi.fn((url: string | URL | Request, init?: RequestInit) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/api/issues/') && urlStr.includes('/start-planning')) {
+        return Promise.resolve({
+          ok: false,
+          status: 500,
+          json: () => Promise.resolve({ error: 'boom' }),
+        } as unknown as Response);
+      }
+      return base(url, init);
+    });
+  }
+
+  it('gives "Plan with me" the tint classes, not the solid fill', async () => {
+    global.fetch = makeFetchMock('planning-pan-503', false) as unknown as typeof fetch;
+
+    renderPlanDialog(true, { ...MOCK_ISSUE, status: 'Todo' });
+
+    expectTintedReviewButton(await screen.findByRole('button', { name: /Plan with me/ }));
+  });
+
+  it('gives "Resume Planning" the tint classes, not the solid fill', async () => {
+    global.fetch = makeFetchMock('planning-pan-503', false) as unknown as typeof fetch;
+
+    renderPlanDialog();
+
+    expectTintedReviewButton(await screen.findByRole('button', { name: /Resume Planning/ }));
+  });
+
+  it('gives "Retry" the tint classes, not the solid fill', async () => {
+    global.fetch = makeFailingStartPlanningFetchMock() as unknown as typeof fetch;
+
+    renderPlanDialog(true, { ...MOCK_ISSUE, status: 'Todo' });
+    fireEvent.click(await screen.findByRole('button', { name: /Plan with me/ }));
+
+    expectTintedReviewButton(await screen.findByRole('button', { name: /^Retry$/ }));
+  });
+});
