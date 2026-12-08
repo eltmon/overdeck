@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6336",
   "created": "2026-12-08T12:30:47.779Z",
-  "updated": "2026-12-08T12:54:15.904Z",
+  "updated": "2026-12-08T12:59:29.166Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -180,9 +180,38 @@
       "doneAt": "2026-12-08T12:54:11.690Z"
     },
     "cli-install-sync-step": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6336",
-      "claimedAt": "2026-12-08T12:54:15.904Z"
+      "claimedAt": "2026-12-08T12:54:15.904Z",
+      "doneAt": "2026-12-08T12:59:29.165Z"
+    },
+    "cli-install-sync-step.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T12:59:29.165Z"
+    },
+    "cli-install-sync-step.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T12:59:29.165Z"
+    },
+    "cli-install-sync-step.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T12:59:29.165Z"
+    },
+    "cli-install-sync-step.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-08T12:59:29.165Z"
+    },
+    "cli-install-sync-step.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-08T12:59:29.165Z"
+    },
+    "cli-install-sync-step.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-08T12:59:29.165Z"
+    },
+    "cli-install-sync-step.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-08T12:59:29.165Z"
     }
   }
 }
