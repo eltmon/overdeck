@@ -154,7 +154,7 @@ export function createRecovery(internals: BrowserHostInternals, options: Recover
   };
 
   const onEngineStartFailed = (failure: BrowserEngineFailure) => {
-    if (!engineLost) return;
+    if (!engineLost || failure.reason === 'engine_installing') return;
     const now = internals.now();
     relaunchFailures = [...relaunchFailures.filter((at) => now - at < RELAUNCH_WINDOW_MS), now];
     if (relaunchFailures.length < RELAUNCH_LIMIT) return;
