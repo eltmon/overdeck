@@ -1,0 +1,1077 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-08T12:15:01Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6336: Install the browser engine automatically (install, sync, first use, linked machines); replace the 'run pan browser setup' prompt with an Install button",
+    "updated": "2026-12-08T12:29:45.260Z"
+  },
+  "plan": {
+    "id": "pan-6336",
+    "title": "Install the browser engine automatically (install, sync, first use, linked machines); replace the 'run pan browser setup' prompt with an Install button",
+    "status": "proposed",
+    "uid": "d93f5ef3-a3f1-4b1d-a463-b0a70734c659",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-08T12:15:01Z",
+    "updated": "2026-12-08T12:29:45.260Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6336",
+        "label": "PAN-6336",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6336.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "browser",
+      "install",
+      "dx",
+      "desktop",
+      "cli"
+    ],
+    "metadata": {
+      "sizeJustification": "One user-visible behavior (Overdeck installs its own browser engine) must land on every surface together: an install job without the button and progress UI, or a button without the job, ships a dead path, and pan install/sync reuse the same installer module. The projected-surface lint counts each top-level doc file as its own subsystem, so the required docs item alone exceeds the 6-subsystem limit. The one independent slice (desktop-driver, 3 files) stays in because the issue's macOS/desktop acceptance depends on it.",
+      "canonicalFilename": "2026-12-08-PAN-6336-install-the-browser-engine-automatically-install-sync-first-use-linked-machines-replace-the-run-pan-browser-setup-prompt-with-an-install-button.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Nothing installs Overdeck's browser engine except the manual `pan browser setup`. resolveEngine only detects; pan install, pan sync and dashboard boot never install it; the pane and Settings → Browser show a copy-this-command box. Any dashboard under a HOME without Playwright's Chromium (another machine, a peer dashboard) shows 'The browser engine is not installed on this machine.' Separately, the packaged desktop server never ships playwright-core: the desktop import scanner cannot see `requirePlaywright(\"playwright-core\")`, so desktop tabs answer driver_missing.",
+      "Proposal": "A single-flight engine installer in the dashboard server (src/lib/browser/engine-installer.ts) runs the unprivileged half of the existing runSetup with piped output and progress. ensureEngine starts it on first use (engine_not_installed → new reason engine_installing); GET /api/browser/status reports it; a new operator route POST /api/browser/engine/install starts it from an Install browser engine button in the pane and Settings. pan install and pan sync run the same setup as a late step (pan install in a terminal runs the Linux root steps through sudo itself, elevating only install/apparmor_parser/apt-get, never Overdeck as root). pan doctor reports the engine and the last failed install from ~/.overdeck/browser/engine-install.json. The desktop server installs at boot and its packaging forces playwright-core in. Each dashboard installs its own engine, which covers linked machines without a forwarding route.",
+      "NonGoals": "- No forwarding route to install the engine on another machine from this dashboard; each dashboard installs its own (PRD §2.3, D-6).\n- No sudo from the dashboard: Linux root-only steps (AppArmor profile, apt libraries, fonts) keep their shown command in the pane; only pan install with a terminal runs sudo.\n- pan install never runs Overdeck itself as root (no `sudo pan browser setup` / `sudo node dist/cli/index.js`); it elevates only install, apparmor_parser and apt-get.\n- No auto-install for driver_missing, executable_not_found (engine: external) or unsupported_platform, and no automatic (first-use or boot) install when the server runs as root or OVERDECK_PUBLIC_LINK_ONLY=1 (the explicit button still works there).\n- No new config key (no browser.auto_install).\n- The dashboard server process starts no install job at boot outside the desktop app (OVERDECK_MODE=desktop); the `pan sync --if-changed` skip path does not check the engine (full pan sync runs, including the dashboard's automatic sync when inputs changed, do install per FR-1).\n- No progress view on the mobile browser or the DevTools dock; they show the server's message only.\n- No behavior change to runSetup or the `pan browser setup` verb (setup.ts only exports FONT_PACKAGES and two extracted helpers).\n- No widening of the desktop import scanner's regexes.\n- Never delete a real Playwright cache in tests, ACs or verification.\n- No growth of src/lib/browser/server-browser.ts beyond 1000 lines and no file-size allowlist raise.\n- pan install never downloads bundled Chromium beside a ready external engine."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep one issue with plan.metadata.sizeJustification instead of sibling issues",
+        "rationale": "The job, route, UI and CLI step are one behavior; the lint counts each doc file as a subsystem; desktop-driver is small and needed for the issue's macOS acceptance."
+      },
+      {
+        "summary": "Represent a running install as new failure reason engine_installing plus an optional install field on BrowserHostStatus; the frontend polls status every 2 s only while installing",
+        "rationale": "Agents, CLI and every UI path already branch on reason; one short-lived job does not justify a new WebSocket message."
+      },
+      {
+        "summary": "The dashboard never runs sudo; pan install with a terminal runs only system tools (install, apparmor_parser, apt-get) through sudo, never `sudo pan browser setup`; pan sync and non-TTY installs warn and point to pan install",
+        "rationale": "Operator rule: pan install asks for sudo once. configuration/browser.mdx warns that sudo-running a per-user Overdeck install lets root execute user-writable JS, so only root-owned system tools are elevated (the bubblewrap precedent)."
+      },
+      {
+        "summary": "Linked machines: each dashboard installs its own engine; no forwarding route",
+        "rationale": "Every pane talks to the dashboard that served it and linked tabs run in that dashboard's engine (BROWSER-ARCHITECTURE 'Linked partitions'); a linked machine's own agents trigger first-use install there."
+      },
+      {
+        "summary": "Dashboard-boot install only in desktop mode",
+        "rationale": "Covers the desktop app's first run (issue item 1) without downloading Chromium on every pan up host; pan sync covers those."
+      },
+      {
+        "summary": "No auto-install for driver_missing; fix desktop packaging to force playwright-core in",
+        "rationale": "Downloading Chromium cannot fix a missing driver; the verified cause is the desktop scanner missing requirePlaywright(\"playwright-core\")."
+      },
+      {
+        "summary": "Automatic installs pause 10 minutes after a failed automatic attempt; the button always starts one",
+        "rationale": "Prevents a download loop on every tab open while a network or disk problem persists."
+      },
+      {
+        "summary": "No browser.auto_install config key",
+        "rationale": "Not requested; CI and devcontainers never run pan install/sync, and first-use only fires when a tab opens."
+      },
+      {
+        "summary": "Do not hook the pan sync --if-changed skip path",
+        "rationale": "The dashboard's automatic startup sync runs `pan sync --if-changed`; a hook there would download Chromium at every pan up boot. An Overdeck upgrade changes the sync inputs, so the full path still runs after a Playwright bump."
+      }
+    ],
+    "items": [
+      {
+        "id": "contracts-install-state",
+        "title": "Add engine_installing reason and BrowserEngineInstall to the browser contracts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-08T12:15:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6336",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/browser.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ],
+          "foundationFor": [
+            "installer-core",
+            "first-use-install",
+            "pane-install-ui"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.1. Append \"engine_installing\" as the last literal of BROWSER_ENGINE_FAILURE_REASONS (packages/contracts/src/browser.ts line 157). Add BrowserEngineInstallTrigger (Literals first-use|button|boot) and BrowserEngineInstall (TaggedStruct union Idle | Running{trigger,startedAt,progress: NullOr(NonNegativeInt)} | Succeeded{trigger,startedAt,finishedAt,followUp: NullOr(String)} | Failed{trigger,startedAt,finishedAt,message}) above BrowserHostStatus, and add `install: Schema.optional(BrowserEngineInstall)` to BrowserHostStatus after memorySaver. Export the types. Consumers resolve @overdeck/contracts through its built dist; `npm run typecheck` rebuilds it (pretypecheck → build:contracts), so run typecheck before consumer tests."
+        },
+        "items": [
+          {
+            "id": "contracts-install-state.ac1",
+            "title": "Given the contracts package, when BrowserHostStatus decodes a status whose engine is { ok: false, reason: 'engine_installing', message, fixCommand: null }, then decoding succeeds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-install-state.ac2",
+            "title": "Given a status with install { _tag: 'Running', trigger: 'first-use', startedAt, progress: 30 }, when decoded with BrowserHostStatus, then it returns the same install value; a status without install also decodes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-install-state.ac3",
+            "title": "BROWSER_ENGINE_FAILURE_REASONS keeps every existing literal in its old position and contains 'engine_installing' as the last entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "installer-core",
+        "title": "Create the engine installer: single-flight install job, piped setup run, install record",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-08T12:15:01Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6336",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/browser/engine-installer.ts",
+            "src/lib/browser/__tests__/engine-installer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/engine-installer.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "engine-installer.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "first-use-install",
+            "install-route",
+            "cli-install-sync-step",
+            "doctor-check",
+            "desktop-boot-install"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.2 rules 1-6 and 8 exactly: createEngineInstaller(deps) with state/start/onEngineMissing/request, sharedEngineInstaller() lazy singleton with default deps (resolveEngine(defaultEngineDeps(readBrowserConfig())), runSetup(defaultBrowserSetupDeps(readBrowserConfig(), browserSetupCommand(), { log: onLine, run: pipedSetupRun(onLine) }))), installingFailure, parseInstallProgress (/(\\d{1,3})% of /, capped 100), pipedSetupRun (spawn with stdio ['ignore','pipe','pipe'], NO env option so ELECTRON_RUN_AS_NODE is inherited, line splitting, SIGKILL after INSTALL_TIMEOUT_MS = 15 min resolving 1), engineInstallRecordPath/readEngineInstallRecord/writeEngineInstallRecord (<OVERDECK_HOME>/browser/engine-install.json, write tmp then rename). Success = engine resolves ok after the run, not runSetup's exitCode. Automatic triggers only (onEngineMissing, startAtBoot) apply the env guard; start() and request() do not (the button is an explicit request, PRD D-5). onEngineMissing passes through any reason other than engine_not_installed, uid 0, env OVERDECK_PUBLIC_LINK_ONLY === '1', and a failed automatic (first-use/boot) job finished < AUTO_RETRY_AFTER_FAILURE_MS (10 min) ago. No sync child-process calls. Tests use vi.useFakeTimers() and injected deps; never spawn a real download."
+        },
+        "items": [
+          {
+            "id": "installer-core.ac1",
+            "title": "Given an injected resolve answering engine_not_installed, when onEngineMissing is called twice while the job runs, then both calls return reason 'engine_installing' with fixCommand null and runSetup is invoked exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "installer-core.ac2",
+            "title": "Given uid 0, or env OVERDECK_PUBLIC_LINK_ONLY='1', or a failure reason of driver_missing, when onEngineMissing is called, then it returns the failure unchanged and starts no job",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "installer-core.ac3",
+            "title": "Given a failed first-use job, when onEngineMissing runs after advancing fake timers 9 minutes, then no job starts; after 11 minutes a job starts; start('button') starts one immediately regardless",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "installer-core.ac4",
+            "title": "Given a setup run that prints '|■■■   |  30% of 167.3 MiB' and then the engine resolves ok with needsRoot true, then state() returns Running with progress 30 during the run and Succeeded with followUp ROOT_FOLLOW_UP after it, and writeRecord receives { ok: true }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "installer-core.ac5",
+            "title": "Given a fake child that never exits, when pipedSetupRun runs and fake timers advance 15 minutes, then it kills the child with SIGKILL, emits the 'took longer than 15 minutes' line and resolves 1; request() returns 200 when ready, 409 engine_not_installable for unsupported_platform and for uid 0, and 202 with a Running 'button' install otherwise, including when env OVERDECK_PUBLIC_LINK_ONLY='1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "engine-messages",
+        "title": "Drop the copy command from engine_not_installed and fix the stale driver_missing message",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-08T12:15:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6336",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/engine.ts",
+            "src/lib/browser/__tests__/engine.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/engine.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "engine.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In src/lib/browser/engine.ts the engine_not_installed failure (lines 274-279) gets fixCommand null and message \"Overdeck's browser engine (Chromium) is not installed on this machine.\"; the driver_missing message (line 258) becomes \"Overdeck could not load its browser engine driver, playwright-core (<first line>). Update or reinstall Overdeck.\" Delete ENGINE_SETUP_COMMAND if grep finds no other importer. Update engine.test.ts expectations."
+        },
+        "items": [
+          {
+            "id": "engine-messages.ac1",
+            "title": "Given an injected executablePath whose file is not executable and no browser.executable, when resolveEngine runs, then it returns reason 'engine_not_installed' with fixCommand null and a message containing 'not installed on this machine'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "engine-messages.ac2",
+            "title": "Given an executablePath that throws, when resolveEngine runs, then it returns reason 'driver_missing' whose message contains 'Update or reinstall Overdeck' and does not contain 'desktop app does not bundle'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "first-use-install",
+        "title": "Start the install job when an operation finds the engine missing, and report it in browser status",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-08T12:15:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6336",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/server-browser-deps.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/recovery.ts",
+            "src/lib/browser/host-status.ts",
+            "src/dashboard/server/routes/browser-agent.ts",
+            "src/lib/browser/__tests__/host-status-install.test.ts",
+            "src/lib/browser/__tests__/browser-host-fakes.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/host-status-install.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "host-status-install.test.ts passes",
+            "typecheck completes without errors",
+            "file-size guard passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.3. ServerBrowserDeps gains optional engineInstaller (Pick state|onEngineMissing), set to sharedEngineInstaller() in defaultServerBrowserDeps. server-browser.ts line 280 is replaced by ONE line: `if (!resolved.ok) throw new BrowserEngineError(deps.engineInstaller?.onEngineMissing(resolved) ?? resolved);` — the file must stay at exactly 1000 lines. recovery.ts line 157 returns early for reason engine_installing. host-status.ts reads deps.engineInstaller?.state() once, maps engine_not_installed + Running to installingFailure(install), ignores a lastFailure of engine_installing (line 52), and includes `install` in every answer. routes/browser-agent.ts line 143 ENGINE_MISSING gains 'engine_installing'."
+        },
+        "items": [
+          {
+            "id": "first-use-install.ac1",
+            "title": "Given readHostStatus with resolution engine_not_installed and an installer whose state is Running{progress: 42}, then it returns engine.reason 'engine_installing', a message containing '42%', and install._tag 'Running'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-use-install.ac2",
+            "title": "Given a ready engine and lastFailure with reason engine_installing, when readHostStatus runs, then it returns engine.ok true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-use-install.ac3",
+            "title": "Given hostHarness({ engine: { access: async () => { throw new Error('missing') } }, deps: { engineInstaller: fake } }) from src/lib/browser/__tests__/browser-host-fakes.ts, when openTab runs, then it fails with BrowserUnavailableError reason 'engine_installing' and fake.onEngineMissing was called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-use-install.ac4",
+            "title": "bash scripts/lint-file-size.sh exits 0 and src/lib/browser/server-browser.ts has exactly 1000 lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "install-route",
+        "title": "Add the operator route POST /api/browser/engine/install",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-08T12:15:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6336",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/browser.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/routes/__tests__/browser.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/browser.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser.test.ts and no-loss-matrix.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.4. Add installEngineRoute (mutation guard via guardedBody, then installer.request(), answer its status and body) to routes/browser.ts and to browserRouteLayer, plus the _setBrowserEngineInstallerForTests seam and a header-comment line. Add the route-scopes.ts row { method: 'POST', path: '/api/browser/engine/install', scope: 'admin' } after the /api/browser/status row, and the no-loss-matrix.ts WRITE row. Do not add it to PHONE_BROWSER_ROUTES or the isolated-agent fence."
+        },
+        "items": [
+          {
+            "id": "install-route.ac1",
+            "title": "Given a fake installer answering { status: 202, body: { engineReady: false, install: Running } }, when POST /api/browser/engine/install is called with a trusted origin, then the route returns 202 and that body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-route.ac2",
+            "title": "Given a fake installer answering 409 engine_not_installable, when the route is called, then it returns 409 with error 'engine_not_installable'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-route.ac3",
+            "title": "Given a cross-origin browser request, when the route is called, then the mutation guard rejects it and request() is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-route.ac4",
+            "title": "route-scopes.ts contains the row for POST /api/browser/engine/install with scope 'admin', and no-loss-matrix.test.ts passes with the new matrix row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-install-ui",
+        "title": "Show install progress and an Install browser engine button in the browser pane",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-08T12:15:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6336",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/browserTabsApi.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserEngineInstall.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserEngineInstall.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPaneMessage.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPaneMessage.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/panes/browser/BrowserEngineInstall.test.tsx src/components/Stage/panes/browser/BrowserPaneMessage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both frontend test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-5",
+            "NFR-6"
+          ],
+          "acJustification": "Four DOM behaviors (installing, button, tab-unavailable reload, no copy box) plus the CI subset line and the issue's required screenshot."
+        },
+        "narrative": {
+          "Action": "PRD §5.5 pane parts. Add startBrowserEngineInstall() to browserTabsApi.ts (call('/api/browser/engine/install', { method: 'POST', body: '{}' })). New BrowserEngineInstall component (props initialReason, onReady, variant) reading ['browser','status'] with refetchInterval 2000 only while engine.reason is engine_installing; installing view (role=status, 'Installing the browser engine…' + ' n%'), not-installed view (sentence, last Failed message, button 'Install browser engine'), calls onReady once when engine.ok. BrowserPaneMessage uses it for reasons engine_not_installed and engine_installing: in 'unavailable' with onReady=onRetry; in 'tab-unavailable' (which gains reason) with onReady=reloadTab (loadBrowserTab then onRetry) and the Close tab button kept; no FixCommand for them. BrowserPane.tsx line 98 passes snapshot.lifecycle.reason. Add the new test file to scripts/frontend-test-subset.txt in sorted position. Fake timers for the poll. Screenshot checkpoint per PRD AC-3: a branch build started as its own instance (own OVERDECK_HOME temp dir, empty PLAYWRIGHT_BROWSERS_PATH, own API_PORT) so the live dashboard's host.lock is not shared."
+        },
+        "items": [
+          {
+            "id": "pane-install-ui.ac1",
+            "title": "Given status answers engine_installing with install Running{progress: 30}, when BrowserEngineInstall renders, then it shows 'Installing the browser engine… 30%'; when the next 2 s poll (fake timers) returns engine.ok true, then onReady is called exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-install-ui.ac2",
+            "title": "Given status answers engine_not_installed with install Failed{message: 'download failed'}, when it renders, then it shows 'download failed' and a button 'Install browser engine'; clicking it sends POST /api/browser/engine/install and shows the installing view",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-install-ui.ac3",
+            "title": "Given BrowserPaneMessage with state unavailable reason engine_not_installed, when rendered, then it renders no code element and no 'Copy' button; with reason missing_libraries and fixCommand 'sudo pan browser setup' it still renders that command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-install-ui.ac4",
+            "title": "Given BrowserPaneMessage with state tab-unavailable reason engine_installing, when the status turns ok, then it calls loadBrowserTab(tabId) and still renders a 'Close tab' button while installing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-install-ui.ac5",
+            "title": "scripts/frontend-test-subset.txt contains src/components/Stage/panes/browser/BrowserEngineInstall.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-install-ui.ac6",
+            "title": "Live checkpoint: given a branch build started as its own instance (OVERDECK_HOME and PLAYWRIGHT_BROWSERS_PATH set to new temp dirs, its own API_PORT), when a browser pane opens in an isolated Playwright profile, then it renders 'Installing the browser engine…'; restarted with PLAYWRIGHT_DOWNLOAD_HOST=http://127.0.0.1:9 it renders the 'Install browser engine' button; both PNGs are attached to the PR (fallback when the instance cannot start: Vitest DOM snapshots of both states, with the reason)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-install-ui",
+        "title": "Replace the Settings → Browser copy box with the install button",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-08T12:15:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6336",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/browser/EnginePanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/__tests__/EnginePanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/browser/__tests__/EnginePanel.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "EnginePanel.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.5 Settings part. Delete SETUP_COMMAND and the code+Copy pair in EnginePanel.tsx; for reasons engine_not_installed/engine_installing render <BrowserEngineInstall variant='settings' initialReason={reason} onReady={() => void status.refetch()} />, other failures show engine.message. Executable override help text becomes 'Leave empty to use the browser engine Overdeck installs.'"
+        },
+        "items": [
+          {
+            "id": "settings-install-ui.ac1",
+            "title": "Given status engine_not_installed, when EnginePanel renders, then it shows a button 'Install browser engine' and the text 'pan browser setup' appears nowhere",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-install-ui.ac2",
+            "title": "Given a ready engine with version 153.0, when EnginePanel renders, then it shows 'Chromium 153.0'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setup-root-plan",
+        "title": "Plan Linux root-only browser steps that sudo runs without running Overdeck as root",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-08T12:15:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6336",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/browser/setup.ts",
+            "src/lib/browser/setup-root-steps.ts",
+            "src/lib/browser/__tests__/setup-root-steps.test.ts",
+            "src/lib/browser/__tests__/setup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/setup-root-steps.test.ts src/lib/browser/__tests__/setup.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "setup-root-steps.test.ts and setup.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ],
+          "foundationFor": [
+            "cli-install-sync-step"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.8. In setup.ts export FONT_PACKAGES and extract two exported helpers the root branch then calls with unchanged behavior: profileNeedsWrite(onDisk, wanted) (the line 346 rule) and chooseDebianPackages(deps) (the lines 374-384 DEBIAN_PACKAGES/aptOffers loop). New setup-root-steps.ts: planRootSteps(executable, result, deps) answering { steps, unsupported } — install-file step for the AppArmor profile when profileNeedsWrite, then 'apparmor_parser -r <path>'; with missing libraries or fonts and no /usr/bin/apt-get, unsupported sentence and no apt steps; else 'apt-get update', 'apt-get install -y --no-install-recommends <chooseDebianPackages()>', 'apt-get install -y --no-install-recommends <FONT_PACKAGES>'. It runs as the normal user and never executes Chromium or any user-writable file as root. setup.test.ts must pass unchanged."
+        },
+        "items": [
+          {
+            "id": "setup-root-plan.ac1",
+            "title": "Given result.sandboxBlocked true and no file at the AppArmor profile path, when planRootSteps runs, then it returns an install-file step whose text equals apparmorProfile(executable) followed by a run step 'apparmor_parser -r /etc/apparmor.d/overdeck-chromium'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-root-plan.ac2",
+            "title": "Given an on-disk profile without Overdeck's header (an administrator's), then it returns only the apparmor_parser step",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-root-plan.ac3",
+            "title": "Given missing libraries and apt-cache offering libglib2.0-0t64, then it returns 'apt-get update' and an 'apt-get install -y --no-install-recommends' step containing 'libglib2.0-0t64'; given no /usr/bin/apt-get, then it returns unsupported text and no apt step",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-root-plan.ac4",
+            "title": "Given any input, then no returned step's command is process.execPath, 'node', or a path ending in 'dist/cli/index.js'; and setup.test.ts passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-install-sync-step",
+        "title": "Install the browser engine in pan install and pan sync",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-08T12:15:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6336",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/engine-install-step.ts",
+            "src/lib/browser/__tests__/engine-install-step.test.ts",
+            "src/lib/browser/__tests__/engine-install-step.slow.test.ts",
+            "src/cli/commands/install.ts",
+            "src/cli/commands/sync.ts",
+            "tests/cli/commands/sync-mirror.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/engine-install-step.test.ts tests/cli/commands/sync-mirror.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "engine-install-step.test.ts and sync-mirror.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-5",
+            "NFR-6"
+          ],
+          "acJustification": "Six unit-level branches (external/non-Linux skip, Linux host recheck, download, sudo plan, failure/root, wiring) plus the live checkpoint the issue's acceptance requires."
+        },
+        "narrative": {
+          "Action": "PRD §5.6 steps 1-10 exactly. A ready external engine, or a ready engine off Linux, skips setup in both modes; a ready bundled engine on Linux runs setup (no download) to check AppArmor, libraries and fonts, and a remaining needsRoot goes to the root-step handling. New engine-install-step.ts with ensureBrowserEngineStep(mode, spinner, deps) that never throws; progress via spinner.start(text). install mode + linux + needsRoot + canPromptForSudo(): planRootSteps (from setup-root-plan) then each step through runSudo ('install -m 0644 -o root -g root <temp> <path>' for install-file, the step's command for run), stop at the first non-zero exit, then re-run setup unprivileged to confirm; NEVER spawn sudo with Overdeck's own CLI (process.execPath / dist/cli/index.js). sync mode or no TTY: warn that root steps remain, why no password can be asked ('pan sync never asks for a password'), and 'Run pan install in a terminal to finish it'. Writes the install record. Wire: install.ts immediately before `await installIsolationPrerequisites('install', spinner);` (line 713); sync.ts full path immediately before the isolation-prereqs timeAsync (line 922) plus one dry-run line. Do NOT hook the --if-changed skip path (the dashboard's automatic startup sync runs it; a hook there would download at every pan up boot). Mock the new module in tests/cli/commands/sync-mirror.test.ts beside the isolation-prereqs mock. Add engine-install-step.slow.test.ts (VITEST_INCLUDE_SLOW=1 only): set PLAYWRIGHT_BROWSERS_PATH to a new temp dir via vi.hoisted before playwright-core loads, run ensureBrowserEngineStep('sync') with default deps, then assert resolveEngine(defaultEngineDeps(...)) in-process answers ready under that temp dir; remove only that temp dir."
+        },
+        "items": [
+          {
+            "id": "cli-install-sync-step.ac1",
+            "title": "Given a ready engine with provider external (either mode), or a ready bundled engine on darwin, when ensureBrowserEngineStep runs, then spinner.info prints 'Browser engine ready' and runSetup is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-install-sync-step.ac2",
+            "title": "Given mode sync on linux with a ready bundled engine and runSetup returning needsRoot true, when the step runs, then runSetup is called once and spinner.warn contains 'pan sync never asks for a password' instead of 'Browser engine ready'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-install-sync-step.ac3",
+            "title": "Given mode sync on darwin arm64 with engine_not_installed and a runSetup after which the engine resolves ok, then spinner.succeed prints 'Browser engine ready' and the record is written with ok true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-install-sync-step.ac4",
+            "title": "Given mode install on linux, needsRoot true and canPromptForSudo true, when the step runs, then runSudo receives each planned step in order and no runSudo call has process.execPath or a path ending in dist/cli/index.js as its command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-install-sync-step.ac5",
+            "title": "Given runSetup after which the engine still resolves engine_not_installed, then spinner.warn contains 'Browser engine install failed' and the record is written with ok false; given uid 0, then runSetup is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-install-sync-step.ac6",
+            "title": "Given the sync command, then src/cli/commands/sync.ts calls ensureBrowserEngineStep only on the full sync path and prints the dry-run line, and sync-mirror.test.ts passes with the step mocked so no test reaches a real download",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-install-sync-step.ac7",
+            "title": "Live checkpoint: when `VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/engine-install-step.slow.test.ts` runs on this Linux host, then it passes with the engine resolving ready under the temp PLAYWRIGHT_BROWSERS_PATH; the PR records the result (fallback without network: the failure line)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doctor-check",
+        "title": "Report the browser engine and the last failed install in pan doctor",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-08T12:15:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6336",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/doctor-browser-engine.ts",
+            "src/cli/commands/__tests__/doctor-browser-engine.test.ts",
+            "src/cli/commands/doctor.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/doctor-browser-engine.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "doctor-browser-engine.test.ts passes",
+            "typecheck completes without errors",
+            "file-size guard passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.7. New doctor-browser-engine.ts with a locally re-declared CheckResult (like doctor-socat.ts) and checkBrowserEngine({ resolve?, readRecord? }) returning one 'Browser engine' row: ok with version, provider and path; engine_not_installed warn with message plus ' Last install attempt <finishedAt> failed: <message>.' from a failed record and fix 'pan sync'; other reasons warn without fix. Wire one line into doctor.ts next to checkManagedSocat (line 754); doctor.ts must stay at or under its 1005 cap."
+        },
+        "items": [
+          {
+            "id": "doctor-check.ac1",
+            "title": "Given a ready engine, when checkBrowserEngine runs, then it returns one row with status 'ok' whose message contains the Chromium version and executable path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-check.ac2",
+            "title": "Given engine_not_installed and a record { ok: false, finishedAt: '2026-12-08T10:00:00Z', message: 'download failed' }, then it returns a 'warn' row whose message contains '2026-12-08T10:00:00Z' and 'download failed' and whose fix is 'pan sync'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-check.ac3",
+            "title": "Given unsupported_platform, then it returns a 'warn' row with the resolution message and no fix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-driver",
+        "title": "Ship playwright-core in the packaged desktop server",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-08T12:15:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6336",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/scripts/package-policy.mjs",
+            "apps/desktop/scripts/prepare-server-resources.mjs",
+            "tests/unit/scripts/desktop-package-policy.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/desktop-package-policy.test.ts"
+          ],
+          "expected_outputs": [
+            "desktop-package-policy.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §2.4 and D-10. In package-policy.mjs export SERVER_REQUIRED_PACKAGES = ['playwright-core'] and a pure withRequiredServerPackages(scanned) returning a new Set with them added; fix the lines 14-15 comment (the scanner cannot see requirePlaywright(\"playwright-core\"), so it is required explicitly). In prepare-server-resources.mjs pass the scanner's packages through withRequiredServerPackages before pinnedDependencies (around lines 286-292). Implementation checkpoint: after `npm run build`, run scanImportClosure over the six ENTRY_POINTS of dist/dashboard and note in the PR whether it finds playwright-core (expected: no); keep the forced list either way."
+        },
+        "items": [
+          {
+            "id": "desktop-driver.ac1",
+            "title": "Given withRequiredServerPackages(new Set(['ws'])), then it returns a set containing both 'ws' and 'playwright-core' and does not mutate its input",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-driver.ac2",
+            "title": "Given the package policy module, then SERVER_REQUIRED_PACKAGES and SERVER_SKIP_PACKAGES contain no common entry, and prepare-server-resources.mjs passes the scanned packages through withRequiredServerPackages before pinnedDependencies",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-boot-install",
+        "title": "Start the engine install when the desktop app's server boots without an engine",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-08T12:15:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6336",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/main.ts",
+            "src/lib/browser/engine-installer.ts",
+            "src/lib/browser/__tests__/engine-installer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/engine-installer.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "engine-installer.test.ts passes",
+            "typecheck completes without errors",
+            "file-size guard passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.2 rule 7 and D-9. Add startAtBoot() to the installer (uses the installer's own deps.resolve, deps.uid, deps.env; starts a 'boot' job only for engine_not_installed, uid !== 0 and env OVERDECK_PUBLIC_LINK_ONLY !== '1'; never throws) and installBrowserEngineAtDesktopBoot(installer = sharedEngineInstaller()) that only calls installer.startAtBoot(). In src/dashboard/server/main.ts add one line after line 152: `if (process.env.OVERDECK_MODE === 'desktop') void import('../../lib/browser/engine-installer.js').then((m) => m.installBrowserEngineAtDesktopBoot()); // PAN-6336` (main.ts stays at or under 1000 lines)."
+        },
+        "items": [
+          {
+            "id": "desktop-boot-install.ac1",
+            "title": "Given createEngineInstaller with fake deps whose resolve answers engine_not_installed and uid 1000, when startAtBoot runs, then a job starts with trigger 'boot'; given a ready engine, uid 0, or env OVERDECK_PUBLIC_LINK_ONLY='1', then no job starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-boot-install.ac2",
+            "title": "src/dashboard/server/main.ts contains exactly one PAN-6336 line guarded by OVERDECK_MODE === 'desktop', and the file-size guard passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document automatic engine install in the browser docs, CLI reference, skill and changelog",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-08T12:15:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6336",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/browser.mdx",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "features/browser.mdx",
+            "cli/core-commands.mdx",
+            "sync-sources/skills/pan-browser/SKILL.md",
+            "changelog.d/pan-6336.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §7 exactly, plus the §8 sweep table in the PR body. configuration/browser.mdx 'Set up the host' says pan install and pan sync download the engine and the first tab downloads it when missing; the reasons table gets an engine_installing row, engine_not_installed's fix becomes automatic/button, driver_missing drops 'The desktop app does not bundle it yet'. docs/BROWSER-ARCHITECTURE.md: installer, triggers, D-5 rules, install record, the new route row (200/202/409), module-map rows. features/browser.mdx line 627, cli/core-commands.mdx line 154, pan-browser SKILL.md lines 23-48, changelog.d/pan-6336.md (#### Improved + #### Fixed, links #6336), codebase map architecture.md src/lib/browser row (do not change its last-verified date). configuration/browser.mdx 'Running Overdeck as root' gains the sentence that pan install never runs Overdeck itself as root (only install, apparmor_parser and apt-get through sudo)."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/browser.mdx contains a table row for `engine_installing` and its engine_not_installed row no longer lists `pan browser setup` as the fix; its driver_missing row does not contain 'does not bundle it yet'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/BROWSER-ARCHITECTURE.md contains a Routes table row for `POST /api/browser/engine/install` naming 202 and 409, and names engine-installer.ts in its module map",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "configuration/browser.mdx 'Running Overdeck as root' section contains a sentence that pan install never runs Overdeck itself as root and runs only install, apparmor_parser and apt-get through sudo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6336.md exists with a '#### Improved' bullet linking https://github.com/eltmon/overdeck/issues/6336, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac5",
+            "title": "features/browser.mdx contains the new install wording for a missing engine and no longer contains 'Run the command shown (`pan browser setup`)', and sync-sources/skills/pan-browser/SKILL.md maps engine_not_installed and engine_installing to 'Overdeck installs it'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contracts-install-state",
+        "to": "installer-core",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-install-state",
+        "to": "pane-install-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "installer-core",
+        "to": "first-use-install",
+        "type": "blocks"
+      },
+      {
+        "from": "installer-core",
+        "to": "install-route",
+        "type": "blocks"
+      },
+      {
+        "from": "installer-core",
+        "to": "cli-install-sync-step",
+        "type": "blocks"
+      },
+      {
+        "from": "installer-core",
+        "to": "doctor-check",
+        "type": "blocks"
+      },
+      {
+        "from": "installer-core",
+        "to": "desktop-boot-install",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-install-ui",
+        "to": "settings-install-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "engine-messages",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "first-use-install",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "install-route",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-install-sync-step",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "doctor-check",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "setup-root-plan",
+        "to": "cli-install-sync-step",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
