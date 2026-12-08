@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6336",
   "created": "2026-12-08T12:30:47.779Z",
-  "updated": "2026-12-08T12:50:06.202Z",
+  "updated": "2026-12-08T12:50:09.959Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -124,6 +124,11 @@
     "first-use-install.ac4": {
       "status": "completed",
       "doneAt": "2026-12-08T12:50:06.201Z"
+    },
+    "install-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6336",
+      "claimedAt": "2026-12-08T12:50:09.959Z"
     }
   }
 }
