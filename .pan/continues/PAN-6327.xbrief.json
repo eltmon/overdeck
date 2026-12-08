@@ -1,0 +1,29 @@
+{
+  "version": "1",
+  "issueId": "PAN-6327",
+  "created": "2026-12-08T01:24:19.051Z",
+  "updated": "2026-12-08T01:24:19.051Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "srv-issue-state-fields": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:24:19.051Z"
+    },
+    "srv-issue-state-fields.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:24:19.051Z"
+    },
+    "srv-issue-state-fields.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:24:19.051Z"
+    },
+    "srv-issue-state-fields.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:24:19.051Z"
+    }
+  }
+}
