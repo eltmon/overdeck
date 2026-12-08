@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6327",
   "created": "2026-12-08T01:24:19.051Z",
-  "updated": "2026-12-08T03:08:57.030Z",
+  "updated": "2026-12-08T03:08:59.712Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -462,6 +462,11 @@
     "forecast-empty-state.ac4": {
       "status": "completed",
       "doneAt": "2026-12-08T03:08:57.029Z"
+    },
+    "docs-issue-view-and-flywheel": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T03:08:59.712Z"
     }
   }
 }
