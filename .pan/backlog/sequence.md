@@ -1,12 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-08T00:13:44Z · model: claude-opus-5-5 · open: 794_
+_Last sequenced: 2026-12-08T00:42:23Z · model: claude-opus-5-5 · open: 795_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
-| 1 | PAN-6315 | M | medium | ok |  |  | Planning flow defects: finalize says promoted to main, Tasks tab misses v0.8 criteria, PRD case lookup, closed-issue progress, doc drift. |
+| 1 | PAN-6315 | M | medium | ok |  |  | Merged and closed out (PR #6322); verifying on main. CodeRabbit leftovers tracked in PAN-6323. No further work here. |
 | 1 | PAN-6321 | S | high | ok |  |  | Plan dialog opened from the issue drawer is clipped off-screen (fixed overlay in a transformed aside); fix with a portal to body. |
 | 6 | PAN-6236 | L | high | ok |  |  | Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -487,6 +487,7 @@ _Last sequenced: 2026-12-08T00:13:44Z · model: claude-opus-5-5 · open: 794_
 | 455 | PAN-5988 | XS | medium | ok |  |  | 4 Minor CodeRabbit findings on merged PAN-5974 PR #5984: 2 watchdog.ts (overlap PAN-5987 item 2), 2 docs wording. |
 | 455 | PAN-6166 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6144 PR #6163: plan-run name mismatch, journal read failure hiding turn-end item. |
 | 455 | PAN-6216 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6212 reconciler fix: eventsImported undercount, oversized unterminated last line unreported. |
+| 455 | PAN-6323 | S | medium | ok |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
 | 456 | PAN-5560 | S | medium | ok |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
 | 456 | PAN-5903 | M | medium | ok |  |  | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
 | 457 | PAN-2976 | L | medium | ok |  |  | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
@@ -808,7 +809,7 @@ New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). 
 
 ### PAN-6315 (rank 1)
 
-New in-pipeline issue pinned at rank 1 per the in-pipeline rule; it fixes user-visible planning and task display bugs found by the Overdeck 101 video research, with confirmed causes and clear acceptance criteria.
+Rank unchanged: the issue merged and is closed out, so it left the pipeline; its unsettled review findings moved to PAN-6323.
 
 ### PAN-6321 (rank 1)
 
@@ -1129,10 +1130,10 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-08T00:13:44Z",
+  "generatedAt": "2026-12-08T00:42:23Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 794,
+  "openCount": 795,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1155,8 +1156,8 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "score": 56,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Planning flow defects: finalize says promoted to main, Tasks tab misses v0.8 criteria, PRD case lookup, closed-issue progress, doc drift.",
-      "rationale": "New in-pipeline issue pinned at rank 1 per the in-pipeline rule; it fixes user-visible planning and task display bugs found by the Overdeck 101 video research, with confirmed causes and clear acceptance criteria.",
+      "why": "Merged and closed out (PR #6322); verifying on main. CodeRabbit leftovers tracked in PAN-6323. No further work here.",
+      "rationale": "Rank unchanged: the issue merged and is closed out, so it left the pipeline; its unsettled review findings moved to PAN-6323.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7314,6 +7315,19 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
+      "issue": "PAN-6323",
+      "rank": 455,
+      "size": "S",
+      "importance": "medium",
+      "score": 46,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers.",
+      "rationale": "New follow-up ranked with the other minor CodeRabbit leftovers: all seven findings are Minor and advisory, though two touch plan-finalize PRD lookup.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5560",
       "rank": 456,
       "size": "S",
@@ -12617,6 +12631,13 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6315",
+      "to": "PAN-6323",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-6320",
