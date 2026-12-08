@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6336",
   "created": "2026-12-08T12:30:47.779Z",
-  "updated": "2026-12-08T12:52:12.353Z",
+  "updated": "2026-12-08T12:52:56.071Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -148,9 +148,18 @@
       "doneAt": "2026-12-08T12:52:08.570Z"
     },
     "desktop-boot-install": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6336",
-      "claimedAt": "2026-12-08T12:52:12.353Z"
+      "claimedAt": "2026-12-08T12:52:12.353Z",
+      "doneAt": "2026-12-08T12:52:56.071Z"
+    },
+    "desktop-boot-install.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T12:52:56.071Z"
+    },
+    "desktop-boot-install.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T12:52:56.071Z"
     }
   }
 }
