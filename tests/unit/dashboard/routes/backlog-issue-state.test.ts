@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   loadIssueStatesForProject: vi.fn(),
   execFile: vi.fn(),
   resolveProjectFromIssue: vi.fn(),
+  isFlywheelAutoPickupBacklog: vi.fn(() => false),
+  activeOrderBookIssues: vi.fn(async () => new Set<string>() as ReadonlySet<string>),
 }));
 
 vi.mock('../../../../src/dashboard/server/services/derived-issue-state.js', () => ({
@@ -47,7 +49,10 @@ vi.mock('../../../../src/lib/backlog/label-ops.js', () => ({
   applyIssueObjectionLabel: vi.fn(), removeIssueObjectionLabel: vi.fn(),
 }));
 vi.mock('../../../../src/lib/overdeck/control-settings.js', () => ({
-  isFlywheelAutoPickupBacklog: () => false,
+  isFlywheelAutoPickupBacklog: () => mocks.isFlywheelAutoPickupBacklog(),
+}));
+vi.mock('../../../../src/lib/cloister/flywheel.js', () => ({
+  activeOrderBookIssues: (...args: unknown[]) => mocks.activeOrderBookIssues(...(args as [])),
 }));
 
 vi.mock('node:child_process', async (importOriginal) => ({
@@ -120,6 +125,8 @@ describe('GET /api/backlog/issue-state', () => {
     mocks.loadIssueStatesForProject.mockReset();
     mocks.execFile.mockReset();
     mocks.resolveProjectFromIssue.mockReset();
+    mocks.isFlywheelAutoPickupBacklog.mockReset().mockReturnValue(false);
+    mocks.activeOrderBookIssues.mockReset().mockResolvedValue(new Set<string>());
   });
 
   afterEach(() => {
@@ -179,5 +186,54 @@ describe('GET /api/backlog/issue-state', () => {
     // normalizes it to the promote/vetoed/auto set in `state.gate`.
     expect(body['gate']).toBe('ready');
     expect((body['state'] as Record<string, unknown>)['gate']).toBe('promote');
+  });
+
+  it("returns the issue's rank when it is in the sequence, and null when it is not", async () => {
+    mocks.resolveProjectFromIssue.mockReturnValue(Effect.succeed(null));
+    writeSequence(rootB, [{ issue: 'PAN-5', rank: 1 }, { issue: 'PAN-6', rank: 6 }]);
+
+    const ranked = await requestIssueState('PAN-6');
+    expect(ranked.status).toBe(200);
+    expect(ranked.body['rank']).toBe(6);
+    expect(ranked.body['inSequence']).toBe(true);
+
+    const unranked = await requestIssueState('PAN-7');
+    expect(unranked.status).toBe(200);
+    expect(unranked.body['rank']).toBeNull();
+    expect(unranked.body['inSequence']).toBe(false);
+  });
+
+  it('returns autoPickupBacklog from the Flywheel setting', async () => {
+    mocks.resolveProjectFromIssue.mockReturnValue(Effect.succeed(null));
+
+    mocks.isFlywheelAutoPickupBacklog.mockReturnValue(true);
+    expect((await requestIssueState('PAN-8')).body['autoPickupBacklog']).toBe(true);
+
+    mocks.isFlywheelAutoPickupBacklog.mockReturnValue(false);
+    expect((await requestIssueState('PAN-8')).body['autoPickupBacklog']).toBe(false);
+  });
+
+  it('returns activeBookMember true for an issue in an active order book', async () => {
+    mocks.resolveProjectFromIssue.mockReturnValue(
+      Effect.succeed({ projectKey: 'min', projectName: 'Mind Your Now', projectPath: rootA }),
+    );
+    mocks.activeOrderBookIssues.mockResolvedValue(new Set(['MIN-9']));
+
+    const member = await requestIssueState('min-9');
+    expect(member.status).toBe(200);
+    expect(member.body['activeBookMember']).toBe(true);
+    expect(mocks.activeOrderBookIssues).toHaveBeenCalledWith(rootA);
+
+    const other = await requestIssueState('MIN-10');
+    expect(other.body['activeBookMember']).toBe(false);
+  });
+
+  it('returns activeBookMember false and still responds 200 when the order-book lookup rejects', async () => {
+    mocks.resolveProjectFromIssue.mockReturnValue(Effect.succeed(null));
+    mocks.activeOrderBookIssues.mockRejectedValue(new Error('plan home unreadable'));
+
+    const { status, body } = await requestIssueState('PAN-11');
+    expect(status).toBe(200);
+    expect(body['activeBookMember']).toBe(false);
   });
 });

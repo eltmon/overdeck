@@ -25,6 +25,7 @@ import { buildClassifyLookups } from '../../../lib/backlog/lookups.js';
 import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
 import { resolveProjectFromIssue } from '../../../lib/projects.js';
 import { isFlywheelAutoPickupBacklog } from '../../../lib/overdeck/control-settings.js';
+import { activeOrderBookIssues } from '../../../lib/cloister/flywheel.js';
 import { SEQUENCER_AGENT_ID } from '../../../lib/backlog/sequencer-agent.js';
 import { resolvePiSessionPath } from './jsonl-resolver.js';
 import {
@@ -415,6 +416,12 @@ const getBacklogIssueStateRoute = HttpRouter.add(
     const issueId = (url.searchParams.get('issueId') ?? '').trim();
     if (!issueId) return yield* Effect.fail(new Error('issueId is required') as never);
     const project = yield* resolveProjectFromIssue(issueId).pipe(Effect.catch(() => Effect.succeed(null)));
+    // Membership in the active order book counts as released for pickup (pickup.ts).
+    // Async file I/O; a failed lookup reads as "not a member" (PAN-6327).
+    const activeBookMember = yield* Effect.promise(async () => {
+      const root = project?.projectPath && existsSync(project.projectPath) ? project.projectPath : process.cwd();
+      try { return (await activeOrderBookIssues(root)).has(issueId.toUpperCase()); } catch { return false; }
+    });
     return yield* Effect.try({
       try: () => {
         const cwdRoot = process.cwd();
@@ -427,17 +434,18 @@ const getBacklogIssueStateRoute = HttpRouter.add(
         let gate = 'auto';
         let planning: string | null = null;
         let inSequence = false;
+        let rank: number | null = null;
         const seqPath = join(cwdRoot, '.pan', 'backlog', 'sequence.md');
         if (existsSync(seqPath)) {
           const parsed = parseSequenceMd(readFileSync(seqPath, 'utf-8'));
           if (parsed.ok) {
             const node = parsed.doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
-            if (node) { gate = node.gate; planning = node.planning; inSequence = true; }
+            if (node) { gate = node.gate; planning = node.planning; inSequence = true; rank = node.rank; }
           }
         }
 
         const state = classifyIssue({ issue: issueId, gate } as unknown as Parameters<typeof classifyIssue>[0], lookups);
-        return jsonResponse({ issueId, state, gate, planning, inSequence });
+        return jsonResponse({ issueId, state, gate, planning, inSequence, rank, autoPickupBacklog: isFlywheelAutoPickupBacklog(), activeBookMember });
       },
       catch: (err) => new Error(String(err)),
     });
