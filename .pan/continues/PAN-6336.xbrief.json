@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6336",
   "created": "2026-12-08T12:30:47.779Z",
-  "updated": "2026-12-08T12:54:11.690Z",
+  "updated": "2026-12-08T12:54:15.904Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -178,6 +178,11 @@
     "doctor-check.ac3": {
       "status": "completed",
       "doneAt": "2026-12-08T12:54:11.690Z"
+    },
+    "cli-install-sync-step": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6336",
+      "claimedAt": "2026-12-08T12:54:15.904Z"
     }
   }
 }
