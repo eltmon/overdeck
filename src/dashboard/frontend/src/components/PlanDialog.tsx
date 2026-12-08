@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import { DEFAULT_EFFORT, KNOWN_HARNESSES, type EffortLevel } from '@overdeck/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -556,9 +557,10 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
 
   // When minimized, only render the floating bar (no full-screen wrapper)
   if (minimized) {
-    return (
+    return createPortal(
       <div
-        className="fixed bottom-4 right-4 z-50 bg-card rounded-lg shadow-2xl border border-border px-4 py-2 flex items-center gap-3 cursor-pointer hover:bg-popover transition-colors"
+        data-testid="plan-dialog-minimized"
+        className="fixed bottom-4 right-4 z-[100] bg-card rounded-lg shadow-2xl border border-border px-4 py-2 flex items-center gap-3 cursor-pointer hover:bg-popover transition-colors"
         onClick={() => setMinimized(false)}
       >
         <div className="flex h-6 w-6 items-center justify-center rounded border border-signal-review/32 bg-signal-review/8">
@@ -581,12 +583,13 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
             )}
           </>
         )}
-      </div>
+      </div>,
+      document.body,
     );
   }
 
-  return (
-    <div className="fixed inset-0 z-50">
+  return createPortal(
+    <div data-testid="plan-dialog-overlay" className="fixed inset-0 z-[100]">
       {/* Backdrop - clicking minimizes instead of closing */}
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setMinimized(true)} />
 
@@ -1066,6 +1069,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
         </Rnd>
 
       {/* TasksDialog removed — Tasks panel is now inline (PAN-417) */}
-    </div>
+    </div>,
+    document.body,
   );
 }

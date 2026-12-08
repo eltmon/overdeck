@@ -81,6 +81,7 @@ src/components/CommandDeck/__tests__/useDefaultDeckSelection.test.ts
 src/components/CommandPalette.test.tsx
 src/components/DeaconPauseToggle.test.tsx
 src/components/Pipeline/PipelineView.test.tsx
+src/components/PlanDialog.test.tsx
 src/components/Settings/browser/__tests__/AgentsPanel.test.tsx
 src/components/Settings/browser/__tests__/NetworkPanel.test.tsx
 src/components/Stage/panes/browser/BrowserEgressChip.test.tsx

@@ -260,3 +260,56 @@ describe('PlanDialog — XTerminal rendering', () => {
     await waitFor(() => expect(startPlanningBody(fetchMock)).toMatchObject({ effort: 'max' }));
   });
 });
+
+describe('PlanDialog — portal (PAN-6321)', () => {
+  beforeEach(() => {
+    global.fetch = makeFetchMock() as unknown as typeof fetch;
+  });
+
+  it('renders the overlay on document.body even inside a transformed ancestor', async () => {
+    const container = document.createElement('div');
+    container.style.transform = 'scale(1)';
+    document.body.appendChild(container);
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <PlanDialog issue={MOCK_ISSUE} isOpen={true} onClose={vi.fn()} onComplete={vi.fn()} />
+      </QueryClientProvider>,
+      { container },
+    );
+
+    const overlay = await screen.findByTestId('plan-dialog-overlay');
+    expect(overlay.parentElement).toBe(document.body);
+    expect(container.contains(overlay)).toBe(false);
+
+    document.body.removeChild(container);
+  });
+
+  it('gives the overlay z-[100] instead of z-50', async () => {
+    renderPlanDialog();
+
+    const overlay = await screen.findByTestId('plan-dialog-overlay');
+    expect(overlay.className).toContain('z-[100]');
+    expect(overlay.className).not.toContain('z-50');
+  });
+
+  it('renders the minimized pill on document.body with z-[100] after clicking the backdrop', async () => {
+    renderPlanDialog();
+
+    const overlay = await screen.findByTestId('plan-dialog-overlay');
+    fireEvent.click(overlay.firstElementChild as Element);
+
+    const pill = await screen.findByTestId('plan-dialog-minimized');
+    expect(pill.parentElement).toBe(document.body);
+    expect(pill.className).toContain('z-[100]');
+  });
+
+  it('renders neither testid when isOpen is false', () => {
+    renderPlanDialog(false);
+
+    expect(screen.queryByTestId('plan-dialog-overlay')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('plan-dialog-minimized')).not.toBeInTheDocument();
+  });
+});

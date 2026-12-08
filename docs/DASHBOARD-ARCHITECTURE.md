@@ -4574,3 +4574,30 @@ folder is recognized by `webkitGetAsEntry().isDirectory` and skipped, and
 nothing walks its contents. Files over 100 MiB are skipped before sending. An
 existing name is refused with a toast and never overwritten. The files of one
 drop form one undo op.
+
+## Overlays inside the issue drawer (PAN-6321)
+
+Any CSS `transform` on an ancestor, even an identity `scale-100`, makes that
+ancestor the containing block for every `position: fixed` descendant — the
+fixed element positions against the ancestor's box instead of the viewport.
+The issue drawer's `<aside>` carried `scale-100` at rest for exactly this
+reason among front-end authors (it reads as a no-op), which silently turned
+the drawer into the containing block for anything fixed-positioned inside it:
+`PlanDialog`'s overlay, the terminal's right-click menu, and the composer's
+slash/trigger menu. The drawer aside now carries no transform utility at rest
+(`relative isolate` instead of `scale-100`); only its 200 ms slide-in
+animation transforms it, and only for that animation's duration.
+
+Full-window dialogs render through the shared `Modal` component or
+`createPortal(..., document.body)` directly, never as a plain `fixed` div
+nested in ordinary component output — a portal always positions against the
+viewport, regardless of what transforms sit between its call site and
+`document.body`. `PlanDialog` uses `createPortal` at `z-[100]`.
+
+**Layering rule:** the drawer scrim and the shared `Modal` scrim are both
+`z-index` 100. A portaled dialog that must cover the drawer also uses
+`z-[100]`, relying on later DOM append order (not a higher z-index) to sit on
+top — document order among equal z-index siblings is what puts a confirm
+dialog opened from the drawer above it. Giving such a dialog a higher z-index
+than 100 would hide any confirm it later opens, since the confirm renders at
+the same `z-[100]` tier.
