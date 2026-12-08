@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-08T15:28:01Z · model: claude-opus-5-5 · open: 802_
+_Last sequenced: 2026-12-08T03:43:33Z · model: claude-opus-5-5 · open: 794_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
-| 1 | PAN-6343 | S | high | ok |  |  | Merged: pan done now runs a route contract gate row; verifying on main, no work left. Unblocks PAN-6344, which widens the row. |
 | 6 | PAN-6236 | L | high | ok |  |  | Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6235 | L | medium | ok |  |  | Overdeck plugins for local assistants (Claude Code, Codex, Grok Build, Gemini CLI) using the stdio connector; no relay needed. |
@@ -17,7 +16,6 @@ _Last sequenced: 2026-12-08T15:28:01Z · model: claude-opus-5-5 · open: 802_
 | 8 | PAN-6177 | M | critical | ok |  |  | A hung health-collection phase holds the spawn gate in "measuring" and refuses every start; bound phases, fail closed on agent count. |
 | 8 | PAN-6197 | XS | critical | ok |  |  | Forwarded pan verbs reject --help in isolated agents, so lint:skills (a required gate) fails inside the sandbox. |
 | 9 | PAN-5685 | S | critical | ok |  |  | agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked. |
-| 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
@@ -28,11 +26,8 @@ _Last sequenced: 2026-12-08T15:28:01Z · model: claude-opus-5-5 · open: 802_
 | 11 | PAN-6062 | M | critical | ok |  |  | Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line. |
 | 11 | PAN-6079 | M | critical | ok |  |  | Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically. |
 | 11 | PAN-6127 | S | critical | ok |  |  | Close-out main-verify fallback walks --first-parent, misses green CI behind a merge commit on main, so pan close is refused. |
-| 11 | PAN-6338 | S | critical | ok |  |  | Verification-stuck pause counts any 3 red CI runs, so an agent fixing a different failure each run is paused on an approved PR. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
-| 12 | PAN-6341 | S | high | ok |  |  | Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round. |
-| 12 | PAN-6344 | M | high | ok |  | PAN-6343 | No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen PAN-6343's gate row. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
@@ -53,7 +48,6 @@ _Last sequenced: 2026-12-08T15:28:01Z · model: claude-opus-5-5 · open: 802_
 | 15 | PAN-5999 | S | high | ok |  |  | Close-out can't find a PR on another branch that closes the issue, so issues fixed in a sibling PR never finish close-out. |
 | 15 | PAN-6113 | M | high | ok |  |  | Verification's merge-main commit plus review push cancels in-flight PR CI (23 of 69 cancellations); merge only when needed. |
 | 15 | PAN-6129 | M | high | ok |  |  | Resumed agents reuse launch-time isolation policy; post-reboot reviewers still recreate .git/config.lock; security fixes miss them. |
-| 15 | PAN-6339 | S | high | ok |  |  | PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-6000 | S | high | ok |  |  | 6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits. |
 | 16 | PAN-6007 | S | high | ok |  |  | pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits. |
@@ -75,7 +69,6 @@ _Last sequenced: 2026-12-08T15:28:01Z · model: claude-opus-5-5 · open: 802_
 | 16 | PAN-6283 | M | high | ok |  |  | MCP OAuth approval card binds nothing about the requester; one click gives a LAN caller an operate token. Require code entry. |
 | 16 | PAN-6284 | S | high | ok |  |  | Isolated agent can commit .claude/settings.json into a forwarded --cwd subdir; deny **/.claude writes, no pre-trust of subdirs. |
 | 16 | PAN-6290 | S | high | ok |  |  | pan project rename-key refuses forever on dead-pid record locks; blocks the panopticon-cli to overdeck key rename on this machine. |
-| 16 | PAN-6335 | S | high | ok |  |  | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -104,8 +97,6 @@ _Last sequenced: 2026-12-08T15:28:01Z · model: claude-opus-5-5 · open: 802_
 | 20 | PAN-6285 | S | high | ok |  |  | Fork PR named feature/<issue> drives the review pipeline and can become the stored PR; require head.repo equal the project repo. |
 | 20 | PAN-6286 | S | high | ok |  |  | Agent message routes default sender to operator, bypassing the worker-pane guard and closing pan ask; derive sender from token. |
 | 20 | PAN-6287 | XS | high | ok |  |  | Memory hook routes take project/workspace/issue from the body, letting an agent read or write another workspace's memory. |
-| 20 | PAN-6332 | S | high | ok |  |  | Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules. |
-| 20 | PAN-6334 | S | high | ok |  |  | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 23 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
 | 24 | PAN-6093 | S | high | needs-refinement |  |  | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
@@ -116,14 +107,12 @@ _Last sequenced: 2026-12-08T15:28:01Z · model: claude-opus-5-5 · open: 802_
 | 24 | PAN-6302 | XS | high | ok |  |  | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
 | 26 | PAN-4555 | XS | medium | ok |  |  | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
-| 26 | PAN-6340 | S | medium | ok |  |  | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
 | 27 | PAN-5962 | S | medium | ok |  |  | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
 | 28 | PAN-4217 | S | critical | ok |  |  | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
 | 30 | PAN-4708 | M | high | needs-refinement |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
 | 30 | PAN-6124 | M | high | ok |  |  | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
 | 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
-| 30 | PAN-6333 | XS | medium | ok |  |  | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
@@ -174,6 +163,7 @@ _Last sequenced: 2026-12-08T15:28:01Z · model: claude-opus-5-5 · open: 802_
 | 76 | PAN-4792 | S | high | ok |  |  | Paste guard only knows numbered menus; a failed paste presses Enter into unnumbered selects, silently setting defaultMode=auto. |
 | 77 | PAN-3557 | S | critical | ok |  |  | Post-merge label writes have no retry; a 403 hides a merged issue from the verify-on-main sweep while lifecycle reports success. |
 | 78 | PAN-3543 | S | critical | ok |  |  | Completed-handoff agents are unstartable: start, --fresh and reset-session all refuse while the refusal itself recommends --fresh. |
+| 79 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm because the probe timeout budget ignores the boot warm phase. |
 | 79 | PAN-5808 | M | high | ok |  |  | Follow-ups to the merged #5696 tracker-text trust fix: Linear/Jira author mapping, discussion sync, App identity, titles, docs. |
 | 80 | PAN-3314 | M | critical | ok |  |  | One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now. |
 | 81 | PAN-5996 | M | high | ok |  |  | Isolated agents still read the operator gh token; mint a repo-scoped push credential per agent, then deny the gh config dir. |
@@ -181,9 +171,11 @@ _Last sequenced: 2026-12-08T15:28:01Z · model: claude-opus-5-5 · open: 802_
 | 82 | PAN-5997 | M | medium | ok |  |  | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
 | 82 | PAN-6159 | M | medium | ok |  |  | Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog. |
 | 82 | PAN-6213 | M | medium | ok |  |  | Stage remounts the visible pane on a split; composer loses focus and the last ~300 ms of typing, including on agent browser_open reveals. |
+| 82 | PAN-6326 | M | high | ok |  |  | Issue view opens on the tab that fits the issue state; drawer and Stage both keep the tab in the URL. Operator-approved PRD+mockup. |
 | 83 | PAN-3234 | S | critical | needs-refinement |  |  | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
 | 83 | PAN-5642 | M | medium | ok |  |  | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
+| 83 | PAN-6327 | L | high | ok |  |  | Issue view redesign: next-step header, Overview tab, one pickup panel, backlog pickup column and forecast. Operator-approved PRD. |
 | 84 | PAN-6002 | M | medium | needs-refinement |  |  | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
 | 85 | PAN-5668 | S | medium | needs-refinement |  |  | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
 | 85 | PAN-6004 | XL | high | ok | ✓ |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
@@ -814,10 +806,6 @@ _Last sequenced: 2026-12-08T15:28:01Z · model: claude-opus-5-5 · open: 802_
 
 New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.
 
-### PAN-6343 (rank 1)
-
-The fix merged and the issue left the pipeline (merged, verifying-on-main), so no work remains; it keeps rank 1 only until it closes, and PAN-6344 is now unblocked.
-
 ### PAN-6236 (rank 6)
 
 New in-pipeline issue that takes the unowned fixes from friction log PAN-6227; it is the next step of the bot-connection work the operator is driving, so it sits with the other new in-pipeline items near the top.
@@ -857,10 +845,6 @@ New sandbox blocker ranked with PAN-6131/6133/6162: an isolated agent cannot pas
 ### PAN-5685 (rank 9)
 
 Same class as PAN-5013 and PAN-4666: Herdr is the default backend, and a reader that only knows tmux makes blocked agents look idle to Needs-you and the pending-decision gate. Found while fixing PAN-5681; small and well located.
-
-### PAN-3522 (rank 10)
-
-Raised from rank 79 to 10 because a new comment records two more restart loops on 2026-12-05 that stalled post-planning start retries (one start slipped 17.5 hours) and lost a conflict repair, so it now blocks the pipeline like PAN-5987 and PAN-6177 beside it.
 
 ### PAN-5625 (rank 10)
 
@@ -902,10 +886,6 @@ Rank kept; its dependency PAN-5879 closed when #6078 merged the stale cost-hook 
 
 New substrate-improvement bug seen live on PAN-6038: a merge commit on main hides the green run on its second parent, so close-out refuses a merged issue. Small, verified fix in dod-gate.ts; ranked beside PAN-5663, which fixes the same close-out check.
 
-### PAN-6338 (rank 11)
-
-New pipeline-stall bug with a named cause in ci-failure-feedback.ts and clear acceptance tests; it idled an approved PR for 56 minutes twice, so it ranks with the other critical stall fixes.
-
 ### PAN-4733 (rank 12)
 
 Rank held: parent PAN-4732 (move heavy e2e out of the default shards) closed as completed on 2026-11-01, so this follow-up is now unblocked and next in line.
@@ -913,14 +893,6 @@ Rank held: parent PAN-4732 (move heavy e2e out of the default shards) closed as 
 ### PAN-5967 (rank 12)
 
 Rank kept; its dependency PAN-5964 (GitLab deleted-branch merge detection) merged, so it is now unblocked and pickable.
-
-### PAN-6341 (rank 12)
-
-New issue, ranked beside PAN-6338: four dashboard route guards and the committed hook-bundle check caught most browser-epic PRs only in CI, each costing a CI round toward the verification-stuck streak. It is a small table-driven change with clear acceptance criteria, and its hook-bundle row becomes moot once PAN-6079 removes the committed bundle.
-
-### PAN-6344 (rank 12)
-
-New contract-test gap found while planning PAN-6343: the scanner reads only top-level route files, so routes in nested modules escape the no-loss audit. Ranked beside PAN-6341 (the sibling contract-gate rows issue) and after PAN-6343, whose http-route-lists gate row this issue widens.
 
 ### PAN-4710 (rank 13)
 
@@ -1001,10 +973,6 @@ New substrate issue: removes about 12 CI restarts a day and HEAD moves under ver
 ### PAN-6129 (rank 15)
 
 New substrate issue ranked with the high merge/pipeline fixes: resumed reviewers keep a stale sandbox that recreates a read-only config.lock in the primary git dir, and any isolation security fix such as PAN-6123 skips resumed agents until this lands.
-
-### PAN-6339 (rank 15)
-
-New: toChecksState reads a partial rollup as green and CANCELLED as red, so Flywheel and agent watchers merge, celebrate or rework on false notices; cause and tests are specified, and the cancellation volume from PAN-6113 makes it frequent.
 
 ### PAN-4511 (rank 16)
 
@@ -1090,10 +1058,6 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
 
 New in-progress issue placed with the high-importance S fixes: the operator wants every panopticon name gone, and this bug makes the supported rename path impossible without hand-deleting lock files; the fix is scoped (pid liveness check, reuse existing staleness window) with tests and docs named.
 
-### PAN-6335 (rank 16)
-
-New follow-up from #6314: the confirmation step is already live, and if Android blocks the gestureless external-scheme hand-off then native app sign-in is broken today, so it ranks with the top security follow-ups despite being a one-off verification.
-
 ### PAN-5833 (rank 17)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
@@ -1130,6 +1094,34 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
 
+### PAN-5969 (rank 19)
+
+New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
+
+### PAN-5971 (rank 19)
+
+New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
+
+### PAN-5972 (rank 19)
+
+PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
+
+### PAN-6084 (rank 19)
+
+Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
+
+### PAN-6094 (rank 19)
+
+New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
+
+### PAN-6115 (rank 19)
+
+New substrate issue: small change that removes an admission wait from about 17% of verifications.
+
+### PAN-6116 (rank 19)
+
+New substrate issue: typecheck lanes are the largest local CPU and memory consumer, and reruns are common, so a small change has broad effect.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1137,10 +1129,10 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-08T15:28:01Z",
+  "generatedAt": "2026-12-08T03:43:33Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 802,
+  "openCount": 794,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1152,19 +1144,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design.",
       "rationale": "New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6343",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged: pan done now runs a route contract gate row; verifying on main, no work left. Unblocks PAN-6344, which widens the row.",
-      "rationale": "The fix merged and the issue left the pipeline (merged, verifying-on-main), so no work remains; it keeps rank 1 only until it closes, and PAN-6344 is now unblocked.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1299,19 +1278,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "auto"
     },
     {
-      "issue": "PAN-3522",
-      "rank": 10,
-      "size": "S",
-      "importance": "critical",
-      "score": 86,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h.",
-      "rationale": "Raised from rank 79 to 10 because a new comment records two more restart loops on 2026-12-05 that stalled post-planning start retries (one start slipped 17.5 hours) and lost a conflict repair, so it now blocks the pipeline like PAN-5987 and PAN-6177 beside it.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5625",
       "rank": 10,
       "size": "M",
@@ -1442,19 +1408,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "auto"
     },
     {
-      "issue": "PAN-6338",
-      "rank": 11,
-      "size": "S",
-      "importance": "critical",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Verification-stuck pause counts any 3 red CI runs, so an agent fixing a different failure each run is paused on an approved PR.",
-      "rationale": "New pipeline-stall bug with a named cause in ci-failure-feedback.ts and clear acceptance tests; it idled an approved PR for 56 minutes twice, so it ranks with the other critical stall fixes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4733",
       "rank": 12,
       "size": "M",
@@ -1477,34 +1430,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running.",
       "rationale": "Rank kept; its dependency PAN-5964 (GitLab deleted-branch merge detection) merged, so it is now unblocked and pickable.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6341",
-      "rank": 12,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round.",
-      "rationale": "New issue, ranked beside PAN-6338: four dashboard route guards and the committed hook-bundle check caught most browser-epic PRs only in CI, each costing a CI round toward the verification-stuck streak. It is a small table-driven change with clear acceptance criteria, and its hook-bundle row becomes moot once PAN-6079 removes the committed bundle.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6344",
-      "rank": 12,
-      "size": "M",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6343"
-      ],
-      "why": "No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen PAN-6343's gate row.",
-      "rationale": "New contract-test gap found while planning PAN-6343: the scanner reads only top-level route files, so routes in nested modules escape the no-loss audit. Ranked beside PAN-6341 (the sibling contract-gate rows issue) and after PAN-6343, whose http-route-lists gate row this issue widens.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1765,19 +1690,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "Resumed agents reuse launch-time isolation policy; post-reboot reviewers still recreate .git/config.lock; security fixes miss them.",
       "rationale": "New substrate issue ranked with the high merge/pipeline fixes: resumed reviewers keep a stale sandbox that recreates a read-only config.lock in the primary git dir, and any isolation security fix such as PAN-6123 skips resumed agents until this lands.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6339",
-      "rank": 15,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time.",
-      "rationale": "New: toChecksState reads a partial rollup as green and CANCELLED as red, so Flywheel and agent watchers merge, celebrate or rework on false notices; cause and tests are specified, and the cancellation volume from PAN-6113 makes it frequent.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2051,19 +1963,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "pan project rename-key refuses forever on dead-pid record locks; blocks the panopticon-cli to overdeck key rename on this machine.",
       "rationale": "New in-progress issue placed with the high-importance S fixes: the operator wants every panopticon name gone, and this bug makes the supported rename path impossible without hand-deleting lock files; the fix is scoped (pid liveness check, reuse existing staleness window) with tests and docs named.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6335",
-      "rank": 16,
-      "size": "S",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now.",
-      "rationale": "New follow-up from #6314: the confirmation step is already live, and if Android blocks the gestureless external-scheme hand-off then native app sign-in is broken today, so it ranks with the top security follow-ups despite being a one-off verification.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2434,32 +2333,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "auto"
     },
     {
-      "issue": "PAN-6332",
-      "rank": 20,
-      "size": "S",
-      "importance": "high",
-      "score": 64,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules.",
-      "rationale": "New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the sign-in or OAuth flow could act for the operator, so it ranks beside the other isolation fence fixes from PAN-6231.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6334",
-      "rank": 20,
-      "size": "S",
-      "importance": "high",
-      "score": 64,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm.",
-      "rationale": "New follow-up from #6314: unconfirmed sign-ins leave lasting account state (and open-signup admission), a correctness and abuse gap that sits with the other PAN-6231 audit fixes at rank 20.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4675",
       "rank": 22,
       "size": "S",
@@ -2590,19 +2463,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "auto"
     },
     {
-      "issue": "PAN-6340",
-      "rank": 26,
-      "size": "S",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts.",
-      "rationale": "New: misleading review artifacts caused no bad merge, but readers and tools misread them as approvals; small, well-specified fix, so medium priority among pipeline hygiene items.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5962",
       "rank": 27,
       "size": "S",
@@ -2677,19 +2537,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it.",
       "rationale": "New PAN-6231 follow-up with a substrate label. The body rates it low risk (sequencing metadata only) and allows documenting it as intended, so it sits with the other minor hardening at 30.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6333",
-      "rank": 30,
-      "size": "XS",
-      "importance": "medium",
-      "score": 48,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing.",
-      "rationale": "New test-only follow-up from #6314: the behavior already holds, so it is a cheap regression guard ranked below the functional audit fixes.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3347,6 +3194,19 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "auto"
     },
     {
+      "issue": "PAN-3522",
+      "rank": 79,
+      "size": "S",
+      "importance": "critical",
+      "score": 84,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Supervisor watchdog restart-churns under CPU storm because the probe timeout budget ignores the boot warm phase.",
+      "rationale": "New this pass. Under a CPU storm the supervisor watchdog counted probe timeouts through a new generation's 138-second boot warm phase and killed it anyway, producing four restarts in ten minutes, racing spawns on port 3012, and a WATCHDOG GIVING UP. Each restart re-triggered docker stack rebuilds, feeding the storm. The probe budget has to know the difference between starved and starting.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5808",
       "rank": 79,
       "size": "M",
@@ -3438,6 +3298,19 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "auto"
     },
     {
+      "issue": "PAN-6326",
+      "rank": 82,
+      "size": "M",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Issue view opens on the tab that fits the issue state; drawer and Stage both keep the tab in the URL. Operator-approved PRD+mockup.",
+      "rationale": "New issue with an operator-approved PRD (2026-12-07) and mockup; ranked with the other operator-facing UI work because UI discoverability is the operator's stated priority, below substrate and pipeline fixes. Independent of PAN-6327, smaller, so it ranks just ahead.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3234",
       "rank": 83,
       "size": "S",
@@ -3473,6 +3346,19 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided.",
       "rationale": "New security follow-up to PAN-5754; the body asks for a decision on how relays are identified, so it needs refinement before work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6327",
+      "rank": 83,
+      "size": "L",
+      "importance": "high",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Issue view redesign: next-step header, Overview tab, one pickup panel, backlog pickup column and forecast. Operator-approved PRD.",
+      "rationale": "New issue with an operator-approved PRD and interactive mockup; it makes pickup state visible from the issue view, which the operator wants. Larger than PAN-6326 and touches the same shells, so it ranks right after it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11676,20 +11562,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "confidence": 0.8
     },
     {
-      "from": "PAN-3522",
-      "to": "PAN-5987",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.7
-    },
-    {
-      "from": "PAN-3522",
-      "to": "PAN-6177",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-3524",
       "to": "PAN-1711",
       "type": "informs",
@@ -12355,13 +12227,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "confidence": 1
     },
     {
-      "from": "PAN-6079",
-      "to": "PAN-6341",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
       "from": "PAN-6089",
       "to": "PAN-6088",
       "type": "informs",
@@ -12395,13 +12260,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.7
-    },
-    {
-      "from": "PAN-6113",
-      "to": "PAN-6339",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
     },
     {
       "from": "PAN-6117",
@@ -12705,34 +12563,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "confidence": 0.9
     },
     {
-      "from": "PAN-6231",
-      "to": "PAN-6332",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6333",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6334",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6335",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
       "from": "PAN-6235",
       "to": "PAN-6237",
       "type": "informs",
@@ -12789,25 +12619,11 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "confidence": 0.5
     },
     {
-      "from": "PAN-6341",
-      "to": "PAN-6338",
+      "from": "PAN-6326",
+      "to": "PAN-6327",
       "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6343",
-      "to": "PAN-6341",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-6343",
-      "to": "PAN-6344",
-      "type": "unblocks",
       "source": "github-ref",
-      "confidence": 0.9
+      "confidence": 1
     },
     {
       "from": "PAN-750",
