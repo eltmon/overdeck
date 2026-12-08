@@ -242,7 +242,9 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     // plain block div its min-height:auto content floor blew out the grid
     // cell, so MessagesTimeline's overflow-y:auto never engaged and the
     // drawer conversation could not scroll (clipped by the drawer aside).
-    <div data-section="DrawerAgentSession" className="flex min-h-0 flex-1 flex-col"><DrawerAgentSession
+    // PAN-6327 D-9: the Active agent card left Overview; its marker and the
+    // drawer's #active-agent scroll target now live on the Conversation tab.
+    <div id={density === 'drawer' ? 'active-agent' : undefined} data-section="DrawerAgentSession" className="flex min-h-0 flex-1 flex-col"><div data-section="DrawerActiveAgent" className="contents"><DrawerAgentSession
       view={view}
       agents={agents}
       agentId={effectiveAgentId}
@@ -250,7 +252,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
       onChangeView={onChangeView}
       issueId={issueId}
       {...(drawerLayout ? { layout: 'conversation-header' as const, belowHeader: reviewersRow } : {})}
-    /></div>
+    /></div></div>
   );
   const conversationPane = sessionPane('conversation');
 
@@ -340,7 +342,6 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
             <IssueDrawerDetails
               issueId={issueId}
               agents={agents}
-              effectiveAgentId={effectiveAgentId}
               onOpenAgentConversation={openAgentConversation}
               onOpenTab={onSelectTab}
               skillsAvailable={!skillsUnavailable}

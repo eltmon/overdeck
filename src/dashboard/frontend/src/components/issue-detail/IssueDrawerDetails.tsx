@@ -26,7 +26,6 @@ import { useSharedTick } from '../../lib/useSharedTick';
 import { useIssueData } from '../drawer/useDrawerData';
 import { DrawerActivityRailView } from '../drawer/DrawerActivityRail';
 import { VerificationGates } from '../issue-view/VerificationGates';
-import { ActiveAgentPanel } from '../issue-view/ActiveAgentPanel';
 import { usePipelineRail } from '../issue-view/IssuePipelineStrip';
 import { UatEnvironmentPanel } from '../CommandDeck/UatEnvironmentPanel';
 import { useIssueActions } from '../IssueActionMenu/useIssueActions';
@@ -49,8 +48,6 @@ import { PickupSection, ResourcesFacet, WorkspaceSection, useDrawerWorkspace } f
 export interface IssueDrawerDetailsProps {
   issueId: string;
   agents: Agent[];
-  /** The agent the Conversation tab shows; drives the Active agent card. */
-  effectiveAgentId: string | null;
   onOpenAgentConversation: (agentId: string) => void;
   onOpenTab: (tab: 'activity' | 'skills') => void;
   /** False once the Skills panel reported the issue has no project. */
@@ -178,7 +175,6 @@ function PipelineRow({ phase, state, agent, pane, now, cost, onOpenAgentConversa
 export function IssueDrawerDetails({
   issueId,
   agents,
-  effectiveAgentId,
   onOpenAgentConversation,
   onOpenTab,
   skillsAvailable,
@@ -389,7 +385,6 @@ export function IssueDrawerDetails({
           <StackDrawer issueId={issueId} branch={derived?.branch?.name ?? `feature/${issueId.toLowerCase()}`} />
         </div>
         <div data-section="UatEnvironmentPanel"><UatEnvironmentPanel issueId={issueId} /></div>
-        <div data-section="DrawerActiveAgent"><ActiveAgentPanel agentId={effectiveAgentId ?? ''} density="console" /></div>
         {skillsAvailable ? (
           <button
             type="button"

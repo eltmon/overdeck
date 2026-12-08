@@ -507,11 +507,13 @@ describe('IssueDrawer', () => {
     vi.useRealTimers();
   });
 
+  // PAN-6327 D-9: #active-agent now targets the agent session on the Conversation tab.
   it('scrolls to active agent section when URL hash targets it', async () => {
+    vi.stubGlobal('fetch', mockFetch());
     const originalScrollIntoView = Element.prototype.scrollIntoView;
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
-    window.history.replaceState(null, '', '/?issue=PAN-1&tab=overview#active-agent');
+    window.history.replaceState(null, '', '/?issue=PAN-1&tab=conversation#active-agent');
 
     try {
       renderDrawer();
@@ -719,8 +721,7 @@ describe('IssueDrawer', () => {
     expect(within(screen.getByTestId('verification-gate-checks')).getByText('checks')).toHaveClass('font-mono', 'text-[10px]', 'text-muted-foreground');
   });
 
-  it('renders active agent card without the deleted stream excerpt and sends tell input', async () => {
-    const fetchMock = vi.spyOn(window, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ success: true }) } as Response);
+  it('does not render the Active agent card on the Overview tab (PAN-6327 D-9)', () => {
     useDashboardStore.setState({
       agentsById: {
         'agent-PAN-1': {
@@ -736,33 +737,25 @@ describe('IssueDrawer', () => {
           killCount: 0,
         },
       },
-      agentOutputById: {
-        'agent-PAN-1': ['Implementing drawer card'],
-      },
     } as Parameters<typeof useDashboardStore.setState>[0]);
     useDashboardStore.getState().openIssue('PAN-1', 'overview');
 
-    renderDrawer();
+    const { container } = renderDrawer();
 
-    expect(screen.getByTestId('active-agent-panel')).toHaveClass('border-l-[3px]', 'border-l-signal-review');
-    expect(within(screen.getByTestId('active-agent-panel')).getByText('agent-PAN-1')).toHaveClass('font-mono', 'text-[13px]');
-    expect(screen.getByText('WORK RUNNING').closest('[data-component="verb-badge"]')).toHaveClass('text-[9px]');
-    expect(screen.getByText(/GPT-5\.5 · claude-code · spend —/)).toHaveClass('text-right', 'font-mono');
-    // PAN-2908 C-DETAIL: the stream-excerpt box and its "No recent stream
-    // output" state are deleted — the conversation pane is the live view.
-    expect(screen.queryByTestId('active-agent-panel-stream')).not.toBeInTheDocument();
-    expect(screen.queryByText('No recent stream output')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('active-agent-panel')).toBeNull();
+    expect(screen.queryByLabelText('Tell agent-PAN-1')).toBeNull();
+    expect(container.querySelector('[data-section="DrawerActiveAgent"]')).toBeNull();
+  });
 
-    fireEvent.change(screen.getByLabelText('Tell agent-PAN-1'), { target: { value: 'Please continue' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  it('keeps the Active agent marker and the #active-agent target on the Conversation tab (PAN-6327 D-9)', () => {
+    vi.stubGlobal('fetch', mockFetch());
+    useDashboardStore.getState().openIssue('PAN-1', 'conversation');
 
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith('/api/agents/agent-PAN-1/tell', expect.objectContaining({
-        method: 'POST',
-        body: JSON.stringify({ message: 'Please continue' }),
-      }));
-    });
-    expect(screen.getByLabelText('Tell agent-PAN-1')).toHaveValue('');
+    const { container } = renderDrawer();
+
+    const session = container.querySelector('[data-section="DrawerAgentSession"]');
+    expect(session).toHaveAttribute('id', 'active-agent');
+    expect(session?.querySelector('[data-section="DrawerActiveAgent"]')).not.toBeNull();
   });
 
   it('renders the next step in the header: Merge filled, Open pull request outlined, then Actions', async () => {
@@ -1047,19 +1040,12 @@ describe('IssueDrawer', () => {
     expect(screen.queryByTestId('drawer-action-stop')).toBeNull();
   });
 
-  it('renders active agent placeholder when no agent is active', () => {
-    useDashboardStore.getState().openIssue('PAN-1', 'overview');
-
-    renderDrawer();
-
-    expect(screen.getByTestId('active-agent-panel')).toBeInTheDocument();
-    expect(screen.getByText('No active agent.')).toHaveClass('text-muted-foreground');
-  });
+  // PAN-6327 D-9: the Active agent card (and its empty placeholder) left the Overview tab.
 
   // PAN-5244 FR-18: every console inventory marker, on the tab that renders it.
   const MARKERS_BY_TAB: Array<{ tab: string; sections: string[] }> = [
-    { tab: 'conversation', sections: ['DrawerActionBar', 'PhaseTimeline', 'DrawerTabs', 'DrawerPausedBanner', 'DrawerAgentSession', 'StartAgentCta'] },
-    { tab: 'overview', sections: ['DrawerPickupSection / PickupGateControls', 'DrawerWorkspaceSection', 'UatEnvironmentPanel', 'DrawerActiveAgent', 'DrawerVerificationGates', 'DrawerReviewSpecialists', 'DrawerActivityRail / DrawerActivityPanel'] },
+    { tab: 'conversation', sections: ['DrawerActionBar', 'PhaseTimeline', 'DrawerTabs', 'DrawerPausedBanner', 'DrawerAgentSession', 'DrawerActiveAgent', 'StartAgentCta'] },
+    { tab: 'overview', sections: ['DrawerPickupSection / PickupGateControls', 'DrawerWorkspaceSection', 'UatEnvironmentPanel', 'DrawerVerificationGates', 'DrawerReviewSpecialists', 'DrawerActivityRail / DrawerActivityPanel'] },
     { tab: 'tasks', sections: ['DrawerTasksList'] },
     { tab: 'plan', sections: ['DrawerPlanPanel / XBriefViewer'] },
     { tab: 'artifacts', sections: ['DrawerArtifactsPanel'] },
