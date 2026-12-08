@@ -4,17 +4,17 @@
     "created": "2026-12-08T14:06:39Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6343: Contract gates: add a row for new HTTP routes (route-scopes telemetry list, no-loss matrix)",
-    "updated": "2026-12-08T14:17:10.060Z"
+    "updated": "2026-12-08T14:17:54.566Z"
   },
   "plan": {
     "id": "pan-6343",
     "title": "Contract gates: add a row for new HTTP routes (route-scopes telemetry list, no-loss matrix)",
-    "status": "proposed",
+    "status": "running",
     "uid": "31dfb8b3-d0c4-4768-89e8-a8ac8b60d48c",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-08T14:06:39Z",
-    "updated": "2026-12-08T14:17:10.060Z",
+    "updated": "2026-12-08T14:17:54.566Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6343",
@@ -250,5 +250,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
