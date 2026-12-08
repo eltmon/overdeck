@@ -599,8 +599,8 @@ describe('PipelineView', () => {
 
     fireEvent.click(screen.getByText('Ready to ship'));
 
-    expect(useDashboardStore.getState().drawer).toEqual({ issueId: 'PAN-1', tab: 'conversation' });
-    expect(window.location.search).toBe('?issue=PAN-1&tab=conversation');
+    expect(useDashboardStore.getState().drawer).toEqual({ issueId: 'PAN-1', tab: 'conversation', tabSource: 'pending' });
+    expect(window.location.search).toBe('?issue=PAN-1');
 
     useDashboardStore.getState().closeIssue();
 
@@ -727,7 +727,7 @@ describe('PipelineView', () => {
 
     // Enter opens the focused row.
     fireEvent.keyDown(document, { key: 'Enter' });
-    expect(useDashboardStore.getState().drawer).toEqual({ issueId: firstId, tab: 'conversation' });
+    expect(useDashboardStore.getState().drawer).toEqual({ issueId: firstId, tab: 'conversation', tabSource: 'pending' });
   });
 
   it('does not move row focus when typing inside an input', () => {

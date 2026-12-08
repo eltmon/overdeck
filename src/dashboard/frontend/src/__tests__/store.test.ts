@@ -153,11 +153,11 @@ describe('drawer store slice', () => {
     expect(window.location.search).toBe('?phase=ship')
   })
 
-  it('opens conversation-first from a URL that names an issue without a tab', () => {
+  it('opens on Conversation, pending, from a URL that names an issue without a tab before bootstrap', () => {
     window.history.replaceState(null, '', '/?issue=PAN-1')
     useDashboardStore.getState().syncDrawerFromUrl()
 
-    expect(useDashboardStore.getState().drawer).toEqual({ issueId: 'PAN-1', tab: 'conversation' })
+    expect(useDashboardStore.getState().drawer).toEqual({ issueId: 'PAN-1', tab: 'conversation', tabSource: 'pending' })
   })
 
   it('keeps the closed drawer value when the URL names no issue', () => {
@@ -182,8 +182,8 @@ describe('drawer store slice', () => {
 
     useDashboardStore.getState().openIssue('PAN-final')
 
-    expect(useDashboardStore.getState().drawer).toEqual({ issueId: 'PAN-final', tab: 'conversation' })
-    expect(window.location.search).toBe('?issue=PAN-final&tab=conversation')
+    expect(useDashboardStore.getState().drawer).toEqual({ issueId: 'PAN-final', tab: 'conversation', tabSource: 'pending' })
+    expect(window.location.search).toBe('?issue=PAN-final')
   })
 
   it('preserves drawer state through event reducer updates', () => {
@@ -191,6 +191,76 @@ describe('drawer store slice', () => {
     const next = applyEventReducer(state, makeEvent('agent.created', 1, { agentId: 'agent-1', agent: baseAgent }))
 
     expect(next.drawer).toEqual({ issueId: 'PAN-1', tab: 'overview' })
+  })
+
+  // ─── opening-tab rule (PAN-6326) ──────────────────────────────────────────
+
+  it('opens a backlog issue on Overview, writing no tab to the URL', () => {
+    useDashboardStore.setState({ bootstrapComplete: true })
+    useDashboardStore.getState().openIssue('PAN-1')
+
+    expect(useDashboardStore.getState().drawer).toEqual({ issueId: 'PAN-1', tab: 'overview', tabSource: 'auto' })
+    expect(window.location.search).toBe('?issue=PAN-1')
+  })
+
+  it('opens a planned issue on Plan', () => {
+    useDashboardStore.setState({
+      bootstrapComplete: true,
+      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'planned' } },
+    })
+    useDashboardStore.getState().openIssue('PAN-1')
+
+    expect(useDashboardStore.getState().drawer.tab).toBe('plan')
+  })
+
+  it('opens an issue with a live agent on Conversation', () => {
+    useDashboardStore.setState({ bootstrapComplete: true, agentsById: { 'agent-1': baseAgent } })
+    useDashboardStore.getState().openIssue('PAN-1')
+
+    expect(useDashboardStore.getState().drawer.tab).toBe('conversation')
+  })
+
+  it('focuses the waiting agent on Conversation and writes no agent to the URL', () => {
+    useDashboardStore.setState({
+      bootstrapComplete: true,
+      agentsById: { 'agent-1': { ...baseAgent, hasPendingQuestion: true } },
+    })
+    useDashboardStore.getState().openIssue('PAN-1')
+
+    expect(useDashboardStore.getState().drawer).toEqual({
+      issueId: 'PAN-1',
+      tab: 'conversation',
+      tabSource: 'auto',
+      agentId: 'agent-1',
+    })
+    expect(new URLSearchParams(window.location.search).has('agent')).toBe(false)
+  })
+
+  it('keeps a caller-named tab and writes it to the URL', () => {
+    useDashboardStore.setState({ bootstrapComplete: true })
+    useDashboardStore.getState().openIssue('PAN-1', 'tasks')
+
+    expect(useDashboardStore.getState().drawer).toEqual({ issueId: 'PAN-1', tab: 'tasks' })
+    expect(window.location.search).toBe('?issue=PAN-1&tab=tasks')
+  })
+
+  it('falls through to the rule when the URL names an unknown tab', () => {
+    useDashboardStore.setState({ bootstrapComplete: true })
+    window.history.replaceState(null, '', '/?issue=PAN-1&tab=nonsense')
+    useDashboardStore.getState().syncDrawerFromUrl()
+
+    expect(useDashboardStore.getState().drawer).toEqual({ issueId: 'PAN-1', tab: 'overview', tabSource: 'auto' })
+  })
+
+  it('keeps the chosen tab on a same-issue resync with no tab in the URL', () => {
+    useDashboardStore.setState({ bootstrapComplete: true })
+    useDashboardStore.getState().openIssue('PAN-1')
+    expect(useDashboardStore.getState().drawer.tab).toBe('overview')
+
+    useDashboardStore.setState({ agentsById: { 'agent-1': baseAgent } })
+    useDashboardStore.getState().syncDrawerFromUrl()
+
+    expect(useDashboardStore.getState().drawer.tab).toBe('overview')
   })
 })
 
