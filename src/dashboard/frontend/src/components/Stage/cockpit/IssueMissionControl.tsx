@@ -74,6 +74,10 @@ export function IssueMissionControl({ issueId, title, projectName, launcher, age
   const tab = current?.explicit ?? current?.opening?.value ?? 'conversation'
   const selectTab = (next: string) => {
     setTabState({ issueId, explicit: next, opening: current?.opening ?? null })
+    if (typeof window === 'undefined' || !urlBelongsTo(issueId)) return
+    const url = new URL(window.location.href)
+    url.searchParams.set('tab', next)
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
   }
   const headerTitle = record.issue?.title
     || (title && title.toUpperCase() !== issueId.toUpperCase() ? title : null)

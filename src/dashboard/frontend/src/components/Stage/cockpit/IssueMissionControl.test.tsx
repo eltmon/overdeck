@@ -421,6 +421,22 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
       renderMissionControl()
 
       expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-tab', 'overview')
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Conversation' }))
+
+      expect(window.location.search).toBe('?tab=terminal')
+    })
+
+    it('writes a tab click to the URL and keeps the other query parameters', () => {
+      window.history.replaceState(null, '', '/command-deck/overdeck/PAN-1661?foo=1')
+      const historyLength = window.history.length
+
+      renderMissionControl()
+      fireEvent.click(screen.getByRole('tab', { name: 'Terminal' }))
+
+      expect(window.location.search).toContain('foo=1')
+      expect(window.location.search).toContain('tab=terminal')
+      expect(window.history.length).toBe(historyLength)
     })
 
     it('focuses the waiting agent when the rule opens Conversation for it', () => {
