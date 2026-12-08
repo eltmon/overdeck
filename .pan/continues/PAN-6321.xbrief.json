@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6321",
+  "created": "2026-12-08T00:02:48.077Z",
+  "updated": "2026-12-08T00:02:48.077Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "portal-plan-dialog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6321",
+      "claimedAt": "2026-12-08T00:02:48.077Z"
+    }
+  }
+}
