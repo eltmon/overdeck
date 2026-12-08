@@ -238,7 +238,8 @@ export function IssuePipelineStrip({ issueId, agents, activeAgentId, onOpenAgent
     }
     return out;
   }, [agents]);
-  const waitingPhases = useMemo(() => waitingPhasesFor(agents), [agents]);
+  // No useMemo: the React Compiler memoizes this component (manual-memo ratchet).
+  const waitingPhases = waitingPhasesFor(agents);
   const livePhases = useMemo(() => {
     const out = new Set<Phase>();
     for (const pane of panes) {
