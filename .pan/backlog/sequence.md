@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-08T05:06:37Z · model: claude-opus-5-5 · open: 792_
+_Last sequenced: 2026-12-08T11:37:26Z · model: claude-opus-5-5 · open: 796_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -69,6 +69,7 @@ _Last sequenced: 2026-12-08T05:06:37Z · model: claude-opus-5-5 · open: 792_
 | 16 | PAN-6283 | M | high | ok |  |  | MCP OAuth approval card binds nothing about the requester; one click gives a LAN caller an operate token. Require code entry. |
 | 16 | PAN-6284 | S | high | ok |  |  | Isolated agent can commit .claude/settings.json into a forwarded --cwd subdir; deny **/.claude writes, no pre-trust of subdirs. |
 | 16 | PAN-6290 | S | high | ok |  |  | pan project rename-key refuses forever on dead-pid record locks; blocks the panopticon-cli to overdeck key rename on this machine. |
+| 16 | PAN-6335 | S | high | ok |  |  | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -97,6 +98,8 @@ _Last sequenced: 2026-12-08T05:06:37Z · model: claude-opus-5-5 · open: 792_
 | 20 | PAN-6285 | S | high | ok |  |  | Fork PR named feature/<issue> drives the review pipeline and can become the stored PR; require head.repo equal the project repo. |
 | 20 | PAN-6286 | S | high | ok |  |  | Agent message routes default sender to operator, bypassing the worker-pane guard and closing pan ask; derive sender from token. |
 | 20 | PAN-6287 | XS | high | ok |  |  | Memory hook routes take project/workspace/issue from the body, letting an agent read or write another workspace's memory. |
+| 20 | PAN-6332 | S | high | ok |  |  | Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules. |
+| 20 | PAN-6334 | S | high | ok |  |  | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 23 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
 | 24 | PAN-6093 | S | high | needs-refinement |  |  | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
@@ -113,6 +116,7 @@ _Last sequenced: 2026-12-08T05:06:37Z · model: claude-opus-5-5 · open: 792_
 | 30 | PAN-6124 | M | high | ok |  |  | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
 | 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
+| 30 | PAN-6333 | XS | medium | ok |  |  | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
@@ -1056,6 +1060,10 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
 
 New in-progress issue placed with the high-importance S fixes: the operator wants every panopticon name gone, and this bug makes the supported rename path impossible without hand-deleting lock files; the fix is scoped (pid liveness check, reuse existing staleness window) with tests and docs named.
 
+### PAN-6335 (rank 16)
+
+New follow-up from #6314: the confirmation step is already live, and if Android blocks the gestureless external-scheme hand-off then native app sign-in is broken today, so it ranks with the top security follow-ups despite being a one-off verification.
+
 ### PAN-5833 (rank 17)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
@@ -1116,10 +1124,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 
 New substrate issue: small change that removes an admission wait from about 17% of verifications.
 
-### PAN-6116 (rank 19)
-
-New substrate issue: typecheck lanes are the largest local CPU and memory consumer, and reruns are common, so a small change has broad effect.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1127,10 +1131,10 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-08T05:06:37Z",
+  "generatedAt": "2026-12-08T11:37:26Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 792,
+  "openCount": 796,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1965,6 +1969,19 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "planning": "auto"
     },
     {
+      "issue": "PAN-6335",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now.",
+      "rationale": "New follow-up from #6314: the confirmation step is already live, and if Android blocks the gestureless external-scheme hand-off then native app sign-in is broken today, so it ranks with the top security follow-ups despite being a one-off verification.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5833",
       "rank": 17,
       "size": "M",
@@ -2331,6 +2348,32 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "planning": "auto"
     },
     {
+      "issue": "PAN-6332",
+      "rank": 20,
+      "size": "S",
+      "importance": "high",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules.",
+      "rationale": "New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the sign-in or OAuth flow could act for the operator, so it ranks beside the other isolation fence fixes from PAN-6231.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6334",
+      "rank": 20,
+      "size": "S",
+      "importance": "high",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm.",
+      "rationale": "New follow-up from #6314: unconfirmed sign-ins leave lasting account state (and open-signup admission), a correctness and abuse gap that sits with the other PAN-6231 audit fixes at rank 20.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4675",
       "rank": 22,
       "size": "S",
@@ -2535,6 +2578,19 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "dependsOn": [],
       "why": "Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it.",
       "rationale": "New PAN-6231 follow-up with a substrate label. The body rates it low risk (sequencing metadata only) and allows documenting it as intended, so it sits with the other minor hardening at 30.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6333",
+      "rank": 30,
+      "size": "XS",
+      "importance": "medium",
+      "score": 48,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing.",
+      "rationale": "New test-only follow-up from #6314: the behavior already holds, so it is a cheap regression guard ranked below the functional audit fixes.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12530,6 +12586,34 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
     {
       "from": "PAN-6231",
       "to": "PAN-6303",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6231",
+      "to": "PAN-6332",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6231",
+      "to": "PAN-6333",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6231",
+      "to": "PAN-6334",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6231",
+      "to": "PAN-6335",
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.9
