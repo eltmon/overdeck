@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-08T01:35:36Z · model: claude-opus-5-5 · open: 796_
+_Last sequenced: 2026-12-08T02:17:27Z · model: claude-opus-5-5 · open: 795_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -16,7 +16,6 @@ _Last sequenced: 2026-12-08T01:35:36Z · model: claude-opus-5-5 · open: 796_
 | 8 | PAN-6162 | S | critical | ok |  |  | Sandbox mount-point placeholders (.bashrc, .gitconfig, .vscode...) show as untracked files and block pan done; exclude them at launch. |
 | 8 | PAN-6177 | M | critical | ok |  |  | A hung health-collection phase holds the spawn gate in "measuring" and refuses every start; bound phases, fail closed on agent count. |
 | 8 | PAN-6197 | XS | critical | ok |  |  | Forwarded pan verbs reject --help in isolated agents, so lint:skills (a required gate) fails inside the sandbox. |
-| 8 | PAN-6320 | M | critical | ok |  |  | Planning-finalize auto-start is refused when an indeterminate liveness probe counts as live, and never retried; work stalls silently. |
 | 9 | PAN-5685 | S | critical | ok |  |  | agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
@@ -848,10 +847,6 @@ New split from PAN-6174 (item 5). A collection phase with no timeout keeps syste
 
 New sandbox blocker ranked with PAN-6131/6133/6162: an isolated agent cannot pass the required lint gate without operator help, which blocks the PAN-6132 zero-prompt test. The fix (never forward an argv with --help) is tiny.
 
-### PAN-6320 (rank 8)
-
-New substrate bug ranked 8 with the other critical pipeline blockers: every planned issue can stall after finalize with no work agent and no visible signal (PAN-6315 sat 25 minutes). The root cause is verified at work-agent-lifecycle.ts:103 and the three-part fix is scoped; it is the start-gate twin of PAN-6316 and should reuse its helper.
-
 ### PAN-5685 (rank 9)
 
 Same class as PAN-5013 and PAN-4666: Herdr is the default backend, and a reader that only knows tmux makes blocked agents look idle to Needs-you and the pending-decision gate. Found while fixing PAN-5681; small and well located.
@@ -1124,6 +1119,10 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 
 New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
 
+### PAN-6115 (rank 19)
+
+New substrate issue: small change that removes an admission wait from about 17% of verifications.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1131,10 +1130,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-08T01:35:36Z",
+  "generatedAt": "2026-12-08T02:17:27Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 796,
+  "openCount": 795,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1276,19 +1275,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "dependsOn": [],
       "why": "Forwarded pan verbs reject --help in isolated agents, so lint:skills (a required gate) fails inside the sandbox.",
       "rationale": "New sandbox blocker ranked with PAN-6131/6133/6162: an isolated agent cannot pass the required lint gate without operator help, which blocks the PAN-6132 zero-prompt test. The fix (never forward an argv with --help) is tiny.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6320",
-      "rank": 8,
-      "size": "M",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Planning-finalize auto-start is refused when an indeterminate liveness probe counts as live, and never retried; work stalls silently.",
-      "rationale": "New substrate bug ranked 8 with the other critical pipeline blockers: every planned issue can stall after finalize with no work agent and no visible signal (PAN-6315 sat 25 minutes). The root cause is verified at work-agent-lifecycle.ts:103 and the three-part fix is scoped; it is the start-gate twin of PAN-6316 and should reuse its helper.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12642,27 +12628,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
     {
       "from": "PAN-6302",
       "to": "PAN-6303",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6320",
-      "to": "PAN-4554",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6320",
-      "to": "PAN-5529",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
-    },
-    {
-      "from": "PAN-6320",
-      "to": "PAN-5983",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
