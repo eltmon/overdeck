@@ -4,7 +4,13 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { scanImportClosure } from '../../../apps/desktop/scripts/import-closure.mjs';
-import { checkDesktopPackSize, findForbiddenPackages, SERVER_SKIP_PACKAGES } from '../../../apps/desktop/scripts/package-policy.mjs';
+import {
+  checkDesktopPackSize,
+  findForbiddenPackages,
+  SERVER_REQUIRED_PACKAGES,
+  SERVER_SKIP_PACKAGES,
+  withRequiredServerPackages,
+} from '../../../apps/desktop/scripts/package-policy.mjs';
 
 /**
  * PAN-5424: PAN-5358's namespace dynamic import of index-builder left a JSDoc
@@ -21,6 +27,18 @@ afterEach(() => {
 });
 
 describe('desktop package policy', () => {
+  it('adds playwright-core to the scanned server packages without changing the input (PAN-6336)', () => {
+    const scanned = new Set(['ws']);
+    const packages = withRequiredServerPackages(scanned);
+    expect([...packages].sort()).toEqual(['playwright-core', 'ws']);
+    expect([...scanned]).toEqual(['ws']);
+  });
+
+  it('never both requires and skips a server package (PAN-6336)', () => {
+    expect(SERVER_REQUIRED_PACKAGES).toContain('playwright-core');
+    expect(SERVER_REQUIRED_PACKAGES.filter((name) => SERVER_SKIP_PACKAGES.has(name))).toEqual([]);
+  });
+
   it('drops @huggingface/transformers matched only through a JSDoc example', () => {
     const dir = mkdtempSync(join(tmpdir(), 'desktop-package-policy-'));
     roots.push(dir);

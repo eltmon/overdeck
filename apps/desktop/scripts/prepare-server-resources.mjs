@@ -24,7 +24,9 @@
  * SERVER_SKIP_PACKAGES): bun-only modules (never imported under Node),
  * playwright (lazy import for artifact thumbnails, PAN-1645 — degrades
  * gracefully and would drag in browser binaries; playwright-core, the driver
- * without binaries, ships for native desktop tabs, PAN-6050 D-19), and
+ * without binaries, ships for native desktop tabs, PAN-6050 D-19, and is
+ * forced in through SERVER_REQUIRED_PACKAGES because the scanner misses it,
+ * PAN-6336), and
  * @huggingface/transformers, which is bundled into the server and only
  * falsely detected through a JSDoc string — installing it pulls in
  * onnxruntime (~720 MB, PAN-5424).
@@ -55,7 +57,7 @@ import * as OS from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { scanImportClosure } from "./import-closure.mjs";
-import { findForbiddenPackages, SERVER_SKIP_PACKAGES } from "./package-policy.mjs";
+import { findForbiddenPackages, SERVER_SKIP_PACKAGES, withRequiredServerPackages } from "./package-policy.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const desktopDir = join(__dirname, "..");
@@ -283,7 +285,9 @@ const ENTRY_POINTS = [
   "memory-fts-worker.js",
   "explorer-watch-child.js",
 ];
-const { seen, packages } = scanImportClosure(serverDir, ENTRY_POINTS, SERVER_SKIP_PACKAGES);
+const { seen, packages: scannedPackages } = scanImportClosure(serverDir, ENTRY_POINTS, SERVER_SKIP_PACKAGES);
+// PAN-6336: add the packages the scanner cannot see (playwright-core) before pinning.
+const packages = withRequiredServerPackages(scannedPackages);
 
 // Pin each external to the version actually installed at the repo root, so
 // the packaged server runs exactly what `pan up` runs. An external the root
