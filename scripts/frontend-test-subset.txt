@@ -56,6 +56,7 @@ src/components/CommandDeck/ProjectTree/ProjectIdentityChip.test.tsx
 src/components/CommandDeck/ProjectTree/ProjectNode.test.tsx
 src/components/CommandDeck/ProjectTree/featureStateBadge.test.ts
 src/components/CommandDeck/SessionView/SessionPanel.test.tsx
+src/components/CommandDeck/UatEnvironmentPanel.test.tsx
 src/components/CommandDeck/ZoneCOverviewTabs/__tests__/MarkdownTab.test.tsx
 src/components/CommandDeck/__tests__/CommandDeck.render-count.test.tsx
 src/components/CommandDeck/__tests__/ConversationActionMenu.addSkills.test.tsx
@@ -218,6 +219,7 @@ src/components/GodView/confluence/__tests__/rail-link.test.tsx
 src/components/GodView/confluence/__tests__/topbar-enrichment.test.tsx
 src/components/GodView/confluence/__tests__/useConfluenceData.test.ts
 src/components/HealthDashboard.test.tsx
+src/components/IssueActionMenu/IssueActionMenu.test.tsx
 src/components/IssueActionMenu/__tests__/IssueActionInlineBody.test.tsx
 src/components/IssueActionMenu/__tests__/useIssueActions.render-count.test.tsx
 src/components/KanbanBoard.test.tsx
@@ -319,6 +321,7 @@ src/components/Stage/cockpit/IssueMissionControl.header-title.test.tsx
 src/components/Stage/cockpit/IssueMissionControl.render-count.test.tsx
 src/components/Stage/cockpit/IssueMissionControl.sections.test.tsx
 src/components/Stage/cockpit/IssueMissionControl.test.tsx
+src/components/Stage/cockpit/StatusNarrative.render.test.tsx
 src/components/Stage/cockpit/StatusNarrative.test.ts
 src/components/Stage/launcherFocusStore.test.ts
 src/components/Stage/BrowserFloatingPlayer.test.tsx
@@ -379,10 +382,13 @@ src/components/__tests__/UsageLimitHoldCard.test.tsx
 src/components/__tests__/palette-anywhere-actions.test.ts
 src/components/__tests__/palette-fleet-hits.test.tsx
 src/components/backlog/__tests__/BacklogDAG.test.tsx
+src/components/backlog/__tests__/BacklogForecast.render.test.tsx
 src/components/backlog/__tests__/BacklogIssueActions.test.tsx
-src/components/backlog/__tests__/BacklogReadyCell.test.tsx
+src/components/backlog/__tests__/BacklogPickupCell.test.tsx
 src/components/backlog/__tests__/PickupGateControls.test.tsx
 src/components/backlog/__tests__/backlogTableSort.test.ts
+src/components/backlog/__tests__/pickupStatus.test.ts
+src/components/backlog/__tests__/usePickupState.test.tsx
 src/components/bots/__tests__/BotConnectDialog.test.tsx
 src/components/bots/__tests__/BotRow.test.tsx
 src/components/bots/__tests__/BotsPage.test.tsx
@@ -617,11 +623,14 @@ src/components/issue-view/IssueChecksPanel.test.tsx
 src/components/issue-view/IssueFlywheelAsks.test.tsx
 src/components/issue-view/IssueHeaderFacts.test.tsx
 src/components/issue-view/IssueHeaderTitle.test.tsx
+src/components/issue-view/IssueNextStep.test.tsx
 src/components/issue-view/IssuePipelineStrip.test.tsx
 src/components/issue-view/IssueTitleRow.test.tsx
 src/components/issue-view/ShipProgress.test.tsx
 src/components/issue-view/StackDrawer.test.tsx
+src/components/issue-view/VerificationGates.test.tsx
 src/components/issue-view/derivations.test.ts
+src/components/issue-view/issueNextSteps.test.ts
 src/components/issue-view/useIssueRecord.test.tsx
 src/components/merge-train/train/__tests__/BatchCard.test.tsx
 src/components/merge-train/train/__tests__/CarStatusPill.test.tsx

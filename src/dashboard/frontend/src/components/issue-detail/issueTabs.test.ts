@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { entryClickValue, openingIssueTab, resolveIssueTab } from './issueTabs';
+import { ISSUE_DETAIL_TABS, entryClickValue, openingIssueTab, resolveIssueTab } from './issueTabs';
 
 describe('resolveIssueTab', () => {
   it.each([
@@ -46,6 +46,16 @@ describe('entryClickValue', () => {
     expect(entryClickValue('changes', 'conversation')).toBe('files');
     expect(entryClickValue('activity', 'overview')).toBe('activity');
     expect(entryClickValue('overview', 'files')).toBe('overview');
+  });
+});
+
+describe('ISSUE_DETAIL_TABS', () => {
+  it('lists Overview first and labels it Overview', () => {
+    expect(ISSUE_DETAIL_TABS[0]).toEqual({ id: 'overview', label: 'Overview' });
+    expect(ISSUE_DETAIL_TABS.map((tab) => tab.id)).toEqual([
+      'overview', 'session', 'tasks', 'plan', 'changes', 'activity', 'decisions', 'discussion', 'skills',
+    ]);
+    expect(ISSUE_DETAIL_TABS.some((tab) => (tab.label as string) === 'Details')).toBe(false);
   });
 });
 

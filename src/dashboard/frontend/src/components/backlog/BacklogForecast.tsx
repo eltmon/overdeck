@@ -1,9 +1,14 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Layers, Play } from 'lucide-react';
+import { BlocksMainBadge, PickupBadge } from './PickupBadge';
+import type { PickupStatus } from './pickupStatus';
 
 // PAN-2005: the Pickup Forecast view. Renders the order the Flywheel will actually
 // pick up work (waves + lanes) from GET /api/backlog/forecast, which is computed by
 // the shared pickup module (single source of truth — never diverges from the Flywheel).
+// PAN-6327: the cards show the pickup status badge the backlog list and the issue
+// view use; the page passes it in (statusOf), so the forecast computes no status.
 
 export interface PipelineState {
   ready: boolean; planned: boolean; parked: boolean; vetoed: boolean;
@@ -50,29 +55,26 @@ export function groupWaveByEpic(cards: readonly ForecastNode[], childToEpic: Rea
 
 const IMP_CLASS: Record<string, string> = { critical: 'crit', high: 'high', medium: 'medium', low: 'low' };
 
-function Chips({ s }: { s: PipelineState }) {
+function Chips({ n, statusOf }: { n: ForecastNode; statusOf?: (issueId: string) => PickupStatus | undefined }) {
+  const status = statusOf?.(n.issue);
+  if (!status && !n.state.blocksMain) return null;
   return (
     <div className="bkf-chips">
-      {s.inPipeline && <span className="bkf-chip run"><span className="bkf-dot" />in flight</span>}
-      {s.blocksMain && <span className="bkf-chip blocksmain">🔴 blocks main</span>}
-      {s.vetoed && <span className="bkf-chip vetoed">⛔ vetoed</span>}
-      {s.objection && <span className="bkf-chip objection">🛑 objection</span>}
-      {s.parked && <span className="bkf-chip parked">⏸ parked</span>}
-      {s.ready && <span className="bkf-chip ready">✓ ready</span>}
-      {s.planned && <span className="bkf-chip planned">planned</span>}
-      {s.planned && s.released && <span className="bkf-chip released">▶ released</span>}
-      {s.planned && !s.released && !s.parked && !s.vetoed && !s.objection && !s.inPipeline && <span className="bkf-chip needsrelease">needs release</span>}
-      {!s.planned && !s.parked && !s.vetoed && !s.objection && <span className="bkf-chip needsplan">needs plan</span>}
+      {status ? <PickupBadge status={status} /> : null}
+      {n.state.blocksMain ? <BlocksMainBadge /> : null}
     </div>
   );
 }
 
 function EpicTag({ epicId, epicTitle }: { epicId?: string; epicTitle?: string }) {
   if (!epicId) return null;
-  return <span className="bkf-epictag" title={epicTitle || epicId}>▣ {epicId}</span>;
+  return <span className="bkf-epictag" title={epicTitle || epicId}><Layers aria-hidden className="mr-[3px] inline h-[10px] w-[10px] align-[-1px]" />{epicId}</span>;
 }
 
-function Card({ n, onSelect, epicId, epicTitle }: { n: ForecastNode; onSelect?: (id: string) => void; epicId?: string; epicTitle?: string }) {
+function Card({ n, onSelect, epicId, epicTitle, statusOf }: {
+  n: ForecastNode; onSelect?: (id: string) => void; epicId?: string; epicTitle?: string;
+  statusOf?: (issueId: string) => PickupStatus | undefined;
+}) {
   const cls = ['bkf-card', IMP_CLASS[n.importance] ?? 'medium'];
   if (n.state.inPipeline) cls.push('pipe');
   if (n.state.blocksMain) cls.push('blocksmain');
@@ -88,12 +90,59 @@ function Card({ n, onSelect, epicId, epicTitle }: { n: ForecastNode; onSelect?: 
       </div>
       <div className="bkf-ttl">{n.title || n.why || n.issue}</div>
       <EpicTag epicId={epicId} epicTitle={epicTitle} />
-      <Chips s={n.state} />
+      <Chips n={n} statusOf={statusOf} />
     </div>
   );
 }
 
-export function BacklogForecast({ className, n = 5, onSelectIssue }: { className?: string; n?: number; onSelectIssue?: (id: string) => void }) {
+export type ForecastShowStatus = 'needsrelease' | 'needsplan' | 'notready';
+
+/** PAN-6327: the empty waves state says what is missing, from the page's status counts. */
+function EmptyWaves({ counts, onShowStatus }: {
+  counts?: { needsrelease: number; needsplan: number };
+  onShowStatus?: (status: ForecastShowStatus) => void;
+}) {
+  let text: string;
+  let status: ForecastShowStatus;
+  let action: string;
+  if (counts && counts.needsrelease > 0) {
+    const n = counts.needsrelease;
+    text = n === 1 ? 'Nothing is pickable. 1 planned issue waits for your release.' : `Nothing is pickable. ${n} planned issues wait for your release.`;
+    status = 'needsrelease';
+    action = 'Show them';
+  } else if (counts && counts.needsplan > 0) {
+    const n = counts.needsplan;
+    text = n === 1 ? 'Nothing is pickable. 1 ready issue has no plan.' : `Nothing is pickable. ${n} ready issues have no plan.`;
+    status = 'needsplan';
+    action = 'Show them';
+  } else {
+    text = 'Nothing is pickable. No issue is marked ready.';
+    status = 'notready';
+    action = 'Show the backlog';
+  }
+  return (
+    <div className="bkf-emptywaves" data-testid="forecast-empty">
+      <span>{text}</span>
+      {onShowStatus ? (
+        <button type="button" className="ml-[6px] text-primary-ink underline underline-offset-2 hover:text-foreground" onClick={() => onShowStatus(status)}>
+          {action}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+export function BacklogForecast({ className, n = 5, onSelectIssue, statusOf, counts, onShowStatus }: {
+  className?: string;
+  n?: number;
+  onSelectIssue?: (id: string) => void;
+  /** PAN-6327: the page's pickup status for an issue (one map for the list, the chips and the forecast). */
+  statusOf?: (issueId: string) => PickupStatus | undefined;
+  /** PAN-6327: how many issues wait for release or need a plan, from the same map. */
+  counts?: { needsrelease: number; needsplan: number };
+  /** PAN-6327: show the backlog list filtered to one status. */
+  onShowStatus?: (status: ForecastShowStatus) => void;
+}) {
   const [sub, setSub] = useState<'waves' | 'lanes'>('waves');
   const { data, isLoading, error } = useQuery<ForecastResponse>({
     queryKey: ['backlog-forecast', n],
@@ -127,7 +176,7 @@ export function BacklogForecast({ className, n = 5, onSelectIssue }: { className
           <Stat k="Ready" v={stats.ready} c="go" />
           <Stat k="Planned" v={stats.planned} c="info" />
           <Stat k="Pickable" v={stats.pickable} c="go" />
-          <Stat k="Needs planning" v={stats.needsPlanning} c="warn" />
+          <Stat k="Needs plan" v={stats.needsPlanning} c="warn" />
           <Stat k="Needs release" v={stats.needsRelease} c="warn" />
           <Stat k="Released" v={stats.released} c="go" />
           <Stat k="Objection" v={stats.objection} c="danger" />
@@ -146,11 +195,11 @@ export function BacklogForecast({ className, n = 5, onSelectIssue }: { className
       {sub === 'waves' && (
         <div className="bkf-waves">
           <div className="bkf-wcol now">
-            <div className="bkf-wh">▶ Running now <span className="c">{data.inFlight.length}</span></div>
+            <div className="bkf-wh"><Play aria-hidden className="h-[10px] w-[10px]" />Running now <span className="c">{data.inFlight.length}</span></div>
             <div className="bkf-wstack">
               {data.inFlight.map((nn) => {
                 const epic = childToEpic.get(nn.issue);
-                return <Card key={nn.issue} n={nn} onSelect={onSelectIssue} epicId={epic} epicTitle={epic ? epicTitle.get(epic) : undefined} />;
+                return <Card key={nn.issue} n={nn} onSelect={onSelectIssue} epicId={epic} epicTitle={epic ? epicTitle.get(epic) : undefined} statusOf={statusOf} />;
               })}
               {data.inFlight.length === 0 && <div className="bkf-empty">nothing in flight</div>}
             </div>
@@ -163,13 +212,13 @@ export function BacklogForecast({ className, n = 5, onSelectIssue }: { className
                   <div key={group.epic ?? `orphan-${group.cards[0]?.issue ?? groupIndex}`} className={group.epic ? 'bkf-epicrun' : undefined}>
                     {group.epic && (
                       <div className="bkf-epichead" title={epicTitle.get(group.epic) || group.epic}>
-                        ▣ {group.epic}{epicTitle.get(group.epic) ? ` · ${epicTitle.get(group.epic)}` : ''}
+                        <Layers aria-hidden className="mr-[3px] inline h-[10px] w-[10px] align-[-1px]" />{group.epic}{epicTitle.get(group.epic) ? ` · ${epicTitle.get(group.epic)}` : ''}
                       </div>
                     )}
                     <div className="bkf-wstack">
                       {group.cards.map((nn) => {
                         const epic = childToEpic.get(nn.issue);
-                        return <Card key={nn.issue} n={nn} onSelect={onSelectIssue} epicId={epic} epicTitle={epic ? epicTitle.get(epic) : undefined} />;
+                        return <Card key={nn.issue} n={nn} onSelect={onSelectIssue} epicId={epic} epicTitle={epic ? epicTitle.get(epic) : undefined} statusOf={statusOf} />;
                       })}
                     </div>
                   </div>
@@ -177,13 +226,7 @@ export function BacklogForecast({ className, n = 5, onSelectIssue }: { className
               </div>
             </div>
           ))}
-          {data.waves.length === 0 && (
-            <div className="bkf-emptywaves">
-              No auto-pickable work. An issue must be <b>Ready</b> (marked workable), <b>Planned</b> (has a spec + tasks),
-              <b>and Released</b> (operator reviewed the plan and released it for pickup — PAN-2059) to enter a wave.
-              Plan the ones in <b>Needs planning</b>, then <b>Release</b> the ones in <b>Needs release</b>.
-            </div>
-          )}
+          {data.waves.length === 0 && <EmptyWaves counts={counts} onShowStatus={onShowStatus} />}
         </div>
       )}
 
@@ -254,17 +297,6 @@ const BKF_CSS = `
   .bkf-ttl { font-size:11px; font-weight:500; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; color:var(--foreground); }
   .bkf-epictag { align-self:flex-start; font-size:8.5px; font-weight:500; letter-spacing:.04em; padding:1px 5px; border-radius:4px; border:1px solid color-mix(in srgb,var(--primary) 38%,transparent); color:var(--foreground); background:color-mix(in srgb,var(--primary) 10%,transparent); max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .bkf-chips { display:flex; gap:4px; flex-wrap:wrap; }
-  .bkf-chip { font-size:8.5px; font-weight: 500; padding:1px 5px; border-radius:4px; border:1px solid; }
-  .bkf-chip.run { color:var(--info-foreground); border-color:color-mix(in srgb,var(--info) 32%,transparent); background:color-mix(in srgb,var(--info) 9%,transparent); display:inline-flex; gap:3px; align-items:center; }
-  .bkf-chip.ready { color:var(--success-foreground); border-color:color-mix(in srgb,var(--success) 32%,transparent); background:color-mix(in srgb,var(--success) 9%,transparent); }
-  .bkf-chip.planned { color:var(--info-foreground); border-color:color-mix(in srgb,var(--info) 30%,transparent); background:color-mix(in srgb,var(--info) 8%,transparent); }
-  .bkf-chip.parked { color:var(--warning-foreground); border-color:color-mix(in srgb,var(--warning) 34%,transparent); background:color-mix(in srgb,var(--warning) 9%,transparent); }
-  .bkf-chip.vetoed { color:var(--muted-foreground); border-color:var(--border); background:var(--accent); }
-  .bkf-chip.blocksmain { color:var(--destructive-foreground); border-color:color-mix(in srgb,var(--destructive) 38%,transparent); background:color-mix(in srgb,var(--destructive) 9%,transparent); }
-  .bkf-chip.objection { color:var(--destructive-foreground); border-color:color-mix(in srgb,var(--destructive) 40%,transparent); background:color-mix(in srgb,var(--destructive) 11%,transparent); }
-  .bkf-chip.released { color:var(--success-foreground); border-color:color-mix(in srgb,var(--success) 40%,transparent); background:color-mix(in srgb,var(--success) 12%,transparent); }
-  .bkf-chip.needsrelease { color:var(--muted-foreground); border-color:color-mix(in srgb,var(--warning) 30%,transparent); background:color-mix(in srgb,var(--warning) 7%,transparent); }
-  .bkf-chip.needsplan { color:var(--muted-foreground); border-color:var(--border); background:var(--accent); }
   .bkf-dot { width:5px; height:5px; border-radius:50%; background:currentColor; }
   .bkf-gantt { border:1px solid var(--border); border-radius:12px; background:color-mix(in srgb,var(--background) 92%,var(--color-white)); padding:14px 16px; }
   .bkf-lane { display:flex; align-items:center; height:48px; }

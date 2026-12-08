@@ -6,7 +6,9 @@ export type IssueTabValue =
   | 'activity' | 'history' | 'decisions' | 'discussion' | 'skills' | 'overview';
 
 // PAN-5253: one tab set. Ids are stable; labels and order are not.
+// PAN-6327 D-8: Overview (formerly Details) comes first.
 export const ISSUE_DETAIL_TABS = [
+  { id: 'overview', label: 'Overview' },
   { id: 'session', label: 'Conversation' },
   { id: 'tasks', label: 'Tasks' },
   { id: 'plan', label: 'Plan' },
@@ -15,7 +17,6 @@ export const ISSUE_DETAIL_TABS = [
   { id: 'decisions', label: 'Decisions' },
   { id: 'discussion', label: 'Discussion' },
   { id: 'skills', label: 'Skills' },
-  { id: 'overview', label: 'Details' },
 ] as const;
 
 export interface ResolvedIssueTab { entry: IssueTabEntryId; view: IssueTabView | null; value: IssueTabValue }

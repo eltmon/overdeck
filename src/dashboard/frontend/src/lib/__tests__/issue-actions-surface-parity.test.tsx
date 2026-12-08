@@ -306,7 +306,10 @@ function surfaceContexts(sessionPresence: StateFixture['sessionPresence']): Surf
   };
 }
 
-const STRIP_SURFACES = new Set<Surface>(['cockpit', 'board', 'drawer']);
+// PAN-6327: the drawer and the Stage tab show the next step (enabled actions
+// only, each also listed in the Actions menu) instead of the primary strip, so
+// only the board still renders gated primaries inline.
+const STRIP_SURFACES = new Set<Surface>(['board']);
 
 export function expectedActions(
   registry: ActionRegistry,
@@ -328,9 +331,9 @@ export function expectedActions(
   }
 
   const layout = layoutForState(registry.issue, state);
-  const enabledPinKeys = surface === 'drawer' || surface === 'cockpit'
-    ? new Set(layout.all.filter((view) => view.action.key === 'viewPr' && view.enabled).map((view) => view.action.key))
-    : new Set<string>();
+  // PAN-6327: no surface pins Open pull request any more; the header's next
+  // step lists it inline and the Actions menu lists it in its group.
+  const enabledPinKeys = new Set<string>();
   // PAN-4198 (FR-1): the grouped body lists the enabled, menu-placed entries.
   const menuRows = layout.all.filter((view) => view.enabled && view.action.placement === 'menu');
   const enabledPrimaryKeys = new Set(layout.primary.filter((view) => view.enabled).map((view) => view.action.key));
@@ -735,5 +738,20 @@ describe('issue action cross-surface parity', () => {
       actions: Object.fromEntries(Object.entries(expected.actions).filter(([id]) => id !== missingExtra)),
       sessionExtras: expected.sessionExtras.filter((id) => id !== missingExtra),
     })).toThrow(/missing session extra/);
+  });
+
+  // PAN-6327 FR-4: the header's Actions menu reaches every action the old
+  // primary strip and its overflow listed, in every phase.
+  it.each(STATE_FIXTURES.map((fixture) => ({ fixture })))('$fixture.name: the header reaches every enabled strip action', ({ fixture }) => {
+    const context = surfaceContexts(fixture.sessionPresence);
+    renderSurface('drawer', fixture, context);
+    const actual = observeSurface('drawer');
+
+    const layout = layoutForState(REGISTRY.issue, fixture.state);
+    const oldStrip = [...layout.primary, ...layout.secondary, ...layout.overflow]
+      .filter((view) => view.enabled && view.action.placement === 'menu');
+    for (const view of oldStrip) {
+      expect(actual.actions[issueId(view.action.key)], view.action.key).toBe(true);
+    }
   });
 });

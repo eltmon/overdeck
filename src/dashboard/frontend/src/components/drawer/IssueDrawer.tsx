@@ -128,11 +128,12 @@ export function IssueDrawer() {
                       href={href}
                       target="_blank"
                       rel="noopener noreferrer"
+                      data-testid="header-tracker-link"
                       title={`Open ${drawer.issueId} on its tracker`}
-                      className="inline-flex h-[26px] shrink-0 items-center gap-[6px] rounded-[var(--radius)] border border-border px-[9px] text-[12px] font-medium text-body-foreground transition-colors hover:bg-accent hover:text-foreground"
+                      aria-label={`Open ${drawer.issueId} on its tracker`}
+                      className="inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[var(--radius)] border border-border text-body-foreground transition-colors hover:bg-accent hover:text-foreground"
                     >
-                      <ExternalLink className="h-[14px] w-[14px]" />
-                      Issue
+                      <ExternalLink aria-hidden className="h-[14px] w-[14px]" />
                     </a>
                   ) : null;
                 })()}

@@ -25,7 +25,12 @@ function actionButtonClass(action: UatAction): string {
   return 'inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-border px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent';
 }
 
-export function UatEnvironmentPanel({ issueId, className = '' }: { issueId: string; className?: string }) {
+export function UatEnvironmentPanel({ issueId, className = '', bare = false }: {
+  issueId: string;
+  className?: string;
+  /** PAN-6327: inside the Overview's Workspace section: no card, and the label reads "Preview". */
+  bare?: boolean;
+}) {
   const ws = useWorkspaceQuery(issueId).data;
   const queryClient = useQueryClient();
   const [pendingActionId, setPendingActionId] = useState<string | null>(null);
@@ -55,11 +60,11 @@ export function UatEnvironmentPanel({ issueId, className = '' }: { issueId: stri
     <section
       data-section="uat-environment"
       data-testid="uat-environment-panel"
-      className={`rounded-[var(--radius)] border border-border bg-card p-[14px] ${className}`}
+      className={`${bare ? 'mt-[10px]' : 'rounded-[var(--radius)] border border-border bg-card p-[14px]'} ${className}`}
     >
       <div className="mb-[8px] flex items-center gap-2">
         <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-          UAT environment
+          {bare ? 'Preview' : 'UAT environment'}
         </div>
         <div className="ml-auto flex items-center gap-1.5">
           {stackActions.map((action) => (

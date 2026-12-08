@@ -533,4 +533,95 @@ describe('IssueActionMenu', () => {
       expect(within(menu).getAllByTestId('issue-action-watchPlanning')[0]).toBeEnabled();
     });
   });
+
+  describe('next-step mode (PAN-6327)', () => {
+    // A planned issue with a stopped agent: Start work and Show plan and tasks are enabled.
+    function mockPlannedIssue() {
+      mockStore({ currentIssue: issue({ hasPlan: true, hasTasks: true, workspacePath: '/tmp/pan-1' }), currentAgent: agent() });
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/planning-state')) return Response.json({ hasPlan: true, hasTasks: true, tasksCount: 2, planningComplete: true });
+        if (url.includes('/api/workspaces/')) return Response.json({ exists: true, issueId: 'PAN-1', path: '/tmp/pan-1' });
+        if (url.includes('/has-session')) return Response.json({ lifecycle: { canResumeSession: false } });
+        return Response.json({ success: true });
+      }));
+    }
+
+    it('renders the filled step and the outlined step with their classes', () => {
+      mockPlannedIssue();
+      renderMenu(
+        <IssueActionMenu
+          issueId="PAN-1"
+          mode="next-step"
+          steps={[{ kind: 'action', key: 'startAgent', style: 'fill' }, { kind: 'action', key: 'tasks', style: 'outline' }]}
+        />,
+      );
+
+      const start = screen.getByTestId('issue-action-startAgent');
+      const tasks = screen.getByTestId('issue-action-tasks');
+      expect(start).toHaveClass('bg-primary');
+      expect(start).toHaveClass('whitespace-nowrap');
+      expect(tasks).toHaveClass('border-border');
+      expect(tasks).not.toHaveClass('bg-primary');
+      // A pane narrower than 560px shows only the filled button.
+      expect(tasks.parentElement).toHaveClass('hidden');
+      expect(tasks.parentElement).toHaveClass('@[560px]:inline-flex');
+      expect(screen.getAllByRole('button').filter((button) => button.classList.contains('bg-primary'))).toHaveLength(1);
+    });
+
+    it('labels the menu button Actions', () => {
+      renderMenu(<IssueActionMenu issueId="PAN-1" mode="next-step" steps={[]} />);
+
+      const trigger = screen.getByTestId('issue-action-overflow-button');
+      expect(trigger).toHaveTextContent('Actions');
+      expect(trigger).not.toHaveTextContent(/more/);
+      expect(trigger).toHaveAttribute('aria-label', 'Issue actions');
+    });
+
+    it('skips a step whose action is not enabled', () => {
+      mockPlannedIssue();
+      renderMenu(
+        <IssueActionMenu
+          issueId="PAN-1"
+          mode="next-step"
+          steps={[{ kind: 'action', key: 'merge', style: 'fill' }, { kind: 'action', key: 'startAgent', style: 'outline' }]}
+        />,
+      );
+
+      expect(screen.queryByTestId('issue-action-merge')).not.toBeInTheDocument();
+      expect(screen.getByTestId('issue-action-startAgent')).toBeInTheDocument();
+    });
+
+    it('renders the leading slot before the steps', () => {
+      mockPlannedIssue();
+      renderMenu(
+        <IssueActionMenu
+          issueId="PAN-1"
+          mode="next-step"
+          leading={<button type="button" data-testid="leading-release">Release for pickup</button>}
+          steps={[{ kind: 'action', key: 'startAgent', style: 'outline' }]}
+        />,
+      );
+
+      const leading = screen.getByTestId('leading-release');
+      expect(leading.compareDocumentPosition(screen.getByTestId('issue-action-startAgent')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('lists Message agent and Finish work and start review in the Actions menu for a working issue', () => {
+      mockStore({
+        currentIssue: issue({ status: 'In Progress', state: 'in_progress', hasPlan: true, hasTasks: true, workspacePath: '/tmp/pan-1' }),
+        currentAgent: agent({ status: 'running' }),
+        derived: { 'PAN-1': { issueId: 'PAN-1', state: 'working' } },
+        panes: { 'pane-work': { id: 'pane-work', issue: 'PAN-1', role: 'work', harness: 'claude-code', model: 'claude-opus-5', state: 'working' } },
+      });
+
+      renderMenu(<IssueActionMenu issueId="PAN-1" mode="next-step" steps={[]} />);
+
+      expect(screen.queryByTestId('issue-action-tell')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('issue-action-overflow-button'));
+      const menu = screen.getByTestId('issue-action-overflow-menu');
+      expect(within(menu).getAllByText('Message agent').length).toBeGreaterThan(0);
+      expect(within(menu).getAllByText('Finish work and start review').length).toBeGreaterThan(0);
+    });
+  });
 });

@@ -1,0 +1,1971 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-08T01:20:23Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6327: Issue view and pickup controls redesign: next-step header, Overview tab, one pickup panel, backlog pickup column and forecast",
+    "updated": "2026-12-08T01:22:22.542Z"
+  },
+  "plan": {
+    "id": "pan-6327",
+    "title": "Issue view and pickup controls redesign: next-step header, Overview tab, one pickup panel, backlog pickup column and forecast",
+    "status": "running",
+    "uid": "0207caca-a16f-435b-bc42-810b5ff04841",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-08T01:20:23Z",
+    "updated": "2026-12-08T01:22:22.542Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6327",
+        "label": "PAN-6327",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6327/.pan/drafts/pan-6327.md",
+        "label": "PRD draft (.pan/drafts/pan-6327.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "docs/design/mockups/issue-view-rethink-pan-6327.html",
+        "label": "Approved interactive mockup",
+        "type": "design"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "issue-view",
+      "backlog",
+      "pickup",
+      "ux"
+    ],
+    "metadata": {
+      "sizeJustification": "The defect being fixed is one pickup state shown in three vocabularies (issue view, backlog list, forecast). pickupStatus, usePickupState and PickupPanel are shared by all three surfaces, and shipping one surface without the others leaves two vocabularies live, which is the problem the issue exists to remove. The operator approved the PRD and the mockup as one issue on 2026-12-07. Much of the file count is tests and one-line CI-subset registrations; the work is split into 25 small items with explicit edges so slots can run independent items in parallel.",
+      "canonicalFilename": "2026-12-08-PAN-6327-issue-view-and-pickup-controls-redesign-next-step-header-overview-tab-one-pickup-panel-backlog-pickup-column-and-forecast.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The issue view header is one fixed-height row whose action labels wrap into a 92px column at the drawer's full width. The pickup controls are three permanent switches plus a four-group panel with internal names and emoji, and two of its texts are false (Blocks main does not affect pickup; nothing reads the Planning mode). The backlog list and the forecast show the same pickup state with two more vocabularies, and the Details tab's right column is five unrelated cards.",
+      "Proposal": "Implement the operator-approved PRD .pan/drafts/pan-6327.md: a three-row header that shows only the next step plus an Actions menu; one pure pickupStatus function (Not ready, Needs plan, Needs release, Pickable, Parked, Vetoed, Objection, In flight) used by the header chip, the pickup panel, the backlog Pickup column, its filter chips and the forecast; one rebuilt PickupPanel with true wording and no Planning mode control; Details renamed Overview and moved first, with Pickup, Verification and Workspace as its right column and the Active agent card removed. Two server routes gain fields; no new route.",
+      "NonGoals": "- No pickup bypass for Blocks main and no reader for the sequence.md planning field (D-6, D-7).\n- No change to isAutoPickable, the tracker labels, sequence.md, the Flywheel skill, or the forecast route (its waves and stat bar keep treating an existing workspace as in flight).\n- No new HTTP route; only fields added to GET /api/backlog/issue-state and GET /api/backlog/sequence.\n- No change to which tab an issue opens on or what the URL carries (PAN-6326 owns openingIssueTab, tabSource and the URL code).\n- No removal of the planning field or of POST /api/backlog/sequence/planning on the server.\n- No redesign of the Tasks, Plan, Changes, Activity, Decisions, Discussion or Skills tab bodies; no change to the Flywheel page Auto-pickup switch or the needs-you banner text.\n- No \"Answer\" header button for a waiting agent; the needs-you banner carries it.\n- No fix for the live-data defects of 2026-12-06 (\"No workspace yet\" with a running agent; a UAT stack at 0/5 healthy with a green check).\n- No change to the primary-strip, overflow-only or inline modes of IssueActionMenu or to its rail-density users.\n- No deletion of ResourcesFacet, ActiveAgentPanel, PickupGateCard.tsx or OverviewTab.tsx.\n- No raise of any file-size allowlist cap."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep PAN-6327 as one issue with a sizeJustification instead of splitting it into sibling issues.",
+        "rationale": "One status vocabulary across three surfaces is the defect; a partial ship leaves two vocabularies live. The operator approved the PRD and the mockup as one issue."
+      },
+      {
+        "summary": "usePickupState lands first as a new file with its own test; the PickupPanel item removes the old copies from PickupGateControls.tsx.",
+        "rationale": "Each item keeps the tree green and is reviewable alone; together the two items are the move the PRD asks for."
+      },
+      {
+        "summary": "PickupGateControls keeps rendering PickupGateStrip, with PickupPanel as its children, until the PickupChip item deletes it.",
+        "rationale": "IssueDetail renders the strip variant; deleting the strip before the chip exists would break the build."
+      },
+      {
+        "summary": "Update features/flywheel.mdx (four paragraphs) in the docs item; docs/FLYWHEEL.md needs no change.",
+        "rationale": "flywheel.mdx describes the Gate and Ready columns and the old pickup controls that this issue removes; FLYWHEEL.md line 122 already matches D-6."
+      },
+      {
+        "summary": "Screenshot verification is attached to the items that own each surface rather than to a separate diff-less item.",
+        "rationale": "pan task done checks an Item: trailer on a pushed commit; a screenshot-only item has no commit to carry it."
+      },
+      {
+        "summary": "One-line sorted insertions into scripts/frontend-test-subset.txt do not create dependency edges.",
+        "rationale": "They land at distinct sorted positions and merge cleanly; edges would serialize independent items for no reason."
+      }
+    ],
+    "items": [
+      {
+        "id": "srv-issue-state-fields",
+        "title": "Return rank, autoPickupBacklog and activeBookMember from GET /api/backlog/issue-state",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/backlog.ts",
+            "tests/unit/dashboard/routes/backlog-issue-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --configLoader runner tests/unit/dashboard/routes/backlog-issue-state.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "backlog-issue-state.test.ts passes including the three new tests",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-1. In src/dashboard/server/routes/backlog.ts (getBacklogIssueStateRoute, search `const getBacklogIssueStateRoute`): import activeOrderBookIssues from ../../../lib/cloister/flywheel.js; compute activeBookMember with Effect.promise over activeOrderBookIssues(root) (root = the project path when it exists on disk, else process.cwd()), catching to false; record rank = node.rank when the issue is in sequence.md, else null; add rank, autoPickupBacklog: isFlywheelAutoPickupBacklog() and activeBookMember to the jsonResponse. No execSync or *Sync child-process call. Add the three named WI-1 tests to tests/unit/dashboard/routes/backlog-issue-state.test.ts, mocking ../../../lib/cloister/flywheel.js."
+        },
+        "items": [
+          {
+            "id": "srv-issue-state-fields.ac1",
+            "title": "Given an issue ranked 6 in sequence.md, when GET /api/backlog/issue-state?issueId=<id> runs, then the JSON returns rank 6; for an issue not in sequence.md it returns rank null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "srv-issue-state-fields.ac2",
+            "title": "Given the Flywheel auto-pickup setting is on, when the route runs, then it returns autoPickupBacklog true (and false when the setting is off)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "srv-issue-state-fields.ac3",
+            "title": "Given an issue listed in an active order book, when the route runs, then it returns activeBookMember true; when activeOrderBookIssues rejects, then it returns activeBookMember false and still responds 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "srv-sequence-autopickup",
+        "title": "Return autoPickupBacklog from GET /api/backlog/sequence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "api",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/backlog.ts",
+            "tests/unit/dashboard/routes/backlog-sequence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --configLoader runner tests/unit/dashboard/routes/backlog-sequence.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "backlog-sequence.test.ts passes including returns autoPickupBacklog",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-9a (server part). In src/dashboard/server/routes/backlog.ts add the top-level field autoPickupBacklog: isFlywheelAutoPickupBacklog() to both jsonResponse calls of the sequence route (search `return jsonResponse({ nodes: [], edges: [] })` and `return jsonResponse({ nodes, edges })`). Add the test `returns autoPickupBacklog` to tests/unit/dashboard/routes/backlog-sequence.test.ts."
+        },
+        "items": [
+          {
+            "id": "srv-sequence-autopickup.ac1",
+            "title": "Given the Flywheel auto-pickup setting is on, when GET /api/backlog/sequence runs with a parsed sequence.md, then the JSON returns autoPickupBacklog true alongside nodes and edges",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "srv-sequence-autopickup.ac2",
+            "title": "Given no sequence.md exists, when GET /api/backlog/sequence runs, then the JSON returns nodes [], edges [] and an autoPickupBacklog boolean",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pickup-status-fn",
+        "title": "Add the pure pickupStatus function and move pickupStageFor into it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/pickupStatus.ts",
+            "src/dashboard/frontend/src/components/backlog/PickupGateControls.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/pickupStatus.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/backlog/__tests__/pickupStatus.test.ts src/components/backlog/__tests__/PickupGateControls.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "pickupStatus.test.ts and PickupGateControls.test.tsx pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-13",
+            "FR-15",
+            "NFR-1",
+            "NFR-6"
+          ],
+          "foundationFor": [
+            "use-pickup-state-hook",
+            "pickup-panel",
+            "pickup-chip",
+            "next-steps-fn",
+            "issue-next-step-wiring",
+            "backlog-pickup-badge",
+            "backlog-list-pickup-column",
+            "forecast-pickup-badges"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-2 and decisions D-2, D-14. Create src/dashboard/frontend/src/components/backlog/pickupStatus.ts with the exact types and exports in WI-2 (PickupStage, PickupTone, PickupStatusKey, PickupFacts, PickupContext, PickupStatus, PICKUP_TONE_CLASS, pickupStageFor, pickupStatus). pickupStatus implements the D-2 table rows 1-10 in order (first match wins), the epic rule (label \"Epic\", key notready, the epic verdict), released = facts.released || autoPickupBacklog || activeBookMember, and never reads facts.inPipeline. Move the pickupStageFor body from PickupGateControls.tsx (lines 96-101) and replace it there with `export { pickupStageFor, type PickupStage } from './pickupStatus';` so IssueDetail.tsx and the tests keep their imports. Header comment names PAN-6327. New test file components/backlog/__tests__/pickupStatus.test.ts with one it per D-2 row named `row N: <label>` plus the five named extra tests; add it to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "pickup-status-fn.ac1",
+            "title": "Given each D-2 row condition, when pickupStatus runs, then it returns that row's key, label, tone and verdict text exactly as the PRD table states (one test per row)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-status-fn.ac2",
+            "title": "Given facts with inPipeline true, ready, planned and not released and stage open, when pickupStatus runs, then it returns key needsrelease (inPipeline is never read)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-status-fn.ac3",
+            "title": "Given released false but autoPickupBacklog true or activeBookMember true, when pickupStatus runs on a ready planned issue, then it returns key pickable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-status-fn.ac4",
+            "title": "Given vetoed, parked and objection all true, when pickupStatus runs, then it returns vetoed; with only parked and objection it returns parked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-status-fn.ac5",
+            "title": "When PickupGateControls.test.tsx runs, then its existing pickupStageFor cases pass through the re-export from pickupStatus.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "use-pickup-state-hook",
+        "title": "Add the usePickupState hook as a new file",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/usePickupState.ts",
+            "src/dashboard/frontend/src/components/backlog/__tests__/usePickupState.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/backlog/__tests__/usePickupState.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "usePickupState.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "D-13",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-3. Create src/dashboard/frontend/src/components/backlog/usePickupState.ts by copying (not rewriting) from PickupGateControls.tsx the response type and guard (lines 20-41, extended with rank, autoPickupBacklog, activeBookMember; a response lacking them defaults to null, false, false), the query (same key ['backlog-issue-state', issueId], same staleTime, plus an enabled parameter), the optimistic local state and its sync effect, and invalidate/toggleLabel/startPlanning/acceptObjectionAndPark/gateChange. Return the exact shape in WI-3; setGate sends auto, promote or vetoed; facts.gate comes from the server's state.gate. Do not copy planningChange. Do NOT edit PickupGateControls.tsx in this item (the pickup-panel item deletes the old copies). Header comment names PAN-6327. New test file components/backlog/__tests__/usePickupState.test.tsx with the four tests named in WI-3; add it to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "use-pickup-state-hook.ac1",
+            "title": "Given a response without rank, autoPickupBacklog and activeBookMember, when the hook loads, then it returns rank null, autoPickupBacklog false and activeBookMember false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "use-pickup-state-hook.ac2",
+            "title": "Given a response with rank 4, autoPickupBacklog true and activeBookMember true, when the hook loads, then it returns those values and loaded true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "use-pickup-state-hook.ac3",
+            "title": "When setGate('promote') and setGate('vetoed') are called, then the hook POSTs /api/backlog/sequence/gate with gate promote and vetoed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "use-pickup-state-hook.ac4",
+            "title": "When toggleLabel('ready', true) is called, then facts.ready becomes true before the request settles",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pickup-panel",
+        "title": "Rebuild the full pickup controls as PickupPanel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/PickupPanel.tsx",
+            "src/dashboard/frontend/src/components/backlog/PickupGateControls.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/PickupGateControls.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/backlog/__tests__/PickupGateControls.test.tsx",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "PickupGateControls.test.tsx passes with the twelve WI-4 tests",
+            "typecheck and lint complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-17",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "Its files (PickupPanel.tsx, PickupGateControls.tsx and its test) are touched only by items ordered by blocks edges; after its blockers it needs no other concurrent item."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-4, decisions D-6, D-7, D-12. Create src/dashboard/frontend/src/components/backlog/PickupPanel.tsx with the props, the planningLive store read, and the seven-part structure and exact texts of WI-4 (verdict, finished and picked-up early returns, objection notice, \"It needs all three\" table, \"Your call\" with the Its turn segmented control and the Park switch, \"When it merges\" with Blocks main). Tailwind classes and theme tokens only: no inline style colours, no hex, no emoji (lucide-react icons). Rewrite PickupGateControls.tsx as the thin entry in WI-4 (props issueId, onOpenIssueBrowser, onReadPlan, variant, stage, host; stage defaults to pickupStageFor(useDerivedIssueState(issueId)?.state)); delete PLAN_HINT, GATE_HINT, SegControl, ToggleRow, PICKUP_HINT, SECTION_LABEL, SECTION_HINT, the BTN_* constants, stateChip, planningChange and the old full JSX; keep the exported PipelineState interface. Until the pickup-chip item lands, variant strip keeps rendering PickupGateStrip fed from usePickupState, with <PickupPanel host=\"issue\"/> as its children and no hints. Replace the old-text assertions in PickupGateControls.test.tsx with the twelve tests named in WI-4, keeping the fetch-mock helper and the pickupStageFor block."
+        },
+        "items": [
+          {
+            "id": "pickup-panel.ac1",
+            "title": "Given a ready, planned, unreleased issue in the open stage, when the panel renders, then pickup-verdict reads \"Not pickable yet: the plan waits for your release.\" and an enabled button named \"Release\" renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-panel.ac2",
+            "title": "Given stage picked-up, when the panel renders, then no button named \"Release\" or \"Recall\" is in the document and the line \"Ready, planned and released no longer apply.\" renders; given stage finished, only the verdict renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-panel.ac3",
+            "title": "The panel renders no button named \"Skip\", \"Auto\" or \"Interactive\", and renders the text \"Its pull request merges on its own. It does not wait for a merge batch.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-panel.ac4",
+            "title": "When the operator clicks First and Never, then the panel POSTs /api/backlog/sequence/gate with promote and vetoed; given inSequence false, the Its turn buttons are disabled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-panel.ac5",
+            "title": "The grep in PRD AC-15 over PickupGateControls.tsx and PickupPanel.tsx prints nothing (no emoji or glyph icons)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pickup-chip",
+        "title": "Replace the three-switch strip with the PickupChip",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/PickupChip.tsx",
+            "src/dashboard/frontend/src/components/backlog/PickupGateStrip.tsx",
+            "src/dashboard/frontend/src/components/backlog/PickupGateControls.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/PickupGateControls.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/backlog/__tests__/PickupGateControls.test.tsx",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "PickupGateControls.test.tsx passes including the five strip tests",
+            "typecheck and lint complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-17",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-5, decision D-5. Create src/dashboard/frontend/src/components/backlog/PickupChip.tsx with the props, root markers (data-component=\"pickup-strip\", data-testid=\"drawer-pickup-strip\"), the open-stage chip (data-testid=\"pickup-chip\", tone classes from PICKUP_TONE_CLASS, whitespace-nowrap), the picked-up quiet button plus the Blocks main badge only when the label is on, the unavailable form, and the popover built exactly like PickupGateStrip.tsx lines 163-175 (MenuOverlay + PopoverSurface, aria-label \"Pickup\", data-testid=\"pickup-strip-popover\", returnFocusRef, w-[340px]) containing <PickupPanel host=\"issue\"/>, with the Escape handler on the root. In PickupGateControls.tsx, variant strip renders PickupChip (finished: null with the query disabled; loading: null; error: the unavailable chip). Delete PickupGateStrip.tsx. Header comment names PAN-6327. Add the five WI-5 tests to PickupGateControls.test.tsx."
+        },
+        "items": [
+          {
+            "id": "pickup-chip.ac1",
+            "title": "Given an open-stage issue, when the strip variant renders, then exactly one element with test id pickup-chip renders with the D-2 status label and no element with role=\"switch\" exists outside the popover",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-chip.ac2",
+            "title": "When the operator clicks the chip and then presses Escape, then the popover with test id pickup-strip-popover opens and then closes, and focus returns to the chip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-chip.ac3",
+            "title": "Given stage picked-up, when the strip renders, then a quiet Pickup button renders, and the badge pickup-blocks-main renders only when blocksMain is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-chip.ac4",
+            "title": "Given stage finished, when the strip renders, then it renders nothing and issues no fetch to /api/backlog/issue-state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-chip.ac5",
+            "title": "Given a pickup state with inPipeline true, ready, planned, not released and no derived state in the store, when the strip renders, then the chip reads \"Needs release\"; and PickupGateStrip.tsx no longer exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "header-three-rows",
+        "title": "Split IssueTitleRow into the meta row and a two-line title row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-view/IssueTitleRow.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueTitleRow.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.header-title.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/issue-view/IssueTitleRow.test.tsx src/components/Stage/cockpit/IssueMissionControl.header-title.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-6a, decision D-1. In src/dashboard/frontend/src/components/issue-view/IssueTitleRow.tsx replace the single h-[46px] row with the @container root, the data-row=\"meta\" row and the Heading with line-clamp-2 and mt-[4px]/mb-[6px] margins (not padding), exactly as the WI-6a snippet. Remove the wrap prop from the interface and from IssueMissionControl.tsx line 64. Update the file header comment (names PAN-6327). In IssueTitleRow.test.tsx remove the two wrap tests and add the three named tests; update IssueMissionControl.header-title.test.tsx where it expects line-clamp-3."
+        },
+        "items": [
+          {
+            "id": "header-three-rows.ac1",
+            "title": "Given any issue, when IssueTitleRow renders, then the element [data-row=\"meta\"] contains the id, the state badge, the cost chip, the actions and the trailing chrome, and the title heading renders after it as a sibling",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-three-rows.ac2",
+            "title": "Given a long title, when IssueTitleRow renders, then the heading has the class line-clamp-2 and its title attribute holds the full title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-three-rows.ac3",
+            "title": "The IssueTitleRow props interface no longer accepts wrap, and IssueMissionControl.tsx passes no wrap prop (typecheck passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "next-steps-fn",
+        "title": "Add the pure issueNextSteps table",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-view/issueNextSteps.ts",
+            "src/dashboard/frontend/src/components/issue-view/issueNextSteps.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/issue-view/issueNextSteps.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "issueNextSteps.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "D-3",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-6b, decision D-3. Create src/dashboard/frontend/src/components/issue-view/issueNextSteps.ts exporting NextStep and issueNextSteps(phase, pickup), implementing the WI-6b table row for row (header comment names PAN-6327). The done or cancelled reopen case is handled in IssueNextStep (item issue-next-step-wiring), not here. New test file components/issue-view/issueNextSteps.test.ts with one it per table row plus `never returns more than one filled step`, looping over every PipelinePhase and every PickupStatusKey and null; add it to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "next-steps-fn.ac1",
+            "title": "Given phase PLANNED_IDLE and pickup needsrelease, when issueNextSteps runs, then it returns [release fill, startAgent outline]; with pickup parked, vetoed or objection it returns []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "next-steps-fn.ac2",
+            "title": "Given phase WORK_RUNNING or INPUT, when issueNextSteps runs, then it returns an empty array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "next-steps-fn.ac3",
+            "title": "For every PipelinePhase and every pickup key including null, issueNextSteps returns at most one step with style fill",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "action-menu-next-step-mode",
+        "title": "Add the next-step mode to IssueActionMenu",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/IssueActionMenu/IssueActionMenu.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "IssueActionMenu.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "D-3",
+            "D-4",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-6c. In src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.tsx add mode 'next-step' with props steps?: NextStep[] and leading?: ReactNode; render leading, one ActionButton per action step (emphasis fill or outline; skip a step whose registry view is not enabled or blockedOffline, using the registryPins filter rule), then the overflow button with label \"Actions\", then IssueActionDialogHost. In next-step mode the menu body lists every scoped action (overflowActions.all = scopedAll, primary = scopedPrimary). ActionButton gains emphasis (the exact classes in WI-6c; outline buttons also get hidden @[560px]:inline-flex; destructive keeps the outline). OverflowButton gains label (the label plus ChevronDown, aria-label \"Issue actions\"); without a label it renders exactly as today. The inline, overflow-only and primary-strip modes stay byte-for-byte unchanged. Add tests to IssueActionMenu.test.tsx and add that file to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "action-menu-next-step-mode.ac1",
+            "title": "Given mode next-step and steps [plan fill, startAgent outline] with both actions enabled, when the menu renders, then it renders one button with the bg-primary class and one with the border-border outline class",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "action-menu-next-step-mode.ac2",
+            "title": "Given mode next-step, when the menu renders, then the overflow trigger shows the text \"Actions\" and has aria-label \"Issue actions\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "action-menu-next-step-mode.ac3",
+            "title": "Given mode next-step for a working issue, when the operator opens the Actions menu, then it lists \"Message agent\" and \"Finish work and start review\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "action-menu-next-step-mode.ac4",
+            "title": "When IssueActionMenu.test.tsx runs, then the existing tests for the inline, overflow-only and primary-strip modes pass without edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-next-step-wiring",
+        "title": "Show the next step in both issue headers through IssueNextStep",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-view/IssueNextStep.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueNextStep.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/DrawerActionBar.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/issue-actions-surface-parity.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/issue-view/IssueNextStep.test.tsx src/components/drawer/IssueDrawer.test.tsx src/components/Stage/cockpit/IssueMissionControl.test.tsx src/components/Stage/cockpit/IssueMissionControl.render-count.test.tsx src/lib/__tests__/issue-actions-surface-parity.test.tsx",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "all five test files pass",
+            "typecheck and lint complete without errors",
+            "Playwright screenshots of the drawer and the 620px Stage header show no wrapped label"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "D-3",
+            "D-4",
+            "NFR-6"
+          ],
+          "parallelSafeReason": "Every file it shares with another item (IssueMissionControl.tsx, IssueDrawer.test.tsx) is ordered by blocks edges; it can run in its own slot once its blockers finish."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-6d (and the reopen rule in WI-6b). Create src/dashboard/frontend/src/components/issue-view/IssueNextStep.tsx as in the WI-6d snippet (header comment names PAN-6327); when actions.primary is exactly [reopen], pass steps [reopen outline]. Wire it into DrawerActionBar.tsx (replacing the primary-strip IssueActionMenu) and IssueMissionControl.tsx line 70. Tracker link: in the drawer icon-only with aria-label and title \"Open <ID> on its tracker\" (IssueDrawer.tsx lines 121-130, remove the visible text \"Issue\"); in the Stage tab the text \"Open tracker\" becomes \"Tracker\"; keep data-testid header-tracker-link. Implementation checkpoint: if IssueMissionControl.render-count.test.tsx or IssueActionMenu.test.tsx fails because of the second useIssueActions call, use the steps-as-function fallback in WI-6d. New IssueNextStep.test.tsx (add it to scripts/frontend-test-subset.txt); update IssueDrawer.test.tsx, IssueMissionControl.test.tsx and issue-actions-surface-parity.test.tsx so parity proves every old strip action is reachable from the header. Then verify with an isolated Playwright browser and profile (never another agent's or the operator's browser): the drawer at 980px for a working issue, and the Stage tab at a 620px pane."
+        },
+        "items": [
+          {
+            "id": "issue-next-step-wiring.ac1",
+            "title": "Given an unplanned issue, when IssueNextStep renders, then it shows a filled \"Plan…\" button and no second filled button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-next-step-wiring.ac2",
+            "title": "Given a planned, ready, unreleased issue with no derived state, when IssueNextStep renders, then a filled button \"Release for pickup\" (data-testid issue-next-release) renders and clicking it POSTs the released label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-next-step-wiring.ac3",
+            "title": "Given a working issue, when the header renders, then it shows no action button besides the Actions menu, and the Actions menu lists \"Message agent\" and \"Finish work and start review\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-next-step-wiring.ac4",
+            "title": "The drawer tracker link renders with aria-label \"Open <ID> on its tracker\" and no visible text \"Issue\"; the Stage tab tracker link reads \"Tracker\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-next-step-wiring.ac5",
+            "title": "Given a working issue in an isolated Playwright browser, when the drawer renders at 980px and the Stage tab at a 620px pane, then no descendant of [data-row=\"meta\"] returns a getBoundingClientRect height above 30px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pipeline-waiting-kind",
+        "title": "Mark a pipeline step whose agent waits for an answer as waiting (amber)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-view/IssuePipelineStrip.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssuePipelineStrip.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/issue-view/IssuePipelineStrip.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "IssuePipelineStrip.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-5",
+            "NFR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-6e, decision D-11. In src/dashboard/frontend/src/components/issue-view/IssuePipelineStrip.tsx add kind 'waiting' to PipelineStepKind; pipelineStepKind gains a fifth parameter waiting (order: paused, waiting, live, then the rest); KIND_TEXT.waiting = 'text-warning-foreground font-medium'; glyph MessageSquare h-3 w-3; title \"<Label> agent is waiting for your answer\". PipelineStripViewProps gains waitingPhases; IssuePipelineStrip computes it from agents with hasPendingQuestion === true that are not ended (ROLE_TO_PHASE). Do not import IssueDetailShell or DrawerAgentSession (NFR-7). Add the two named tests to IssuePipelineStrip.test.tsx."
+        },
+        "items": [
+          {
+            "id": "pipeline-waiting-kind.ac1",
+            "title": "Given an agent with hasPendingQuestion true, when the pipeline strip renders, then that agent's phase button has data-kind=\"waiting\" and the text-warning-foreground class",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-waiting-kind.ac2",
+            "title": "Given a phase that is both paused and waiting, pipelineStepKind returns paused; given waiting and live, it returns waiting",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pipeline-narrative",
+        "title": "Show the status sentence beside the pipeline steps on every tab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-view/IssuePipelineStrip.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssuePipelineStrip.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.test.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/issue-view/IssuePipelineStrip.test.tsx src/components/Stage/cockpit/StatusNarrative.test.ts src/components/issue-detail/IssueDetail.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the touched test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-6e (narrative part). IssuePipelineStrip.tsx: add narrative?: ReactNode to both props interfaces; PipelineStripView renders it in data-testid=\"pipeline-narrative\" (min-w-[150px] flex-[1_1_0] truncate text-[12.5px] text-muted-foreground) between the steps and the right cluster, dropping ml-auto from the cluster when set. StatusNarrative.tsx: add part?: 'headline' | 'next' (default headline); part next renders only the status-narrative-next span. IssueDetail.tsx lines 271-279: pass narrative={<StatusNarrative/>} (default part) with hasPlan and workRunning computed as IssueDrawerDetails.tsx lines 203-209, and pass onReadPlan={() => onSelectTab('plan')} to PickupGateControls variant strip. Tests: `renders the narrative between the steps and the chips` in IssuePipelineStrip.test.tsx; a `part=\"next\" renders only the next sentence` test in StatusNarrative.test.ts if that file already renders components, otherwise in a new StatusNarrative.render.test.tsx added to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "pipeline-narrative.ac1",
+            "title": "Given a narrative prop, when PipelineStripView renders, then the element pipeline-narrative renders after the step buttons and before the chips",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-narrative.ac2",
+            "title": "Given part=\"next\", when StatusNarrative renders, then only the status-narrative-next span renders; with no part it renders as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-narrative.ac3",
+            "title": "Given the issue view on any tab, when IssueDetail renders, then pipeline-narrative contains the StatusNarrative headline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tabs-overview-first",
+        "title": "Move the Overview tab first and label it Overview",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/issueTabs.ts",
+            "src/dashboard/frontend/src/components/issue-detail/issueTabs.test.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/issue-detail/issueTabs.test.ts src/components/issue-detail/IssueDetail.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-7, decision D-8. In src/dashboard/frontend/src/components/issue-detail/issueTabs.ts reorder ISSUE_DETAIL_TABS exactly as the WI-7 snippet (overview first, label \"Overview\"). Do not change TAB_TABLE, ISSUE_TAB_VIEWS, entryClickValue, any id or value, or openingIssueTab (PAN-6326 owns it). Update test assertions that expect the label 'Details' (grep -rn \"'Details'\" src/dashboard/frontend/src/ --include=*.test.tsx --include=*.test.ts). Add `lists Overview first and labels it Overview` to issueTabs.test.ts and update the tab order in IssueDetail.test.tsx."
+        },
+        "items": [
+          {
+            "id": "tabs-overview-first.ac1",
+            "title": "When ISSUE_DETAIL_TABS is read, then entry 0 returns id overview and label \"Overview\", followed by session, tasks, plan, changes, activity, decisions, discussion, skills",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tabs-overview-first.ac2",
+            "title": "Given the issue view, when the tab row renders, then the first tab reads \"Overview\" and has test id drawer-tab-overview",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tabs-overview-first.ac3",
+            "title": "When issueTabs.test.ts runs, then the existing openingIssueTab tests pass without edits (the default opening tab is unchanged)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "verification-gates-rows",
+        "title": "Add the rows variant to VerificationGates",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-view/VerificationGates.tsx",
+            "src/dashboard/frontend/src/components/issue-view/VerificationGates.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/issue-view/VerificationGates.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "VerificationGates.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "D-10",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-8 step 6. In src/dashboard/frontend/src/components/issue-view/VerificationGates.tsx, VerificationGates and VerificationGatesGrid accept variant?: 'grid' | 'rows' (default grid, unchanged). rows: no card classes and no \"Verification Gates\" label; one row per gate with the classes and status colours in WI-8 step 6; keep both data-section markers, data-testid, data-gate-id, data-gate-status and aria-label on the same elements. Add `rows variant renders one row per gate and keeps the gate markers` to VerificationGates.test.tsx and add that file to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "verification-gates-rows.ac1",
+            "title": "Given variant rows and three gates, when VerificationGates renders, then it renders three rows each carrying data-gate-id and data-gate-status, and no \"Verification Gates\" label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verification-gates-rows.ac2",
+            "title": "Given no variant, when VerificationGates renders, then the existing grid markup renders and the existing tests pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "workspace-section-bare",
+        "title": "Add the bare variant to WorkspaceSection",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetailSections.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetailSections.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/issue-detail/IssueDetailSections.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "IssueDetailSections.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "D-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-8 step 4 (WorkspaceSection part). In src/dashboard/frontend/src/components/issue-detail/IssueDetailSections.tsx, WorkspaceSection (lines 47-70) gains bare?: boolean: with bare, no card classes and no \"Workspace\" label; without it, unchanged. Add `WorkspaceSection bare renders no card and no label` to IssueDetailSections.test.tsx."
+        },
+        "items": [
+          {
+            "id": "workspace-section-bare.ac1",
+            "title": "Given bare, when WorkspaceSection renders, then the \"Workspace\" label and the rounded border bg-card classes are absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-section-bare.ac2",
+            "title": "Given no bare prop, when WorkspaceSection renders, then it renders as before and the existing IssueDetailSections tests pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "uat-panel-bare",
+        "title": "Add the bare variant to UatEnvironmentPanel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/UatEnvironmentPanel.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/UatEnvironmentPanel.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/CommandDeck/UatEnvironmentPanel.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "UatEnvironmentPanel.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "D-10",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-8 step 5. In src/dashboard/frontend/src/components/CommandDeck/UatEnvironmentPanel.tsx (lines 55-63) add bare?: boolean: with bare, the root has no card classes and the label reads \"Preview\" instead of \"UAT environment\"; without it, unchanged. Keep data-section=\"uat-environment\" and data-testid=\"uat-environment-panel\". New test file components/CommandDeck/UatEnvironmentPanel.test.tsx with `bare renders the Preview label without a card` and `default renders the UAT environment label`; add it to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "uat-panel-bare.ac1",
+            "title": "Given bare, when UatEnvironmentPanel renders, then it shows the label \"Preview\", no card classes, and keeps data-testid uat-environment-panel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-panel-bare.ac2",
+            "title": "Given no bare prop, when UatEnvironmentPanel renders, then it shows the label \"UAT environment\" as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "overview-drop-active-agent",
+        "title": "Remove the Active agent card and move its no-loss marker to the Conversation tab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/issue-view/inventory.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/drawer/IssueDrawer.test.tsx src/components/Stage/cockpit/IssueMissionControl.sections.test.tsx src/components/issue-view/IssueView.test.tsx src/components/issue-detail/issue-session-tabs.no-loss.test.tsx src/lib/__tests__/issueActions.no-actions-lost.test.ts src/components/issue-detail/IssueDrawerDetails.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all six test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-18",
+            "D-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-8 step 3 (the ActiveAgentPanel line only) and step 7, decision D-9, in one change. IssueDrawerDetails.tsx: remove the ActiveAgentPanel line (392) and its import (do not delete ActiveAgentPanel.tsx). inventory.ts: change the DrawerActiveAgent entry to the WI-8 step 7 snippet. IssueDetail.tsx sessionPane (line 237): wrap as in step 7 so the DrawerAgentSession element carries id=\"active-agent\" in drawer density and contains an inner data-section=\"DrawerActiveAgent\" className=\"contents\". IssueDrawer.test.tsx MARKERS_BY_TAB (line 1058): move DrawerActiveAgent from overview to conversation; remove the test expecting active-agent-panel and \"No active agent.\" with a one-line comment naming PAN-6327 D-9. Remove the effectiveAgentId prop from IssueDrawerDetails and its call site only if nothing else uses it."
+        },
+        "items": [
+          {
+            "id": "overview-drop-active-agent.ac1",
+            "title": "Given the Overview tab, when it renders, then no element with test id active-agent-panel is in the document",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overview-drop-active-agent.ac2",
+            "title": "Given the drawer on the Conversation tab, when it renders, then elements with data-section DrawerAgentSession and DrawerActiveAgent both exist and the element with id active-agent exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overview-drop-active-agent.ac3",
+            "title": "When the no-loss suites run (IssueDrawer.test.tsx, IssueMissionControl.sections.test.tsx, IssueView.test.tsx, issue-session-tabs.no-loss.test.tsx, issueActions.no-actions-lost.test.ts), then each one passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "overview-right-column",
+        "title": "Compose the Overview right column as Pickup, Verification and Workspace",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetailSections.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/issue-detail/IssueDrawerDetails.test.tsx src/components/issue-detail/IssueDetailSections.test.tsx src/components/Stage/cockpit/IssueMissionControl.sections.test.tsx src/components/drawer/IssueDrawer.test.tsx",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "typecheck and lint complete without errors",
+            "a Playwright screenshot of the Overview tab shows the three right-column sections"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-18",
+            "D-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-8 steps 1, 3 and 4 (PickupSection), decision D-10. IssueDrawerDetails.tsx: the Status section body becomes <StatusNarrative part=\"next\"/> (keep data-section NowPanel and data-testid drawer-details-status); the right column becomes the WI-8 step 3 snippet (the Pickup section passing stage and onReadPlan; Verification with VerificationGates variant rows and an \"Open checks\" button calling onOpenTab('checks'); one Workspace section holding WorkspaceSection bare, UatEnvironmentPanel bare, the no-workspace line and StackDrawer; then the Skills link unchanged); remove the ResourcesFacet line and import (do not delete ResourcesFacet). The onOpenTab type becomes (tab: 'activity' | 'skills' | 'plan' | 'checks') => void (IssueDetailTabId already includes checks). IssueDetailSections.tsx: PickupSection passes stage and onReadPlan through and drops its card classes. Add the four WI-8 tests to IssueDrawerDetails.test.tsx. Then screenshot the Overview tab in an isolated Playwright browser and profile."
+        },
+        "items": [
+          {
+            "id": "overview-right-column.ac1",
+            "title": "Given the Overview tab of an open issue, when it renders, then the right column's h3 headings read \"Pickup\", \"Verification\", \"Workspace\" in that order, followed by the Skills link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overview-right-column.ac2",
+            "title": "When the operator clicks \"Open checks\" (data-testid drawer-details-open-checks), then onOpenTab is called with checks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overview-right-column.ac3",
+            "title": "Given the Overview tab, when it renders, then the Workspace section (data-testid drawer-details-workspace) contains the workspace rows, uat-environment-panel and the stack, and no ResourcesFacet renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overview-right-column.ac4",
+            "title": "Given the Overview tab, when it renders, then drawer-details-status contains only the status-narrative-next sentence (the headline is in the header)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backlog-pickup-badge",
+        "title": "Add PickupBadge and BacklogPickupCell",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/PickupBadge.tsx",
+            "src/dashboard/frontend/src/components/backlog/BacklogPickupCell.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/BacklogPickupCell.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/backlog/__tests__/BacklogPickupCell.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BacklogPickupCell.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "FR-15",
+            "NFR-3",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-9a (cell) and WI-10 (shared badge). Create src/dashboard/frontend/src/components/backlog/PickupBadge.tsx (one squared badge: px-1.5 py-0.5 rounded-[4px] border text-[10.5px] font-medium whitespace-nowrap, tone classes from PICKUP_TONE_CLASS, title = verdict, data-testid backlog-pickup-badge, data-status = key) and src/dashboard/frontend/src/components/backlog/BacklogPickupCell.tsx (props status? and blocksMain: the badge, a second \"Blocks main\" badge in the bad tone when blocksMain, a muted dash without a status). Do not delete BacklogReadyCell here (the page still imports it). New test file components/backlog/__tests__/BacklogPickupCell.test.tsx with the three WI-9 tests; add it to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "backlog-pickup-badge.ac1",
+            "title": "Given a pickup status, when BacklogPickupCell renders, then one badge with test id backlog-pickup-badge renders the status label with data-status equal to its key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-pickup-badge.ac2",
+            "title": "Given blocksMain true, when BacklogPickupCell renders, then a second badge \"Blocks main\" renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-pickup-badge.ac3",
+            "title": "Given no status, when BacklogPickupCell renders, then it renders a dash and no badge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backlog-list-pickup-column",
+        "title": "Replace the backlog Gate and Ready columns with one Pickup column",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/components/backlog/BacklogDAG.tsx",
+            "src/dashboard/frontend/src/components/backlog/BacklogReadyCell.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/BacklogReadyCell.test.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/pages/__tests__/BacklogSequencerPage.test.tsx src/pages/__tests__/BacklogSequencerPage.context-menu.test.tsx src/components/backlog/__tests__/BacklogDAG.test.tsx",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck and lint (including lint:file-size) complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "FR-17",
+            "D-14",
+            "NFR-6"
+          ],
+          "parallelSafeReason": "BacklogSequencerPage.tsx and BacklogDAG.tsx are shared only with items it blocks, so it can run in its own slot once its blockers finish."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-9a (status map) and WI-9b (column and glyphs). In src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx add the memoised pickupById map exactly as the WI-9a snippet (stage from pickupStageFor(derived state), never inPipeline; autoPickupBacklog from data.autoPickupBacklog ?? false); add autoPickupBacklog?: boolean to SequenceResponse in this file and in components/backlog/BacklogDAG.tsx line 64. Remove the Gate header and cell; replace the Ready header with \"Pickup\" (sortKey ready unchanged, w-36, the WI-9b title) and the cell with BacklogPickupCell. Replace the four issue-cell glyph markers with lucide Play, TriangleAlert, FileText and Check at 10px, keeping their titles; drop the ⚠ and ⊘ prefixes in the Condition cell and the refinement banner. Delete BacklogReadyCell.tsx, its test and its scripts/frontend-test-subset.txt line in this same change. Update BacklogSequencerPage.test.tsx: `has one Pickup column and no Gate or Ready column`, `treats an order-book member as released`, `shows a planned issue with a workspace as Needs release, not In flight`, `shows In flight when the derived state is working`; fix assertions on backlog-ready-cell, backlog-ready-badge or the Gate header. Keep the page under 1000 lines."
+        },
+        "items": [
+          {
+            "id": "backlog-list-pickup-column.ac1",
+            "title": "Given the backlog list, when it renders, then its header has a \"Pickup\" column and no \"Gate\" or \"Ready\" column",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-list-pickup-column.ac2",
+            "title": "Given a node with state.inPipeline true, ready, planned, not released and no derived state, when the list renders, then its badge reads \"Needs release\"; given derived state working, the badge reads \"In flight\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-list-pickup-column.ac3",
+            "title": "Given a ready, planned, unreleased node that is in an active order book, when the list renders, then its badge reads \"Pickable\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-list-pickup-column.ac4",
+            "title": "When the change lands, then BacklogReadyCell.tsx and BacklogReadyCell.test.tsx are deleted and grep -c BacklogReadyCell scripts/frontend-test-subset.txt prints 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backlog-status-filter-chips",
+        "title": "Add pickup status filter chips with counts to the backlog list",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BacklogSequencerPage.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-9b (status filter chips). In src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx add pickupFilter state (PickupStatusKey | 'all'), the chip group after \"Has PRD\" (All, In flight, Pickable, Needs release, Needs plan, Not ready, Parked, Vetoed, Objection) using CHIP_BASE, CHIP_ON and CHIP_OFF and the WI-9b tones, counts from a useMemo over pickupById (Pickable counts both labels of key pickable), zero-count chips at opacity-60 but clickable, and the filter applied inside the filteredNodes memo. The existing In pipeline and Ready chips stay. Add `filters the list by pickup status` and `shows a count on each status chip` to BacklogSequencerPage.test.tsx."
+        },
+        "items": [
+          {
+            "id": "backlog-status-filter-chips.ac1",
+            "title": "When the operator selects the \"Needs release\" chip, then the list shows only rows whose pickup badge reads \"Needs release\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-status-filter-chips.ac2",
+            "title": "Given two pickable nodes and one parked node, when the list renders, then the Pickable chip shows count 2 and the Parked chip shows count 1, and a chip with count 0 still renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-status-filter-chips.ac3",
+            "title": "Given the chip All is selected, when the list renders, then every node passing the other filters is shown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backlog-side-panel",
+        "title": "Use the Pickup panel in the backlog side panel with plain nav labels",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/BacklogDAG.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/BacklogDAG.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/backlog/__tests__/BacklogDAG.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BacklogDAG.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14",
+            "FR-17"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-9c. In src/dashboard/frontend/src/components/backlog/BacklogDAG.tsx RationaleSidePanel: render <PickupGateControls issueId={node.issueId} host=\"backlog\" onOpenIssueBrowser={...unchanged...} /> under a heading \"Pickup\" in the style of the panel's \"Actions\" label (line 336); replace the three glyph-prefixed nav labels (lines 326-332) with lucide PanelRight \"Stage\", Maximize2 \"Overlay\" and ExternalLink \"Tracker\" at 12px, keeping titles and handlers. Update BacklogDAG.test.tsx only where it asserts the old nav labels, and assert the host prop reaches the mocked PickupGateControls."
+        },
+        "items": [
+          {
+            "id": "backlog-side-panel.ac1",
+            "title": "Given a selected backlog node, when the side panel renders, then it renders a \"Pickup\" heading and PickupGateControls with host backlog",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-side-panel.ac2",
+            "title": "Given the side panel, when it renders, then the nav buttons read \"Stage\", \"Overlay\" and \"Tracker\" with no glyph prefix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "forecast-pickup-badges",
+        "title": "Show the pickup status badge and plain labels in the forecast",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/BacklogForecast.tsx",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/BacklogForecast.render.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/backlog/__tests__/BacklogForecast.render.test.tsx src/components/backlog/__tests__/BacklogForecast.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both forecast test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15",
+            "FR-17",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-10 (badges, glyphs, stat bar, CSS). In src/dashboard/frontend/src/components/backlog/BacklogForecast.tsx add the prop statusOf; Chips renders PickupBadge from statusOf(n.issue) plus Blocks main when n.state.blocksMain (only Blocks main when there is no status); Card passes the node. Replace the glyph in EpicTag and the epic head with lucide Layers at 10px, and the Running now glyph with lucide Play plus \"Running now\". Stat bar labels become the D-2 words listed in WI-10 (same values, same order). Delete the .bkf-chip rules from BKF_CSS only. BacklogSequencerPage.tsx passes statusOf={(id) => pickupById.get(id.toUpperCase())}. New test file components/backlog/__tests__/BacklogForecast.render.test.tsx with `shows the pickup status badge on a card`; add it to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "forecast-pickup-badges.ac1",
+            "title": "Given a forecast card whose statusOf returns Pickable, when the forecast renders, then the card shows a backlog-pickup-badge reading \"Pickable\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forecast-pickup-badges.ac2",
+            "title": "Given the stat bar, when the forecast renders, then it shows the label \"Needs plan\" and no longer shows \"Needs planning\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forecast-pickup-badges.ac3",
+            "title": "The grep in PRD AC-15 over BacklogForecast.tsx prints nothing, and the existing BacklogForecast.test.ts still passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "forecast-empty-state",
+        "title": "Make the forecast empty state say what is missing and link to the filtered list",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/BacklogForecast.tsx",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/BacklogForecast.render.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/backlog/__tests__/BacklogForecast.render.test.tsx src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors",
+            "Playwright screenshots of the list, side panel and forecast empty state in light and dark themes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-10 (empty state). BacklogForecast.tsx gains counts?: { needsrelease: number; needsplan: number } and onShowStatus?; the empty state (lines 180-186) shows, first match: needsrelease > 0 \"Nothing is pickable. N planned issues wait for your release.\" + \"Show them\"; needsplan > 0 \"Nothing is pickable. N ready issues have no plan.\" + \"Show them\"; else \"Nothing is pickable. No issue is marked ready.\" + \"Show the backlog\"; singular forms when N is 1. BacklogSequencerPage.tsx (lines 832-838) passes counts from the chip counts and onShowStatus={(status) => { setPickupFilter(status); setView('list'); }}. Add the empty-state tests to BacklogForecast.render.test.tsx. Then screenshot the backlog list, the side panel and the forecast empty state, in light and dark themes, in an isolated Playwright browser and profile, and compare them with the mockup."
+        },
+        "items": [
+          {
+            "id": "forecast-empty-state.ac1",
+            "title": "Given no waves and counts.needsrelease 2, when the forecast renders, then it shows \"Nothing is pickable. 2 planned issues wait for your release.\" and clicking \"Show them\" calls onShowStatus with needsrelease",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forecast-empty-state.ac2",
+            "title": "Given counts.needsrelease 0 and needsplan 1, when the forecast renders, then it shows \"Nothing is pickable. 1 ready issue has no plan.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forecast-empty-state.ac3",
+            "title": "Given no counts, when the forecast renders with no waves, then it shows \"Nothing is pickable. No issue is marked ready.\" and a \"Show the backlog\" button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forecast-empty-state.ac4",
+            "title": "Given the page in forecast view, when the operator clicks \"Show them\", then the page switches to the list filtered to Needs release",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-issue-view-and-flywheel",
+        "title": "Document the new header, pickup status, Overview tab and backlog column",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-08T01:20:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6327",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ISSUE-VIEW.md",
+            "features/flywheel.mdx",
+            "changelog.d/pan-6327.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c 'Needs release' docs/ISSUE-VIEW.md",
+            "grep -c 'Pickup' features/flywheel.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "ISSUE-VIEW.md contains the pickup status table",
+            "flywheel.mdx describes the Pickup column"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-10",
+            "FR-11",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6327.md WI-11. docs/ISSUE-VIEW.md, section \"One view, two shells (PAN-5246)\": replace the primary-strip sentence with D-1 and D-3 and the WI-6b table; rewrite the Title row table row; add the waiting row and the status-sentence sentence to the Pipeline strip bullet; rewrite the Pickup strip bullet for the Pickup chip with the D-2 table; list the new tab order with \"Overview\"; rewrite the Details right-column paragraph for D-10 and say where the Active agent card's parts live (D-9). features/flywheel.mdx lines 136, 150, 152 and 167 as WI-11 states (the Park switch in the Pickup panel; one Pickup column and status chips; Sorting by Pickup; the Pickup panel with First and Never). docs/FLYWHEEL.md needs no change (line 122 already matches D-6). Create changelog.d/pan-6327.md with the exact WI-11 text."
+        },
+        "items": [
+          {
+            "id": "docs-issue-view-and-flywheel.ac1",
+            "title": "docs/ISSUE-VIEW.md contains the D-2 pickup status table (Not ready, Needs plan, Needs release, Pickable, Parked, Vetoed, Objection, In flight) and the next-step table from WI-6b, and no longer describes the header as mode=\"primary-strip\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-issue-view-and-flywheel.ac2",
+            "title": "docs/ISSUE-VIEW.md contains the tab order with Overview first, and contains a sentence saying the Active agent card is removed and that its message box is the conversation composer and its Resume is in the Actions menu",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-issue-view-and-flywheel.ac3",
+            "title": "features/flywheel.mdx names the Pickup column and the status filter chips, and no longer contains \"a **Ready** column\" or \"**Park** toggle in the pickup controls\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-issue-view-and-flywheel.ac4",
+            "title": "changelog.d/pan-6327.md exists with the Improved and Fixed entries from WI-11, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "srv-issue-state-fields",
+        "to": "srv-sequence-autopickup",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-status-fn",
+        "to": "use-pickup-state-hook",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-status-fn",
+        "to": "pickup-panel",
+        "type": "blocks"
+      },
+      {
+        "from": "use-pickup-state-hook",
+        "to": "pickup-panel",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-panel",
+        "to": "pickup-chip",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-status-fn",
+        "to": "next-steps-fn",
+        "type": "blocks"
+      },
+      {
+        "from": "next-steps-fn",
+        "to": "action-menu-next-step-mode",
+        "type": "blocks"
+      },
+      {
+        "from": "use-pickup-state-hook",
+        "to": "issue-next-step-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "next-steps-fn",
+        "to": "issue-next-step-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "action-menu-next-step-mode",
+        "to": "issue-next-step-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "header-three-rows",
+        "to": "issue-next-step-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-chip",
+        "to": "issue-next-step-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "pipeline-waiting-kind",
+        "to": "pipeline-narrative",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-panel",
+        "to": "pipeline-narrative",
+        "type": "blocks"
+      },
+      {
+        "from": "tabs-overview-first",
+        "to": "pipeline-narrative",
+        "type": "blocks"
+      },
+      {
+        "from": "pipeline-narrative",
+        "to": "overview-drop-active-agent",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-next-step-wiring",
+        "to": "overview-drop-active-agent",
+        "type": "blocks"
+      },
+      {
+        "from": "overview-drop-active-agent",
+        "to": "overview-right-column",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-panel",
+        "to": "overview-right-column",
+        "type": "blocks"
+      },
+      {
+        "from": "pipeline-narrative",
+        "to": "overview-right-column",
+        "type": "blocks"
+      },
+      {
+        "from": "verification-gates-rows",
+        "to": "overview-right-column",
+        "type": "blocks"
+      },
+      {
+        "from": "workspace-section-bare",
+        "to": "overview-right-column",
+        "type": "blocks"
+      },
+      {
+        "from": "uat-panel-bare",
+        "to": "overview-right-column",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-status-fn",
+        "to": "backlog-pickup-badge",
+        "type": "blocks"
+      },
+      {
+        "from": "srv-sequence-autopickup",
+        "to": "backlog-list-pickup-column",
+        "type": "blocks"
+      },
+      {
+        "from": "backlog-pickup-badge",
+        "to": "backlog-list-pickup-column",
+        "type": "blocks"
+      },
+      {
+        "from": "backlog-list-pickup-column",
+        "to": "backlog-status-filter-chips",
+        "type": "blocks"
+      },
+      {
+        "from": "backlog-list-pickup-column",
+        "to": "backlog-side-panel",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-panel",
+        "to": "backlog-side-panel",
+        "type": "blocks"
+      },
+      {
+        "from": "backlog-pickup-badge",
+        "to": "forecast-pickup-badges",
+        "type": "blocks"
+      },
+      {
+        "from": "backlog-status-filter-chips",
+        "to": "forecast-pickup-badges",
+        "type": "blocks"
+      },
+      {
+        "from": "forecast-pickup-badges",
+        "to": "forecast-empty-state",
+        "type": "blocks"
+      },
+      {
+        "from": "backlog-side-panel",
+        "to": "forecast-empty-state",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-chip",
+        "to": "docs-issue-view-and-flywheel",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-next-step-wiring",
+        "to": "docs-issue-view-and-flywheel",
+        "type": "blocks"
+      },
+      {
+        "from": "pipeline-waiting-kind",
+        "to": "docs-issue-view-and-flywheel",
+        "type": "blocks"
+      },
+      {
+        "from": "pipeline-narrative",
+        "to": "docs-issue-view-and-flywheel",
+        "type": "blocks"
+      },
+      {
+        "from": "tabs-overview-first",
+        "to": "docs-issue-view-and-flywheel",
+        "type": "blocks"
+      },
+      {
+        "from": "overview-right-column",
+        "to": "docs-issue-view-and-flywheel",
+        "type": "blocks"
+      },
+      {
+        "from": "backlog-status-filter-chips",
+        "to": "docs-issue-view-and-flywheel",
+        "type": "blocks"
+      },
+      {
+        "from": "backlog-side-panel",
+        "to": "docs-issue-view-and-flywheel",
+        "type": "blocks"
+      },
+      {
+        "from": "forecast-empty-state",
+        "to": "docs-issue-view-and-flywheel",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

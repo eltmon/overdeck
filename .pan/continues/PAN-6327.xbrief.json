@@ -1,0 +1,504 @@
+{
+  "version": "1",
+  "issueId": "PAN-6327",
+  "created": "2026-12-08T01:24:19.051Z",
+  "updated": "2026-12-08T03:45:48.670Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-08T03:45Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-08T03:45:48.669Z"
+    }
+  ],
+  "items": {
+    "srv-issue-state-fields": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:24:19.051Z"
+    },
+    "srv-issue-state-fields.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:24:19.051Z"
+    },
+    "srv-issue-state-fields.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:24:19.051Z"
+    },
+    "srv-issue-state-fields.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:24:19.051Z"
+    },
+    "srv-sequence-autopickup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T01:24:39.186Z",
+      "doneAt": "2026-12-08T01:25:29.046Z"
+    },
+    "srv-sequence-autopickup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:25:29.046Z"
+    },
+    "srv-sequence-autopickup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:25:29.046Z"
+    },
+    "pickup-status-fn": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T01:31:50.310Z",
+      "doneAt": "2026-12-08T01:34:14.057Z"
+    },
+    "pickup-status-fn.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:34:14.057Z"
+    },
+    "pickup-status-fn.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:34:14.057Z"
+    },
+    "pickup-status-fn.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:34:14.057Z"
+    },
+    "pickup-status-fn.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:34:14.057Z"
+    },
+    "pickup-status-fn.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:34:14.057Z"
+    },
+    "use-pickup-state-hook": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T01:34:18.368Z",
+      "doneAt": "2026-12-08T01:38:50.802Z"
+    },
+    "use-pickup-state-hook.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:38:50.802Z"
+    },
+    "use-pickup-state-hook.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:38:50.802Z"
+    },
+    "use-pickup-state-hook.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:38:50.802Z"
+    },
+    "use-pickup-state-hook.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:38:50.802Z"
+    },
+    "pickup-panel": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:57:15.374Z"
+    },
+    "pickup-panel.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:57:15.374Z"
+    },
+    "pickup-panel.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:57:15.374Z"
+    },
+    "pickup-panel.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:57:15.374Z"
+    },
+    "pickup-panel.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:57:15.374Z"
+    },
+    "pickup-panel.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:57:15.374Z"
+    },
+    "pickup-chip": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T01:57:16.998Z",
+      "doneAt": "2026-12-08T01:59:40.922Z"
+    },
+    "pickup-chip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:59:40.922Z"
+    },
+    "pickup-chip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:59:40.922Z"
+    },
+    "pickup-chip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:59:40.922Z"
+    },
+    "pickup-chip.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:59:40.922Z"
+    },
+    "pickup-chip.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-08T01:59:40.922Z"
+    },
+    "header-three-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T01:59:47.260Z",
+      "doneAt": "2026-12-08T02:02:06.044Z"
+    },
+    "header-three-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:02:06.044Z"
+    },
+    "header-three-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:02:06.044Z"
+    },
+    "header-three-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:02:06.044Z"
+    },
+    "next-steps-fn": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T02:02:07.507Z",
+      "doneAt": "2026-12-08T02:03:57.886Z"
+    },
+    "next-steps-fn.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:03:57.886Z"
+    },
+    "next-steps-fn.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:03:57.886Z"
+    },
+    "next-steps-fn.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:03:57.886Z"
+    },
+    "action-menu-next-step-mode": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T02:03:59.242Z",
+      "doneAt": "2026-12-08T02:08:19.119Z"
+    },
+    "action-menu-next-step-mode.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:08:19.119Z"
+    },
+    "action-menu-next-step-mode.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:08:19.119Z"
+    },
+    "action-menu-next-step-mode.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:08:19.119Z"
+    },
+    "action-menu-next-step-mode.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:08:19.119Z"
+    },
+    "issue-next-step-wiring": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T02:08:29.264Z",
+      "doneAt": "2026-12-08T02:23:19.183Z"
+    },
+    "issue-next-step-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:23:19.183Z"
+    },
+    "issue-next-step-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:23:19.183Z"
+    },
+    "issue-next-step-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:23:19.183Z"
+    },
+    "issue-next-step-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:23:19.183Z"
+    },
+    "issue-next-step-wiring.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:23:19.183Z"
+    },
+    "pipeline-waiting-kind": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T02:23:21.584Z",
+      "doneAt": "2026-12-08T02:25:28.668Z"
+    },
+    "pipeline-waiting-kind.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:25:28.668Z"
+    },
+    "pipeline-waiting-kind.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:25:28.668Z"
+    },
+    "tabs-overview-first": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T02:25:30.374Z",
+      "doneAt": "2026-12-08T02:27:58.428Z"
+    },
+    "tabs-overview-first.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:27:58.428Z"
+    },
+    "tabs-overview-first.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:27:58.428Z"
+    },
+    "tabs-overview-first.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:27:58.428Z"
+    },
+    "pipeline-narrative": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:31:46.203Z"
+    },
+    "pipeline-narrative.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:31:46.203Z"
+    },
+    "pipeline-narrative.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:31:46.203Z"
+    },
+    "pipeline-narrative.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:31:46.203Z"
+    },
+    "verification-gates-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T02:31:51.151Z",
+      "doneAt": "2026-12-08T02:33:37.472Z"
+    },
+    "verification-gates-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:33:37.472Z"
+    },
+    "verification-gates-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:33:37.472Z"
+    },
+    "workspace-section-bare": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T02:33:38.706Z",
+      "doneAt": "2026-12-08T02:35:18.650Z"
+    },
+    "workspace-section-bare.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:35:18.650Z"
+    },
+    "workspace-section-bare.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:35:18.650Z"
+    },
+    "uat-panel-bare": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T02:35:19.883Z",
+      "doneAt": "2026-12-08T02:37:08.506Z"
+    },
+    "uat-panel-bare.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:37:08.506Z"
+    },
+    "uat-panel-bare.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:37:08.506Z"
+    },
+    "overview-drop-active-agent": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T02:37:13.615Z",
+      "doneAt": "2026-12-08T02:40:35.272Z"
+    },
+    "overview-drop-active-agent.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:40:35.272Z"
+    },
+    "overview-drop-active-agent.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:40:35.272Z"
+    },
+    "overview-drop-active-agent.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:40:35.272Z"
+    },
+    "overview-right-column": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T02:40:36.586Z",
+      "doneAt": "2026-12-08T02:45:01.135Z"
+    },
+    "overview-right-column.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:45:01.135Z"
+    },
+    "overview-right-column.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:45:01.135Z"
+    },
+    "overview-right-column.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:45:01.135Z"
+    },
+    "overview-right-column.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:45:01.135Z"
+    },
+    "backlog-pickup-badge": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T02:45:12.227Z",
+      "doneAt": "2026-12-08T02:47:25.845Z"
+    },
+    "backlog-pickup-badge.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:47:25.845Z"
+    },
+    "backlog-pickup-badge.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:47:25.845Z"
+    },
+    "backlog-pickup-badge.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:47:25.845Z"
+    },
+    "backlog-list-pickup-column": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T02:47:27.479Z",
+      "doneAt": "2026-12-08T02:50:16.865Z"
+    },
+    "backlog-list-pickup-column.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:50:16.865Z"
+    },
+    "backlog-list-pickup-column.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:50:16.865Z"
+    },
+    "backlog-list-pickup-column.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:50:16.865Z"
+    },
+    "backlog-list-pickup-column.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:50:16.865Z"
+    },
+    "backlog-status-filter-chips": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T02:50:22.718Z",
+      "doneAt": "2026-12-08T02:52:32.216Z"
+    },
+    "backlog-status-filter-chips.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:52:32.216Z"
+    },
+    "backlog-status-filter-chips.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:52:32.216Z"
+    },
+    "backlog-status-filter-chips.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:52:32.216Z"
+    },
+    "backlog-side-panel": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T02:52:33.544Z",
+      "doneAt": "2026-12-08T02:54:31.367Z"
+    },
+    "backlog-side-panel.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:54:31.367Z"
+    },
+    "backlog-side-panel.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:54:31.367Z"
+    },
+    "forecast-pickup-badges": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T02:54:36.325Z",
+      "doneAt": "2026-12-08T02:56:50.814Z"
+    },
+    "forecast-pickup-badges.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:56:50.814Z"
+    },
+    "forecast-pickup-badges.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:56:50.814Z"
+    },
+    "forecast-pickup-badges.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:56:50.814Z"
+    },
+    "forecast-empty-state": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T02:56:52.460Z",
+      "doneAt": "2026-12-08T03:08:57.029Z"
+    },
+    "forecast-empty-state.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T03:08:57.029Z"
+    },
+    "forecast-empty-state.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T03:08:57.029Z"
+    },
+    "forecast-empty-state.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T03:08:57.029Z"
+    },
+    "forecast-empty-state.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-08T03:08:57.029Z"
+    },
+    "docs-issue-view-and-flywheel": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6327",
+      "claimedAt": "2026-12-08T03:08:59.712Z",
+      "doneAt": "2026-12-08T03:11:05.102Z"
+    },
+    "docs-issue-view-and-flywheel.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T03:11:05.102Z"
+    },
+    "docs-issue-view-and-flywheel.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T03:11:05.102Z"
+    },
+    "docs-issue-view-and-flywheel.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T03:11:05.102Z"
+    },
+    "docs-issue-view-and-flywheel.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-08T03:11:05.102Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-08T03:45:48Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6327\n\nPull request: https://github.com/eltmon/overdeck/pull/6331 (head `d5397c62`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/147186492167/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47979933583/job/147186492167  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/styleguide-conformance.spec.ts\u001b[2m > \u001b[22mstyleguide rendered surface conformance\u001b[2m > \u001b[22mrenders the issue drawer action bar on the Pipeline route\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/styleguide-conformance.spec.ts\u001b[2m > \u001b[22mstyleguide rendered surface conformance\u001b[2m > \u001b[22mrenders the issue drawer action bar on the Pipeline route\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected +0 to be 1 // Object.is equality\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- 1\u001b[39m\n\u001b[31m+ 0\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/e2e/styleguide-conformance.spec.ts:\u001b[2m493:111\u001b[22m\u001b[39m\n    \u001b[90m491|\u001b[39m     const drawerActionBar = drawer.page.locator('[data-component=\"draw…\n\n    \u001b[90m492|\u001b[39m     await expect.poll(() => drawerActionBar.locator('[data-testid=\"iss…\n    \u001b[90m493|\u001b[39m     await expect.poll(() => drawerActionBar.locator('[data-testid=\"iss…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m904 passed\u001b[39m\u001b[22m\u001b[90m (905)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

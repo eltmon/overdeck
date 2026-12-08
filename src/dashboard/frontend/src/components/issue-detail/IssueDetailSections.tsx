@@ -11,7 +11,7 @@ import { GitBranch, Pause, Play } from 'lucide-react';
 
 import { cn } from '../../lib/utils';
 import { trackerIssueUrl } from '../../lib/issueLinks';
-import { PickupGateControls } from '../backlog/PickupGateControls';
+import { PickupGateControls, type PickupStage } from '../backlog/PickupGateControls';
 import { PanOpenInPicker } from '../PanOpenInPicker';
 import type { WorkspaceInfo } from '../../lib/workspace-types';
 
@@ -21,11 +21,18 @@ export function openIssueOnTracker(issueId: string) {
   if (href) window.open(href, '_blank', 'noopener,noreferrer');
 }
 
-export function PickupSection({ issueId }: { issueId: string }) {
+/** PAN-6327: the Overview's Pickup section body. Its heading frames it, so it has no card. */
+export function PickupSection({ issueId, stage, onReadPlan }: {
+  issueId: string;
+  stage?: PickupStage;
+  onReadPlan?: () => void;
+}) {
   return (
-    <section data-testid="drawer-pickup-section" className="rounded-[var(--radius)] border border-border bg-card p-[14px]">
+    <section data-testid="drawer-pickup-section">
       <PickupGateControls
         issueId={issueId}
+        stage={stage}
+        onReadPlan={onReadPlan}
         onOpenIssueBrowser={openIssueOnTracker}
       />
     </section>
@@ -44,14 +51,18 @@ export function useDrawerWorkspace(issueId: string) {
   });
 }
 
-export function WorkspaceSection({ issueId }: { issueId: string }) {
+export function WorkspaceSection({ issueId, bare = false }: {
+  issueId: string;
+  /** PAN-6327: inside the Overview's Workspace section, whose heading frames it: no card, no label. */
+  bare?: boolean;
+}) {
   const { data: workspace } = useDrawerWorkspace(issueId);
 
   if (!workspace?.exists || !workspace.path) return null;
 
   return (
-    <section data-testid="drawer-workspace-section" className="rounded-[var(--radius)] border border-border bg-card p-[14px]">
-      <div className="mb-[8px] text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Workspace</div>
+    <section data-testid="drawer-workspace-section" className={bare ? undefined : 'rounded-[var(--radius)] border border-border bg-card p-[14px]'}>
+      {bare ? null : <div className="mb-[8px] text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Workspace</div>}
       <div className="flex items-center justify-between gap-[12px]">
         <div className="min-w-0 truncate font-mono text-[11px] leading-[18px] text-muted-foreground" title={workspace.path}>
           {workspace.path}

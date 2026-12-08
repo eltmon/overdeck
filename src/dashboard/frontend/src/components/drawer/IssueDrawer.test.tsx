@@ -215,12 +215,13 @@ describe('IssueDrawer', () => {
     expect(screen.getByTestId('drawer-tab-tasks-count')).toHaveClass('font-mono-ui', 'text-[10.5px]', 'px-[4px]', 'rounded-[4px]');
     expect(screen.getByTestId('drawer-tab-tasks-count')).not.toHaveClass('rounded-full');
     expect(screen.getByTestId('drawer-tab-session')).toHaveTextContent('Conversation');
-    expect(screen.getByTestId('drawer-tab-overview')).toHaveTextContent('Details');
+    expect(screen.getByTestId('drawer-tab-overview')).toHaveTextContent('Overview');
     expect(screen.getByTestId('drawer-tab-plan')).toHaveTextContent('Plan');
     expect(screen.getByTestId('drawer-tab-changes')).toHaveTextContent('Changes');
     expect(
       within(screen.getByTestId('drawer-tabs')).getAllByRole('tab').map((button) => button.getAttribute('data-testid')),
     ).toEqual([
+      'drawer-tab-overview',
       'drawer-tab-session',
       'drawer-tab-tasks',
       'drawer-tab-plan',
@@ -228,7 +229,6 @@ describe('IssueDrawer', () => {
       'drawer-tab-activity',
       'drawer-tab-discussion',
       'drawer-tab-skills',
-      'drawer-tab-overview',
     ]);
 
     fireEvent.click(screen.getByTestId('drawer-tab-changes'));
@@ -507,11 +507,13 @@ describe('IssueDrawer', () => {
     vi.useRealTimers();
   });
 
+  // PAN-6327 D-9: #active-agent now targets the agent session on the Conversation tab.
   it('scrolls to active agent section when URL hash targets it', async () => {
+    vi.stubGlobal('fetch', mockFetch());
     const originalScrollIntoView = Element.prototype.scrollIntoView;
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
-    window.history.replaceState(null, '', '/?issue=PAN-1&tab=overview#active-agent');
+    window.history.replaceState(null, '', '/?issue=PAN-1&tab=conversation#active-agent');
 
     try {
       renderDrawer();
@@ -696,7 +698,8 @@ describe('IssueDrawer', () => {
     expect(steps[4].getAttribute('data-kind')).toBe('next');
   });
 
-  it('renders the PR check-run gate from drawer data with PRD border tones', async () => {
+  // PAN-6327: the Overview renders the gates as rows, the status word coloured by status.
+  it('renders the PR check-run gate from drawer data as a Verification row', async () => {
     useDashboardStore.setState({
       issuesRaw: [{ ...issue, workspacePath: '/tmp/pan-1' }],
       derivedIssueStateByIssueId: {
@@ -713,14 +716,13 @@ describe('IssueDrawer', () => {
 
     await waitFor(() => expect(screen.getByTestId('verification-gate-checks')).toHaveAttribute('data-gate-status', 'failed'));
 
-    expect(screen.getByTestId('verification-gates')).toBeInTheDocument();
-    expect(screen.getByTestId('verification-gate-checks')).toHaveClass('border-destructive/40', 'bg-destructive/10', 'text-destructive-foreground');
-    expect(within(screen.getByTestId('verification-gate-checks')).getByText('fail')).toHaveClass('text-[14px]', 'font-medium');
-    expect(within(screen.getByTestId('verification-gate-checks')).getByText('checks')).toHaveClass('font-mono', 'text-[10px]', 'text-muted-foreground');
+    expect(screen.getByTestId('verification-gates')).toHaveAttribute('data-variant', 'rows');
+    expect(screen.getByTestId('verification-gate-checks')).toHaveClass('border-t', 'border-border');
+    expect(within(screen.getByTestId('verification-gate-checks')).getByText('fail')).toHaveClass('text-destructive-foreground');
+    expect(within(screen.getByTestId('verification-gate-checks')).getByText('checks')).toHaveClass('text-body-foreground');
   });
 
-  it('renders active agent card without the deleted stream excerpt and sends tell input', async () => {
-    const fetchMock = vi.spyOn(window, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ success: true }) } as Response);
+  it('does not render the Active agent card on the Overview tab (PAN-6327 D-9)', () => {
     useDashboardStore.setState({
       agentsById: {
         'agent-PAN-1': {
@@ -736,36 +738,28 @@ describe('IssueDrawer', () => {
           killCount: 0,
         },
       },
-      agentOutputById: {
-        'agent-PAN-1': ['Implementing drawer card'],
-      },
     } as Parameters<typeof useDashboardStore.setState>[0]);
     useDashboardStore.getState().openIssue('PAN-1', 'overview');
 
-    renderDrawer();
+    const { container } = renderDrawer();
 
-    expect(screen.getByTestId('active-agent-panel')).toHaveClass('border-l-[3px]', 'border-l-signal-review');
-    expect(within(screen.getByTestId('active-agent-panel')).getByText('agent-PAN-1')).toHaveClass('font-mono', 'text-[13px]');
-    expect(screen.getByText('WORK RUNNING').closest('[data-component="verb-badge"]')).toHaveClass('text-[9px]');
-    expect(screen.getByText(/GPT-5\.5 · claude-code · spend —/)).toHaveClass('text-right', 'font-mono');
-    // PAN-2908 C-DETAIL: the stream-excerpt box and its "No recent stream
-    // output" state are deleted — the conversation pane is the live view.
-    expect(screen.queryByTestId('active-agent-panel-stream')).not.toBeInTheDocument();
-    expect(screen.queryByText('No recent stream output')).not.toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText('Tell agent-PAN-1'), { target: { value: 'Please continue' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith('/api/agents/agent-PAN-1/tell', expect.objectContaining({
-        method: 'POST',
-        body: JSON.stringify({ message: 'Please continue' }),
-      }));
-    });
-    expect(screen.getByLabelText('Tell agent-PAN-1')).toHaveValue('');
+    expect(screen.queryByTestId('active-agent-panel')).toBeNull();
+    expect(screen.queryByLabelText('Tell agent-PAN-1')).toBeNull();
+    expect(container.querySelector('[data-section="DrawerActiveAgent"]')).toBeNull();
   });
 
-  it('renders action bar with the shared primary-strip menu and pinned merge control', async () => {
+  it('keeps the Active agent marker and the #active-agent target on the Conversation tab (PAN-6327 D-9)', () => {
+    vi.stubGlobal('fetch', mockFetch());
+    useDashboardStore.getState().openIssue('PAN-1', 'conversation');
+
+    const { container } = renderDrawer();
+
+    const session = container.querySelector('[data-section="DrawerAgentSession"]');
+    expect(session).toHaveAttribute('id', 'active-agent');
+    expect(session?.querySelector('[data-section="DrawerActiveAgent"]')).not.toBeNull();
+  });
+
+  it('renders the next step in the header: Merge filled, Open pull request outlined, then Actions', async () => {
     useDashboardStore.setState({
       issuesRaw: [{ ...issue, status: 'In Review', state: 'in_review', hasPlan: true, workspacePath: '/tmp/pan-1' }],
       derivedIssueStateByIssueId: {
@@ -783,14 +777,16 @@ describe('IssueDrawer', () => {
     // PAN-5244: the action strip sits in the one-row header; there is no footer.
     expect(screen.getByTestId('issue-drawer').querySelector('header')).toContainElement(screen.getByTestId('drawer-action-bar'));
     expect(screen.getByTestId('issue-drawer').querySelector('footer')).toBeNull();
-    expect(screen.getByTestId('issue-action-menu')).toBeInTheDocument();
-    expect(screen.getByTestId('issue-action-overflow-button')).toBeInTheDocument();
-    expect(screen.getByTestId('issue-action-pin-spacer')).toBeInTheDocument();
-    expect(screen.getByTestId('issue-action-viewPr')).toHaveTextContent('Open pull request');
-    // Merge is a first-class registry action in the primary strip (no bespoke pin).
+    expect(screen.getByTestId('issue-action-menu')).toHaveAttribute('data-mode', 'next-step');
+    expect(screen.getByTestId('issue-action-overflow-button')).toHaveTextContent('Actions');
+    // PAN-6327 D-3: ready to merge shows Merge filled and Open pull request outlined.
+    const viewPr = screen.getByTestId('issue-action-viewPr');
+    expect(viewPr).toHaveTextContent('Open pull request');
+    expect(viewPr).toHaveAttribute('data-emphasis', 'outline');
     await waitFor(() => {
       const mergeButton = screen.getByTestId('issue-action-merge');
       expect(mergeButton).toBeEnabled();
+      expect(mergeButton).toHaveAttribute('data-emphasis', 'fill');
       expect(screen.getByTestId('issue-action-menu')).toContainElement(mergeButton);
       expect(screen.queryByTestId('merge-btn')).toBeNull();
     });
@@ -826,7 +822,7 @@ describe('IssueDrawer', () => {
 
     renderDrawer();
 
-    fireEvent.click(await screen.findByTestId('pickup-strip-more'));
+    fireEvent.click(await screen.findByTestId('pickup-chip'));
     fireEvent.keyDown(screen.getByTestId('pickup-strip-popover'), { key: 'Escape' });
 
     expect(screen.queryByTestId('pickup-strip-popover')).toBeNull();
@@ -948,13 +944,13 @@ describe('IssueDrawer', () => {
       {
         "READY_TO_MERGE": [
           "issue-action-merge",
+          "issue-action-viewPr",
           "issue-action-syncMain",
           "issue-action-runOnDeft",
           "issue-action-open",
           "issue-action-tasks",
           "issue-action-resetIssue",
           "issue-action-cancel",
-          "issue-action-viewPr",
         ],
         "WORK_RUNNING": [
           "issue-action-tell",
@@ -1045,19 +1041,12 @@ describe('IssueDrawer', () => {
     expect(screen.queryByTestId('drawer-action-stop')).toBeNull();
   });
 
-  it('renders active agent placeholder when no agent is active', () => {
-    useDashboardStore.getState().openIssue('PAN-1', 'overview');
-
-    renderDrawer();
-
-    expect(screen.getByTestId('active-agent-panel')).toBeInTheDocument();
-    expect(screen.getByText('No active agent.')).toHaveClass('text-muted-foreground');
-  });
+  // PAN-6327 D-9: the Active agent card (and its empty placeholder) left the Overview tab.
 
   // PAN-5244 FR-18: every console inventory marker, on the tab that renders it.
   const MARKERS_BY_TAB: Array<{ tab: string; sections: string[] }> = [
-    { tab: 'conversation', sections: ['DrawerActionBar', 'PhaseTimeline', 'DrawerTabs', 'DrawerPausedBanner', 'DrawerAgentSession', 'StartAgentCta'] },
-    { tab: 'overview', sections: ['DrawerPickupSection / PickupGateControls', 'DrawerWorkspaceSection', 'UatEnvironmentPanel', 'DrawerActiveAgent', 'DrawerVerificationGates', 'DrawerReviewSpecialists', 'DrawerActivityRail / DrawerActivityPanel'] },
+    { tab: 'conversation', sections: ['DrawerActionBar', 'PhaseTimeline', 'DrawerTabs', 'DrawerPausedBanner', 'DrawerAgentSession', 'DrawerActiveAgent', 'StartAgentCta'] },
+    { tab: 'overview', sections: ['DrawerPickupSection / PickupGateControls', 'DrawerWorkspaceSection', 'UatEnvironmentPanel', 'DrawerVerificationGates', 'DrawerReviewSpecialists', 'DrawerActivityRail / DrawerActivityPanel'] },
     { tab: 'tasks', sections: ['DrawerTasksList'] },
     { tab: 'plan', sections: ['DrawerPlanPanel / XBriefViewer'] },
     { tab: 'artifacts', sections: ['DrawerArtifactsPanel'] },
@@ -1101,7 +1090,7 @@ describe('IssueDrawer', () => {
 
     renderDrawer();
 
-    // PAN-5244: the Details tab lists the four review specialists.
+    // PAN-5244: the Overview tab lists the four review specialists.
     await waitFor(() => expect(screen.getByTestId('drawer-details-review').querySelectorAll('[data-reviewer]')).toHaveLength(4));
     const review = screen.getByTestId('drawer-details-review');
     expect(review.querySelector('[data-reviewer="security"]')!.getAttribute('data-status')).toBe('running');

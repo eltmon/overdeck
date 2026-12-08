@@ -1,15 +1,18 @@
 /**
- * PAN-5246 · the one issue title row, shared by both shells.
+ * PAN-5246 / PAN-6327 · the one issue header, shared by both shells.
  *
- * Issue id, title, derived state badge, spend, the action strip and shell
- * trailing chrome, in that order. The drawer renders it in its header (h2,
- * never wraps, title truncates); the Stage tab renders it as the page's
- * subject (h1, wraps in a narrow pane, title wraps to at most 3 lines,
- * breadcrumb in `leading`).
+ * Two blocks (D-1). The meta row: the Stage breadcrumb (`leading`), the issue
+ * id, the derived state badge, spend, the next step and the Actions menu
+ * (`actions`), then the tracker link and the drawer's close button
+ * (`trailing`). No label in it wraps. Under it the title, on its own row, at
+ * most two lines, with the full title in its `title` attribute. Row C (the
+ * pipeline steps, the status sentence and the chips) is the pipeline strip in
+ * `IssueDetail`. The drawer renders the title as an h2; the Stage tab renders
+ * it as the page's subject (h1). The root is a container-query context, so the
+ * action buttons can drop their outlined alternatives in a narrow pane.
  */
 import type { ReactNode } from 'react';
 
-import { cn } from '../../lib/utils';
 import type { SessionAgent } from '../../lib/agentConversation';
 import { IssueHeaderTitle } from './IssueHeaderTitle';
 import { IssueCostChip, IssueStateBadge } from './IssueHeaderFacts';
@@ -24,36 +27,30 @@ export interface IssueTitleRowProps {
   trackerStatus?: string | null;
   /** The drawer is a dialog section (h2); the Stage tab is the page's subject (h1). */
   heading?: 'h1' | 'h2';
-  /** Let the row wrap (the Stage pane can be narrow). The drawer never wraps. */
-  wrap?: boolean;
   /** Before the id: the Stage breadcrumb. */
   leading?: ReactNode;
-  /** The issue action strip. */
+  /** The next step and the Actions menu. */
   actions: ReactNode;
   /** After the actions: the tracker link, and the drawer's close button. */
   trailing?: ReactNode;
 }
 
-export function IssueTitleRow({ issueId, title, titleStatus, agents, trackerStatus, heading: Heading = 'h2', wrap = false, leading, actions, trailing }: IssueTitleRowProps) {
+export function IssueTitleRow({ issueId, title, titleStatus, agents, trackerStatus, heading: Heading = 'h2', leading, actions, trailing }: IssueTitleRowProps) {
   return (
-    <div data-component="issue-title-row" className={cn(
-      'flex items-center gap-x-[10px] pl-[20px] pr-[16px]',
-      wrap ? 'min-h-[46px] flex-wrap gap-y-[6px] py-[6px]' : 'h-[46px]',
-    )}>
-      {leading}
-      <span className="shrink-0 font-mono-ui text-[12px] text-muted-foreground">{issueId}</span>
-      <Heading title={title ?? undefined} className={cn(
-        'font-display text-[15px] font-semibold leading-[1.3] tracking-[-0.012em] text-foreground',
-        // PAN-5279: the Stage title wraps (up to 3 lines); the fixed-height drawer row truncates.
-        wrap ? 'line-clamp-3 min-w-[200px] flex-1 break-words' : 'min-w-0 flex-initial truncate',
-      )}>
+    <div data-component="issue-title-row" className="@container pl-[20px] pr-[16px] pt-[8px]">
+      <div data-row="meta" className="flex min-h-[30px] items-center gap-x-[10px]">
+        {leading}
+        <span className="shrink-0 font-mono-ui text-[12px] text-muted-foreground">{issueId}</span>
+        <IssueStateBadge issueId={issueId} agents={agents} trackerStatus={trackerStatus} />
+        <span className="flex-1" />
+        <IssueCostChip issueId={issueId} />
+        {actions}
+        {trailing}
+      </div>
+      {/* Margins, not padding: line-clamp with bottom padding shows a clipped third line. */}
+      <Heading title={title ?? undefined} className="mb-[6px] mt-[4px] line-clamp-2 break-words font-display text-[15px] font-semibold leading-[1.3] tracking-[-0.012em] text-foreground">
         <IssueHeaderTitle issueId={issueId} title={title} status={titleStatus} />
       </Heading>
-      <IssueStateBadge issueId={issueId} agents={agents} trackerStatus={trackerStatus} />
-      {wrap ? null : <span className="flex-1" />}
-      <IssueCostChip issueId={issueId} />
-      {actions}
-      {trailing}
     </div>
   );
 }

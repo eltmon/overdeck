@@ -366,18 +366,20 @@ Clicking any issue, or opening `/issues/<id>` directly, opens the **issue drawer
 you were on (or over Pipeline if you had none). In Simple mode, `/issues/<id>` opens the Simple issue
 page instead. `Escape` or a click outside closes the drawer.
 
-The drawer's header has the title, the issue action strip, a link to the tracker issue, and **Open
-pull request**. Below it, a phase strip shows Plan, Work, Review, Test, Ship, Done. Nine tabs follow:
-Conversation, Tasks, Plan, Changes, Activity, Decisions, Discussion, Skills, Details. Decisions shows
+The drawer's header has the issue id, its state, the cost, the one next step (or nothing while an
+agent works), an **Actions** menu with every other action, and a link to the tracker issue. The title
+has its own row. Below it, a phase strip shows Plan, Work, Review, Test, Ship, Done, with a one-line
+status sentence and the **Pickup** chip beside it. Nine tabs follow: Overview, Conversation, Tasks,
+Plan, Changes, Activity, Decisions, Discussion, Skills. Decisions shows
 only for Deft issues, and Skills hides when the issue has no project. Conversation splits into
 Conversation / Terminal; Plan into Map / PRD; Changes into Files / Checks / Artifacts; Activity into
 Feed / Status history. An issue opens on the tab that fits its state: Conversation when an agent is
 running or waiting for you, or the issue is in work or review; Plan when it is planned and not
-started; Details otherwise. A link opens on the tab it names; the address carries a tab once you pick
+started; Overview otherwise. A link opens on the tab it names; the address carries a tab once you pick
 one.
 
 The same content opens as a full page at `/command-deck/<project>/<issue>`, as a Command Deck tab
-with a breadcrumb and an **Open tracker** link. See [Command Deck](/features/mission-control).
+with a breadcrumb and a **Tracker** link. See [Command Deck](/features/mission-control).
 
 <ThemedImage
   light="/images/command-deck/issue-cockpit-light.png"

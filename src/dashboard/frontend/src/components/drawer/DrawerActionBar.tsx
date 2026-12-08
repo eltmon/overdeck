@@ -1,4 +1,4 @@
-import { IssueActionMenu } from '../IssueActionMenu';
+import { IssueNextStep } from '../issue-view/IssueNextStep';
 import { useDrawerData } from './useDrawerData';
 
 export default function DrawerActionBar() {
@@ -6,19 +6,11 @@ export default function DrawerActionBar() {
   const issueId = issue?.identifier;
 
   return (
-    // PAN-5244: the action strip sits in the drawer's one-row header.
+    // PAN-6327: the drawer header shows the next step and the Actions menu
+    // (IssueNextStep). Merge is a registry entry (PAN-2908), so it appears here
+    // as the filled next step once the issue is ready to merge.
     <div data-component="drawer-action-bar" data-testid="drawer-action-bar" className="flex shrink-0 items-center">
-      {issueId ? (
-        // PAN-2908 C-ACTIONS: merge is a first-class registry entry — it renders
-        // in the primary strip at READY_TO_MERGE. The bespoke pinned MergeButton
-        // (which shadowed the registry entry via the shared 'merge' key) is gone.
-        <IssueActionMenu
-          issueId={issueId}
-          mode="primary-strip"
-          pinRight={['viewPr']}
-          className="flex items-center gap-1"
-        />
-      ) : null}
+      {issueId ? <IssueNextStep issueId={issueId} /> : null}
     </div>
   );
 }

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
-import { ChevronRight, MoreHorizontal } from 'lucide-react';
+import { ChevronDown, ChevronRight, MoreHorizontal } from 'lucide-react';
 import { useMenuOpen } from '../../lib/menuOpenState';
 
 import { AgentTellForm } from '../AgentTellForm';
 import { PlanDialog } from '../PlanDialog';
 import type { IssueActionKey } from '../../lib/issueActions';
+import { cn } from '../../lib/utils';
+import type { NextStep } from '../issue-view/issueNextSteps';
 import {
   ContextMenuContent,
   ContextMenuDestructiveItem,
@@ -30,7 +32,10 @@ import { RestartAgentDialog } from './RestartAgentDialog';
 import type { IssueActionView, UseIssueActionsResult } from './useIssueActions';
 import { useIssueActions } from './useIssueActions';
 
-export type IssueActionMenuMode = 'inline' | 'overflow-only' | 'primary-strip';
+// PAN-6327: 'next-step' is the issue header: the next step as at most one
+// filled button and one outlined alternative (`steps`), then an "Actions" menu
+// listing every action.
+export type IssueActionMenuMode = 'inline' | 'overflow-only' | 'primary-strip' | 'next-step';
 
 export type IssueActionPinnedComponent = {
   key: string;
@@ -45,6 +50,10 @@ export interface IssueActionMenuProps {
   className?: string;
   agentScopeOnly?: boolean;
   openSignal?: number;
+  /** 'next-step' only: the header's buttons, from issueNextSteps. */
+  steps?: NextStep[];
+  /** 'next-step' only: rendered before the action buttons (the header's Release button). */
+  leading?: ReactNode;
 }
 
 const AGENT_SCOPE_ACTION_KEYS = new Set<IssueActionKey>([
@@ -65,18 +74,36 @@ function actionButtonClass(view: IssueActionView, inline: boolean) {
   return `${base} text-foreground hover:bg-accent hover:text-accent-foreground`;
 }
 
-function ActionButton({ view, inline = false, onInvoked }: { view: IssueActionView; inline?: boolean; onInvoked?: () => void }) {
+/** PAN-6327: the header's next-step button classes. A destructive action keeps the outline. */
+const EMPHASIS_BASE = 'inline-flex h-[28px] shrink-0 items-center gap-[6px] whitespace-nowrap rounded-[var(--radius)] px-[10px] text-[12.5px] font-medium transition-colors';
+const EMPHASIS_OUTLINE = 'border border-border text-body-foreground hover:bg-accent hover:text-foreground';
+function emphasisButtonClass(view: IssueActionView, emphasis: 'fill' | 'outline') {
+  return cn(
+    EMPHASIS_BASE,
+    emphasis === 'fill' ? 'bg-primary text-primary-foreground hover:opacity-90' : EMPHASIS_OUTLINE,
+    !view.enabled && 'cursor-not-allowed opacity-60',
+  );
+}
+
+function ActionButton({ view, inline = false, emphasis, onInvoked }: {
+  view: IssueActionView;
+  inline?: boolean;
+  /** PAN-6327 next-step mode: a filled or outlined header button. An outlined one hides in a pane under 560px. */
+  emphasis?: 'fill' | 'outline';
+  onInvoked?: () => void;
+}) {
   const [submenuOpen, setSubmenuOpen] = useState(false);
   const submenuTriggerRef = useRef<HTMLButtonElement>(null);
   const hasSubmenu = !!view.submenu?.length;
 
   return (
-    <span className="relative inline-flex">
+    <span className={emphasis === 'outline' ? 'relative hidden @[560px]:inline-flex' : 'relative inline-flex'}>
       <button
         ref={submenuTriggerRef}
         type="button"
         data-testid={`issue-action-${view.action.key}`}
-        className={actionButtonClass(view, inline)}
+        data-emphasis={emphasis}
+        className={emphasis ? emphasisButtonClass(view, emphasis) : actionButtonClass(view, inline)}
         disabled={!view.enabled || view.isPending}
         title={view.disabledReason ?? view.action.label}
         aria-haspopup={hasSubmenu ? 'menu' : undefined}
@@ -278,6 +305,7 @@ function OverflowButton({
   count,
   menuKey,
   ignorePlacement,
+  label,
 }: {
   actions: Pick<UseIssueActionsResult, 'all' | 'primary' | 'phase'>;
   ignorePlacement?: boolean;
@@ -285,6 +313,8 @@ function OverflowButton({
   openSignal?: number;
   count?: number;
   menuKey?: string;
+  /** PAN-6327: a labelled menu button ("Actions") in place of "N more". */
+  label?: string;
 }) {
   // PAN-2937: open state lives in the store so live re-renders can't close it.
   const openMenuKey = useMenuOpen((s) => s.openMenuKey);
@@ -305,12 +335,23 @@ function OverflowButton({
         data-testid="issue-action-overflow-button"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`${more} more issue actions`}
-        className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        aria-label={label ? 'Issue actions' : `${more} more issue actions`}
+        className={label
+          ? cn(EMPHASIS_BASE, EMPHASIS_OUTLINE, open && 'bg-accent text-foreground')
+          : 'inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground'}
         onClick={() => setOpenMenu(open ? null : key)}
       >
-        <MoreHorizontal className="h-4 w-4" />
-        <span>{more} more</span>
+        {label ? (
+          <>
+            <span>{label}</span>
+            <ChevronDown aria-hidden className="h-3 w-3" />
+          </>
+        ) : (
+          <>
+            <MoreHorizontal className="h-4 w-4" />
+            <span>{more} more</span>
+          </>
+        )}
       </button>
       {open ? <OverflowMenu actions={actions} onClose={() => setOpenMenu(null)} returnFocusRef={triggerRef} ignorePlacement={ignorePlacement} /> : null}
     </div>
@@ -424,6 +465,8 @@ export function IssueActionMenu({
   className,
   agentScopeOnly = false,
   openSignal,
+  steps = [],
+  leading,
 }: IssueActionMenuProps) {
   const actions = useIssueActions(issueId);
   const overflowTriggerRef = useRef<HTMLButtonElement>(null);
@@ -467,6 +510,34 @@ export function IssueActionMenu({
     phase: actions.phase,
   };
   const hasPins = registryPins.length > 0 || pinned.length > 0;
+
+  if (mode === 'next-step') {
+    // PAN-6327 D-3: the next step, then one menu with every scoped action. A
+    // step whose action is not enabled (or blocked offline) is skipped, as the
+    // strip's pins are.
+    const stepViews = steps.flatMap((step) => {
+      if (step.kind !== 'action') return [];
+      const view = scopedAll.find((candidate) => candidate.action.key === step.key && (candidate.enabled || candidate.blockedOffline));
+      return view ? [{ view, style: step.style }] : [];
+    });
+    return (
+      <div data-testid="issue-action-menu" data-mode="next-step" className={className ?? 'flex items-center gap-1'}>
+        {leading}
+        {stepViews.map(({ view, style }) => (
+          <ActionButton key={view.action.key} view={view} emphasis={style} />
+        ))}
+        <OverflowButton
+          actions={{ all: scopedAll, primary: scopedPrimary, phase: actions.phase }}
+          label="Actions"
+          triggerRef={overflowTriggerRef}
+          openSignal={openSignal}
+          menuKey={`issue-action:${issueId}`}
+          ignorePlacement={agentScopeOnly}
+        />
+        <IssueActionDialogHost issueId={issueId} actions={actions} onAfterClose={restoreOverflowFocus} />
+      </div>
+    );
+  }
 
   return (
     <div data-testid="issue-action-menu" className={className ?? 'flex items-center gap-1'}>
