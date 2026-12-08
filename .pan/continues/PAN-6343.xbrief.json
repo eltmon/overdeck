@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6343",
   "created": "2026-12-08T14:18:10.130Z",
-  "updated": "2026-12-08T14:38:37.112Z",
+  "updated": "2026-12-08T14:38:40.967Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "gate-docs.ac2": {
       "status": "completed",
       "doneAt": "2026-12-08T14:38:37.112Z"
+    },
+    "changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6343",
+      "claimedAt": "2026-12-08T14:38:40.967Z"
     }
   }
 }
