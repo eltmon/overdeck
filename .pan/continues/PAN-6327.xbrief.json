@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6327",
   "created": "2026-12-08T01:24:19.051Z",
-  "updated": "2026-12-08T02:50:22.718Z",
+  "updated": "2026-12-08T02:52:32.217Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -392,9 +392,22 @@
       "doneAt": "2026-12-08T02:50:16.865Z"
     },
     "backlog-status-filter-chips": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6327",
-      "claimedAt": "2026-12-08T02:50:22.718Z"
+      "claimedAt": "2026-12-08T02:50:22.718Z",
+      "doneAt": "2026-12-08T02:52:32.216Z"
+    },
+    "backlog-status-filter-chips.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:52:32.216Z"
+    },
+    "backlog-status-filter-chips.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:52:32.216Z"
+    },
+    "backlog-status-filter-chips.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:52:32.216Z"
     }
   }
 }
