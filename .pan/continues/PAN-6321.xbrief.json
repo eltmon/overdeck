@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6321",
   "created": "2026-12-08T00:02:48.077Z",
-  "updated": "2026-12-08T00:13:10.226Z",
+  "updated": "2026-12-08T00:13:14.395Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,6 +36,11 @@
     "drawer-aside-no-transform.ac1": {
       "status": "completed",
       "doneAt": "2026-12-08T00:13:10.225Z"
+    },
+    "docs-changelog-and-architecture": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6321",
+      "claimedAt": "2026-12-08T00:13:14.395Z"
     }
   }
 }
