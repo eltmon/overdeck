@@ -20,7 +20,7 @@ import { extractTeamPrefix, findProjectByTeam } from '../../../../lib/projects.j
 import { loadRemoteAgentState } from '../../../../lib/remote/remote-agents.js';
 import { getAgentState, saveAgentStateSync } from '../../../../lib/agents/agent-state.js';
 import { deliverAgentMessage } from '../../../../lib/agents/delivery.js';
-import { isAlive, isConfirmedDead } from '../../../../lib/agents/liveness.js';
+import { isAlive, isConfirmedDead, isLiveOnRecordEvidence } from '../../../../lib/agents/liveness.js';
 import { closeAgentPane, closeAgentPaneDetailed, launchAgentPane } from '../../../../lib/terminal-backends/launch.js';
 import { resizeWindow } from '../../../../lib/tmux.js';
 import { findPlan, readPlan } from '../../../../lib/xbrief/io.js';
@@ -88,10 +88,8 @@ async function plannerSessionExists(sessionName: string): Promise<boolean> {
   const verdict = await isAlive(sessionName).catch(
     () => ({ alive: false, reason: 'runtime-indeterminate' }) as const,
   );
-  if (verdict.alive || plannerIsLaunching(sessionName)) return true;
-  if (isConfirmedDead(verdict)) return false;
-  const status = getAgentState(sessionName)?.status;
-  return status === 'starting' || status === 'running';
+  if (plannerIsLaunching(sessionName)) return true;
+  return isLiveOnRecordEvidence(verdict, getAgentState(sessionName)?.status);
 }
 
 // ─── Route: GET /api/planning/:issueId/status ────────────────────────────────

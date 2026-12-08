@@ -2157,6 +2157,47 @@ Auto-resume is intentionally suppressible:
   clears the flag and the failure counters without spawning. `pan start
   <id> --force` (and dashboard Start with `clearGates`) clears it and starts
   in one step. Both doors record an `untroubled` operator intervention.
+- **Start gate liveness (PAN-6320):** the start door
+  (`getWorkAgentLifecycleState` in `src/lib/work-agent-lifecycle.ts`, which
+  `POST /api/agents` and `pan start` read as `canStartFresh`) refuses a fresh
+  start over a live pane. It reads the liveness oracle through
+  `isLiveOnRecordEvidence` (`src/lib/agents/liveness.ts`): an alive verdict is
+  live and a confirmed death is not. An indeterminate probe counts as live
+  only when the agent's own record says `starting` or `running`; with no
+  record, or a stopped one, no agent exists to be live, so the start goes
+  ahead. complete-planning's "work agent already running" check and the
+  planning status route (PAN-6316) read the probe the same way. Three
+  operator-triggered guards read the same `hasLiveTmuxSession` field and so
+  follow the rule too: the restart-fresh route and the reset-session route
+  (`routes/agents/lifecycle-restart.ts`) and `pan reset-session`
+  (`cli/commands/reset-session.ts`). The machinery's own kill, reap and GC
+  paths keep `!isConfirmedDead(...)`, because there an unsure probe must not
+  destroy anything. A refusal for a live pane names the pane in its reason
+  (`recommendedAction: 'none'`).
+  The planning auto-start reads the start gate's 409 (the one that carries
+  `lifecycle`) through `classifyStartGateRefusal`
+  (`src/lib/cloister/work-agent-start.ts`):
+  - **Record says `starting` or `running` and the pane is live:** someone
+    started the work agent first. complete-planning reports `already-running` and journals
+    `handoff.abandoned` with `outcome: 'stood-down'`, with no
+    `planning.failed`, so the board shows no stall next to the live agent.
+    deacon-lite's retry classifies the same 409 as `already-running` and
+    stands down too.
+  - **A live pane with no running record:** complete-planning journals a
+    `handoff.deferred` with `reason: 'start-blocked'`, and deacon-lite retries
+    it on the deferred hand-off backoff (2, 4, 8, 16, then every 20 minutes,
+    for up to 2 hours) after the finalize response is sent. A give-up is
+    `handoff.abandoned` with `outcome: 'gave-up'` plus `planning.failed`, which
+    the dashboard shows as "Work agent not started" and the Flywheel raises
+    as `work-not-started` attention. For this reason only, deacon-lite does
+    not treat `agent-<issue>` in the backend inventory as a running work
+    agent, because that pane is what it waits out. It stands down only when
+    the record also says `starting` or `running`, or on its usual checks
+    (paused, started or stopped after the deferral, planning restarted).
+  - **Anything else:** a plain failure (`skipReason: 'start-blocked'`,
+    `outcome: 'failed'`, `planning.failed`), because waiting does not clear
+    it. This covers a saved resumable session and a crash (the record says
+    `running` but the pane is dead), which must never read as a stand-down.
 - **Operator-stop gate:** `stoppedByUser` blocks autonomous re-drive when no
   completed handoff exists and emits one durable needs-you trip. Only an
   operator-initiated stop sets the flag (PAN-3324) — `pan kill`, `pan
