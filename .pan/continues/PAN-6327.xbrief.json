@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6327",
   "created": "2026-12-08T01:24:19.051Z",
-  "updated": "2026-12-08T02:27:58.429Z",
+  "updated": "2026-12-08T02:31:46.203Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -252,6 +252,22 @@
     "tabs-overview-first.ac3": {
       "status": "completed",
       "doneAt": "2026-12-08T02:27:58.428Z"
+    },
+    "pipeline-narrative": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:31:46.203Z"
+    },
+    "pipeline-narrative.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:31:46.203Z"
+    },
+    "pipeline-narrative.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:31:46.203Z"
+    },
+    "pipeline-narrative.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T02:31:46.203Z"
     }
   }
 }
