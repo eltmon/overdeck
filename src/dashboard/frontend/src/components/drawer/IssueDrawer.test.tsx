@@ -698,7 +698,8 @@ describe('IssueDrawer', () => {
     expect(steps[4].getAttribute('data-kind')).toBe('next');
   });
 
-  it('renders the PR check-run gate from drawer data with PRD border tones', async () => {
+  // PAN-6327: the Overview renders the gates as rows, the status word coloured by status.
+  it('renders the PR check-run gate from drawer data as a Verification row', async () => {
     useDashboardStore.setState({
       issuesRaw: [{ ...issue, workspacePath: '/tmp/pan-1' }],
       derivedIssueStateByIssueId: {
@@ -715,10 +716,10 @@ describe('IssueDrawer', () => {
 
     await waitFor(() => expect(screen.getByTestId('verification-gate-checks')).toHaveAttribute('data-gate-status', 'failed'));
 
-    expect(screen.getByTestId('verification-gates')).toBeInTheDocument();
-    expect(screen.getByTestId('verification-gate-checks')).toHaveClass('border-destructive/40', 'bg-destructive/10', 'text-destructive-foreground');
-    expect(within(screen.getByTestId('verification-gate-checks')).getByText('fail')).toHaveClass('text-[14px]', 'font-medium');
-    expect(within(screen.getByTestId('verification-gate-checks')).getByText('checks')).toHaveClass('font-mono', 'text-[10px]', 'text-muted-foreground');
+    expect(screen.getByTestId('verification-gates')).toHaveAttribute('data-variant', 'rows');
+    expect(screen.getByTestId('verification-gate-checks')).toHaveClass('border-t', 'border-border');
+    expect(within(screen.getByTestId('verification-gate-checks')).getByText('fail')).toHaveClass('text-destructive-foreground');
+    expect(within(screen.getByTestId('verification-gate-checks')).getByText('checks')).toHaveClass('text-body-foreground');
   });
 
   it('does not render the Active agent card on the Overview tab (PAN-6327 D-9)', () => {

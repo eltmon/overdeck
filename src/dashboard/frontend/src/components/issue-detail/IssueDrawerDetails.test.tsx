@@ -90,7 +90,6 @@ function renderDetails(props: Partial<IssueDrawerDetailsProps> = {}) {
       <IssueDrawerDetails
         issueId="PAN-1"
         agents={[]}
-        effectiveAgentId={null}
         onOpenAgentConversation={onOpenAgentConversation}
         onOpenTab={onOpenTab}
         skillsAvailable
@@ -124,12 +123,15 @@ afterEach(() => {
 });
 
 describe('IssueDrawerDetails', () => {
-  it('the Status section shows the narrative', () => {
+  it('the Status section shows only what comes next; the headline is in the header (PAN-6327)', () => {
     useDashboardStore.setState({
       derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'changes-requested' } },
     } as Parameters<typeof useDashboardStore.setState>[0]);
     renderDetails();
-    expect(screen.getByTestId('drawer-details-status')).toHaveTextContent('The reviewer asked for changes');
+    const status = screen.getByTestId('drawer-details-status');
+    expect(status).toHaveTextContent('The crew is addressing them, then review runs again.');
+    expect(status).not.toHaveTextContent('The reviewer asked for changes');
+    expect(within(status).queryByTestId('status-narrative')).toBeNull();
   });
 
   it('the Status section shows the next step as text', () => {
@@ -311,7 +313,8 @@ describe('IssueDrawerDetails', () => {
     const { unmount } = renderDetails();
     expect(screen.queryByTestId('drawer-details-create-pr')).toBeNull();
     expect(screen.queryByTestId('drawer-pickup-section')).toBeNull();
-    expect(screen.getByTestId('drawer-details-status')).toHaveTextContent('Closed');
+    // PAN-6327: Status shows the next-step sentence; the "Closed" headline is in the header.
+    expect(screen.getByTestId('drawer-details-status')).toHaveTextContent('This issue is closed. Nothing needs you.');
     for (const label of ['Plan…', 'Start work', 'Release', 'Create PR']) {
       expect(screen.queryByText(label)).toBeNull();
     }
@@ -470,6 +473,42 @@ describe('IssueDrawerDetails', () => {
       expect(el?.attributes[0]?.name, `${name}: data-section is the first attribute`).toBe('data-section');
       expect(el?.className ?? '', `${name}: no hidden token`).not.toMatch(/(^|\s)hidden(\s|$)/);
     }
+  });
+
+  it('renders Pickup, Verification and Workspace as the three right-column sections, in that order', () => {
+    renderDetails();
+    const rail = document.querySelector('[data-section="Awareness rail"]') as HTMLElement;
+    expect([...rail.querySelectorAll('h3')].map((heading) => heading.textContent)).toEqual(['Pickup', 'Verification', 'Workspace']);
+    const workspace = screen.getByTestId('drawer-details-workspace');
+    const skills = screen.getByTestId('drawer-details-skills-link');
+    expect(workspace.compareDocumentPosition(skills) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(screen.getByTestId('drawer-details-pickup')).getByTestId('mock-pickup')).toBeInTheDocument();
+  });
+
+  it('does not render the Active agent card', () => {
+    renderDetails({ agents: [agent({ id: 'agent-pan-1', role: 'work', status: 'running' })] });
+    expect(screen.queryByTestId('mock-active-agent')).toBeNull();
+    expect(screen.queryByTestId('active-agent-panel')).toBeNull();
+    expect(document.querySelector('[data-section="DrawerActiveAgent"]')).toBeNull();
+  });
+
+  it('opens the Checks view from the Verification section', () => {
+    const { onOpenTab } = renderDetails();
+    const verification = screen.getByTestId('drawer-details-verification');
+    expect(within(verification).getByTestId('mock-gates')).toBeInTheDocument();
+    fireEvent.click(within(verification).getByTestId('drawer-details-open-checks'));
+    expect(onOpenTab).toHaveBeenCalledWith('checks');
+  });
+
+  it('renders the workspace, preview and stack inside one Workspace section', async () => {
+    renderDetails();
+    const workspace = screen.getByTestId('drawer-details-workspace');
+    expect(await within(workspace).findByTestId('drawer-workspace-section')).toBeInTheDocument();
+    expect(within(workspace).getByTestId('mock-uat')).toBeInTheDocument();
+    expect(within(workspace).getByTestId('drawer-workspace-section')).not.toHaveClass('bg-card');
+    expect(within(workspace).queryByText('Workspace', { selector: 'div' })).toBeNull();
+    expect(workspace.querySelector('[data-section="DrawerResourcesFacet"]')).toBeNull();
+    expect(screen.queryByText('Containers')).toBeNull();
   });
 
   it('shows the no-workspace line when the workspace does not exist', async () => {

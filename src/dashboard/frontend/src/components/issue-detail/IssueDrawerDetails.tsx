@@ -43,13 +43,14 @@ import { StackDrawer } from '../issue-view/StackDrawer';
 import { ROLE_TO_PHASE, pickPhaseAgent } from './IssuePhaseRail';
 import { deriveSpecialistChips } from './deriveSpecialists';
 import { useReviewSessions } from './useReviewSessions';
-import { PickupSection, ResourcesFacet, WorkspaceSection, useDrawerWorkspace } from './IssueDetailSections';
+import { PickupSection, WorkspaceSection, useDrawerWorkspace } from './IssueDetailSections';
+import { pickupStageFor } from '../backlog/pickupStatus';
 
 export interface IssueDrawerDetailsProps {
   issueId: string;
   agents: Agent[];
   onOpenAgentConversation: (agentId: string) => void;
-  onOpenTab: (tab: 'activity' | 'skills') => void;
+  onOpenTab: (tab: 'activity' | 'skills' | 'plan' | 'checks') => void;
   /** False once the Skills panel reported the issue has no project. */
   skillsAvailable: boolean;
   skillsCount: number | null;
@@ -226,7 +227,8 @@ export function IssueDrawerDetails({
       <div className="min-w-0 space-y-[22px]">
         <section data-section="NowPanel" data-testid="drawer-details-status">
           <h3 className={HEADING_CLASS}>Status</h3>
-          <StatusNarrative issueId={issueId} hasPlan={hasPlan} workRunning={workRunning} showNext />
+          {/* PAN-6327: the headline is in the header on every tab; Status says what comes next. */}
+          <StatusNarrative issueId={issueId} hasPlan={hasPlan} workRunning={workRunning} part="next" />
         </section>
 
         <section data-section="CrewStage" data-testid="drawer-details-pipeline">
@@ -365,26 +367,40 @@ export function IssueDrawerDetails({
       </div>
 
       <div data-section="Awareness rail" className="min-w-0 space-y-[22px]">
+        {/* PAN-6327 D-10: three sections (Pickup, Verification, Workspace), then the Skills link. */}
         {!issueClosed ? (
-          <section>
-            <h3 className={HEADING_CLASS}>Pickup controls</h3>
+          <section data-testid="drawer-details-pickup">
+            <h3 className={HEADING_CLASS}>Pickup</h3>
             <div data-section="PickupGateCard" className="contents">
-              <div data-section="DrawerPickupSection / PickupGateControls"><PickupSection issueId={issueId} /></div>
+              <div data-section="DrawerPickupSection / PickupGateControls">
+                <PickupSection issueId={issueId} stage={pickupStageFor(derived?.state)} onReadPlan={() => onOpenTab('plan')} />
+              </div>
             </div>
           </section>
         ) : null}
-        <div data-section="DrawerVerificationGates"><VerificationGates issueId={issueId} /></div>
-        <div data-section="DrawerWorkspaceSection">
-          <WorkspaceSection issueId={issueId} />
-          <ResourcesFacet issueId={issueId} variant="inline" />
+        <section data-section="DrawerVerificationGates" data-testid="drawer-details-verification">
+          <h3 className={HEADING_CLASS}>Verification</h3>
+          <VerificationGates issueId={issueId} variant="rows" />
+          <button
+            type="button"
+            data-testid="drawer-details-open-checks"
+            className={cn(OPEN_BUTTON_CLASS, 'mt-[6px]')}
+            onClick={() => onOpenTab('checks')}
+          >
+            Open checks
+          </button>
+        </section>
+        <section data-section="DrawerWorkspaceSection" data-testid="drawer-details-workspace">
+          <h3 className={HEADING_CLASS}>Workspace</h3>
+          <WorkspaceSection issueId={issueId} bare />
+          <div data-section="UatEnvironmentPanel"><UatEnvironmentPanel issueId={issueId} bare /></div>
           {workspace?.exists !== true ? (
             <p data-testid="drawer-details-no-workspace" className="text-[12px] text-muted-foreground">
               No workspace yet. Overdeck creates it when the first agent starts.
             </p>
           ) : null}
           <StackDrawer issueId={issueId} branch={derived?.branch?.name ?? `feature/${issueId.toLowerCase()}`} />
-        </div>
-        <div data-section="UatEnvironmentPanel"><UatEnvironmentPanel issueId={issueId} /></div>
+        </section>
         {skillsAvailable ? (
           <button
             type="button"
