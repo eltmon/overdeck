@@ -1,14 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-08T20:12:18Z · model: claude-opus-5-5 · open: 803_
+_Last sequenced: 2026-12-09T14:12:37Z · model: claude-opus-5-5 · open: 795_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
-| 6 | PAN-6236 | L | high | ok |  |  | Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s. |
+| 1 | PAN-6349 | S | medium | ok |  |  | Project tree words merged-awaiting-close-out rows 'Ready to merge'; word rows by derived state (ready/merged/closed). |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
-| 7 | PAN-6235 | L | medium | ok |  |  | Overdeck plugins for local assistants (Claude Code, Codex, Grok Build, Gemini CLI) using the stdio connector; no relay needed. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -74,7 +72,6 @@ _Last sequenced: 2026-12-08T20:12:18Z · model: claude-opus-5-5 · open: 803_
 | 16 | PAN-6282 | M | high | ok |  |  | Isolated agent token reads any conversation (messages, diffs, streams); fence conversation reads to the agent's own issue. |
 | 16 | PAN-6283 | M | high | ok |  |  | MCP OAuth approval card binds nothing about the requester; one click gives a LAN caller an operate token. Require code entry. |
 | 16 | PAN-6284 | S | high | ok |  |  | Isolated agent can commit .claude/settings.json into a forwarded --cwd subdir; deny **/.claude writes, no pre-trust of subdirs. |
-| 16 | PAN-6290 | S | high | ok |  |  | pan project rename-key refuses forever on dead-pid record locks; blocks the panopticon-cli to overdeck key rename on this machine. |
 | 16 | PAN-6335 | S | high | ok |  |  | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
@@ -111,7 +108,6 @@ _Last sequenced: 2026-12-08T20:12:18Z · model: claude-opus-5-5 · open: 803_
 | 24 | PAN-6093 | S | high | needs-refinement |  |  | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
 | 24 | PAN-6117 | XS | high | ok |  |  | Quality-gate log mixes admission wait with run time; record waitMs and runMs separately so queue tuning can be measured. |
 | 24 | PAN-6205 | S | high | ok |  |  | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
-| 24 | PAN-6291 | S | high | ok |  |  | One unexplained POST /mcp 400 per hosted-bot session; log the reason, reproduce the connect sequence, fix or downgrade the probe. |
 | 24 | PAN-6301 | S | high | ok |  |  | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
 | 24 | PAN-6302 | XS | high | ok |  |  | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
 | 26 | PAN-4555 | XS | medium | ok |  |  | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
@@ -200,7 +196,7 @@ _Last sequenced: 2026-12-08T20:12:18Z · model: claude-opus-5-5 · open: 803_
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 97 | PAN-6026 | S | medium | ok |  |  | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
 | 97 | PAN-6158 | S | medium | ok |  |  | Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130. |
-| 98 | PAN-6293 | XS | medium | ok |  | PAN-6291 | After PAN-6291 deploys, read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
+| 98 | PAN-6293 | XS | medium | ok |  |  | Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
 | 102 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
 | 103 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
@@ -403,14 +399,10 @@ _Last sequenced: 2026-12-08T20:12:18Z · model: claude-opus-5-5 · open: 803_
 | 336 | PAN-6280 | XS | low | ok |  |  | Verify a physical USB FIDO key completes passkey flows in server Chromium; needs real hardware, so operator-run. P10 merged. |
 | 336 | PAN-6310 | M | medium | ok |  |  | Native desktop tabs: Electron cancels confirm/alert/prompt; bridge them to the person or agent. P14 (PAN-6050) merged. |
 | 338 | PAN-2358 | M | high | ok |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
-| 339 | PAN-5495 | S | medium | ok |  |  | MCP relay S-F: Google Trust Services fallback CA via EAB when Let's Encrypt rate-limits. S-D (PAN-5493) closed; unblocked. |
 | 340 | PAN-2193 | S | high | ok |  |  | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
-| 340 | PAN-5496 | S | medium | ok |  |  | MCP relay S-G: daily crt.sh check flags certificates for the relay hostname that Overdeck did not issue. Blockers closed. |
 | 341 | PAN-1984 | XS | high | ok |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
-| 341 | PAN-5602 | M | medium | ok |  |  | Live Grok Bot, Muse, ChatGPT and Claude checks over the relay; relay deployed and CP-3 passed 2026-12-05. Needs operator sign-ins. |
 | 342 | PAN-1913 | XS | high | ok |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
 | 342 | PAN-6227 | M | medium | needs-refinement |  |  | Tracking log for bot-connection snags; its own fixes moved to PAN-6236 and PAN-6230, so nothing is left to implement here. |
-| 343 | PAN-6238 | M | medium | ok |  | PAN-6235 | Antigravity CLI plugin replacing the dropped Gemini CLI extension; scope says 'to be planned'; waits on PAN-6235's shared packaging. |
 | 345 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 347 | PAN-630 | M | high | ok |  |  | Multi-tenant workspace isolation with ACLs |
@@ -811,21 +803,13 @@ _Last sequenced: 2026-12-08T20:12:18Z · model: claude-opus-5-5 · open: 803_
 
 ## Rationale detail
 
-### PAN-6218 (rank 1)
+### PAN-6349 (rank 1)
 
-New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.
-
-### PAN-6236 (rank 6)
-
-New in-pipeline issue that takes the unowned fixes from friction log PAN-6227; it is the next step of the bot-connection work the operator is driving, so it sits with the other new in-pipeline items near the top.
+New in-pipeline bug, pinned at rank 1 (the slot PAN-6218 vacated on close). The mislabel made the operator read merged, deployed issues as a merge queue; the fix is a small, verified label change in featureRowMeta.
 
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
-
-### PAN-6235 (rank 7)
-
-New in-pipeline catalog work for Bots Together; self-contained packaging, so medium importance, pinned just behind the bot-connection fixes.
 
 ### PAN-6237 (rank 7)
 
@@ -1087,10 +1071,6 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
 
 New this run. Isolated-token and auth hardening finding from the PAN-6231 second security pass; substrate label sets a high floor, so it ranks with the earlier audit follow-ups (PAN-6255..6258).
 
-### PAN-6290 (rank 16)
-
-New in-progress issue placed with the high-importance S fixes: the operator wants every panopticon name gone, and this bug makes the supported rename path impossible without hand-deleting lock files; the fix is scoped (pid liveness check, reuse existing staleness window) with tests and docs named.
-
 ### PAN-6335 (rank 16)
 
 New follow-up from #6314: the confirmation step is already live, and if Android blocks the gestureless external-scheme hand-off then native app sign-in is broken today, so it ranks with the top security follow-ups despite being a one-off verification.
@@ -1131,6 +1111,18 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
 
+### PAN-5969 (rank 19)
+
+New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
+
+### PAN-5971 (rank 19)
+
+New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
+
+### PAN-5972 (rank 19)
+
+PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1138,34 +1130,21 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-08T20:12:18Z",
+  "generatedAt": "2026-12-09T14:12:37Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 803,
+  "openCount": 795,
   "nodes": [
     {
-      "issue": "PAN-6218",
+      "issue": "PAN-6349",
       "rank": 1,
-      "size": "L",
-      "importance": "high",
-      "score": 74,
+      "size": "S",
+      "importance": "medium",
+      "score": 58,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design.",
-      "rationale": "New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6236",
-      "rank": 6,
-      "size": "L",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s.",
-      "rationale": "New in-pipeline issue that takes the unowned fixes from friction log PAN-6227; it is the next step of the bot-connection work the operator is driving, so it sits with the other new in-pipeline items near the top.",
+      "why": "Project tree words merged-awaiting-close-out rows 'Ready to merge'; word rows by derived state (ready/merged/closed).",
+      "rationale": "New in-pipeline bug, pinned at rank 1 (the slot PAN-6218 vacated on close). The mislabel made the operator read merged, deployed issues as a merge queue; the fix is a small, verified label change in featureRowMeta.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1179,19 +1158,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode.",
       "rationale": "New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6235",
-      "rank": 7,
-      "size": "L",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Overdeck plugins for local assistants (Claude Code, Codex, Grok Build, Gemini CLI) using the stdio connector; no relay needed.",
-      "rationale": "New in-pipeline catalog work for Bots Together; self-contained packaging, so medium importance, pinned just behind the bot-connection fixes.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2041,19 +2007,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "auto"
     },
     {
-      "issue": "PAN-6290",
-      "rank": 16,
-      "size": "S",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "pan project rename-key refuses forever on dead-pid record locks; blocks the panopticon-cli to overdeck key rename on this machine.",
-      "rationale": "New in-progress issue placed with the high-importance S fixes: the operator wants every panopticon name gone, and this bug makes the supported rename path impossible without hand-deleting lock files; the fix is scoped (pid liveness check, reuse existing staleness window) with tests and docs named.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6335",
       "rank": 16,
       "size": "S",
@@ -2520,19 +2473,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted.",
       "rationale": "New issue. Spend for every non-Anthropic Claude Code transcript collapses to one event, so cost totals and the PAN-6086 public report undercount; it sits beside PAN-6094 (unpriced usage dropped) at the same data-loss severity, with a clear per-entry synthetic key fix.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6291",
-      "rank": 24,
-      "size": "S",
-      "importance": "high",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "One unexplained POST /mcp 400 per hosted-bot session; log the reason, reproduce the connect sequence, fix or downgrade the probe.",
-      "rationale": "New planning issue from the PAN-5602 live checks: every hosted-bot connect logs a 400 that hides real errors and may be flagged by vendor directory review (PAN-6244), so it ranks with the high S observability fixes; steps, tests and docs are concrete.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3693,11 +3633,9 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "importance": "medium",
       "score": 44,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6291"
-      ],
-      "why": "After PAN-6291 deploys, read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec.",
-      "rationale": "PAN-6291 merged and is verifying on main, so this live-connect check can run once it deploys; rank held, since it is a medium XS check with no expected code change.",
+      "dependsOn": [],
+      "why": "Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec.",
+      "rationale": "PAN-6291 closed, so this live-connect check is no longer blocked; rank held at 98, since it is a medium XS check with no expected code change.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6276,19 +6214,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "auto"
     },
     {
-      "issue": "PAN-5495",
-      "rank": 339,
-      "size": "S",
-      "importance": "medium",
-      "score": 44,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "MCP relay S-F: Google Trust Services fallback CA via EAB when Let's Encrypt rate-limits. S-D (PAN-5493) closed; unblocked.",
-      "rationale": "Dependency PAN-5493 (S-D) closed, so the blocking edge is gone; rank held because S-E (PAN-5494) is only now in the pipeline.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2193",
       "rank": 340,
       "size": "S",
@@ -6297,19 +6222,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "condition": "ok",
       "dependsOn": [],
       "why": "Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5496",
-      "rank": 340,
-      "size": "S",
-      "importance": "medium",
-      "score": 44,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "MCP relay S-G: daily crt.sh check flags certificates for the relay hostname that Overdeck did not issue. Blockers closed.",
-      "rationale": "Newly in the pipeline; its blockers PAN-5058 and PAN-5493 are closed. Placed beside its sibling S-F (PAN-5495) at the relay tier.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6325,19 +6237,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "rationale": "Re-derived cross-reference this pass: the body opens 'Follow-up to #1983' and says #1983's code already landed, so it is narrative history, not a blocker - recorded as an informs edge, not dependsOn. Rank unchanged.",
       "gate": "auto",
       "planning": "skip"
-    },
-    {
-      "issue": "PAN-5602",
-      "rank": 341,
-      "size": "M",
-      "importance": "medium",
-      "score": 46,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Live Grok Bot, Muse, ChatGPT and Claude checks over the relay; relay deployed and CP-3 passed 2026-12-05. Needs operator sign-ins.",
-      "rationale": "Rank unchanged on 2026-12-05: the relay is now deployed and CP-3 passed, so the checkpoints can run, but each still needs the operator to sign in.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-1913",
@@ -6361,21 +6260,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "Tracking log for bot-connection snags; its own fixes moved to PAN-6236 and PAN-6230, so nothing is left to implement here.",
       "rationale": "Rank held: the log's two own fixes now live in PAN-6236 and PAN-6230, so it stays needs-refinement as a tracking record, not workable alone.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6238",
-      "rank": 343,
-      "size": "M",
-      "importance": "medium",
-      "score": 50,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6235"
-      ],
-      "why": "Antigravity CLI plugin replacing the dropped Gemini CLI extension; scope says 'to be planned'; waits on PAN-6235's shared packaging.",
-      "rationale": "New issue placed with the bot-connection cluster; it depends on PAN-6235 (shared logo, manifest stamping, Claude Code package) and its scope is still open (own package vs agy import of the Claude Code plugin), so needs-refinement.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12087,34 +11971,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "confidence": 0.5
     },
     {
-      "from": "PAN-5602",
-      "to": "PAN-6227",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.7
-    },
-    {
-      "from": "PAN-5602",
-      "to": "PAN-6236",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-5602",
-      "to": "PAN-6237",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-5602",
-      "to": "PAN-6291",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.7
-    },
-    {
       "from": "PAN-5632",
       "to": "PAN-6113",
       "type": "informs",
@@ -12598,27 +12454,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "confidence": 0.75
     },
     {
-      "from": "PAN-6218",
-      "to": "PAN-6227",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-6218",
-      "to": "PAN-6236",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-6227",
-      "to": "PAN-6236",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-6231",
       "to": "PAN-6255",
       "type": "informs",
@@ -12745,20 +12580,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "confidence": 0.9
     },
     {
-      "from": "PAN-6235",
-      "to": "PAN-6237",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.7
-    },
-    {
-      "from": "PAN-6235",
-      "to": "PAN-6238",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-6237",
       "to": "PAN-6244",
       "type": "unblocks",
@@ -12778,20 +12599,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6291",
-      "to": "PAN-6244",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6291",
-      "to": "PAN-6293",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6302",
