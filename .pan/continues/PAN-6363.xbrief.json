@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6363",
+  "created": "2026-12-09T23:51:10.947Z",
+  "updated": "2026-12-09T23:51:10.947Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wi1-store": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6363",
+      "claimedAt": "2026-12-09T23:51:10.946Z"
+    }
+  }
+}
