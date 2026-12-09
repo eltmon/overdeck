@@ -4,17 +4,17 @@
     "created": "2026-12-09T23:03:04Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6359: Account-switch banner: make each stranded session row a link to that session",
-    "updated": "2026-12-09T23:08:58.784Z"
+    "updated": "2026-12-09T23:11:57.572Z"
   },
   "plan": {
     "id": "pan-6359",
     "title": "Account-switch banner: make each stranded session row a link to that session",
-    "status": "proposed",
+    "status": "running",
     "uid": "c17736d1-52ee-4911-b686-a705c33d488d",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-09T23:03:04Z",
-    "updated": "2026-12-09T23:08:58.784Z",
+    "updated": "2026-12-09T23:11:57.572Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6359",
@@ -362,5 +362,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
