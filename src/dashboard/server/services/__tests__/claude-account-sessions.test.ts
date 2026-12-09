@@ -1,12 +1,15 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ClaudeLaunchAccount, ClaudeSignInIdentity, TranscriptAccountEvidence } from '../../../../lib/claude-account.js';
 import type { AgentState } from '../../../../lib/agents/agent-state-read.js';
 import type { LegacyConversation } from '../../../../lib/overdeck/conversations.js';
 import {
   listStrandedSessions,
+  moveStrandedSessions,
+  MoveAlreadyRunningError,
   recordStrandedMoveFailure,
   resetClaudeAccountSessionsForTests,
+  type MoveDeps,
   type StrandedDeps,
 } from '../claude-account-sessions.js';
 
@@ -247,5 +250,185 @@ describe('listStrandedSessions: signed out', () => {
 
     expect(result.signedIn).toBe(false);
     expect(result.sessions).toEqual([expect.objectContaining({ key: 'agent-pan-gone', reason: 'move-failed' })]);
+  });
+});
+
+interface MoveCallLog {
+  restartConversationSession: LegacyConversation[];
+  conversationHarnessAlive: string[];
+  stopAgent: { agentId: string; cause?: string }[];
+  resumeAgent: string[];
+  sleep: number[];
+}
+
+function moveStubDeps(
+  base: Partial<StrandedDeps>,
+  overrides: Partial<MoveDeps> = {},
+): { deps: Partial<MoveDeps>; log: MoveCallLog } {
+  const log: MoveCallLog = { restartConversationSession: [], conversationHarnessAlive: [], stopAgent: [], resumeAgent: [], sleep: [] };
+  const deps: Partial<MoveDeps> = {
+    ...base,
+    restartConversationSession: async (c) => {
+      log.restartConversationSession.push(c);
+      return 'restarted';
+    },
+    conversationHarnessAlive: async (key) => {
+      log.conversationHarnessAlive.push(key);
+      return true;
+    },
+    stopAgent: async (agentId, cause) => {
+      log.stopAgent.push({ agentId, cause });
+      return { outcome: 'closed' };
+    },
+    resumeAgent: async (agentId) => {
+      log.resumeAgent.push(agentId);
+      return { success: true };
+    },
+    sleep: async (ms) => {
+      log.sleep.push(ms);
+    },
+    ...overrides,
+  };
+  return { deps, log };
+}
+
+describe('moveStrandedSessions (ac1): each kind dispatches its own verb', () => {
+  it('moves a conversation via restartConversationSession, a work agent via stop+resume, and a runner via stop only', async () => {
+    const workAgent = agent('agent-pan-1', 'work');
+    const runner = agent('sequencer-runner', 'sequencer');
+    const conversation = conv('conv-stranded-1');
+    const stamps = new Map([
+      [workAgent.id, OLD_ACCOUNT],
+      [runner.id, OLD_ACCOUNT],
+      [conversation.tmuxSession, OLD_ACCOUNT],
+    ]);
+    const turnBoundary = new Set([workAgent.id, runner.id, conversation.tmuxSession]);
+    const base = stubDeps([workAgent, runner], [conversation], [workAgent.id, runner.id], [conversation.tmuxSession], { stamps, turnBoundary });
+    const { deps, log } = moveStubDeps(base);
+
+    const result = await moveStrandedSessions(null, deps);
+
+    expect(result.moved.sort()).toEqual([conversation.tmuxSession, runner.id, workAgent.id].sort());
+    expect(result.failed).toEqual([]);
+    expect(log.restartConversationSession).toHaveLength(1);
+    expect(log.restartConversationSession[0]?.tmuxSession).toBe(conversation.tmuxSession);
+    expect(log.stopAgent.map((c) => c.agentId).sort()).toEqual([runner.id, workAgent.id].sort());
+    expect(log.resumeAgent).toEqual([workAgent.id]); // the runner is never resumed
+  });
+});
+
+describe('moveStrandedSessions (ac2): relaunch exits during the wait', () => {
+  it('fails with the exited message when the harness is not alive after the real 10 s wait', async () => {
+    vi.useFakeTimers();
+    try {
+      const conversation = conv('conv-stranded-1');
+      const stamps = new Map([[conversation.tmuxSession, OLD_ACCOUNT]]);
+      const base = stubDeps([], [conversation], [], [conversation.tmuxSession], { stamps, turnBoundary: new Set([conversation.tmuxSession]) });
+      const deps: Partial<MoveDeps> = {
+        ...base,
+        restartConversationSession: async () => 'restarted',
+        conversationHarnessAlive: async () => false,
+      };
+
+      const resultPromise = moveStrandedSessions(null, deps);
+      await vi.advanceTimersByTimeAsync(10_000);
+      const result = await resultPromise;
+
+      expect(result.failed).toEqual([{ key: conversation.tmuxSession, error: 'The relaunched session exited; open it to see why' }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('moveStrandedSessions (ac3): a move-failed agent later resumes', () => {
+  it('records a resumeAgent failure, lists it move-failed, then a second move resumes it without stopAgent', async () => {
+    const workAgent = agent('agent-pan-1', 'work');
+    const stamps = new Map([[workAgent.id, OLD_ACCOUNT]]);
+    const liveBase = stubDeps([workAgent], [], [workAgent.id], [], { stamps, turnBoundary: new Set([workAgent.id]) });
+    const { deps: deps1 } = moveStubDeps(liveBase, { resumeAgent: async () => ({ success: false, error: 'X' }) });
+
+    const first = await moveStrandedSessions(null, deps1);
+    expect(first.failed).toEqual([{ key: workAgent.id, error: 'X' }]);
+
+    // The pane is gone from the live inventory on the next check.
+    const goneBase = stubDeps([], [], [], []);
+    const afterFirst = await listStrandedSessions(goneBase, { fresh: true });
+    expect(afterFirst.sessions).toEqual([
+      expect.objectContaining({ key: workAgent.id, reason: 'move-failed', live: false, lastError: 'X' }),
+    ]);
+
+    const { deps: deps2, log: log2 } = moveStubDeps(goneBase, { resumeAgent: async () => ({ success: true }) });
+    const second = await moveStrandedSessions(null, deps2);
+
+    expect(second.moved).toEqual([workAgent.id]);
+    expect(log2.stopAgent).toHaveLength(0);
+
+    const final = await listStrandedSessions(goneBase, { fresh: true });
+    expect(final.sessions).toEqual([]);
+  });
+});
+
+describe('moveStrandedSessions (ac4): a stopAgent failure never resumes; concurrency is guarded', () => {
+  it('fails with "Could not close the old pane" and never calls resumeAgent', async () => {
+    const workAgent = agent('agent-pan-1', 'work');
+    const stamps = new Map([[workAgent.id, OLD_ACCOUNT]]);
+    const base = stubDeps([workAgent], [], [workAgent.id], [], { stamps, turnBoundary: new Set([workAgent.id]) });
+    const { deps, log } = moveStubDeps(base, { stopAgent: async () => ({ outcome: 'failed', reason: 'boom' }) });
+
+    const result = await moveStrandedSessions(null, deps);
+
+    expect(result.failed).toEqual([{ key: workAgent.id, error: 'Could not close the old pane: boom' }]);
+    expect(log.resumeAgent).toHaveLength(0);
+  });
+
+  it('rejects a concurrent second call with MoveAlreadyRunningError', async () => {
+    const workAgent = agent('agent-pan-1', 'work');
+    const stamps = new Map([[workAgent.id, OLD_ACCOUNT]]);
+    const base = stubDeps([workAgent], [], [workAgent.id], [], { stamps });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { deps } = moveStubDeps(base, {
+      stopAgent: async () => {
+        await gate;
+        return { outcome: 'closed' };
+      },
+    });
+
+    const first = moveStrandedSessions(null, deps);
+    await expect(moveStrandedSessions(null, {})).rejects.toThrow(MoveAlreadyRunningError);
+    release();
+    await first;
+  });
+});
+
+describe('moveStrandedSessions (ac5): never delivers to a stranded pane', () => {
+  it('never calls deliverAgentMessage or sendKeys, and never passes an operator stop cause', async () => {
+    const deliveryModule = await import('../../../../lib/agents/delivery.js');
+    const tmuxModule = await import('../../../../lib/tmux.js');
+    const deliverSpy = vi.spyOn(deliveryModule, 'deliverAgentMessage');
+    const sendKeysSpy = vi.spyOn(tmuxModule, 'sendKeys');
+
+    const workAgent = agent('agent-pan-1', 'work');
+    const runner = agent('sequencer-runner', 'sequencer');
+    const conversation = conv('conv-stranded-1');
+    const stamps = new Map([
+      [workAgent.id, OLD_ACCOUNT],
+      [runner.id, OLD_ACCOUNT],
+      [conversation.tmuxSession, OLD_ACCOUNT],
+    ]);
+    const base = stubDeps([workAgent, runner], [conversation], [workAgent.id, runner.id], [conversation.tmuxSession], { stamps, turnBoundary: new Set([workAgent.id, runner.id, conversation.tmuxSession]) });
+    const { deps, log } = moveStubDeps(base);
+
+    await moveStrandedSessions(null, deps);
+
+    expect(deliverSpy).not.toHaveBeenCalled();
+    expect(sendKeysSpy).not.toHaveBeenCalled();
+    expect(log.stopAgent.every((c) => c.cause === undefined || c.cause === 'system')).toBe(true);
+
+    deliverSpy.mockRestore();
+    sendKeysSpy.mockRestore();
   });
 });

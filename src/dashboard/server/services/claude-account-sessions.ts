@@ -105,13 +105,14 @@ export function unqueueStrandedMove(key: string): void {
   strandedMoveQueue.delete(key);
 }
 
-/** Test seam: clears the in-memory failure map, move queue and the 5 s cache. */
+/** Test seam: clears the in-memory failure map, move queue, the 5 s cache and a stuck move-running flag. */
 export function resetClaudeAccountSessionsForTests(): void {
   strandedFailures.clear();
   strandedMoveQueue.clear();
   cachedStatus = null;
   cachedAt = 0;
   inFlight = null;
+  moveRunning = false;
 }
 
 const AGENT_KIND_ROLES: ReadonlySet<string> = new Set(['work', 'plan', 'review', 'test']);
@@ -277,3 +278,144 @@ export async function listStrandedSessions(
   if (!opts.fresh) inFlight = run;
   return run;
 }
+
+function invalidateStrandedSessionsCache(): void {
+  cachedStatus = null;
+  cachedAt = 0;
+}
+
+// ─── WI-6: move stranded sessions ────────────────────────────────────────────
+
+export interface MoveStrandedResult {
+  readonly moved: string[];
+  readonly busy: string[];
+  readonly gone: string[];
+  readonly failed: { readonly key: string; readonly error: string }[];
+}
+
+export class MoveAlreadyRunningError extends Error {
+  constructor() {
+    super('A move is already running');
+    this.name = 'MoveAlreadyRunningError';
+  }
+}
+
+export interface MoveDeps extends StrandedDeps {
+  restartConversationSession: (
+    conv: LegacyConversation,
+    resolveDeps: { resolveSessionFile: (conv: LegacyConversation) => Promise<string | null> },
+  ) => Promise<'restarted' | 'failed'>;
+  conversationHarnessAlive: (key: string) => Promise<boolean>;
+  /** Default: `Effect.runPromise(stopAgent(agentId, cause))`. Always 'system' — never 'operator' (that sets the stoppedByUser gate the immediate resume would have to clear). */
+  stopAgent: (agentId: string, cause?: 'system') => Promise<{ outcome: 'closed' | 'absent' } | { outcome: 'failed'; reason: string }>;
+  /** No message: the only input a resumed pane gets is this verb's own continue prompt (FR-9). */
+  resumeAgent: (agentId: string) => Promise<{ success: boolean; error?: string }>;
+  sleep: (ms: number) => Promise<void>;
+}
+
+const defaultMoveDeps: MoveDeps = {
+  ...defaultDeps,
+  restartConversationSession: async (conv, resolveDeps) =>
+    (await import('../../../lib/overdeck/conversation-restart-all.js')).restartConversationSession(conv, resolveDeps),
+  conversationHarnessAlive: async (key) => (await import('../../../lib/overdeck/conversation-liveness.js')).conversationHarnessAlive(key),
+  stopAgent: async (agentId, cause) => {
+    const { Effect } = await import('effect');
+    const { stopAgent: stopAgentEffect } = await import('../../../lib/agents/termination.js');
+    return Effect.runPromise(stopAgentEffect(agentId, cause ?? 'system'));
+  },
+  resumeAgent: async (agentId) => (await import('../../../lib/agents/resume.js')).resumeAgent(agentId),
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+};
+
+const RELAUNCH_EXITED_ERROR = 'The relaunched session exited; open it to see why';
+const RESTART_FAILED_ERROR = 'Restart failed; see the dashboard log';
+
+let moveRunning = false;
+
+/**
+ * Moves every stranded session (or just `keys`) onto the current sign-in,
+ * one at a time, using each row's existing verb. A key not in the freshly
+ * recomputed list goes to `gone`. Never delivers a message, a `pan tell`, or
+ * keystrokes to a stranded pane (FR-9) — `resumeAgent`'s own continue prompt
+ * is the only input a relaunched pane receives.
+ */
+export async function moveStrandedSessions(
+  keys: readonly string[] | null,
+  overrides: Partial<MoveDeps> = {},
+): Promise<MoveStrandedResult> {
+  if (moveRunning) throw new MoveAlreadyRunningError();
+  moveRunning = true;
+  try {
+    const deps: MoveDeps = { ...defaultMoveDeps, ...overrides };
+    const status = await listStrandedSessions(deps, { fresh: true });
+    const byKey = new Map(status.sessions.map((row) => [row.key, row]));
+
+    const result: MoveStrandedResult = { moved: [], busy: [], gone: [], failed: [] };
+    const fail = (row: StrandedSession, error: string): void => {
+      result.failed.push({ key: row.key, error });
+      recordStrandedMoveFailure(row.key, { kind: row.kind, label: row.label, issueId: row.issueId, error });
+    };
+    const succeed = (row: StrandedSession): void => {
+      result.moved.push(row.key);
+      clearStrandedMoveFailure(row.key);
+      unqueueStrandedMove(row.key);
+    };
+
+    const selected = (keys ?? [...byKey.keys()]).map((key) => byKey.get(key) ?? null);
+    if (keys) {
+      for (let i = 0; i < keys.length; i += 1) {
+        if (selected[i] === null) result.gone.push(keys[i]!);
+      }
+    }
+
+    for (const row of selected) {
+      if (!row) continue;
+      if (row.busy) {
+        result.busy.push(row.key);
+        queueStrandedMove(row.key);
+        continue;
+      }
+
+      if (row.kind === 'conversation') {
+        const conv = deps.listConversations().find((c) => c.tmuxSession === row.key);
+        if (!conv) {
+          fail(row, 'Conversation no longer exists');
+          continue;
+        }
+        const outcome = await deps.restartConversationSession(conv, { resolveSessionFile: deps.resolveConversationTranscriptPath });
+        if (outcome !== 'restarted') {
+          fail(row, RESTART_FAILED_ERROR);
+          continue;
+        }
+        await deps.sleep(10_000);
+        if (await deps.conversationHarnessAlive(row.key)) succeed(row);
+        else fail(row, RELAUNCH_EXITED_ERROR);
+        continue;
+      }
+
+      if (row.kind === 'runner') {
+        const close = await deps.stopAgent(row.key);
+        if (close.outcome === 'failed') fail(row, close.reason);
+        else succeed(row);
+        continue;
+      }
+
+      if (row.live) {
+        const close = await deps.stopAgent(row.key);
+        if (close.outcome === 'failed') {
+          fail(row, `Could not close the old pane: ${close.reason}`);
+          continue;
+        }
+      }
+      const resumed = await deps.resumeAgent(row.key);
+      if (resumed.success) succeed(row);
+      else fail(row, resumed.error ?? 'Resume failed');
+    }
+
+    invalidateStrandedSessionsCache();
+    return result;
+  } finally {
+    moveRunning = false;
+  }
+}
+
