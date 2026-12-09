@@ -69,7 +69,7 @@
 4 src/lib/planning/spawn-planning-session.ts
 1 src/lib/providers.ts
 2 src/lib/skill-overrides/launcher-lines.ts
-3 src/lib/terminal-backends/launch.ts
+4 src/lib/terminal-backends/launch.ts
 1 src/lib/vault/adopt.ts
 2 src/lib/vault/browse.ts
 2 src/lib/vault/resumable.ts
