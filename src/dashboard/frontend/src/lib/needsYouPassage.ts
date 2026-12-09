@@ -187,8 +187,8 @@ export function findNeedsYouPassageElement(row: HTMLElement, itemText: string): 
 export function revealNeedsYouPassage(root: HTMLElement, rowId: string, itemText: string): () => void {
   let frame = 0;
   let rafHandle: number | null = null;
-  let flashTimeout: ReturnType<typeof window.setTimeout> | null = null;
-  let recenterTimeout: ReturnType<typeof window.setTimeout> | null = null;
+  let flashTimeout: ReturnType<typeof setTimeout> | null = null;
+  let recenterTimeout: ReturnType<typeof setTimeout> | null = null;
   let marked: HTMLElement | null = null;
 
   const unmark = (): void => {
@@ -200,8 +200,8 @@ export function revealNeedsYouPassage(root: HTMLElement, rowId: string, itemText
 
   const cancel = (): void => {
     if (rafHandle !== null) window.cancelAnimationFrame(rafHandle);
-    if (flashTimeout !== null) window.clearTimeout(flashTimeout);
-    if (recenterTimeout !== null) window.clearTimeout(recenterTimeout);
+    if (flashTimeout !== null) clearTimeout(flashTimeout);
+    if (recenterTimeout !== null) clearTimeout(recenterTimeout);
     rafHandle = null;
     flashTimeout = null;
     recenterTimeout = null;
@@ -224,10 +224,10 @@ export function revealNeedsYouPassage(root: HTMLElement, rowId: string, itemText
     element.classList.add(...NEEDS_YOU_PASSAGE_CLASSES);
     marked = element;
 
-    recenterTimeout = window.setTimeout(() => {
+    recenterTimeout = setTimeout(() => {
       if (element.isConnected) element.scrollIntoView({ block: 'center' });
     }, RECENTER_DELAY_MS);
-    flashTimeout = window.setTimeout(unmark, NEEDS_YOU_PASSAGE_FLASH_MS);
+    flashTimeout = setTimeout(unmark, NEEDS_YOU_PASSAGE_FLASH_MS);
   };
 
   rafHandle = window.requestAnimationFrame(tryFind);
