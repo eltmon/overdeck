@@ -1021,3 +1021,5 @@ Filed today, not yet started: PAN-6111..6117 (CI/verification speed), PAN-6119, 
 ## 2026-12-08: an idle stop must use phase=stopping
 
 - The Deacon's Flywheel watchdog (`src/lib/cloister/flywheel-watchdog.ts:284,319`) stands down only after a tick with `phase=stopping`. A loop that stops "idle — nothing pickable" with `phase=idle` gets `/pan-flywheel` re-sent every 20 minutes for ever. When the pipeline is idle and the loop stops, end with `phase=stopping` (keep `needs-you=pipeline idle — nothing pickable`). The skill text's Phase 2 ("say so with phase=idle and stop the loop") contradicts this.
+
+- 2026-12-09 PAN-6356: the work agent died at launch. Planning finalized at 22:47:34 UTC and spawned `pan start --local`, but the dashboard restarted for the PAN-6352 deploy at 22:47:33-39. The launcher pinned a session, then no transcript appeared, and Herdr had no pane. Hypothesis: a deploy restart that lands at the same moment as a planning→work handoff kills the in-flight spawn. A plain `pan start` recovered it. If it happens again, file it as a class: reload should wait for in-flight spawns, or the handoff should retry.
