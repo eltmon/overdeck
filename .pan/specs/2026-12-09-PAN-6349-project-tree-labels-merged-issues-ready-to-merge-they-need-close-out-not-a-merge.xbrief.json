@@ -1,0 +1,493 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-09T13:50:06Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6349: Project tree labels merged issues 'Ready to merge'; they need close-out, not a merge",
+    "updated": "2026-12-09T13:57:05.310Z"
+  },
+  "plan": {
+    "id": "pan-6349",
+    "title": "Project tree labels merged issues 'Ready to merge'; they need close-out, not a merge",
+    "status": "running",
+    "uid": "994992be-b65e-4025-b3da-466f365ac748",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-09T13:50:06Z",
+    "updated": "2026-12-09T13:57:05.310Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6349",
+        "label": "PAN-6349",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6349.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "command-deck",
+      "pipeline",
+      "wording",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "The ship pipeline lane holds three kinds of issue: derived 'ready' (approved, green, mergeable open PR), derived 'merged' / post_merge_limbo (merged but the issue is still open and needs close-out), and derived 'closed'. The Command Deck project tree row (featureRowMeta.ts STAGE_WORDS.ship) and the Pipeline page row badge (PipelineView.tsx:162) word every ship row 'Ready to merge', so the operator read a column of already-merged issues as a merge queue.",
+      "Proposal": "Add one pure helper, shipRowStatus(derived, issue) in lib/pipeline-state.ts, returning 'ready-to-merge' | 'needs-close-out' | 'closed' with post_merge_limbo taking precedence. The tree row meta line words ship rows 'Ready to merge' / 'Merged · needs close-out' / 'Closed' from it, and the Pipeline page renders READY TO MERGE / MERGED · NEEDS CLOSE-OUT / CLOSED badges from it. Lanes and phase mapping stay unchanged. Docs and a changelog entry describe the new words; a screenshot of the tree goes on the PR. Full detail in .pan/drafts/PAN-6349.md.",
+      "NonGoals": "- No change to lanes, PHASE_BY_DERIVED_STATE, getPipelineIssuePhase, IN_FLIGHT_STATES, counts or sort order on any surface.\n- No change to the server-side stateLabel in resource-discovery.ts.\n- No change to the lane name 'Ship' (PhaseHeader, mobile pipeline, WorkspacesSection) or the God View 'MERGE' column.\n- No change to pipeline-helpers.ts LANE_TITLES / 'lining up to ship', AdvancedReadySection, LoopPrsColumn, KanbanCards or featureStateBadge.ts (verified correct or out of scope).\n- No new close-out button or action; words only.\n- No edits to the VerbBadge.test.tsx inline snapshot list.\n- No new colors or badge classes beyond reusing the existing MERGED and muted classes.\n- No file-size allowlist raises."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Include the Pipeline page (PipelineView.tsx:162) in scope.",
+        "rationale": "The issue asks to apply the same distinction wherever merged issues can appear; a sweep of getPipelineIssuePhase consumers found the identical bug there and the existing PipelineView limbo test proves merged issues reach that lane."
+      },
+      {
+        "summary": "Leave pipeline-helpers.ts:343, AdvancedReadySection.tsx:93 and LoopPrsColumn.tsx:20 unchanged.",
+        "rationale": "Each already selects its 'Ready to merge' group on derived.state === 'ready' (homeLaneFor, derivePipelineState -> ready_to_merge, prStage merged-first), so merged issues never get that label there."
+      },
+      {
+        "summary": "Post-merge limbo takes precedence over derived state in shipRowStatus.",
+        "rationale": "getPipelineIssuePhase already checks limbo first, and a non-PR landing leaves derived state at working/planned/backlog, which a derived-only rule would misword."
+      },
+      {
+        "summary": "Add new VerbBadge variants 'MERGED · NEEDS CLOSE-OUT' and 'CLOSED' rather than reusing 'MERGED'.",
+        "rationale": "The Pipeline page and the tree then say the same thing, and the needed action (close-out) is visible; a closed-unmerged row must not read MERGED."
+      },
+      {
+        "summary": "Use the exact string 'Merged · needs close-out' from the issue.",
+        "rationale": "The issue's acceptance criterion names it; tests assert it verbatim."
+      }
+    ],
+    "items": [
+      {
+        "id": "ship-row-status",
+        "title": "Add shipRowStatus helper to lib/pipeline-state.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T13:50:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6349",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/pipeline-state.ts",
+            "src/dashboard/frontend/src/lib/pipeline-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/pipeline-state.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "pipeline-state.test.ts passes including the 'shipRowStatus (PAN-6349)' describe block",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/dashboard/frontend/src/lib/pipeline-state.ts, directly after getPipelineIssuePhase, export `type ShipRowStatus = 'ready-to-merge' | 'needs-close-out' | 'closed'` and `shipRowStatus(derived?: Pick<DerivedIssueState,'state'> | null, issue?: Pick<Issue,'pipelineMembership'> | null): ShipRowStatus` exactly as in PRD WI-1. Precedence: issue.pipelineMembership.available === true && bucket === 'post_merge_limbo' -> 'needs-close-out'; derived.state 'ready' -> 'ready-to-merge'; 'closed' -> 'closed'; otherwise 'needs-close-out'. Do not change PHASE_BY_DERIVED_STATE or getPipelineIssuePhase. Add a describe('shipRowStatus (PAN-6349)') block to pipeline-state.test.ts with the six cases listed in PRD WI-1."
+        },
+        "items": [
+          {
+            "id": "ship-row-status.ac1",
+            "title": "Given derived state 'ready' and no limbo membership, shipRowStatus returns 'ready-to-merge'; given 'merged' it returns 'needs-close-out'; given 'closed' it returns 'closed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ship-row-status.ac2",
+            "title": "Given pipelineMembership { available: true, bucket: 'post_merge_limbo' } with derived state 'working' or 'ready', shipRowStatus returns 'needs-close-out'; with available: false and derived 'ready' it returns 'ready-to-merge'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ship-row-status.ac3",
+            "title": "The diff preserves PHASE_BY_DERIVED_STATE and getPipelineIssuePhase unchanged, and the existing 'derived state → lane' tests in pipeline-state.test.ts still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tree-row-wording",
+        "title": "Word project-tree ship rows by shipRowStatus",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T13:50:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6349",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureRowMeta.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureRowMeta.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.shipWording.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/ProjectTree/featureRowMeta.test.ts src/components/CommandDeck/ProjectTree/FeatureItem.shipWording.test.tsx src/components/CommandDeck/ProjectTree/FeatureItem.pullRequest.test.tsx",
+            "npm run typecheck",
+            "grep -n 'featureRowMeta.test.ts\\|FeatureItem.shipWording.test.tsx' scripts/frontend-test-subset.txt",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "featureRowMeta.test.ts, FeatureItem.shipWording.test.tsx and FeatureItem.pullRequest.test.tsx pass",
+            "typecheck (including the typecheck:frontend ratchet) completes without errors",
+            "grep prints both new test paths from scripts/frontend-test-subset.txt",
+            "file-size guard reports no violation for FeatureItem.tsx"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-2: in featureRowMeta.ts import ShipRowStatus, add exported SHIP_ROW_WORDS { 'ready-to-merge': 'Ready to merge', 'needs-close-out': 'Merged · needs close-out' (U+00B7), closed: 'Closed' }, add required `shipStatus: ShipRowStatus` to FeatureRowMetaInput, and compute the stage word as `phase === 'ship' ? SHIP_ROW_WORDS[shipStatus] : STAGE_WORDS[phase]`, keeping `needsYou ? 'Needs you' : …` first. In FeatureItem.tsx add `const shipStatus = useDashboardStore((state) => shipRowStatus(storeDerived, issueByIdentifier(state.issuesRaw, feature.issueId)));` after the phase selector (line ~624), pass shipStatus to featureRowMetaParts, and add shipRowStatus to the pipeline-state import on line 44. Create featureRowMeta.test.ts with the six cases in PRD WI-2. Also create FeatureItem.shipWording.test.tsx by copying the harness from FeatureItem.pullRequest.test.tsx and add the three render cases from PRD WI-2 (derived ready; derived merged; post_merge_limbo issuesRaw membership with derived working). CI runs only files listed in scripts/frontend-test-subset.txt: add src/components/CommandDeck/ProjectTree/FeatureItem.shipWording.test.tsx and src/components/CommandDeck/ProjectTree/featureRowMeta.test.ts there in sorted position next to the other ProjectTree lines."
+        },
+        "items": [
+          {
+            "id": "tree-row-wording.ac1",
+            "title": "featureRowMetaParts with phase 'ship' returns first part 'Ready to merge' for shipStatus 'ready-to-merge', 'Merged · needs close-out' for 'needs-close-out' and 'Closed' for 'closed', and returns 'Needs you' when needsYou is true, asserted verbatim in featureRowMeta.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-row-wording.ac2",
+            "title": "Given derived state 'ready', FeatureItem renders 'Ready to merge' on the row; given derived 'merged', or post_merge_limbo membership in issuesRaw with derived 'working', it renders 'Merged · needs close-out' and no 'Ready to merge' (FeatureItem.shipWording.test.tsx)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-row-wording.ac3",
+            "title": "scripts/frontend-test-subset.txt contains both new test paths, and npm run typecheck exits 0 with shipStatus required on FeatureRowMetaInput",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pipeline-ship-badge",
+        "title": "Render Pipeline-page ship badges by shipRowStatus",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-09T13:50:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6349",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/primitives/VerbBadge.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Pipeline/PipelineView.test.tsx src/components/primitives/VerbBadge.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "PipelineView.test.tsx and VerbBadge.test.tsx pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-3: add `'MERGED · NEEDS CLOSE-OUT'` (classes 'badge-bg-success badge-border-success text-success-foreground', pulse false) and `'CLOSED'` (classes 'bg-transparent border-border text-muted-foreground', pulse false) to VerbBadgeVariant and STATIC_VARIANTS in VerbBadge.tsx, after MERGED. In PipelineView.tsx add a SHIP_BADGE map from ShipRowStatus to those variants, give verbBadgeForPhase an `issue: Issue` parameter, return `<VerbBadge variant={SHIP_BADGE[shipRowStatus(derived, issue)]} />` for phase 'ship', and pass `issue` at the call site in PipelineIssueRow. Do not edit the VerbBadge.test.tsx inline snapshot. Extend the two existing PipelineView tests as described in PRD WI-3."
+        },
+        "items": [
+          {
+            "id": "pipeline-ship-badge.ac1",
+            "title": "Given PAN-1 with derived state 'ready', the Pipeline ship lane renders a [data-component=\"verb-badge\"][data-variant=\"READY TO MERGE\"] badge on its row (PipelineView.test.tsx)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-ship-badge.ac2",
+            "title": "Given PAN-10 with post_merge_limbo membership and derived 'merged', the ship lane renders data-variant=\"MERGED · NEEDS CLOSE-OUT\" and contains no READY TO MERGE badge (PipelineView.test.tsx)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-ship-badge.ac3",
+            "title": "VerbBadge accepts variants 'MERGED · NEEDS CLOSE-OUT' and 'CLOSED' and renders those labels with pulse off; the existing VerbBadge.test.tsx inline snapshot passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-user",
+        "title": "Describe the new ship-row words in the user docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-09T13:50:06Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6349",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/mission-control.mdx",
+            "features/dashboard-views.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'needs close-out' features/mission-control.mdx features/dashboard-views.mdx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "grep prints a match in each of the two files",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-4: in features/mission-control.mdx line ~64, change the stage-word list so it names `Ready to merge` (an approved, green pull request), `Merged · needs close-out` (the pull request merged but the issue is still open) and `Closed`. In features/dashboard-views.mdx Pipeline section (~line 231, after 'A row shows priority, issue ID, title, status badge, …'), add one sentence: a Ship-lane row's badge reads `READY TO MERGE` only for an approved, green, mergeable pull request; a merged issue that still needs close-out reads `MERGED · NEEDS CLOSE-OUT`, and a closed one `CLOSED`."
+        },
+        "items": [
+          {
+            "id": "docs-user.ac1",
+            "title": "features/mission-control.mdx's Issues-section meta-line sentence contains `Merged · needs close-out` and `Closed` alongside `Ready to merge`, and says Ready to merge means an approved, green pull request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac2",
+            "title": "features/dashboard-views.mdx's Pipeline section contains the three Ship-lane badge words READY TO MERGE, MERGED · NEEDS CLOSE-OUT and CLOSED with what each means, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-architecture",
+        "title": "Record shipRowStatus in DASHBOARD-ARCHITECTURE.md Pipeline row verbs",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-09T13:50:06Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6349",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'shipRowStatus' docs/DASHBOARD-ARCHITECTURE.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "grep prints a match inside the 'Pipeline row verbs' paragraph",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-4: in docs/DASHBOARD-ARCHITECTURE.md, extend the '**Pipeline row verbs (PAN-5934, PAN-6067).**' paragraph (~line 2326) with: the Ship lane verb comes from `shipRowStatus` in `lib/pipeline-state.ts` (post_merge_limbo -> needs close-out, `ready` -> ready to merge, `closed` -> closed, anything else -> needs close-out; PAN-6349), and the project tree meta line (`featureRowMetaParts`) uses the same helper."
+        },
+        "items": [
+          {
+            "id": "docs-architecture.ac1",
+            "title": "The 'Pipeline row verbs' paragraph in docs/DASHBOARD-ARCHITECTURE.md contains shipRowStatus, its four-step precedence with post_merge_limbo first, and the statement that featureRowMetaParts uses the same helper",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-architecture.ac2",
+            "title": "npm run lint:docs exits 0 after the edit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changelog",
+        "title": "Add changelog.d/pan-6349.md Fixed entry",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-09T13:50:06Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6349",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-6349.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "test -f changelog.d/pan-6349.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the file exists",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Create changelog.d/pan-6349.md with exactly one `#### Fixed` heading and the bullet given in PRD WI-4 ('**Merged issues no longer read \"Ready to merge\":** …' linking https://github.com/eltmon/overdeck/issues/6349). Do not edit changelog.mdx."
+        },
+        "items": [
+          {
+            "id": "changelog.ac1",
+            "title": "changelog.d/pan-6349.md contains a single '#### Fixed' heading and one bullet that contains 'Merged · needs close-out' and links issue #6349",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changelog.ac2",
+            "title": "npm run lint:docs exits 0 with the new file present, and the diff preserves changelog.mdx unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tree-screenshot",
+        "title": "Add a seeded Playwright spec that commits the project-tree screenshot",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-09T13:50:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6349",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6349-ship-row-words.spec.ts",
+            "docs/screenshots/pan-6349/project-tree.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vite --port 3450 --strictPort  # run in background",
+            "cd src/dashboard/frontend && DASHBOARD_URL=http://localhost:3450 npx playwright test tests/pan-6349-ship-row-words.spec.ts",
+            "test -s docs/screenshots/pan-6349/project-tree.png"
+          ],
+          "expected_outputs": [
+            "the pan-6349 Playwright spec reports all tests passed",
+            "a non-empty PNG exists at docs/screenshots/pan-6349/project-tree.png and is committed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-5. Create src/dashboard/frontend/tests/pan-6349-ship-row-words.spec.ts modeled on tests/pan-4201-issue-tree.spec.ts (same page.route mocks, DASHBOARD_URL default http://localhost:3450, /command-deck navigation, 1440x900, light theme, REPO_ROOT-relative screenshot dir). Seed the store with the tests/pan-4661-mobile-pipeline.spec.ts technique: page.addInitScript writes localStorage 'pan-snapshot-cache-v1' = {data: snapshot, timestamp} and page.routeWebSocket(/\\/ws\\/rpc/, ws => ws.close()). Seed PAN-99601 derived ready (approved, green, mergeable PR), PAN-99602 derived merged, PAN-99603 derived working with issues[].pipelineMembership {available: true, inPipeline: true, bucket: 'post_merge_limbo', labelDrift: null}, and list the same three ids in the resource-allocated mock. Assert row texts, then write docs/screenshots/pan-6349/project-tree.png and commit it. Do not add the spec to test:playwright. Embed the committed PNG in the PR body. Implementation checkpoint: if seeding does not reach the rows within 20 s, fall back to a live-data screenshot from an isolated Playwright profile at the same path and explain it in the PR body; never create, approve or merge a PR to manufacture a ready row."
+        },
+        "items": [
+          {
+            "id": "tree-screenshot.ac1",
+            "title": "Given the seeded snapshot, the pan-6349 spec renders the PAN-99601 row with 'Ready to merge' and the PAN-99602 and PAN-99603 rows with 'Merged · needs close-out', and passes against the local Vite server",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-screenshot.ac2",
+            "title": "The branch commits docs/screenshots/pan-6349/project-tree.png showing those three rows, and the PR body embeds it (or contains the checkpoint fallback note naming why the seeded spec was not used)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "ship-row-status",
+        "to": "tree-row-wording",
+        "type": "blocks"
+      },
+      {
+        "from": "ship-row-status",
+        "to": "pipeline-ship-badge",
+        "type": "blocks"
+      },
+      {
+        "from": "tree-row-wording",
+        "to": "tree-screenshot",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One small dashboard-frontend wording fix (16 files). The 7 'subsystems' are path prefixes, not separate systems: the frontend code, the CI frontend test list (scripts/), two user doc folders (features/, docs/), a committed screenshot (docs/screenshots/) and the changelog fragment. None can ship alone: the docs, changelog and screenshot describe the code change, and splitting them into sibling issues would land docs that contradict main.",
+      "canonicalFilename": "2026-12-09-PAN-6349-project-tree-labels-merged-issues-ready-to-merge-they-need-close-out-not-a-merge.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

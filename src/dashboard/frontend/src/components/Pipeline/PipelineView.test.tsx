@@ -140,6 +140,8 @@ describe('PipelineView', () => {
     expect(strip).toHaveAttribute('data-columns', '5');
 
     expect(within(shipPhase).getByText('Ready to ship')).toBeInTheDocument();
+    const pan1Row = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-1"]') as HTMLElement;
+    expect(pan1Row.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'READY TO MERGE');
     expect(within(workPhase).getByText('Active work')).toBeInTheDocument();
     expect(within(workPhase).getByText('agent-pan-2')).toBeInTheDocument();
     expect(within(planPhase).getByText('Planned work')).toBeInTheDocument();
@@ -163,6 +165,9 @@ describe('PipelineView', () => {
     const { container } = renderPipelineView();
     const shipPhase = container.querySelector('[data-component="pipeline-phase"][data-phase="ship"]') as HTMLElement;
     expect(within(shipPhase).getByText('Merged but still open')).toBeInTheDocument();
+    const pan10Row = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-10"]') as HTMLElement;
+    expect(pan10Row.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'MERGED · NEEDS CLOSE-OUT');
+    expect(within(shipPhase).queryByText('READY TO MERGE')).toBeNull();
   });
 
   it('excludes open clean-terminal issues before lane derivation and metric counting', () => {
@@ -627,23 +632,31 @@ describe('PipelineView', () => {
   });
 
   it('maps ship modifiers to the legacy merge subviews', () => {
-    const { unmount } = renderPipelineView();
+    const { container, unmount } = renderPipelineView();
 
     fireEvent.click(screen.getByRole('button', { name: 'Blocked' }));
     expect(new URLSearchParams(window.location.search).get('phase')).toBe('ship');
     expect(new URLSearchParams(window.location.search).has('blocked')).toBe(true);
     expect(screen.getByText('Blocked merge')).toBeInTheDocument();
     expect(screen.queryByText('Ready to ship')).toBeNull();
+    // PAN-6349: the Blocked chip forces PAN-4 (an unmerged, red-checks PR)
+    // into the ship group for display; it must never read as merged.
+    const pan4 = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-4"]') as HTMLElement;
+    expect(pan4.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'CI BLOCKED');
 
     unmount();
     window.history.replaceState(null, '', '/');
-    renderPipelineView();
+    const { container: container2 } = renderPipelineView();
 
     fireEvent.click(screen.getByRole('button', { name: 'No PR' }));
     expect(new URLSearchParams(window.location.search).get('phase')).toBe('ship');
     expect(new URLSearchParams(window.location.search).has('noPr')).toBe(true);
     expect(screen.getByText('Open PR')).toBeInTheDocument();
     expect(screen.queryByText('Ready to ship')).toBeNull();
+    // PAN-6349: the No PR chip forces PAN-5 (an open, not-yet-ready PR) into
+    // the ship group for display; it must never read as merged either.
+    const pan5 = container2.querySelector('[data-component="issue-row"][data-issue-id="PAN-5"]') as HTMLElement;
+    expect(pan5.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'AWAITING REVIEW');
   });
 
   it('renders ledger runtime for rows with an active agent', () => {

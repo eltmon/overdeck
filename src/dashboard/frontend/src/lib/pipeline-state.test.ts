@@ -15,6 +15,7 @@ import {
   issueIdsWithLiveReviewer,
   issueNeedsYou,
   reviewPhaseVerb,
+  shipRowStatus,
   workAgentByIssue,
 } from './pipeline-state';
 import type { Agent, BackendPane, DerivedIssueState, DerivedIssueStateName, Issue } from '../types';
@@ -76,6 +77,25 @@ describe('derived state → lane (PAN-3917 FR-6)', () => {
     expect(getPipelineIssuePhase(derived('changes-requested'))).toBe('review');
     expect(getPipelineIssuePhase(derived('ready'))).toBe('ship');
     expect(getPipelineIssuePhase(derived('merged'))).toBe('ship');
+  });
+});
+
+describe('shipRowStatus (PAN-6349)', () => {
+  it('reads ready, merged and closed derived states into their row statuses', () => {
+    expect(shipRowStatus(derived('ready'))).toBe('ready-to-merge');
+    expect(shipRowStatus(derived('merged'))).toBe('needs-close-out');
+    expect(shipRowStatus(derived('closed'))).toBe('closed');
+  });
+
+  it('post_merge_limbo membership forces needs-close-out regardless of derived state', () => {
+    const limbo = { available: true as const, inPipeline: true, bucket: 'post_merge_limbo' as const, labelDrift: null };
+    expect(shipRowStatus(derived('working'), { pipelineMembership: limbo })).toBe('needs-close-out');
+    expect(shipRowStatus(derived('ready'), { pipelineMembership: limbo })).toBe('needs-close-out');
+  });
+
+  it('non-limbo membership falls through to the derived state', () => {
+    const notLimbo = { available: false, inPipeline: true, bucket: 'in_flight' as const, labelDrift: null };
+    expect(shipRowStatus(derived('ready'), { pipelineMembership: notLimbo })).toBe('ready-to-merge');
   });
 });
 

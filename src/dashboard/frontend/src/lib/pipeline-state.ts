@@ -103,6 +103,26 @@ export function getPipelineIssuePhase(
   return PHASE_BY_DERIVED_STATE[derived.state];
 }
 
+/**
+ * The ship-row's precise status, distinct from its lane (PAN-6349). A ship-lane
+ * issue is either still mergeable, merged but awaiting close-out, or closed —
+ * the lane alone can't tell those apart, which is why the row wording collapsed
+ * them all into "Ready to merge".
+ */
+export type ShipRowStatus = 'ready-to-merge' | 'needs-close-out' | 'closed';
+
+export function shipRowStatus(
+  derived?: Pick<DerivedIssueState, 'state'> | null,
+  issue?: Pick<Issue, 'pipelineMembership'> | null,
+): ShipRowStatus {
+  if (issue?.pipelineMembership?.available === true && issue.pipelineMembership.bucket === 'post_merge_limbo') {
+    return 'needs-close-out';
+  }
+  if (derived?.state === 'ready') return 'ready-to-merge';
+  if (derived?.state === 'closed') return 'closed';
+  return 'needs-close-out';
+}
+
 /** The lanes the pipeline board renders, in order. 'todo' (raw backlog) is never shown (PAN-1966). */
 export const PIPELINE_BOARD_PHASES = ['ship', 'review', 'work', 'plan', 'ready'] as const satisfies readonly PipelineIssuePhase[];
 
