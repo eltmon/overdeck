@@ -193,6 +193,59 @@ describe('frontend telemetry wrapper', () => {
     expect(JSON.stringify(sanitized)).not.toContain('ghp_secret');
   });
 
+  it('strips the URL, path, referrer and title that the SDK adds to a $pageview (PAN-6357)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ telemetry: { enabled: true, installId: 'install-id' } }),
+    })));
+    const { initTelemetry } = await import('../telemetry');
+    await initTelemetry();
+    const config = posthogMock.init.mock.calls[0]?.[1] as {
+      before_send: (event: unknown) => unknown;
+    };
+
+    const sanitized = config.before_send({
+      uuid: 'event-uuid',
+      event: '$pageview',
+      properties: {
+        tab: 'home',
+        title: 'PAN-2599 private-repo | private-conversation-id',
+        $current_url: 'https://overdeck.localhost/issues/PAN-2599',
+        $pathname: '/command-deck/private-repo/PAN-2599',
+        $prev_pageview_pathname: '/conv/private-conversation-id',
+        $referrer: 'https://overdeck.localhost/conv/private-conversation-id',
+        $referring_domain: 'overdeck.localhost',
+        $pageview_id: 'pageview-uuid',
+      },
+    }) as Record<string, unknown>;
+
+    expect(sanitized).toMatchObject({ properties: { tab: 'home', $pageview_id: 'pageview-uuid' } });
+    expect(Object.keys(sanitized.properties as Record<string, unknown>).sort()).toEqual(['$pageview_id', 'tab']);
+    expect(JSON.stringify(sanitized)).not.toContain('PAN-2599');
+    expect(JSON.stringify(sanitized)).not.toContain('private-repo');
+    expect(JSON.stringify(sanitized)).not.toContain('private-conversation-id');
+  });
+
+  it('preserves a title property on a non-$pageview event', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ telemetry: { enabled: true, installId: 'install-id' } }),
+    })));
+    const { initTelemetry } = await import('../telemetry');
+    await initTelemetry();
+    const config = posthogMock.init.mock.calls[0]?.[1] as {
+      before_send: (event: unknown) => unknown;
+    };
+
+    const sanitized = config.before_send({
+      uuid: 'event-uuid',
+      event: 'dashboard_tab_viewed',
+      properties: { title: 'kept', tab: 'home' },
+    }) as Record<string, unknown>;
+
+    expect(sanitized).toMatchObject({ properties: { title: 'kept', tab: 'home' } });
+  });
+
   it('removes private messages and stack frames from captured exceptions', async () => {
     const { sanitizeTelemetryException } = await import('../telemetry');
     const original = new Error(

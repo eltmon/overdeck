@@ -116,6 +116,9 @@ function sanitizeBrowserProperties(properties: Properties | undefined): Properti
 export function sanitizePostHogEvent(event: CaptureResult | null): CaptureResult | null {
   if (!event) return null;
   const properties = sanitizeBrowserProperties(event.properties) ?? {};
+  // PAN-6357: the SDK sets title to document.title, which can carry an issue
+  // ID, project name or conversation ID via the document's <title>.
+  if (event.event === '$pageview') delete properties.title;
   if (event.event === '$exception') {
     for (const key of Object.keys(properties)) {
       if (key.startsWith('$exception_') && key !== '$exception_level') delete properties[key];
