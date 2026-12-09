@@ -2829,6 +2829,12 @@
   }
 }
 
+@container (max-width: 640px) {
+  .conversationHeaderContainer .bookmarksButtonLabel {
+    display: none;
+  }
+}
+
 @container (max-width: 520px) {
   .conversationHeaderContainer .terminalBranchBarMode {
     display: none;

@@ -15,6 +15,7 @@ import { ConversationStatusLine } from './ConversationStatusLine';
 import { HeaderDockButtons, StageHeaderChanges, type HeaderChanges } from './headerChanges';
 import { useStageDeck } from '../../Stage/StageDeckContext';
 import { SkillsButton } from '../../skills/SkillsButton';
+import { BookmarksButton } from '../bookmarks/BookmarksButton';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 
 export interface ConversationHeaderProps {
@@ -262,6 +263,8 @@ export function ConversationHeader({
               <span>Browser</span>
             </button>
           )}
+
+          <BookmarksButton />
 
           {/* Overflow menu — long-tail / prefs / config / destructive */}
           <div className={styles.headerMenuWrap}>

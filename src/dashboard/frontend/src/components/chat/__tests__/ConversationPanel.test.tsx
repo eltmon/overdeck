@@ -253,6 +253,7 @@ describe('ConversationPanel rename flow', () => {
     vi.clearAllMocks();
     localStorage.clear();
     vi.stubGlobal('navigator', {
+      platform: 'Linux x86_64',
       clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
     });
   });
@@ -451,10 +452,15 @@ describe('ConversationPanel rename flow', () => {
 
   it('keeps About, Tools and Bookmarks out of row 1 (PAN-5291)', () => {
     renderPanel();
-    for (const name of ['Show about this conversation', 'Hide tool calls', 'Show tool calls', 'Show bookmarks']) {
+    for (const name of ['Show about this conversation', 'Hide tool calls', 'Show tool calls']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
     expect(screen.getByRole('button', { name: 'More conversation actions' })).toHaveAttribute('aria-haspopup', 'menu');
+  });
+
+  it('a non-embedded panel renders the header Bookmarks button', async () => {
+    renderPanel();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Bookmarks/ })).toBeInTheDocument());
   });
 
   it('shows a pi Stop button during a running turn and posts abort', async () => {
