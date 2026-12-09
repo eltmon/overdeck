@@ -1,11 +1,10 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-09T20:03:24Z · model: claude-opus-5-5 · open: 796_
+_Last sequenced: 2026-12-09T20:33:21Z · model: claude-opus-5-5 · open: 795_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6351 | M | medium | ok |  |  | Conversation bookmarks (PAN-4498) are hidden: add hover bookmark icon, header Bookmarks button with count, shortcuts, empty-state help. |
 | 1 | PAN-6352 | L | high | ok |  |  | Claude account switch strands every running session silently; add a banner that lists them and recovers all in one click. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
@@ -804,10 +803,6 @@ _Last sequenced: 2026-12-09T20:03:24Z · model: claude-opus-5-5 · open: 796_
 
 ## Rationale detail
 
-### PAN-6351 (rank 1)
-
-Merged and closed out since the last run (no longer in the pipeline); rank held at 1 so it is not re-picked, pending tracker removal.
-
 ### PAN-6352 (rank 1)
 
 New in-pipeline substrate issue with no prior rank, so it is pinned at rank 1; an account switch has twice stranded planners and runners unnoticed, and the body gives a concrete detect/banner/recover design with acceptance tests.
@@ -1124,6 +1119,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 
 New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
 
+### PAN-5972 (rank 19)
+
+PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1131,24 +1130,11 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-09T20:03:24Z",
+  "generatedAt": "2026-12-09T20:33:21Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 796,
+  "openCount": 795,
   "nodes": [
-    {
-      "issue": "PAN-6351",
-      "rank": 1,
-      "size": "M",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Conversation bookmarks (PAN-4498) are hidden: add hover bookmark icon, header Bookmarks button with count, shortcuts, empty-state help.",
-      "rationale": "Merged and closed out since the last run (no longer in the pipeline); rank held at 1 so it is not re-picked, pending tracker removal.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-6352",
       "rank": 1,
