@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6363",
   "created": "2026-12-09T23:51:10.947Z",
-  "updated": "2026-12-09T23:55:49.402Z",
+  "updated": "2026-12-09T23:55:54.917Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "wi2-files.ac5": {
       "status": "completed",
       "doneAt": "2026-12-09T23:55:49.401Z"
+    },
+    "wi3-envelope": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6363",
+      "claimedAt": "2026-12-09T23:55:54.917Z"
     }
   }
 }
