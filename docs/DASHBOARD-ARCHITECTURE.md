@@ -2331,7 +2331,12 @@ running, `idle`/`done`/`unknown` = idle, `exited` = gone), plus the work agent
 records (`workAgentByIssue`, with a 5-minute launch grace for `starting`
 records), `Issue.planningComplete` and the `released` label. The lane still
 comes from the derived state alone; `src/lib/agents/liveness.ts` is
-server-only and the frontend never imports it.
+server-only and the frontend never imports it. The Ship lane verb comes from
+`shipRowStatus` in `lib/pipeline-state.ts` instead (PAN-6349): post-merge
+limbo membership → needs close-out, derived `ready` → ready to merge, derived
+`closed` → closed, anything else → needs close-out. The project tree's meta
+line (`featureRowMetaParts`) uses the same helper, so the two surfaces cannot
+disagree about a ship-lane row's status.
 
 **Pipeline Spend tile (PAN-6098).** The tile reads `useRollingSpend`
 (`hooks/useRollingSpend.ts`), which fetches `GET /api/costs/rolling?window=day`
