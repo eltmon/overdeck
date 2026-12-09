@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6363",
   "created": "2026-12-09T23:51:10.947Z",
-  "updated": "2026-12-09T23:51:48.257Z",
+  "updated": "2026-12-09T23:55:03.615Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "wi1-store.ac5": {
       "status": "completed",
       "doneAt": "2026-12-09T23:51:48.256Z"
+    },
+    "wi2-files": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6363",
+      "claimedAt": "2026-12-09T23:55:03.615Z"
     }
   }
 }
