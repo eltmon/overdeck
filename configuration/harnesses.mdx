@@ -242,6 +242,23 @@ and path, one row per configured model with a documented minimum, and a
 warning row for every other `claude` binary on `PATH` ("shadow" binaries) that
 could confuse a shell running `claude` directly.
 
+#### Switching Claude accounts
+
+A `/login` to another account stops every running Claude Code session at its
+next turn with "This session belongs to another account". The dashboard
+shows a banner listing them, and **Move all to this account** restarts each
+one on the new account with its history (the same transcript); the backlog
+sequencer runner is stopped and starts fresh on its next run. A busy session
+moves once it is idle, and a session that fails stays listed with its error.
+
+Overdeck launches Claude Code with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`, so
+a resumed session never stops on Claude Code's "belongs to another account"
+menu. Claude Code then rereads the earlier history on the new account (it
+notes that thinking from another organization cannot be reused, so the next
+replies may use more tokens).
+
+Overdeck never answers that menu itself.
+
 ### Muse Code
 
 Install Muse Code and sign in with `muse login`. For API-key authentication,
