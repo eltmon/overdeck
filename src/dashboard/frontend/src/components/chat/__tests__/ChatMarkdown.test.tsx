@@ -27,6 +27,7 @@ vi.mock('../../../lib/syntaxTheme', async () => {
 
 import { ChatMarkdown } from '../ChatMarkdown';
 import { _resetFilePathExistsCacheForTests } from '../../../lib/filePathExistsCache';
+import { findNeedsYouPassageElement } from '../../../lib/needsYouPassage';
 
 function mockExists(exists: boolean, kind: 'file' | 'dir' | null = 'file') {
   wsTransportMock.resolveFilePathExists.mockResolvedValue({ exists, kind });
@@ -162,5 +163,26 @@ describe('ChatMarkdown file links', () => {
 
     const pre = await screen.findByText('const x = 1;');
     expect(pre.closest('pre')).toBeInTheDocument();
+  });
+
+  it('findNeedsYouPassageElement locates the PAN-3290 li in real rendered markdown (PAN-6356)', () => {
+    // No cwd: bare relative-looking paths (workspaces/feature-pan-3290) stay
+    // plain text synchronously, so the li's textContent matches verbatim.
+    const PAN_3290_ITEM = 'PAN-3290 has an empty leftover workspace, remove it or start the issue?';
+    const PAN_3290_MESSAGE = [
+      'Tick 41 summary.',
+      '',
+      '- PAN-3290 has an empty leftover workspace (workspaces/feature-pan-3290, no commits, no PR). Remove it, or start the issue?',
+      '- PAN-6340 merged; the deploy ran clean.',
+      '',
+      'Bookmarks: PAN-6351 shipped the hover affordance on messages and a Bookmarks button in the conversation header, so bookmarks are now discoverable from every conversation. That closes the last open item in the bookmarks epic and leaves nothing pending on that front for the operator to decide today.',
+      'flywheel-tick: tick=41 pick=none phase=watch in-flight=none needs-you=PAN-3290 has an empty leftover workspace, remove it or start the issue?',
+    ].join('\n');
+
+    const { container } = renderMarkdown(<ChatMarkdown text={PAN_3290_MESSAGE} cwd={undefined} />);
+
+    const element = findNeedsYouPassageElement(container, PAN_3290_ITEM);
+    expect(element?.tagName).toBe('LI');
+    expect(element?.textContent?.startsWith('PAN-3290 has an empty leftover workspace')).toBe(true);
   });
 });
