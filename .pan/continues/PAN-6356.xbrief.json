@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6356",
   "created": "2026-12-09T22:51:35.146Z",
-  "updated": "2026-12-09T23:03:18.813Z",
+  "updated": "2026-12-09T23:03:45.784Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "server-passage.ac4": {
       "status": "completed",
       "doneAt": "2026-12-09T23:03:18.813Z"
+    },
+    "client-passage": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6356",
+      "claimedAt": "2026-12-09T23:03:45.784Z"
     }
   }
 }
