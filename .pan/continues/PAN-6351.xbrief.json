@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6351",
   "created": "2026-12-09T17:05:14.231Z",
-  "updated": "2026-12-09T18:06:14.226Z",
+  "updated": "2026-12-09T18:06:23.265Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -160,6 +160,11 @@
     "shortcuts-register.ac5": {
       "status": "completed",
       "doneAt": "2026-12-09T18:06:14.226Z"
+    },
+    "hover-screenshot": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6351",
+      "claimedAt": "2026-12-09T18:06:23.265Z"
     }
   }
 }
