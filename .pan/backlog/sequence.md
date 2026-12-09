@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-09T23:20:51Z · model: claude-opus-5-5 · open: 801_
+_Last sequenced: 2026-12-09T23:51:19Z · model: claude-opus-5-5 · open: 806_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -10,6 +10,7 @@ _Last sequenced: 2026-12-09T23:20:51Z · model: claude-opus-5-5 · open: 801_
 | 1 | PAN-6358 | S | low | ok |  |  | Pack rows at project and issue level use the LevelSwitch like skill rows; merged, verifying on main. |
 | 1 | PAN-6359 | S | medium | ok |  |  | Account-switch banner rows become links to the conversation or issue view, so the operator can check a session before it moves. |
 | 1 | PAN-6362 | S | medium | ok |  | PAN-6359 | Account-switch notice becomes an app-bar exception chip with a popover; drop the full-width banner. Builds on PAN-6359 row links. |
+| 1 | PAN-6363 | L | medium | ok |  |  | Bot inbox: Overdeck sends tasks (with expiring file links) to a connected hosted bot and gets its report back; in pipeline. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -294,10 +295,14 @@ _Last sequenced: 2026-12-09T23:20:51Z · model: claude-opus-5-5 · open: 801_
 | 207 | PAN-5922 | M | medium | ok |  |  | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
 | 208 | PAN-5897 | M | medium | ok |  |  | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
 | 209 | PAN-6180 | S | medium | ok |  |  | 3 CodeRabbit findings on merged PAN-6168 PR #6179; 1 Major: Home composer card can misplace slash and mention menus. |
+| 210 | PAN-6364 | S | medium | ok |  | PAN-6363 | pan bot tell / tasks / task CLI over the /api/bot-tasks routes; blocked by PAN-6363. |
+| 210 | PAN-6365 | S | medium | ok |  | PAN-6363 | Bots page gets Send a task and a per-bot task list with status and reports; blocked by PAN-6363. |
+| 211 | PAN-6366 | M | medium | ok |  | PAN-6363 | Hosted bots check their Overdeck tasks via skills and schedule prompts; live Grok Bot checkpoints; blocked by PAN-6363. |
 | 213 | PAN-3508 | S | high | ok |  |  | pan reload deletes the generation the global pan link points at, so the CLI vanishes mid-deploy for anyone invoking from elsewhere. |
 | 214 | PAN-3303 | S | high | ok |  |  | An empty registered-projects 200 is treated as authoritative, latching Command Deck at 'Unknown project' until a manual page reload. |
 | 215 | PAN-4364 | S | medium | ok |  |  | GPT-6 catalog: gpt-6-sol misclassed frontier and OpenAI tierModels still remap to GPT-5.6; prerequisites have closed |
 | 216 | PAN-3196 | S | high | ok |  |  | Root-owned container residue makes close-out die on EACCES after passing every DoD row; same family as PAN-3570. |
+| 216 | PAN-6367 | M | medium | ok |  |  | xAI key in Settings so pan worker run and delegate_task can run Grok via the xAI API; needs its own planning pass. |
 | 217 | PAN-3186 | XS | high | ok |  |  | One configured non-git member (auricle/infra) blanks pipeline membership for the whole project the resolver claims it can answer. |
 | 219 | PAN-5517 | M | medium | ok |  |  | Tiered Execution settings save supervisor, call-out and replay options nothing acts on; PlanCard toggle hits a route deleted in PAN-3917. |
 | 220 | PAN-3179 | M | high | ok |  |  | A UAT promote is complete at merge time with no production-reach check, so members read shipped while prod serves the old build. |
@@ -829,6 +834,10 @@ New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is a sma
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; it removes a full-width banner the operator finds annoying and depends on PAN-6359 row links, which are also in the pipeline.
 
+### PAN-6363 (rank 1)
+
+New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is the parent of the bot-task siblings PAN-6364, PAN-6365 and PAN-6366, which all wait on its store, routes and MCP tools.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1125,10 +1134,6 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
 
 PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside PAN-6242; rank held at 18 behind the critical substrate bugs.
 
-### PAN-6244 (rank 18)
-
-PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PAN-6237 (tool titles and hints), so rank stays at 18.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1136,10 +1141,10 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-09T23:20:51Z",
+  "generatedAt": "2026-12-09T23:51:19Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 801,
+  "openCount": 806,
   "nodes": [
     {
       "issue": "PAN-6356",
@@ -1205,6 +1210,19 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
       ],
       "why": "Account-switch notice becomes an app-bar exception chip with a popover; drop the full-width banner. Builds on PAN-6359 row links.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; it removes a full-width banner the operator finds annoying and depends on PAN-6359 row links, which are also in the pipeline.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6363",
+      "rank": 1,
+      "size": "L",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Bot inbox: Overdeck sends tasks (with expiring file links) to a connected hosted bot and gets its report back; in pipeline.",
+      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is the parent of the bot-task siblings PAN-6364, PAN-6365 and PAN-6366, which all wait on its store, routes and MCP tools.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4885,6 +4903,51 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
       "planning": "auto"
     },
     {
+      "issue": "PAN-6364",
+      "rank": 210,
+      "size": "S",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6363"
+      ],
+      "why": "pan bot tell / tasks / task CLI over the /api/bot-tasks routes; blocked by PAN-6363.",
+      "rationale": "New sibling of in-pipeline PAN-6363 with clear AC; ranked with the medium feature tier because it cannot start until PAN-6363 ships the routes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6365",
+      "rank": 210,
+      "size": "S",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6363"
+      ],
+      "why": "Bots page gets Send a task and a per-bot task list with status and reports; blocked by PAN-6363.",
+      "rationale": "New sibling of in-pipeline PAN-6363 with clear AC and a browser UAT; ranked with the medium feature tier because it needs the PAN-6363 store and routes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6366",
+      "rank": 211,
+      "size": "M",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6363"
+      ],
+      "why": "Hosted bots check their Overdeck tasks via skills and schedule prompts; live Grok Bot checkpoints; blocked by PAN-6363.",
+      "rationale": "New sibling of in-pipeline PAN-6363 that closes the operator case (Grok Bot posts a video and reports links); it includes live vendor checkpoints with stated fallbacks.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3508",
       "rank": 213,
       "size": "S",
@@ -4929,6 +4992,19 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
       "condition": "ok",
       "dependsOn": [],
       "why": "Root-owned container residue makes close-out die on EACCES after passing every DoD row; same family as PAN-3570.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6367",
+      "rank": 216,
+      "size": "M",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "xAI key in Settings so pan worker run and delegate_task can run Grok via the xAI API; needs its own planning pass.",
+      "rationale": "New, independent of PAN-6363 per its body; AC are clear but the issue says planning must still locate the key storage and harness routing, so it sits below the bot-task siblings.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12720,6 +12796,27 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-6363",
+      "to": "PAN-6364",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6363",
+      "to": "PAN-6365",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6363",
+      "to": "PAN-6366",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-750",
