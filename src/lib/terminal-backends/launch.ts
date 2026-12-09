@@ -27,6 +27,7 @@ import { homedir } from 'node:os';
 import { Effect } from 'effect';
 
 import { assertNotShuttingDown } from '../shutdown/drain-record.js';
+import { getHarnessBehavior, normalizeHarnessName } from '@overdeck/contracts';
 import { defaultCpuClass, withCpuClass, type CpuClass } from './cpu-class.js';
 import { AGENT_ID_TOKEN, HerdrBackend } from './herdr.js';
 import './tmux.js';
@@ -178,7 +179,7 @@ async function projectEnvForLaunch(request: LaunchPaneRequest): Promise<Record<s
 
 /** PAN-6352: env Overdeck adds to every Claude Code pane; empty for other harnesses. */
 export function claudeLaunchEnv(harness: string): Record<string, string> {
-  return harness === 'claude-code' ? { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' } : {};
+  return getHarnessBehavior(normalizeHarnessName(harness)).launchCommandKind === 'claude-code' ? { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' } : {};
 }
 
 /**
@@ -188,7 +189,7 @@ export function claudeLaunchEnv(harness: string): Record<string, string> {
  * never carries an identity value.
  */
 async function stampClaudeLaunchAccount(request: LaunchPaneRequest): Promise<void> {
-  if (request.tokens.harness !== 'claude-code') return;
+  if (getHarnessBehavior(normalizeHarnessName(request.tokens.harness)).launchCommandKind !== 'claude-code') return;
   try {
     // Lazy: keep account-identity reads out of this widely imported module's static graph.
     const { readClaudeSignInIdentity } = await import('../claude-auth.js');
@@ -225,7 +226,6 @@ export async function launchAgentPane(
     }
     await preTrustClaudeCodeCwd(request);
     const argv = await applyCpuClass(request);
-    await stampClaudeLaunchAccount(request);
     const pane = await Effect.runPromise(
       resolved.startAgent(workspace, {
         kind: request.tokens.harness,
@@ -244,6 +244,10 @@ export async function launchAgentPane(
     if (isUnsupported(pane)) {
       throw new Error(`${resolved.name} could not start ${request.agentId}: ${pane.reason}`);
     }
+    // PAN-6352 (CodeRabbit): stamp only once this launch owns request.agentId.
+    // A duplicate-name launch (AgentNameTakenError, thrown above) must never
+    // overwrite the live pane's own stamp with this request's identity.
+    await stampClaudeLaunchAccount(request);
     return pane;
   };
 

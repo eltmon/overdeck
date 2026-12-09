@@ -86,6 +86,7 @@ function stubDeps(
     readTranscriptEvidence: async (path) => evidence.get(path) ?? null,
     isAtTurnBoundary: (key) => turnBoundary.has(key),
     sequencerAgentId: async () => 'sequencer-runner',
+    agentStateFileExists: () => true,
   };
   return deps;
 }
@@ -227,6 +228,41 @@ describe('listStrandedSessions (ac4): move-failed rows and the live-only skip', 
     ]);
   });
 
+  it('clears a failure entry once the key is live but no longer stranded (recovered by another path)', async () => {
+    recordStrandedMoveFailure('agent-pan-1', { kind: 'work', label: 'PAN-1', issueId: 'PAN-1', error: 'boom' });
+    // Live, and current-account stamp with no refusal: not a stranded row.
+    const a = agent('agent-pan-1', 'work');
+    const stamps = new Map([[a.id, { accountUuid: SIGN_IN.accountUuid, organizationUuid: SIGN_IN.organizationUuid, launchedAt: '2026-12-09T10:00:00.000Z' }]]);
+    const deps = stubDeps([a], [], [a.id], [], { stamps });
+
+    const result = await listStrandedSessions(deps, { fresh: true });
+
+    expect(result.sessions).toEqual([]);
+
+    // The clear persists: a later tick with the pane gone no longer shows it.
+    const goneDeps = stubDeps([], [], [], []);
+    const afterGone = await listStrandedSessions(goneDeps, { fresh: true });
+    expect(afterGone.sessions).toEqual([]);
+  });
+
+  it('drops a failure entry whose agent state no longer exists', async () => {
+    recordStrandedMoveFailure('agent-pan-deleted', { kind: 'work', label: 'PAN-deleted', issueId: 'PAN-deleted', error: 'boom' });
+    const deps: Partial<StrandedDeps> = { ...stubDeps([], [], [], []), agentStateFileExists: () => false };
+
+    const result = await listStrandedSessions(deps, { fresh: true });
+
+    expect(result.sessions).toEqual([]);
+  });
+
+  it('drops a failure entry whose conversation row no longer exists', async () => {
+    recordStrandedMoveFailure('conv-deleted', { kind: 'conversation', label: 'conv-deleted', issueId: null, error: 'boom' });
+    const deps = stubDeps([], [], [], []);
+
+    const result = await listStrandedSessions(deps, { fresh: true });
+
+    expect(result.sessions).toEqual([]);
+  });
+
   it('calls listAgentStatesAsync with a skip that rejects non-live names', async () => {
     const a = agent('agent-pan-1', 'work');
     const stamps = new Map([[a.id, OLD_ACCOUNT]]);
@@ -343,6 +379,27 @@ describe('moveStrandedSessions (ac1): each kind dispatches its own verb', () => 
     expect(log.stopAgent.map((c) => c.agentId).sort()).toEqual([runner.id, workAgent.id].sort());
     expect(log.resumeAgent).toEqual([workAgent.id]); // the runner is never resumed
   });
+
+  it('re-reads turn state immediately before acting, deferring a row that went busy after the scan', async () => {
+    const workAgent = agent('agent-pan-1', 'work');
+    const stamps = new Map([[workAgent.id, OLD_ACCOUNT]]);
+    let checks = 0;
+    // Idle at the listStrandedSessions scan (row.busy === false, the 1st check), busy on the 2nd (the move loop's re-check).
+    const base = stubDeps([workAgent], [], [workAgent.id], [], { stamps });
+    const { deps, log } = moveStubDeps({
+      ...base,
+      isAtTurnBoundary: () => {
+        checks += 1;
+        return checks === 1;
+      },
+    });
+
+    const result = await moveStrandedSessions(null, deps);
+
+    expect(result.busy).toEqual([workAgent.id]);
+    expect(result.moved).toEqual([]);
+    expect(log.stopAgent).toHaveLength(0);
+  });
 });
 
 describe('moveStrandedSessions (ac2): relaunch exits during the wait', () => {
@@ -400,6 +457,31 @@ describe('moveStrandedSessions (ac3): a move-failed agent later resumes', () => 
 
     const final = await listStrandedSessions(goneBase, { fresh: true });
     expect(final.sessions).toEqual([]);
+  });
+});
+
+describe('moveStrandedSessions: discovery unavailable keeps a queued key queued', () => {
+  it('does not report a key gone when both inventory readers answer null', async () => {
+    const workAgent = agent('agent-pan-1', 'work');
+    const stamps = new Map([[workAgent.id, OLD_ACCOUNT]]);
+    const base = stubDeps([workAgent], [], [workAgent.id], [], { stamps });
+    const { deps } = moveStubDeps({ ...base, listLivePanes: async () => null, listLiveConversationNames: async () => null });
+
+    const result = await moveStrandedSessions([workAgent.id], deps);
+
+    expect(result.gone).toEqual([]);
+    expect(result.moved).toEqual([]);
+    expect(result.failed).toEqual([]);
+    expect(result.busy).toEqual([]);
+  });
+
+  it('still reports a key gone when discovery answers (confirmed absent)', async () => {
+    const base = stubDeps([], [], [], []);
+    const { deps } = moveStubDeps(base);
+
+    const result = await moveStrandedSessions(['agent-pan-never-existed'], deps);
+
+    expect(result.gone).toEqual(['agent-pan-never-existed']);
   });
 });
 

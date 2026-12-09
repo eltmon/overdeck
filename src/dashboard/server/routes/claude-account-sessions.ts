@@ -20,14 +20,17 @@ import { hasInternalToken, validateOrigin, type HeaderMap } from './origin-valid
 
 const MAX_MOVE_KEYS = 100;
 
+/** `empty`: no body sent (move all is the right default). `invalid`: unparseable JSON, a 400. */
+type JsonBodyResult = { kind: 'empty' } | { kind: 'parsed'; value: unknown } | { kind: 'invalid' };
+
 const readJsonBody = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const text = yield* request.text;
-  if (!text) return undefined;
+  if (!text) return { kind: 'empty' } as const satisfies JsonBodyResult;
   try {
-    return JSON.parse(text) as unknown;
+    return { kind: 'parsed', value: JSON.parse(text) as unknown } as const satisfies JsonBodyResult;
   } catch {
-    return undefined;
+    return { kind: 'invalid' } as const satisfies JsonBodyResult;
   }
 });
 
@@ -54,7 +57,12 @@ const moveStrandedRoute = HttpRouter.add(
     const refused = refuseOrigin(request);
     if (refused) return jsonResponse({ error: refused }, { status: 403 });
 
-    const body = (yield* readJsonBody) as { keys?: unknown } | undefined;
+    const parsedBody = yield* readJsonBody;
+    if (parsedBody.kind === 'invalid') return jsonResponse({ error: 'Invalid JSON body' }, { status: 400 });
+    if (parsedBody.kind === 'parsed' && (typeof parsedBody.value !== 'object' || parsedBody.value === null || Array.isArray(parsedBody.value))) {
+      return jsonResponse({ error: 'Expected a JSON object body' }, { status: 400 });
+    }
+    const body = (parsedBody.kind === 'parsed' ? parsedBody.value : undefined) as { keys?: unknown } | undefined;
     const keys = body?.keys;
     if (
       keys !== undefined
@@ -63,10 +71,11 @@ const moveStrandedRoute = HttpRouter.add(
     ) {
       return jsonResponse({ error: `Expected { keys?: string[] } with 1 to ${MAX_MOVE_KEYS} non-empty strings` }, { status: 400 });
     }
+    const uniqueKeys = keys ? [...new Set(keys)] : null;
 
     return yield* Effect.promise(async () => {
       try {
-        return jsonResponse(await moveStrandedSessions(keys ?? null));
+        return jsonResponse(await moveStrandedSessions(uniqueKeys));
       } catch (error) {
         if (error instanceof MoveAlreadyRunningError) return jsonResponse({ error: 'A move is already running' }, { status: 409 });
         throw error;

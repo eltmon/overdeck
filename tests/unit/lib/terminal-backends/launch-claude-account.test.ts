@@ -122,7 +122,11 @@ describe('launchAgentPane env for Claude Code panes (ac2)', () => {
 });
 
 describe('launchAgentPane launch account stamp (WI-4)', () => {
-  it('writes the stamp before startAgent is called, for a claude-code launch (ac1)', async () => {
+  it('writes the stamp only after startAgent succeeds, for a claude-code launch (ac1)', async () => {
+    // CodeRabbit (PAN-6352): stamping before startAgent let a duplicate-name
+    // launch overwrite the live pane's own stamp before the backend rejected
+    // the duplicate (AgentNameTakenError, see the test below). The order is
+    // now startAgent first, stamp only once this launch owns the name.
     const order: string[] = [];
     const specs: StartAgentSpec[] = [];
     const realWrite = claudeAccount.writeClaudeLaunchAccount;
@@ -148,9 +152,33 @@ describe('launchAgentPane launch account stamp (WI-4)', () => {
       tokens: { issue: 'PAN-1', role: 'work', harness: 'claude-code', model: 'm' },
     }, spiedBackend);
 
-    expect(order).toEqual(['writeClaudeLaunchAccount', 'startAgent']);
+    expect(order).toEqual(['startAgent', 'writeClaudeLaunchAccount']);
     const stamp = await claudeAccount.readClaudeLaunchAccount('agent-pan-stamp-1');
     expect(stamp).toEqual(expect.objectContaining({ accountUuid: 'acct-launch-1', organizationUuid: 'org-launch-1' }));
+  });
+
+  it('never writes or overwrites a stamp when startAgent rejects the name as taken', async () => {
+    const existingStamp = { accountUuid: 'acct-existing-owner', organizationUuid: 'org-existing-owner' };
+    await claudeAccount.writeClaudeLaunchAccount('agent-pan-stamp-dup', existingStamp);
+    const writeSpy = vi.spyOn(claudeAccount, 'writeClaudeLaunchAccount');
+
+    const takenBackend: TerminalBackend = {
+      ...fakeBackend([]),
+      startAgent: () => Effect.fail(Object.assign(new Error('duplicate session'), { code: 'agent_name_taken' })),
+    } as TerminalBackend;
+
+    await expect(launchAgentPane({
+      issueId: 'PAN-1',
+      cwd: '/w/feature-pan-1',
+      agentId: 'agent-pan-stamp-dup',
+      argv,
+      env: {},
+      tokens: { issue: 'PAN-1', role: 'work', harness: 'claude-code', model: 'm' },
+    }, takenBackend)).rejects.toThrow();
+
+    expect(writeSpy).not.toHaveBeenCalled();
+    const stamp = await claudeAccount.readClaudeLaunchAccount('agent-pan-stamp-dup');
+    expect(stamp).toEqual(expect.objectContaining(existingStamp));
   });
 
   it('writes no stamp file for a codex launch (ac2)', async () => {

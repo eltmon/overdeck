@@ -9,11 +9,12 @@
  * that are actually reachable: conversation, work, plan, review, runner,
  * agent.
  */
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { isSameClaudeAccount, readClaudeLaunchAccount, readTranscriptAccountEvidence, type ClaudeLaunchAccount, type TranscriptAccountEvidence } from '../../../lib/claude-account.js';
 import { readClaudeSignInIdentity, type ClaudeSignInIdentity } from '../../../lib/claude-auth.js';
-import { listAgentStatesAsync, type AgentState } from '../../../lib/agents/agent-state-read.js';
+import { getAgentStateFilePath, listAgentStatesAsync, type AgentState } from '../../../lib/agents/agent-state-read.js';
 import { isSessionAtTurnBoundary } from '../../../lib/agents/liveness.js';
 import { resolveJsonlPath } from '../../../lib/agents/transcript-resolver.js';
 import { isAgentConversationName, listConversations, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
@@ -44,6 +45,8 @@ export interface StrandedSessionsStatus {
   readonly signedIn: boolean;
   readonly sessions: StrandedSession[];
   readonly checkedAt: string;
+  /** False when both listLivePanes and listLiveConversationNames answered null — liveness is unknown, not confirmed empty. */
+  readonly discoveryAvailable: boolean;
 }
 
 export interface StrandedDeps {
@@ -60,6 +63,8 @@ export interface StrandedDeps {
   isAtTurnBoundary: (key: string) => boolean;
   /** PAN-6352: the sequencer runner's fixed agent id (src/lib/backlog/sequencer-agent.ts), lazily loaded to avoid a static import of the heavy agents module. */
   sequencerAgentId: () => Promise<string>;
+  /** Whether an agent id still has a state.json at all, live or not — used to drop a stale failure entry for a deleted agent. */
+  agentStateFileExists: (agentId: string) => boolean;
 }
 
 const defaultDeps: StrandedDeps = {
@@ -67,6 +72,7 @@ const defaultDeps: StrandedDeps = {
   readSignIn: () => readClaudeSignInIdentity(),
   listLivePanes: () => listLiveAgentPanes(),
   listLiveConversationNames: () => listLiveConversationSessions(),
+  agentStateFileExists: (agentId) => existsSync(getAgentStateFilePath(agentId)),
   listAgents: (options) => listAgentStatesAsync(options),
   listConversations: () => listConversations(),
   resolveAgentTranscriptPath: (agentId, workspace) => resolveJsonlPath(agentId, workspace),
@@ -256,6 +262,27 @@ async function strandedConversationRows(
   return rows;
 }
 
+/** Whether a failed key's agent or conversation row still exists at all (regardless of liveness). */
+function failureEntryStillExists(key: string, entry: StrandedFailureEntry, deps: StrandedDeps): boolean {
+  if (entry.kind === 'conversation') return deps.listConversations().some((conv) => conv.tmuxSession === key);
+  return deps.agentStateFileExists(key);
+}
+
+/**
+ * Drops a failure entry once it no longer belongs on the banner: the key
+ * came back live (recovered by some other path — an operator Resume, or the
+ * pipeline relaunching it), or its agent/conversation row was deleted. Either
+ * way a stuck `move-failed` row with no remedy would otherwise persist
+ * forever (only a successful move clears one, and the move verbs refuse a
+ * healthy or nonexistent target).
+ */
+function reconcileStaleFailures(liveNames: ReadonlySet<string>, listedKeys: ReadonlySet<string>, deps: StrandedDeps): void {
+  for (const [key, entry] of strandedFailures) {
+    if (listedKeys.has(key)) continue;
+    if (liveNames.has(key) || !failureEntryStillExists(key, entry, deps)) clearStrandedMoveFailure(key);
+  }
+}
+
 /** Failure-map rows for keys not already live-listed (a pane the operator closed, or one still mid-move). */
 function moveFailedRows(listedKeys: ReadonlySet<string>): StrandedSession[] {
   const rows: StrandedSession[] = [];
@@ -281,10 +308,11 @@ async function computeStrandedSessions(overrides: Partial<StrandedDeps>): Promis
   const checkedAt = new Date(deps.now()).toISOString();
   const signIn = await deps.readSignIn();
   if (!signIn) {
-    return { signedIn: false, sessions: moveFailedRows(new Set()), checkedAt };
+    return { signedIn: false, sessions: moveFailedRows(new Set()), checkedAt, discoveryAvailable: true };
   }
 
   const [panes, convNames] = await Promise.all([deps.listLivePanes(), deps.listLiveConversationNames()]);
+  const discoveryAvailable = panes !== null || convNames !== null;
   const liveNames = new Set<string>();
   for (const pane of panes ?? []) liveNames.add(pane.agentId);
   for (const name of convNames ?? []) liveNames.add(name);
@@ -295,9 +323,10 @@ async function computeStrandedSessions(overrides: Partial<StrandedDeps>): Promis
   ]);
   const sessions = [...conversationRows, ...agentRows];
   const listedKeys = new Set(sessions.map((row) => row.key));
+  reconcileStaleFailures(liveNames, listedKeys, deps);
   sessions.push(...moveFailedRows(listedKeys));
 
-  return { signedIn: true, sessions, checkedAt };
+  return { signedIn: true, sessions, checkedAt, discoveryAvailable };
 }
 
 const CACHE_TTL_MS = 5_000;
@@ -418,6 +447,10 @@ export async function moveStrandedSessions(
     if (keys) {
       for (let i = 0; i < keys.length; i += 1) {
         if (selected[i] === null) {
+          // Discovery unavailable (Herdr did not answer): an unmatched key's
+          // liveness is unknown, not confirmed absent. Leave it queued for
+          // the next retry tick instead of reporting it gone.
+          if (!status.discoveryAvailable) continue;
           result.gone.push(keys[i]!);
           unqueueStrandedMove(keys[i]!); // no longer listed; a moved-or-gone key always leaves the queue
         }
@@ -431,41 +464,59 @@ export async function moveStrandedSessions(
         queueStrandedMove(row.key, { kind: row.kind, label: row.label, issueId: row.issueId });
         continue;
       }
-
-      if (row.kind === 'conversation') {
-        const conv = deps.listConversations().find((c) => c.tmuxSession === row.key);
-        if (!conv) {
-          fail(row, 'Conversation no longer exists');
-          continue;
-        }
-        const outcome = await deps.restartConversationSession(conv, { resolveSessionFile: deps.resolveConversationTranscriptPath });
-        if (outcome !== 'restarted') {
-          fail(row, RESTART_FAILED_ERROR);
-          continue;
-        }
-        await deps.sleep(10_000);
-        if (await deps.conversationHarnessAlive(row.key)) succeed(row);
-        else fail(row, RELAUNCH_EXITED_ERROR);
+      // Re-read turn state immediately before acting: the scan's busy:false
+      // can go stale while earlier rows wait (each conversation restart's own
+      // 10 s alive-check widens the window further). A short gap between this
+      // check and the close/restart call below remains either way. Only
+      // 'launched-on-old-account' rows can be busy by definition — busy is
+      // always false for 'refused'/'move-failed' regardless of turn state.
+      if (row.reason === 'launched-on-old-account' && !deps.isAtTurnBoundary(row.key)) {
+        result.busy.push(row.key);
+        queueStrandedMove(row.key, { kind: row.kind, label: row.label, issueId: row.issueId });
         continue;
       }
 
-      if (row.kind === 'runner') {
-        const close = await deps.stopAgent(row.key);
-        if (close.outcome === 'failed') fail(row, close.reason);
-        else succeed(row);
-        continue;
-      }
-
-      if (row.live) {
-        const close = await deps.stopAgent(row.key);
-        if (close.outcome === 'failed') {
-          fail(row, `Could not close the old pane: ${close.reason}`);
+      // One row's verb (e.g. the default stopAgent's Effect.runPromise over
+      // FsError | TmuxError) can reject outright; a per-row catch keeps that
+      // from ending the loop before every other row is attempted.
+      try {
+        if (row.kind === 'conversation') {
+          const conv = deps.listConversations().find((c) => c.tmuxSession === row.key);
+          if (!conv) {
+            fail(row, 'Conversation no longer exists');
+            continue;
+          }
+          const outcome = await deps.restartConversationSession(conv, { resolveSessionFile: deps.resolveConversationTranscriptPath });
+          if (outcome !== 'restarted') {
+            fail(row, RESTART_FAILED_ERROR);
+            continue;
+          }
+          await deps.sleep(10_000);
+          if (await deps.conversationHarnessAlive(row.key)) succeed(row);
+          else fail(row, RELAUNCH_EXITED_ERROR);
           continue;
         }
+
+        if (row.kind === 'runner') {
+          const close = await deps.stopAgent(row.key);
+          if (close.outcome === 'failed') fail(row, close.reason);
+          else succeed(row);
+          continue;
+        }
+
+        if (row.live) {
+          const close = await deps.stopAgent(row.key);
+          if (close.outcome === 'failed') {
+            fail(row, `Could not close the old pane: ${close.reason}`);
+            continue;
+          }
+        }
+        const resumed = await deps.resumeAgent(row.key);
+        if (resumed.success) succeed(row);
+        else fail(row, resumed.error ?? 'Resume failed');
+      } catch (error) {
+        fail(row, error instanceof Error ? error.message : String(error));
       }
-      const resumed = await deps.resumeAgent(row.key);
-      if (resumed.success) succeed(row);
-      else fail(row, resumed.error ?? 'Resume failed');
     }
 
     invalidateStrandedSessionsCache();

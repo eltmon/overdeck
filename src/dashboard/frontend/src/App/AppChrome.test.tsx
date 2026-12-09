@@ -54,6 +54,7 @@ for (const [path, name] of [
   ['../components/GitHubRateLimitBanner', 'GitHubRateLimitBanner'],
   ['../components/SetupChecklistBanner', 'SetupChecklistBanner'],
   ['../components/ClaudeCodeUpgradeBanner', 'ClaudeCodeUpgradeBanner'],
+  ['../components/ClaudeAccountBanner', 'ClaudeAccountBanner'],
   ['../components/SyncRequiredBanner', 'SyncRequiredBanner'],
 ] as const) {
   vi.doMock(path, () => ({ [name]: () => null }));

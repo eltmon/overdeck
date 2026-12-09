@@ -54,6 +54,18 @@
       ],
       "command": "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
       "hint": "A new route in a top-level src/dashboard/server/routes/*.ts file, or a new pan.* method in packages/contracts/src/rpc.ts, needs a NO_LOSS_MATRIX row in tests/unit/lib/overdeck/no-loss-matrix.ts with a disposition and a non-empty door. A new ROUTE_SCOPES row in src/dashboard/server/route-scopes.ts also needs its path in TELEMETRY_CLIENT_ROUTES in packages/contracts/src/telemetry.ts (kept sorted; the regenerate command is in the comment above that list). A matrix row whose /api/<area> segment is new needs <area> in TELEMETRY_CLIENT_ROUTE_AREAS in the same file. Add each new telemetry value to the client_route or client_route_area row of docs/TELEMETRY.md as well, or the telemetry-docs gate fails next. Then commit."
+    },
+    {
+      "id": "delivery-no-loss-audit",
+      "description": "Every messageAgent(/deliverAgentMessage(/resumeAgent( call site in src/lib/cloister, src/cli and src/dashboard/server is in the audited KNOWN_CALL_SITES list (PAN-3846 W7)",
+      "paths": [
+        "src/lib/cloister/**",
+        "src/cli/**",
+        "src/dashboard/server/**",
+        "tests/unit/lib/agents/delivery-no-loss-audit.test.ts"
+      ],
+      "command": "npx vitest run tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+      "hint": "A new or changed messageAgent(/deliverAgentMessage(/resumeAgent( call site needs its own line added to KNOWN_CALL_SITES in tests/unit/lib/agents/delivery-no-loss-audit.test.ts (file|exact source line), with a short comment explaining the delivery/resume path. Then commit."
     }
   ]
 }
