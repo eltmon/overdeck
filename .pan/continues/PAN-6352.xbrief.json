@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6352",
   "created": "2026-12-09T17:30:52.931Z",
-  "updated": "2026-12-09T19:46:37.494Z",
+  "updated": "2026-12-09T19:46:43.617Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -144,6 +144,11 @@
     "stranded-move.ac5": {
       "status": "completed",
       "doneAt": "2026-12-09T19:46:37.494Z"
+    },
+    "stranded-move-queue": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6352",
+      "claimedAt": "2026-12-09T19:46:43.617Z"
     }
   }
 }
