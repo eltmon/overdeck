@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6359",
+  "created": "2026-12-09T23:12:21.851Z",
+  "updated": "2026-12-09T23:12:21.851Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "svc-live-row-ids": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6359",
+      "claimedAt": "2026-12-09T23:12:21.851Z"
+    }
+  }
+}
