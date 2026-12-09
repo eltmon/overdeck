@@ -2332,11 +2332,17 @@ records (`workAgentByIssue`, with a 5-minute launch grace for `starting`
 records), `Issue.planningComplete` and the `released` label. The lane still
 comes from the derived state alone; `src/lib/agents/liveness.ts` is
 server-only and the frontend never imports it. The Ship lane verb comes from
-`shipRowStatus` in `lib/pipeline-state.ts` instead (PAN-6349): post-merge
-limbo membership → needs close-out, derived `ready` → ready to merge, derived
+`shipRowStatus` in `lib/pipeline-state.ts` instead (PAN-6349), for a row
+`getPipelineIssuePhase` actually places in `ship`: post-merge limbo
+membership → needs close-out, derived `ready` → ready to merge, derived
 `closed` → closed, anything else → needs close-out. The project tree's meta
 line (`featureRowMetaParts`) uses the same helper, so the two surfaces cannot
-disagree about a ship-lane row's status.
+disagree about a ship-lane row's status. The Pipeline page's Blocked/No PR
+chips separately force an unmerged open-PR row into the ship group for
+display (`isBlockedFromMerge` / `isOpenMergeRequest` in `PipelineView.tsx`);
+`verbBadgeForPhase` detects that case before calling `shipRowStatus` and
+renders the review verb (or `CI BLOCKED` / `MERGE BLOCKED`) instead, so a
+still-open PR is never shown as merged.
 
 **Pipeline Spend tile (PAN-6098).** The tile reads `useRollingSpend`
 (`hooks/useRollingSpend.ts`), which fetches `GET /api/costs/rolling?window=day`

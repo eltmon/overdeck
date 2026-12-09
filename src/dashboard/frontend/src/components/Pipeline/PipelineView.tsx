@@ -23,6 +23,7 @@ import {
   type AgentPhaseFacts,
   type IssueAgentActivity,
   type PipelineIssuePhase,
+  type ReviewPhaseVerb,
   type ShipRowStatus,
   type WorkAgentRecord,
 } from '../../lib/pipeline-state';
@@ -166,8 +167,27 @@ const SHIP_BADGE: Record<ShipRowStatus, 'READY TO MERGE' | 'MERGED · NEEDS CLOS
   closed: 'CLOSED',
 };
 
+/**
+ * PAN-6349: the Ship filter's Blocked/No PR chips force an unmerged open-PR
+ * row (`isBlockedFromMerge` / `isOpenMergeRequest`) into the ship group for
+ * display, even though `getPipelineIssuePhase` would never put it there.
+ * `shipRowStatus` has no way to know the row is unmerged and falls through
+ * to its 'needs-close-out' default, asserting a merge that has not happened
+ * — so these forced rows get the review verb (or a blocked verb) instead.
+ */
+function shipFilterForcedBadge(derived: DerivedIssueState | undefined, reviewerLive: boolean): 'MERGE BLOCKED' | 'CI BLOCKED' | ReviewPhaseVerb {
+  if (derived?.pr?.mergeable === false) return 'MERGE BLOCKED';
+  if (derived?.pr?.checks === 'red') return 'CI BLOCKED';
+  return reviewPhaseVerb(derived, reviewerLive);
+}
+
 function verbBadgeForPhase(phase: PipelineIssuePhase, issue: Issue, derived: DerivedIssueState | undefined, reviewerLive: boolean, agentFacts: AgentPhaseFacts) {
-  if (phase === 'ship') return <VerbBadge variant={SHIP_BADGE[shipRowStatus(derived, issue)]} />;
+  if (phase === 'ship') {
+    if (isBlockedFromMerge(derived) || isOpenMergeRequest(derived)) {
+      return <VerbBadge variant={shipFilterForcedBadge(derived, reviewerLive)} />;
+    }
+    return <VerbBadge variant={SHIP_BADGE[shipRowStatus(derived, issue)]} />;
+  }
   if (phase === 'review') return <VerbBadge variant={reviewPhaseVerb(derived, reviewerLive)} />;
   if (phase === 'work' || phase === 'plan') return <VerbBadge variant={agentPhaseVerb(phase, agentFacts)} />;
   if (phase === 'ready') return <VerbBadge variant="READY" />;
