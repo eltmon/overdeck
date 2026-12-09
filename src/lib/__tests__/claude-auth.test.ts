@@ -3,9 +3,12 @@
  * Migrated to Effect in PAN-1249 wave-0.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Cause, Effect, Exit } from 'effect';
-import { parseOAuthPayload } from '../claude-auth.js';
+import { parseOAuthPayload, readClaudeAccountEmail, readClaudeSignInIdentity } from '../claude-auth.js';
 import { ClaudeCredentialParseError } from '../errors.js';
 
 async function runProgram<A, E>(effect: Effect.Effect<A, E, never>): Promise<A> {
@@ -95,5 +98,66 @@ describe('parseOAuthPayload', () => {
   it('handles empty object', async () => {
     const result = await runProgram(parseOAuthPayload('{}'));
     expect(result.loggedIn).toBe(false);
+  });
+});
+
+/**
+ * The module reads ~/.claude.json via os.homedir(), which on POSIX honors
+ * $HOME — so pointing $HOME at a temp dir fully sandboxes these tests.
+ */
+describe('readClaudeSignInIdentity / readClaudeAccountEmail', () => {
+  let home: string;
+  let prevHome: string | undefined;
+
+  function writeClaudeJson(content: unknown): void {
+    writeFileSync(join(home, '.claude.json'), JSON.stringify(content), 'utf-8');
+  }
+
+  beforeEach(() => {
+    prevHome = process.env['HOME'];
+    home = mkdtempSync(join(tmpdir(), 'claude-auth-home-'));
+    mkdirSync(home, { recursive: true });
+    process.env['HOME'] = home;
+  });
+
+  afterEach(() => {
+    if (prevHome === undefined) delete process.env['HOME'];
+    else process.env['HOME'] = prevHome;
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it('returns both accountUuid and organizationUuid when present (ac1)', async () => {
+    writeClaudeJson({ oauthAccount: { accountUuid: 'acct-123', organizationUuid: 'org-456' } });
+    expect(await readClaudeSignInIdentity()).toEqual({ accountUuid: 'acct-123', organizationUuid: 'org-456' });
+  });
+
+  it('returns null when oauthAccount.accountUuid is missing (ac2)', async () => {
+    writeClaudeJson({ oauthAccount: { emailAddress: 'a@example.com' } });
+    expect(await readClaudeSignInIdentity()).toBeNull();
+  });
+
+  it('returns null when ~/.claude.json does not exist (ac2)', async () => {
+    expect(await readClaudeSignInIdentity()).toBeNull();
+  });
+
+  it('parses the file once across both readers at an unchanged mtime (ac3)', async () => {
+    writeClaudeJson({
+      oauthAccount: { accountUuid: 'acct-789', organizationUuid: null, emailAddress: 'shared@example.com' },
+    });
+    const fsPromises = await import('fs/promises');
+    const readFileSpy = vi.spyOn(fsPromises, 'readFile');
+
+    const identity1 = await readClaudeSignInIdentity();
+    const email1 = await readClaudeAccountEmail();
+    const identity2 = await readClaudeSignInIdentity();
+    const email2 = await readClaudeAccountEmail();
+
+    expect(readFileSpy).toHaveBeenCalledTimes(1);
+    expect(identity1).toEqual({ accountUuid: 'acct-789', organizationUuid: null });
+    expect(identity2).toEqual(identity1);
+    expect(email1).toBe('shared@example.com');
+    expect(email2).toBe('shared@example.com');
+
+    readFileSpy.mockRestore();
   });
 });

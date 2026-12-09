@@ -27,6 +27,7 @@ import { homedir } from 'node:os';
 import { Effect } from 'effect';
 
 import { assertNotShuttingDown } from '../shutdown/drain-record.js';
+import { getHarnessBehavior, normalizeHarnessName } from '@overdeck/contracts';
 import { defaultCpuClass, withCpuClass, type CpuClass } from './cpu-class.js';
 import { AGENT_ID_TOKEN, HerdrBackend } from './herdr.js';
 import './tmux.js';
@@ -176,6 +177,29 @@ async function projectEnvForLaunch(request: LaunchPaneRequest): Promise<Record<s
   }
 }
 
+/** PAN-6352: env Overdeck adds to every Claude Code pane; empty for other harnesses. */
+export function claudeLaunchEnv(harness: string): Record<string, string> {
+  return getHarnessBehavior(normalizeHarnessName(harness)).launchCommandKind === 'claude-code' ? { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' } : {};
+}
+
+/**
+ * Records the sign-in a Claude Code pane starts with (PAN-6352 FR-3), so a
+ * later sign-out/sign-in can tell its launch account from the transcript's
+ * owner record, which never reflects a later sign-in. Non-fatal: the log line
+ * never carries an identity value.
+ */
+async function stampClaudeLaunchAccount(request: LaunchPaneRequest): Promise<void> {
+  if (getHarnessBehavior(normalizeHarnessName(request.tokens.harness)).launchCommandKind !== 'claude-code') return;
+  try {
+    // Lazy: keep account-identity reads out of this widely imported module's static graph.
+    const { readClaudeSignInIdentity } = await import('../claude-auth.js');
+    const { writeClaudeLaunchAccount } = await import('../claude-account.js');
+    await writeClaudeLaunchAccount(request.agentId, await readClaudeSignInIdentity());
+  } catch (error) {
+    console.warn(`[launch] claude launch account not recorded for ${request.agentId}: ${(error as Error).message}`);
+  }
+}
+
 /**
  * Place a pane in the issue workspace, run the launcher in it, and stamp its
  * tokens. Behaves exactly as `createSession` did on tmux. A Claude Code pane's
@@ -206,7 +230,8 @@ export async function launchAgentPane(
       resolved.startAgent(workspace, {
         kind: request.tokens.harness,
         argv,
-        env: { ...(await projectEnvForLaunch(request)), ...request.env },
+        // PAN-6352: an unattended pane must never stop on Claude Code's "This session belongs to another account" menu.
+        env: { ...(await projectEnvForLaunch(request)), ...request.env, ...claudeLaunchEnv(request.tokens.harness) },
         tokens: request.tokens,
         name: request.agentId,
         cwd: request.cwd,
@@ -219,6 +244,10 @@ export async function launchAgentPane(
     if (isUnsupported(pane)) {
       throw new Error(`${resolved.name} could not start ${request.agentId}: ${pane.reason}`);
     }
+    // PAN-6352 (CodeRabbit): stamp only once this launch owns request.agentId.
+    // A duplicate-name launch (AgentNameTakenError, thrown above) must never
+    // overwrite the live pane's own stamp with this request's identity.
+    await stampClaudeLaunchAccount(request);
     return pane;
   };
 

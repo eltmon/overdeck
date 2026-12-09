@@ -1,0 +1,851 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-09T17:20:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6352: Account switch: a dashboard banner that finds every session stranded on the old Claude account and recovers them in one click",
+    "updated": "2026-12-09T17:30:39.074Z"
+  },
+  "plan": {
+    "id": "pan-6352",
+    "title": "Account switch: a dashboard banner that finds every session stranded on the old Claude account and recovers them in one click",
+    "status": "running",
+    "uid": "a996e474-8a73-4ff1-bf1a-849686a3bb95",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-09T17:20:00Z",
+    "updated": "2026-12-09T17:30:39.074Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6352",
+        "label": "PAN-6352",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6352.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "claude-code",
+      "accounts",
+      "resume",
+      "dashboard",
+      "banner",
+      "recovery"
+    ],
+    "narratives": {
+      "Problem": "After `/login` to another Claude account, every running Claude Code session stops at its next turn with 'This session belongs to another account', and Overdeck does not notice. Its own resume paths (conversation Resume, restartConversationSession, boot auto-resume, resumeAgent, review re-dispatch) relaunch with plain `--resume`. In the interactive TUI that opens a blocking 'This session belongs to another account' menu with Exit preselected (verified 2026-12-09 on Claude Code 2.1.337). So stranded sessions sit until someone greps transcripts.",
+      "Proposal": "(1) launchAgentPane, the one launch door for agents and conversations, adds CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 to every Claude Code pane, so every existing resume continues a session from another account on the current sign-in, in the same transcript (verified live). (2) launchAgentPane writes a launch account stamp (~/.overdeck/claude-launch-accounts/<pane>.json: accountUuid, organizationUuid, launchedAt). The transcript's session-owner record names the session's creator, not the running account. (3) A dashboard service lists stranded sessions: a live Claude-sign-in pane whose launch account (stamp, else transcript owner) is another account, or whose newest message is a structured stored_login_refused record after launch, plus earlier failed moves. (4) Admin-only GET /api/plan-usage/accounts/stranded and POST /api/plan-usage/accounts/move-stranded, and a banner with 'Move all to this account'. A conversation goes through restartConversationSession with a 10 s alive check; an agent gets stopAgent then resumeAgent; sequencer-runner gets stopAgent only. Nothing is typed into a stranded pane. (5) Docs in configuration/harnesses.mdx, docs/DASHBOARD-ARCHITECTURE.md and changelog.d/pan-6352.md.",
+      "NonGoals": "- Codex or any non-Claude harness account switch.\n- Remote (Fly) or linked-machine sessions; only panes on this host's terminal backend.\n- Changing plan-usage-affected.ts or the PAN-6058 usage drill-in restart list.\n- Writing approvedAccountMoves or anything else into ~/.claude.json; reading ~/.claude/.credentials.json for this feature.\n- Forking sessions with --fork-session to recover them.\n- A config switch to keep Claude Code's ownership menu on for Overdeck panes.\n- Answering the ownership menu or the refusal prompt by sending keys or messages into a stranded pane.\n- A handoff-summary fallback for a failed move.\n- A new pan CLI verb or MCP tool for the move.\n- Pushing stranded status over /ws/rpc (the banner polls).\n- Returning or logging any token, email, account uuid or organization uuid.\n- Touching src/lib/agents/spawn.ts, src/lib/agents/resume.ts or src/lib/overdeck/conversation-runtime.ts; touching src/lib/launcher-generator.ts except the launch-dialog-off fallback line (used only if its checkpoint fails); raising scripts/file-size-allowlist.txt.\n- A non-conversation Herdr agent pane left running on a host rolled back to terminal.backend: tmux (not in either live list there)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Turn Claude Code's ownership menu off for every Overdeck Claude pane with CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1, set in launchAgentPane, instead of forking sessions.",
+        "rationale": "Verified live on 2026-12-09: an interactive plain resume of a session from another account opens a menu with Exit preselected, and --fork-session shows the same menu for an unapproved account pair. With the variable set, a plain resume opened to the composer and answered a message in the same transcript. Overdeck panes are unattended, and the operator asked for every session to be handled after a switch."
+      },
+      {
+        "summary": "Record the sign-in at launch in a launch account stamp file; panes without a stamp fall back to the transcript's newest session-owner record.",
+        "rationale": "Verified: the session-owner record names the account that created the session and survives resumes, so it cannot tell which account a running process uses. The issue itself proposes comparing with the identity recorded at launch."
+      },
+      {
+        "summary": "Two identities are the same account only when accountUuid matches and, when both carry one, organizationUuid matches.",
+        "rationale": "This is stricter than Claude Code's org-only rule; an unneeded restart is cheap."
+      },
+      {
+        "summary": "Never interrupt a busy session stranded only by its stamp: put it in a server-side move queue that re-checks every 15 s and moves it once idle (30-minute limit, then move-failed).",
+        "rationale": "A restart would kill its running tool, its next API call is refused anyway, and the queue keeps the one-click promise (plan critique round 1)."
+      },
+      {
+        "summary": "Failed moves and the move queue persist in ~/.overdeck/claude-account-moves.json (atomic write, mode 0600, no identity values) and stay listed (reason move-failed) even after their pane is gone; the next click or queue tick retries them.",
+        "rationale": "The issue requires a session that fails to recover to stay listed with its error, and the plan critique required that to survive a dashboard restart. Both verbs close the pane first, so a live-pane-only list would drop it."
+      },
+      {
+        "summary": "Routes are GET /api/plan-usage/accounts/stranded and POST /api/plan-usage/accounts/move-stranded, admin-only, without refusePeer.",
+        "rationale": "The plan-usage telemetry area already exists, and the account actions live there. The routes must work with usage tracking off. The move is operator-initiated, and a concurrent move on one dashboard is refused."
+      },
+      {
+        "summary": "The docs note goes in configuration/harnesses.mdx (Claude Code section); features/usage.mdx is left as is.",
+        "rationale": "The issue names a configuration/ page, and harnesses.mdx is the Claude Code configuration page. The usage.mdx switching text stays accurate."
+      },
+      {
+        "summary": "No handoff-summary fallback; a failed move stays listed with its error.",
+        "rationale": "A stranded harness cannot send anything, so it cannot author a summary, and the resume keeps the full history."
+      }
+    ],
+    "items": [
+      {
+        "id": "signin-identity",
+        "title": "Read the Claude sign-in identity (accountUuid, organizationUuid) from ~/.claude.json",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T17:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6352",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/claude-auth.ts",
+            "src/lib/__tests__/claude-auth.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/claude-auth.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "claude-auth.test.ts passes including the readClaudeSignInIdentity cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/lib/claude-auth.ts add `export interface ClaudeSignInIdentity { accountUuid: string; organizationUuid: string | null }` and `export async function readClaudeSignInIdentity(): Promise<ClaudeSignInIdentity | null>`, reading oauthAccount.accountUuid/organizationUuid from ~/.claude.json. Replace accountEmailCache with one mtime-keyed cache holding email and identity, so readClaudeAccountEmail and the new reader share one parse per mtime. Return null when the file, oauthAccount or accountUuid is missing. Never read .credentials.json."
+        },
+        "items": [
+          {
+            "id": "signin-identity.ac1",
+            "title": "Given a temp HOME whose ~/.claude.json has oauthAccount.accountUuid and organizationUuid, readClaudeSignInIdentity() returns both values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signin-identity.ac2",
+            "title": "Given ~/.claude.json without oauthAccount.accountUuid, readClaudeSignInIdentity() returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signin-identity.ac3",
+            "title": "When readClaudeSignInIdentity and readClaudeAccountEmail run twice at an unchanged mtime, the file is read and parsed once (spy asserted), and readClaudeAccountEmail still returns the email",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "account-rules",
+        "title": "Add src/lib/claude-account.ts: same-account rule, launch account stamp I/O, transcript owner and refusal evidence",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T17:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6352",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "launch-stamp",
+            "stranded-detection"
+          ],
+          "files_scope": [
+            "src/lib/claude-account.ts",
+            "src/lib/__tests__/claude-account.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/claude-account.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "claude-account.test.ts passes all WI-2 cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create src/lib/claude-account.ts exporting exactly: isSameClaudeAccount, ClaudeLaunchAccount, claudeLaunchAccountPath (join(getOverdeckHome(), 'claude-launch-accounts', `${paneName}.json`)), writeClaudeLaunchAccount (a null identity removes the file with rm force; file mode 0o600; mkdir recursive), readClaudeLaunchAccount, TranscriptAccountEvidence, transcriptAccountEvidence(tail, cutFirstLine, head) and readTranscriptAccountEvidence(path). owner = the newest session-owner record in the 64 KiB tail, else the first in the 64 KiB head. refusedAt = the timestamp of the newest non-sidechain user/assistant record when it is type assistant with isApiErrorMessage true and apiError 'stored_login_refused'. Never match message text. Reuse readTranscriptTail from src/lib/overdeck/conversation-provider-error.ts and add an async head reader. Same account = accountUuid equal and, when both have organizationUuid, equal lowercase. All I/O is async."
+        },
+        "items": [
+          {
+            "id": "account-rules.ac1",
+            "title": "isSameClaudeAccount returns true for equal account and org, and false when the account differs or both orgs are present and differ (tested matrix of four cases)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-rules.ac2",
+            "title": "Given a transcript whose newest assistant record has apiError 'stored_login_refused' followed by five metadata lines, transcriptAccountEvidence returns that record's timestamp as refusedAt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-rules.ac3",
+            "title": "Given the refusal text only inside a user record, or a normal assistant reply after the refusal, transcriptAccountEvidence returns refusedAt null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-rules.ac4",
+            "title": "writeClaudeLaunchAccount then readClaudeLaunchAccount round-trips accountUuid, organizationUuid and launchedAt; the file mode is 0600; a null identity deletes the file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-rules.ac5",
+            "title": "Given a tail with no session-owner record, transcriptAccountEvidence returns the first owner found in the head",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "launch-dialog-off",
+        "title": "launchAgentPane adds CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 to every Claude Code pane",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T17:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6352",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "stranded-move"
+          ],
+          "files_scope": [
+            "src/lib/terminal-backends/launch.ts",
+            "tests/unit/lib/terminal-backends/launch-claude-account.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/terminal-backends/launch-claude-account.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "launch-claude-account.test.ts env cases pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-9",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add `export function claudeLaunchEnv(harness: string): Record<string, string>` to src/lib/terminal-backends/launch.ts, returning { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' } for 'claude-code' and {} otherwise. Spread it last into the startAgent env in launchAgentPane's place(): `env: { ...(await projectEnvForLaunch(request)), ...request.env, ...claudeLaunchEnv(request.tokens.harness) }`, with the PAN-6352 comment. Planning verified that the launchAgentPane env reaches the harness for agents and conversations (PRD WI-3 'Verified at planning time'). IMPLEMENTATION CHECKPOINT: after the build, start one throwaway conversation in the workspace dashboard and run `tr '\\0' '\\n' < /proc/<claude pid>/environ | grep -c '^CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1$'`. Count only; never dump the environment, which can hold project secrets. Quote the output in the Item commit message. FALLBACK, only if the count is 0: in src/lib/launcher-generator.ts (the one carve-out from the NonGoals), emit `export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` in generateLauncherScript's env-shaping block for the claude-code launch kind, add a src/lib/__tests__/launcher-generator.test.ts case, and say so in the commit message."
+        },
+        "items": [
+          {
+            "id": "launch-dialog-off.ac1",
+            "title": "claudeLaunchEnv('claude-code') returns { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' } and claudeLaunchEnv('codex') returns {}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-dialog-off.ac2",
+            "title": "Given a stub backend, a claude-code launchAgentPane passes CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG '1' in the startAgent env, and a codex launch passes no such key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-dialog-off.ac3",
+            "title": "In a real launched Claude Code conversation process, `grep -c '^CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1$'` over /proc/<pid>/environ prints 1 (output quoted in the Item commit message)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "launch-stamp",
+        "title": "launchAgentPane writes the launch account stamp for every Claude Code pane before the harness starts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T17:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6352",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/terminal-backends/launch.ts",
+            "tests/unit/lib/terminal-backends/launch-claude-account.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/terminal-backends/launch-claude-account.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "launch-claude-account.test.ts stamp cases pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In launchAgentPane's place(), right before resolved.startAgent(...): when request.tokens.harness === 'claude-code', lazily import readClaudeSignInIdentity (src/lib/claude-auth.ts) and writeClaudeLaunchAccount (src/lib/claude-account.ts), then call writeClaudeLaunchAccount(request.agentId, await readClaudeSignInIdentity()). Wrap the call in try/catch that logs `[launch] claude launch account not recorded for <agentId>: <message>` without identity values and never fails the launch."
+        },
+        "items": [
+          {
+            "id": "launch-stamp.ac1",
+            "title": "Given a stub backend, a claude-code launchAgentPane writes ~/.overdeck/claude-launch-accounts/<agentId>.json before startAgent is called (call order asserted)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-stamp.ac2",
+            "title": "Given a launchAgentPane with harness codex, no stamp file is created under claude-launch-accounts/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-stamp.ac3",
+            "title": "When writeClaudeLaunchAccount throws, launchAgentPane still returns the pane ref, and the logged line contains no uuid",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stranded-detection",
+        "title": "Dashboard service listStrandedSessions: live Claude-sign-in panes still on the old account, plus failed moves",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T17:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6352",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/claude-account-sessions.ts",
+            "src/dashboard/server/__tests__/claude-account-sessions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/claude-account-sessions.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "claude-account-sessions.test.ts detection cases pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-6"
+          ],
+          "acJustification": "Six ACs: the critique added a previous-backend inventory case that cannot be folded into the kind matrix without hiding which source listed the pane."
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Create the service with StrandedKind, StrandedSession (including reason 'move-failed' and live), StrandedSessionsStatus and listStrandedSessions(deps, { fresh? }). Signed out ⇒ signedIn false. The live set is the union of listLiveAgentPanes() names and listLiveConversationSessions() names (the latter combines Herdr agents with tmux sessions, so a pane left on the previous backend is included); both null ⇒ no live rows. Agents come from listAgentStatesAsync({ skip: name => !liveNames.has(name) }), harness claude-code or unset, model null or anthropic; the transcript is resolveJsonlPath; kind is runner for SEQUENCER_AGENT_ID or role sequencer, else the role when it is work/plan/review/test/uat, else agent. Conversations are active, unarchived, live tmuxSession, conversationRoute === 'claude-native', not isAgentConversationName, through sessionOwners; the transcript is resolveSessionFile. Per pane: launch account = stamp ?? transcript owner. 'refused' when refusedAt is set and (no stamp or refusedAt >= launchedAt); else 'launched-on-old-account' when not the same account as the sign-in. busy = !isSessionAtTurnBoundary(key), false for refused and move-failed. A module-level failure map (written by stranded-move) adds 'move-failed' rows (live false) for keys not already listed, and supplies lastError for live rows. 5 s cache with a shared in-flight promise; fresh bypasses it. Async I/O only, injectable deps, fake timers in the cache test. Rows carry queued: boolean (key in the move queue)."
+        },
+        "items": [
+          {
+            "id": "stranded-detection.ac1",
+            "title": "Given stubbed live panes for a conversation, work, plan and review agent, sequencer-runner and a worker-role agent, all stamped on an old account, listStrandedSessions returns six rows with kinds conversation, work, plan, review, runner and agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stranded-detection.ac2",
+            "title": "Given a refusal record newer than the pane's stamp, the row has reason 'refused' and busy false; given a refusal older than the stamp (a recovered session), the pane is not listed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stranded-detection.ac3",
+            "title": "Given an unstamped pane whose transcript owner is another account, it is listed as 'launched-on-old-account'; a current-account stamp with no refusal is not listed; an agent conversation row and a codex pane are never listed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stranded-detection.ac4",
+            "title": "Given a failure-map entry whose pane is not in the live inventory, listStrandedSessions returns it with reason 'move-failed', live false and its error; listAgentStatesAsync is called with a skip that rejects non-live names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stranded-detection.ac5",
+            "title": "JSON.stringify of the result contains none of the stubbed account uuids, organization uuids or emails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stranded-detection.ac6",
+            "title": "Given a stranded pane present only in listLiveConversationSessions() (a tmux session on a Herdr host) and absent from listLiveAgentPanes(), listStrandedSessions returns it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stranded-move",
+        "title": "Service moveStrandedSessions: move each stranded session with its existing verb, keep failures listed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T17:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6352",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/claude-account-sessions.ts",
+            "src/dashboard/server/__tests__/claude-account-sessions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/claude-account-sessions.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "claude-account-sessions.test.ts move cases pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-9",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Add MoveStrandedResult, MoveAlreadyRunningError and moveStrandedSessions(keys | null, deps). Recompute with listStrandedSessions(deps, { fresh: true }); unknown keys go to gone. Process in list order, one at a time. Busy ⇒ busy (stranded-move-queue adds it to the move queue). A conversation (live or move-failed) ⇒ restartConversationSession(conv, { resolveSessionFile }); on 'restarted', sleep 10 s through the injectable sleep and require conversationHarnessAlive(key), else failed 'The relaunched session exited; open it to see why'; 'failed' ⇒ 'Restart failed; see the dashboard log'. A runner ⇒ Effect.runPromise(stopAgent(key)) only. A live agent of any other kind ⇒ stopAgent(key); when its outcome is 'failed', record a failure 'Could not close the old pane: <reason>' and never call resumeAgent; otherwise resumeAgent(key). A move-failed agent that is not live ⇒ resumeAgent(key) only. stopAgent always uses its default 'system' cause ('operator' sets the stoppedByUser gate). Write failures into the failure map with kind, label, issueId and error; delete the key on success; invalidate the cache at the end. A module-level running flag makes a concurrent call throw MoveAlreadyRunningError. Never call deliverAgentMessage, pan tell, sendKeys or any prompt delivery on a stranded pane. Fake timers for the 10 s wait."
+        },
+        "items": [
+          {
+            "id": "stranded-move.ac1",
+            "title": "With stubbed verbs, a conversation row calls restartConversationSession once, a live work/plan/review row calls stopAgent then resumeAgent, and a sequencer-runner row calls stopAgent and never resumeAgent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stranded-move.ac2",
+            "title": "Given restartConversationSession returns 'restarted' but conversationHarnessAlive is false after the 10 s fake-timer wait, the key is returned in failed with 'The relaunched session exited; open it to see why'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stranded-move.ac3",
+            "title": "Given resumeAgent returns { success: false, error: 'X' } and the stub inventory then drops the pane, the next listStrandedSessions returns that key as 'move-failed' with lastError 'X'; a second move calls resumeAgent without stopAgent, and on success the row is gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stranded-move.ac4",
+            "title": "Given stopAgent returns outcome 'failed' for a live agent, the key is returned in failed with 'Could not close the old pane: …' and resumeAgent records zero calls; a second moveStrandedSessions call while one is pending rejects with MoveAlreadyRunningError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stranded-move.ac5",
+            "title": "Given all move tests run, the injected delivery stubs (deliverAgentMessage, sendKeys) record zero calls, and stopAgent is never passed an 'operator' cause",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stranded-move-queue",
+        "title": "Move queue for busy sessions and persisted failures in ~/.overdeck/claude-account-moves.json",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T18:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6352",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/claude-account-sessions.ts",
+            "src/dashboard/server/__tests__/claude-account-sessions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/claude-account-sessions.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "claude-account-sessions.test.ts queue and persistence cases pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Add a module-level move queue Map<key, { kind, label, issueId, queuedAt }> that moveStrandedSessions fills with busy keys. While it is non-empty, run a self-rescheduling 15 s setTimeout (unref()). Each tick, when no move is running, calls moveStrandedSessions([...queuedKeys]). A moved or no-longer-listed key leaves the queue; a key queued for more than 30 minutes becomes a failure 'Still busy after 30 minutes; click Move all again'. The timer stops when the queue is empty. Persist the failure map and the queue to ~/.overdeck/claude-account-moves.json ({ failed, queued }) after every change: async, temp file plus rename, mode 0600, no uuid or email. The first listStrandedSessions call in a process loads the file, re-queues queued keys and starts the timer; a missing or unreadable file means empty maps. Add resetClaudeAccountSessionsForTests() to clear maps, cache and timer. Fake timers in every test."
+        },
+        "items": [
+          {
+            "id": "stranded-move-queue.ac1",
+            "title": "Given a busy row queued by moveStrandedSessions, when the stub turn-boundary check turns true, the next 15 s fake-timer tick moves it with no second caller request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stranded-move-queue.ac2",
+            "title": "Given a key still busy after 30 minutes of advanced fake time, listStrandedSessions returns it as 'move-failed' with 'Still busy after 30 minutes; click Move all again'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stranded-move-queue.ac3",
+            "title": "Given a recorded failure, after resetClaudeAccountSessionsForTests() the next listStrandedSessions returns the 'move-failed' row loaded from ~/.overdeck/claude-account-moves.json, and a later successful move removes the key from the file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stranded-move-queue.ac4",
+            "title": "Given a queued key in the file, after resetClaudeAccountSessionsForTests() and one list call, the next tick moves it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stranded-move-queue.ac5",
+            "title": "The persisted file has mode 0600 and contains none of the stub account uuids, organization uuids or emails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stranded-routes",
+        "title": "Routes GET /api/plan-usage/accounts/stranded and POST /api/plan-usage/accounts/move-stranded with server registration and no-loss rows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T17:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6352",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/claude-account-sessions.ts",
+            "src/dashboard/server/server.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/claude-account-sessions-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/claude-account-sessions-route.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "route test passes",
+            "the three http-route-lists contract tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. New route file modeled on routes/plan-usage-accounts.ts (HttpRouter.add, httpHandler, jsonResponse, a local refuseOrigin), without refusePeer. GET answers listStrandedSessions(). POST takes body { keys?: string[] } (1–100 non-empty strings, else 400), applies refuseOrigin (403), calls moveStrandedSessions(keys ?? null) and answers 200; MoveAlreadyRunningError answers 409 { error: 'A move is already running' }. Export claudeAccountSessionsRouteLayer and add it beside planUsageAccountsRouteLayer in server.ts. Add the two NO_LOSS_MATRIX rows from the PRD (GET … READ, POST … WRITE) right after 'POST /api/plan-usage/accounts/native-swap'. Add no ROUTE_SCOPES rows."
+        },
+        "items": [
+          {
+            "id": "stranded-routes.ac1",
+            "title": "GET /api/plan-usage/accounts/stranded returns 200 with the stubbed StrandedSessionsStatus body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stranded-routes.ac2",
+            "title": "POST /api/plan-usage/accounts/move-stranded returns 403 without a trusted Origin or internal token, 400 for keys that are not a 1–100 string array, and 409 while a move is running",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stranded-routes.ac3",
+            "title": "With the two new NO_LOSS_MATRIX rows and no ROUTE_SCOPES change, `npx vitest run` of route-scopes.test.ts, no-loss-matrix.test.ts and telemetry-client-route.test.ts exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "account-banner",
+        "title": "ClaudeAccountBanner in the system-notices row with 'Move all to this account' and an expandable session list",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T17:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6352",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/ClaudeAccountBanner.tsx",
+            "src/dashboard/frontend/src/components/ClaudeAccountBanner.test.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/ClaudeAccountBanner.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ClaudeAccountBanner.test.tsx passes",
+            "react-compiler coverage check passes with no new skip row",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. New component with its own useQuery (queryKey ['claude-account-stranded'], GET /api/plan-usage/accounts/stranded, refetchInterval 15_000) and locally defined response interfaces. Render nothing for an empty list. Otherwise use the LinearMcpAuthBanner warning layout with: 'You switched Claude accounts. N sessions are still on the old account.' ('1 session is' when singular); a 'Move all to this account' button that POSTs to /api/plan-usage/accounts/move-stranded with a spinner and disabled state; a 'Show sessions' disclosure listing label · kind · issueId with 'busy — moves when idle' or 'failed: <lastError>'; a sonner toast of moved/busy/failed counts (409 toasts its error); then refetch. Mount it in AppChrome.tsx inside system-notices-row right after <ClaudeCodeUpgradeBanner /> with a PAN-6352 comment. Follow pan-style-guide; it must compile under the React Compiler."
+        },
+        "items": [
+          {
+            "id": "account-banner.ac1",
+            "title": "Given the mocked GET returns an empty sessions list, the banner renders nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-banner.ac2",
+            "title": "Given two stranded sessions, the banner renders 'You switched Claude accounts. 2 sessions are still on the old account.' and a 'Move all to this account' button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-banner.ac3",
+            "title": "Clicking 'Move all to this account' sends POST /api/plan-usage/accounts/move-stranded and then refetches the GET",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-banner.ac4",
+            "title": "Given a session with lastError 'boom', expanding 'Show sessions' renders 'failed: boom' on its row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document Claude account switching in configuration/harnesses.mdx, docs/DASHBOARD-ARCHITECTURE.md and changelog.d/pan-6352.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-09T17:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6352",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/harnesses.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6352.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n '#### Switching Claude accounts' configuration/harnesses.mdx",
+            "grep -n '### Claude account switch (PAN-6352)' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "the harnesses heading is found",
+            "the architecture heading is found"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-6",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. (1) configuration/harnesses.mdx under '### Claude Code (default)': add '#### Switching Claude accounts'. Cover the refusal at the next turn; the banner and 'Move all to this account' restarting each session on the new account with its history in the same transcript; the sequencer runner starting fresh on its next run; busy sessions moving when idle; failures staying listed with their error; Overdeck launching Claude Code with CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 so a resume never stops on the account menu, with the token note about rereading history from another organization; and Overdeck never answering that menu itself. (2) docs/DASHBOARD-ARCHITECTURE.md in '## Plan usage (PAN-6054)': add '### Claude account switch (PAN-6352)' with the stamp path and fields, the env var set in launchAgentPane, the detection rules including move-failed rows, the two admin-only routes and the per-kind move mapping. (3) changelog.d/pan-6352.md with the New and Fixed bullets from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/harnesses.mdx contains a '#### Switching Claude accounts' section that names the 'Move all to this account' button and CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains '### Claude account switch (PAN-6352)' naming ~/.overdeck/claude-launch-accounts/<pane>.json, GET /api/plan-usage/accounts/stranded and POST /api/plan-usage/accounts/move-stranded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6352.md exists with '#### New' and '#### Fixed' headings linking issue #6352, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "signin-identity",
+        "to": "account-rules",
+        "type": "blocks"
+      },
+      {
+        "from": "account-rules",
+        "to": "launch-stamp",
+        "type": "blocks"
+      },
+      {
+        "from": "account-rules",
+        "to": "stranded-detection",
+        "type": "blocks"
+      },
+      {
+        "from": "launch-dialog-off",
+        "to": "launch-stamp",
+        "type": "blocks"
+      },
+      {
+        "from": "stranded-detection",
+        "to": "stranded-move",
+        "type": "blocks"
+      },
+      {
+        "from": "stranded-move",
+        "to": "stranded-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "launch-dialog-off",
+        "to": "stranded-move",
+        "type": "informs"
+      },
+      {
+        "from": "stranded-routes",
+        "to": "account-banner",
+        "type": "informs"
+      },
+      {
+        "from": "stranded-move",
+        "to": "stranded-move-queue",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-09-PAN-6352-account-switch-a-dashboard-banner-that-finds-every-session-stranded-on-the-old-claude-account-and-recovers-them-in-one-click.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

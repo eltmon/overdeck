@@ -198,6 +198,7 @@ import { cliproxyRouteLayer } from './routes/cliproxy.js';
 import { githubQuotaRouteLayer } from './routes/github-quota.js';
 import { planUsageRouteLayer } from './routes/plan-usage.js';
 import { planUsageAccountsRouteLayer } from './routes/plan-usage-accounts.js';
+import { claudeAccountSessionsRouteLayer } from './routes/claude-account-sessions.js';
 import { planUsageCreditsRouteLayer } from './routes/plan-usage-credits.js';
 import { planUsageReadoutsRouteLayer } from './routes/plan-usage-readouts.js';
 import { planUsageSetupRouteLayer } from './routes/plan-usage-setup.js';
@@ -578,6 +579,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   githubQuotaRouteLayer,
   planUsageRouteLayer,
   planUsageAccountsRouteLayer,
+  claudeAccountSessionsRouteLayer,
   planUsageCreditsRouteLayer,
   planUsageReadoutsRouteLayer,
   planUsageSetupRouteLayer,

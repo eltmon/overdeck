@@ -3088,6 +3088,51 @@ The snapshot gains `resetCredits` and `needsSignIn` per account and
   `GET /api/plan-usage?passive=1` answers the snapshot without recording client
   interest, so another machine's read never keeps this poller awake.
 
+### Claude account switch (PAN-6352)
+
+A `/login` to another Claude account leaves every running Claude Code pane
+on its old sign-in; Claude Code stops each one at its next turn with
+"This session belongs to another account". Overdeck launches Claude Code
+with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` (`claudeLaunchEnv` in
+`src/lib/terminal-backends/launch.ts`, spread last into `launchAgentPane`'s
+`startAgent` env) so a resumed session never blocks on that menu.
+
+- **Launch account stamp.** `launchAgentPane`'s `place()` calls
+  `stampClaudeLaunchAccount` right before `startAgent`, for every
+  `claude-code` pane: `writeClaudeLaunchAccount(agentId, readClaudeSignInIdentity())`
+  writes `~/.overdeck/claude-launch-accounts/<pane>.json` =
+  `{ accountUuid, organizationUuid, launchedAt }`, mode `0600`; a null
+  identity removes the file instead. Failures are logged and never fail the
+  launch (`src/lib/claude-account.ts`, `src/lib/terminal-backends/launch.ts`).
+- **Detection.** `listStrandedSessions`
+  (`src/dashboard/server/services/claude-account-sessions.ts`) unions the
+  live agent and conversation inventories, then per pane: launch account =
+  the stamp, else the transcript's `session-owner` record
+  (`readTranscriptAccountEvidence`). Reason is `refused` when the
+  transcript's newest `stored_login_refused` record is at or after the
+  stamp, else `launched-on-old-account` when the launch account differs
+  from the current sign-in, else the pane is not listed. A module-level
+  failure map adds `move-failed` rows (and a `lastError`) for a key the
+  live inventory no longer lists.
+- **Move.** `moveStrandedSessions` processes rows one at a time: a
+  conversation goes through `restartConversationSession` (a 10 s alive
+  check after `'restarted'`); the sequencer runner and any other agent kind
+  go through `stopAgent`/`resumeAgent` (the runner is never resumed); a
+  busy row joins a 15 s self-rescheduling retry queue and expires after 30
+  minutes as a failure. The failure map and queue persist to
+  `~/.overdeck/claude-account-moves.json`, mode `0600`, no uuid or email.
+- **Routes.** `GET /api/plan-usage/accounts/stranded` and
+  `POST /api/plan-usage/accounts/move-stranded` (`{ keys?: string[] }`,
+  1–100 entries; `null` moves every row) are both admin-only — deliberately
+  absent from `ROUTE_SCOPES` — and need a trusted Origin or the internal
+  token; a concurrent move answers 409. Neither depends on the plan-usage
+  service above.
+- **Banner.** `ClaudeAccountBanner.tsx` polls the GET every 15 s and, while
+  any session is listed, shows "You switched Claude accounts. N session(s)
+  are still on the old account." with a **Move all to this account**
+  button and a disclosure of each session's kind, issue id, and busy/error
+  state.
+
 ## Usage page (PAN-6056)
 
 `/usage` (`components/usage/UsagePage.tsx`) shows plan Limits, Cost and Tokens.

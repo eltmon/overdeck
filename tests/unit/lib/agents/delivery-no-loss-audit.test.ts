@@ -57,6 +57,9 @@ const KNOWN_CALL_SITES = new Set([
   // PAN-5803: agents offered after a backend or unclean restart resume with cause system.
   'dashboard/server/services/backend-restart-recovery.ts|resumeAgent: async (agentId, message, opts) => (await import(\'../../../lib/agents/resume.js\')).resumeAgent(agentId, message, opts),',
   'dashboard/server/services/backend-restart-recovery.ts|const result = await deps.resumeAgent(agentId, undefined, { resumeCause: current.cause === \'shutdown\' ? \'operator\' : \'system\' });',
+  // PAN-6352: the account-switch move resumes a stopped stranded agent with no message (FR-9).
+  'dashboard/server/services/claude-account-sessions.ts|resumeAgent: async (agentId) => (await import(\'../../../lib/agents/resume.js\')).resumeAgent(agentId),',
+  'dashboard/server/services/claude-account-sessions.ts|const resumed = await deps.resumeAgent(row.key);',
   // PAN-5856: the continue message after the usage-limit menu is answered; success only
   // when delivered, and only a refusal before typing is retried (never a possible duplicate).
   'dashboard/server/services/usage-limit-hold.ts|const outcome = await messageAgent(agentId, text, \'usage-limit-resume\');',
