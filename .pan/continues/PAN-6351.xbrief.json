@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6351",
   "created": "2026-12-09T17:05:14.231Z",
-  "updated": "2026-12-09T17:11:19.594Z",
+  "updated": "2026-12-09T17:11:33.442Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -40,6 +40,11 @@
     "add-result.ac2": {
       "status": "completed",
       "doneAt": "2026-12-09T17:11:19.594Z"
+    },
+    "hover-affordance": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6351",
+      "claimedAt": "2026-12-09T17:11:33.441Z"
     }
   }
 }
