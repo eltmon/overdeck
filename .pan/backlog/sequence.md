@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-09T17:12:28Z · model: claude-opus-5-5 · open: 796_
+_Last sequenced: 2026-12-09T20:03:24Z · model: claude-opus-5-5 · open: 796_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -806,7 +806,7 @@ _Last sequenced: 2026-12-09T17:12:28Z · model: claude-opus-5-5 · open: 796_
 
 ### PAN-6351 (rank 1)
 
-New in-pipeline issue with no prior rank, so it is pinned at rank 1; a self-contained discoverability fix with clear acceptance criteria.
+Merged and closed out since the last run (no longer in the pipeline); rank held at 1 so it is not re-picked, pending tracker removal.
 
 ### PAN-6352 (rank 1)
 
@@ -1131,7 +1131,7 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-09T17:12:28Z",
+  "generatedAt": "2026-12-09T20:03:24Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 796,
@@ -1145,7 +1145,7 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "condition": "ok",
       "dependsOn": [],
       "why": "Conversation bookmarks (PAN-4498) are hidden: add hover bookmark icon, header Bookmarks button with count, shortcuts, empty-state help.",
-      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a self-contained discoverability fix with clear acceptance criteria.",
+      "rationale": "Merged and closed out since the last run (no longer in the pipeline); rank held at 1 so it is not re-picked, pending tracker removal.",
       "gate": "auto",
       "planning": "auto"
     },
