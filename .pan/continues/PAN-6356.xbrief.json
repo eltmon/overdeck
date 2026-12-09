@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6356",
   "created": "2026-12-09T22:51:35.146Z",
-  "updated": "2026-12-09T23:26:22.390Z",
+  "updated": "2026-12-09T23:26:32.406Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "card-jump-args.ac3": {
       "status": "completed",
       "doneAt": "2026-12-09T23:26:22.390Z"
+    },
+    "timeline-reveal": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6356",
+      "claimedAt": "2026-12-09T23:26:32.406Z"
     }
   }
 }
