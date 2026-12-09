@@ -113,7 +113,7 @@ export function MessageRoleIcon({ message, role, bookmarkable, className }: {
                   <span
                     data-bookmark-hint=""
                     aria-hidden="true"
-                    className="invisible absolute left-1/2 top-full mt-1 -translate-x-1/2 text-foreground group-hover/msg:visible group-focus-within/msg:visible [@media(hover:none)]:visible"
+                    className={`invisible absolute left-1/2 top-full -translate-x-1/2 text-foreground group-hover/msg:visible group-focus-within/msg:visible [@media(hover:none)]:visible ${role === 'user' ? '' : 'mt-1'}`}
                   >
                     <Bookmark size={14} />
                   </span>
