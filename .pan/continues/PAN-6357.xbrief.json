@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6357",
   "created": "2026-12-09T23:07:36.528Z",
-  "updated": "2026-12-09T23:24:11.127Z",
+  "updated": "2026-12-09T23:24:34.734Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "sanitize-pageview-title.ac3": {
       "status": "completed",
       "doneAt": "2026-12-09T23:24:11.127Z"
+    },
+    "pageview-door": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6357",
+      "claimedAt": "2026-12-09T23:24:34.734Z"
     }
   }
 }
