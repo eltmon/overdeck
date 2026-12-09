@@ -309,17 +309,19 @@ function reconcileStaleFailures(liveNames: ReadonlySet<string>, listedKeys: Read
 }
 
 /** Failure-map rows for keys not already live-listed (a pane the operator closed, or one still mid-move). */
-function moveFailedRows(listedKeys: ReadonlySet<string>): StrandedSession[] {
+function moveFailedRows(listedKeys: ReadonlySet<string>, conversationIdFor: (key: string) => number | null): StrandedSession[] {
   const rows: StrandedSession[] = [];
   for (const [key, entry] of strandedFailures) {
     if (listedKeys.has(key)) continue;
+    const isConversation = entry.kind === 'conversation';
+    const issueId = rowIssueId(entry.kind, entry.issueId);
     rows.push({
       key,
       kind: entry.kind,
       label: entry.label,
-      issueId: rowIssueId(entry.kind, entry.issueId),
-      conversationId: null,
-      agentId: entry.kind === 'conversation' ? null : key,
+      issueId,
+      conversationId: isConversation || issueId === null ? conversationIdFor(key) : null,
+      agentId: isConversation ? null : key,
       reason: 'move-failed',
       busy: false,
       lastError: entry.error,
@@ -336,7 +338,7 @@ async function computeStrandedSessions(overrides: Partial<StrandedDeps>): Promis
   const checkedAt = new Date(deps.now()).toISOString();
   const signIn = await deps.readSignIn();
   if (!signIn) {
-    return { signedIn: false, sessions: moveFailedRows(new Set()), checkedAt, discoveryAvailable: true };
+    return { signedIn: false, sessions: moveFailedRows(new Set(), conversationIdFor), checkedAt, discoveryAvailable: true };
   }
 
   const [panes, convNames] = await Promise.all([deps.listLivePanes(), deps.listLiveConversationNames()]);
@@ -352,7 +354,7 @@ async function computeStrandedSessions(overrides: Partial<StrandedDeps>): Promis
   const sessions = [...conversationRows, ...agentRows];
   const listedKeys = new Set(sessions.map((row) => row.key));
   reconcileStaleFailures(liveNames, listedKeys, deps);
-  sessions.push(...moveFailedRows(listedKeys));
+  sessions.push(...moveFailedRows(listedKeys, conversationIdFor));
 
   return { signedIn: true, sessions, checkedAt, discoveryAvailable };
 }

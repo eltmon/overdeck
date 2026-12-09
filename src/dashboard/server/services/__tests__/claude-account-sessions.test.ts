@@ -345,6 +345,39 @@ describe('listStrandedSessions: link ids (PAN-6359)', () => {
       expect.objectContaining({ kind: 'runner', issueId: null, agentId: 'sequencer-runner', conversationId: null }),
     ]);
   });
+
+  it("resolves a move-failed conversation row's conversationId from its key", async () => {
+    recordStrandedMoveFailure('conv-gone', { kind: 'conversation', label: 'Old chat', issueId: null, error: 'boom' });
+    const deps = stubDeps([], [conv('conv-gone', { id: 99 })], [], []);
+
+    const result = await listStrandedSessions(deps, { fresh: true });
+
+    expect(result.sessions).toEqual([
+      expect.objectContaining({ key: 'conv-gone', reason: 'move-failed', conversationId: 99, agentId: null }),
+    ]);
+  });
+
+  it('gives a move-failed agent row its key as agentId', async () => {
+    recordStrandedMoveFailure('agent-pan-gone', { kind: 'work', label: 'PAN-gone', issueId: 'PAN-gone', error: 'boom' });
+    const deps = stubDeps([], [], [], []);
+
+    const result = await listStrandedSessions(deps, { fresh: true });
+
+    expect(result.sessions).toEqual([
+      expect.objectContaining({ agentId: 'agent-pan-gone', conversationId: null, issueId: 'PAN-gone' }),
+    ]);
+  });
+
+  it("normalizes a persisted runner entry's issueId to null", async () => {
+    recordStrandedMoveFailure('sequencer-runner', { kind: 'runner', label: 'sequencer-runner', issueId: 'sequencer-runner', error: 'boom' });
+    const deps = stubDeps([], [conv('sequencer-runner', { id: 7 })], [], []);
+
+    const result = await listStrandedSessions(deps, { fresh: true });
+
+    expect(result.sessions).toEqual([
+      expect.objectContaining({ issueId: null, conversationId: 7, agentId: 'sequencer-runner' }),
+    ]);
+  });
 });
 
 describe('listStrandedSessions: signed out', () => {
