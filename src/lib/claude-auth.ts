@@ -214,26 +214,61 @@ export function readClaudeOAuthToken(
   );
 }
 
-/** The last `~/.claude.json` email read, reused while the file's mtime is unchanged. */
-let accountEmailCache: { path: string; mtimeMs: number; email: string | null } | null = null;
+/** PAN-6352: the Claude Code sign-in identity read from `~/.claude.json` `oauthAccount`. */
+export interface ClaudeSignInIdentity {
+  accountUuid: string;
+  organizationUuid: string | null;
+}
+
+/** The last `~/.claude.json` parse (email + sign-in identity), reused while the file's mtime is unchanged. */
+let claudeJsonCache: { path: string; mtimeMs: number; email: string | null; identity: ClaudeSignInIdentity | null } | null = null;
 
 /**
- * PAN-6054: the Claude Code account email from `~/.claude.json`
- * `oauthAccount.emailAddress`; null on any error. The file can be several MB,
- * so it is parsed again only when its mtime changes.
+ * Reads `~/.claude.json` `oauthAccount` once per mtime and returns both the
+ * account email and sign-in identity, so `readClaudeAccountEmail` and
+ * `readClaudeSignInIdentity` share one parse. Never reads `.credentials.json`.
+ * The file can be several MB, so it is parsed again only when its mtime changes.
  */
-export async function readClaudeAccountEmail(): Promise<string | null> {
+async function readClaudeJsonAccount(): Promise<{ email: string | null; identity: ClaudeSignInIdentity | null }> {
   const path = join(homedir(), '.claude.json');
   try {
     const { mtimeMs } = await stat(path);
-    if (accountEmailCache && accountEmailCache.path === path && accountEmailCache.mtimeMs === mtimeMs) return accountEmailCache.email;
+    if (claudeJsonCache && claudeJsonCache.path === path && claudeJsonCache.mtimeMs === mtimeMs) {
+      return { email: claudeJsonCache.email, identity: claudeJsonCache.identity };
+    }
     const parsed = JSON.parse(await readFile(path, 'utf-8')) as Record<string, unknown>;
     const account = parsed.oauthAccount;
-    const raw = account !== null && typeof account === 'object' ? (account as Record<string, unknown>).emailAddress : null;
-    const email = typeof raw === 'string' && raw !== '' ? raw : null;
-    accountEmailCache = { path, mtimeMs, email };
-    return email;
+    const accountObj = account !== null && typeof account === 'object' ? (account as Record<string, unknown>) : null;
+
+    const rawEmail = accountObj ? accountObj.emailAddress : null;
+    const email = typeof rawEmail === 'string' && rawEmail !== '' ? rawEmail : null;
+
+    const rawAccountUuid = accountObj ? accountObj.accountUuid : null;
+    const accountUuid = typeof rawAccountUuid === 'string' && rawAccountUuid !== '' ? rawAccountUuid : null;
+    const rawOrgUuid = accountObj ? accountObj.organizationUuid : null;
+    const organizationUuid = typeof rawOrgUuid === 'string' && rawOrgUuid !== '' ? rawOrgUuid : null;
+    const identity = accountUuid !== null ? { accountUuid, organizationUuid } : null;
+
+    claudeJsonCache = { path, mtimeMs, email, identity };
+    return { email, identity };
   } catch {
-    return null;
+    return { email: null, identity: null };
   }
+}
+
+/**
+ * PAN-6054: the Claude Code account email from `~/.claude.json`
+ * `oauthAccount.emailAddress`; null on any error.
+ */
+export async function readClaudeAccountEmail(): Promise<string | null> {
+  return (await readClaudeJsonAccount()).email;
+}
+
+/**
+ * PAN-6352: the Claude Code sign-in identity (`accountUuid`, `organizationUuid`)
+ * from `~/.claude.json` `oauthAccount`; null when the file, `oauthAccount`, or
+ * `accountUuid` is missing.
+ */
+export async function readClaudeSignInIdentity(): Promise<ClaudeSignInIdentity | null> {
+  return (await readClaudeJsonAccount()).identity;
 }
