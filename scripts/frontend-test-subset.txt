@@ -466,7 +466,12 @@ src/components/chat/__tests__/useFileMentionItems.test.ts
 src/components/chat/__tests__/useFloatingPickerPosition.test.tsx
 src/components/chat/__tests__/useOlderHistory.test.ts
 src/components/chat/__tests__/usePendingComposerCommand.test.ts
+src/components/chat/bookmarks/__tests__/BookmarkShortcuts.test.tsx
+src/components/chat/bookmarks/__tests__/BookmarksButton.test.tsx
 src/components/chat/bookmarks/__tests__/BookmarksDrawer.test.tsx
+src/components/chat/bookmarks/__tests__/ConversationBookmarks.test.tsx
+src/components/chat/bookmarks/__tests__/MessageRoleIcon.test.tsx
+src/components/chat/bookmarks/__tests__/bookmarkShortcutTargets.test.ts
 src/components/chat/citations/__tests__/CitationChips.test.tsx
 src/components/chat/citations/__tests__/CiteSelectionToolbar.test.tsx
 src/components/chat/citations/__tests__/citationHighlight.test.ts

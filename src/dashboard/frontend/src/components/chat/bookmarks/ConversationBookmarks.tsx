@@ -27,7 +27,7 @@ export interface ConversationBookmarksValue {
   conversationName: string;
   bookmarks: ConversationBookmark[];
   byMessageId: ReadonlyMap<string, ConversationBookmark>;
-  add(messageId: string, label: string, messageCreatedAt: string | null): Promise<void>;
+  add(messageId: string, label: string, messageCreatedAt: string | null): Promise<boolean>;
   rename(messageId: string, label: string): Promise<void>;
   remove(messageId: string): Promise<void>;
   listOpen: boolean;
@@ -50,13 +50,24 @@ export function defaultBookmarkLabel(text: string): string {
 
 const ConversationBookmarksContext = createContext<ConversationBookmarksValue | null>(null);
 
-async function fetchBookmarks(conversationName: string): Promise<ConversationBookmark[]> {
+/** Thrown (and caught) internally by fetchBookmarks when the GET answers 404: this transcript has no bookmarks route. */
+export class BookmarksUnavailableError extends Error {}
+
+/**
+ * Resolves to `null` rather than rejecting on a 404, so the unavailable state lives in
+ * TanStack Query's `data` instead of `error`: `error` resets to `null` on every refetch of a
+ * query whose `data` has never resolved (`fetchState`), which would otherwise flicker every
+ * bookmark control back on for one round trip on each 60s poll or window-focus refetch (FR-11).
+ */
+async function fetchBookmarks(conversationName: string): Promise<ConversationBookmark[] | null> {
   try {
     const res = await fetchWithTimeout(`/api/conversations/${encodeURIComponent(conversationName)}/bookmarks`);
+    if (res.status === 404) throw new BookmarksUnavailableError('Bookmarks unavailable for this conversation');
     if (!res.ok) return [];
     const data = (await res.json()) as { bookmarks?: ConversationBookmark[] };
     return data.bookmarks ?? [];
-  } catch {
+  } catch (err) {
+    if (err instanceof BookmarksUnavailableError) return null;
     return [];
   }
 }
@@ -70,12 +81,14 @@ export function ConversationBookmarksProvider({ conversationName, children }: {
   const bookmarksQuery = useQuery({
     queryKey,
     queryFn: () => fetchBookmarks(conversationName),
+    retry: false,
   });
   const bookmarks = bookmarksQuery.data ?? [];
   const byMessageId = useMemo(
     () => new Map(bookmarks.map((bookmark) => [bookmark.messageId, bookmark])),
     [bookmarks],
   );
+  const unavailable = bookmarksQuery.data === null;
 
   const [listOpen, setListOpen] = useState(false);
   const [jumpRequest, setJumpRequest] = useState<BookmarkJumpRequest | null>(null);
@@ -83,7 +96,7 @@ export function ConversationBookmarksProvider({ conversationName, children }: {
   const jumpNonceRef = useRef(0);
   const latestJumpRef = useRef<BookmarkJumpRequest | null>(null);
 
-  const putBookmark = useCallback(async (messageId: string, label: string, messageCreatedAt?: string | null) => {
+  const putBookmark = useCallback(async (messageId: string, label: string, messageCreatedAt?: string | null): Promise<boolean> => {
     try {
       const res = await fetchWithTimeout(
         `/api/conversations/${encodeURIComponent(conversationName)}/bookmarks/${encodeURIComponent(messageId)}`,
@@ -99,8 +112,10 @@ export function ConversationBookmarksProvider({ conversationName, children }: {
       const next = [...current.filter((bookmark) => bookmark.messageId !== messageId), data.bookmark];
       queryClient.setQueryData(queryKey, next);
       void queryClient.invalidateQueries({ queryKey });
+      return true;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err), { duration: 6000 });
+      return false;
     }
   }, [conversationName, queryClient, queryKey]);
 
@@ -109,7 +124,7 @@ export function ConversationBookmarksProvider({ conversationName, children }: {
     [putBookmark],
   );
   const rename = useCallback(
-    (messageId: string, label: string) => putBookmark(messageId, label),
+    async (messageId: string, label: string) => { await putBookmark(messageId, label); },
     [putBookmark],
   );
 
@@ -158,7 +173,7 @@ export function ConversationBookmarksProvider({ conversationName, children }: {
   }), [conversationName, bookmarks, byMessageId, add, rename, remove, listOpen, jumpRequest, jumpTo, missingMessageId, resolveJump]);
 
   return (
-    <ConversationBookmarksContext.Provider value={value}>
+    <ConversationBookmarksContext.Provider value={unavailable ? null : value}>
       {children}
     </ConversationBookmarksContext.Provider>
   );

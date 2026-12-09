@@ -163,7 +163,7 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
   const { text: visibleText, entries: contextEntries } = splitContextEnvelope(message.text);
   const userMessageText = visibleText.trim() ? <ChatMarkdown text={visibleText} cwd={cwd} issueId={issueId} /> : null;
   return (
-    <div className={styles.userMessageRow}>
+    <div className={`${styles.userMessageRow} group/msg`} data-message-id={message.id}>
       <div
         className={styles.userMessageBubble}
         style={isPending ? { opacity: 0.6 } : undefined}
@@ -388,7 +388,7 @@ export function AssistantMessageRow({
   const turnBody = <TurnBody text={message.text} streaming={stillStreaming} cwd={cwd} issueId={issueId} />;
 
   return (
-    <div className={styles.assistantMessageRow}>
+    <div className={`${styles.assistantMessageRow} group/msg`} data-message-id={message.id}>
       <MessageRoleIcon
         message={message}
         role="assistant"

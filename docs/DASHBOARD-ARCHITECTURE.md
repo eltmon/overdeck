@@ -119,13 +119,25 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   (`routes/conversation-companion-terminal.ts`) and rendered by `ConversationTerminalView.tsx`.
   The browser names only the conversation. See "Companion terminals" in
   [TERMINAL-BACKENDS.md](TERMINAL-BACKENDS.md).
-- Conversation bookmarks (PAN-4498): operator annotations on transcript messages, stored in
+- Conversation bookmarks (PAN-4498, PAN-6351): operator annotations on transcript messages, stored in
   `conversation_bookmarks` (`overdeck.db`) behind the door `src/lib/overdeck/conversation-bookmarks.ts`
   — the only module that touches the table. Routes: `GET /api/conversations/:name/bookmarks` and
-  `PUT|DELETE /api/conversations/:name/bookmarks/:messageId` (`routes/conversation-bookmarks.ts`).
-  The client lives under `components/chat/bookmarks/` (`ConversationBookmarksProvider`, the role-icon
-  button/marker, the drawer). The main timeline opts in by passing `bookmarksEnabled` to
-  `MessagesTimeline`; every other `MessagesTimeline` mount (subagent transcript, etc.) never does.
+  `PUT|DELETE /api/conversations/:name/bookmarks/:messageId` (`routes/conversation-bookmarks.ts`). A
+  404 from the GET (no conversation record, e.g. a work agent's session in the issue drawer) makes
+  `fetchBookmarks` throw `BookmarksUnavailableError` internally and resolve to a `null` *data*
+  sentinel, not a thrown query error — TanStack Query resets `error` to `null` on every refetch of
+  a query whose `data` has never resolved, which would otherwise flicker every bookmark control
+  back on for one round trip on each periodic or window-focus refetch. `ConversationBookmarksProvider`
+  reads that sentinel and hands out a `null` context everywhere, which is how every bookmark
+  control hides itself, across refetches too. The client lives under
+  `components/chat/bookmarks/` (`ConversationBookmarksProvider`, the role-icon hover
+  button/marker, the drawer, `BookmarksButton`/`EmbeddedBookmarksBar` for the header and embedded
+  entry points, and `BookmarkShortcuts` for the two keyboard shortcuts). The main timeline opts in
+  by passing `bookmarksEnabled` to `MessagesTimeline`; every other `MessagesTimeline` mount
+  (subagent transcript, etc.) never does. `BookmarkShortcuts` targets one conversation panel among
+  several mounted at once via `data-conversation-panel` plus the panel most recently clicked or
+  focused (`bookmarkShortcutTargets.ts`), and registers both shortcuts under the shortcut registry's
+  `Conversation` group.
 
 **Frontend data flow:**
 - `EventRouter.tsx` → connects to `/ws/rpc`, fetches snapshot via `getSnapshot` RPC,
