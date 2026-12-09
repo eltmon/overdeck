@@ -12,6 +12,7 @@ import { installShortcutListener, resetShortcutsForTests } from '../../../../lib
 import { ShortcutsSheet } from '../../../../lib/shortcuts/ShortcutsSheet';
 import { ConversationBookmarksProvider } from '../ConversationBookmarks';
 import { BookmarkShortcuts } from '../BookmarkShortcuts';
+import { BookmarksDrawer } from '../BookmarksDrawer';
 import { markActiveConversationPanel } from '../bookmarkShortcutTargets';
 
 const fetchMock = vi.fn();
@@ -43,6 +44,7 @@ function Panel({ conversationName, messages, canAdd = true, streaming = false }:
     >
       <ConversationBookmarksProvider conversationName={conversationName}>
         <BookmarkShortcuts rootRef={rootRef} messages={messages} streaming={streaming} canAdd={canAdd} />
+        <BookmarksDrawer />
         {messages.map((message) => (
           <div key={message.id} data-message-id={message.id}>
             <button type="button">{`focus-${message.id}`}</button>
@@ -147,10 +149,10 @@ describe('BookmarkShortcuts', () => {
 
     press();
     expect(putCalls()).toHaveLength(0);
+    expect(screen.queryByText(/No bookmarks yet/)).not.toBeInTheDocument();
 
     pressList();
-    // No drawer is rendered in this test harness; listOpen flips without throwing,
-    // and no PUT is made either way.
+    expect(screen.getByText(/No bookmarks yet/)).toBeInTheDocument();
     expect(putCalls()).toHaveLength(0);
   });
 

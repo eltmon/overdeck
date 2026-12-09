@@ -41,6 +41,11 @@ export function markActiveConversationPanel(el: Element | null): void {
   activeConversationPanel = el;
 }
 
+/** Releases the module-level reference on unmount, but only if `el` still holds it. */
+export function clearActiveConversationPanelIfCurrent(el: Element | null): void {
+  if (activeConversationPanel === el) activeConversationPanel = null;
+}
+
 /** D-9: whether a shortcut def's `root` is the right conversation panel for `event`. */
 export function isShortcutTargetPanel(root: Element | null, event: KeyboardEvent): boolean {
   if (!root || !root.isConnected) return false;
