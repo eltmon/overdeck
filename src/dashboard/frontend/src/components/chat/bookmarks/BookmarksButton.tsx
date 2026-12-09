@@ -31,3 +31,15 @@ export function BookmarksButton() {
     </button>
   );
 }
+
+/** PAN-6351 D-7: the embedded panel's entry point — a thin bar above the timeline, once a bookmark exists or the list is open. */
+export function EmbeddedBookmarksBar() {
+  const ctx = useConversationBookmarks();
+  if (!ctx) return null;
+  if (ctx.bookmarks.length === 0 && !ctx.listOpen) return null;
+  return (
+    <div className="flex justify-end border-b border-border px-3 py-1">
+      <BookmarksButton />
+    </div>
+  );
+}

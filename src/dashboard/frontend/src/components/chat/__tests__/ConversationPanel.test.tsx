@@ -837,6 +837,40 @@ describe('ConversationPanel rename flow', () => {
     expect(screen.queryByRole('button', { name: 'Detach conversation' })).toBeNull();
   });
 
+  it('an embedded panel with one bookmark renders the embedded Bookmarks bar and opens the list on click', async () => {
+    fetchControl = installStrictFetchMock(({ method, url }) => {
+      if (method === 'GET' && /^\/api\/conversations\/[^/]+\/bookmarks$/.test(url)) {
+        return Response.json({
+          bookmarks: [{ messageId: 'm1', label: 'Saved', messageCreatedAt: null, createdAt: 'a', updatedAt: 'a' }],
+        });
+      }
+      return defaultConversationResponse(method, url);
+    });
+    renderPanel(mockConversation, { embedded: true });
+    const button = await screen.findByRole('button', { name: /^Bookmarks, 1 saved/ });
+
+    fireEvent.click(button);
+
+    expect(screen.getByRole('list', { name: 'Bookmarks' })).toBeInTheDocument();
+  });
+
+  it('an embedded panel with zero bookmarks renders no Bookmarks button', async () => {
+    renderPanel(mockConversation, { embedded: true });
+    await waitFor(() => expect(fetchControl.fetchMock).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: /^Bookmarks/ })).not.toBeInTheDocument();
+  });
+
+  it('a panel whose bookmarks GET answers 404 renders no button whose name matches /Bookmark/', async () => {
+    fetchControl = installStrictFetchMock(({ method, url }) => {
+      if (method === 'GET' && /^\/api\/conversations\/[^/]+\/bookmarks$/.test(url)) {
+        return new Response('{}', { status: 404 });
+      }
+      return defaultConversationResponse(method, url);
+    });
+    renderPanel();
+    await waitFor(() => expect(screen.queryAllByRole('button', { name: /Bookmark/ })).toHaveLength(0));
+  });
+
   it('copies the conversation id and the link from the ⋯ menu (PAN-5291)', async () => {
     renderPanel();
     fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));

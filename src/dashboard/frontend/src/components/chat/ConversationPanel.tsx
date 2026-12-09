@@ -37,6 +37,7 @@ import { ConversationBookmarksProvider } from './bookmarks/ConversationBookmarks
 import { ConversationChangesScope, useConversationChangesContext } from './conversationChanges/ConversationChangesScope';
 import { turnChangesByAnchor } from './messagesTimeline/turnChanges';
 import { BookmarksDrawer } from './bookmarks/BookmarksDrawer';
+import { EmbeddedBookmarksBar } from './bookmarks/BookmarksButton';
 import { isNativeShell } from '../../lib/nativeShell';
 import { useConversationMutations } from '../CommandDeck/useConversationMutations';
 import { ForkModal } from '../CommandDeck/ForkModal';
@@ -435,7 +436,8 @@ export function ConversationPanel({
         />
       )}
 
-      {!embedded && <BookmarksDrawer />}
+      {embedded && <EmbeddedBookmarksBar />}
+      <BookmarksDrawer />
 
       <div data-testid="conversation-pane-row" className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <div className={styles.conversationTerminalBody}>
