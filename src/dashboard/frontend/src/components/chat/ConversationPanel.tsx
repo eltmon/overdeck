@@ -38,6 +38,8 @@ import { ConversationChangesScope, useConversationChangesContext } from './conve
 import { turnChangesByAnchor } from './messagesTimeline/turnChanges';
 import { BookmarksDrawer } from './bookmarks/BookmarksDrawer';
 import { EmbeddedBookmarksBar } from './bookmarks/BookmarksButton';
+import { BookmarkShortcuts } from './bookmarks/BookmarkShortcuts';
+import { markActiveConversationPanel } from './bookmarks/bookmarkShortcutTargets';
 import { isNativeShell } from '../../lib/nativeShell';
 import { useConversationMutations } from '../CommandDeck/useConversationMutations';
 import { ForkModal } from '../CommandDeck/ForkModal';
@@ -359,6 +361,8 @@ export function ConversationPanel({
 
   const archivePending = convMutations.isArchivePending(conversation.name);
   const native = isNativeShell(); // The phone app (PAN-4837): hide what its phone token cannot do.
+  const panelRootRef = useRef<HTMLDivElement>(null);
+  const markThisPanelActive = useCallback(() => markActiveConversationPanel(panelRootRef.current), []);
   const handleArchive = useCallback(() => {
     convMutations.archive(conversation.name, { onSuccess: onArchived });
   }, [convMutations, conversation.name, onArchived]);
@@ -404,7 +408,19 @@ export function ConversationPanel({
   const { color: statusColor, label: statusLabel, hollow: statusHollow } = conversationHeaderStatus(conversation, { forking: isForkingHeader, spawning: isSpawningHeader, failed: isForkFailedHeader || isSpawnFailed });
   const machineState = conversationMachineState(conversation); // PAN-4650: which machine runs it (D-6 title bar states)
   return (
-    <ConversationPullRequestProvider conversation={conversation}><ConversationBookmarksProvider conversationName={conversation.name}><ConversationChangesScope conversation={conversation}><div className={styles.conversationTerminal}>
+    <ConversationPullRequestProvider conversation={conversation}><ConversationBookmarksProvider conversationName={conversation.name}><ConversationChangesScope conversation={conversation}><div
+      ref={panelRootRef}
+      className={styles.conversationTerminal}
+      data-conversation-panel=""
+      onPointerDownCapture={markThisPanelActive}
+      onFocusCapture={markThisPanelActive}
+    >
+      <BookmarkShortcuts
+        rootRef={panelRootRef}
+        messages={headerMessages}
+        streaming={isWorking}
+        canAdd={!native && !selectedSubagent && (viewMode === 'conversation' || !showTerminal)}
+      />
       {!embedded && (
         <ConversationHeader
           conversation={conversation} agentId={agentId}
