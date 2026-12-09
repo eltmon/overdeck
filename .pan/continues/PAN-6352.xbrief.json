@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6352",
   "created": "2026-12-09T17:30:52.931Z",
-  "updated": "2026-12-09T20:33:45.077Z",
+  "updated": "2026-12-09T20:33:51.111Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -188,6 +188,11 @@
     "stranded-routes.ac3": {
       "status": "completed",
       "doneAt": "2026-12-09T20:33:45.077Z"
+    },
+    "account-banner": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6352",
+      "claimedAt": "2026-12-09T20:33:51.111Z"
     }
   }
 }
