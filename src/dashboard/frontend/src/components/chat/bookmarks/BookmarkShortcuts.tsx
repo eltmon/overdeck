@@ -3,7 +3,7 @@
  * bookmark shortcuts — bookmark the focused or last message, and show/hide
  * the bookmarks list. Renders nothing.
  */
-import { useMemo, useRef, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import { toast } from 'sonner';
 import type { ChatMessage } from '../chat-types';
 import { defaultBookmarkLabel, useConversationBookmarks } from './ConversationBookmarks';
@@ -26,7 +26,10 @@ export function BookmarkShortcuts({ rootRef, messages, streaming, canAdd }: {
   const ctx = useConversationBookmarks();
 
   const stateRef = useRef({ ctx, messages, streaming });
-  stateRef.current = { ctx, messages, streaming };
+  // Refs may not be written during render (Rules of React); sync after commit instead.
+  useEffect(() => {
+    stateRef.current = { ctx, messages, streaming };
+  });
 
   const bookmarkDef = useMemo<ShortcutDef | null>(() => {
     if (!ctx) return null;
