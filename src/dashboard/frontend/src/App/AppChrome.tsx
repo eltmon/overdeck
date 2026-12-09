@@ -15,6 +15,7 @@ import { GitHubRateLimitBanner } from '../components/GitHubRateLimitBanner';
 import { GitHubQuotaSection } from '../components/GitHubQuotaPill';
 import { SetupChecklistBanner } from '../components/SetupChecklistBanner';
 import { ClaudeCodeUpgradeBanner } from '../components/ClaudeCodeUpgradeBanner';
+import { ClaudeAccountBanner } from '../components/ClaudeAccountBanner';
 import { SyncRequiredBanner } from '../components/SyncRequiredBanner';
 import { HiddenWhenShutDown, ShutdownBanner } from '../components/ShutdownBanner';
 import { ShutdownSystemControl } from '../components/ShutdownDialog';
@@ -100,6 +101,9 @@ export function AppChrome({
 
         {/* Claude Code launch binary is older than a configured model's minimum (PAN-4359) */}
         <ClaudeCodeUpgradeBanner />
+
+        {/* PAN-6352: a later /login left live Claude Code panes on the old account. */}
+        <ClaudeAccountBanner />
 
         {/* Package/context inputs changed since the last pan sync. */}
         <SyncRequiredBanner />
