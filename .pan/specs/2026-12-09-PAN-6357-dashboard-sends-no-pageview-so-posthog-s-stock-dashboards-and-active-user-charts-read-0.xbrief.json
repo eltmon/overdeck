@@ -4,17 +4,17 @@
     "created": "2026-12-09T23:02:42Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6357: Dashboard sends no $pageview, so PostHog's stock dashboards and active-user charts read 0",
-    "updated": "2026-12-09T23:05:44.908Z"
+    "updated": "2026-12-09T23:07:20.777Z"
   },
   "plan": {
     "id": "pan-6357",
     "title": "Dashboard sends no $pageview, so PostHog's stock dashboards and active-user charts read 0",
-    "status": "proposed",
+    "status": "running",
     "uid": "facad6e8-33fa-4750-9631-900bc6572dd0",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-09T23:02:42Z",
-    "updated": "2026-12-09T23:05:44.908Z",
+    "updated": "2026-12-09T23:07:20.777Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6357",
@@ -424,5 +424,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
