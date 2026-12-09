@@ -839,7 +839,7 @@ Packs apply to Overdeck-managed **Claude Code** and **Codex** sessions at their 
 
 A managed Claude Code or Codex session also starts with a **Skills you can load** list: the added packs whose skills are off in that session, with each skill's name and a short description. An agent asked for one of those skills finds it there instead of saying it does not exist. A conversation loads the pack with the `add_skills` MCP tool (or `pan skills add self --pack <id>`); other agents ask you to turn the pack on, and it loads at their next launch. The list is taken when the session starts and is not updated after a pack loads in place.
 
-In the dashboard, packs appear below the skill list on the Skills page, in project settings, and in the issue view. The dashboard turns packs on and off. On the Skills page it can also add the known packs listed under **Available packs** (see [Adding packs from the dashboard](#adding-packs-from-the-dashboard)); for any other pack it shows the `pan skills pack add` command. At project and issue level a pack and its skills keep the **Inherit / On / Off** control.
+In the dashboard, packs appear below the skill list on the Skills page, in project settings, and in the issue view. The dashboard turns packs on and off. On the Skills page it can also add the known packs listed under **Available packs** (see [Adding packs from the dashboard](#adding-packs-from-the-dashboard)); for any other pack it shows the `pan skills pack add` command. At project and issue level a pack and each of its skills show one switch for the state an agent launches with, the source beside it (for example `on · global` or `on · pack at project`), and **Pin** or **Reset**, the same control skill rows use.
 
 ## Troubleshooting
 

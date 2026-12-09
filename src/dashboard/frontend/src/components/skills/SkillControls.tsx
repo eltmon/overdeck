@@ -1,8 +1,7 @@
 /**
  * Shared controls for the skill overrides panel and the skill packs section:
  * the switch, the project/issue row control (switch + source + Pin or Reset,
- * PAN-5245), the Inherit | On | Off group packs still use, and the
- * collapsible group header.
+ * PAN-5245; pack rows use it too, PAN-6358), and the collapsible group header.
  */
 import type { ReactNode } from 'react';
 import { ChevronRight, Pin, Undo2 } from 'lucide-react';
@@ -48,38 +47,6 @@ export function SkillSwitch({ checked, label, title, disabled = false, locked = 
   );
 }
 
-export interface LevelChoiceProps {
-  label: string;
-  current: boolean | null;
-  inheritLabel: string;
-  saving: boolean;
-  onSet: (value: boolean | null) => void;
-}
-
-/** Inherit | On | Off at project and issue level. */
-export function LevelChoice({ label, current, inheritLabel, saving, onSet }: LevelChoiceProps) {
-  return (
-    <div role="group" aria-label={label} className="inline-flex shrink-0 rounded-md border border-border bg-background p-0.5 text-xs">
-      {([[null, inheritLabel], [true, 'On'], [false, 'Off']] as const).map(([value, text]) => (
-        <button
-          key={String(value)}
-          type="button"
-          aria-pressed={current === value}
-          disabled={saving}
-          onClick={() => onSet(value)}
-          className={cn(
-            'rounded-[4px] px-2 py-0.5 text-muted-foreground transition-colors duration-150 hover:text-foreground disabled:cursor-not-allowed',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            current === value && 'bg-muted text-foreground',
-          )}
-        >
-          {text}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export interface LevelRowState {
   /** What an agent launches with: the stored value, or the inherited one. */
   effective: boolean;
@@ -112,6 +79,8 @@ export interface LevelSwitchProps {
   level: 'project' | 'issue';
   current: boolean | null;
   inherited: { on: boolean; from: string };
+  /** What Reset returns to and Pin guards against; defaults to the project setting or the global default. */
+  above?: string;
   saving: boolean;
   onSet: (value: boolean | null) => void;
 }
@@ -119,10 +88,10 @@ export interface LevelSwitchProps {
 const ICON_BUTTON = 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60';
 
 /** Project and issue level: one switch for the effective state, its source, and Pin or Reset. */
-export function LevelSwitch({ skill, level, current, inherited, saving, onSet }: LevelSwitchProps) {
+export function LevelSwitch({ skill, level, current, inherited, above: aboveName, saving, onSet }: LevelSwitchProps) {
   const state = levelRowState(current, inherited, level);
   const word = state.effective ? 'on' : 'off';
-  const above = inherited.from === 'project' ? 'project setting' : 'global default';
+  const above = aboveName ?? (inherited.from === 'project' ? 'project setting' : 'global default');
   return (
     <>
       <span
