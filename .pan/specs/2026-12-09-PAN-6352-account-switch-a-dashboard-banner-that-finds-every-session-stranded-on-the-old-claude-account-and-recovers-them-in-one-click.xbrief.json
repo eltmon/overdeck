@@ -4,17 +4,17 @@
     "created": "2026-12-09T17:20:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6352: Account switch: a dashboard banner that finds every session stranded on the old Claude account and recovers them in one click",
-    "updated": "2026-12-09T17:29:51.127Z"
+    "updated": "2026-12-09T17:30:39.074Z"
   },
   "plan": {
     "id": "pan-6352",
     "title": "Account switch: a dashboard banner that finds every session stranded on the old Claude account and recovers them in one click",
-    "status": "proposed",
+    "status": "running",
     "uid": "a996e474-8a73-4ff1-bf1a-849686a3bb95",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-09T17:20:00Z",
-    "updated": "2026-12-09T17:29:51.127Z",
+    "updated": "2026-12-09T17:30:39.074Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6352",
@@ -847,5 +847,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
