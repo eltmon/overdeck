@@ -55,6 +55,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/plan-usage/accounts/restart-sessions', kind: 'http', disposition: 'WRITE',     door: 'restartIdleConversations (PAN-6058): restart only idle conversations an account switch left on the old account' },
   { surface: 'POST /api/plan-usage/accounts/sign-in',         kind: 'http', disposition: 'WRITE',      door: 'startAuthTerminal (PAN-6058): a sign-in terminal; the CLI writes its own credentials' },
   { surface: 'POST /api/plan-usage/accounts/native-swap',     kind: 'http', disposition: 'WRITE',      door: 'nativeAccountSwap (PAN-6058): compares the CLI login before and after; never writes credentials' },
+  { surface: 'GET /api/plan-usage/accounts/stranded',         kind: 'http', disposition: 'READ',       door: 'listStrandedSessions (PAN-6352): live Claude sessions still on the old sign-in' },
+  { surface: 'POST /api/plan-usage/accounts/move-stranded',   kind: 'http', disposition: 'WRITE',      door: 'moveStrandedSessions (PAN-6352): restart or stop each stranded session with its existing verb' },
   { surface: 'POST /api/plan-usage/reset-credits/redeem',     kind: 'http', disposition: 'WRITE',      door: "redeemCodexResetCredit (PAN-6058): one credit per idempotency key, on the operator's click" },
   { surface: 'GET /api/plan-usage/setup',                     kind: 'http', disposition: 'READ',       door: 'planUsageSetup (PAN-6055): admin-only usage access, saved-key flags and sources for Settings → Usage; never a key value' },
   { surface: 'PUT /api/plan-usage/access/:provider',          kind: 'http', disposition: 'WRITE',      door: 'updatePlanUsageServerConfig (PAN-6055): admin-only usage.access Allow / Don\'t allow for one provider' },
