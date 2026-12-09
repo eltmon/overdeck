@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6349",
   "created": "2026-12-09T13:57:19.728Z",
-  "updated": "2026-12-09T14:06:05.501Z",
+  "updated": "2026-12-09T14:06:09.922Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "tree-row-wording.ac3": {
       "status": "completed",
       "doneAt": "2026-12-09T14:06:05.501Z"
+    },
+    "pipeline-ship-badge": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6349",
+      "claimedAt": "2026-12-09T14:06:09.922Z"
     }
   }
 }
