@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6349",
   "created": "2026-12-09T13:57:19.728Z",
-  "updated": "2026-12-09T14:11:56.117Z",
+  "updated": "2026-12-09T14:11:59.885Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -90,6 +90,11 @@
     "docs-architecture.ac2": {
       "status": "completed",
       "doneAt": "2026-12-09T14:11:56.117Z"
+    },
+    "changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6349",
+      "claimedAt": "2026-12-09T14:11:59.885Z"
     }
   }
 }
