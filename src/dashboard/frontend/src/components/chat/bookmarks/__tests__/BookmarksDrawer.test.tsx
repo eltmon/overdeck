@@ -140,10 +140,23 @@ describe('BookmarksMenuItem and BookmarksDrawer (PAN-4498 WI-6)', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Gone soon' })).not.toBeInTheDocument());
   });
 
-  it('the empty state text renders with no bookmarks', async () => {
+  it('the empty state text renders with no bookmarks, naming the shortcut on a non-mac platform', async () => {
     renderPanel([]);
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /Bookmarks/ }));
-    expect(await screen.findByText('No bookmarks yet. Click the icon beside a message to bookmark it.')).toBeInTheDocument();
+    expect(await screen.findByText('No bookmarks yet. Hover a message and click the bookmark icon beside it, or press Ctrl Alt B to bookmark the last message.')).toBeInTheDocument();
+  });
+
+  it('the native shell renders only "No bookmarks yet."', async () => {
+    const native = globalThis as { __OVERDECK_NATIVE__?: boolean };
+    native.__OVERDECK_NATIVE__ = true;
+    try {
+      renderPanel([]);
+      fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /Bookmarks/ }));
+      expect(await screen.findByText('No bookmarks yet.')).toBeInTheDocument();
+      expect(screen.queryByText(/Hover a message/)).not.toBeInTheDocument();
+    } finally {
+      delete native.__OVERDECK_NATIVE__;
+    }
   });
 
   it('a missing jump target shows "This message is not in the loaded transcript."', async () => {
