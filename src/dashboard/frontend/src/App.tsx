@@ -427,9 +427,7 @@ export default function App() {
     const denyExperimental = experimentalFeaturesKnown && !experimentalFeaturesEnabled;
     const nextTab = denyExperimental && isExperimentalTab(tab) ? 'home' : tab;
     setActiveTabState(nextTab);
-    // PAN-6143, PAN-6218: 'loop' and 'bots' are not in the telemetry contract's dashboard_tab
-    // list, and neither issue changes packages/; their views go uncounted.
-    if (nextTab !== 'loop' && nextTab !== 'bots') capture('dashboard_tab_viewed', { tab: nextTab });
+    capture('dashboard_tab_viewed', { tab: nextTab });
     const path = TAB_PATHS[nextTab];
     if (window.location.pathname !== path) {
       window.history.pushState({ tab: nextTab }, '', path);
