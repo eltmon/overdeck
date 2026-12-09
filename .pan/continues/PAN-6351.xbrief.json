@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6351",
   "created": "2026-12-09T17:05:14.231Z",
-  "updated": "2026-12-09T17:07:16.686Z",
+  "updated": "2026-12-09T17:07:40.440Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "gate-provider.ac3": {
       "status": "completed",
       "doneAt": "2026-12-09T17:07:16.686Z"
+    },
+    "add-result": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6351",
+      "claimedAt": "2026-12-09T17:07:40.440Z"
     }
   }
 }
