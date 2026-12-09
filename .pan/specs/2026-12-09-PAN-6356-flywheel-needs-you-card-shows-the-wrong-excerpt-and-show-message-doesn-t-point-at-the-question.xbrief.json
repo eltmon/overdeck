@@ -4,17 +4,17 @@
     "created": "2026-12-09T22:42:47Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6356: Flywheel Needs-you card shows the wrong excerpt and show message doesn't point at the question",
-    "updated": "2026-12-09T22:46:48.487Z"
+    "updated": "2026-12-09T22:51:05.670Z"
   },
   "plan": {
     "id": "pan-6356",
     "title": "Flywheel Needs-you card shows the wrong excerpt and show message doesn't point at the question",
-    "status": "proposed",
+    "status": "running",
     "uid": "dee8d7f9-9905-4d5c-a987-dcf0fffb0060",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-09T22:42:47Z",
-    "updated": "2026-12-09T22:46:48.487Z",
+    "updated": "2026-12-09T22:51:05.670Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6356",
@@ -429,5 +429,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
