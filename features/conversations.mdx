@@ -34,7 +34,7 @@ colleague.
 | **Conversation / Terminal toggle** | Switch between the rendered conversation and the raw terminal of the same session (the native CLI for OpenCode and Codex). Shown only while the session is live |
 | **Copy link** | ⋯ → Copy link copies the `overdeck.localhost/conv/<id>` URL; ⋯ → Open in new window opens the conversation in its own window |
 | **Context window meter** | See how much of the window is used, your cue that a handoff is coming |
-| **Bookmarks** | Mark a message by clicking the icon beside it, then reopen the list from ⋯ → Bookmarks to jump back to it |
+| **Bookmarks** | Hover a message and click the bookmark icon below its role icon, or press `Ctrl Alt B`; reopen the list from the header's **Bookmarks** button |
 | **Citations** | Select text in a reply (or your own message), click **Cite** (or press `C`), add an optional comment, and it goes out with your next prompt |
 
 ### The header and status line
@@ -47,6 +47,8 @@ Terminal toggle, and these buttons on the right:
   chip selected. `Ctrl Shift G` (`⌘⇧G` on a Mac) shows or hides the same tab.
 - **Files** opens the side panel on its Files tab. `Ctrl Shift E` (`⌘⇧E`) shows
   or hides it.
+- **Bookmarks** shows how many bookmarks the conversation has and opens the
+  bookmarks list; `Ctrl Alt Shift B` (`⌃⌥⇧B`) shows or hides it.
 - **⋯** opens the conversation menu. A right-click on the header opens it too.
 - A Pi conversation that is working also shows **Stop**, which stops the current turn.
 
@@ -683,17 +685,37 @@ URLs) are not included.
 
 ## Bookmarks
 
-Click the icon beside an assistant or user message to bookmark it, using its
-first line as the label. The icon turns into a filled bookmark; clicking it
-again opens a popover to rename or remove the bookmark. ⋯ → **Bookmarks** opens a list showing each bookmark's label and time; clicking
-a label scrolls the timeline to that message and outlines it briefly.
+Hover a finished assistant or user message and an outline bookmark icon
+appears below its role icon, with a "Bookmark this message" tooltip. Click
+it (or press `Ctrl Alt B` / `⌃⌥B` to bookmark the focused or last message) to
+bookmark it, using its first line as the label. The icon turns into a
+filled bookmark in a neutral color, not an accent one — clicking it again
+opens a popover to rename or remove the bookmark.
+
+<ThemedImage
+  light="/images/dashboard/conversation-bookmark-hover-light.png"
+  dark="/images/dashboard/conversation-bookmark-hover-dark.png"
+  alt="A conversation panel: the hover affordance below an assistant message's role icon, its 'Bookmark this message' tooltip, and the header Bookmarks button showing a count"
+/>
+
+The header's **Bookmarks** button shows how many bookmarks the conversation
+has and opens the list; `Ctrl Alt Shift B` / `⌃⌥⇧B` shows or hides it. The
+list shows each bookmark's label and time; clicking a label scrolls the
+timeline to that message and outlines it briefly. Embedded conversation
+panels (the Flywheel page, workspace view, Agents directory) show the same
+bar once a bookmark exists, so a bookmark set there can be reopened without
+switching to the full conversation view. With no bookmarks yet, the open
+list explains how to add one and names the shortcut.
 
 Bookmarks survive reloads and new messages because they point at the
 transcript message's stable id, not its position in the list. They are
 stored by Overdeck and never written into the agent's own transcript, and
 they stay with this conversation; a handoff or fork does not copy them. If
 a bookmarked message is no longer in the loaded transcript, its row in the
-list shows "This message is not in the loaded transcript."
+list shows "This message is not in the loaded transcript." A transcript
+Overdeck keeps no conversation record for, such as a work agent's session
+in the issue drawer, shows no bookmark controls. The phone app reads
+bookmarks but cannot add, rename or remove them.
 
 ## Scheduled runs
 
