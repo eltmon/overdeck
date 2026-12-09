@@ -1,14 +1,20 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ClaudeLaunchAccount, ClaudeSignInIdentity, TranscriptAccountEvidence } from '../../../../lib/claude-account.js';
 import type { AgentState } from '../../../../lib/agents/agent-state-read.js';
 import type { LegacyConversation } from '../../../../lib/overdeck/conversations.js';
 import {
+  flushClaudeAccountMovesForTests,
   listStrandedSessions,
   moveStrandedSessions,
   MoveAlreadyRunningError,
   recordStrandedMoveFailure,
   resetClaudeAccountSessionsForTests,
+  setStrandedMoveDepsForTests,
   type MoveDeps,
   type StrandedDeps,
 } from '../claude-account-sessions.js';
@@ -84,8 +90,30 @@ function stubDeps(
   return deps;
 }
 
-afterEach(() => {
+// The move-queue persistence (WI-10) writes ~/.overdeck/claude-account-moves.json
+// as a side effect of recordStrandedMoveFailure/queueStrandedMove, which
+// moveStrandedSessions and the retry timer call — isolate every test's
+// OVERDECK_HOME so none of this ever touches the real home.
+let testHome: string;
+let prevOverdeckHome: string | undefined;
+
+function claudeAccountMovesFile(): string {
+  return join(testHome, 'claude-account-moves.json');
+}
+
+beforeEach(() => {
+  prevOverdeckHome = process.env['OVERDECK_HOME'];
+  testHome = mkdtempSync(join(tmpdir(), 'claude-account-sessions-home-'));
+  process.env['OVERDECK_HOME'] = testHome;
+});
+
+afterEach(async () => {
+  await flushClaudeAccountMovesForTests(); // every pending write settles before the temp home goes away
   resetClaudeAccountSessionsForTests();
+  setStrandedMoveDepsForTests(null);
+  if (prevOverdeckHome === undefined) delete process.env['OVERDECK_HOME'];
+  else process.env['OVERDECK_HOME'] = prevOverdeckHome;
+  rmSync(testHome, { recursive: true, force: true });
 });
 
 describe('listStrandedSessions (ac1): the six reachable kinds', () => {
@@ -330,6 +358,12 @@ describe('moveStrandedSessions (ac2): relaunch exits during the wait', () => {
         conversationHarnessAlive: async () => false,
       };
 
+      // Settle the one-time persisted-moves file load (real fs I/O) before
+      // the fake-timer dance below, so advanceTimersByTimeAsync(10_000) is
+      // racing only the real setTimeout inside deps.sleep, not also a real
+      // readFile that could still be pending when it fires.
+      await listStrandedSessions(base, { fresh: true });
+
       const resultPromise = moveStrandedSessions(null, deps);
       await vi.advanceTimersByTimeAsync(10_000);
       const result = await resultPromise;
@@ -430,5 +464,145 @@ describe('moveStrandedSessions (ac5): never delivers to a stranded pane', () => 
 
     deliverSpy.mockRestore();
     sendKeysSpy.mockRestore();
+  });
+});
+
+describe('move queue (ac1): a busy row is retried on the 15 s tick alone', () => {
+  it('moves the row once it is no longer busy, with no second caller request', async () => {
+    vi.useFakeTimers();
+    try {
+      const workAgent = agent('agent-pan-1', 'work');
+      const stamps = new Map([[workAgent.id, OLD_ACCOUNT]]);
+      let busy = true;
+      const base = stubDeps([workAgent], [], [workAgent.id], [], { stamps });
+      const { deps, log } = moveStubDeps({ ...base, isAtTurnBoundary: (key) => key === workAgent.id && !busy });
+
+      const first = await moveStrandedSessions(null, deps);
+      expect(first.busy).toEqual([workAgent.id]);
+      expect(log.stopAgent).toHaveLength(0);
+
+      busy = false;
+      setStrandedMoveDepsForTests(deps);
+      await vi.advanceTimersByTimeAsync(15_000);
+
+      expect(log.stopAgent.map((c) => c.agentId)).toEqual([workAgent.id]);
+      expect(log.resumeAgent).toEqual([workAgent.id]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('move queue (ac2): 30-minute expiry', () => {
+  it('converts a key still busy after 30 minutes into a move-failed row', async () => {
+    vi.useFakeTimers();
+    try {
+      const workAgent = agent('agent-pan-1', 'work');
+      const stamps = new Map([[workAgent.id, OLD_ACCOUNT]]);
+      const liveBase = stubDeps([workAgent], [], [workAgent.id], [], { stamps }); // empty turnBoundary: always busy
+      const { deps } = moveStubDeps(liveBase);
+      setStrandedMoveDepsForTests(deps);
+
+      const first = await moveStrandedSessions(null, deps);
+      expect(first.busy).toEqual([workAgent.id]);
+
+      // Step in 15 s ticks rather than one big advance: each tick's
+      // moveStrandedSessions ends in a real fs write (pendingPersist), and a
+      // single multi-minute advanceTimersByTimeAsync can fire the next
+      // scheduled tick before that real I/O — and the moveRunning reset in
+      // its `finally` — has settled, since the retry timer's callback fires
+      // queueTick() without the fake-timer engine able to await it.
+      for (let elapsed = 0; elapsed <= 30 * 60 * 1000; elapsed += 15_000) {
+        await vi.advanceTimersByTimeAsync(15_000);
+        await flushClaudeAccountMovesForTests();
+      }
+
+      // By now the pane itself has also left the live inventory.
+      const goneBase = stubDeps([], [], [], []);
+      const result = await listStrandedSessions(goneBase, { fresh: true });
+
+      expect(result.sessions).toEqual([
+        expect.objectContaining({
+          key: workAgent.id,
+          reason: 'move-failed',
+          lastError: 'Still busy after 30 minutes; click Move all again',
+        }),
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('move queue (ac3): a persisted failure survives a reset', () => {
+  it('loads the failed row from disk after reset, and a later successful move removes it from the file', async () => {
+    recordStrandedMoveFailure('agent-pan-gone', { kind: 'work', label: 'PAN-gone', issueId: 'PAN-gone', error: 'boom' });
+    await flushClaudeAccountMovesForTests();
+
+    const onDisk = JSON.parse(await readFile(claudeAccountMovesFile(), 'utf-8'));
+    expect(onDisk.failed['agent-pan-gone']).toBeDefined();
+
+    resetClaudeAccountSessionsForTests();
+
+    const goneBase = stubDeps([], [], [], []);
+    const result = await listStrandedSessions(goneBase, { fresh: true });
+    expect(result.sessions).toEqual([
+      expect.objectContaining({ key: 'agent-pan-gone', reason: 'move-failed', lastError: 'boom' }),
+    ]);
+
+    const { deps } = moveStubDeps(goneBase, { resumeAgent: async () => ({ success: true }) });
+    const move = await moveStrandedSessions(null, deps);
+    expect(move.moved).toEqual(['agent-pan-gone']);
+
+    const afterMove = JSON.parse(await readFile(claudeAccountMovesFile(), 'utf-8'));
+    expect(afterMove.failed['agent-pan-gone']).toBeUndefined();
+  });
+});
+
+describe('move queue (ac4): a persisted queued key resumes after reset', () => {
+  it('moves a queued key loaded from the file on the next tick', async () => {
+    vi.useFakeTimers();
+    try {
+      const workAgent = agent('agent-pan-1', 'work');
+      await writeFile(
+        claudeAccountMovesFile(),
+        JSON.stringify({
+          failed: {},
+          queued: { [workAgent.id]: { kind: 'work', label: 'PAN-agent-pan-1', issueId: 'PAN-agent-pan-1', queuedAt: Date.now() } },
+        }),
+        { mode: 0o600 },
+      );
+      resetClaudeAccountSessionsForTests();
+
+      const stamps = new Map([[workAgent.id, OLD_ACCOUNT]]);
+      const base = stubDeps([workAgent], [], [workAgent.id], [], { stamps, turnBoundary: new Set([workAgent.id]) });
+      const { deps, log } = moveStubDeps(base);
+      setStrandedMoveDepsForTests(deps);
+
+      await listStrandedSessions(base, { fresh: true }); // triggers the one-time load, which starts the timer
+      await vi.advanceTimersByTimeAsync(15_000);
+
+      expect(log.stopAgent.map((c) => c.agentId)).toEqual([workAgent.id]);
+      expect(log.resumeAgent).toEqual([workAgent.id]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('move queue (ac5): the persisted file has no account identity, mode 0600', () => {
+  it('never writes an account uuid/org/email, and the file mode is 0600', async () => {
+    recordStrandedMoveFailure('agent-pan-1', { kind: 'work', label: 'PAN-pan-1', issueId: 'PAN-pan-1', error: 'boom' });
+    await flushClaudeAccountMovesForTests();
+
+    const raw = await readFile(claudeAccountMovesFile(), 'utf-8');
+    expect(raw).not.toContain(SIGN_IN.accountUuid);
+    expect(raw).not.toContain(SIGN_IN.organizationUuid as string);
+    expect(raw).not.toContain(OLD_ACCOUNT.accountUuid);
+    expect(raw).not.toContain(OLD_ACCOUNT.organizationUuid as string);
+    expect(raw).not.toContain('@');
+
+    const mode = statSync(claudeAccountMovesFile()).mode & 0o777;
+    expect(mode).toBe(0o600);
   });
 });

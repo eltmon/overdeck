@@ -9,6 +9,8 @@
  * that are actually reachable: conversation, work, plan, review, runner,
  * agent.
  */
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { isSameClaudeAccount, readClaudeLaunchAccount, readTranscriptAccountEvidence, type ClaudeLaunchAccount, type TranscriptAccountEvidence } from '../../../lib/claude-account.js';
 import { readClaudeSignInIdentity, type ClaudeSignInIdentity } from '../../../lib/claude-auth.js';
 import { listAgentStatesAsync, type AgentState } from '../../../lib/agents/agent-state-read.js';
@@ -18,6 +20,7 @@ import { isAgentConversationName, listConversations, type LegacyConversation } f
 import { sessionOwners } from '../../../lib/overdeck/conversation-clear-chain.js';
 import { listLiveConversationSessions } from '../../../lib/overdeck/conversation-liveness.js';
 import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
+import { getOverdeckHome } from '../../../lib/paths.js';
 import { listLiveAgentPanes } from '../../../lib/terminal-backends/inventory.js';
 import { conversationRoute } from './plan-usage-affected.js';
 
@@ -82,30 +85,67 @@ export interface StrandedFailureEntry {
   readonly error: string;
 }
 
-const strandedFailures = new Map<string, StrandedFailureEntry>();
-const strandedMoveQueue = new Set<string>();
+/** A busy row a move attempt could not act on, queued for a later retry (WI-10). */
+export interface StrandedQueueEntry {
+  readonly kind: StrandedKind;
+  readonly label: string;
+  readonly issueId: string | null;
+  readonly queuedAt: number;
+}
 
-/** Records a move failure for `key`; replaces any existing entry. */
+const strandedFailures = new Map<string, StrandedFailureEntry>();
+const strandedMoveQueue = new Map<string, StrandedQueueEntry>();
+
+/**
+ * Every persistence write runs through this chain, one at a time: a bare
+ * `void persistClaudeAccountMoves()` per mutator would let concurrent writes
+ * race on the same `${path}.tmp-${pid}` name (two calls in the same process
+ * share a PID) and could still be mid-flight when a test's `afterEach` tears
+ * its temp OVERDECK_HOME down. `flushClaudeAccountMovesForTests()` awaits it.
+ */
+let pendingPersist: Promise<void> = Promise.resolve();
+
+function schedulePersist(): void {
+  pendingPersist = pendingPersist.then(() => persistClaudeAccountMoves());
+}
+
+/** Test seam: resolves once every scheduled persistence write has settled. */
+export async function flushClaudeAccountMovesForTests(): Promise<void> {
+  await pendingPersist;
+}
+
+/** Records a move failure for `key`; replaces any existing entry. Persists (fire-and-forget). */
 export function recordStrandedMoveFailure(key: string, entry: StrandedFailureEntry): void {
   strandedFailures.set(key, entry);
+  schedulePersist();
 }
 
-/** Clears a move failure for `key` (a later move succeeded). */
+/** Clears a move failure for `key` (a later move succeeded). Persists (fire-and-forget). */
 export function clearStrandedMoveFailure(key: string): void {
   strandedFailures.delete(key);
+  schedulePersist();
 }
 
-/** Adds `key` to the move queue (a busy row that a move attempt could not act on). */
-export function queueStrandedMove(key: string): void {
-  strandedMoveQueue.add(key);
+/**
+ * Adds `key` to the move queue (a busy row a move attempt could not act on)
+ * and arms the 15 s retry timer. An already-queued key keeps its original
+ * `queuedAt`, so the 30-minute expiry counts from when it first went busy,
+ * not from the most recent re-queue. Persists (fire-and-forget).
+ */
+export function queueStrandedMove(key: string, info: { kind: StrandedKind; label: string; issueId: string | null }): void {
+  const existing = strandedMoveQueue.get(key);
+  strandedMoveQueue.set(key, { ...info, queuedAt: existing?.queuedAt ?? Date.now() });
+  scheduleQueueTick();
+  schedulePersist();
 }
 
-/** Removes `key` from the move queue. */
+/** Removes `key` from the move queue. Persists (fire-and-forget). */
 export function unqueueStrandedMove(key: string): void {
   strandedMoveQueue.delete(key);
+  schedulePersist();
 }
 
-/** Test seam: clears the in-memory failure map, move queue, the 5 s cache and a stuck move-running flag. */
+/** Test seam: clears the in-memory failure map, move queue, the 5 s cache, the retry timer, and a stuck move-running flag. */
 export function resetClaudeAccountSessionsForTests(): void {
   strandedFailures.clear();
   strandedMoveQueue.clear();
@@ -113,6 +153,18 @@ export function resetClaudeAccountSessionsForTests(): void {
   cachedAt = 0;
   inFlight = null;
   moveRunning = false;
+  loadedPersistedMoves = false;
+  if (queueTimer) {
+    clearTimeout(queueTimer);
+    queueTimer = null;
+  }
+  queueDepsOverride = null;
+  pendingPersist = Promise.resolve();
+}
+
+/** Test seam: the deps `moveStrandedSessions` uses when the 15 s retry timer calls it on its own, with no caller to pass deps through. */
+export function setStrandedMoveDepsForTests(deps: Partial<MoveDeps> | null): void {
+  queueDepsOverride = deps;
 }
 
 const AGENT_KIND_ROLES: ReadonlySet<string> = new Set(['work', 'plan', 'review', 'test']);
@@ -261,6 +313,7 @@ export async function listStrandedSessions(
   deps: Partial<StrandedDeps> = {},
   opts: { fresh?: boolean } = {},
 ): Promise<StrandedSessionsStatus> {
+  await loadPersistedClaudeAccountMoves();
   const now = (deps.now ?? defaultDeps.now)();
   if (!opts.fresh && cachedStatus && now - cachedAt < CACHE_TTL_MS) return cachedStatus;
   if (!opts.fresh && inFlight) return inFlight;
@@ -364,7 +417,10 @@ export async function moveStrandedSessions(
     const selected = (keys ?? [...byKey.keys()]).map((key) => byKey.get(key) ?? null);
     if (keys) {
       for (let i = 0; i < keys.length; i += 1) {
-        if (selected[i] === null) result.gone.push(keys[i]!);
+        if (selected[i] === null) {
+          result.gone.push(keys[i]!);
+          unqueueStrandedMove(keys[i]!); // no longer listed; a moved-or-gone key always leaves the queue
+        }
       }
     }
 
@@ -372,7 +428,7 @@ export async function moveStrandedSessions(
       if (!row) continue;
       if (row.busy) {
         result.busy.push(row.key);
-        queueStrandedMove(row.key);
+        queueStrandedMove(row.key, { kind: row.kind, label: row.label, issueId: row.issueId });
         continue;
       }
 
@@ -413,9 +469,100 @@ export async function moveStrandedSessions(
     }
 
     invalidateStrandedSessionsCache();
+    await pendingPersist;
     return result;
   } finally {
     moveRunning = false;
   }
+}
+
+// ─── WI-10: move queue persistence and the 15 s retry timer ─────────────────
+
+/** `~/.overdeck/claude-account-moves.json` — the failure map and move queue (D-5 shape). */
+function claudeAccountMovesPath(): string {
+  return join(getOverdeckHome(), 'claude-account-moves.json');
+}
+
+/**
+ * Writes the failure map and move queue to disk: temp file plus rename, mode
+ * 0600. Both maps carry only kind/label/issueId/error/queuedAt — never a
+ * token, uuid or email.
+ */
+async function persistClaudeAccountMoves(): Promise<void> {
+  const path = claudeAccountMovesPath();
+  try {
+    await mkdir(dirname(path), { recursive: true });
+    const body = JSON.stringify({
+      failed: Object.fromEntries(strandedFailures),
+      queued: Object.fromEntries(strandedMoveQueue),
+    });
+    const temp = `${path}.tmp-${process.pid}`;
+    await writeFile(temp, body, { mode: 0o600 });
+    await rename(temp, path);
+  } catch (error) {
+    console.warn(`[claude-account-sessions] could not persist move state: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+let loadedPersistedMoves = false;
+
+/**
+ * Loads the failure map and move queue once per process, on the first
+ * `listStrandedSessions` call. A missing or unreadable file means empty
+ * maps — the in-memory state is already empty at that point.
+ */
+async function loadPersistedClaudeAccountMoves(): Promise<void> {
+  if (loadedPersistedMoves) return;
+  loadedPersistedMoves = true;
+  try {
+    const raw = await readFile(claudeAccountMovesPath(), 'utf-8');
+    const parsed = JSON.parse(raw) as { failed?: Record<string, StrandedFailureEntry>; queued?: Record<string, StrandedQueueEntry> };
+    for (const [key, entry] of Object.entries(parsed.failed ?? {})) strandedFailures.set(key, entry);
+    for (const [key, entry] of Object.entries(parsed.queued ?? {})) strandedMoveQueue.set(key, entry);
+  } catch {
+    // Missing or unreadable: leave the maps empty.
+  }
+  if (strandedMoveQueue.size > 0) scheduleQueueTick();
+}
+
+const QUEUE_TICK_MS = 15_000;
+const QUEUE_MAX_AGE_MS = 30 * 60 * 1000;
+const QUEUE_EXPIRED_ERROR = 'Still busy after 30 minutes; click Move all again';
+
+let queueTimer: ReturnType<typeof setTimeout> | null = null;
+/** Test seam only: deps for the timer's own `moveStrandedSessions` call, which has no caller to pass deps through. */
+let queueDepsOverride: Partial<MoveDeps> | null = null;
+
+function scheduleQueueTick(): void {
+  if (queueTimer || strandedMoveQueue.size === 0) return;
+  queueTimer = setTimeout(() => {
+    queueTimer = null;
+    void queueTick();
+  }, QUEUE_TICK_MS);
+  queueTimer.unref?.();
+}
+
+/** Drops queue entries older than 30 minutes as a failure; never throws. */
+function expireStaleQueueEntries(): void {
+  const now = Date.now();
+  for (const [key, entry] of strandedMoveQueue) {
+    if (now - entry.queuedAt <= QUEUE_MAX_AGE_MS) continue;
+    strandedMoveQueue.delete(key);
+    recordStrandedMoveFailure(key, { kind: entry.kind, label: entry.label, issueId: entry.issueId, error: QUEUE_EXPIRED_ERROR });
+  }
+}
+
+/** One 15 s retry tick: expire stale entries, then retry the rest through `moveStrandedSessions` itself. Reschedules while the queue is non-empty. */
+async function queueTick(): Promise<void> {
+  expireStaleQueueEntries();
+  if (strandedMoveQueue.size > 0 && !moveRunning) {
+    try {
+      await moveStrandedSessions([...strandedMoveQueue.keys()], queueDepsOverride ?? {});
+    } catch {
+      // MoveAlreadyRunningError or any other throw: the next tick retries.
+    }
+  }
+  await pendingPersist;
+  if (strandedMoveQueue.size > 0) scheduleQueueTick();
 }
 
