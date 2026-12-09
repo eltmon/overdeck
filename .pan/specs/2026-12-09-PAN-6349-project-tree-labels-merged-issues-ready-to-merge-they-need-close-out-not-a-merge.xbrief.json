@@ -4,17 +4,17 @@
     "created": "2026-12-09T13:50:06Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6349: Project tree labels merged issues 'Ready to merge'; they need close-out, not a merge",
-    "updated": "2026-12-09T13:56:13.784Z"
+    "updated": "2026-12-09T13:57:05.310Z"
   },
   "plan": {
     "id": "pan-6349",
     "title": "Project tree labels merged issues 'Ready to merge'; they need close-out, not a merge",
-    "status": "proposed",
+    "status": "running",
     "uid": "994992be-b65e-4025-b3da-466f365ac748",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-09T13:50:06Z",
-    "updated": "2026-12-09T13:56:13.784Z",
+    "updated": "2026-12-09T13:57:05.310Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6349",
@@ -489,5 +489,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
