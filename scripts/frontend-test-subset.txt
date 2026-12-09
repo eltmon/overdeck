@@ -52,8 +52,10 @@ src/components/CommandDeck/CommandDeck.test.tsx
 src/components/CommandDeck/ProjectTree/FeatureAppLink.test.tsx
 src/components/CommandDeck/ProjectTree/FeatureItem.linkedConversation.test.tsx
 src/components/CommandDeck/ProjectTree/FeatureItem.pullRequest.test.tsx
+src/components/CommandDeck/ProjectTree/FeatureItem.shipWording.test.tsx
 src/components/CommandDeck/ProjectTree/ProjectIdentityChip.test.tsx
 src/components/CommandDeck/ProjectTree/ProjectNode.test.tsx
+src/components/CommandDeck/ProjectTree/featureRowMeta.test.ts
 src/components/CommandDeck/ProjectTree/featureStateBadge.test.ts
 src/components/CommandDeck/SessionView/SessionPanel.test.tsx
 src/components/CommandDeck/UatEnvironmentPanel.test.tsx
