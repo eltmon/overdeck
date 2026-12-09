@@ -140,6 +140,8 @@ describe('PipelineView', () => {
     expect(strip).toHaveAttribute('data-columns', '5');
 
     expect(within(shipPhase).getByText('Ready to ship')).toBeInTheDocument();
+    const pan1Row = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-1"]') as HTMLElement;
+    expect(pan1Row.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'READY TO MERGE');
     expect(within(workPhase).getByText('Active work')).toBeInTheDocument();
     expect(within(workPhase).getByText('agent-pan-2')).toBeInTheDocument();
     expect(within(planPhase).getByText('Planned work')).toBeInTheDocument();
@@ -163,6 +165,9 @@ describe('PipelineView', () => {
     const { container } = renderPipelineView();
     const shipPhase = container.querySelector('[data-component="pipeline-phase"][data-phase="ship"]') as HTMLElement;
     expect(within(shipPhase).getByText('Merged but still open')).toBeInTheDocument();
+    const pan10Row = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-10"]') as HTMLElement;
+    expect(pan10Row.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'MERGED · NEEDS CLOSE-OUT');
+    expect(within(shipPhase).queryByText('READY TO MERGE')).toBeNull();
   });
 
   it('excludes open clean-terminal issues before lane derivation and metric counting', () => {

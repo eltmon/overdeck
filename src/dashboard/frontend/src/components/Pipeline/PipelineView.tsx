@@ -18,10 +18,12 @@ import {
   issueIdsWithLiveReviewer,
   PIPELINE_BOARD_PHASES,
   reviewPhaseVerb,
+  shipRowStatus,
   workAgentByIssue,
   type AgentPhaseFacts,
   type IssueAgentActivity,
   type PipelineIssuePhase,
+  type ShipRowStatus,
   type WorkAgentRecord,
 } from '../../lib/pipeline-state';
 import { useSharedTick } from '../../lib/useSharedTick';
@@ -158,8 +160,14 @@ function MetricIcon({ label }: { label: string }) {
   return <span aria-hidden="true">{label}</span>;
 }
 
-function verbBadgeForPhase(phase: PipelineIssuePhase, derived: DerivedIssueState | undefined, reviewerLive: boolean, agentFacts: AgentPhaseFacts) {
-  if (phase === 'ship') return <VerbBadge variant="READY TO MERGE" />;
+const SHIP_BADGE: Record<ShipRowStatus, 'READY TO MERGE' | 'MERGED · NEEDS CLOSE-OUT' | 'CLOSED'> = {
+  'ready-to-merge': 'READY TO MERGE',
+  'needs-close-out': 'MERGED · NEEDS CLOSE-OUT',
+  closed: 'CLOSED',
+};
+
+function verbBadgeForPhase(phase: PipelineIssuePhase, issue: Issue, derived: DerivedIssueState | undefined, reviewerLive: boolean, agentFacts: AgentPhaseFacts) {
+  if (phase === 'ship') return <VerbBadge variant={SHIP_BADGE[shipRowStatus(derived, issue)]} />;
   if (phase === 'review') return <VerbBadge variant={reviewPhaseVerb(derived, reviewerLive)} />;
   if (phase === 'work' || phase === 'plan') return <VerbBadge variant={agentPhaseVerb(phase, agentFacts)} />;
   if (phase === 'ready') return <VerbBadge variant="READY" />;
@@ -200,7 +208,7 @@ function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focuse
   const agentFacts: AgentPhaseFacts = { activity, workAgent, planComplete: issue.planningComplete === true, released: hasReleasedLabel(issue) };
   // PAN-1234: override the phase verb with INPUT when the agent has an actual
   // pending operator question (hasActualPendingQuestion covers count/prompt).
-  const verbBadge = hasActualPendingQuestion(agent) ? <VerbBadge variant="INPUT" /> : verbBadgeForPhase(phase, derived, reviewerLive, agentFacts);
+  const verbBadge = hasActualPendingQuestion(agent) ? <VerbBadge variant="INPUT" /> : verbBadgeForPhase(phase, issue, derived, reviewerLive, agentFacts);
 
   return (
     <IssueRow
