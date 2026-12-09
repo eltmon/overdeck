@@ -14,6 +14,8 @@ function session(over: Partial<StrandedSession> = {}): StrandedSession {
     kind: 'work',
     label: 'PAN-1',
     issueId: 'PAN-1',
+    conversationId: null,
+    agentId: 'agent-pan-1',
     reason: 'launched-on-old-account',
     busy: false,
     lastError: null,
@@ -113,5 +115,71 @@ describe('ClaudeAccountBanner (ac4)', () => {
     fireEvent.click(await screen.findByText('Show sessions'));
 
     expect(await screen.findByText(/busy — moves when idle/)).toBeInTheDocument();
+  });
+});
+
+describe('ClaudeAccountBanner: row links (PAN-6359)', () => {
+  afterEach(() => {
+    window.history.pushState({}, '', '/');
+  });
+
+  it('renders a conversation row as a link to /conv/<id>', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => status([
+        session({ key: 'conv-a', kind: 'conversation', label: 'Chat A', issueId: 'PAN-9', agentId: null, conversationId: 42 }),
+      ]),
+    }));
+
+    renderBanner();
+    fireEvent.click(await screen.findByText('Show sessions'));
+
+    expect(screen.getByRole('link', { name: 'Chat A · conversation · PAN-9' })).toHaveAttribute('href', '/conv/42');
+  });
+
+  it('renders an agent row as a link to its issue view', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([session()]) }));
+
+    renderBanner();
+    fireEvent.click(await screen.findByText('Show sessions'));
+
+    expect(screen.getByRole('link', { name: 'PAN-1 · work · PAN-1' })).toHaveAttribute('href', '/issues/PAN-1');
+  });
+
+  it('renders an issue-less runner as a link to its own conversation', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => status([
+        session({ key: 'sequencer-runner', kind: 'runner', label: 'sequencer-runner', issueId: null, agentId: 'sequencer-runner', conversationId: 7 }),
+      ]),
+    }));
+
+    renderBanner();
+    fireEvent.click(await screen.findByText('Show sessions'));
+
+    expect(screen.getByRole('link', { name: 'sequencer-runner · runner' })).toHaveAttribute('href', '/conv/7');
+  });
+
+  it('falls back to /agents when a row has no target', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => status([session({ issueId: null, conversationId: null })]),
+    }));
+
+    renderBanner();
+    fireEvent.click(await screen.findByText('Show sessions'));
+
+    expect(screen.getByRole('link', { name: 'PAN-1 · work' })).toHaveAttribute('href', '/agents');
+  });
+
+  it('a plain click navigates in-app', async () => {
+    window.history.pushState({}, '', '/');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([session()]) }));
+
+    renderBanner();
+    fireEvent.click(await screen.findByText('Show sessions'));
+    fireEvent.click(screen.getByRole('link', { name: 'PAN-1 · work · PAN-1' }));
+
+    expect(window.location.pathname).toBe('/issues/PAN-1');
   });
 });
