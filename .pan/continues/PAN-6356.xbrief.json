@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6356",
   "created": "2026-12-09T22:51:35.146Z",
-  "updated": "2026-12-09T23:33:16.497Z",
+  "updated": "2026-12-09T23:33:22.540Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,6 +92,11 @@
     "timeline-reveal.ac3": {
       "status": "completed",
       "doneAt": "2026-12-09T23:33:16.496Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6356",
+      "claimedAt": "2026-12-09T23:33:22.539Z"
     }
   }
 }
