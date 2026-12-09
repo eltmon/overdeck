@@ -176,6 +176,11 @@ async function projectEnvForLaunch(request: LaunchPaneRequest): Promise<Record<s
   }
 }
 
+/** PAN-6352: env Overdeck adds to every Claude Code pane; empty for other harnesses. */
+export function claudeLaunchEnv(harness: string): Record<string, string> {
+  return harness === 'claude-code' ? { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' } : {};
+}
+
 /**
  * Place a pane in the issue workspace, run the launcher in it, and stamp its
  * tokens. Behaves exactly as `createSession` did on tmux. A Claude Code pane's
@@ -206,7 +211,8 @@ export async function launchAgentPane(
       resolved.startAgent(workspace, {
         kind: request.tokens.harness,
         argv,
-        env: { ...(await projectEnvForLaunch(request)), ...request.env },
+        // PAN-6352: an unattended pane must never stop on Claude Code's "This session belongs to another account" menu.
+        env: { ...(await projectEnvForLaunch(request)), ...request.env, ...claudeLaunchEnv(request.tokens.harness) },
         tokens: request.tokens,
         name: request.agentId,
         cwd: request.cwd,

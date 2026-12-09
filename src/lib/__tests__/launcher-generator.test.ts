@@ -149,6 +149,7 @@ describe('generateLauncherScript', () => {
       if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi
       case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS='' ;; esac
       cd -- '/workspace/project'
+      export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1
       set -m
       claude --dangerously-skip-permissions --permission-mode bypassPermissions --model claude-sonnet-4-6 \${PAN_SKILL_SETTINGS:+--settings "$PAN_SKILL_SETTINGS"}
       exit $?
@@ -189,6 +190,7 @@ describe('generateLauncherScript', () => {
       cd -- '/workspace/project'
       export ANTHROPIC_BASE_URL="http://proxy"
       export ANTHROPIC_AUTH_TOKEN="tok"
+      export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1
       export CAVEMAN_DEFAULT_MODE="active"
       set -m
       claude --dangerously-skip-permissions --permission-mode bypassPermissions --model gpt-5.4 \${PAN_SKILL_SETTINGS:+--settings "$PAN_SKILL_SETTINGS"}
@@ -231,6 +233,7 @@ describe('generateLauncherScript', () => {
       case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS='' ;; esac
       cd -- '/workspace/project'
       export ANTHROPIC_BASE_URL="http://proxy"
+      export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1
       set -m
       claude --agent pan-work-agent \${PAN_SKILL_SETTINGS:+--settings "$PAN_SKILL_SETTINGS"} --resume 'sess-123' --model 'gpt-5.4'
       exit $?
@@ -929,6 +932,7 @@ describe('generateLauncherScript', () => {
       if [ -f '<OVERDECK_HOME>/launch/plan-abc/deft.env' ]; then while IFS= read -r PAN_DEFT_LINE; do case "$PAN_DEFT_LINE" in DEFT_DIRECTIVE_DISABLE=1) export DEFT_DIRECTIVE_DISABLE=1 ;; DEFT_ORCHESTRATOR=overdeck) export DEFT_ORCHESTRATOR=overdeck ;; DEFT_RUN_SUMMARY_PATH=overdeck) export DEFT_RUN_SUMMARY_PATH='/workspace/project/.overdeck/deft-run-summary.jsonl' ;; esac; done < '<OVERDECK_HOME>/launch/plan-abc/deft.env'; fi
       cd -- '/workspace/project'
       export ANTHROPIC_BASE_URL="http://proxy"
+      export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1
       trap '' HUP
       prompt=$(cat '/tmp/init-prompt.txt')
       echo "[launcher] Claude starting at $(date)" >> '/tmp/pan-launcher-debug.log'
@@ -1511,6 +1515,7 @@ describe('generateLauncherScript', () => {
       unset CLAUDE_CODE_AUTO_COMPACT_WINDOW
       unset CLAUDE_CODE_MAX_CONTEXT_TOKENS
       export ANTHROPIC_BASE_URL="http://proxy"
+      export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1
       export CAVEMAN_DEFAULT_MODE="active"
       prompt=$(cat '/tmp/prompt.md')
       set -m
@@ -1634,6 +1639,7 @@ describe('generateLauncherScript', () => {
       unset CLAUDE_CODE_AUTO_COMPACT_WINDOW
       unset CLAUDE_CODE_MAX_CONTEXT_TOKENS
       export ANTHROPIC_BASE_URL="http://proxy"
+      export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1
       prompt=$(cat '/tmp/identity.md')
       set -m
       claude \${PAN_SKILL_SETTINGS:+--settings "$PAN_SKILL_SETTINGS"} \${PAN_SKILL_PLUGIN_DIR:+--plugin-dir "$PAN_SKILL_PLUGIN_DIR"} --dangerously-skip-permissions --permission-mode bypassPermissions --session-id 'sess-xyz' --model 'claude-sonnet-4-6' "$prompt"
@@ -1677,6 +1683,7 @@ describe('generateLauncherScript', () => {
       case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS='' ;; esac
       cd -- '/workspace/project'
       export ANTHROPIC_BASE_URL="http://proxy"
+      export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1
       unset OVERDECK_AGENT_ID OVERDECK_ISSUE_ID OVERDECK_SESSION_TYPE
       set -m
       claude --dangerously-skip-permissions --permission-mode bypassPermissions --model claude-sonnet-4-6 \${PAN_SKILL_SETTINGS:+--settings "$PAN_SKILL_SETTINGS"}
@@ -1734,6 +1741,7 @@ describe('generateLauncherScript', () => {
       if [ -d '<OVERDECK_HOME>/launch/sess-conv/skill-packs' ]; then PAN_SKILL_PLUGIN_DIR='<OVERDECK_HOME>/launch/sess-conv/skill-packs'; else PAN_SKILL_PLUGIN_DIR=''; fi
       if [ -f '<OVERDECK_HOME>/launch/sess-conv/deft.env' ]; then while IFS= read -r PAN_DEFT_LINE; do case "$PAN_DEFT_LINE" in DEFT_DIRECTIVE_DISABLE=1) export DEFT_DIRECTIVE_DISABLE=1 ;; DEFT_ORCHESTRATOR=overdeck) export DEFT_ORCHESTRATOR=overdeck ;; DEFT_RUN_SUMMARY_PATH=overdeck) export DEFT_RUN_SUMMARY_PATH='/workspace/project/.overdeck/deft-run-summary.jsonl' ;; esac; done < '<OVERDECK_HOME>/launch/sess-conv/deft.env'; fi
       cd -- '/workspace/project'
+      export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1
       trap '' HUP
       set -m
       claude \${PAN_SKILL_SETTINGS:+--settings "$PAN_SKILL_SETTINGS"} \${PAN_SKILL_PLUGIN_DIR:+--plugin-dir "$PAN_SKILL_PLUGIN_DIR"} --session-id 'sess-conv' --effort "high"
@@ -1800,6 +1808,7 @@ describe('generateLauncherScript', () => {
       if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi
       case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS='' ;; esac
       cd -- '/workspace/project'
+      export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1
       trap '' HUP
       set -m
       claude \${PAN_SKILL_SETTINGS:+--settings "$PAN_SKILL_SETTINGS"} --resume 'sess-resume'
@@ -1828,6 +1837,7 @@ describe('generateLauncherScript', () => {
       command -v mkcert >/dev/null 2>&1 && export NODE_EXTRA_CA_CERTS="$(mkcert -CAROOT)/rootCA.pem"
       export SKIP_DOCS_INDEX=1
       export PATH="/usr/local/bin:$PATH"
+      export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1
       prompt=$(cat '/workspace/.pan/prompts/agent.md')
       set -m
       claude --dangerously-skip-permissions --permission-mode bypassPermissions --model claude-sonnet-4-6 "$prompt"
@@ -1885,6 +1895,7 @@ describe('generateLauncherScript', () => {
       if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi
       case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS='' ;; esac
       cd -- '/workspace/project'
+      export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1
       prompt=$(cat '/tmp/init-prompt.txt')
       set -m
       claude --dangerously-skip-permissions --permission-mode bypassPermissions \${PAN_SKILL_SETTINGS:+--settings "$PAN_SKILL_SETTINGS"} "$prompt"
@@ -1924,6 +1935,7 @@ describe('generateLauncherScript', () => {
       if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi
       case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS='' ;; esac
       cd -- '/workspace/project'
+      export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1
       set -m
       claude --dangerously-skip-permissions --permission-mode bypassPermissions --model claude-sonnet-4-6 \${PAN_SKILL_SETTINGS:+--settings "$PAN_SKILL_SETTINGS"} 'Please read the continuation prompt and continue.'
       exit $?
@@ -1980,6 +1992,7 @@ describe('generateLauncherScript', () => {
       fi
       if ! PAN_SKILL_SETTINGS="$(pan skills launch-settings --harness claude-code --cwd '/workspace/project')"; then echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS=''; fi
       case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) echo "[launcher] WARNING: skill overrides not applied" >&2; PAN_SKILL_SETTINGS='' ;; esac
+      export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1
       set -m
       claude --model claude-sonnet-4-6 \${PAN_SKILL_SETTINGS:+--settings "$PAN_SKILL_SETTINGS"}
       exit $?
@@ -2344,6 +2357,7 @@ describe('generateLauncherWrapper', () => {
           `if [ -d '${tempHome}/launch/sess-abc/skill-packs' ]; then PAN_SKILL_PLUGIN_DIR='${tempHome}/launch/sess-abc/skill-packs'; else PAN_SKILL_PLUGIN_DIR=''; fi`,
           `if [ -f '${tempHome}/launch/sess-abc/deft.env' ]; then while IFS= read -r PAN_DEFT_LINE; do case "$PAN_DEFT_LINE" in DEFT_DIRECTIVE_DISABLE=1) export DEFT_DIRECTIVE_DISABLE=1 ;; DEFT_ORCHESTRATOR=overdeck) export DEFT_ORCHESTRATOR=overdeck ;; DEFT_RUN_SUMMARY_PATH=overdeck) export DEFT_RUN_SUMMARY_PATH='/workspace/project/.overdeck/deft-run-summary.jsonl' ;; esac; done < '${tempHome}/launch/sess-abc/deft.env'; fi`,
           "cd -- '/workspace/project'",
+          'export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1',
           'set -m',
           "claude --dangerously-skip-permissions --permission-mode bypassPermissions --model claude-sonnet-4-6 ${PAN_SKILL_SETTINGS:+--settings \"$PAN_SKILL_SETTINGS\"} ${PAN_SKILL_PLUGIN_DIR:+--plugin-dir \"$PAN_SKILL_PLUGIN_DIR\"} --session-id 'sess-abc'",
           'exit $?',

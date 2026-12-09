@@ -451,6 +451,13 @@ export function generateLauncherScript(config: LauncherConfig): string {
     }
   }
 
+  // PAN-6352: fallback for CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG, used only if the
+  // launchAgentPane env (src/lib/terminal-backends/launch.ts claudeLaunchEnv)
+  // does not reach the Claude Code process on some launch path.
+  if (getHarnessBehavior(config.harness ?? 'claude-code').launchCommandKind === 'claude-code') {
+    lines.push('export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1');
+  }
+
   // Caveman exports
   if (config.cavemanExports) {
     const trimmed = config.cavemanExports.trimEnd();
