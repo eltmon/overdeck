@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6351",
   "created": "2026-12-09T17:05:14.231Z",
-  "updated": "2026-12-09T17:25:30.584Z",
+  "updated": "2026-12-09T17:25:42.110Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,6 +62,11 @@
     "hover-affordance.ac4": {
       "status": "completed",
       "doneAt": "2026-12-09T17:25:30.584Z"
+    },
+    "shortcut-targets": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6351",
+      "claimedAt": "2026-12-09T17:25:42.110Z"
     }
   }
 }
