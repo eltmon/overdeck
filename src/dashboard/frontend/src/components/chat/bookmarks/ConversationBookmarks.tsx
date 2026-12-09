@@ -50,10 +50,16 @@ export function defaultBookmarkLabel(text: string): string {
 
 const ConversationBookmarksContext = createContext<ConversationBookmarksValue | null>(null);
 
-/** Thrown by fetchBookmarks when the GET answers 404: this transcript has no bookmarks route. */
+/** Thrown (and caught) internally by fetchBookmarks when the GET answers 404: this transcript has no bookmarks route. */
 export class BookmarksUnavailableError extends Error {}
 
-async function fetchBookmarks(conversationName: string): Promise<ConversationBookmark[]> {
+/**
+ * Resolves to `null` rather than rejecting on a 404, so the unavailable state lives in
+ * TanStack Query's `data` instead of `error`: `error` resets to `null` on every refetch of a
+ * query whose `data` has never resolved (`fetchState`), which would otherwise flicker every
+ * bookmark control back on for one round trip on each 60s poll or window-focus refetch (FR-11).
+ */
+async function fetchBookmarks(conversationName: string): Promise<ConversationBookmark[] | null> {
   try {
     const res = await fetchWithTimeout(`/api/conversations/${encodeURIComponent(conversationName)}/bookmarks`);
     if (res.status === 404) throw new BookmarksUnavailableError('Bookmarks unavailable for this conversation');
@@ -61,7 +67,7 @@ async function fetchBookmarks(conversationName: string): Promise<ConversationBoo
     const data = (await res.json()) as { bookmarks?: ConversationBookmark[] };
     return data.bookmarks ?? [];
   } catch (err) {
-    if (err instanceof BookmarksUnavailableError) throw err;
+    if (err instanceof BookmarksUnavailableError) return null;
     return [];
   }
 }
@@ -82,7 +88,7 @@ export function ConversationBookmarksProvider({ conversationName, children }: {
     () => new Map(bookmarks.map((bookmark) => [bookmark.messageId, bookmark])),
     [bookmarks],
   );
-  const unavailable = bookmarksQuery.error instanceof BookmarksUnavailableError;
+  const unavailable = bookmarksQuery.data === null;
 
   const [listOpen, setListOpen] = useState(false);
   const [jumpRequest, setJumpRequest] = useState<BookmarkJumpRequest | null>(null);

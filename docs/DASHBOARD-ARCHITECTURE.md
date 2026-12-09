@@ -124,8 +124,12 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   — the only module that touches the table. Routes: `GET /api/conversations/:name/bookmarks` and
   `PUT|DELETE /api/conversations/:name/bookmarks/:messageId` (`routes/conversation-bookmarks.ts`). A
   404 from the GET (no conversation record, e.g. a work agent's session in the issue drawer) makes
-  `ConversationBookmarksProvider` throw `BookmarksUnavailableError` and hand out a `null` context
-  everywhere, which is how every bookmark control hides itself. The client lives under
+  `fetchBookmarks` throw `BookmarksUnavailableError` internally and resolve to a `null` *data*
+  sentinel, not a thrown query error — TanStack Query resets `error` to `null` on every refetch of
+  a query whose `data` has never resolved, which would otherwise flicker every bookmark control
+  back on for one round trip on each periodic or window-focus refetch. `ConversationBookmarksProvider`
+  reads that sentinel and hands out a `null` context everywhere, which is how every bookmark
+  control hides itself, across refetches too. The client lives under
   `components/chat/bookmarks/` (`ConversationBookmarksProvider`, the role-icon hover
   button/marker, the drawer, `BookmarksButton`/`EmbeddedBookmarksBar` for the header and embedded
   entry points, and `BookmarkShortcuts` for the two keyboard shortcuts). The main timeline opts in
