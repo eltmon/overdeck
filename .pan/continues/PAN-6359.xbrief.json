@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6359",
   "created": "2026-12-09T23:12:21.851Z",
-  "updated": "2026-12-09T23:22:42.477Z",
+  "updated": "2026-12-09T23:22:54.599Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "svc-live-row-ids.ac4": {
       "status": "completed",
       "doneAt": "2026-12-09T23:22:42.476Z"
+    },
+    "svc-failed-row-ids": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6359",
+      "claimedAt": "2026-12-09T23:22:54.599Z"
     }
   }
 }
