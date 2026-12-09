@@ -149,6 +149,7 @@ the public contract and lists every allowed value.
 | Event | Properties | Meaning |
 | --- | --- | --- |
 | `dashboard_tab_viewed` | `tab=dashboard_tab` | A top-level dashboard tab became active. |
+| `$pageview` | `tab=dashboard_tab` | Sent beside `dashboard_tab_viewed` each time a tab opens, and once for the first tab on page load, so PostHog's stock pageview and active-user charts count dashboard use. |
 | `agent_spawned` | `spawn_mode=agent_spawn_mode; has_message=boolean` | An operator started an agent from the dashboard. |
 | `project_created` | `mode=project_mode` | The project wizard registered or created a project. |
 | `issue_merged` | `merge_kind=merge_kind` | The dashboard merge action completed. |
@@ -179,6 +180,8 @@ the public contract and lists every allowed value.
 | `phone_link_state` | `state=link_state; reason=link_reason; route=link_route; recover_time=recovery_bucket` | The phone's link to the machine failed, dropped, recovered or changed route. |
 | `phone_channel_open` | `result=channel_open_result; route=link_route; attempt=channel_open_attempt; identity_detail=channel_identity_detail` | A phone secure-channel open to the current machine succeeded or failed, first try or retry. |
 | `phone_snapshot_loaded` | `source=snapshot_source; issue_count=issue_count_bucket; active_issue_count=issue_count_bucket; wait=load_wait_bucket; route=link_route` | The phone's machine view first showed cached or live dashboard data, how many issues it held and how long it waited. |
+
+`$pageview` is PostHog's reserved event name, so it is not in `TELEMETRY_EVENT_NAMES` and the drift test skips its row. The browser door's `capturePageview()` sends it by hand with `tab` as its only property; the automatic pageview stays off (`capture_pageview: false`) because it carries the real URL. `before_send` removes `$current_url`, `$pathname`, `$prev_pageview_pathname`, referrers and the page `title` the SDK adds. A pageview asked for before the consent answer waits in one slot and is sent once telemetry is on, or dropped when it is off.
 
 | Domain | Allowed values |
 | --- | --- |
@@ -501,6 +504,9 @@ No production feature is controlled by a PostHog flag yet.
 - `src/dashboard/frontend/src/lib/requestFailures.ts` is the only door that
   reports a failed `fetch`; it calls `capture()` in the door above rather
   than importing `posthog-js` itself.
+- `capturePageview()` in `src/dashboard/frontend/src/lib/telemetry.ts` is the
+  only sender of `$pageview`; `App.tsx` calls it from `setActiveTab` and once
+  on first load.
 - Node product events, exception capture, and flag evaluation use
   `src/lib/telemetry/service.ts`; no other production module imports
   `posthog-node` or sends directly to PostHog.
