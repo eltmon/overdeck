@@ -182,6 +182,24 @@ export function claudeLaunchEnv(harness: string): Record<string, string> {
 }
 
 /**
+ * Records the sign-in a Claude Code pane starts with (PAN-6352 FR-3), so a
+ * later sign-out/sign-in can tell its launch account from the transcript's
+ * owner record, which never reflects a later sign-in. Non-fatal: the log line
+ * never carries an identity value.
+ */
+async function stampClaudeLaunchAccount(request: LaunchPaneRequest): Promise<void> {
+  if (request.tokens.harness !== 'claude-code') return;
+  try {
+    // Lazy: keep account-identity reads out of this widely imported module's static graph.
+    const { readClaudeSignInIdentity } = await import('../claude-auth.js');
+    const { writeClaudeLaunchAccount } = await import('../claude-account.js');
+    await writeClaudeLaunchAccount(request.agentId, await readClaudeSignInIdentity());
+  } catch (error) {
+    console.warn(`[launch] claude launch account not recorded for ${request.agentId}: ${(error as Error).message}`);
+  }
+}
+
+/**
  * Place a pane in the issue workspace, run the launcher in it, and stamp its
  * tokens. Behaves exactly as `createSession` did on tmux. A Claude Code pane's
  * cwd is pre-trusted first (PAN-3905). The launch project's secrets go under
@@ -207,6 +225,7 @@ export async function launchAgentPane(
     }
     await preTrustClaudeCodeCwd(request);
     const argv = await applyCpuClass(request);
+    await stampClaudeLaunchAccount(request);
     const pane = await Effect.runPromise(
       resolved.startAgent(workspace, {
         kind: request.tokens.harness,

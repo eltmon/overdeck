@@ -1,7 +1,12 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Effect } from 'effect';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { claudeLaunchEnv, launchAgentPane } from '../../../../src/lib/terminal-backends/launch.js';
+import * as claudeAccount from '../../../../src/lib/claude-account.js';
+import * as claudeAuth from '../../../../src/lib/claude-auth.js';
 import type {
   AgentPaneRef,
   StartAgentSpec,
@@ -10,8 +15,9 @@ import type {
 } from '../../../../src/lib/terminal-backends/types.js';
 
 /**
- * PAN-6352 WI-3: an unattended Claude Code pane must never stop on Claude
- * Code's "This session belongs to another account" menu.
+ * PAN-6352 WI-3/WI-4: an unattended Claude Code pane must never stop on
+ * Claude Code's "This session belongs to another account" menu, and every
+ * launch stamps the sign-in it started with.
  */
 
 const workspace: WorkspaceRef = {
@@ -40,6 +46,26 @@ function fakeBackend(specs: StartAgentSpec[]): TerminalBackend {
 }
 
 const argv = ['bash', 'launcher.sh'];
+
+let home: string;
+let prevHome: string | undefined;
+
+beforeEach(() => {
+  prevHome = process.env['OVERDECK_HOME'];
+  home = mkdtempSync(join(tmpdir(), 'launch-claude-account-home-'));
+  process.env['OVERDECK_HOME'] = home;
+  vi.spyOn(claudeAuth, 'readClaudeSignInIdentity').mockResolvedValue({
+    accountUuid: 'acct-launch-1',
+    organizationUuid: 'org-launch-1',
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  if (prevHome === undefined) delete process.env['OVERDECK_HOME'];
+  else process.env['OVERDECK_HOME'] = prevHome;
+  rmSync(home, { recursive: true, force: true });
+});
 
 describe('claudeLaunchEnv (ac1)', () => {
   it("returns CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG for 'claude-code'", () => {
@@ -92,5 +118,73 @@ describe('launchAgentPane env for Claude Code panes (ac2)', () => {
     }, fakeBackend(specs));
 
     expect(specs[0]?.env?.['CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG']).toBe('1');
+  });
+});
+
+describe('launchAgentPane launch account stamp (WI-4)', () => {
+  it('writes the stamp before startAgent is called, for a claude-code launch (ac1)', async () => {
+    const order: string[] = [];
+    const specs: StartAgentSpec[] = [];
+    const realWrite = claudeAccount.writeClaudeLaunchAccount;
+    const backend = fakeBackend(specs);
+    const spiedBackend: TerminalBackend = {
+      ...backend,
+      startAgent: (workspaceRef, spec) => {
+        order.push('startAgent');
+        return backend.startAgent(workspaceRef, spec);
+      },
+    } as TerminalBackend;
+    vi.spyOn(claudeAccount, 'writeClaudeLaunchAccount').mockImplementation(async (paneName, identity, now) => {
+      order.push('writeClaudeLaunchAccount');
+      return realWrite(paneName, identity, now);
+    });
+
+    await launchAgentPane({
+      issueId: 'PAN-1',
+      cwd: '/w/feature-pan-1',
+      agentId: 'agent-pan-stamp-1',
+      argv,
+      env: {},
+      tokens: { issue: 'PAN-1', role: 'work', harness: 'claude-code', model: 'm' },
+    }, spiedBackend);
+
+    expect(order).toEqual(['writeClaudeLaunchAccount', 'startAgent']);
+    const stamp = await claudeAccount.readClaudeLaunchAccount('agent-pan-stamp-1');
+    expect(stamp).toEqual(expect.objectContaining({ accountUuid: 'acct-launch-1', organizationUuid: 'org-launch-1' }));
+  });
+
+  it('writes no stamp file for a codex launch (ac2)', async () => {
+    const specs: StartAgentSpec[] = [];
+    await launchAgentPane({
+      issueId: 'PAN-1',
+      cwd: '/w/feature-pan-1',
+      agentId: 'agent-pan-stamp-2',
+      argv,
+      env: {},
+      tokens: { issue: 'PAN-1', role: 'work', harness: 'codex', model: 'm' },
+    }, fakeBackend(specs));
+
+    expect(await claudeAccount.readClaudeLaunchAccount('agent-pan-stamp-2')).toBeNull();
+  });
+
+  it('still returns the pane when the stamp write throws, and logs no uuid (ac3)', async () => {
+    vi.spyOn(claudeAccount, 'writeClaudeLaunchAccount').mockRejectedValue(new Error('EACCES'));
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const specs: StartAgentSpec[] = [];
+
+    const pane = await launchAgentPane({
+      issueId: 'PAN-1',
+      cwd: '/w/feature-pan-1',
+      agentId: 'agent-pan-stamp-3',
+      argv,
+      env: {},
+      tokens: { issue: 'PAN-1', role: 'work', harness: 'claude-code', model: 'm' },
+    }, fakeBackend(specs));
+
+    expect(pane).toBeDefined();
+    const logged = warnSpy.mock.calls.map((call) => call.join(' ')).join('\n');
+    expect(logged).toContain('claude launch account not recorded for agent-pan-stamp-3');
+    expect(logged).not.toContain('acct-launch-1');
+    expect(logged).not.toContain('org-launch-1');
   });
 });
