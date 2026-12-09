@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6351",
   "created": "2026-12-09T17:05:14.231Z",
-  "updated": "2026-12-09T18:45:52.804Z",
+  "updated": "2026-12-09T18:47:08.236Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -196,6 +196,10 @@
     "docs.ac4": {
       "status": "completed",
       "doneAt": "2026-12-09T18:45:52.804Z"
+    },
+    "header-button.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-09T18:47:08.236Z"
     }
   }
 }
