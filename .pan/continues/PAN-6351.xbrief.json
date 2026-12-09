@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6351",
   "created": "2026-12-09T17:05:14.231Z",
-  "updated": "2026-12-09T17:48:11.800Z",
+  "updated": "2026-12-09T17:48:18.115Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,6 +102,11 @@
     "header-button.ac3": {
       "status": "completed",
       "doneAt": "2026-12-09T17:48:11.799Z"
+    },
+    "embedded-entry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6351",
+      "claimedAt": "2026-12-09T17:48:18.115Z"
     }
   }
 }
