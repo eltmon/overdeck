@@ -1,11 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-09T20:33:21Z · model: claude-opus-5-5 · open: 795_
+_Last sequenced: 2026-12-09T22:49:52Z · model: claude-opus-5-5 · open: 797_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6352 | L | high | ok |  |  | Claude account switch strands every running session silently; add a banner that lists them and recovers all in one click. |
+| 1 | PAN-6356 | M | medium | ok |  |  | Needs-you card excerpt shows the message tail, not the item; show message lacks an anchor. Pick the matching passage, highlight on jump. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -284,6 +284,7 @@ _Last sequenced: 2026-12-09T20:33:21Z · model: claude-opus-5-5 · open: 795_
 | 205 | PAN-6268 | M | medium | ok |  |  | 10 Major CodeRabbit findings on merged PAN-6041 P5 annotations: notes lost on Stop/Resume or scheduled sends, Send hijacks Enter. |
 | 205 | PAN-6274 | M | medium | ok |  |  | 18 Minor CodeRabbit findings on merged PAN-6239 Skills panel (PR #6273): issue-scope writes, ownership check, stale skill state. |
 | 205 | PAN-6277 | S | medium | ok |  |  | 10 Minor CodeRabbit findings on merged PAN-6049 DevTools dock (PR #6275): Design Mode key capture, stale caches, Inspect expiry. |
+| 205 | PAN-6355 | S | medium | ok |  | PAN-6352 | 4 minor CodeRabbit findings on the account-switch banner: a failed liveness or sign-in read can clear failures or drop queued moves. |
 | 206 | PAN-4365 | S | medium | ok |  |  | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
 | 207 | PAN-5922 | M | medium | ok |  |  | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
 | 208 | PAN-5897 | M | medium | ok |  |  | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
@@ -800,12 +801,13 @@ _Last sequenced: 2026-12-09T20:33:21Z · model: claude-opus-5-5 · open: 795_
 | 910 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
 | 910 | PAN-5973 | XS | low | ok |  |  | God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains. |
 | 911 | PAN-6069 | XS | low | ok |  |  | Fix already on main (b8ed38b): needs-you Flywheel rows open their card, not the external link; verify and close. |
+| 912 | PAN-6352 | L | low | ok |  |  | Merged via PR #6354 and closed; only verifying on main remains. Not pickable; CodeRabbit leftovers tracked in PAN-6355. |
 
 ## Rationale detail
 
-### PAN-6352 (rank 1)
+### PAN-6356 (rank 1)
 
-New in-pipeline substrate issue with no prior rank, so it is pinned at rank 1; an account switch has twice stranded planners and runners unnoticed, and the body gives a concrete detect/banner/recover design with acceptance tests.
+New in-pipeline issue with no prior rank, so it is pinned at rank 1; the operator could not find what a Flywheel Needs-you card was asking, and the body names the root cause in needsYouContext() and gives a concrete passage-selection and highlight fix with tests.
 
 ### PAN-5566 (rank 7)
 
@@ -1130,21 +1132,21 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-09T20:33:21Z",
+  "generatedAt": "2026-12-09T22:49:52Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 795,
+  "openCount": 797,
   "nodes": [
     {
-      "issue": "PAN-6352",
+      "issue": "PAN-6356",
       "rank": 1,
-      "size": "L",
-      "importance": "high",
-      "score": 74,
+      "size": "M",
+      "importance": "medium",
+      "score": 58,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Claude account switch strands every running session silently; add a banner that lists them and recovers all in one click.",
-      "rationale": "New in-pipeline substrate issue with no prior rank, so it is pinned at rank 1; an account switch has twice stranded planners and runners unnoticed, and the body gives a concrete detect/banner/recover design with acceptance tests.",
+      "why": "Needs-you card excerpt shows the message tail, not the item; show message lacks an anchor. Pick the matching passage, highlight on jump.",
+      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; the operator could not find what a Flywheel Needs-you card was asking, and the body names the root cause in needsYouContext() and gives a concrete passage-selection and highlight fix with tests.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4744,6 +4746,21 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "dependsOn": [],
       "why": "10 Minor CodeRabbit findings on merged PAN-6049 DevTools dock (PR #6275): Design Mode key capture, stale caches, Inspect expiry.",
       "rationale": "New auto-filed CodeRabbit follow-up on the just-merged browser P13 DevTools work; all ten findings are Minor, so it joins the medium follow-up band at rank 205.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6355",
+      "rank": 205,
+      "size": "S",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6352"
+      ],
+      "why": "4 minor CodeRabbit findings on the account-switch banner: a failed liveness or sign-in read can clear failures or drop queued moves.",
+      "rationale": "New follow-up ranked with the other fresh medium CodeRabbit follow-ups at 205; two findings are real correctness gaps in the just-merged account-switch recovery (a failed scan read as empty clears the banner), so it sits at the top of that group by score.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11197,6 +11214,19 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "why": "Fix already on main (b8ed38b): needs-you Flywheel rows open their card, not the external link; verify and close.",
       "gate": "auto",
       "planning": "auto"
+    },
+    {
+      "issue": "PAN-6352",
+      "rank": 912,
+      "size": "L",
+      "importance": "low",
+      "score": 5,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Merged via PR #6354 and closed; only verifying on main remains. Not pickable; CodeRabbit leftovers tracked in PAN-6355.",
+      "rationale": "Moved from rank 1 to the tail because PR #6354 merged and GitHub now reports the issue closed; nothing is left to pick up, and its four unsettled CodeRabbit findings moved to PAN-6355.",
+      "gate": "auto",
+      "planning": "auto"
     }
   ],
   "edges": [
@@ -12613,6 +12643,13 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6352",
+      "to": "PAN-6355",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-750",
