@@ -34,7 +34,7 @@ const { claudeAccountSessionsRouteLayer } = await import('../routes/claude-accou
 const STATUS: StrandedSessionsStatus = {
   signedIn: true,
   sessions: [
-    { key: 'agent-pan-1', kind: 'work', label: 'PAN-1', issueId: 'PAN-1', reason: 'launched-on-old-account', busy: false, lastError: null, live: true, queued: false },
+    { key: 'agent-pan-1', kind: 'work', label: 'PAN-1', issueId: 'PAN-1', conversationId: null, agentId: 'agent-pan-1', reason: 'launched-on-old-account', busy: false, lastError: null, live: true, queued: false },
   ],
   checkedAt: '2026-12-09T20:00:00.000Z',
   discoveryAvailable: true,

@@ -41,6 +41,7 @@ function agent(id: string, role: AgentState['role'], overrides: Partial<AgentSta
 
 function conv(name: string, overrides: Partial<LegacyConversation> = {}): LegacyConversation {
   return {
+    id: 0,
     name,
     tmuxSession: name,
     status: 'active',
@@ -302,6 +303,47 @@ describe('listStrandedSessions (ac6): a pane only in the conversation-liveness s
 
     expect(result.sessions).toHaveLength(1);
     expect(result.sessions[0]).toMatchObject({ key: conversation.tmuxSession, kind: 'conversation' });
+  });
+});
+
+describe('listStrandedSessions: link ids (PAN-6359)', () => {
+  it('fills conversationId and agentId on live rows', async () => {
+    const conversation = conv('conv-a', { id: 42 });
+    const workAgent = agent('agent-pan-1', 'work');
+    const stamps = new Map([[conversation.tmuxSession, OLD_ACCOUNT], [workAgent.id, OLD_ACCOUNT]]);
+    const deps = stubDeps([workAgent], [conversation], [workAgent.id], [conversation.tmuxSession], { stamps });
+
+    const result = await listStrandedSessions(deps, { fresh: true });
+
+    expect(result.sessions).toContainEqual(expect.objectContaining({ key: 'conv-a', conversationId: 42, agentId: null }));
+    expect(result.sessions).toContainEqual(
+      expect.objectContaining({ key: 'agent-pan-1', agentId: 'agent-pan-1', issueId: 'PAN-agent-pan-1', conversationId: null }),
+    );
+  });
+
+  it('gives the runner no issue and its own conversation id', async () => {
+    const runner = agent('sequencer-runner', 'sequencer');
+    const runnerConv = conv('sequencer-runner', { id: 7, status: 'ended' });
+    const stamps = new Map([[runner.id, OLD_ACCOUNT]]);
+    const deps = stubDeps([runner], [runnerConv], [runner.id], [], { stamps });
+
+    const result = await listStrandedSessions(deps, { fresh: true });
+
+    expect(result.sessions).toEqual([
+      expect.objectContaining({ kind: 'runner', issueId: null, agentId: 'sequencer-runner', conversationId: 7 }),
+    ]);
+  });
+
+  it('leaves conversationId null for a runner with no conversation', async () => {
+    const runner = agent('sequencer-runner', 'sequencer');
+    const stamps = new Map([[runner.id, OLD_ACCOUNT]]);
+    const deps = stubDeps([runner], [], [runner.id], [], { stamps });
+
+    const result = await listStrandedSessions(deps, { fresh: true });
+
+    expect(result.sessions).toEqual([
+      expect.objectContaining({ kind: 'runner', issueId: null, agentId: 'sequencer-runner', conversationId: null }),
+    ]);
   });
 });
 
