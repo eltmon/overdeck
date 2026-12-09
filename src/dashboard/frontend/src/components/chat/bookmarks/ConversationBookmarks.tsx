@@ -27,7 +27,7 @@ export interface ConversationBookmarksValue {
   conversationName: string;
   bookmarks: ConversationBookmark[];
   byMessageId: ReadonlyMap<string, ConversationBookmark>;
-  add(messageId: string, label: string, messageCreatedAt: string | null): Promise<void>;
+  add(messageId: string, label: string, messageCreatedAt: string | null): Promise<boolean>;
   rename(messageId: string, label: string): Promise<void>;
   remove(messageId: string): Promise<void>;
   listOpen: boolean;
@@ -90,7 +90,7 @@ export function ConversationBookmarksProvider({ conversationName, children }: {
   const jumpNonceRef = useRef(0);
   const latestJumpRef = useRef<BookmarkJumpRequest | null>(null);
 
-  const putBookmark = useCallback(async (messageId: string, label: string, messageCreatedAt?: string | null) => {
+  const putBookmark = useCallback(async (messageId: string, label: string, messageCreatedAt?: string | null): Promise<boolean> => {
     try {
       const res = await fetchWithTimeout(
         `/api/conversations/${encodeURIComponent(conversationName)}/bookmarks/${encodeURIComponent(messageId)}`,
@@ -106,8 +106,10 @@ export function ConversationBookmarksProvider({ conversationName, children }: {
       const next = [...current.filter((bookmark) => bookmark.messageId !== messageId), data.bookmark];
       queryClient.setQueryData(queryKey, next);
       void queryClient.invalidateQueries({ queryKey });
+      return true;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err), { duration: 6000 });
+      return false;
     }
   }, [conversationName, queryClient, queryKey]);
 
@@ -116,7 +118,7 @@ export function ConversationBookmarksProvider({ conversationName, children }: {
     [putBookmark],
   );
   const rename = useCallback(
-    (messageId: string, label: string) => putBookmark(messageId, label),
+    async (messageId: string, label: string) => { await putBookmark(messageId, label); },
     [putBookmark],
   );
 
