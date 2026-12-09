@@ -1,0 +1,433 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-09T22:42:47Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6356: Flywheel Needs-you card shows the wrong excerpt and show message doesn't point at the question",
+    "updated": "2026-12-09T22:46:48.487Z"
+  },
+  "plan": {
+    "id": "pan-6356",
+    "title": "Flywheel Needs-you card shows the wrong excerpt and show message doesn't point at the question",
+    "status": "proposed",
+    "uid": "dee8d7f9-9905-4d5c-a987-dcf0fffb0060",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-09T22:42:47Z",
+    "updated": "2026-12-09T22:46:48.487Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6356",
+        "label": "PAN-6356",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "flywheel",
+      "needs-you",
+      "dashboard",
+      "conversation-timeline"
+    ],
+    "narratives": {
+      "Problem": "A Flywheel Needs-you card's 'why' excerpt is the last 280 characters of the first-raised tick message (needsYouContext, src/lib/flywheel/tick-marker.ts), so it usually shows an unrelated paragraph; and 'show message' only opens and outlines the whole message, so the operator cannot find the item's question inside a long multi-topic tick message.",
+      "Proposal": "Server: needsYouContext(messageText, itemText) splits the message into blocks and picks the block naming the most of the item's issue IDs (ties by shared item words, then earliest), else the block sharing at least min(2, n) item words, else the unchanged tail; trims 280 characters around the match. Client: the show message jump carries the item label through a one-shot channel (requestNeedsYouPassage/consumeNeedsYouPassage, like flywheelReveal.ts); when MessagesTimeline handles that target it reruns the same block rule over the row's rendered p/li/h*/blockquote/tr/pre elements, scrolls the passage to centre and gives it a 2000 ms amber background; with no match only the existing 3000 ms row flash shows. No contract change.",
+      "NonGoals": "- No change to packages/contracts (FlywheelNeedsYouItem) or the committed hook bundles in sync-sources/hooks\n- No new navigation props threaded through App, AppRoutes, CommandDeck, panesStore, AgentPane or ConversationPanel\n- No change to the 3000 ms row flash or the 1600 ms bookmark flash\n- No passage highlight for messages over 50,000 characters (rendered as plain text) or inside subagent transcripts\n- No change to Home, Advanced, Simple or Kanban Needs-you surfaces\n- No change to the tick-marker format or how the loop writes needs-you items"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Carry the item label through a one-shot module channel keyed by message id instead of threading a prop through the pane chain",
+        "rationale": "Prop threading touches ~28 files (over finalize's 25-file limit) and would persist the field in pane localStorage; lib/flywheelReveal.ts is the in-repo precedent for a cross-tree one-shot request"
+      },
+      {
+        "summary": "The client reruns the block rule on the rendered DOM using the item label rather than matching the excerpt text",
+        "rationale": "It separates a real match from the tail fallback without a contract field, so the fallback never highlights an unrelated paragraph, and it is immune to markdown syntax differences"
+      },
+      {
+        "summary": "Duplicate the ~40-line pure block rule in src/lib/flywheel/tick-marker.ts and src/dashboard/frontend/src/lib/needsYouPassage.ts with cross-referencing headers and a shared test fixture",
+        "rationale": "The frontend does not import src/lib, and moving the rule into packages/contracts forces a rebuild of the committed record-cost-event.js bundle and a 7th subsystem"
+      },
+      {
+        "summary": "Keep the existing 3000 ms row flash and add a 2000 ms amber passage background",
+        "rationale": "The issue suggests a 2-second background flash like the bookmark jump; keeping the row flash preserves PAN-5239 D8 and its tests"
+      },
+      {
+        "summary": "Use a synthetic PAN-3290 fixture built from the issue text",
+        "rationale": "Conversation search found no PAN-3290 tick message to copy"
+      }
+    ],
+    "items": [
+      {
+        "id": "server-passage",
+        "title": "Server: needsYouContext picks the item's passage instead of the message tail",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-09T22:42:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6356",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/flywheel/tick-marker.ts",
+            "tests/unit/lib/flywheel/tick-marker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/flywheel/tick-marker.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tick-marker.test.ts passes including the new 'needsYouContext passage (PAN-6356)' describe",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "client-passage"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-1 (.pan/drafts/PAN-6356.md) exactly: add exported needsYouBlocks(messageText) per D10, exported pickNeedsYouBlock(blocks, itemText) per FR-2/D4/D5 with STOPWORDS and a header comment naming the frontend mirror src/dashboard/frontend/src/lib/needsYouPassage.ts, change needsYouContext to (messageText, itemText?) returning the D6 trim of the picked block and otherwise the unchanged tail code (FR-3), and change the call at tick-marker.ts line 137 to needsYouContext(first.text, text). Add the tests listed in WI-1 step 6 using the shared PAN-3290 fixture from the PRD verbatim. Do not edit packages/contracts."
+        },
+        "items": [
+          {
+            "id": "server-passage.ac1",
+            "title": "Given the PRD's PAN_3290_MESSAGE as the first-raised message and PAN_3290_ITEM as the item, resolveNeedsYouItems returns context equal to PAN_3290_PASSAGE (the PAN-3290 bullet, not the bookmarks paragraph)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-passage.ac2",
+            "title": "Given a message where '- PAN-3290: no PR yet' precedes the question bullet, needsYouContext returns the question bullet because it shares more item words (tie rule D4)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-passage.ac3",
+            "title": "Given an item whose IDs and words appear in no block, needsYouContext returns exactly the previous tail output, and the existing 'context is cut to the last 280 characters' test passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-passage.ac4",
+            "title": "Given a 600-character block naming PAN-3290 at index 400, the returned context starts with '…', contains 'PAN-3290' and has length at most 282",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "client-passage",
+        "title": "Client: needsYouPassage module locates and flashes the passage in a timeline row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-09T22:42:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6356",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/needsYouPassage.ts",
+            "src/dashboard/frontend/src/lib/__tests__/needsYouPassage.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/ChatMarkdown.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/needsYouPassage.test.ts src/components/chat/__tests__/ChatMarkdown.test.tsx",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "needsYouPassage.test.ts and ChatMarkdown.test.tsx pass",
+            "typecheck completes without errors",
+            "lint:circular reports no cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "NFR-2",
+            "NFR-4",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-2: create src/dashboard/frontend/src/lib/needsYouPassage.ts exporting NEEDS_YOU_PASSAGE_FLASH_MS=2000, NEEDS_YOU_PASSAGE_ATTR='data-needs-you-passage', NEEDS_YOU_PASSAGE_CLASSES=['rounded-sm','bg-amber-300/40','dark:bg-amber-400/20'], pickNeedsYouBlock (same algorithm, STOPWORDS and regexes as server-passage; header comment names src/lib/flywheel/tick-marker.ts), findNeedsYouPassageElement (candidates 'p, li, h1, h2, h3, h4, h5, h6, blockquote, tr'; each candidate's textContent has /flywheel-tick:[^\\n]*/g removed before scoring because the renderer keeps the tick line, which quotes the item; empty candidates skipped; descendant wins exact ties), revealNeedsYouPassage(root,rowId,itemText) (rAF retry up to 10 frames, scrollIntoView({block:'center'}) plus one re-centre after 150 ms if still connected, attribute+classes for 2000 ms, returns cancel), and the one-shot channel requestNeedsYouPassage/consumeNeedsYouPassage with a 60_000 ms lifetime (D8). Tests use fake timers, stub requestAnimationFrame via setTimeout(16) and Element.prototype.scrollIntoView, and use the PRD's shared fixture. Also add one test to ChatMarkdown.test.tsx that renders the real ChatMarkdown with the PAN-3290 fixture and asserts findNeedsYouPassageElement returns the PAN-3290 LI."
+        },
+        "items": [
+          {
+            "id": "client-passage.ac1",
+            "title": "Given a row DOM with the PAN-3290 li, a PAN-6340 li and a bookmarks p that also contains the rendered 'flywheel-tick: … needs-you=PAN-3290 …' line, revealNeedsYouPassage marks only the PAN-3290 li with data-needs-you-passage='true' and class bg-amber-300/40 and calls scrollIntoView({ block: 'center' }) on it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-passage.ac2",
+            "title": "Given the marking is applied, advancing fake timers 2000 ms removes the attribute and classes, and calling the returned cancel function removes them early",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-passage.ac3",
+            "title": "Given an item that matches no block, or a row id that never renders within 10 frames, no element receives the attribute and no error is thrown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-passage.ac4",
+            "title": "Given requestNeedsYouPassage('m41', item), consumeNeedsYouPassage('m41') returns the item once then null; a mismatched id returns null and keeps the slot; after 60_001 ms it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-passage.ac5",
+            "title": "Given the real ChatMarkdown renders PAN_3290_MESSAGE in ChatMarkdown.test.tsx, findNeedsYouPassageElement returns an LI whose text starts with 'PAN-3290 has an empty leftover workspace'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "card-jump-args",
+        "title": "Cards and Flywheel page: show message carries the item label and registers a passage request",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-09T22:42:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6356",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/flywheel/FlywheelNeedsYouCards.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelStatusPane.tsx",
+            "src/dashboard/frontend/src/pages/FlywheelPage.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelNeedsYouCards.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelStatusPane.test.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/FlywheelPage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/flywheel/__tests__/FlywheelNeedsYouCards.test.tsx src/components/flywheel/__tests__/FlywheelStatusPane.test.tsx src/pages/__tests__/FlywheelPage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-3: onNeedsYouClick becomes (messageId: string, itemText?: string) => void in FlywheelNeedsYouCards.tsx (line ~157) and FlywheelStatusPane.tsx (line ~54); both the row click (line ~189) and the show message button (line ~217) call onNeedsYouClick?.(jumpId, card.label). FlywheelPage.handleNeedsYouClick(messageId, itemText?) calls requestNeedsYouPassage(messageId, itemText) only after the reopen-question early return and before onOpenConversationMessage. Update the exact-argument assertions at FlywheelNeedsYouCards.test.tsx lines 45 and 124 and FlywheelStatusPane.test.tsx line 105, and add channel assertions to FlywheelPage.test.tsx."
+        },
+        "items": [
+          {
+            "id": "card-jump-args.ac1",
+            "title": "Given a card for 'Approve the Fly image <https://fly.io/x>' raised at m35, clicking show message calls onNeedsYouClick('m35', 'Approve the Fly image')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-jump-args.ac2",
+            "title": "Given no pending question, clicking the jump on FlywheelPage opens conv-flywheel at msg-9 and leaves consumeNeedsYouPassage('msg-9') returning 'decide the scope'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-jump-args.ac3",
+            "title": "Given a pending unanswered flywheel question, clicking the jump reopens the question and consumeNeedsYouPassage for that message id returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timeline-reveal",
+        "title": "Timeline: a target jump with a pending passage request reveals the passage",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-09T22:42:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6356",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MessagesTimeline.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/MessagesTimeline.test.tsx",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "MessagesTimeline.test.tsx passes",
+            "typecheck completes without errors",
+            "file-size guard passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-4: in MessagesTimeline.tsx's target effect (lines ~459-466), after scrollToRow and setFlash and before onTargetMessageHandled, consume the passage request for targetMessageId and, when present with a scroll container, cancel any previous reveal and call revealNeedsYouPassage(scrollContainerRef.current, targetMessageRow.row.id, passageItem), keeping the cancel in a ref cleaned up on unmount. Keep the 3000 ms row flash unchanged. Add tests with a partial vi.mock of '../../../lib/needsYouPassage' that spies revealNeedsYouPassage. Implementation checkpoint (PRD WI-4): in browser verification, jump to an item whose tick message is older than the last 8 rows; if the passage ends off-screen because rowVirtualizer.scrollToIndex settles later, add a second re-centre at 400 ms inside revealNeedsYouPassage with a fake-timer test."
+        },
+        "items": [
+          {
+            "id": "timeline-reveal.ac1",
+            "title": "Given requestNeedsYouPassage('a1', PAN_3290_ITEM) before render and a target jump to a1, revealNeedsYouPassage is called once with (an HTMLElement, 'a1', PAN_3290_ITEM) and the a1 row still renders data-flash='true'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-reveal.ac2",
+            "title": "Given no pending passage request, a target jump to a1 does not call revealNeedsYouPassage and the existing 3000 ms row flash test passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-reveal.ac3",
+            "title": "MessagesTimeline.tsx grows by at most 15 lines (at most 901 lines) and the file-size guard exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Docs and changelog describe the passage excerpt and highlight",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-09T22:42:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6356",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/FLYWHEEL.md",
+            "features/flywheel.mdx",
+            "changelog.d/pan-6356.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'last 280 characters of the message' docs/FLYWHEEL.md",
+            "grep -n 'requestNeedsYouPassage' docs/FLYWHEEL.md"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "both greps print a matching line from the Needs-you block row"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-5 with the exact replacement wording given there: docs/FLYWHEEL.md line 42 (why-excerpt sentence, jump sentence, code column), features/flywheel.mdx lines 126 and 128, and new changelog.d/pan-6356.md under '#### Fixed'."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/FLYWHEEL.md's Needs-you block row contains the sentence that the excerpt is the block naming the item's issue IDs or sharing its words, trimmed to 280 characters around the match, and contains the last-280-characters tail as the fallback",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/FLYWHEEL.md contains the statement that show message scrolls to the item's block with a 2-second amber background, and features/flywheel.mdx line 128 contains the statement that show message scrolls to and briefly highlights the part about the item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6356.md exists with a single '#### Fixed' bullet linking issue #6356 and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "server-passage",
+        "to": "client-passage",
+        "type": "blocks"
+      },
+      {
+        "from": "client-passage",
+        "to": "card-jump-args",
+        "type": "blocks"
+      },
+      {
+        "from": "client-passage",
+        "to": "timeline-reveal",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-09-PAN-6356-flywheel-needs-you-card-shows-the-wrong-excerpt-and-show-message-doesn-t-point-at-the-question.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
