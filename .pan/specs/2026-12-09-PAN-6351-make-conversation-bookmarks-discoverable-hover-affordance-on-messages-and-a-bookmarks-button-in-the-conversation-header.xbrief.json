@@ -4,17 +4,17 @@
     "created": "2026-12-09T16:51:49Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6351: Make conversation bookmarks discoverable: hover affordance on messages and a Bookmarks button in the conversation header",
-    "updated": "2026-12-09T17:04:06.147Z"
+    "updated": "2026-12-09T17:04:53.844Z"
   },
   "plan": {
     "id": "pan-6351",
     "title": "Make conversation bookmarks discoverable: hover affordance on messages and a Bookmarks button in the conversation header",
-    "status": "proposed",
+    "status": "running",
     "uid": "7fad8a5d-9602-466d-80ba-4d8d4926f453",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-09T16:51:49Z",
-    "updated": "2026-12-09T17:04:06.147Z",
+    "updated": "2026-12-09T17:04:53.844Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6351",
@@ -812,5 +812,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }

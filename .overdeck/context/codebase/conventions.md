@@ -53,6 +53,8 @@
   ("storing information from previous renders"); an unconditional setter in render fails too.
 - `npm run lint:circular` (madge) counts type-only imports. `lib/agentConversation.ts` reaches
   `lib/store.ts` through a type import of `ConversationList.tsx`, so the store must not import it.
+- `components/shared/Tooltip.tsx` is Radix: it throws without a `TooltipProvider`, and none is
+  mounted app-wide, so each use wraps its own `<TooltipProvider delayDuration={300}>` (see `ViewerChrome.tsx`).
 - Every centered modal dialog renders through `components/shared/Modal.tsx`, fields styled by
   `components/shared/ModalForm.module.css` (PAN-4756); popovers, palettes, drawers and full-screen
   viewers do not.
