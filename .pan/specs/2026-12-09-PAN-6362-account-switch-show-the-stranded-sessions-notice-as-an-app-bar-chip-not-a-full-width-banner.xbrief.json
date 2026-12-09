@@ -1,0 +1,451 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-09T23:30:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6362: Account switch: show the stranded-sessions notice as an app-bar chip, not a full-width banner",
+    "updated": "2026-12-09T23:25:25.526Z"
+  },
+  "plan": {
+    "id": "pan-6362",
+    "title": "Account switch: show the stranded-sessions notice as an app-bar chip, not a full-width banner",
+    "status": "proposed",
+    "uid": "8888219a-c748-4662-a586-4a2a20f9e627",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-09T23:30:00Z",
+    "updated": "2026-12-09T23:25:25.526Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6362",
+        "label": "PAN-6362",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6359",
+        "label": "PAN-6359 (prerequisite: row links)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6360",
+        "label": "PAN-6360 (same component: move when next used)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "app-bar",
+      "claude-account",
+      "ux"
+    ],
+    "narratives": {
+      "Problem": "The PAN-6352 account-switch notice is a full-width banner above the app bar on every view (AppChrome.tsx system-notices row). Expanded it lists every stranded session and pushes the dashboard down; collapsed it still takes about 100 px. The operator wants a small box next to \"agents working\" and \"Needs you\".",
+      "Proposal": "Keep one component, ClaudeAccountBanner, with a required variant prop. variant=\"pill\" renders an amber \"Old account · N\" exception chip in the app bar (after the N stopped chip) whose popover holds the sentence, Move all, and one row per session with the PAN-6359 link, its busy/failed note and Move now. variant=\"section\" renders the same shared list inside the health dot popover so phones, where the chips are hidden, still see it. The full-width banner mount and markup are deleted. Work starts only after PAN-6359 merges (checkpoint in the PRD).",
+      "NonGoals": "- No server, route, detection, move, queue or persistence change (src/dashboard/server/** untouched).\n- No change to PAN-6359 link targets or to PAN-6360 use triggers or wording.\n- No rename of ClaudeAccountBanner.tsx or its export.\n- No dismiss or snooze control on the chip.\n- No count or colour change on the health dot itself.\n- No change to the other exception chips or to StoppedAgentsBanner (its rounded-full pill is pre-existing).\n- No new polling: both renderings share the existing 15 s query.\n- No real Claude /login account switch during verification."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep the file and export name ClaudeAccountBanner and add a required variant: \"pill\" | \"section\" prop (no banner variant).",
+        "rationale": "The issue allows a rename only if clearer; PAN-6360 has pending edits to the same file and test, and a rename would turn its merge into a rename-versus-edit conflict."
+      },
+      {
+        "summary": "If PAN-6360 has not merged when work starts, add a minimal per-row Move now (POST { keys: [key] }) and change no other wording; if it has merged, keep its wording and actions.",
+        "rationale": "The issue lists Move now as popover content and its acceptance requires the move actions; the existing route already accepts keys, so the button needs no server change."
+      },
+      {
+        "summary": "Chip-behaviour tests (renders only while stranded, popover lists links) go in ClaudeAccountBanner.test.tsx; AppChrome.test.tsx pins placement, the six-chip order and the health section.",
+        "rationale": "AppChrome.test.tsx mocks every leaf by its stated design, so it cannot observe the chip's own behaviour."
+      },
+      {
+        "summary": "The health-popover section renders at every width, like StoppedAgentsBanner variant=\"section\".",
+        "rationale": "Matches the named precedent; the health popover is closed by default, so the duplicate costs no space on desktop."
+      },
+      {
+        "summary": "Place the chip directly after the N stopped chip.",
+        "rationale": "The issue asks for it next to DeaconFrozenChip and the stopped-agents pill; both stopped and old-account chips mean sessions need the operator."
+      },
+      {
+        "summary": "If PAN-6359 is not on main at work start, the work agent stops and raises pan ask instead of rebuilding row links.",
+        "rationale": "The issue orders this work after PAN-6359, which also changes the server row shape (conversationId, agentId)."
+      }
+    ],
+    "items": [
+      {
+        "id": "notice-pill",
+        "title": "Pill variant: Old account chip and popover replace the full-width banner rendering",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T23:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6362",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "notice-section",
+            "appchrome-mounts"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/ClaudeAccountBanner.tsx",
+            "src/dashboard/frontend/src/components/ClaudeAccountBanner.test.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/ClaudeAccountBanner.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "ClaudeAccountBanner.test.tsx passes, including the five new pill tests",
+            "reactCompilerCoverage --check exits 0",
+            "typecheck completes without errors",
+            "lint:manual-memo exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "FR-9",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6362.md WI-1. Step 0 is the implementation checkpoint: after syncing main, grep ClaudeAccountBanner.tsx for strandedSessionHref; if absent, PAN-6359 has not merged, so stop and raise the pan ask in the PRD. Grep for \"Move now\" to pick the D-3 branch. Then, keeping the file and export name, extract a module-private useStrandedSessions() hook (query + move(keys|null) with no try/finally + moving state) and a module-private StrandedSessionList (sentence, rows with the PAN-6359 row link + status note + Move now, Move all, rows in max-h-64 overflow-y-auto, onNavigate called after each row-link click). Export ClaudeAccountBanner({ variant: 'pill' | 'section' }) with the variant prop required; implement the pill (button data-testid=\"claude-account-chip\", text \"Old account · N\", rounded-md badge-bg-warning badge-border-warning text-warning-foreground, popover role=dialog id=claude-account-popover closed by second click, Escape, outside pointerdown and row-link click) and have the section branch return null until notice-section. Delete the full-width div, the <details> Show sessions disclosure and the bg-warning/N classes. In the same commit, in AppChrome.tsx delete the {/* PAN-6352: ... */} comment and bare <ClaudeAccountBanner /> from the system-notices row and add <ClaudeAccountBanner variant=\"pill\" /> directly after <StoppedAgentsBanner variant=\"pill\" /> (PRD WI-1 step 6a), so the commit typechecks. Rewrite the (ac1)-(ac4), PAN-6359 and PAN-6360 tests to open the chip instead of Show sessions, and add the five new pill tests named in the PRD."
+        },
+        "items": [
+          {
+            "id": "notice-pill.ac1",
+            "title": "Given the stranded GET returns two sessions, when ClaudeAccountBanner variant=\"pill\" renders, then a button with text \"Old account · 2\" and aria-expanded=\"false\" appears, and given an empty list it renders no claude-account-chip element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notice-pill.ac2",
+            "title": "When the chip is clicked, a role=dialog named \"Sessions on the old Claude account\" renders every row as a link (href /conv/42 for the conversation row, /issues/PAN-1 for the agent row) with a Move now button per row and the Move all button, with no Show sessions toggle",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notice-pill.ac3",
+            "title": "The popover closes on Escape keydown, on a pointerdown outside the chip wrapper, and after a row-link click (the dialog is no longer in the document)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notice-pill.ac4",
+            "title": "Clicking a row's Move now POSTs /api/plan-usage/accounts/move-stranded with headers Content-Type application/json and body {\"keys\":[\"agent-pan-1\"]}, then refetches the GET; Move all still POSTs with { method: 'POST' } only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notice-pill.ac5",
+            "title": "grep -n \"claude-account-banner\\|Show sessions\\|rounded-full\\|bg-warning/\\|font-semibold\" on ClaudeAccountBanner.tsx prints nothing, reactCompilerCoverage.ts --check exits 0, and AppChrome.tsx mounts <ClaudeAccountBanner variant=\"pill\" /> directly after <StoppedAgentsBanner variant=\"pill\" /> with no mount left in the system-notices row, so npm run typecheck passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "notice-section",
+        "title": "Section variant: the old-account list inside the health popover",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T23:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6362",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/ClaudeAccountBanner.tsx",
+            "src/dashboard/frontend/src/components/ClaudeAccountBanner.test.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/ClaudeAccountBanner.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ClaudeAccountBanner.test.tsx passes, including the two section tests",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-9",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Replace the section branch's placeholder return null with <section aria-label=\"Old Claude account\" data-testid=\"claude-account-section\" className=\"mt-3 border-t border-border pt-3\"> holding <div className=\"eyebrow mb-2\">Old Claude account</div> and the shared StrandedSessionList with a no-op onNavigate (the health popover closes itself on URL change, E-D6). In the same commit add <ClaudeAccountBanner variant=\"section\" /> directly after <StoppedAgentsBanner variant=\"section\" /> in the SystemHealthPill children in AppChrome.tsx (PRD WI-2 step 1a). Add the two section tests in a new describe block."
+        },
+        "items": [
+          {
+            "id": "notice-section.ac1",
+            "title": "Given the stranded GET returns no sessions, when ClaudeAccountBanner variant=\"section\" renders, then no claude-account-section element is in the document after fetch was called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notice-section.ac2",
+            "title": "Given one agent session, variant=\"section\" renders a region named \"Old Claude account\" that already contains the link with href /issues/PAN-1, a Move now button and the Move all button without any click, and renders no claude-account-chip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notice-section.ac3",
+            "title": "AppChrome.tsx mounts <ClaudeAccountBanner variant=\"section\" /> directly after <StoppedAgentsBanner variant=\"section\" /> inside SystemHealthPill, and npm run typecheck passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "appchrome-mounts",
+        "title": "AppChrome tests pin the chip placement, six chips and the health section; browser UAT",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T23:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6362",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/AppChrome.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App/AppChrome.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "AppChrome.test.tsx passes, including the six-chip order test and the placement test",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-7",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. The AppChrome.tsx mounts were added by notice-pill and notice-section; this item changes only AppChrome.test.tsx. In AppChrome.test.tsx replace the doMock null stub with a variant marker mock (mock-claude-account-${variant}), make the five-chip test a six-chip test with mock-claude-account-pill after mock-stopped-pill, add the placement test (chip inside topbar-exception-chips, no mock-claude-account-* inside system-notices-row), and assert mock-claude-account-section inside the health dot. Browser UAT for the whole issue is attached to this item."
+        },
+        "items": [
+          {
+            "id": "appchrome-mounts.ac1",
+            "title": "AppChrome.test.tsx \"renders the six exception chips between Needs you and the health dot\" passes with DOM order needs-you, deacon, stopped-pill, claude-account-pill, low-cost, stale-build, indexing, health-dot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "appchrome-mounts.ac2",
+            "title": "AppChrome.test.tsx asserts mock-claude-account-pill renders inside topbar-exception-chips and no [data-testid^=\"mock-claude-account\"] element renders inside [data-component=\"system-notices-row\"], and mock-claude-account-section renders inside the health dot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "appchrome-mounts.ac3",
+            "title": "grep -c \"<ClaudeAccountBanner\" src/dashboard/frontend/src/App/AppChrome.tsx prints 2, and both mounts pass a variant prop",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "appchrome-mounts.ac4",
+            "title": "Browser UAT (isolated Playwright profile, GET /api/plan-usage/accounts/stranded stubbed by route interception with two sessions, no real account switch): at 1280 px the app bar renders \"Old account · 2\" among the exception chips with no full-width account banner above the bar, and clicking it opens a popover listing two links and the move buttons",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "appchrome-mounts.ac5",
+            "title": "Browser UAT: at 390 px the chip is hidden and the health dot popover renders the \"Old Claude account\" section with both rows; with the stub returning no sessions, neither the chip nor the section renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-architecture",
+        "title": "DASHBOARD-ARCHITECTURE.md: describe the chip, the health section and the removed banner",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-09T23:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6362",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"ClaudeAccountBanner variant\" docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints the pill entry and the section entry"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4, five edits anchored by quoted text: add **Old account · N** (ClaudeAccountBanner variant=\"pill\") after **N stopped** in app-bar item 6; add Old Claude account (ClaudeAccountBanner variant=\"section\") after Stopped agents in item 7; append the phone-width sentence; add \"an old-account session row\" to the health-dot close rule; replace the PAN-6352 section's **Banner.** bullet with a **Chip (PAN-6362).** bullet keeping any PAN-6359/6360 sentences about links and use triggers."
+        },
+        "items": [
+          {
+            "id": "docs-architecture.ac1",
+            "title": "grep -n \"ClaudeAccountBanner variant\" docs/DASHBOARD-ARCHITECTURE.md returns the variant=\"pill\" entry (labelled **Old account · N**) in the exception-chips item and the variant=\"section\" entry (Old Claude account) in the health-dot item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-architecture.ac2",
+            "title": "The \"### Claude account switch (PAN-6352)\" section contains a **Chip (PAN-6362).** bullet that names the popover, Move now, Move all and the health section, and contains no **Banner.** bullet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-architecture.ac3",
+            "title": "The Phone width (PAN-5585) paragraph states the old-account section shows in the health popover at every width, and the health-dot close rule names an old-account session row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-user",
+        "title": "User docs and changelog: harnesses.mdx describes the chip; changelog.d/pan-6362.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-09T23:30:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6362",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/harnesses.mdx",
+            "changelog.d/pan-6362.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"Old account · N\" configuration/harnesses.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints the rewritten sentence"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-7"
+          ],
+          "acJustification": "One doc edit and one changelog file; two checks cover both."
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In configuration/harnesses.mdx \"#### Switching Claude accounts\", replace \"The dashboard shows a banner listing them\" with \"The top bar shows an **Old account · N** chip; click it to see the sessions\" and add the phone sentence about the health dot's Old Claude account section; keep PAN-6359/6360 sentences. Create changelog.d/pan-6362.md with the #### Improved entry from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-user.ac1",
+            "title": "configuration/harnesses.mdx contains \"Old account · N\" and the health dot phone sentence, and no longer contains \"shows a banner listing them\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac2",
+            "title": "changelog.d/pan-6362.md exists with an #### Improved entry linking https://github.com/eltmon/overdeck/issues/6362, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "notice-pill",
+        "to": "notice-section",
+        "type": "blocks"
+      },
+      {
+        "from": "notice-pill",
+        "to": "appchrome-mounts",
+        "type": "blocks"
+      },
+      {
+        "from": "notice-section",
+        "to": "appchrome-mounts",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-09-PAN-6362-account-switch-show-the-stranded-sessions-notice-as-an-app-bar-chip-not-a-full-width-banner.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
