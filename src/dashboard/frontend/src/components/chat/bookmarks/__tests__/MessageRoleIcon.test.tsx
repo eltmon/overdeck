@@ -102,7 +102,58 @@ describe('MessageRoleIcon (PAN-4498 WI-4)', () => {
     renderIcon(makeMessage());
 
     await waitFor(() => expect(screen.getByRole('button')).toHaveAttribute('aria-pressed', 'true'));
-    expect(screen.getByRole('button')).toHaveAttribute('title', 'Bookmarked: Saved label');
+    expect(screen.getByRole('button')).toHaveAttribute('aria-label', 'Bookmarked: Saved label');
+    expect(screen.getByRole('button')).not.toHaveAttribute('title');
+  });
+
+  it('an unbookmarked bookmarkable icon renders exactly one hover hint, invisible until group-hover', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ bookmarks: [] }), { status: 200 }));
+    renderIcon(makeMessage());
+    await waitFor(() => expect(screen.getByRole('button')).toBeInTheDocument());
+
+    const hints = document.querySelectorAll('[data-bookmark-hint]');
+    expect(hints).toHaveLength(1);
+    expect(hints[0]!.className).toContain('invisible');
+    expect(hints[0]!.className).toContain('group-hover/msg:visible');
+  });
+
+  it('clicking the hover hint PUTs a bookmark with the first-line label', async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (method === 'GET') return Promise.resolve(new Response(JSON.stringify({ bookmarks: [] }), { status: 200 }));
+      return Promise.resolve(new Response(JSON.stringify({
+        bookmark: { messageId: 'm1', label: 'First line of the message', messageCreatedAt: null, createdAt: 'a', updatedAt: 'a' },
+      }), { status: 200 }));
+    });
+    renderIcon(makeMessage());
+    await waitFor(() => expect(screen.getByRole('button')).toBeInTheDocument());
+
+    const hint = document.querySelector('[data-bookmark-hint]');
+    expect(hint).not.toBeNull();
+    fireEvent.click(hint!);
+
+    await waitFor(() => {
+      const putCall = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'PUT');
+      expect(putCall).toBeDefined();
+      expect(String(putCall?.[0])).toBe('/api/conversations/conv-a/bookmarks/m1');
+      expect(JSON.parse(String((putCall?.[1] as RequestInit).body))).toEqual({
+        label: 'First line of the message',
+        messageCreatedAt: '2026-01-01T00:00:00.000Z',
+      });
+    });
+  });
+
+  it('a bookmarked icon renders no hint element and a neutral text-foreground marker', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({
+      bookmarks: [{ messageId: 'm1', label: 'Saved label', messageCreatedAt: null, createdAt: 'a', updatedAt: 'a' }],
+    }), { status: 200 }));
+    renderIcon(makeMessage());
+
+    await waitFor(() => expect(screen.getByRole('button')).toHaveAttribute('aria-pressed', 'true'));
+    expect(document.querySelector('[data-bookmark-hint]')).toBeNull();
+    const marker = document.querySelector('svg.text-foreground');
+    expect(marker).not.toBeNull();
+    expect(document.querySelector('svg.text-primary')).toBeNull();
   });
 
   it('bookmarkable=false renders a non-button icon', () => {

@@ -10,6 +10,7 @@ import { Bot, Bookmark, User } from 'lucide-react';
 import type { ChatMessage } from '../chat-types';
 import { defaultBookmarkLabel, useConversationBookmarks, type ConversationBookmark } from './ConversationBookmarks';
 import { isNativeShell } from '../../../lib/nativeShell';
+import { Tooltip, TooltipProvider } from '../../shared/Tooltip';
 
 function BookmarkEditPopover({ bookmark, onSave, onRemove, onClose }: {
   bookmark: ConversationBookmark;
@@ -85,26 +86,42 @@ export function MessageRoleIcon({ message, role, bookmarkable, className }: {
     return <RoleGlyph size={14} className={className} aria-hidden="true" />;
   }
 
+  const tooltipText = bookmark ? `Bookmarked: ${bookmark.label}` : 'Bookmark this message';
+
   return (
     <span ref={wrapperRef} className={`relative inline-flex ${className ?? ''}`}>
-      <button
-        type="button"
-        className="inline-flex shrink-0 rounded border-0 bg-transparent p-0 opacity-70 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-        aria-pressed={!!bookmark}
-        aria-label={bookmark ? `Bookmarked: ${bookmark.label}` : 'Bookmark this message'}
-        title={bookmark ? `Bookmarked: ${bookmark.label}` : 'Bookmark this message'}
-        onClick={() => {
-          if (bookmark) {
-            setPopoverOpen((open) => !open);
-            return;
-          }
-          void ctx.add(message.id, defaultBookmarkLabel(message.text), message.createdAt);
-        }}
-      >
-        {bookmark
-          ? <Bookmark size={14} fill="currentColor" className="text-primary opacity-100" />
-          : <RoleGlyph size={14} />}
-      </button>
+      <TooltipProvider delayDuration={300}>
+        <Tooltip content={tooltipText} side="right">
+          <button
+            type="button"
+            className="relative inline-flex shrink-0 rounded border-0 bg-transparent p-0 opacity-70 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+            aria-pressed={!!bookmark}
+            aria-label={tooltipText}
+            onClick={() => {
+              if (bookmark) {
+                setPopoverOpen((open) => !open);
+                return;
+              }
+              void ctx.add(message.id, defaultBookmarkLabel(message.text), message.createdAt);
+            }}
+          >
+            {bookmark
+              ? <Bookmark size={14} fill="currentColor" className="text-foreground opacity-100" />
+              : (
+                <>
+                  <RoleGlyph size={14} />
+                  <span
+                    data-bookmark-hint=""
+                    aria-hidden="true"
+                    className="invisible absolute left-1/2 top-full mt-1 -translate-x-1/2 text-foreground group-hover/msg:visible group-focus-within/msg:visible [@media(hover:none)]:visible"
+                  >
+                    <Bookmark size={14} />
+                  </span>
+                </>
+              )}
+          </button>
+        </Tooltip>
+      </TooltipProvider>
       {popoverOpen && bookmark && (
         <BookmarkEditPopover
           bookmark={bookmark}
