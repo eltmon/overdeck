@@ -39,7 +39,7 @@ import { turnChangesByAnchor } from './messagesTimeline/turnChanges';
 import { BookmarksDrawer } from './bookmarks/BookmarksDrawer';
 import { EmbeddedBookmarksBar } from './bookmarks/BookmarksButton';
 import { BookmarkShortcuts } from './bookmarks/BookmarkShortcuts';
-import { markActiveConversationPanel } from './bookmarks/bookmarkShortcutTargets';
+import { clearActiveConversationPanelIfCurrent, markActiveConversationPanel } from './bookmarks/bookmarkShortcutTargets';
 import { isNativeShell } from '../../lib/nativeShell';
 import { useConversationMutations } from '../CommandDeck/useConversationMutations';
 import { ForkModal } from '../CommandDeck/ForkModal';
@@ -362,7 +362,8 @@ export function ConversationPanel({
   const archivePending = convMutations.isArchivePending(conversation.name);
   const native = isNativeShell(); // The phone app (PAN-4837): hide what its phone token cannot do.
   const panelRootRef = useRef<HTMLDivElement>(null);
-  const markThisPanelActive = useCallback(() => markActiveConversationPanel(panelRootRef.current), []);
+  const markThisPanelActive = () => markActiveConversationPanel(panelRootRef.current);
+  useEffect(() => () => clearActiveConversationPanelIfCurrent(panelRootRef.current), []);
   const handleArchive = useCallback(() => {
     convMutations.archive(conversation.name, { onSuccess: onArchived });
   }, [convMutations, conversation.name, onArchived]);
