@@ -479,4 +479,87 @@ describe('frontend telemetry wrapper', () => {
       expect(() => captureException(new Error('boom'), { action: 'merge' })).not.toThrow();
     });
   });
+
+  describe('capturePageview (PAN-6357)', () => {
+    const CONTEXT = {
+      client: 'desktop' as const,
+      platform: 'web' as const,
+      posthogKey: 'phc_test',
+      posthogHost: 'https://us.i.posthog.com',
+    };
+
+    it('sends one $pageview whose only explicit property is tab once consent is on', async () => {
+      const { initTelemetryFromConfig, capturePageview } = await import('../telemetry');
+      vi.stubEnv('MODE', 'production');
+      initTelemetryFromConfig({ enabled: true }, CONTEXT);
+
+      capturePageview('pipeline');
+
+      expect(posthogMock.capture).toHaveBeenCalledTimes(1);
+      expect(posthogMock.capture).toHaveBeenCalledWith('$pageview', { tab: 'pipeline' });
+      expect(Object.keys(posthogMock.capture.mock.calls[0]?.[1] as Record<string, unknown>)).toEqual(['tab']);
+    });
+
+    it('sends only the latest pageview queued before consent, once, after super properties', async () => {
+      const { initTelemetryFromConfig, capturePageview } = await import('../telemetry');
+      vi.stubEnv('MODE', 'production');
+
+      capturePageview('home');
+      capturePageview('pipeline');
+      initTelemetryFromConfig({ enabled: true }, CONTEXT);
+
+      expect(posthogMock.capture).toHaveBeenCalledTimes(1);
+      expect(posthogMock.capture).toHaveBeenCalledWith('$pageview', { tab: 'pipeline' });
+      const registerOrder = posthogMock.register.mock.invocationCallOrder[0] ?? 0;
+      const captureOrder = posthogMock.capture.mock.invocationCallOrder[0] ?? 0;
+      expect(registerOrder).toBeLessThan(captureOrder);
+    });
+
+    it('sends no $pageview with telemetry off', async () => {
+      const { initTelemetryFromConfig, capturePageview } = await import('../telemetry');
+      vi.stubEnv('MODE', 'production');
+      initTelemetryFromConfig({ effectiveEnabled: false }, CONTEXT);
+
+      capturePageview('pipeline');
+
+      expect(posthogMock.capture).not.toHaveBeenCalled();
+    });
+
+    it('drops a queued pageview when consent turns off', async () => {
+      const offModule = await import('../telemetry');
+      vi.stubEnv('MODE', 'production');
+      offModule.capturePageview('home');
+      offModule.initTelemetryFromConfig({ effectiveEnabled: false }, CONTEXT);
+      offModule.initTelemetryFromConfig({ enabled: true }, CONTEXT);
+      expect(posthogMock.capture).not.toHaveBeenCalled();
+
+      vi.resetModules();
+      vi.clearAllMocks();
+      posthogMock.has_opted_out_capturing.mockReturnValue(false);
+      const disableModule = await import('../telemetry');
+      vi.stubEnv('MODE', 'production');
+      disableModule.capturePageview('home');
+      disableModule.disableTelemetry();
+      disableModule.initTelemetryFromConfig({ enabled: true }, CONTEXT);
+      expect(posthogMock.capture).not.toHaveBeenCalled();
+    });
+
+    it('does not send in test mode', async () => {
+      const { initTelemetryFromConfig, capturePageview } = await import('../telemetry');
+      initTelemetryFromConfig({ enabled: true }, CONTEXT);
+
+      capturePageview('home');
+
+      expect(posthogMock.capture).not.toHaveBeenCalled();
+    });
+
+    it('returns when the SDK throws', async () => {
+      posthogMock.capture.mockImplementation(() => { throw new Error('sdk failure'); });
+      const { initTelemetryFromConfig, capturePageview } = await import('../telemetry');
+      vi.stubEnv('MODE', 'production');
+      initTelemetryFromConfig({ enabled: true }, CONTEXT);
+
+      expect(() => capturePageview('home')).not.toThrow();
+    });
+  });
 });
