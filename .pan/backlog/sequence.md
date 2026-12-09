@@ -1,11 +1,10 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-09T14:12:37Z · model: claude-opus-5-5 · open: 795_
+_Last sequenced: 2026-12-09T15:21:06Z · model: claude-opus-5-5 · open: 794_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6349 | S | medium | ok |  |  | Project tree words merged-awaiting-close-out rows 'Ready to merge'; word rows by derived state (ready/merged/closed). |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -803,10 +802,6 @@ _Last sequenced: 2026-12-09T14:12:37Z · model: claude-opus-5-5 · open: 795_
 
 ## Rationale detail
 
-### PAN-6349 (rank 1)
-
-New in-pipeline bug, pinned at rank 1 (the slot PAN-6218 vacated on close). The mislabel made the operator read merged, deployed issues as a merge queue; the fix is a small, verified label change in featureRowMeta.
-
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1123,6 +1118,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 
 PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
 
+### PAN-6084 (rank 19)
+
+Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1130,24 +1129,11 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-09T14:12:37Z",
+  "generatedAt": "2026-12-09T15:21:06Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 795,
+  "openCount": 794,
   "nodes": [
-    {
-      "issue": "PAN-6349",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Project tree words merged-awaiting-close-out rows 'Ready to merge'; word rows by derived state (ready/merged/closed).",
-      "rationale": "New in-pipeline bug, pinned at rank 1 (the slot PAN-6218 vacated on close). The mislabel made the operator read merged, deployed issues as a merge queue; the fix is a small, verified label change in featureRowMeta.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-5566",
       "rank": 7,
