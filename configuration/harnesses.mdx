@@ -245,11 +245,24 @@ could confuse a shell running `claude` directly.
 #### Switching Claude accounts
 
 A `/login` to another account stops every running Claude Code session at its
-next turn with "This session belongs to another account". The dashboard
-shows a banner listing them, and **Move all to this account** restarts each
-one on the new account with its history (the same transcript); the backlog
-sequencer runner is stopped and starts fresh on its next run. A busy session
-moves once it is idle, and a session that fails stays listed with its error.
+next turn with "This session belongs to another account". Overdeck moves each
+of those sessions to the new account the next time it is used, not all at
+once. A move restarts the session on the new account with its history (the
+same transcript). A session is used when:
+
+- you send it a message from the dashboard composer;
+- an agent message reaches it, through `pan tell` or pipeline feedback;
+- the pipeline resumes it with `pan resume`, `pan unpause` or `pan recover`;
+- Claude Code refuses its turn. Overdeck moves it within 15 seconds and
+  continues the refused turn.
+
+Overdeck never interrupts a busy session to move it. Its next turn is refused,
+and then it moves. The backlog sequencer runner is stopped and starts fresh on
+its next run. The dashboard shows a banner with the count, "Each moves the
+next time it is used". Each row has a **Move now** button, and **Move all now**
+moves every listed session at once. A failed move stays listed with its error,
+and the message that triggered it is not lost: the composer offers Resend, and
+`pan tell` keeps the text in the agent's mail.
 
 Overdeck launches Claude Code with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`, so
 a resumed session never stops on Claude Code's "belongs to another account"

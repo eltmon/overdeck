@@ -13,6 +13,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { isSameClaudeAccount, readClaudeLaunchAccount, readTranscriptAccountEvidence, type ClaudeLaunchAccount, type TranscriptAccountEvidence } from '../../../lib/claude-account.js';
+import { registerStrandedSessionMover, runInsideAccountMove, type StrandedUseOutcome, type StrandedUseTrigger } from '../../../lib/claude-account-use.js';
 import { readClaudeSignInIdentity, type ClaudeSignInIdentity } from '../../../lib/claude-auth.js';
 import { getAgentStateFilePath, listAgentStatesAsync, type AgentState } from '../../../lib/agents/agent-state-read.js';
 import { isSessionAtTurnBoundary } from '../../../lib/agents/liveness.js';
@@ -166,10 +167,18 @@ export function resetClaudeAccountSessionsForTests(): void {
   }
   queueDepsOverride = null;
   pendingPersist = Promise.resolve();
+  currentMove = null;
+  refusalMovedAt.clear();
+  refusalTickRunning = false;
+  if (refusalTimer) {
+    clearInterval(refusalTimer);
+    refusalTimer = null;
+  }
+  registerStrandedSessionMover(null);
 }
 
-/** Test seam: the deps `moveStrandedSessions` uses when the 15 s retry timer calls it on its own, with no caller to pass deps through. */
-export function setStrandedMoveDepsForTests(deps: Partial<MoveDeps> | null): void {
+/** Test seam: the deps the 15 s retry timer, the 15 s refusal timer and the registered use mover pass, with no caller to pass deps through. */
+export function setStrandedMoveDepsForTests(deps: Partial<UseMoveDeps> | null): void {
   queueDepsOverride = deps;
 }
 
@@ -413,6 +422,8 @@ const RELAUNCH_EXITED_ERROR = 'The relaunched session exited; open it to see why
 const RESTART_FAILED_ERROR = 'Restart failed; see the dashboard log';
 
 let moveRunning = false;
+/** The running move, so a use move can wait for it (PAN-6360 NFR-2). */
+let currentMove: Promise<MoveStrandedResult> | null = null;
 
 /**
  * Moves every stranded session (or just `keys`) onto the current sign-in,
@@ -427,104 +438,116 @@ export async function moveStrandedSessions(
 ): Promise<MoveStrandedResult> {
   if (moveRunning) throw new MoveAlreadyRunningError();
   moveRunning = true;
+  // PAN-6360: a delivery made inside a move (resumeAgent's continue prompt,
+  // a conversation's resume notice) must never start a second move.
+  const run = runInsideAccountMove(() => moveStrandedSessionsLocked(keys, overrides));
+  currentMove = run;
   try {
-    const deps: MoveDeps = { ...defaultMoveDeps, ...overrides };
-    const status = await listStrandedSessions(deps, { fresh: true });
-    const byKey = new Map(status.sessions.map((row) => [row.key, row]));
-
-    const result: MoveStrandedResult = { moved: [], busy: [], gone: [], failed: [] };
-    const fail = (row: StrandedSession, error: string): void => {
-      result.failed.push({ key: row.key, error });
-      recordStrandedMoveFailure(row.key, { kind: row.kind, label: row.label, issueId: row.issueId, error });
-    };
-    const succeed = (row: StrandedSession): void => {
-      result.moved.push(row.key);
-      clearStrandedMoveFailure(row.key);
-      unqueueStrandedMove(row.key);
-    };
-
-    const selected = (keys ?? [...byKey.keys()]).map((key) => byKey.get(key) ?? null);
-    if (keys) {
-      for (let i = 0; i < keys.length; i += 1) {
-        if (selected[i] === null) {
-          // Discovery unavailable (Herdr did not answer): an unmatched key's
-          // liveness is unknown, not confirmed absent. Leave it queued for
-          // the next retry tick instead of reporting it gone.
-          if (!status.discoveryAvailable) continue;
-          result.gone.push(keys[i]!);
-          unqueueStrandedMove(keys[i]!); // no longer listed; a moved-or-gone key always leaves the queue
-        }
-      }
-    }
-
-    for (const row of selected) {
-      if (!row) continue;
-      if (row.busy) {
-        result.busy.push(row.key);
-        queueStrandedMove(row.key, { kind: row.kind, label: row.label, issueId: row.issueId });
-        continue;
-      }
-      // Re-read turn state immediately before acting: the scan's busy:false
-      // can go stale while earlier rows wait (each conversation restart's own
-      // 10 s alive-check widens the window further). A short gap between this
-      // check and the close/restart call below remains either way. Only
-      // 'launched-on-old-account' rows can be busy by definition — busy is
-      // always false for 'refused'/'move-failed' regardless of turn state.
-      if (row.reason === 'launched-on-old-account' && !deps.isAtTurnBoundary(row.key)) {
-        result.busy.push(row.key);
-        queueStrandedMove(row.key, { kind: row.kind, label: row.label, issueId: row.issueId });
-        continue;
-      }
-
-      // One row's verb (e.g. the default stopAgent's Effect.runPromise over
-      // FsError | TmuxError) can reject outright; a per-row catch keeps that
-      // from ending the loop before every other row is attempted.
-      try {
-        if (row.kind === 'conversation') {
-          const conv = deps.listConversations().find((c) => c.tmuxSession === row.key);
-          if (!conv) {
-            fail(row, 'Conversation no longer exists');
-            continue;
-          }
-          const outcome = await deps.restartConversationSession(conv, { resolveSessionFile: deps.resolveConversationTranscriptPath });
-          if (outcome !== 'restarted') {
-            fail(row, RESTART_FAILED_ERROR);
-            continue;
-          }
-          await deps.sleep(10_000);
-          if (await deps.conversationHarnessAlive(row.key)) succeed(row);
-          else fail(row, RELAUNCH_EXITED_ERROR);
-          continue;
-        }
-
-        if (row.kind === 'runner') {
-          const close = await deps.stopAgent(row.key);
-          if (close.outcome === 'failed') fail(row, close.reason);
-          else succeed(row);
-          continue;
-        }
-
-        if (row.live) {
-          const close = await deps.stopAgent(row.key);
-          if (close.outcome === 'failed') {
-            fail(row, `Could not close the old pane: ${close.reason}`);
-            continue;
-          }
-        }
-        const resumed = await deps.resumeAgent(row.key);
-        if (resumed.success) succeed(row);
-        else fail(row, resumed.error ?? 'Resume failed');
-      } catch (error) {
-        fail(row, error instanceof Error ? error.message : String(error));
-      }
-    }
-
-    invalidateStrandedSessionsCache();
-    await pendingPersist;
-    return result;
+    return await run;
   } finally {
     moveRunning = false;
+    currentMove = null;
   }
+}
+
+async function moveStrandedSessionsLocked(
+  keys: readonly string[] | null,
+  overrides: Partial<MoveDeps>,
+): Promise<MoveStrandedResult> {
+  const deps: MoveDeps = { ...defaultMoveDeps, ...overrides };
+  const status = await listStrandedSessions(deps, { fresh: true });
+  const byKey = new Map(status.sessions.map((row) => [row.key, row]));
+
+  const result: MoveStrandedResult = { moved: [], busy: [], gone: [], failed: [] };
+  const fail = (row: StrandedSession, error: string): void => {
+    result.failed.push({ key: row.key, error });
+    recordStrandedMoveFailure(row.key, { kind: row.kind, label: row.label, issueId: row.issueId, error });
+  };
+  const succeed = (row: StrandedSession): void => {
+    result.moved.push(row.key);
+    clearStrandedMoveFailure(row.key);
+    unqueueStrandedMove(row.key);
+  };
+
+  const selected = (keys ?? [...byKey.keys()]).map((key) => byKey.get(key) ?? null);
+  if (keys) {
+    for (let i = 0; i < keys.length; i += 1) {
+      if (selected[i] === null) {
+        // Discovery unavailable (Herdr did not answer): an unmatched key's
+        // liveness is unknown, not confirmed absent. Leave it queued for
+        // the next retry tick instead of reporting it gone.
+        if (!status.discoveryAvailable) continue;
+        result.gone.push(keys[i]!);
+        unqueueStrandedMove(keys[i]!); // no longer listed; a moved-or-gone key always leaves the queue
+      }
+    }
+  }
+
+  for (const row of selected) {
+    if (!row) continue;
+    if (row.busy) {
+      result.busy.push(row.key);
+      queueStrandedMove(row.key, { kind: row.kind, label: row.label, issueId: row.issueId });
+      continue;
+    }
+    // Re-read turn state immediately before acting: the scan's busy:false
+    // can go stale while earlier rows wait (each conversation restart's own
+    // 10 s alive-check widens the window further). A short gap between this
+    // check and the close/restart call below remains either way. Only
+    // 'launched-on-old-account' rows can be busy by definition — busy is
+    // always false for 'refused'/'move-failed' regardless of turn state.
+    if (row.reason === 'launched-on-old-account' && !deps.isAtTurnBoundary(row.key)) {
+      result.busy.push(row.key);
+      queueStrandedMove(row.key, { kind: row.kind, label: row.label, issueId: row.issueId });
+      continue;
+    }
+
+    // One row's verb (e.g. the default stopAgent's Effect.runPromise over
+    // FsError | TmuxError) can reject outright; a per-row catch keeps that
+    // from ending the loop before every other row is attempted.
+    try {
+      if (row.kind === 'conversation') {
+        const conv = deps.listConversations().find((c) => c.tmuxSession === row.key);
+        if (!conv) {
+          fail(row, 'Conversation no longer exists');
+          continue;
+        }
+        const outcome = await deps.restartConversationSession(conv, { resolveSessionFile: deps.resolveConversationTranscriptPath });
+        if (outcome !== 'restarted') {
+          fail(row, RESTART_FAILED_ERROR);
+          continue;
+        }
+        await deps.sleep(10_000);
+        if (await deps.conversationHarnessAlive(row.key)) succeed(row);
+        else fail(row, RELAUNCH_EXITED_ERROR);
+        continue;
+      }
+
+      if (row.kind === 'runner') {
+        const close = await deps.stopAgent(row.key);
+        if (close.outcome === 'failed') fail(row, close.reason);
+        else succeed(row);
+        continue;
+      }
+
+      if (row.live) {
+        const close = await deps.stopAgent(row.key);
+        if (close.outcome === 'failed') {
+          fail(row, `Could not close the old pane: ${close.reason}`);
+          continue;
+        }
+      }
+      const resumed = await deps.resumeAgent(row.key);
+      if (resumed.success) succeed(row);
+      else fail(row, resumed.error ?? 'Resume failed');
+    } catch (error) {
+      fail(row, error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  invalidateStrandedSessionsCache();
+  await pendingPersist;
+  return result;
 }
 
 // ─── WI-10: move queue persistence and the 15 s retry timer ─────────────────
@@ -578,11 +601,11 @@ async function loadPersistedClaudeAccountMoves(): Promise<void> {
 
 const QUEUE_TICK_MS = 15_000;
 const QUEUE_MAX_AGE_MS = 30 * 60 * 1000;
-const QUEUE_EXPIRED_ERROR = 'Still busy after 30 minutes; click Move all again';
+const QUEUE_EXPIRED_ERROR = 'Still busy after 30 minutes; click Move now to retry';
 
 let queueTimer: ReturnType<typeof setTimeout> | null = null;
 /** Test seam only: deps for the timer's own `moveStrandedSessions` call, which has no caller to pass deps through. */
-let queueDepsOverride: Partial<MoveDeps> | null = null;
+let queueDepsOverride: Partial<UseMoveDeps> | null = null;
 
 function scheduleQueueTick(): void {
   if (queueTimer || strandedMoveQueue.size === 0) return;
@@ -617,3 +640,154 @@ async function queueTick(): Promise<void> {
   if (strandedMoveQueue.size > 0) scheduleQueueTick();
 }
 
+
+// ─── PAN-6360: move a stranded session when it is next used ─────────────────
+
+/** NFR-2: a use move waits this long for a running move, then lets the delivery go ahead unmoved. */
+const USE_MOVE_LOCK_WAIT_MS = 30_000;
+const REFUSAL_TICK_MS = 15_000;
+/** FR-4: a key the refusal watcher moved within this window and refused again is not moved again. */
+const REFUSAL_REMOVE_WINDOW_MS = 30 * 60 * 1000;
+const REFUSED_AGAIN_ERROR = 'Refused again after an automatic move; click Move now to retry';
+const RUNNER_STOPPED_ERROR = 'The sequencer runner was stopped to move it; its next run starts on the current Claude account';
+const COMPOSER_NOT_READY_ERROR = 'Moved to the current Claude account, but its composer did not appear; send the message again';
+/** D-3: the refused turn's message is already in the resumed history, so it is not pasted again. */
+export const REFUSAL_REDRIVE_MESSAGE =
+  'This session was still on your previous Claude account, so its last turn was refused. It now runs on the current account. Continue from where you left off.';
+
+export interface UseMoveDeps extends MoveDeps {
+  /** PAN-6224's readiness gate: wait for the restarted conversation's composer before anything is typed. */
+  waitForConversationComposer: (key: string) => Promise<boolean>;
+  /** Delivers the D-3 re-drive note to a moved conversation. */
+  deliverToConversation: (conv: LegacyConversation, message: string) => Promise<boolean>;
+}
+
+const defaultUseMoveDeps: UseMoveDeps = {
+  ...defaultMoveDeps,
+  waitForConversationComposer: async (key) => {
+    const { waitForClaudeResumeSurface } = await import('../../../lib/overdeck/claude-readiness.js');
+    try {
+      return (await waitForClaudeResumeSurface(key)).kind === 'composer';
+    } catch {
+      return false; // the harness exited while resuming
+    }
+  },
+  deliverToConversation: async (conv, message) => {
+    const { deliverAgentMessage } = await import('../../../lib/agents/delivery.js');
+    const { resolveConversationDeliveryMethod } = await import('../../../lib/overdeck/conversation-delivery.js');
+    const delivery = await deliverAgentMessage(conv.tmuxSession, message, 'claude-account-refusal-redrive', resolveConversationDeliveryMethod(conv));
+    return delivery.ok;
+  },
+};
+
+const refusalMovedAt = new Map<string, number>();
+let refusalTimer: ReturnType<typeof setInterval> | null = null;
+let refusalTickRunning = false;
+
+/** Waits for a running move to finish, until `deadline`. False on timeout. */
+async function waitForMoveLock(deadline: number): Promise<boolean> {
+  while (moveRunning) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => { timer = setTimeout(resolve, remaining); });
+    await Promise.race([currentMove?.then(() => undefined, () => undefined) ?? Promise.resolve(), timeout]);
+    clearTimeout(timer);
+  }
+  return true;
+}
+
+/**
+ * `moveStrandedSessions([key])` once no other move runs. Two waiters released
+ * by the same finished move race for the lock; the loser waits again. Null
+ * when the lock stayed taken for `USE_MOVE_LOCK_WAIT_MS`.
+ */
+async function moveWhenLockFree(key: string, deps: UseMoveDeps): Promise<MoveStrandedResult | null> {
+  const deadline = Date.now() + USE_MOVE_LOCK_WAIT_MS;
+  for (;;) {
+    if (!(await waitForMoveLock(deadline))) return null;
+    try {
+      return await moveStrandedSessions([key], deps);
+    } catch (error) {
+      if (!(error instanceof MoveAlreadyRunningError)) throw error;
+    }
+  }
+}
+
+/**
+ * Moves one stranded session because something is about to use it (PAN-6360
+ * D-2), through `moveStrandedSessions([key])`. A busy row is never
+ * interrupted (FR-5). A moved conversation must show its composer before the
+ * caller types into it (FR-4a).
+ */
+export async function moveStrandedSessionForUse(
+  key: string,
+  trigger: StrandedUseTrigger,
+  overrides: Partial<UseMoveDeps> = {},
+): Promise<StrandedUseOutcome> {
+  const deps: UseMoveDeps = { ...defaultUseMoveDeps, ...overrides };
+  const row = (await listStrandedSessions(deps)).sessions.find((session) => session.key === key);
+  if (!row) return { outcome: 'not-stranded' };
+  if (row.busy) return { outcome: 'busy' };
+  const result = await moveWhenLockFree(key, deps);
+  if (!result) {
+    console.warn(`[claude-account-sessions] ${key}: another move ran for 30 s; ${trigger} goes ahead without moving`);
+    return { outcome: 'skipped' };
+  }
+  const failure = result.failed.find((entry) => entry.key === key);
+  if (failure) return { outcome: 'failed', error: failure.error };
+  if (result.busy.includes(key)) return { outcome: 'busy' };
+  if (!result.moved.includes(key)) return { outcome: 'not-stranded' };
+  console.log(`[claude-account-sessions] ${key}: moved to the current Claude account on ${trigger}`);
+  if (row.kind === 'runner') return { outcome: 'failed', error: RUNNER_STOPPED_ERROR };
+  if (row.kind === 'conversation' && !(await deps.waitForConversationComposer(key))) {
+    return { outcome: 'failed', error: COMPOSER_NOT_READY_ERROR };
+  }
+  return { outcome: 'moved' };
+}
+
+/**
+ * FR-4: one refusal-watcher pass. A live `refused` row with no failure gets a
+ * use move; a moved conversation gets the D-3 re-drive note (an agent is
+ * re-driven by resumeAgent's own continue prompt, a runner restarts on its
+ * next trigger). A key refused again within 30 minutes of an automatic move
+ * becomes a failure instead of moving in a loop.
+ */
+export async function runRefusalTick(overrides: Partial<UseMoveDeps> = {}): Promise<void> {
+  if (refusalTickRunning) return;
+  refusalTickRunning = true;
+  try {
+    const deps: UseMoveDeps = { ...defaultUseMoveDeps, ...overrides };
+    const status = await listStrandedSessions(deps);
+    const now = Date.now();
+    for (const [key, at] of refusalMovedAt) if (now - at > REFUSAL_REMOVE_WINDOW_MS) refusalMovedAt.delete(key);
+    for (const row of status.sessions) {
+      if (row.reason !== 'refused' || !row.live || row.lastError) continue;
+      if (refusalMovedAt.has(row.key)) {
+        recordStrandedMoveFailure(row.key, { kind: row.kind, label: row.label, issueId: row.issueId, error: REFUSED_AGAIN_ERROR });
+        invalidateStrandedSessionsCache();
+        continue;
+      }
+      const outcome = await moveStrandedSessionForUse(row.key, 'refusal', deps);
+      if (outcome.outcome !== 'moved') continue;
+      refusalMovedAt.set(row.key, Date.now());
+      if (row.kind !== 'conversation') continue;
+      const conv = deps.listConversations().find((c) => c.tmuxSession === row.key);
+      if (!conv || !(await deps.deliverToConversation(conv, REFUSAL_REDRIVE_MESSAGE))) {
+        console.warn(`[claude-account-sessions] ${row.key}: moved after a refusal, but the re-drive note was not delivered`);
+      }
+    }
+  } catch (error) {
+    console.warn(`[claude-account-sessions] refusal tick failed: ${error instanceof Error ? error.message : String(error)}`);
+  } finally {
+    refusalTickRunning = false;
+  }
+}
+
+/** Primary dashboard only: registers the in-process mover and starts the 15 s refusal watcher. */
+export function startClaudeAccountUseTriggers(): void {
+  registerStrandedSessionMover((key, trigger) => moveStrandedSessionForUse(key, trigger, queueDepsOverride ?? {}));
+  if (refusalTimer) return;
+  refusalTimer = setInterval(() => { void runRefusalTick(queueDepsOverride ?? {}); }, REFUSAL_TICK_MS);
+  refusalTimer.unref?.();
+}
