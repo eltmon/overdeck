@@ -76,18 +76,27 @@ describe('ConversationBookmarksProvider', () => {
     expect(result.current?.byMessageId.get('m2')?.label).toBe('Second');
   });
 
-  it('a failed GET yields an empty list and no toast', async () => {
+  it('a failed GET yields a non-null context with an empty list and no toast', async () => {
     fetchMock.mockResolvedValue(new Response('{}', { status: 500 }));
     const { result } = setup('conv-b');
     await waitFor(() => expect(result.current?.bookmarks).toEqual([]));
+    expect(result.current).not.toBeNull();
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it('a rejected fetch yields an empty list and no toast', async () => {
+  it('a rejected fetch yields a non-null context with an empty list and no toast', async () => {
     fetchMock.mockRejectedValue(new Error('network down'));
     const { result } = setup('conv-c');
     await waitFor(() => expect(result.current?.bookmarks).toEqual([]));
+    expect(result.current).not.toBeNull();
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('a 404 GET makes useConversationBookmarks() null after it settles, with no retry', async () => {
+    fetchMock.mockResolvedValue(new Response('{}', { status: 404 }));
+    const { result } = setup('conv-404');
+    await waitFor(() => expect(result.current).toBeNull());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('add PUTs the encoded message id and updates the list', async () => {

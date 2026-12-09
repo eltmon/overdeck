@@ -50,13 +50,18 @@ export function defaultBookmarkLabel(text: string): string {
 
 const ConversationBookmarksContext = createContext<ConversationBookmarksValue | null>(null);
 
+/** Thrown by fetchBookmarks when the GET answers 404: this transcript has no bookmarks route. */
+export class BookmarksUnavailableError extends Error {}
+
 async function fetchBookmarks(conversationName: string): Promise<ConversationBookmark[]> {
   try {
     const res = await fetchWithTimeout(`/api/conversations/${encodeURIComponent(conversationName)}/bookmarks`);
+    if (res.status === 404) throw new BookmarksUnavailableError('Bookmarks unavailable for this conversation');
     if (!res.ok) return [];
     const data = (await res.json()) as { bookmarks?: ConversationBookmark[] };
     return data.bookmarks ?? [];
-  } catch {
+  } catch (err) {
+    if (err instanceof BookmarksUnavailableError) throw err;
     return [];
   }
 }
@@ -70,12 +75,14 @@ export function ConversationBookmarksProvider({ conversationName, children }: {
   const bookmarksQuery = useQuery({
     queryKey,
     queryFn: () => fetchBookmarks(conversationName),
+    retry: false,
   });
   const bookmarks = bookmarksQuery.data ?? [];
   const byMessageId = useMemo(
     () => new Map(bookmarks.map((bookmark) => [bookmark.messageId, bookmark])),
     [bookmarks],
   );
+  const unavailable = bookmarksQuery.error instanceof BookmarksUnavailableError;
 
   const [listOpen, setListOpen] = useState(false);
   const [jumpRequest, setJumpRequest] = useState<BookmarkJumpRequest | null>(null);
@@ -158,7 +165,7 @@ export function ConversationBookmarksProvider({ conversationName, children }: {
   }), [conversationName, bookmarks, byMessageId, add, rename, remove, listOpen, jumpRequest, jumpTo, missingMessageId, resolveJump]);
 
   return (
-    <ConversationBookmarksContext.Provider value={value}>
+    <ConversationBookmarksContext.Provider value={unavailable ? null : value}>
       {children}
     </ConversationBookmarksContext.Provider>
   );
