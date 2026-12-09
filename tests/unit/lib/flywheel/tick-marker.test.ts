@@ -4,7 +4,9 @@ import {
   TICK_MARKER_PREFIX,
   findLastTick,
   formatTickMarker,
+  needsYouContext,
   parseTickMarker,
+  pickNeedsYouBlock,
   resolveNeedsYouItems,
   type TickMarker,
   type TickMarkerMessage,
@@ -195,5 +197,71 @@ describe('resolveNeedsYouItems (PAN-5198)', () => {
     expect(item?.context).toHaveLength(281);
     expect(item?.context).toBe(`… ${'b'.repeat(279)}`);
     expect(item?.context?.startsWith('…')).toBe(true);
+  });
+});
+
+const PAN_3290_ITEM = 'PAN-3290 has an empty leftover workspace, remove it or start the issue?';
+const PAN_3290_MESSAGE = [
+  'Tick 41 summary.',
+  '',
+  '- PAN-3290 has an empty leftover workspace (workspaces/feature-pan-3290, no commits, no PR). Remove it, or start the issue?',
+  '- PAN-6340 merged; the deploy ran clean.',
+  '',
+  'Bookmarks: PAN-6351 shipped the hover affordance on messages and a Bookmarks button in the conversation header, so bookmarks are now discoverable from every conversation. That closes the last open item in the bookmarks epic and leaves nothing pending on that front for the operator to decide today.',
+  'flywheel-tick: tick=41 pick=none phase=watch in-flight=none needs-you=PAN-3290 has an empty leftover workspace, remove it or start the issue?',
+].join('\n');
+const PAN_3290_PASSAGE = 'PAN-3290 has an empty leftover workspace (workspaces/feature-pan-3290, no commits, no PR). Remove it, or start the issue?';
+
+describe('needsYouContext passage (PAN-6356)', () => {
+  it('picks the item\'s own passage, not the message tail', () => {
+    const [item] = resolveNeedsYouItems([
+      { role: 'assistant', text: PAN_3290_MESSAGE, createdAt: '2026-12-09T00:00:00Z', id: 'm41' },
+    ]);
+    expect(item?.context).toBe(PAN_3290_PASSAGE);
+  });
+
+  it('a tie on ID count is broken by the block that shares more item words (D4)', () => {
+    const message = [
+      '- PAN-3290: no PR yet',
+      '- PAN-3290 has an empty leftover workspace, remove it or start the issue?',
+      'flywheel-tick: tick=1 pick=none phase=watch in-flight=none needs-you=PAN-3290 has an empty leftover workspace, remove it or start the issue?',
+    ].join('\n');
+    expect(needsYouContext(message, PAN_3290_ITEM)).toBe(
+      'PAN-3290 has an empty leftover workspace, remove it or start the issue?',
+    );
+  });
+
+  it('falls back to the word rule when the item has no IDs', () => {
+    const message = [
+      '- Unrelated note about deploys.',
+      '- Please restart the stalled review convoy for this batch.',
+      'flywheel-tick: tick=1 pick=none phase=watch in-flight=none needs-you=restart the stalled review convoy',
+    ].join('\n');
+    expect(needsYouContext(message, 'restart the stalled review convoy')).toBe(
+      'Please restart the stalled review convoy for this batch.',
+    );
+  });
+
+  it('returns exactly the previous tail output when nothing matches', () => {
+    const prose = `${'a'.repeat(120)}\n  ${'b'.repeat(279)}`;
+    const message = `${prose}\n${formatTickMarker({ tick: 4, pick: null, phase: 'watch', inFlight: [], needsYou: 'fix main' })}`;
+    expect(needsYouContext(message, 'fix main')).toBe(`… ${'b'.repeat(279)}`);
+  });
+
+  it('trims a long block around the matched ID, keeping it under the 280-character budget', () => {
+    const before = 'x'.repeat(400);
+    const after = 'y'.repeat(196);
+    const message = [
+      `${before} PAN-3290 ${after}`,
+      'flywheel-tick: tick=1 pick=none phase=watch in-flight=none needs-you=PAN-3290 needs a decision',
+    ].join('\n');
+    const context = needsYouContext(message, 'PAN-3290 needs a decision');
+    expect(context?.startsWith('…')).toBe(true);
+    expect(context).toContain('PAN-3290');
+    expect(context?.length).toBeLessThanOrEqual(282);
+  });
+
+  it('pickNeedsYouBlock returns null when no block qualifies', () => {
+    expect(pickNeedsYouBlock(['totally unrelated text'], 'PAN-9999 fix the widget')).toBeNull();
   });
 });
