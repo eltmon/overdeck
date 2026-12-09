@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6351",
   "created": "2026-12-09T17:05:14.231Z",
-  "updated": "2026-12-09T17:30:43.821Z",
+  "updated": "2026-12-09T17:30:50.964Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,6 +84,11 @@
     "shortcut-targets.ac4": {
       "status": "completed",
       "doneAt": "2026-12-09T17:30:43.820Z"
+    },
+    "header-button": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6351",
+      "claimedAt": "2026-12-09T17:30:50.964Z"
     }
   }
 }
