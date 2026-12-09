@@ -177,26 +177,42 @@ describe('SkillPacksSection', () => {
     expect(screen.queryByTestId('opt-in-reason')).toBeNull();
   });
 
-  it('sends an issue-level pack Off', async () => {
+  it('shows one switch and a source per pack below global, and no Inherit buttons (PAN-6358)', () => {
+    renderSection({ level: 'project', projectKey: 'tst', packs: [pack({ enabled: true, source: 'global', inherited: { enabled: true, source: 'global' } })] });
+    const row = within(packRow('mattpocock'));
+    expect(row.getByRole('switch', { name: 'mattpocock pack for this project' }).getAttribute('aria-checked')).toBe('true');
+    expect(packRow('mattpocock').querySelector('[data-skill-source]')?.textContent).toBe('on · global');
+    expect(row.getByRole('button', { name: 'Pin mattpocock pack on for this project' })).toBeTruthy();
+    expect(row.queryByRole('button', { name: /^Inherit/ })).toBeNull();
+    expect(row.queryByRole('group')).toBeNull();
+  });
+
+  it('turns an inherited-off pack on for the issue with the switch', async () => {
     renderSection({ level: 'issue', issueId: 'PAN-1', packs: [pack()] });
-    const group = within(packRow('mattpocock')).getByRole('group', { name: 'mattpocock pack at issue level' });
-    fireEvent.click(within(group).getByRole('button', { name: 'Off' }));
-    await waitFor(() => expect(putBodies).toEqual([{ level: 'issue', pack: 'mattpocock', enabled: false, issueId: 'PAN-1' }]));
+    const control = within(packRow('mattpocock')).getByRole('switch', { name: 'mattpocock pack for this issue' });
+    expect(control.getAttribute('aria-checked')).toBe('false');
+    expect(packRow('mattpocock').querySelector('[data-skill-source]')?.textContent).toBe('off · default');
+    fireEvent.click(control);
+    await waitFor(() => expect(putBodies).toEqual([{ level: 'issue', pack: 'mattpocock', enabled: true, issueId: 'PAN-1' }]));
     await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/skills/running-conversations?issue=PAN-1'));
   });
 
-  it('labels Inherit with the inherited pack value', () => {
-    renderSection({ level: 'project', projectKey: 'tst', packs: [pack({ inherited: { enabled: true, source: 'global' } })] });
-    expect(within(packRow('mattpocock')).getByRole('button', { name: 'Inherit (on via global)' })).toBeTruthy();
+  it('resets a pack set at this issue to the project setting', async () => {
+    renderSection({ level: 'issue', issueId: 'PAN-1', packs: [pack({ issue: false, inherited: { enabled: true, source: 'project' } })] });
+    expect(packRow('mattpocock').querySelector('[data-skill-source]')?.textContent).toBe('off · this issue');
+    fireEvent.click(within(packRow('mattpocock')).getByRole('button', { name: 'Reset mattpocock pack to the project setting' }));
+    await waitFor(() => expect(putBodies).toEqual([{ level: 'issue', pack: 'mattpocock', enabled: null, issueId: 'PAN-1' }]));
   });
 
-  it('labels a pack skill Inherit with the pack level it comes from', async () => {
-    const skills = [packSkill({ name: 'tdd', inherited: { enabled: true, source: 'project-pack' } })];
+  it('names the pack level a pack skill inherits from and turns it off with the switch', async () => {
+    const skills = [packSkill({ name: 'tdd', enabled: true, source: 'project-pack', inherited: { enabled: true, source: 'project-pack' } })];
     renderSection({ level: 'issue', issueId: 'PAN-1', packs: [pack({ skills })] });
     fireEvent.click(within(packRow('mattpocock')).getByRole('button', { name: 'mattpocock' }));
     const skillRow = document.querySelector('[data-pack-skill="mattpocock/tdd"]') as HTMLElement;
-    fireEvent.click(within(skillRow).getByRole('button', { name: 'Inherit (on via pack at project)' }));
-    await waitFor(() => expect(putBodies).toEqual([{ level: 'issue', skill: 'mattpocock/tdd', enabled: null, issueId: 'PAN-1' }]));
+    expect(skillRow.querySelector('[data-skill-source]')?.textContent).toBe('on · pack at project');
+    expect(within(skillRow).getByRole('button', { name: 'Pin mattpocock/tdd on for this issue' }).getAttribute('title')).toContain('pack setting');
+    fireEvent.click(within(skillRow).getByRole('switch', { name: 'mattpocock/tdd for this issue' }));
+    await waitFor(() => expect(putBodies).toEqual([{ level: 'issue', skill: 'mattpocock/tdd', enabled: false, issueId: 'PAN-1' }]));
     await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/skills/running-conversations?issue=PAN-1'));
   });
 

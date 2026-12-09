@@ -5,8 +5,9 @@
  * skill (`pack/skill`) with its own control. Pack skills are off unless a
  * pack toggle or a per-skill value turns them on, and opt-in skills ignore
  * the pack toggle. At global both controls are two-state switches; at
- * project and issue they are Inherit | On | Off. At the global level,
- * Available packs lists known packs not yet added (PAN-5540).
+ * project and issue they are the same switch, source and Pin or Reset that
+ * skill rows use (PAN-6358). At the global level, Available packs lists
+ * known packs not yet added (PAN-5540).
  *
  * PAN-6152 FR-10/11: a switch shows the requested value the moment it is clicked, with `Saving…`
  * beside it, and a successful save writes the PUT response into the panel's query instead of
@@ -21,7 +22,7 @@ import { cn } from '../../lib/utils';
 import { AddPacksDialog } from './AddPacksDialog';
 import { AvailablePacksSection, type AddPacksRequest } from './AvailablePacksSection';
 import { LiveLoadNotice } from './LiveLoadNotice';
-import { GroupHeader, LevelChoice, RowError as SaveError, SkillSwitch } from './SkillControls';
+import { GroupHeader, LevelSwitch, RowError as SaveError, SkillSwitch } from './SkillControls';
 import { beginSkillOverridesSave, skillOverridesKey, withoutKey } from './skillOverridesCache';
 
 // Declared here rather than imported: SkillOverridesPanel imports this module.
@@ -277,7 +278,7 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
                       label={`${pack.id} pack`}
                       checked={shownValue(packKey, pack.global === true) === true}
                       current={shownValue(packKey, pack[level])}
-                      inheritLabel={`Inherit (${pack.inherited.enabled ? 'on' : 'off'} via ${SOURCE_LABELS[pack.inherited.source]})`}
+                      inherited={pack.inherited}
                       saving={saving[packKey] === true}
                       onToggle={() => void save({ pack: pack.id }, shownValue(packKey, pack.global === true) !== true)}
                       onSet={value => void save({ pack: pack.id }, value)}
@@ -319,12 +320,7 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
                           <div
                             key={skill.id}
                             data-pack-skill={skill.id}
-                            className={cn(
-                              'list-row grid items-start gap-x-4 gap-y-1 px-3 py-2 pl-9',
-                              level === 'global'
-                                ? 'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(11rem,15rem)_minmax(0,1fr)_auto]'
-                                : 'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(11rem,15rem)_minmax(0,1fr)_auto_4.5rem]',
-                            )}
+                            className="list-row grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 px-3 py-2 pl-9 md:grid-cols-[minmax(11rem,15rem)_minmax(0,1fr)_auto]"
                           >
                             <div className="flex min-w-0 items-baseline gap-2 pt-px">
                               <span className={cn('truncate font-mono-ui text-[13px]', skill.enabled ? 'text-foreground' : 'text-muted-foreground')}>{skill.id}</span>
@@ -350,13 +346,12 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
                                 label={skill.id}
                                 checked={shownValue(skill.id, skill.enabled) === true}
                                 current={shownValue(skill.id, skill[level])}
-                                inheritLabel={`Inherit (${skill.inherited.enabled ? 'on' : 'off'} via ${SOURCE_LABELS[skill.inherited.source]})`}
+                                inherited={skill.inherited}
                                 saving={saving[skill.id] === true}
                                 onToggle={() => void save({ skill: skill.id }, shownValue(skill.id, skill.enabled) !== true)}
                                 onSet={value => void save({ skill: skill.id }, value)}
                               />
                             </div>
-                            {level !== 'global' && <StateCell enabled={skill.enabled} source={SOURCE_LABELS[skill.source]} />}
                           </div>
                         );
                       })}
@@ -377,32 +372,39 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
 
 interface PackControlProps {
   level: SkillOverrideLevel;
+  /** Pack or pack skill name, used in every accessible name. */
   label: string;
   checked: boolean;
   current: boolean | null;
-  inheritLabel: string;
+  inherited: { enabled: boolean; source: PackSkillSource };
   saving: boolean;
   onToggle: () => void;
   onSet: (value: boolean | null) => void;
 }
 
-function PackControl({ level, label, checked, current, inheritLabel, saving, onToggle, onSet }: PackControlProps) {
-  const control = level === 'global'
-    ? <SkillSwitch checked={checked} label={`${label} global`} disabled={saving} onToggle={onToggle} />
-    : <LevelChoice label={`${label} at ${level} level`} current={current} inheritLabel={inheritLabel} saving={saving} onSet={onSet} />;
+/** What Reset returns a pack or a pack skill to at project and issue level. */
+function aboveName(source: PackSkillSource): string {
+  if (source.endsWith('-pack')) return 'pack setting';
+  return source === 'project' ? 'project setting' : 'global setting';
+}
+
+function PackControl({ level, label, checked, current, inherited, saving, onToggle, onSet }: PackControlProps) {
   return (
     <span className="inline-flex items-center gap-2">
       {saving && <SavingNote />}
-      {control}
+      {level === 'global' ? (
+        <SkillSwitch checked={checked} label={`${label} global`} disabled={saving} onToggle={onToggle} />
+      ) : (
+        <LevelSwitch
+          skill={label}
+          level={level}
+          current={current}
+          inherited={{ on: inherited.enabled, from: SOURCE_LABELS[inherited.source] }}
+          above={aboveName(inherited.source)}
+          saving={saving}
+          onSet={onSet}
+        />
+      )}
     </span>
-  );
-}
-
-function StateCell({ enabled, source }: { enabled: boolean; source: string }) {
-  return (
-    <div className="hidden text-right font-mono-ui text-xs leading-5 md:block">
-      <span className={enabled ? 'text-foreground' : 'text-muted-foreground'}>{enabled ? 'on' : 'off'}</span>
-      <span className="block text-muted-foreground">{source}</span>
-    </div>
   );
 }

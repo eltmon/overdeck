@@ -52,6 +52,13 @@ describe('LevelSwitch', () => {
     expect(screen.getByRole('button', { name: 'Reset okf to the project setting' })).toBeInTheDocument();
   });
 
+  it('names the level above from the above prop when one is passed (PAN-6358)', () => {
+    render(
+      <LevelSwitch skill="pstack/unslop" level="issue" current={false} inherited={{ on: true, from: 'pack at issue' }} above="pack setting" saving={false} onSet={vi.fn()} />,
+    );
+    expect(screen.getByRole('button', { name: 'Reset pstack/unslop to the pack setting' }).getAttribute('title')).toBe('Reset to the pack setting (on)');
+  });
+
   it('the switch, Pin and Reset call onSet with the table value', () => {
     const row1 = vi.fn();
     const { container: c1 } = render(<LevelSwitch skill="okf" level="issue" current={null} inherited={{ on: true, from: 'global' }} saving={false} onSet={row1} />);
