@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6352",
   "created": "2026-12-09T17:30:52.931Z",
-  "updated": "2026-12-09T20:48:47.109Z",
+  "updated": "2026-12-09T20:48:53.405Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -210,6 +210,11 @@
     "account-banner.ac4": {
       "status": "completed",
       "doneAt": "2026-12-09T20:48:47.109Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6352",
+      "claimedAt": "2026-12-09T20:48:53.404Z"
     }
   }
 }
