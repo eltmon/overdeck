@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6351",
   "created": "2026-12-09T17:05:14.231Z",
-  "updated": "2026-12-09T17:11:33.442Z",
+  "updated": "2026-12-09T17:25:30.584Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -42,9 +42,26 @@
       "doneAt": "2026-12-09T17:11:19.594Z"
     },
     "hover-affordance": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6351",
-      "claimedAt": "2026-12-09T17:11:33.441Z"
+      "claimedAt": "2026-12-09T17:11:33.441Z",
+      "doneAt": "2026-12-09T17:25:30.584Z"
+    },
+    "hover-affordance.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-09T17:25:30.584Z"
+    },
+    "hover-affordance.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-09T17:25:30.584Z"
+    },
+    "hover-affordance.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-09T17:25:30.584Z"
+    },
+    "hover-affordance.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-09T17:25:30.584Z"
     }
   }
 }
