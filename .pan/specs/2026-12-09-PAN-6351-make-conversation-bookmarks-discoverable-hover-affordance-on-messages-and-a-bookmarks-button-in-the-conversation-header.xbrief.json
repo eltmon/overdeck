@@ -1,0 +1,816 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-09T16:51:49Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6351: Make conversation bookmarks discoverable: hover affordance on messages and a Bookmarks button in the conversation header",
+    "updated": "2026-12-09T17:04:06.147Z"
+  },
+  "plan": {
+    "id": "pan-6351",
+    "title": "Make conversation bookmarks discoverable: hover affordance on messages and a Bookmarks button in the conversation header",
+    "status": "proposed",
+    "uid": "7fad8a5d-9602-466d-80ba-4d8d4926f453",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-09T16:51:49Z",
+    "updated": "2026-12-09T17:04:06.147Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6351",
+        "label": "PAN-6351",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6351.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "conversation",
+      "bookmarks",
+      "discoverability",
+      "keyboard-shortcuts"
+    ],
+    "narratives": {
+      "Problem": "Conversation bookmarks (PAN-4498) work, but nothing shows they exist. The role icon that sets a bookmark gives no hint that it is clickable, and the list opens only from the header's ⋯ menu. Embedded conversation panels (Flywheel page, workspace view, Agents directory) hide the header and the drawer, so a bookmark set there can never be reopened. Transcripts with no conversation record (for example a work agent's session in the issue drawer) show a bookmark control whose every click 404s.",
+      "Proposal": "Follow .pan/drafts/PAN-6351.md: turn bookmarks off at the provider when the bookmarks GET answers 404 (no conversation record); add a hover/focus outline bookmark icon and a styled tooltip inside the existing role-icon button, with a neutral filled marker; add a Bookmarks button with a count to the conversation header; add an embedded Bookmarks bar plus the drawer inside embedded panels once a bookmark exists; register Ctrl+Alt+B (bookmark focused or last message) and Ctrl+Alt+Shift+B (show or hide bookmarks) as global shortcuts targeted at one panel, listed in the ? sheet under a new Conversation group; rewrite the drawer's empty state; capture a hover screenshot; update the conversation and keyboard-shortcut docs, the architecture doc and the changelog.",
+      "NonGoals": "- Server-side bookmarks for agent sessions without a conversations row (the control is removed there instead)\n- Changing bookmark behaviour for linked or vault conversations\n- Switching a terminal-mode panel to conversation view when a drawer entry is clicked\n- Closing the drawer automatically after a jump\n- A shortcut that removes a bookmark\n- Customisable shortcut keys\n- Adding a Bookmarks button to host headers outside ConversationPanel\n- Editing MessagesTimeline.tsx or changing .assistantMessageAvatar's own primary colour\n- Using text-primary, conversationAboutToggleActive or a rounded-full pill for any new bookmark UI\n- Fixing agentToConversation's hardcoded id -1 for agents that do have a conversation row"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Bookmarks turn off (null context) only when GET /api/conversations/:name/bookmarks answers 404; other failures and the loading state keep today's behaviour.",
+        "rationale": "Every bookmark route 404s unless getConversationByName finds a row by name. The client id is unreliable: agentToConversation hardcodes id -1, yet a read-only check of overdeck.db on 2026-12-09 found rows for review specialists (agent-pan-6349-review) and none for recent work agents (agent-pan-6300..6328). Asking the server keeps working review-agent bookmarks and removes the always-404 control, which satisfies the comment's rule that a bookmark you can set is one you can reach."
+      },
+      {
+        "summary": "Embedded panels get an EmbeddedBookmarksBar inside ConversationPanel that renders only when the conversation has at least one bookmark or the drawer is open.",
+        "rationale": "The bookmarks provider lives inside ConversationPanel, so host headers cannot read the count. Showing the bar only once a bookmark exists adds no chrome to empty embedded panes, while the hover icon still teaches bookmarking."
+      },
+      {
+        "summary": "Shortcuts are Ctrl+Alt+B (bookmark message) and Ctrl+Alt+Shift+B (show or hide bookmarks) on every platform, scope global.",
+        "rationale": "Chrome does not reserve them, no existing registration uses B, the Ctrl+Alt family matches the browser pane's keys, and global scope lets them work while focus is in the composer, where it usually sits."
+      },
+      {
+        "summary": "Tooltip uses the shared Radix Tooltip with a per-icon TooltipProvider(delayDuration 300) and drops the native title.",
+        "rationale": "Radix throws without a provider and none is mounted globally; ViewerChrome.tsx uses the same per-control provider. A styled tooltip appears in a Playwright screenshot, and a native title does not."
+      },
+      {
+        "summary": "The hover icon is a child span inside the existing role-icon button, hidden with Tailwind invisible and revealed by the row's group/msg hover or focus-within.",
+        "rationale": "One button keeps one accessible name, so the existing getByRole('button') tests stay valid; visibility hidden prevents clicks on an invisible target; absolute positioning avoids layout shift."
+      },
+      {
+        "summary": "The filled bookmarked marker changes from text-primary to text-foreground; counts use text-muted-foreground.",
+        "rationale": "The issue asks for neutral icons, and the style guide reserves --primary for a machine that is working."
+      },
+      {
+        "summary": "Skip the clickable-mockup round from operator memory ui-discoverability-is-the-priority.",
+        "rationale": "The issue prescribes the design element by element; the PR's committed light/dark hover screenshots serve as the visual check."
+      },
+      {
+        "summary": "The hover screenshot is captured from the branch frontend via Vite dev server proxied to the live :3011 dashboard, saved under images/dashboard/ and embedded in docs and the PR body.",
+        "rationale": "vite.config.ts proxies /api and /ws to 127.0.0.1:3011, so no operator dashboard restart is needed; committing the PNGs gives the PR a durable image link and gives the docs page its picture."
+      }
+    ],
+    "metadata": {
+      "prd": ".pan/drafts/PAN-6351.md",
+      "canonicalFilename": "2026-12-09-PAN-6351-make-conversation-bookmarks-discoverable-hover-affordance-on-messages-and-a-bookmarks-button-in-the-conversation-header.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "gate-provider",
+        "title": "Turn bookmarks off when the bookmarks GET answers 404",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T16:51:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6351",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/bookmarks/ConversationBookmarks.tsx",
+            "src/dashboard/frontend/src/components/chat/bookmarks/__tests__/ConversationBookmarks.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/bookmarks/__tests__/ConversationBookmarks.test.tsx src/components/chat/bookmarks/__tests__/MessageRoleIcon.test.tsx src/components/chat/__tests__/ConversationPanel.test.tsx src/components/chat/__tests__/ConversationPanel.native.test.tsx src/components/chat/__tests__/MessagesTimeline.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the five test files report all tests green, including the new 404 case",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 with decisions D-1 and D-2. In ConversationBookmarks.tsx export `class BookmarksUnavailableError extends Error {}`; in fetchBookmarks throw it when `res.status === 404` (before the existing `if (!res.ok) return [];`) and make the catch block rethrow it while still returning [] for every other error; add `retry: false` to the useQuery; compute `const unavailable = bookmarksQuery.error instanceof BookmarksUnavailableError;` and provide `unavailable ? null : value` as the context value, keeping every hook call unconditional and keeping the normal value while loading. Do not gate on conversation.id (agentToConversation sets id -1 even for review specialists that have rows). Do not touch ConversationPanel.tsx. Add ConversationBookmarks.test.tsx cases: a 404 GET makes useConversationBookmarks() null after waitFor and fetch is called exactly once; the existing 500 and rejected-fetch tests still give a non-null context with bookmarks []."
+        },
+        "items": [
+          {
+            "id": "gate-provider.ac1",
+            "title": "Given a 404 bookmarks GET, useConversationBookmarks() returns null after the query settles and fetch is called exactly once (no retry)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-provider.ac2",
+            "title": "Given a 500 GET or a rejected fetch, the context stays non-null and bookmarks returns [] (existing tests stay green)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-provider.ac3",
+            "title": "While the first GET is still pending, the provider returns a non-null context, so the existing MessageRoleIcon, MessagesTimeline and ConversationPanel tests stay green",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "add-result",
+        "title": "Make the bookmarks context's add() resolve true on success and false on failure",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-09T16:51:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6351",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/bookmarks/ConversationBookmarks.tsx",
+            "src/dashboard/frontend/src/components/chat/bookmarks/__tests__/ConversationBookmarks.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/bookmarks/__tests__/ConversationBookmarks.test.tsx src/components/chat/bookmarks/__tests__/MessageRoleIcon.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files report all tests green",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 and D-11. putBookmark returns true after setQueryData and false in its catch block (the error toast stays). The ConversationBookmarksValue interface's add becomes `Promise<boolean>`; rename stays `Promise<void>` by wrapping (`async (...) => { await putBookmark(...); }`). MessageRoleIcon's `void ctx.add(...)` call keeps compiling. Add tests: add() resolves true for a 200 PUT that returns a bookmark, and false for a 500 PUT."
+        },
+        "items": [
+          {
+            "id": "add-result.ac1",
+            "title": "Given a 200 PUT response with a bookmark, add() resolves true and the bookmark appears in the list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-result.ac2",
+            "title": "Given a 500 PUT response, add() resolves false and toast.error is called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hover-affordance",
+        "title": "Show an outline bookmark icon and tooltip on message hover or focus, with a neutral filled marker",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T16:51:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6351",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/bookmarks/MessageRoleIcon.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.tsx",
+            "src/dashboard/frontend/src/components/chat/bookmarks/__tests__/MessageRoleIcon.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/bookmarks/__tests__/MessageRoleIcon.test.tsx src/components/chat/__tests__/MessagesTimeline.test.tsx",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "MessageRoleIcon.test.tsx and MessagesTimeline.test.tsx report all tests green, including the new hint and neutral-marker tests",
+            "typecheck exits 0",
+            "lint exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 and D-3/D-4/D-5. In messageRows.tsx, change the final `<div className={styles.userMessageRow}>` of UserMessageRow and the `<div className={styles.assistantMessageRow}>` of AssistantMessageRow to add the Tailwind named group `group/msg` and, always on these two normal render paths, `data-message-id={message.id}` (the shortcut checks bookmarkability itself); leave the subagent, held and scheduled branches alone. In MessageRoleIcon.tsx's interactive branch: give the button `relative`; wrap it in `<TooltipProvider delayDuration={300}><Tooltip content={tooltipText} side=\"right\">` from components/shared/Tooltip.tsx; remove the `title` attribute but keep aria-label, aria-pressed and onClick; when not bookmarked, render inside the button after the role glyph `<span data-bookmark-hint=\"\" aria-hidden=\"true\" className=\"invisible absolute left-1/2 top-full mt-1 -translate-x-1/2 text-foreground group-hover/msg:visible group-focus-within/msg:visible [@media(hover:none)]:visible\"><Bookmark size={14} /></span>`; change the bookmarked marker class from `text-primary opacity-100` to `text-foreground opacity-100`. Update MessageRoleIcon.test.tsx line 105 to assert aria-label instead of title, and add tests for the hint and the neutral marker. The hint uses text-foreground because the button (opacity-70) and wrapper (0.7) compound to about 0.5 opacity; that quiet strength is intended (PRD D-4)."
+        },
+        "items": [
+          {
+            "id": "hover-affordance.ac1",
+            "title": "An unbookmarked bookmarkable icon renders exactly one [data-bookmark-hint] element whose class contains invisible and group-hover/msg:visible",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hover-affordance.ac2",
+            "title": "When the [data-bookmark-hint] element is clicked, the component sends a PUT to /api/conversations/conv-a/bookmarks/m1 with the first-line label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hover-affordance.ac3",
+            "title": "A bookmarked icon renders no hint element, its svg has class text-foreground and not text-primary, and its button has aria-label 'Bookmarked: Saved label' and no title attribute",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hover-affordance.ac4",
+            "title": "messageRows.tsx renders the user and assistant message row divs with group/msg in className and a data-message-id attribute equal to the message id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shortcut-targets",
+        "title": "Add the bookmark shortcut keys and pure target-resolution helpers",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T16:51:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6351",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "shortcuts-register",
+            "header-button",
+            "empty-state"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/bookmarks/bookmarkShortcutTargets.ts",
+            "src/dashboard/frontend/src/components/chat/bookmarks/__tests__/bookmarkShortcutTargets.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/bookmarks/__tests__/bookmarkShortcutTargets.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "bookmarkShortcutTargets.test.ts reports all tests green",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 with decision rules D-8, D-9 and D-10. Create bookmarkShortcutTargets.ts exporting BOOKMARK_MESSAGE_KEYS ({ mac: 'Ctrl+Alt+B', other: 'Ctrl+Alt+B' }), BOOKMARKS_LIST_KEYS ({ mac: 'Ctrl+Alt+Shift+B', other: 'Ctrl+Alt+Shift+B' }) typed as ShortcutKeys from lib/shortcuts/keys.ts; isBookmarkableMessage(message, streaming) and lastBookmarkableMessage(messages, streaming) applying every D-10 skip rule (optimistic id prefix, deliveryState subagent/held/scheduled, slash-command / summary-fork / reviewer-context user messages via @overdeck/contracts helpers, an assistant message with no completedAt while streaming, roles other than user/assistant); markActiveConversationPanel(el) storing a module-level last-active element; isShortcutTargetPanel(root, event) implementing the four D-9 steps using focusElementOf from lib/shortcuts/registry.ts and closest('[data-conversation-panel]'); focusedMessageId(root, event) returning the focus element's closest [data-message-id] value only when that element is inside root. Write unit tests for every rule."
+        },
+        "items": [
+          {
+            "id": "shortcut-targets.ac1",
+            "title": "lastBookmarkableMessage returns the last finished user or assistant message and skips optimistic ids, subagent/held/scheduled delivery states, slash-command user messages and a streaming assistant message without completedAt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shortcut-targets.ac2",
+            "title": "Given two [data-conversation-panel] roots A and B, isShortcutTargetPanel returns true only for A when focus is inside A, and only for the last-marked panel when focus is on document.body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shortcut-targets.ac3",
+            "title": "isShortcutTargetPanel returns false for a detached or null root, and returns true when no panel holds focus and no connected panel was marked active",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shortcut-targets.ac4",
+            "title": "focusedMessageId returns the data-message-id of the focus element inside root and returns null when the focus element is outside root",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "header-button",
+        "title": "Add a Bookmarks button with a count to the conversation header",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T16:51:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6351",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/bookmarks/BookmarksButton.tsx",
+            "src/dashboard/frontend/src/components/chat/bookmarks/__tests__/BookmarksButton.test.tsx",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeader.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/chat/__tests__/ConversationPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/bookmarks/__tests__/BookmarksButton.test.tsx src/components/chat/__tests__/ConversationPanel.test.tsx src/components/chat/__tests__/ConversationPanel.native.test.tsx src/components/chat/bookmarks/__tests__/BookmarksDrawer.test.tsx",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "the four test files report all tests green",
+            "typecheck exits 0",
+            "lint exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "FR-12",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 and D-6. Create BookmarksButton.tsx exporting BookmarksButton: read useConversationBookmarks(), return null on a null context, render `<button type=\"button\" className={styles.conversationAboutToggle}>` with a lucide Bookmark icon (size 14), `<span className={styles.bookmarksButtonLabel}>Bookmarks</span>`, and, when the count is above 0, `<span className=\"rounded-sm border border-border px-1 text-[11px] tabular-nums text-muted-foreground\">{count}</span>`; aria-label 'Bookmarks' or 'Bookmarks, N saved'; aria-expanded={listOpen}; title `Show or hide bookmarks (${formatSpec(BOOKMARKS_LIST_KEYS[platform], platform)})`; onClick toggles setListOpen. Never use conversationAboutToggleActive. Render <BookmarksButton /> in ConversationHeader.tsx immediately before the `{/* Overflow menu` block. Add `@container (max-width: 640px) { .conversationHeaderContainer .bookmarksButtonLabel { display: none; } }` to command-deck.module.css near the other header container queries. Tests: BookmarksButton.test.tsx (0 bookmarks: name 'Bookmarks', no count; 3 bookmarks: 'Bookmarks, 3 saved' with text 3; click sets aria-expanded true and the drawer list renders; clicking an entry in that list calls jumpTo with its message id, observed through a probe component reading useConversationBookmarks().jumpRequest). In ConversationPanel.test.tsx, drop 'Show bookmarks' from the PAN-5291 row-1 test at line 452 and add a test that a non-embedded panel renders button /^Bookmarks/. The native-shell test file must stay green: the button still renders in the native shell."
+        },
+        "items": [
+          {
+            "id": "header-button.ac1",
+            "title": "Given zero bookmarks, a non-embedded ConversationPanel renders a header button named 'Bookmarks' with no count text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-button.ac2",
+            "title": "Given three bookmarks, the header button is named 'Bookmarks, 3 saved' and contains the text 3 with class text-muted-foreground",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-button.ac3",
+            "title": "When the header button is clicked, aria-expanded becomes true and the drawer renders the list named Bookmarks; clicking an entry in that list calls the context's jumpTo with that entry's message id (asserted with a context probe in BookmarksButton.test.tsx)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-button.ac4",
+            "title": "command-deck.module.css contains a 640px container query that hides .bookmarksButtonLabel inside .conversationHeaderContainer, and the button never carries conversationAboutToggleActive",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "embedded-entry",
+        "title": "Render a Bookmarks bar and the drawer inside embedded conversation panels",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T16:51:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6351",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/bookmarks/BookmarksButton.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ConversationPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/ConversationPanel.test.tsx src/components/chat/__tests__/ConversationPanel.native.test.tsx src/components/chat/bookmarks/__tests__/BookmarksButton.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files report all tests green, including the new embedded and id=-1 cases",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 and D-7. Add EmbeddedBookmarksBar to BookmarksButton.tsx: return null when the context is null or when bookmarks.length === 0 && !listOpen; otherwise render `<div className=\"flex justify-end border-b border-border px-3 py-1\"><BookmarksButton /></div>`. In ConversationPanel.tsx replace `{!embedded && <BookmarksDrawer />}` with `{embedded && <EmbeddedBookmarksBar />}` followed by an unconditional `<BookmarksDrawer />`. Add ConversationPanel.test.tsx cases: embedded with one bookmark renders button /^Bookmarks, 1 saved/ and clicking it renders the list; embedded with zero bookmarks renders no button named /^Bookmarks/; a panel whose GET .../bookmarks answers 404 renders no button whose name matches /Bookmark/ (neither the header button nor a role-icon button). Keep the existing 'hides the ⋯ menu when the panel is embedded' test green."
+        },
+        "items": [
+          {
+            "id": "embedded-entry.ac1",
+            "title": "Given an embedded ConversationPanel whose bookmarks GET returns one bookmark, it renders a button named 'Bookmarks, 1 saved', and clicking it renders the list named Bookmarks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "embedded-entry.ac2",
+            "title": "Given an embedded panel with zero bookmarks, no button matching /^Bookmarks/ renders and the ⋯ menu button stays absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "embedded-entry.ac3",
+            "title": "Given a bookmarks GET that answers 404, the panel renders no button whose name matches /Bookmark/, neither in the header nor on any message row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shortcuts-register",
+        "title": "Register the two bookmark shortcuts per panel and list them in the ? sheet",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T16:51:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6351",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/bookmarks/BookmarkShortcuts.tsx",
+            "src/dashboard/frontend/src/components/chat/bookmarks/__tests__/BookmarkShortcuts.test.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/lib/shortcuts/registry.ts",
+            "src/dashboard/frontend/src/lib/shortcuts/ShortcutsSheet.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/bookmarks/__tests__/BookmarkShortcuts.test.tsx src/lib/shortcuts/__tests__/ShortcutsSheet.test.tsx src/lib/shortcuts/__tests__/registry.test.ts src/components/chat/__tests__/ConversationPanel.test.tsx",
+            "npm run typecheck",
+            "npm run lint",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "the four test files report all tests green",
+            "typecheck exits 0",
+            "lint exits 0",
+            "lint-file-size.sh exits 0 with ConversationPanel.tsx at most 25 lines longer than on origin/main"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-12",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 with D-11, D-12, D-13. Add 'Conversation' to ShortcutGroup in lib/shortcuts/registry.ts and set ShortcutsSheet's GROUP_ORDER to ['General', 'Conversation', 'Navigation', 'Tabs', 'Files', 'Safety']. Create BookmarkShortcuts.tsx (returns null): read useConversationBookmarks(); register nothing when it is null; keep messages/streaming/ctx in refs; register via useShortcut memoized defs 'conversation.bookmark-message' (BOOKMARK_MESSAGE_KEYS, scope global, label 'Bookmark message', group 'Conversation', only when canAdd) and 'conversation.bookmarks-list' (BOOKMARKS_LIST_KEYS, scope global, label 'Show or hide bookmarks', group 'Conversation'), each with `when: (e) => isShortcutTargetPanel(rootRef.current, e)`. bookmark-message run: id = focusedMessageId(root, e) if that message is bookmarkable, else lastBookmarkableMessage(messages, streaming); none => toast('No message to bookmark yet'); already in byMessageId => toast(`Already bookmarked: ${label}`) with no request; else `if (await ctx.add(id, defaultBookmarkLabel(text), createdAt)) toast.success(`Bookmarked: ${label}`)`. In ConversationPanel.tsx add panelRootRef, and on the root `<div className={styles.conversationTerminal}>` add ref, data-conversation-panel=\"\", onPointerDownCapture and onFocusCapture calling markActiveConversationPanel(panelRootRef.current); render `<BookmarkShortcuts rootRef={panelRootRef} messages={headerMessages} streaming={isWorking} canAdd={!native && !selectedSubagent && (viewMode === 'conversation' || !showTerminal)} />` as the root div's first child. Tests use installShortcutListener()/resetShortcutsForTests() and fireEvent.keyDown(window, { key: 'b', code: 'KeyB', ctrlKey: true, altKey: true }); no real timers."
+        },
+        "items": [
+          {
+            "id": "shortcuts-register.ac1",
+            "title": "When Ctrl+Alt+B fires with no focused message, the component sends a PUT for the last bookmarkable message and calls toast.success with 'Bookmarked: <label>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shortcuts-register.ac2",
+            "title": "When Ctrl+Alt+B fires with focus inside [data-message-id=\"m1\"], the PUT targets m1; when m1 is already bookmarked, no PUT is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shortcuts-register.ac3",
+            "title": "When Ctrl+Alt+Shift+B fires, the drawer list opens, and with canAdd={false} Ctrl+Alt+B sends no PUT while Ctrl+Alt+Shift+B still opens the list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shortcuts-register.ac4",
+            "title": "Given two mounted panels with focus inside panel B, Ctrl+Alt+B sends a PUT for B's conversation only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shortcuts-register.ac5",
+            "title": "Given a mounted BookmarkShortcuts, the rendered ShortcutsSheet shows 'Bookmark message' and 'Show or hide bookmarks' inside the section labelled Conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "empty-state",
+        "title": "Rewrite the bookmarks drawer empty state to explain how to add a bookmark",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-09T16:51:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6351",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/bookmarks/BookmarksDrawer.tsx",
+            "src/dashboard/frontend/src/components/chat/bookmarks/__tests__/BookmarksDrawer.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/bookmarks/__tests__/BookmarksDrawer.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BookmarksDrawer.test.tsx reports all tests green with the new empty-state string",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. In BookmarksDrawer.tsx replace 'No bookmarks yet. Click the icon beside a message to bookmark it.' with `No bookmarks yet. Hover a message and click the bookmark icon beside it, or press ${keys} to bookmark the last message.` where keys = formatSpec(BOOKMARK_MESSAGE_KEYS[currentPlatform()]!, currentPlatform()) (lib/shortcuts/keys.ts). In the native shell (isNativeShell()) render only 'No bookmarks yet.'. Update the assertion at BookmarksDrawer.test.tsx line 146 to the new text for the non-mac platform (keys print as 'Ctrl Alt B') and add a native-shell case."
+        },
+        "items": [
+          {
+            "id": "empty-state.ac1",
+            "title": "Given zero bookmarks on a non-mac platform, the open drawer renders 'No bookmarks yet. Hover a message and click the bookmark icon beside it, or press Ctrl Alt B to bookmark the last message.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "empty-state.ac2",
+            "title": "Given the native shell and zero bookmarks, the open drawer renders exactly 'No bookmarks yet.' and contains no 'Hover a message' text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hover-screenshot",
+        "title": "Capture light and dark Playwright screenshots of the hover state",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-09T16:51:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6351",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "images/dashboard/conversation-bookmark-hover-light.png",
+            "images/dashboard/conversation-bookmark-hover-dark.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "file images/dashboard/conversation-bookmark-hover-light.png images/dashboard/conversation-bookmark-hover-dark.png"
+          ],
+          "expected_outputs": [
+            "file reports both paths as PNG image data"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9 and D-15. After hover-affordance and header-button are committed, run this branch's frontend with `npx vite --port <free port>` from src/dashboard/frontend (it proxies /api and /ws to the live dashboard on 127.0.0.1:3011; never restart the operator's dashboard). Use an isolated Playwright browser and profile (never another agent's session) with the overdeck_session cookie (HMAC-SHA256 of the internal token over 'overdeck-dashboard-session-v1', base64url, domain localhost). Open a real conversation, hover one finished assistant message, wait for the tooltip, and screenshot the panel in the light and dark themes. Hover only: never click a bookmark control on a real conversation. Save to images/dashboard/conversation-bookmark-hover-light.png and -dark.png, and inspect both PNGs yourself. Embedding them in the PR body happens after pan done opens the PR (see continue.json); it is not an acceptance criterion here. Implementation checkpoint: if the branch frontend cannot load a conversation this way, run `pan ask PAN-6351` with the error and the options tried, finish the items that do not depend on the screenshots, then wait for the answer; never hand the capture to the test role, which does not commit (the docs item depends on these images)."
+        },
+        "items": [
+          {
+            "id": "hover-screenshot.ac1",
+            "title": "images/dashboard/ contains conversation-bookmark-hover-light.png and conversation-bookmark-hover-dark.png, each showing the outline bookmark icon below an assistant role icon and the 'Bookmark this message' tooltip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hover-screenshot.ac2",
+            "title": "Each committed screenshot shows the header Bookmarks button in the same frame, and file reports both as PNG image data",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the bookmark hover icon, header and embedded buttons, shortcuts and changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-09T16:51:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6351",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "features/keyboard-shortcuts.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6351.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'Ctrl+Alt+B' features/keyboard-shortcuts.mdx",
+            "grep -n 'conversation-bookmark-hover-light.png' features/conversations.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "keyboard-shortcuts.mdx contains the Ctrl+Alt+B and Ctrl+Alt+Shift+B rows",
+            "conversations.mdx contains the ThemedImage for the hover screenshot"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. features/conversations.mdx: add a **Bookmarks** bullet to 'The header and status line' list (shows the count, opens the list, Ctrl Alt Shift B / ⌃⌥⇧B toggles it); change the capabilities table row at line 37 to 'Hover a message and click the bookmark icon below its role icon, or press `Ctrl Alt B`; reopen the list from the header's **Bookmarks** button'; rewrite '## Bookmarks' to cover the hover icon and tooltip, the neutral filled marker, the header button and count, the embedded bar on the Flywheel page, workspace view and Agents directory once a bookmark exists, both shortcuts, the empty-state hint, that \"A transcript Overdeck keeps no conversation record for, such as a work agent's session in the issue drawer, shows no bookmark controls.\" (use that sentence), and that the phone app reads but cannot add bookmarks; embed `<ThemedImage light=\"/images/dashboard/conversation-bookmark-hover-light.png\" dark=\"/images/dashboard/conversation-bookmark-hover-dark.png\" alt=\"...\"/>` importing ThemedImage from /snippets/themed-image.mdx as features/cloister.mdx does. features/keyboard-shortcuts.mdx: add two rows to the '## Shortcuts' table (Bookmark the focused or last message (in a conversation) `⌃⌥B` / `Ctrl+Alt+B`; Show or hide bookmarks (in a conversation) `⌃⌥⇧B` / `Ctrl+Alt+Shift+B`) and one sentence in 'Where shortcuts work' saying both work from the composer, act on the conversation you last clicked or focused, and appear in the ? sheet only while a conversation is open. docs/DASHBOARD-ARCHITECTURE.md line 122 bullet: add the bookmarkable predicate (a 404 from the bookmarks GET gives a null context via BookmarksUnavailableError), BookmarksButton/EmbeddedBookmarksBar, BookmarkShortcuts with data-conversation-panel targeting, and the Conversation shortcut group. changelog.d/pan-6351.md: one `#### Improved` bullet linking [#6351](https://github.com/eltmon/overdeck/issues/6351), format per changelog.d/README.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/conversations.mdx '## Bookmarks' section contains 'Hover a message', 'Ctrl Alt B', the header Bookmarks button, the embedded bar, the sentence about transcripts with no conversation record, and a ThemedImage referencing conversation-bookmark-hover-light.png",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "features/keyboard-shortcuts.mdx Shortcuts table contains rows for Ctrl+Alt+B and Ctrl+Alt+Shift+B with their macOS keys ⌃⌥B and ⌃⌥⇧B",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md bookmarks bullet names BookmarksButton, EmbeddedBookmarksBar, BookmarkShortcuts and BookmarksUnavailableError (the 404 gate)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6351.md contains one '#### Improved' heading with a bullet linking #6351, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "gate-provider",
+        "to": "add-result",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-provider",
+        "to": "embedded-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "shortcut-targets",
+        "to": "header-button",
+        "type": "blocks"
+      },
+      {
+        "from": "header-button",
+        "to": "embedded-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "shortcut-targets",
+        "to": "shortcuts-register",
+        "type": "blocks"
+      },
+      {
+        "from": "add-result",
+        "to": "shortcuts-register",
+        "type": "blocks"
+      },
+      {
+        "from": "embedded-entry",
+        "to": "shortcuts-register",
+        "type": "blocks"
+      },
+      {
+        "from": "shortcut-targets",
+        "to": "empty-state",
+        "type": "blocks"
+      },
+      {
+        "from": "hover-affordance",
+        "to": "hover-screenshot",
+        "type": "blocks"
+      },
+      {
+        "from": "header-button",
+        "to": "hover-screenshot",
+        "type": "blocks"
+      },
+      {
+        "from": "hover-screenshot",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
