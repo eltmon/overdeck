@@ -1,0 +1,129 @@
+/**
+ * The dashboard window's receiver for pane-window messages (PAN-6387 D5, D9, D16).
+ * Mounted once in App's dashboard branch, so a pane window's changes reach the
+ * panes store even while its project's Stage is not on screen. Never mounted in
+ * a pane window: it would load dashboard decks into that window's store and
+ * persist them (NFR-2).
+ */
+import { useContext, useEffect } from 'react'
+import { ALL_PROJECTS_KEY } from '../../../lib/deckKeys'
+import { useDeckLayoutStore } from '../../../lib/deckLayoutStore'
+import { collectLeafIds, leafCount, replaceLeaf } from '../../../lib/paneLayout'
+import { usePanesStore, type PaneId } from '../../../lib/panesStore'
+import { openCodePane } from '../../explorer/openCodePane'
+import { setPendingPreviewScroll } from '../../explorer/code/preview-scroll'
+import { DeckNavigationContext } from '../../frame/deck/deckNavigation'
+import { openOrFocusEditorInDeck } from '../openEditorInDeck'
+import { showConversation } from '../openConversationInDeck'
+import type { OpenBesideInput } from '../StageDeckContext'
+import { getPaneWindowLink } from './link'
+import { specPatch, type PaneWindowMessage } from './messages'
+
+/** What a mounted Stage does with a forwarded open; registered by usePaneWindowHost. */
+export interface DeckOpenHandlers {
+  openBeside(input: OpenBesideInput): unknown
+  openOrFocusAgentPane(conversationId: string, label: string): void
+  openOrFocusEditorPane(filePath: string, label: string, citeConversationName?: string | null): void
+}
+
+const deckHandlers = new Map<string, DeckOpenHandlers>()
+
+export function registerDeckOpenHandlers(deckKey: string, handlers: DeckOpenHandlers): () => void {
+  deckHandlers.set(deckKey, handlers)
+  return () => {
+    if (deckHandlers.get(deckKey) === handlers) deckHandlers.delete(deckKey)
+  }
+}
+
+/** Load the deck into memory when it is not, so an update is not dropped (FR-14). */
+function loaded(deckKey: string) {
+  const store = usePanesStore.getState()
+  if (!(deckKey in store.panesByWorkspace)) store.ensureHome(deckKey)
+  return usePanesStore.getState()
+}
+
+/**
+ * Put a pane a forwarded open just activated on screen in a split deck: it
+ * replaces the leaf that was focused before the open, the rule showConversation
+ * uses. An active pane outside the split would otherwise stay hidden behind it.
+ */
+function placeInSplit(deckKey: string, focusedBefore: PaneId | null, paneId: PaneId | undefined): void {
+  const layout = useDeckLayoutStore.getState().getLayout(deckKey)
+  if (!paneId || !layout || leafCount(layout) < 2) return
+  const leaves = collectLeafIds(layout)
+  if (leaves.includes(paneId)) return
+  const target = focusedBefore && leaves.includes(focusedBefore) ? focusedBefore : leaves[0]
+  if (target) useDeckLayoutStore.getState().setLayout(deckKey, replaceLeaf(layout, target, paneId))
+}
+
+/** Applies one message; `show` brings the deck to the screen when no Stage shows it. */
+export function applyPaneWindowMessage(message: PaneWindowMessage, show: (deckKey: string) => void): void {
+  const { deckKey } = message
+  const handlers = deckHandlers.get(deckKey)
+  const reveal = () => {
+    if (!handlers && deckKey !== ALL_PROJECTS_KEY) show(deckKey)
+    window.overdeckBridge?.raiseWindow?.()
+    window.focus()
+  }
+  switch (message.kind) {
+    case 'spec': {
+      const store = loaded(deckKey)
+      const current = store.panesByWorkspace[deckKey]?.find((p) => p.paneId === message.paneId)
+      if (current) store.updatePane(deckKey, message.paneId, specPatch(current, message.spec))
+      return
+    }
+    case 'closed':
+      loaded(deckKey).closePane(deckKey, message.paneId)
+      return
+    case 'bye':
+      if (message.previewScroll !== undefined) setPendingPreviewScroll(message.paneId, message.previewScroll)
+      return
+    case 'adopt': {
+      const store = loaded(deckKey)
+      const before = store.activePaneByWorkspace[deckKey] ?? null
+      placeInSplit(deckKey, before, store.addPane(deckKey, message.spec))
+      reveal()
+      return
+    }
+    case 'open-beside':
+      if (handlers) handlers.openBeside(message.input)
+      else {
+        const before = loaded(deckKey).activePaneByWorkspace[deckKey] ?? null
+        const { rootId, path, line, preview, view, fragment } = message.input
+        placeInSplit(deckKey, before, openCodePane(deckKey, { rootId, path, line, preview, view, fragment }))
+      }
+      reveal()
+      return
+    case 'open-agent':
+      if (handlers) handlers.openOrFocusAgentPane(message.conversationId, message.label)
+      else {
+        loaded(deckKey)
+        showConversation(deckKey, message.conversationId, message.label)
+      }
+      reveal()
+      return
+    case 'open-editor': {
+      const before = loaded(deckKey).activePaneByWorkspace[deckKey] ?? null
+      if (handlers) handlers.openOrFocusEditorPane(message.filePath, message.label, message.citeConversationName)
+      else openOrFocusEditorInDeck(deckKey, message.filePath, message.label, message.citeConversationName)
+      placeInSplit(deckKey, before, usePanesStore.getState().activePaneByWorkspace[deckKey] ?? undefined)
+      reveal()
+      return
+    }
+    case 'hello':
+    case 'dock':
+      return // presence: usePaneWindowHost and the pane window handle these
+  }
+}
+
+export function PaneWindowInbox(): null {
+  const navigation = useContext(DeckNavigationContext)
+  useEffect(
+    () =>
+      getPaneWindowLink().subscribe((message) =>
+        applyPaneWindowMessage(message, (deckKey) => navigation?.openInDeck({ projectKey: deckKey })),
+      ),
+    [navigation],
+  )
+  return null
+}

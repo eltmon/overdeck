@@ -1,0 +1,262 @@
+/**
+ * The pane window (/popout/pane?deck=<deckKey>&pane=<paneId>, PAN-6387): one
+ * dashboard tab in its own OS window, with no other dashboard chrome.
+ *
+ * The window keeps a private copy of the tab in the popout deck
+ * `popout:<paneId>`, with the same pane id, seeded verbatim from the
+ * dashboard's stored deck (D2). Every pane component then works unchanged,
+ * and the window never writes the dashboard's `pan-panes:<deckKey>` (NFR-2).
+ * Changes of the copy go to the dashboard on the pane-window link (D5); opens
+ * the window cannot show are forwarded there too (D9). The window holds the
+ * lock `overdeck.pane-window:<deckKey>:<paneId>` for its lifetime, which is how
+ * the dashboard knows the tab is detached (D4, D8).
+ *
+ * PaneWindowInbox must never render here: it would load dashboard decks into
+ * this window's store and persist them (NFR-2).
+ */
+import { useEffect, useState } from 'react';
+import { toast, Toaster } from 'sonner';
+import { EventRouter } from '../components/EventRouter';
+import { NewBuildBanner } from '../components/NewBuildBanner';
+import { readPreviewScrollRatio, setPendingPreviewScroll } from '../components/explorer/code/preview-scroll';
+import { BrowserFloatingPlayer } from '../components/Stage/BrowserFloatingPlayer';
+import { renderPane } from '../components/Stage/renderPane';
+import { StageDeckProvider, type StageDeckContextValue } from '../components/Stage/StageDeckContext';
+import type { StageContext } from '../components/Stage/types';
+import { getPaneWindowLink, type PaneWindowLink } from '../components/Stage/paneWindows/link';
+import { paneSpecOf, paneWindowLock, popoutDeckKey } from '../components/Stage/paneWindows/messages';
+import { paneHasUnsavedText } from '../components/Stage/paneWindows/openPaneWindow';
+import { useCodexAutoRetry } from '../hooks/useCodexAutoRetry';
+import { flushPanesPersistence, readStoredPane, usePanesStore, type WorkspacePane } from '../lib/panesStore';
+
+const MESSAGE_CLASS = 'flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground';
+
+function clearPopoutStorage(popoutDeck: string): void {
+  try {
+    localStorage.removeItem(`pan-panes:${popoutDeck}`);
+    localStorage.removeItem(`pan-active-pane:${popoutDeck}`);
+  } catch {
+    /* storage unavailable: nothing to clear */
+  }
+}
+
+/** Seed the popout deck from the dashboard's stored deck; false when the tab is not stored (D2). */
+function seedPopoutDeck(deckKey: string, paneId: string): boolean {
+  const popoutDeck = popoutDeckKey(paneId);
+  // D2: a crashed pane window may have left its copy; always start from the dashboard's spec.
+  clearPopoutStorage(popoutDeck);
+  const origin = readStoredPane(deckKey, paneId);
+  if (!origin || origin.paneType === 'home') return false;
+  const home: WorkspacePane = { paneId: `${paneId}-home`, paneType: 'home', label: 'Home', createdAt: origin.createdAt, isPermanent: true };
+  // Verbatim, same pane id, no addPane: addPane would regroup a floating browser pane.
+  usePanesStore.setState((s) => ({
+    panesByWorkspace: { ...s.panesByWorkspace, [popoutDeck]: [home, origin] },
+    activePaneByWorkspace: { ...s.activePaneByWorkspace, [popoutDeck]: paneId },
+  }));
+  return true;
+}
+
+const holdsByLink = new WeakMap<PaneWindowLink, Map<string, Promise<boolean>>>();
+
+/**
+ * Take the lock once per window. A held lock is never released while the
+ * window lives, so a second request from this same window (React StrictMode
+ * runs effects twice) would be refused and read as a duplicate window.
+ */
+function holdOnce(link: PaneWindowLink, name: string): Promise<boolean> {
+  let holds = holdsByLink.get(link);
+  if (!holds) {
+    holds = new Map();
+    holdsByLink.set(link, holds);
+  }
+  let held = holds.get(name);
+  if (!held) {
+    held = link.hold(name);
+    holds.set(name, held);
+  }
+  return held;
+}
+
+function localPane(popoutDeck: string, paneId: string): WorkspacePane | undefined {
+  return usePanesStore.getState().panesByWorkspace[popoutDeck]?.find((p) => p.paneId === paneId);
+}
+
+/** Close the window unless the pane holds unsaved text (D19). */
+function returnToDashboard(popoutDeck: string, paneId: string): void {
+  const local = localPane(popoutDeck, paneId);
+  if (local && paneHasUnsavedText(local)) {
+    toast.error(`Save ${local.label} before returning it to the dashboard.`);
+    return;
+  }
+  window.close();
+}
+
+export function StandalonePaneRoute() {
+  useCodexAutoRetry();
+  const params = new URLSearchParams(window.location.search);
+  const deckKey = params.get('deck');
+  const paneId = params.get('pane');
+  if (!deckKey || !paneId) {
+    return (
+      <div className="flex h-screen flex-col overflow-hidden bg-background">
+        <div className={MESSAGE_CLASS}>Missing tab.</div>
+      </div>
+    );
+  }
+  return <PaneWindow deckKey={deckKey} paneId={paneId} scroll={params.get('scroll')} />;
+}
+
+function PaneWindow({ deckKey, paneId, scroll }: { deckKey: string; paneId: string; scroll: string | null }) {
+  const popoutDeck = popoutDeckKey(paneId);
+  const [seeded] = useState(() => {
+    const ok = seedPopoutDeck(deckKey, paneId);
+    const ratio = scroll === null ? Number.NaN : Number(scroll);
+    if (ok && Number.isFinite(ratio)) setPendingPreviewScroll(paneId, ratio);
+    return ok;
+  });
+  const [duplicate, setDuplicate] = useState(false);
+  // The pane mounts only once this window holds the lock: a duplicate window
+  // must not start the pane (a Browser pane would open a server tab).
+  const [owned, setOwned] = useState(false);
+  const local = usePanesStore((s) => s.panesByWorkspace[popoutDeck]?.find((p) => p.paneId === paneId));
+  const link = getPaneWindowLink();
+
+  useEffect(() => {
+    if (!seeded) return;
+    const link = getPaneWindowLink();
+    let disposed = false;
+    // Only the window that holds the lock speaks for the tab (D8).
+    let owner = false;
+    void holdOnce(link, paneWindowLock(deckKey, paneId)).then((ok) => {
+      if (disposed) return;
+      if (!ok) {
+        setDuplicate(true);
+        return;
+      }
+      owner = true;
+      setOwned(true);
+      link.post({ kind: 'hello', deckKey, paneId });
+    });
+
+    const unsubscribe = link.subscribe((message) => {
+      if (owner && message.kind === 'dock' && message.deckKey === deckKey && message.paneId === paneId) {
+        returnToDashboard(popoutDeck, paneId);
+      }
+    });
+
+    // D19: unsaved text asks before the OS window closes.
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      const current = localPane(popoutDeck, paneId);
+      if (current && paneHasUnsavedText(current)) event.preventDefault();
+    };
+
+    const seededPane = localPane(popoutDeck, paneId);
+    let lastSent = seededPane ? JSON.stringify(paneSpecOf(seededPane)) : '';
+    let closed = false;
+    const unsubscribeStore = usePanesStore.subscribe((state) => {
+      if (!owner || closed) return;
+      const panes = state.panesByWorkspace[popoutDeck] ?? [];
+      const current = panes.find((p) => p.paneId === paneId);
+      if (!current) {
+        closed = true;
+        link.post({ kind: 'closed', deckKey, paneId });
+        window.close();
+        return;
+      }
+      const spec = paneSpecOf(current);
+      const json = JSON.stringify(spec);
+      if (json !== lastSent) {
+        lastSent = json;
+        link.post({ kind: 'spec', deckKey, paneId, spec });
+      }
+      // A pane a component added: the dashboard opens it; this window shows one pane (D9).
+      const extras = panes.filter((p) => p.paneId !== paneId && p.paneType !== 'home');
+      if (extras.length === 0) return;
+      for (const extra of extras) link.post({ kind: 'adopt', deckKey, spec: paneSpecOf(extra) });
+      const extraIds = new Set(extras.map((p) => p.paneId));
+      // Not closePane: that would close a browser pane's server tabs.
+      usePanesStore.setState((s) => ({
+        panesByWorkspace: {
+          ...s.panesByWorkspace,
+          [popoutDeck]: (s.panesByWorkspace[popoutDeck] ?? []).filter((p) => !extraIds.has(p.paneId)),
+        },
+        activePaneByWorkspace: { ...s.activePaneByWorkspace, [popoutDeck]: paneId },
+      }));
+    });
+
+    const onPageHide = () => {
+      if (!owner) return;
+      link.post({ kind: 'bye', deckKey, paneId, previewScroll: readPreviewScrollRatio(document) });
+      flushPanesPersistence();
+      clearPopoutStorage(popoutDeck);
+    };
+
+    window.addEventListener('beforeunload', onBeforeUnload);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      disposed = true;
+      unsubscribe();
+      unsubscribeStore();
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, [deckKey, paneId, popoutDeck, seeded]);
+
+  const label = local?.label;
+  useEffect(() => {
+    if (label) document.title = `${label} — Overdeck`;
+  }, [label]);
+
+  if (!seeded || duplicate || !local) {
+    return (
+      <div className="flex h-screen flex-col overflow-hidden bg-background">
+        <div className={MESSAGE_CLASS}>
+          {duplicate ? 'This tab is already open in another window.' : 'This tab is no longer open in the dashboard.'}
+        </div>
+      </div>
+    );
+  }
+
+  if (!owned) {
+    return <div className="flex h-screen flex-col overflow-hidden bg-background" data-testid="pane-window-pending" />;
+  }
+
+  const ctx: StageContext = {
+    workspaceId: popoutDeck,
+    openPane: (spec) => {
+      usePanesStore.getState().addPane(popoutDeck, spec);
+    },
+  };
+  const deck: StageDeckContextValue = {
+    deckKey: popoutDeck,
+    openOrFocusEditorPane: (filePath, editorLabel, citeConversationName) =>
+      link.post({ kind: 'open-editor', deckKey, filePath, label: editorLabel, citeConversationName }),
+    openOrFocusAgentPane: (conversationId, agentLabel) => link.post({ kind: 'open-agent', deckKey, conversationId, label: agentLabel }),
+    openBeside: (input) => {
+      link.post({ kind: 'open-beside', deckKey, input });
+      return '';
+    },
+  };
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden bg-background" data-testid="pane-window">
+      <EventRouter />
+      <NewBuildBanner />
+      <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1 text-xs text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate text-foreground">{local.label}</span>
+        <button
+          type="button"
+          className="rounded-md px-2 py-0.5 hover:bg-muted hover:text-foreground"
+          onClick={() => returnToDashboard(popoutDeck, paneId)}
+        >
+          Return to dashboard
+        </button>
+      </div>
+      <StageDeckProvider value={deck}>
+        <div className="relative min-h-0 flex-1">{renderPane(local, ctx)}</div>
+        <BrowserFloatingPlayer deckKey={popoutDeck} />
+      </StageDeckProvider>
+      <Toaster />
+    </div>
+  );
+}

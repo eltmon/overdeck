@@ -48,7 +48,7 @@ export interface PaneBarProps {
   onTabDragEnd?: () => void
   /** Drag a tab off the bar without landing on a drop zone → detach it. Only
    *  fires for agent panes that carry a `conversationId`. Mirrors the in-pane
-   *  detach icon and the ⋮ → "Pop out to window" menu item. */
+   *  detach icon and the ⋮ → "Open in new window" menu item. */
   onTabDetach?: (paneId: PaneId, conversationId: string) => void
   /** PAN-5343 H-D7: rendered after the tab list button (the All deck's Layout bar). */
   trailing?: ReactNode

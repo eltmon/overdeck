@@ -36,6 +36,7 @@ import { findHeadingBySlug } from '../../../lib/remarkHeadingSlugs'
 import { DocLinkNavigatorProvider, type DocLinkNavigator } from '../../chat/docLinkNavigation'
 import { selectCanStep, useDocHistoryStore } from '../../../lib/docHistory'
 import { navigatePreviewInPlace, stepPreviewHistory } from './preview-navigation'
+import { applyPreviewScrollRatio, takePendingPreviewScroll } from './preview-scroll'
 
 type LoadState =
   | { status: 'loading' }
@@ -157,6 +158,14 @@ function CodePaneForFile({
     scrolledNonce.current = revealNonce
     findHeadingBySlug(container, revealSlug)?.scrollIntoView({ block: 'start' })
   }, [revealSlug, revealNonce, loadStatus, chosenView])
+
+  // PAN-6387 D10: restore the Preview scroll a pane window handed over, once.
+  useEffect(() => {
+    const container = previewRef.current
+    if (!container) return
+    const ratio = takePendingPreviewScroll(pane.paneId)
+    if (ratio !== undefined) applyPreviewScrollRatio(container, ratio)
+  }, [pane.paneId, loadStatus, chosenView])
 
   // PAN-5290 C-D12: a root switch carried this file's cursor, scroll and focus
   // from the pane that showed it on the old root; restore them once, then

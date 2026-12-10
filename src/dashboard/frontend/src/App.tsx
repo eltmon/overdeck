@@ -70,6 +70,7 @@ import {
   StandaloneFlywheelPopoutRoute,
   StandaloneTerminalRoute,
 } from './App/StandaloneRoutes';
+import { StandalonePaneRoute } from './App/StandalonePaneRoute';
 import { AppRoutes, type PendingConversationTarget } from './App/AppRoutes';
 import { useAppShortcuts } from './App/hooks/useAppShortcuts';
 import { ShortcutsSheet } from './lib/shortcuts/ShortcutsSheet';
@@ -80,6 +81,7 @@ import { OpenPathHost } from './components/open/OpenPathHost';
 import { ConversationLinkOpenerProvider } from './components/chat/ConversationLinkOpener';
 import { useUiMode } from './lib/simple/uiMode';
 import { AppLiveStoreHost, countRunningAgents } from './App/AppLiveStoreHost';
+import { PaneWindowInbox } from './components/Stage/paneWindows/PaneWindowInbox';
 
 export {
   buildConversationUrl,
@@ -148,6 +150,7 @@ export default function App() {
   if (terminalPath === '/popout/diff') {
     return <StandaloneDiffPopoutRoute />;
   }
+  if (terminalPath === '/popout/pane') return <StandalonePaneRoute />;
 
   // PAN-6051: /m/browser is the phone browser (D-3).
   if (
@@ -856,6 +859,7 @@ export default function App() {
 
       <div className="min-h-0 flex flex-1 overflow-hidden">
         <DeckNavigationProvider value={deckNavigation}>
+        <PaneWindowInbox />
         <LeftColumn
           activeTab={activeTab}
           selectedProject={selectedProjectKey}

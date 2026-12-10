@@ -40,16 +40,12 @@ import { useStageShortcuts } from './useStageShortcuts'
 import { TerminalDrawer } from '../terminal/TerminalDrawer'
 import { useTerminalStateStore, selectThreadTerminalState } from '../terminal/terminalStateStore'
 import { PENDING_TERMINAL_EVENT, peekPendingTerminal } from '../home/pendingTerminal'
-import { TerminalPane } from './panes/TerminalPane'
-import { CommitsPane } from './panes/CommitsPane'
-import { PlanPane } from './panes/PlanPane'
-import { DocsPane } from './panes/DocsPane'
-import { AgentPane } from './panes/AgentPane'
-import { BrowserPane } from './panes/BrowserPane'
 import { BrowserFloatingPlayer } from './BrowserFloatingPlayer'
-import { EditorPane } from './panes/EditorPane'
-import { CodePaneSlot } from '../explorer/code/CodePaneSlot'
-import type { StageContext, PaneWrapperProps, StageApi } from './types'
+import type { StageContext, StageApi } from './types'
+import { renderPane } from './renderPane'
+import { usePaneWindowHost } from './usePaneWindowHost'
+import { DetachedPanePlaceholder } from './DetachedPanePlaceholder'
+import { openOrFocusEditorInDeck } from './openEditorInDeck'
 import { StageDeckProvider, type StageDeckContextValue, type OpenBesideInput, type OpenBrowserBesideInput, type OpenDockInput } from './StageDeckContext'
 import { layoutBeside } from './stageBesideLayout'
 import { openCodePane } from '../explorer/openCodePane'
@@ -102,44 +98,6 @@ const PANE_LABELS: Record<PaneType, string> = {
   code: 'File',
 }
 
-/** Safe fallback for pane types whose wrapper has not been built yet. */
-function PanePlaceholder({ pane }: PaneWrapperProps) {
-  return (
-    <div className={styles.placeholder} data-pane-type={pane.paneType}>
-      <div className={styles.placeholderTitle}>{pane.label}</div>
-      <div className={styles.placeholderHint}>
-        This {pane.paneType} pane is not implemented yet.
-      </div>
-    </div>
-  )
-}
-
-/** Dispatch a non-home/non-issue pane to its wrapper. The home and issue panes
- * are composed by the caller's render props (they need project/issue data), so
- * they are handled before this. */
-function renderPane(pane: WorkspacePane, ctx: StageContext) {
-  switch (pane.paneType) {
-    case 'terminal':
-      return <TerminalPane pane={pane} ctx={ctx} />
-    case 'commits':
-      return <CommitsPane pane={pane} ctx={ctx} />
-    case 'plan':
-      return <PlanPane pane={pane} ctx={ctx} />
-    case 'docs':
-      return <DocsPane pane={pane} ctx={ctx} />
-    case 'agent':
-      return <AgentPane pane={pane} ctx={ctx} />
-    case 'browser':
-      return <BrowserPane pane={pane} ctx={ctx} />
-    case 'editor':
-      return <EditorPane pane={pane} ctx={ctx} />
-    case 'code':
-      return <CodePaneSlot pane={pane} ctx={ctx} />
-    default:
-      return <PanePlaceholder pane={pane} ctx={ctx} />
-  }
-}
-
 /** A bare Claude Code session UUID, the `<session-id>.jsonl` file stem. */
 const CLAUDE_SESSION_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -186,7 +144,6 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
   const addPane = usePanesStore((s) => s.addPane)
   const closePane = usePanesStore((s) => s.closePane)
   const setActivePane = usePanesStore((s) => s.setActivePane)
-  const updatePane = usePanesStore((s) => s.updatePane)
   const panes = usePanesStore(selectPanesForWorkspace(deckKey))
   const activePaneId = usePanesStore(selectActivePaneId(deckKey))
   const activeId = activePaneId ?? ''
@@ -304,24 +261,9 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
   // chat content (AgentPane → ConversationPanel → ChatMarkdown → MarkdownFileLink)
   // can reach the deck without prop-threading StageApi/StageContext.
   const openOrFocusEditorPane = useCallback(
-    (filePath: string, label: string, citeConversationName?: string | null) => {
-      const current = usePanesStore.getState().panesByWorkspace[deckKey] ?? []
-      const existing = current.find((p) => p.paneType === 'editor' && p.editorFilePath === filePath)
-      if (existing) {
-        if (citeConversationName && existing.citeConversationName !== citeConversationName) {
-          updatePane(deckKey, existing.paneId, { citeConversationName })
-        }
-        setActivePane(deckKey, existing.paneId)
-      } else {
-        addPane(deckKey, {
-          paneType: 'editor',
-          label,
-          editorFilePath: filePath,
-          ...(citeConversationName ? { citeConversationName } : {}),
-        })
-      }
-    },
-    [deckKey, setActivePane, addPane, updatePane],
+    (filePath: string, label: string, citeConversationName?: string | null) =>
+      openOrFocusEditorInDeck(deckKey, filePath, label, citeConversationName),
+    [deckKey],
   )
 
   // The mounted WorkDock reads the store (PAN-5289).
@@ -437,7 +379,7 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
   )
 
   // Detach a conversation tab into its own browser window — same target as
-  // the in-pane detach icon and the ⋮ → "Pop out to window" menu item. The
+  // the in-pane detach icon and the ⋮ → "Open in new window" menu item. The
   // PaneBar invokes this when a tab drag ends outside any split drop zone.
   // Lands on /popout/conversation/<id>, a bare conversation view (no sidebar,
   // no awareness rail) so the detached window focuses on the one chat.
@@ -561,19 +503,6 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
 
   const activePane = displayPanes.find((p) => p.paneId === activePaneId) ?? displayPanes[0] ?? null
 
-  // Compose any pane to its content. Home/issue need caller data (render props);
-  // everything else dispatches through renderPane. Shared by the active pane and
-  // the split's secondary pane.
-  const renderPaneContent = useCallback(
-    (pane: WorkspacePane): ReactNode =>
-      pane.paneType === 'home'
-        ? renderHome(api)
-        : pane.paneType === 'issue'
-          ? renderIssue(pane.issueId ?? '', api)
-          : renderPane(pane, ctx),
-    [renderHome, renderIssue, api, ctx],
-  )
-
   // ─── Pane layout derivations + actions (PAN-1591) ─────────────────────────
   const splitActive = isSplit(layout)
   const panesById = useMemo(() => new Map(displayPanes.map((p) => [p.paneId, p] as const)), [displayPanes])
@@ -616,6 +545,32 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
     setActivePane(deckKey, id)
     return id
   }
+  // PAN-6387: tabs open in their own OS window; a detached tab shows a placeholder.
+  const paneWindows = usePaneWindowHost(deckKey, {
+    openBeside,
+    // A forwarded conversation must be on screen, not only the active tab behind a split.
+    openOrFocusAgentPane: (conversationId, label) => {
+      showConversation(deckKey, conversationId, label)
+    },
+    openOrFocusEditorPane,
+    conversationId: (name) => (conversations.find((c) => c.name === name) as unknown as { id?: number } | undefined)?.id,
+  })
+  // Compose any pane to its content. Home/issue need caller data (render props);
+  // everything else dispatches through renderPane. Shared by the active pane and
+  // the split's secondary pane. A detached tab renders its placeholder instead.
+  const detachedIds = paneWindows.detachedIds
+  const dockPane = paneWindows.dock
+  const renderPaneContent = useCallback(
+    (pane: WorkspacePane): ReactNode =>
+      detachedIds.has(pane.paneId)
+        ? <DetachedPanePlaceholder label={pane.label} onReturn={() => dockPane(pane.paneId)} />
+        : pane.paneType === 'home'
+          ? renderHome(api)
+          : pane.paneType === 'issue'
+            ? renderIssue(pane.issueId ?? '', api)
+            : renderPane(pane, ctx),
+    [renderHome, renderIssue, api, ctx, detachedIds, dockPane],
+  )
   // PAN-5290 C-D3: a code pane's scoped conversation is the first other layout leaf bound to a known conversation.
   const conversationBeside = useCallback(
     (paneId: string): Conversation | null => {
@@ -834,6 +789,11 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
                 renderHeaderPrefix={renderPaneMark}
                 draggingConversation={draggingConversation}
                 onDropConversation={onDropConversation}
+                onPopOut={(id) => {
+                  const pane = panesById.get(id)
+                  if (pane) paneWindows.open(pane)
+                }}
+                canPopOut={paneWindows.canOpen}
               />
             )}
           </div>
@@ -877,6 +837,10 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
             onSplitDown={() => openInSplit(paneMenu.paneId, 'col')}
             onCloseTab={paneMenu.permanent ? undefined : () => closePane(deckKey, paneMenu.paneId)}
             onCloseAll={closeAllPanes}
+            onOpenInWindow={(() => {
+              const pane = panesById.get(paneMenu.paneId)
+              return pane && paneWindows.canOpen(pane) ? () => paneWindows.open(pane) : undefined
+            })()}
           />
         )}
 

@@ -67,6 +67,7 @@ const { CREATING_EDIT_NOTE, MAIN_CHECKOUT_SENTENCE } = await import('../../edit/
 const { useEditWorkspaceStore } = await import('../../edit/edit-workspace-store')
 const { draftKey, useCodeDrafts } = await import('../code-drafts')
 const { CodePaneSlot } = await import('../CodePaneSlot')
+const { setPendingPreviewScroll, takePendingPreviewScroll } = await import('../preview-scroll')
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query')
 const { installStrictFetchMock } = await import('../../../../test-utils/strictFetchMock')
 
@@ -373,6 +374,17 @@ describe('CodePane header', () => {
     const preview = await screen.findByTestId('code-pane-markdown')
     expect(preview.textContent).toContain('Title')
     expect(screen.queryByTestId('monaco')).toBeNull()
+  })
+
+  it('a Preview consumes the scroll ratio a pane window handed over (PAN-6387 D10)', async () => {
+    mocks.readFile.mockResolvedValue(textRead({ text: '# Title\n' }))
+    setPendingPreviewScroll('p1', 0.5)
+    render(
+      <CodePane pane={pane({ explorerPath: 'docs/README.md', label: 'README.md', explorerView: 'preview' })} ctx={ctx} />,
+    )
+    await screen.findByTestId('code-pane-markdown')
+    // One read only: take() consumes, so a retrying waitFor would pass without the effect.
+    expect(takePendingPreviewScroll('p1')).toBeUndefined()
   })
 
   it('a pane with no view opens Markdown in Edit', async () => {

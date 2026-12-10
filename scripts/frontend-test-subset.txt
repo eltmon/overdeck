@@ -9,6 +9,7 @@ src/App/AppChrome.test.tsx
 src/App/AppLiveStoreHost.render-count.test.tsx
 src/App/BackendConnectionBoundary.test.tsx
 src/App/__tests__/StandaloneConversationPopoutRoute.test.tsx
+src/App/__tests__/StandalonePaneRoute.test.tsx
 src/App/__tests__/StandaloneDiffPopoutRoute.test.tsx
 src/App/__tests__/countAgreement.test.tsx
 src/App/api.test.ts
@@ -316,10 +317,13 @@ src/components/Stage/__tests__/PaneLayoutView.drop.test.tsx
 src/components/Stage/__tests__/PaneLayoutView.focus.test.tsx
 src/components/Stage/__tests__/explorer-migration.test.tsx
 src/components/Stage/__tests__/PaneLayoutView.only.test.tsx
+src/components/Stage/__tests__/PaneLayoutView.popout.test.tsx
 src/components/Stage/__tests__/revealPane.test.tsx
 src/components/Stage/__tests__/Stage.allProjects.test.tsx
+src/components/Stage/__tests__/Stage.paneWindows.test.tsx
 src/components/Stage/__tests__/stageDockMenu.test.tsx
 src/components/Stage/__tests__/PaneTabMenu.scroll.test.tsx
+src/components/Stage/__tests__/PaneTabMenu.window.test.tsx
 src/components/Stage/cockpit/IssueMissionControl.header-title.test.tsx
 src/components/Stage/cockpit/IssueMissionControl.render-count.test.tsx
 src/components/Stage/cockpit/IssueMissionControl.sections.test.tsx
@@ -327,6 +331,12 @@ src/components/Stage/cockpit/IssueMissionControl.test.tsx
 src/components/Stage/cockpit/StatusNarrative.render.test.tsx
 src/components/Stage/cockpit/StatusNarrative.test.ts
 src/components/Stage/launcherFocusStore.test.ts
+src/components/Stage/__tests__/usePaneWindowHost.test.tsx
+src/components/Stage/paneWindows/__tests__/PaneWindowInbox.test.tsx
+src/components/Stage/paneWindows/__tests__/link.test.ts
+src/components/Stage/paneWindows/__tests__/messages.test.ts
+src/components/Stage/paneWindows/__tests__/openPaneWindow.test.ts
+src/components/Stage/paneWindows/__tests__/poppable.test.ts
 src/components/Stage/BrowserFloatingPlayer.test.tsx
 src/components/Stage/HomePane/BrowserHomeCard.test.tsx
 src/components/Stage/panes/EditorPane.test.tsx
@@ -557,6 +567,7 @@ src/components/explorer/code/__tests__/code-drafts.test.ts
 src/components/explorer/code/__tests__/external-change.test.ts
 src/components/explorer/code/__tests__/monaco-language.test.ts
 src/components/explorer/code/__tests__/preview-navigation.test.ts
+src/components/explorer/code/__tests__/preview-scroll.test.ts
 src/components/explorer/code/__tests__/save-queue.test.ts
 src/components/explorer/code/__tests__/self-write-registry.test.ts
 src/components/explorer/code/__tests__/useChangedLineMarks.test.tsx

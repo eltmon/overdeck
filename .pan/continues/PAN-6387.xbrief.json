@@ -1,0 +1,384 @@
+{
+  "version": "1",
+  "issueId": "PAN-6387",
+  "created": "2026-12-10T18:16:34.554Z",
+  "updated": "2026-12-10T19:20:37.941Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-10T19:20Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-10T19:20:37.941Z"
+    }
+  ],
+  "items": {
+    "render-pane-extract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:16:34.554Z",
+      "doneAt": "2026-12-10T18:17:51.808Z"
+    },
+    "render-pane-extract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:17:51.808Z"
+    },
+    "render-pane-extract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:17:51.808Z"
+    },
+    "render-pane-extract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:17:51.808Z"
+    },
+    "preview-scroll": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:18:01.755Z",
+      "doneAt": "2026-12-10T18:19:37.348Z"
+    },
+    "preview-scroll.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:19:37.348Z"
+    },
+    "preview-scroll.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:19:37.348Z"
+    },
+    "preview-scroll.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:19:37.348Z"
+    },
+    "preview-scroll.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:19:37.348Z"
+    },
+    "pane-window-protocol": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:19:50.539Z",
+      "doneAt": "2026-12-10T18:21:07.633Z"
+    },
+    "pane-window-protocol.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:21:07.633Z"
+    },
+    "pane-window-protocol.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:21:07.633Z"
+    },
+    "pane-window-protocol.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:21:07.633Z"
+    },
+    "pane-window-link": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:21:27.379Z",
+      "doneAt": "2026-12-10T18:22:05.322Z"
+    },
+    "pane-window-link.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:22:05.322Z"
+    },
+    "pane-window-link.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:22:05.322Z"
+    },
+    "pane-window-link.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:22:05.322Z"
+    },
+    "pane-window-link.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:22:05.322Z"
+    },
+    "read-stored-pane": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:22:09.346Z",
+      "doneAt": "2026-12-10T18:22:53.689Z"
+    },
+    "read-stored-pane.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:22:53.689Z"
+    },
+    "read-stored-pane.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:22:53.689Z"
+    },
+    "poppable-rules": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:23:09.720Z",
+      "doneAt": "2026-12-10T18:23:44.647Z"
+    },
+    "poppable-rules.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:23:44.647Z"
+    },
+    "poppable-rules.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:23:44.647Z"
+    },
+    "poppable-rules.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:23:44.647Z"
+    },
+    "editor-dirty-registry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:23:48.528Z",
+      "doneAt": "2026-12-10T18:24:46.703Z"
+    },
+    "editor-dirty-registry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:24:46.703Z"
+    },
+    "editor-dirty-registry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:24:46.703Z"
+    },
+    "open-pane-window": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:24:51.590Z",
+      "doneAt": "2026-12-10T18:25:54.488Z"
+    },
+    "open-pane-window.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:25:54.488Z"
+    },
+    "open-pane-window.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:25:54.488Z"
+    },
+    "open-pane-window.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:25:54.488Z"
+    },
+    "open-pane-window.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:25:54.488Z"
+    },
+    "open-pane-window.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:25:54.488Z"
+    },
+    "pane-window-inbox": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:29:07.099Z",
+      "doneAt": "2026-12-10T18:31:26.774Z"
+    },
+    "pane-window-inbox.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:31:26.774Z"
+    },
+    "pane-window-inbox.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:31:26.774Z"
+    },
+    "pane-window-inbox.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:31:26.774Z"
+    },
+    "pane-window-inbox.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:31:26.774Z"
+    },
+    "pane-window-inbox.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:31:26.774Z"
+    },
+    "pane-window-host": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:31:30.688Z",
+      "doneAt": "2026-12-10T18:32:59.686Z"
+    },
+    "pane-window-host.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:32:59.686Z"
+    },
+    "pane-window-host.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:32:59.686Z"
+    },
+    "pane-window-host.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:32:59.686Z"
+    },
+    "pane-window-host.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:32:59.686Z"
+    },
+    "pane-window-host.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:32:59.686Z"
+    },
+    "pane-window-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:33:03.889Z",
+      "doneAt": "2026-12-10T18:37:12.507Z"
+    },
+    "pane-window-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:12.507Z"
+    },
+    "pane-window-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:12.507Z"
+    },
+    "pane-window-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:12.507Z"
+    },
+    "pane-window-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:12.507Z"
+    },
+    "pane-window-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:12.507Z"
+    },
+    "pane-window-route.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:12.507Z"
+    },
+    "pane-window-route.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:12.507Z"
+    },
+    "tab-menu-item": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:37:19.780Z",
+      "doneAt": "2026-12-10T18:37:47.237Z"
+    },
+    "tab-menu-item.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:47.237Z"
+    },
+    "tab-menu-item.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:47.237Z"
+    },
+    "tab-menu-item.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:47.237Z"
+    },
+    "split-header-button": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:37:48.280Z",
+      "doneAt": "2026-12-10T18:38:11.266Z"
+    },
+    "split-header-button.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:38:11.266Z"
+    },
+    "split-header-button.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:38:11.266Z"
+    },
+    "split-header-button.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:38:11.266Z"
+    },
+    "split-header-button.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:38:11.266Z"
+    },
+    "conversation-menu-label": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:38:17.305Z",
+      "doneAt": "2026-12-10T18:38:43.085Z"
+    },
+    "conversation-menu-label.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:38:43.085Z"
+    },
+    "conversation-menu-label.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:38:43.085Z"
+    },
+    "stage-wiring": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:38:48.180Z",
+      "doneAt": "2026-12-10T19:01:59.763Z"
+    },
+    "stage-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:56:43.904Z"
+    },
+    "stage-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:56:43.904Z"
+    },
+    "stage-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:56:43.904Z"
+    },
+    "stage-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:56:43.904Z"
+    },
+    "stage-wiring.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:56:43.904Z"
+    },
+    "docs-pane-windows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:56:51.906Z",
+      "doneAt": "2026-12-10T18:57:51.199Z"
+    },
+    "docs-pane-windows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:57:51.199Z"
+    },
+    "docs-pane-windows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:57:51.199Z"
+    },
+    "docs-pane-windows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:57:51.199Z"
+    },
+    "docs-pane-windows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:57:51.199Z"
+    },
+    "stage-wiring.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-10T19:01:59.763Z"
+    },
+    "stage-wiring.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-10T19:01:59.763Z"
+    },
+    "stage-wiring.ac8": {
+      "status": "completed",
+      "doneAt": "2026-12-10T19:01:59.763Z"
+    },
+    "stage-wiring.ac9": {
+      "status": "completed",
+      "doneAt": "2026-12-10T19:01:59.763Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-10T19:20:37Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6387 (PR #6412)\n\nCodeRabbit posted 10 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4877852772 · concepts.mdx:16 [Minor]: Qualify which tabs support the window action.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852772\n- Thread 4877852790 · features/mission-control.mdx:68 [Minor]: Limit the detached-tab return instructions to pane windows.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852790\n- Thread 4877852804 · src/dashboard/frontend/src/App/StandalonePaneRoute.tsx:206 [Minor]: Wait for ownership before rendering the pane.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852804\n- Thread 4877852819 · src/dashboard/frontend/src/App/StandalonePaneRoute.tsx:223 [Minor]: Forward folder opens to the dashboard.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852819\n- Thread 4877852834 · src/dashboard/frontend/src/components/explorer/code/preview-scroll.ts:9 [Minor]: Accept zero as a pending scroll ratio.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852834\n- Thread 4877852900 · src/dashboard/frontend/src/components/Stage/index.tsx:551 [Minor]: Reveal forwarded conversations in the split layout.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852900\n- Thread 4877852914 · src/dashboard/frontend/src/components/Stage/paneWindows/openPaneWindow.ts:31 [Major]: Protect edits made while the pane window loads.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852914\n- Thread 4877852923 · src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowInbox.tsx:63 [Minor]: Notify an already-mounted Preview when its scroll position returns.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852923\n- Thread 4877852933 · src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowInbox.tsx:74 [Minor]: Update the split layout before revealing the forwarded pane.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852933\n- Thread 4877852943 · src/dashboard/frontend/src/components/Stage/usePaneWindowHost.ts:91 [Minor]: Do not navigate an already detached pane again.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852943\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6412/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6387 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6412 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

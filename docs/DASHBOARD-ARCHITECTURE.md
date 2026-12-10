@@ -2478,6 +2478,26 @@ functions, implemented in `components/Stage/index.tsx`:
 `openDock({ tab, reveal?, diff?, changesScope? })` writes `workDockStore` only.
 Nothing renders the dock until child B builds it.
 
+**Pane windows (PAN-6387).** A tab opens in its own OS window on
+`/popout/pane?deck=<deckKey>&pane=<paneId>` (`App/StandalonePaneRoute.tsx`).
+The window copies the tab, verbatim and with the same pane id, from the
+dashboard's stored deck into a private popout deck `popout:<paneId>`, so every
+pane component works unchanged and the window never writes the dashboard's
+`pan-panes:<deckKey>`: the panes store rewrites a whole deck on each change, so
+two windows sharing one deck would overwrite each other. The window holds the
+Web Lock `overdeck.pane-window:<deckKey>:<paneId>` for its lifetime; the
+Stage's `usePaneWindowHost` derives a tab's detached state from that lock
+(nothing is stored) and renders `DetachedPanePlaceholder` for it. Messages
+travel on the BroadcastChannel `overdeck.pane-windows`
+(`components/Stage/paneWindows/messages.ts`): `hello`, `spec`, `closed`, `bye`,
+`adopt`, `open-beside`, `open-agent` and `open-editor` from the pane window,
+and `dock` from the dashboard. `PaneWindowInbox`, mounted once in App's
+dashboard branch, applies them to the panes store even while the deck's Stage
+is unmounted (it loads the deck first); it must never mount in a pane window,
+where it would load and persist dashboard decks. A new pane type opts in
+through `POPPABLE_PANE_TYPES` (`paneWindows/poppable.ts`) and a case in
+`components/Stage/renderPane.tsx`.
+
 ### Dock store
 
 `components/dock/workDockStore.ts` holds per-deck dock state: `open`, `tab`

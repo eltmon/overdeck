@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { Columns2, Rows2, X } from 'lucide-react'
+import { Columns2, ExternalLink, Rows2, X } from 'lucide-react'
 import { isScrollInsideMenu, MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../shared/ContextMenu'
 
 interface PaneTabMenuProps {
@@ -15,6 +15,8 @@ interface PaneTabMenuProps {
   onCloseTab?: () => void
   /** Close every closable tab (HOME stays). */
   onCloseAll: () => void
+  /** Open this tab in its own OS window (PAN-6387); omitted when the tab cannot. */
+  onOpenInWindow?: () => void
 }
 
 /**
@@ -23,7 +25,7 @@ interface PaneTabMenuProps {
  * {@link ConversationActionMenu} instead. Uses the shared menu surface so pane,
  * conversation, and issue actions share one interaction vocabulary.
  */
-export function PaneTabMenu({ position, onClose, onOpenInSplit, onSplitDown, onCloseTab, onCloseAll }: PaneTabMenuProps) {
+export function PaneTabMenu({ position, onClose, onOpenInSplit, onSplitDown, onCloseTab, onCloseAll, onOpenInWindow }: PaneTabMenuProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose() }
     const dismiss = () => onClose()
@@ -55,6 +57,12 @@ export function PaneTabMenu({ position, onClose, onOpenInSplit, onSplitDown, onC
           <Rows2 size={14} />
           Split down
         </MenuItemButton>
+        {onOpenInWindow && (
+          <MenuItemButton onClick={() => { onOpenInWindow(); onClose() }}>
+            <ExternalLink size={14} />
+            Open in new window
+          </MenuItemButton>
+        )}
         <MenuSeparator />
         {onCloseTab && (
           <MenuItemButton onClick={() => { onCloseTab(); onClose() }}>
