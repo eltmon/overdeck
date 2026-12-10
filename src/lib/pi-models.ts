@@ -115,6 +115,7 @@ function provisionPlan(piProvider: string): ProvisionPlan | undefined {
         models: [
           { id: 'grok-build-0.1', name: 'Grok Build 0.1' },
           { id: 'grok-4.7', name: 'Grok 4.7' },
+          { id: 'grok-4.3', name: 'Grok 4.3' },
         ],
       };
     case 'mistral':
