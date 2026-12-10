@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6366",
   "created": "2026-12-10T02:40:24.603Z",
-  "updated": "2026-12-10T02:45:04.626Z",
+  "updated": "2026-12-10T02:45:08.909Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "ui-connect-dialog.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T02:45:04.626Z"
+    },
+    "ui-bots-page": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6366",
+      "claimedAt": "2026-12-10T02:45:08.909Z"
     }
   }
 }
