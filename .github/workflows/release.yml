@@ -398,20 +398,12 @@ jobs:
 
       # PAN-6403: @overdeck/okf publishes last. Trusted Publishing works only for
       # a package that already exists on npm, so until its one-time bootstrap
-      # (docs/RELEASING.md) this step warns and skips, instead of failing a
-      # release whose other packages are already out.
+      # (docs/RELEASING.md) --skip-unpublished warns and skips, instead of
+      # failing a release whose other packages are already out.
       - name: Publish okf viewer to npm
         env:
           NPM_TAG: ${{ needs.classify.outputs.npm_tag }}
-        run: |
-          if out=$(npm view @overdeck/okf name 2>&1); then
-            bash scripts/npm-publish-retry-safe.sh --tag "$NPM_TAG" packages/okf
-          elif printf '%s' "$out" | grep -q 'E404'; then
-            echo "::warning::@overdeck/okf is not on npm yet. Do the one-time bootstrap in docs/RELEASING.md, then publish this version by hand."
-          else
-            printf '%s\n' "$out" >&2
-            exit 1
-          fi
+        run: bash scripts/npm-publish-retry-safe.sh --tag "$NPM_TAG" --skip-unpublished packages/okf
 
       # The deprecate step is dropped intentionally: it required a long-lived
       # NPM_TOKEN and OIDC trusted publishing only covers publish, not metadata
