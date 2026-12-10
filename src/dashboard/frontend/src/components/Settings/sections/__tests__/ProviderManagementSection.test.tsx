@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -79,3 +79,67 @@ describe('ProviderManagementSection Google default harness (PAN-5587)', () => {
   });
 });
 
+describe('ProviderManagementSection xAI API row (PAN-6367)', () => {
+  const xaiForm = {
+    ...formData,
+    models: { providers: { anthropic: true, xai: false }, provider_harnesses: {}, provider_default_harnesses: { xai: 'pi' } },
+    api_keys: {},
+  } as unknown as SettingsConfig;
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function renderSection(onSettingsChange = vi.fn()) {
+    render(
+      <ProviderManagementSection
+        claudeAuth={null}
+        codexAuth={undefined}
+        formData={xaiForm}
+        onHarnessModelPermutationsToggle={vi.fn()}
+        onOpenRouterApiKeySaved={vi.fn()}
+        onSettingsChange={onSettingsChange}
+      />,
+    );
+    const row = document.getElementById('provider-xai');
+    if (!row) throw new Error('xAI row not rendered');
+    return { row: within(row), onSettingsChange };
+  }
+
+  it('renders the xAI API row with a No key badge', () => {
+    const { row } = renderSection();
+    expect(row.getByText('xAI API (Grok)')).toBeInTheDocument();
+    expect(row.getByText('No key')).toBeInTheDocument();
+  });
+
+  it('saves the key typed into the xAI API input', async () => {
+    const user = userEvent.setup();
+    const { onSettingsChange } = renderSection();
+
+    await user.click(screen.getByRole('button', { name: 'Expand xAI API (Grok) details' }));
+    const input = document.getElementById('provider-xai-api-key');
+    if (!input) throw new Error('xAI key input not rendered');
+    await user.click(input);
+    await user.paste('xai-typed-key');
+
+    expect(onSettingsChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ api_keys: expect.objectContaining({ xai: 'xai-typed-key' }) }),
+      { debounce: true },
+    );
+  });
+
+  it('offers only pi as the xAI default harness', async () => {
+    const user = userEvent.setup();
+    const { row } = renderSection();
+
+    await user.click(screen.getByRole('button', { name: 'Expand xAI API (Grok) details' }));
+    expect(row.getByRole('option', { name: 'Pi (recommended)' })).toBeInTheDocument();
+    for (const name of [/^Claude Code/, /^Codex/, /^oh-my-pi/]) {
+      expect(row.queryByRole('option', { name })).toBeNull();
+    }
+  });
+});
