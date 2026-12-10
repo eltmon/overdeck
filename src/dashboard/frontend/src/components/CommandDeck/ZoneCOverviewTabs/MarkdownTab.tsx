@@ -13,7 +13,9 @@
  * ChatMarkdown as body text (PAN-5427). Raw HTML in a located preview (a
  * centred README logo, <details>, <kbd>) renders as HTML after
  * rehype-sanitize; relative image paths load through the explorer
- * download route (PAN-5430).
+ * download route (PAN-5430). Bodies render as a document (PAN-6382):
+ * markdown up to ChatMarkdown's LARGE_DOCUMENT_CHARS, not the
+ * 50,000-character chat guard.
  */
 
 import { Fragment } from 'react';
@@ -58,7 +60,7 @@ export function MarkdownTab({ body, isLoading, emptyLabel = 'No content availabl
     >
       {entries.length > 0 ? <FrontMatterList entries={entries} /> : null}
       {content.trim() !== '' ? (
-        <ChatMarkdown text={content} cwd={undefined} docLocation={docLocation} {...(docLocation ? { useStreamdown: false } : {})} />
+        <ChatMarkdown text={content} cwd={undefined} variant="document" docLocation={docLocation} {...(docLocation ? { useStreamdown: false } : {})} />
       ) : null}
     </div>
   );
