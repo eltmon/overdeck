@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6367",
   "created": "2026-12-10T02:56:28.250Z",
-  "updated": "2026-12-10T02:56:41.534Z",
+  "updated": "2026-12-10T03:08:40.612Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,9 +30,26 @@
       "doneAt": "2026-12-10T02:56:28.250Z"
     },
     "xai-configurable-provider": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6367",
-      "claimedAt": "2026-12-10T02:56:41.534Z"
+      "claimedAt": "2026-12-10T02:56:41.534Z",
+      "doneAt": "2026-12-10T03:08:40.612Z"
+    },
+    "xai-configurable-provider.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T03:08:40.612Z"
+    },
+    "xai-configurable-provider.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T03:08:40.612Z"
+    },
+    "xai-configurable-provider.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T03:08:40.612Z"
+    },
+    "xai-configurable-provider.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T03:08:40.612Z"
     }
   }
 }
