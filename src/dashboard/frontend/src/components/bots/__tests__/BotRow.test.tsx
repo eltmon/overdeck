@@ -20,6 +20,14 @@ vi.mock('../../Settings/anywhere/botsApi', async (importOriginal) => ({
   removeConnector: api.removeConnector,
 }));
 
+const taskApi = vi.hoisted(() => ({ sendBotTask: vi.fn(), loadBotTasks: vi.fn() }));
+
+vi.mock('../botTasksApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../botTasksApi')>()),
+  sendBotTask: taskApi.sendBotTask,
+  loadBotTasks: taskApi.loadBotTasks,
+}));
+
 vi.mock('../../Settings/anywhere/anywhereApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../Settings/anywhere/anywhereApi')>()),
   decideMcpSignIn: api.decideMcpSignIn,
@@ -36,6 +44,7 @@ import {
   type BotPlatform,
 } from '../../Settings/anywhere/botSnippets';
 import type { BotRowGroup } from '../botAttribution';
+import type { BotTaskRow } from '../botTasksApi';
 import type { MachineFacts } from '../botModel';
 import { BotRow, type BotRowProps } from '../BotRow';
 import { _resetBotsFlowStoreForTests, DENIED_ANNOUNCEMENT, MACHINE_AFTER, useBotsFlowStore, type Flow } from '../botsFlowStore';
@@ -96,12 +105,13 @@ function renderRow(platform: BotPlatform, props: Partial<BotRowProps> = {}) {
       </DialogProvider>
     </QueryClientProvider>,
   );
-  return { ...result, ...callbacks };
+  return { ...result, ...callbacks, queryClient };
 }
 
 beforeEach(() => {
   _resetBotsFlowStoreForTests();
   for (const fn of Object.values(api)) fn.mockReset();
+  for (const fn of Object.values(taskApi)) fn.mockReset();
 });
 
 afterEach(() => {
@@ -359,5 +369,154 @@ describe('BotRow', () => {
     useBotsFlowStore.setState({ connected: { chatgpt: true } });
     renderRow('chatgpt', { group: { connections: [{ kind: 'sign-in', row: signIn }], pending: [] } });
     expect(screen.getByText('Connected. Try it: ask ChatGPT to list your Overdeck conversations.')).toBeInTheDocument();
+  });
+});
+
+describe('BotRow task controls (PAN-6365)', () => {
+  const family2: McpSignIn = { ...signIn, familyId: 'fam-2', createdAt: '2026-12-02T00:00:00Z', lastUsedAt: '2026-12-08T00:00:00Z' };
+
+  function queuedTask(overrides: Partial<BotTaskRow> = {}): BotTaskRow {
+    return {
+      id: 'task-1',
+      bot: { clientId: 'client-1', name: 'ChatGPT' },
+      sender: { kind: 'operator', id: null, label: 'the operator' },
+      status: 'queued',
+      text: 'Post the demo video',
+      files: [],
+      createdAt: new Date().toISOString(),
+      expiresAt: SOON,
+      claimedAt: null,
+      reportedAt: null,
+      report: null,
+      delivery: { state: 'none', error: null },
+      ...overrides,
+    };
+  }
+
+  it('a connector gets no Send a task button', async () => {
+    renderRow('hermes', { group: { connections: [{ kind: 'connector', row: connector }], pending: [] } });
+    await userEvent.click(screen.getByRole('button', { name: 'Manage Hermes' }));
+    expect(screen.getByTestId('bot-row-manage')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Send a task/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Tasks' })).toBeNull();
+  });
+
+  it('two families of one client get exactly one Send a task button, under the latest family', async () => {
+    renderRow('chatgpt', { group: { connections: [{ kind: 'sign-in', row: signIn }, { kind: 'sign-in', row: family2 }], pending: [] } });
+    await userEvent.click(screen.getByRole('button', { name: 'Manage ChatGPT' }));
+    expect(screen.getAllByRole('button', { name: 'Send a task to ChatGPT' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Tasks' })).toHaveLength(1);
+    const items = within(screen.getByTestId('bot-row-manage')).getAllByRole('listitem');
+    expect(within(items[1]).getByRole('button', { name: 'Send a task to ChatGPT' })).toBeInTheDocument();
+  });
+
+  it('a forbidden viewer gets no task controls and fetches no tasks', () => {
+    renderRow('chatgpt', { forbidden: true, group: { connections: [{ kind: 'sign-in', row: signIn }], pending: [] } });
+    expect(screen.queryByRole('button', { name: /Send a task/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Tasks' })).toBeNull();
+    expect(taskApi.loadBotTasks).not.toHaveBeenCalled();
+  });
+
+  it('Tasks opens the list of the client id and closes it again', async () => {
+    taskApi.loadBotTasks.mockResolvedValue([]);
+    renderRow('chatgpt', { group: { connections: [{ kind: 'sign-in', row: signIn }], pending: [] } });
+    await userEvent.click(screen.getByRole('button', { name: 'Manage ChatGPT' }));
+    const tasks = screen.getByRole('button', { name: 'Tasks' });
+    expect(tasks).toHaveAttribute('aria-expanded', 'false');
+    expect(taskApi.loadBotTasks).not.toHaveBeenCalled();
+    await userEvent.click(tasks);
+    expect(tasks).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByText('No tasks sent to this bot yet.')).toBeInTheDocument();
+    expect(taskApi.loadBotTasks).toHaveBeenCalledWith('client-1');
+    expect(screen.getByTestId('bot-task-list').id).toBe(tasks.getAttribute('aria-controls'));
+    await userEvent.click(tasks);
+    expect(screen.queryByTestId('bot-task-list')).toBeNull();
+  });
+
+  it('sending a task closes the dialog, opens the list and announces the send', async () => {
+    taskApi.sendBotTask.mockResolvedValue({ status: 201, body: { task: queuedTask() } });
+    taskApi.loadBotTasks.mockResolvedValue([queuedTask()]);
+    renderRow('chatgpt', { group: { connections: [{ kind: 'sign-in', row: signIn }], pending: [] } });
+    await userEvent.click(screen.getByRole('button', { name: 'Manage ChatGPT' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send a task to ChatGPT' }));
+    const dialog = screen.getByRole('dialog', { name: 'Send a task to ChatGPT' });
+    await userEvent.type(within(dialog).getByLabelText('Task'), 'Post the demo video');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(taskApi.sendBotTask).toHaveBeenCalledWith({ bot: 'client-1', text: 'Post the demo video', files: [], expiresInHours: 168 });
+    expect(screen.getByRole('button', { name: 'Tasks' })).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByTestId('bot-task-row')).toHaveAttribute('data-status', 'queued');
+    expect(useBotsFlowStore.getState().announcement).toBe('Task sent to ChatGPT.');
+  });
+
+  it('keeps the draft and the open list when the task target moves to another family', async () => {
+    taskApi.loadBotTasks.mockResolvedValue([]);
+    const before: BotRowGroup = { connections: [{ kind: 'sign-in', row: signIn }, { kind: 'sign-in', row: { ...family2, lastUsedAt: null, createdAt: '2026-11-30T00:00:00Z' } }], pending: [] };
+    const { rerender, queryClient, onConnect, onCancel, onRetry } = renderRow('chatgpt', { group: before });
+    await userEvent.click(screen.getByRole('button', { name: 'Manage ChatGPT' }));
+    let items = within(screen.getByTestId('bot-row-manage')).getAllByRole('listitem');
+    expect(within(items[0]).getByRole('button', { name: 'Send a task to ChatGPT' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Tasks' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send a task to ChatGPT' }));
+    await userEvent.type(screen.getByLabelText('Task'), 'Half typed');
+
+    // The next sign-in poll finds fam-2 used more recently: the buttons move to it.
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <DialogProvider>
+          <ul>
+            <BotRow platform="chatgpt" facts={FACTS} group={{ connections: [{ kind: 'sign-in', row: signIn }, { kind: 'sign-in', row: family2 }], pending: [] }} flow={undefined} forbidden={false} onConnect={onConnect} onCancel={onCancel} onRetry={onRetry} />
+          </ul>
+        </DialogProvider>
+      </QueryClientProvider>,
+    );
+    items = within(screen.getByTestId('bot-row-manage')).getAllByRole('listitem');
+    expect(within(items[1]).getByRole('button', { name: 'Send a task to ChatGPT' })).toBeInTheDocument();
+    expect(within(items[0]).queryByRole('button', { name: 'Send a task to ChatGPT' })).toBeNull();
+    expect((screen.getByLabelText('Task') as HTMLTextAreaElement).value).toBe('Half typed');
+    expect(screen.getByRole('button', { name: 'Tasks' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('keeps the open dialog and its draft when an approval request replaces the Manage panel', async () => {
+    const connected: BotRowGroup = { connections: [{ kind: 'sign-in', row: signIn }], pending: [] };
+    const { rerender, queryClient, onConnect, onCancel, onRetry } = renderRow('chatgpt', { group: connected });
+    const renderGroup = (group: BotRowGroup) => rerender(
+      <QueryClientProvider client={queryClient}>
+        <DialogProvider>
+          <ul>
+            <BotRow platform="chatgpt" facts={FACTS} group={group} flow={undefined} forbidden={false} onConnect={onConnect} onCancel={onCancel} onRetry={onRetry} />
+          </ul>
+        </DialogProvider>
+      </QueryClientProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Manage ChatGPT' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send a task to ChatGPT' }));
+    await userEvent.type(screen.getByLabelText('Task'), 'Half typed');
+
+    renderGroup({ connections: connected.connections, pending: [{ kind: 'mcp-approval', row: approval }] });
+    expect(screen.getByTestId('bot-row-approval')).toBeInTheDocument();
+    expect(screen.queryByTestId('bot-row-manage')).toBeNull();
+    expect((screen.getByLabelText('Task') as HTMLTextAreaElement).value).toBe('Half typed');
+
+    renderGroup(connected);
+    expect((screen.getByLabelText('Task') as HTMLTextAreaElement).value).toBe('Half typed');
+  });
+
+  it('a refetch turns a queued task into a done one with its report and link', async () => {
+    taskApi.loadBotTasks.mockResolvedValue([queuedTask()]);
+    const { queryClient } = renderRow('chatgpt', { group: { connections: [{ kind: 'sign-in', row: signIn }], pending: [] } });
+    await userEvent.click(screen.getByRole('button', { name: 'Manage ChatGPT' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Tasks' }));
+    expect(await screen.findByText('Queued')).toBeInTheDocument();
+
+    taskApi.loadBotTasks.mockResolvedValue([
+      queuedTask({ status: 'done', report: { text: 'Posted to YouTube.', links: ['https://youtu.be/demo'], reason: null } }),
+    ]);
+    await queryClient.invalidateQueries({ queryKey: ['bot-tasks', 'client-1'] });
+    expect(await screen.findByText('Done')).toBeInTheDocument();
+    expect(screen.getByTestId('bot-task-row')).toHaveAttribute('data-status', 'done');
+    expect(screen.getByTestId('bot-task-report')).toHaveTextContent('Posted to YouTube.');
+    expect(screen.getByRole('link', { name: 'https://youtu.be/demo' })).toHaveAttribute('rel', 'noreferrer noopener');
   });
 });

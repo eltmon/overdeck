@@ -7,6 +7,7 @@
  * client functions the Needs-you cards call, so there is one approval path; the request leaves
  * only when its query refetches (no optimistic hide). A viewer that is not this machine's
  * browser (D-16) sees the rows with no buttons.
+ * PAN-6365: each sign-in's client gets Send a task and Tasks in Manage (`BotTaskControls`).
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -64,6 +65,8 @@ import {
   type OfferedAccessLevel,
 } from './botModel';
 import { connectedText, COPY_FAILED, STEP_ANNOUNCEMENTS, useBotsFlowStore, type Flow, type FlowStep } from './botsFlowStore';
+import { BotTaskControls, BotTaskDialogHost, useBotTaskState, type BotTaskState } from './BotTaskControls';
+import { taskTargetFamilies } from './botTaskModel';
 
 export interface BotRowProps {
   platform: BotPlatform;
@@ -351,8 +354,9 @@ function ApprovalPanel({ platform, pending, forbidden }: { platform: BotPlatform
   );
 }
 
-function ManagePanel({ connections, forbidden }: { connections: BotConnection[]; forbidden: boolean }) {
+function ManagePanel({ connections, forbidden, taskState }: { connections: BotConnection[]; forbidden: boolean; taskState: BotTaskState }) {
   const queryClient = useQueryClient();
+  const targets = taskTargetFamilies(connections);
   const confirm = useConfirm();
   const announce = useBotsFlowStore((state) => state.announce);
   const now = useNow();
@@ -388,17 +392,22 @@ function ManagePanel({ connections, forbidden }: { connections: BotConnection[];
           const key = connection.kind === 'connector' ? connection.row.id : connection.row.familyId;
           const lastUsed = connection.row.lastUsedAt ? `last used ${formatRelativeTime(connection.row.lastUsedAt, now)}` : 'not used yet';
           return (
-            <li key={key} className="flex items-center justify-between gap-3 py-2">
-              <span className="min-w-0">
-                <span className="block text-sm text-foreground">{connectionName(connection)}</span>
-                <span className="block text-xs text-muted-foreground">
-                  {ACCESS_LEVEL_TEXT[connectionLevel(connection)]} · {lastUsed}
+            <li key={key} className="py-2">
+              <div className="flex items-center justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="block text-sm text-foreground">{connectionName(connection)}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {ACCESS_LEVEL_TEXT[connectionLevel(connection)]} · {lastUsed}
+                  </span>
                 </span>
-              </span>
-              {!forbidden && (
-                <button type="button" className={formStyles.button} onClick={() => void disconnect(connection)}>
-                  Disconnect
-                </button>
+                {!forbidden && (
+                  <button type="button" className={formStyles.button} onClick={() => void disconnect(connection)}>
+                    Disconnect
+                  </button>
+                )}
+              </div>
+              {!forbidden && connection.kind === 'sign-in' && targets.has(connection.row.familyId) && (
+                <BotTaskControls signIn={connection.row} state={taskState} />
               )}
             </li>
           );
@@ -421,6 +430,8 @@ export function BotRow({ platform, facts, group, flow, forbidden, ready = true, 
   const label = labelOf(platform);
   const pending = group.pending[0];
   const connections = group.connections;
+  // Owned by the row, not by Manage: an approval that replaces the panel keeps the dialog and its draft.
+  const taskState = useBotTaskState();
   const connected = connections.length > 0;
   const phase = flow?.phase;
 
@@ -480,7 +491,7 @@ export function BotRow({ platform, facts, group, flow, forbidden, ready = true, 
         ? `Approved. Waiting for ${appName(platform)} to finish signing in.`
         : `Approved. Tell ${appName(platform)} to run the command again; it connects then.`;
     panel = <p className="text-sm text-foreground">{text}</p>;
-  } else if (connected && manageOpen) panel = <ManagePanel connections={connections} forbidden={forbidden} />;
+  } else if (connected && manageOpen) panel = <ManagePanel connections={connections} forbidden={forbidden} taskState={taskState} />;
   else if (justConnected) panel = <p className="text-sm text-foreground">{connectedText(platform)}</p>;
 
   return (
@@ -517,6 +528,7 @@ export function BotRow({ platform, facts, group, flow, forbidden, ready = true, 
           {panel}
         </div>
       )}
+      {!forbidden && <BotTaskDialogHost connections={connections} facts={facts} state={taskState} />}
     </li>
   );
 }

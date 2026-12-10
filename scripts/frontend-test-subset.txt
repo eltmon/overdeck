@@ -394,9 +394,13 @@ src/components/backlog/__tests__/pickupStatus.test.ts
 src/components/backlog/__tests__/usePickupState.test.tsx
 src/components/bots/__tests__/BotConnectDialog.test.tsx
 src/components/bots/__tests__/BotRow.test.tsx
+src/components/bots/__tests__/BotTaskDialog.test.tsx
+src/components/bots/__tests__/BotTaskList.test.tsx
 src/components/bots/__tests__/BotsPage.test.tsx
 src/components/bots/__tests__/botAttribution.test.ts
 src/components/bots/__tests__/botModel.test.ts
+src/components/bots/__tests__/botTaskModel.test.ts
+src/components/bots/__tests__/botTasksApi.test.ts
 src/components/bots/__tests__/botsFlowStore.test.ts
 src/components/chat/SubagentRail.test.tsx
 src/components/chat/TranscriptPullRequestLink.test.tsx

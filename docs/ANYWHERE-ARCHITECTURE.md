@@ -500,6 +500,15 @@ on the server. Its modules are in
   polls the relay every 2 s until it is online, and fails on relay state
   `error` or after 180 s. A failure or a cancel turns off only what the flow
   turned on, relay first.
+- `botTasksApi.ts`, `botTaskModel.ts`, `BotTaskDialog.tsx`, `BotTaskList.tsx`
+  and `BotTaskControls.tsx` (PAN-6365) put **Send a task** and **Tasks** in a
+  connected row's Manage panel. They call the PAN-6363 routes
+  `POST /api/bot-tasks` (sent as the operator, `bot: <clientId>`) and
+  `GET /api/bot-tasks?bot=<clientId>`. Each client id gets one task target,
+  its most recently used sign-in (the server's `candidatesFrom` rule);
+  connectors and a forbidden viewer get none. The task list polls every 5 s
+  only while it is open, and renders the bot's report as plain text with only
+  http(s) links as anchors.
 
 Approve and Deny in a row call the same client functions as the Needs-you
 cards. Shell bots (Hermes, OpenClaw, Grok Build) use the stringless connect:

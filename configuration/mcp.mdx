@@ -1024,8 +1024,9 @@ address: Tailscale Funnel, the relay add-on and the shared address.
 **Sending.** An agent or conversation calls `send_bot_task` with `bot`,
 `text`, and optional `files` and `expiresInHours`. From a terminal, use
 `pan bot tell`, and list tasks and read reports with `pan bot tasks` and
-`pan bot task` (see [pan bot](/cli/bot)). Sending from the Bots page
-([PAN-6365](https://github.com/eltmon/overdeck/issues/6365)) comes later.
+`pan bot task` (see [pan bot](/cli/bot)). The operator can also send a task
+from the Bots page with **Manage** → **Send a task**, and see its report under
+**Tasks**; see [Send a task to a bot](/configuration/bots#send-a-task-to-a-bot).
 The report arrives as a message in the conversation or agent that sent the
 task.
 
