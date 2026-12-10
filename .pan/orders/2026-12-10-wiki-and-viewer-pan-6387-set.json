@@ -29,7 +29,11 @@
       "issue": "PAN-6388",
       "lane": "A",
       "order": 3,
-      "prereqs": [],
+      "prereqs": [
+        "PAN-6387",
+        "PAN-6390",
+        "PAN-6400"
+      ],
       "reVerify": false,
       "addedAt": "2026-12-10T18:40:17.461Z",
       "addedBy": "conv-flywheel"
@@ -45,5 +49,5 @@
     }
   ],
   "createdAt": "2026-12-10T18:39:50.723Z",
-  "updatedAt": "2026-12-10T18:40:17.461Z"
+  "updatedAt": "2026-12-10T18:40:41.451Z"
 }
