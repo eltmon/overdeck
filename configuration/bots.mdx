@@ -134,6 +134,10 @@ bot shows. Approve only if the codes match, and choose what the bot may do:
 work**. The row then shows **Connected**; **Manage** lists each connection with
 **Disconnect**. The same requests also appear in Needs you.
 
+The address panel of Grok Bot, ChatGPT, Claude and Other MCP app also shows the
+same task instructions as the Connect a bot dialog, so the bot checks the tasks
+Overdeck sends it.
+
 Without the relay add-on, the hosted rows say they need a public address and
 link to your account page; Tailscale Funnel, set up in **Settings → Anywhere**,
 gives one too (not for Claude).
@@ -192,6 +196,13 @@ Each reach produces a different setup:
   first; while it is off the dialog shows **Show Public MCP settings** instead.
   When the relay is online, the URL is the relay's
   `https://<label>.mcp.overdeck.ai/mcp`; otherwise the Funnel URL.
+  For Grok Bot, ChatGPT, Claude and Other MCP app, the output ends with
+  **Task instructions**: a paragraph to paste into the bot's custom
+  instructions, so it checks the tasks Overdeck sends it (see
+  [Bot tasks](/configuration/mcp#bot-tasks)), and a note that tasks need the
+  **Can message** level. A **Schedule prompt** appears only for an app whose
+  scheduled runs were verified live to call Overdeck; until then, ask the bot
+  to check its Overdeck tasks.
 
 ### Open Connect a bot directly
 

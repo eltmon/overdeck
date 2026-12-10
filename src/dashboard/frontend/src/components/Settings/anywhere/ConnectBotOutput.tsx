@@ -23,6 +23,7 @@ import {
   xaiExample,
   type BotPlatform,
 } from './botSnippets';
+import { BotTasksSetup } from './BotTasksSetup';
 import { HostedAppSetup } from './HostedAppSetup';
 import { CopyField } from './McpUrlDialog';
 import formStyles from '../../shared/ModalForm.module.css';
@@ -128,11 +129,14 @@ export function ConnectBotOutput({ platform, result, onDone }: ConnectBotOutputP
           )}
           {platform === 'grok-bot' ? (
             !result.urlUnknown && (
-              <ol aria-label="Grok Bot steps" className="list-decimal space-y-1 pl-5 text-xs text-foreground">
-                {grokBotSteps({ url: result.url, name: grokBotConnectorName(result.name) }).map((step) => (
-                  <li key={step}>{step}</li>
-                ))}
-              </ol>
+              <>
+                <ol aria-label="Grok Bot steps" className="list-decimal space-y-1 pl-5 text-xs text-foreground">
+                  {grokBotSteps({ url: result.url, name: grokBotConnectorName(result.name) }).map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+                <BotTasksSetup platform="grok-bot" />
+              </>
             )
           ) : (
             <>
