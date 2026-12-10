@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6403",
   "created": "2026-12-10T22:08:52.475Z",
-  "updated": "2026-12-10T22:23:11.678Z",
+  "updated": "2026-12-10T22:23:15.446Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -168,6 +168,11 @@
     "wikiview-open-file.ac3": {
       "status": "completed",
       "doneAt": "2026-12-10T22:23:11.678Z"
+    },
+    "standalone-source": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6403",
+      "claimedAt": "2026-12-10T22:23:15.445Z"
     }
   }
 }
