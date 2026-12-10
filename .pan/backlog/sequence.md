@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T05:11:08Z · model: claude-opus-5-5 · open: 799_
+_Last sequenced: 2026-12-10T05:40:44Z · model: claude-opus-5-5 · open: 798_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -295,7 +295,6 @@ _Last sequenced: 2026-12-10T05:11:08Z · model: claude-opus-5-5 · open: 799_
 | 215 | PAN-4364 | S | medium | ok |  |  | GPT-6 catalog: gpt-6-sol misclassed frontier and OpenAI tierModels still remap to GPT-5.6; prerequisites have closed |
 | 216 | PAN-3196 | S | high | ok |  |  | Root-owned container residue makes close-out die on EACCES after passing every DoD row; same family as PAN-3570. |
 | 217 | PAN-3186 | XS | high | ok |  |  | One configured non-git member (auricle/infra) blanks pipeline membership for the whole project the resolver claims it can answer. |
-| 217 | PAN-6365 | S | medium | ok |  |  | Merged in PR #6378 at 04:52Z and closed at 05:10Z, after this manifest snapshot; nothing left to pick up. |
 | 218 | PAN-6377 | S | medium | ok |  |  | Live bot-task checks (scheduled runs, large file fetch, Grok Bot posts a video) on the operator's screen; PAN-6366 merged. |
 | 219 | PAN-5517 | M | medium | ok |  |  | Tiered Execution settings save supervisor, call-out and replay options nothing acts on; PlanCard toggle hits a route deleted in PAN-3917. |
 | 220 | PAN-3179 | M | high | ok |  |  | A UAT promote is complete at merge time with no production-reach check, so members read shipped while prod serves the old build. |
@@ -1134,10 +1133,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T05:11:08Z",
+  "generatedAt": "2026-12-10T05:40:44Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 799,
+  "openCount": 798,
   "nodes": [
     {
       "issue": "PAN-6357",
@@ -4885,19 +4884,6 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "condition": "ok",
       "dependsOn": [],
       "why": "One configured non-git member (auricle/infra) blanks pipeline membership for the whole project the resolver claims it can answer.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6365",
-      "rank": 217,
-      "size": "S",
-      "importance": "medium",
-      "score": 52,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged in PR #6378 at 04:52Z and closed at 05:10Z, after this manifest snapshot; nothing left to pick up.",
-      "rationale": "Moved below PAN-6376 because PR #6378 merged and the issue closed after the manifest was built; the next pass drops it.",
       "gate": "auto",
       "planning": "auto"
     },
