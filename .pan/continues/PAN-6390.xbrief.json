@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6390",
+  "created": "2026-12-10T15:23:06.902Z",
+  "updated": "2026-12-10T15:23:06.902Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wiki-format": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6390",
+      "claimedAt": "2026-12-10T15:23:06.902Z"
+    }
+  }
+}
