@@ -120,7 +120,6 @@
 2 src/dashboard/frontend/src/components/explorer/edit/EditorBar.tsx
 1 src/dashboard/frontend/src/components/explorer/search/useExplorerShortcuts.ts
 1 src/dashboard/frontend/src/components/explorer/tree/ExplorerTree.tsx
-1 src/dashboard/frontend/src/components/explorer/viewers/mermaid/MermaidViewer.tsx
 1 src/dashboard/frontend/src/components/explorer/watch/useExplorerWatch.ts
 1 src/dashboard/frontend/src/components/flywheel/FlywheelNeedsYouCards.tsx
 1 src/dashboard/frontend/src/components/frame/LeftColumn.tsx

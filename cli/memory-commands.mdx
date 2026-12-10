@@ -230,6 +230,8 @@ pan wiki init
 pan wiki nav
 pan wiki lint --json
 pan wiki ingest-conversations "reading path" --dry-run
+pan wiki artifact snapshot <slug> --version <id> --title "<title>" --url <url> --updated-at <iso> --file page.html
+pan wiki artifact extract <slug>@<id>
 ```
 
 | Command | Options | What it does |
@@ -239,8 +241,13 @@ pan wiki ingest-conversations "reading path" --dry-run
 | `pan wiki nav [dir]` | `--check` | Rewrites every page's navigation footer to match the reading path; `--check` reports what would change without writing. |
 | `pan wiki lint [dir]` | `--json`, `--stale-days <n>` | Reports broken links, orphan pages, reading-path problems, stale footers, missing sources and suspected secrets; exits 1 on any `error` finding. |
 | `pan wiki ingest-conversations <topic> [dir]` | `--limit <n>` (default 20), `--since <date>`, `--projects-root <dir>`, `--dry-run`, `--json` | Ranks Claude Code sessions by operator mentions of the topic, condenses and redacts the top matches, and writes them under `raw/conversations/`; exits 1 when any session is refused after redaction. |
+| `pan wiki artifact snapshot <slug> [dir]` | `--version <id>`, `--title <text>`, `--url <url>`, `--updated-at <iso>` (all required); `--kind <html\|markdown\|text\|other>` (default `html`); exactly one of `--file <path>` or `--from-url <url>`; `--fetched-by <file\|url\|tool>` (default `file` with `--file`, `url` with `--from-url`) | Reads the file, or GETs the `https:` URL (30-second timeout; a non-2xx answer prints the status and exits 1), and stores it as an immutable snapshot under `raw/artifacts/<slug>@<version>/`. Prints the folder and whether it was created. A private claude.ai artifact URL answers with the sign-in page, so use `--from-url` only for an artifact published to the web. |
+| `pan wiki artifact extract <slug@version> [dir]` | `--json` | Extracts the snapshot's inline SVGs, bar charts and Mermaid blocks into the assets folder and `diagrams.yaml`; prints the written, unchanged, superseded and needs-review ids and each unsupported element with its reason. Exits 0. |
+| `pan wiki artifact observe <slug> [dir]` | `--version <id>`, `--updated-at <iso>` (both required) | Records the artifact's live version in `raw/artifacts/live.yaml` and prints the stored line. |
+| `pan wiki artifact pages [dir]` | none | Rewrites each diagram's `pages` list from the embeddings in the wiki and each caption's version to the manifest's; prints `pages <id>` and `caption <id>` for each change. |
+| `pan wiki artifact gallery [dir]` | none | Writes the gallery page (`wiki/diagrams.md`) from the manifest; prints its path and whether it changed. |
 
-`[dir]` defaults to the current directory; `scan`, `nav`, `lint` and `ingest-conversations` walk up to the nearest wiki root.
+`[dir]` defaults to the current directory; every verb except `init` walks up to the nearest wiki root.
 
 See [Karpathy wikis and the /wiki skill](/configuration/knowledge#karpathy-wikis-and-the-wiki-skill).
 

@@ -1,0 +1,416 @@
+{
+  "version": "1",
+  "issueId": "PAN-6400",
+  "created": "2026-12-10T18:24:07.823Z",
+  "updated": "2026-12-10T19:30:19.189Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-10T19:30Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-10T19:30:19.188Z"
+    }
+  ],
+  "items": {
+    "types-manifest": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:24:07.823Z",
+      "doneAt": "2026-12-10T18:25:31.249Z"
+    },
+    "types-manifest.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:25:31.249Z"
+    },
+    "types-manifest.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:25:31.249Z"
+    },
+    "types-manifest.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:25:31.249Z"
+    },
+    "types-manifest.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:25:31.249Z"
+    },
+    "artifact-snapshot": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:26:22.883Z",
+      "doneAt": "2026-12-10T18:26:57.224Z"
+    },
+    "artifact-snapshot.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:26:57.224Z"
+    },
+    "artifact-snapshot.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:26:57.224Z"
+    },
+    "artifact-snapshot.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:26:57.224Z"
+    },
+    "artifact-snapshot.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:26:57.224Z"
+    },
+    "artifact-observe": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:27:12.907Z",
+      "doneAt": "2026-12-10T18:27:42.382Z"
+    },
+    "artifact-observe.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:27:42.382Z"
+    },
+    "artifact-observe.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:27:42.382Z"
+    },
+    "artifact-observe.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:27:42.382Z"
+    },
+    "html-css-helpers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:27:53.687Z",
+      "doneAt": "2026-12-10T18:30:07.220Z"
+    },
+    "html-css-helpers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:30:07.220Z"
+    },
+    "html-css-helpers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:30:07.220Z"
+    },
+    "html-css-helpers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:30:07.220Z"
+    },
+    "html-css-helpers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:30:07.220Z"
+    },
+    "extract-svg": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:33:43.072Z",
+      "doneAt": "2026-12-10T18:34:58.065Z"
+    },
+    "extract-svg.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:34:58.065Z"
+    },
+    "extract-svg.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:34:58.065Z"
+    },
+    "extract-svg.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:34:58.065Z"
+    },
+    "extract-svg.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:34:58.065Z"
+    },
+    "extract-charts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:35:26.728Z",
+      "doneAt": "2026-12-10T18:36:30.600Z"
+    },
+    "extract-charts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:36:30.600Z"
+    },
+    "extract-charts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:36:30.600Z"
+    },
+    "extract-charts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:36:30.600Z"
+    },
+    "extract-charts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:36:30.600Z"
+    },
+    "extract-mermaid": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:36:47.351Z",
+      "doneAt": "2026-12-10T18:37:20.399Z"
+    },
+    "extract-mermaid.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:20.399Z"
+    },
+    "extract-mermaid.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:20.399Z"
+    },
+    "extract-mermaid.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:20.399Z"
+    },
+    "extract-run": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:38:10.443Z",
+      "doneAt": "2026-12-10T18:39:37.319Z"
+    },
+    "extract-run.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:39:37.319Z"
+    },
+    "extract-run.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:39:37.319Z"
+    },
+    "extract-run.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:39:37.319Z"
+    },
+    "extract-run.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:39:37.319Z"
+    },
+    "extract-run.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:39:37.319Z"
+    },
+    "embeddings": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:40:27.753Z",
+      "doneAt": "2026-12-10T18:41:26.231Z"
+    },
+    "embeddings.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:41:26.231Z"
+    },
+    "embeddings.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:41:26.231Z"
+    },
+    "embeddings.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:41:26.231Z"
+    },
+    "embeddings.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:41:26.231Z"
+    },
+    "gallery": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:41:52.128Z",
+      "doneAt": "2026-12-10T18:42:52.836Z"
+    },
+    "gallery.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:42:52.836Z"
+    },
+    "gallery.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:42:52.836Z"
+    },
+    "gallery.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:42:52.836Z"
+    },
+    "lint-rules": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:43:33.541Z",
+      "doneAt": "2026-12-10T18:45:54.706Z"
+    },
+    "lint-rules.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:45:54.706Z"
+    },
+    "lint-rules.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:45:54.706Z"
+    },
+    "lint-rules.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:45:54.706Z"
+    },
+    "lint-rules.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:45:54.706Z"
+    },
+    "cli-verbs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:46:17.486Z",
+      "doneAt": "2026-12-10T18:48:05.417Z"
+    },
+    "cli-verbs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:48:05.417Z"
+    },
+    "cli-verbs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:48:05.417Z"
+    },
+    "cli-verbs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:48:05.417Z"
+    },
+    "cli-verbs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:48:05.417Z"
+    },
+    "artifact-flow-e2e": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:48:39.743Z",
+      "doneAt": "2026-12-10T18:49:21.323Z"
+    },
+    "artifact-flow-e2e.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:49:21.323Z"
+    },
+    "artifact-flow-e2e.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:49:21.323Z"
+    },
+    "artifact-flow-e2e.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:49:21.323Z"
+    },
+    "artifact-flow-e2e.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:49:21.323Z"
+    },
+    "mermaid-render-extract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:49:44.012Z",
+      "doneAt": "2026-12-10T18:51:02.188Z"
+    },
+    "mermaid-render-extract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:51:02.188Z"
+    },
+    "mermaid-render-extract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:51:02.188Z"
+    },
+    "mermaid-render-extract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:51:02.188Z"
+    },
+    "mermaid-fence": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:51:30.300Z",
+      "doneAt": "2026-12-10T18:53:46.404Z"
+    },
+    "mermaid-fence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:53:46.404Z"
+    },
+    "mermaid-fence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:53:46.404Z"
+    },
+    "mermaid-fence.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:53:46.404Z"
+    },
+    "mermaid-fence.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:53:46.404Z"
+    },
+    "mermaid-fence.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:53:46.404Z"
+    },
+    "image-lightbox-click": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:53:51.117Z",
+      "doneAt": "2026-12-10T18:54:54.195Z"
+    },
+    "image-lightbox-click.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:54:54.195Z"
+    },
+    "image-lightbox-click.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:54:54.195Z"
+    },
+    "image-lightbox-click.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:54:54.195Z"
+    },
+    "skill-artifacts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:54:58.485Z",
+      "doneAt": "2026-12-10T18:58:58.212Z"
+    },
+    "skill-artifacts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:58:58.212Z"
+    },
+    "skill-artifacts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:58:58.212Z"
+    },
+    "skill-artifacts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:58:58.212Z"
+    },
+    "skill-artifacts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:58:58.212Z"
+    },
+    "skill-artifacts.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:58:58.212Z"
+    },
+    "docs-pages": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:59:02.743Z",
+      "doneAt": "2026-12-10T19:00:06.402Z"
+    },
+    "docs-pages.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T19:00:06.402Z"
+    },
+    "docs-pages.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T19:00:06.402Z"
+    },
+    "docs-pages.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T19:00:06.402Z"
+    },
+    "docs-pages.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T19:00:06.402Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-10T19:30:19Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6400\n\n# Review — PAN-6400\n## Verdict: CHANGES REQUESTED — re-extraction rebinds diagram ids when an untitled svg is inserted (FR-7/D8/AC29), reachable with headings wrapped in a card or header div\n\n## Context\n- Run ID: agent-pan-6400-review-9d58b56e\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6400/.pan/review/agent-pan-6400-review-9d58b56e/context.json\n- Branch / workspace: feature/pan-6400 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6400\n- PR: https://github.com/eltmon/overdeck/pull/6413 (head 9d58b56e32a matches)\n- HEAD reviewed: 9d58b56e32a23fafe2232aabf27913a4c3cc8781\n- Base / prior cycle SHA: merge-base d9953c9e1065 (main); no prior review cycle\n\n## Blocking Findings\n### [correctness] Re-extraction rebinds diagram ids when a diagram is inserted before svgs with fallback titles — `src/lib/wiki/artifacts/extract.ts:45`, `src/lib/wiki/artifacts/extract-svg.ts:152`, `src/lib/wiki/artifacts/html.ts:90`\n- Severity: ! MUST (explicit in-scope requirement FR-7 / D8 and AC29 fail on a reachable layout)\n- Classification / requirement scope: specification defect that the implementation follows faithfully; in_pr_scope. The PRD's mechanics conflict with its own requirement. WI-3 rule 2 says \"Title: `elementTitle(el, ancestors, 'Diagram <n>')`\", AC18 puts that title into the copied SVG as `<title>`, and WI-5 step 3 says \"Compute `hash = hashContent(content)` for every extracted diagram\". Together they make the hash depend on the svg's position. FR-7 says extraction \"keeps the ids of unchanged diagrams even when a diagram is inserted before them\", and D8 says matching is \"by content hash first, never by position alone, so a diagram inserted or removed early in the page does not shift the others\". The PRD's own rationale (line 490): \"Positional ids would shift on an insertion and attach old alt text to a new picture.\"\n- Trigger and changed-code connection: `collect()` passes `seen.svg + 1` as the fallback number. `elementTitle` falls back to `Diagram <n>` when the svg has no `<title>`, aria-label or figcaption and no heading is a *direct* earlier sibling of the svg or of an ancestor (`precedingHeading` in html.ts does not look inside earlier siblings). `serializeRoot` writes that title into the file, so Pass A (hash) misses for every svg after an insertion, and Pass B (method + title) pairs the inserted svg with the old `Diagram 1` entry.\n- Expected / observed / impact: expected (AC29): every previous id kept and reported unchanged, the new svg gets the next free index. Observed: every id is rewritten and rebound one place down. v1 = red, blue; v2 = green, red, blue. After v2, `abcdef12-01` holds the green (new) drawing, `-02` red, `-03` blue, all `needs_review: true`, `unchanged: []`. A page that embedded `-01` (red) now shows the green drawing under red's alt text and caption: the exact failure D8 was designed to prevent. Lint does warn `asset-needs-review` on every id, and `/wiki refresh` re-runs placement for them, but placement only rewrites alt text and `needs_review`; the page still embeds `-01` for a different picture unless the placement agent notices.\n- Reachability: reproduced with an ordinary artifact layout, not only bare svgs: `<header><h1>Report</h1></header>` followed by cards `<section class=\"card\"><div class=\"head\"><h2>Card …</h2></div><svg …/></section>`. All three svgs got `Diagram 1..3` titles (the h2 sits inside a sibling div, the h1 inside a `<header>`), and the result was identical to the bare case. Card layouts with a heading inside a head div are common in generated HTML artifacts. Titled svgs and svgs whose heading is a direct earlier sibling (the AC29 test fixture) are not affected.\n- Evidence: scratch probes run against the branch source through `snapshotArtifact` → `extractArtifact` in a temp wiki: /home/eltmon/.overdeck/tmp/claude-1000/s/595608760414/scratchpad/probe/probe.mts (bare svgs) and /home/eltmon/.overdeck/tmp/claude-1000/s/595608760414/scratchpad/probe/probe2.mts (wrapped headings). Both print `v2 {\"written\":[\"abcdef12-01\",\"abcdef12-02\",\"abcdef12-03\"],\"unchanged\":[],...}`. Not tested: charts (`Chart <n>`) and Mermaid (`Mermaid <n>`) fallbacks. Charts embed the title in the SVG too, so they very likely behave the same.\n- Fix (code and spec):\n  1. Make the matching hash independent of position: hash the diagram before the fallback title is injected (for example, hash the serialized SVG without the injected `<title>` and background head, or hash with the title only when it came from the page rather than from the fallback). Apply the same to rebuilt charts.\n  2. Do not let Pass B match on a positional fallback title (`Diagram <n>`, `Chart <n>`, `Mermaid <n>`); such diagrams should fall to Pass C only when no hash match exists.\n  3. Optional but helpful: let `precedingHeading` take the last heading inside an earlier sibling's subtree (the `<div class=\"head\"><h2>` case), so fewer diagrams fall back at all.\n  4. Add a test: untitled svgs (and a wrapped-heading layout) with one svg inserted first; assert previous ids are `unchanged` and the new one gets the next index.\n  5. Spec correction: amend WI-3 rule 2 / WI-5 step 3 in `.pan/drafts/pan-6400.md` to say the matching hash excludes the positional fallback title.\n\n## Non-blocking Findings\n\n### Other advisories\n- `?` [correctness] `snapshotArtifact` (`src/lib/wiki/artifacts/snapshot.ts:236-259`): if `mkdir` succeeds but the content or `meta.yaml` write fails (disk full, interrupt), the half-written folder makes every retry throw \"snapshots are immutable\", and the skill forbids editing `raw/artifacts/`. A retry cannot recover without a manual delete. Writing into a temp folder and renaming it into place would close this. Hypothesis; not reproduced.\n- `?` [correctness] `renderBlock` in `src/lib/wiki/artifacts/gallery.ts:236` writes a `.mmd` source inside a ```` ```mermaid ```` fence; a source line that starts with ```` ``` ```` would end the fence early. Mermaid text rarely holds backtick fences; low impact.\n- `?` [correctness] `CAPTION_RE` in `src/lib/wiki/artifacts/embeddings.ts:36` ends with `\\.\\*$` and lines are split on `\\n` only, so a CRLF page's captions are not recognised and lint reports `asset-no-caption`. Wiki pages written by the skill are LF; low impact.\n- `?` [robustness] `lintWiki` now calls `readManifest`/`readObservations`; a malformed `diagrams.yaml` or `live.yaml` makes the whole lint fail with an error instead of a finding. Only caller is `pan wiki lint` (CLI), which prints the error and exits 1; acceptable.\n- `?` [security, within the threat model] `--from-url` checks `https:` on the given URL but `fetch` follows redirects (including to `http:`) and has no size cap. The operator supplies the URL and the content is only written to the wiki; no exposure under the documented model.\n- Spec defect, handled correctly: AC53 asked to keep the `MermaidViewer.tsx` row at 1 in `scripts/react-compiler-skip-baseline.txt`. Moving the render out made the file compile with 0 skips, so `reactCompilerCoverage.ts --check` would fail on a stale row. The author lowered the row with the script's `--update` and documented the deviation in commit d051a82076c. I re-ran the check: \"React Compiler coverage OK\". The spec line should read \"must not raise it\" (which the PRD's own constraint already says).\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| src/lib/wiki/artifacts/types.ts | reviewed |\n| src/lib/wiki/artifacts/manifest.ts | reviewed |\n| src/lib/wiki/artifacts/snapshot.ts | reviewed (advisory) |\n| src/lib/wiki/artifacts/observe.ts | reviewed |\n| src/lib/wiki/artifacts/html.ts | reviewed |\n| src/lib/wiki/artifacts/css-vars.ts | reviewed |\n| src/lib/wiki/artifacts/extract-svg.ts | reviewed (advisory) |\n| src/lib/wiki/artifacts/extract-charts.ts | reviewed |\n| src/lib/wiki/artifacts/extract-mermaid.ts | reviewed |\n| src/lib/wiki/artifacts/extract.ts | reviewed (advisory, probed) |\n| src/lib/wiki/artifacts/embeddings.ts | reviewed (advisory) |\n| src/lib/wiki/artifacts/gallery.ts | reviewed (advisory) |\n| src/lib/wiki/lint.ts | reviewed |\n| src/cli/commands/wiki.ts | reviewed (commander `--version` safe: `program.enablePositionalOptions()` at src/cli/index.ts:95) |\n| src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx | reviewed (+12 lines) |\n| src/dashboard/frontend/src/components/chat/MarkdownDocAssets.tsx | reviewed |\n| src/dashboard/frontend/src/components/chat/MermaidBlock.tsx | reviewed |\n| src/dashboard/frontend/src/components/explorer/viewers/mermaid/MermaidViewer.tsx | reviewed |\n| src/dashboard/frontend/src/components/explorer/viewers/mermaid/renderMermaid.ts | reviewed (GUARD byte-identical to the removed one) |\n| src/lib/wiki/artifacts/__tests__/*.test.ts (10 files), src/lib/wiki/__tests__/lint.test.ts | reviewed (run) |\n| src/cli/commands/__tests__/wiki.test.ts, wiki-artifact-flow.test.ts | reviewed (run) |\n| frontend chat tests (MermaidBlock, MarkdownDocAssets, ChatMarkdown.doc-html) | reviewed (run) |\n| packages/contracts/src/composer-commands.generated.ts | reviewed (generated; `lint-slash-commands --from-source` passes) |\n| package.json, bun.lock | reviewed (parse5 ^8.0.1 in dependencies; lock resolves 8.0.1; hast-util-raw keeps its own 7.3.0) |\n| scripts/frontend-test-subset.txt, scripts/react-compiler-skip-baseline.txt, scripts/upstream-ports.json | reviewed |\n| sync-sources/skills/wiki/SKILL.md, references/placement-brief.md | reviewed |\n| configuration/knowledge.mdx, cli/memory-commands.mdx, features/file-explorer.mdx, changelog.d/pan-6400.md | reviewed |\n| .pan/continues, .pan/drafts, .pan/specs xBRIEF (plan artifacts) | not applicable (planning state; read the PRD sections needed) |\n\n### Dimensions\n- Correctness: data flow traced CLI → snapshot/extract/observe/pages/gallery → manifest; id matching passes A/B/C, supersede, screenshot exclusion, caption rewrite and gallery marker splice checked. One blocker (id rebinding with fallback titles) plus hypotheses above.\n- Security: copied SVGs drop `<script>` at any depth, every `on*` attribute and `javascript:` hrefs (with control-character stripping), unknown namespace prefixes; output is served via `<img>` / data URL. Mermaid fences in the preview reuse the viewer's GUARD and strict options and render only as an `<img>` data URL. Snapshot slug/version restricted to `[A-Za-z0-9._-]` with `.`/`..` refused; observe validates the same way. NonGoal 10 holds: `src/lib/wiki/index.ts` does not re-export `artifacts/*`; lint.ts imports only manifest/observe/embeddings, none of which import parse5. No token-shaped literals in fixtures.\n- Performance: all I/O is `node:fs/promises`; CLI-only paths, bounded by wiki size. `resolveCssVars` is capped at 5 passes. The mermaid module stays a lazy chunk (`React.lazy` + dynamic `import('mermaid')`). No dashboard-server path added.\n- Requirements/UX: see AC matrix. The preview mermaid block falls back to source text while loading, on failure, when guarded, and through an error boundary.\n\n### Acceptance criteria\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1–4 manifest, assets/gallery paths, hash | met | manifest.ts; manifest.test.ts passed |\n| 5–8 snapshot immutability, wrapper, slug, parseArtifactRef | met | snapshot.ts; snapshot.test.ts passed |\n| 9–11 observations | met | observe.ts; observe.test.ts passed |\n| 12 parse5 dependency | met | package.json dependencies `^8.0.1`; bun.lock `parse5@8.0.1` |\n| 13–15 css vars, elementTitle | met | css-vars.test.ts, html.test.ts passed |\n| 16–19 svg copy | met | extract-svg.test.ts passed |\n| 20–23 charts | met | extract-charts.test.ts passed |\n| 24–26 mermaid | met | extract-mermaid.test.ts passed |\n| 27–28, 30–31 extraction run | met | extract.test.ts passed |\n| 29 insertion keeps ids | unmet for svgs with fallback titles (see blocker); met for titled svgs | extract.test.ts passed for the titled fixture; probes fail for bare and wrapped-heading layouts |\n| 32–35 embeddings, caption rewrite | met | embeddings.test.ts passed |\n| 36–38 gallery | met | gallery.test.ts passed |\n| 39–42 lint | met | lint.test.ts: one test per code (12), passed; severities in `assetFindings` match the WI-6 table for all twelve codes (missing-file, untracked, pages-mismatch, no-alt, no-caption, caption-version, gallery-missing = error; unused, needs-review, superseded-embedded, stale, observation-old = warning) |\n| 43–45 CLI snapshot/observe | met | wiki.test.ts tests: snapshot --file, --version read by the subcommand, both flags refused, http: refused, stubbed 200 stored / 404 exits 1, observe then lint; plus the built CLI `node dist/cli/index.js wiki artifact snapshot demo --version v1 … --file …` in a scratch wiki created `raw/artifacts/demo@v1` with `version: v1` |\n| 46 composer manifest | met | entries present; `scripts/lint-slash-commands.sh --from-source` passed |\n| 47–50 end-to-end flow | met | wiki-artifact-flow.test.ts passed |\n| 51–52 renderMermaid | met | GUARD source identical; options identical in renderMermaid.ts |\n| 53 viewer tests unchanged, baseline row | met in intent (spec defect: row lowered to 0 by the ratchet, documented) | MermaidViewer tests passed; coverage check OK |\n| 54–56 MermaidBlock | met | MermaidBlock.test.tsx passed |\n| 57 ChatMarkdown | met | doc-html tests passed; +12 lines |\n| 58 frontend subset | met | row added |\n| 59–61 lightbox click | met | MarkdownDocAssets.test.tsx passed; `<ImageLightboxHost />` is mounted at the app root (src/dashboard/frontend/src/main.tsx line 110), the single entry (index.html), so every `docLocation` surface (MarkdownTab, EditorPane, CodePane, DiffMarkdownPreview) is under it |\n| 62–65 skill and placement brief | met | SKILL.md rows/steps/lint table; placement-brief formats and \"Never\" list; `lint-skills.sh` passed |\n| 66 okf untouched | met | `git diff --stat d9953c9e10 -- sync-sources/skills/okf` empty |\n| 67–69 docs | met | knowledge.mdx subsection; memory-commands table rows; file-explorer statement |\n| 70 changelog + lint:docs | met | New and Improved entries link #6400; `npm run lint:docs` passed |\n\n## Verification\n- `npx vitest run src/lib/wiki src/cli/commands/__tests__/wiki.test.ts src/cli/commands/__tests__/wiki-artifact-flow.test.ts` → 20 files, 191 tests passed.\n- Frontend (`src/dashboard/frontend`): `npx vitest run` on MermaidBlock, MarkdownDocAssets, ChatMarkdown.doc-html and the mermaid viewer tests → 4 files, 20 tests passed (frontend node_modules had 0 dangling links).\n- `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check` → OK, 151 files at or below baseline.\n- `npm run lint:effect-diagnostics` → passed (227 known findings; none new).\n- `npm run lint:docs` → passed. `bash scripts/lint-slash-commands.sh --from-source` → manifest matches. `bash scripts/lint-skills.sh` → passed.\n- `overdeck/test` verification gate (typecheck + lint) → pass on this HEAD.\n- CI on PR #6413, re-checked just before signalling: all test shards (1/4–4/4), build, lint groups and desktop linux/win pass; test-e2e, desktop (mac) and bare-host-linux still pending (unverified); 3 skipping. No red job.\n- Built CLI: `wiki artifact --help` lists the verbs; the snapshot command above confirms `--version` reaches the subcommand through the real root program (`enablePositionalOptions`).\n- Probes: untitled-svg insertion, bare and wrapped-heading layouts (see the blocking finding), run in scratch temp wikis.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6400/.pan/review/agent-pan-6400-review-9d58b56e/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6400 -m \"Fixed review issues\"`"
+    }
+  ]
+}

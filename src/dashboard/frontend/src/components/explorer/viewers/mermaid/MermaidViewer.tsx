@@ -5,12 +5,7 @@ import { useEffect, useId, useState } from 'react';
 import { useTheme } from '../../../../hooks/useTheme';
 import { BinaryCard } from '../shared/BinaryCard';
 import { ViewerAction, ViewerLoading, ViewerNotice } from '../shared/ViewerChrome';
-
-// Mermaid lays out DOM before sanitizing its SVG. Refuse resource and config
-// syntax before that pass so standalone files cannot initiate requests. Node
-// metadata is YAML, whose escaped/aliased image keys cannot be checked lexically.
-const GUARD =
-  /%%\s*\{|^\s*---|<\/?[A-Za-z]|<[!?]|@\s*\{|\b(?:img|image)\s*:|url\s*\(|@import|(?:https?|data|blob|file):/im;
+import { isGuardedMermaid, mermaidDataUrl, renderMermaid } from './renderMermaid';
 
 type State =
   | { status: 'loading' }
@@ -27,7 +22,7 @@ export default function MermaidViewer(props: {
   const rawId = useId();
   const id = `mermaid-${rawId.replaceAll(':', '')}`;
   const [fit, setFit] = useState(true);
-  const guarded = GUARD.test(props.text);
+  const guarded = isGuardedMermaid(props.text);
   const [state, setState] = useState<State>({ status: 'loading' });
   // Import mermaid dynamically (a separate chunk), render off the main bundle, and ignore results after unmount.
   useEffect(() => {
@@ -36,17 +31,7 @@ export default function MermaidViewer(props: {
     setState({ status: 'loading' });
     void (async () => {
       try {
-        const { default: mermaid } = await import('mermaid');
-        mermaid.initialize({
-          startOnLoad: false,
-          securityLevel: 'strict',
-          theme: resolvedTheme === 'dark' ? 'dark' : 'default',
-          htmlLabels: false,
-          flowchart: { htmlLabels: false },
-          maxTextSize: 50_000,
-          suppressErrorRendering: true,
-        });
-        const { svg } = await mermaid.render(id, props.text);
+        const svg = await renderMermaid(id, props.text, resolvedTheme === 'dark' ? 'dark' : 'light');
         if (!cancelled) setState({ status: 'ready', svg });
       } catch (cause) {
         if (!cancelled)
@@ -80,7 +65,7 @@ export default function MermaidViewer(props: {
       />
     );
   if (state.status === 'loading') return <ViewerLoading />;
-  const src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(state.svg)}`;
+  const src = mermaidDataUrl(state.svg);
   return (
     <div className="min-h-0 flex-1 overflow-auto p-6">
       <div className="flex justify-end pb-2">

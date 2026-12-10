@@ -4,7 +4,11 @@ import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { lintWiki } from '../lint.js';
+import { syncGallery } from '../artifacts/gallery.js';
+import { readManifest, writeManifest } from '../artifacts/manifest.js';
+import { recordObservation } from '../artifacts/observe.js';
+import type { DiagramEntry } from '../artifacts/types.js';
+import { lintWiki, type WikiFinding } from '../lint.js';
 import { syncNav } from '../nav.js';
 
 let dir: string;
@@ -261,5 +265,221 @@ describe('lintWiki', () => {
     expect(found).toBeDefined();
     expect(found?.message).toContain('api-key');
     expect(found?.message).not.toContain(fakeKey);
+  });
+});
+
+const CAPTION_V1 = '*Figure: The flow. Source: [Demo](https://example.com/demo), version v1.*';
+
+function diagramEntry(id: string, extra: Partial<DiagramEntry> = {}): DiagramEntry {
+  return {
+    id,
+    file: `diagrams/demo/${id}.svg`,
+    title: `Title ${id}`,
+    source_slug: 'demo',
+    source_version: 'v1',
+    source_title: 'Demo',
+    source_url: 'https://example.com/demo',
+    source_date: '2026-12-01',
+    method: 'copied',
+    content_hash: 'sha256:00',
+    pages: ['wiki/intro.md'],
+    status: 'current',
+    alt: `Alt ${id}`,
+    needs_review: false,
+    ...extra,
+  };
+}
+
+/** A wiki whose two diagrams are placed, captioned, current, reviewed and in a gallery on the reading path. */
+async function writeDiagramWiki(): Promise<void> {
+  await write('index.md', '# Index\n\n**Start here:** [the reading path](wiki/toc.md).\n');
+  await write('log.md', '# Log\n');
+  await write('raw/source.md', '# Source\n');
+  await write(
+    'wiki/toc.md',
+    ['# Reading path', '', '## Part One', '', '1. [Intro](intro.md) — the intro', '2. [Diagrams](diagrams.md) — every diagram', ''].join('\n'),
+  );
+  await write(
+    'wiki/intro.md',
+    [
+      `${PAGE_FRONT_MATTER}# Intro`,
+      '',
+      '![A box with an arrow to a circle](assets/diagrams/demo/demo-01.svg)',
+      CAPTION_V1,
+      '',
+      '<!-- diagram: demo-02 -->',
+      '```mermaid',
+      'graph TD',
+      '  A --> B',
+      '```',
+      CAPTION_V1,
+      '',
+    ].join('\n'),
+  );
+  await write('wiki/assets/diagrams/demo/demo-01.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>\n');
+  await write('wiki/assets/diagrams/demo/demo-02.mmd', 'graph TD\n  A --> B\n');
+  await writeManifest(dir, {
+    version: 1,
+    diagrams: [diagramEntry('demo-01'), diagramEntry('demo-02', { method: 'source', file: 'diagrams/demo/demo-02.mmd' })],
+  });
+  await syncGallery(dir);
+  await syncNav(dir);
+}
+
+async function editManifest(edit: (diagrams: DiagramEntry[]) => void): Promise<void> {
+  const manifest = await readManifest(dir);
+  edit(manifest.diagrams);
+  await writeManifest(dir, manifest);
+}
+
+async function editIntro(from: string, to: string): Promise<void> {
+  const text = await read('wiki/intro.md');
+  expect(text).toContain(from);
+  await write('wiki/intro.md', text.replace(from, to));
+}
+
+const assetCodes = (findings: WikiFinding[]) =>
+  findings.filter((f) => f.code.startsWith('asset-') || f.code === 'gallery-missing');
+
+function only(findings: WikiFinding[], code: WikiFinding['code']): WikiFinding[] {
+  return findings.filter((f) => f.code === code);
+}
+
+describe('lintWiki diagram rules', () => {
+  const NOW = new Date('2026-12-10T00:00:00Z');
+
+  it('a wiki with no diagrams.yaml has no asset findings', async () => {
+    await writeCleanWiki();
+    await write('wiki/intro.md', `${PAGE_FRONT_MATTER}# Intro\n\n![x](assets/diagrams/demo/demo-01.svg)\n`);
+    await syncNav(dir);
+    expect(assetCodes(await lintWiki(dir))).toEqual([]);
+  });
+
+  it('a wiki with placed, captioned, current diagrams has no asset findings', async () => {
+    await writeDiagramWiki();
+    await recordObservation(dir, 'demo', { version: 'v1', updated_at: '2026-12-01T00:00:00Z', now: NOW });
+    const findings = await lintWiki(dir, { now: NOW });
+    expect(assetCodes(findings)).toEqual([]);
+    expect(findings).toEqual([]);
+  });
+
+  it('reports asset-missing-file', async () => {
+    await writeDiagramWiki();
+    await rm(join(dir, 'wiki/assets/diagrams/demo/demo-01.svg'), { force: true });
+    expect(only(await lintWiki(dir), 'asset-missing-file')).toEqual([
+      expect.objectContaining({ severity: 'error', path: 'wiki/assets/diagrams.yaml', message: expect.stringContaining('demo-01') }),
+    ]);
+  });
+
+  it('reports asset-untracked', async () => {
+    await writeDiagramWiki();
+    await write('wiki/assets/diagrams/demo/extra.svg', '<svg/>\n');
+    await editIntro('<!-- diagram: demo-02 -->', `![Extra](assets/diagrams/demo/extra.svg)\n${CAPTION_V1}\n\n<!-- diagram: demo-02 -->`);
+    await editIntro('# Intro', '# Intro\n\n<!-- diagram: ghost-01 -->\n```mermaid\ngraph TD\n```\n' + CAPTION_V1);
+    const found = only(await lintWiki(dir), 'asset-untracked');
+    expect(found.map((f) => [f.severity, f.path, f.message])).toEqual([
+      ['error', 'wiki/intro.md', 'No manifest entry for diagram marker ghost-01'],
+      ['error', 'wiki/intro.md', 'No manifest entry for wiki/assets/diagrams/demo/extra.svg'],
+    ]);
+  });
+
+  it('reports asset-unused', async () => {
+    await writeDiagramWiki();
+    await write('wiki/assets/diagrams/demo/demo-03.svg', '<svg/>\n');
+    await editManifest((d) => d.push(diagramEntry('demo-03', { pages: [] })));
+    expect(only(await lintWiki(dir), 'asset-unused')).toEqual([
+      expect.objectContaining({ severity: 'warning', message: 'demo-03 is not embedded on any page' }),
+    ]);
+  });
+
+  it('reports asset-pages-mismatch', async () => {
+    await writeDiagramWiki();
+    await editManifest((d) => {
+      d[0].pages = ['wiki/other.md'];
+    });
+    const [found] = only(await lintWiki(dir), 'asset-pages-mismatch');
+    expect(found).toMatchObject({ severity: 'error', path: 'wiki/assets/diagrams.yaml' });
+    expect(found.message).toContain('pan wiki artifact pages');
+  });
+
+  it('reports asset-no-alt', async () => {
+    await writeDiagramWiki();
+    await editIntro('![A box with an arrow to a circle]', '![]');
+    await editManifest((d) => {
+      d[1].alt = '';
+    });
+    const found = only(await lintWiki(dir), 'asset-no-alt');
+    expect(found.map((f) => [f.severity, f.path, f.line])).toEqual([
+      ['error', 'wiki/assets/diagrams.yaml', undefined],
+      ['error', 'wiki/intro.md', 7],
+    ]);
+  });
+
+  it('reports asset-no-caption', async () => {
+    await writeDiagramWiki();
+    await editIntro(`circle](assets/diagrams/demo/demo-01.svg)\n${CAPTION_V1}`, 'circle](assets/diagrams/demo/demo-01.svg)\n*Figure: no source.*');
+    expect(only(await lintWiki(dir), 'asset-no-caption')).toEqual([
+      expect.objectContaining({ severity: 'error', path: 'wiki/intro.md', line: 7 }),
+    ]);
+  });
+
+  it('reports asset-caption-version', async () => {
+    await writeDiagramWiki();
+    await editManifest((d) => {
+      d[0].source_version = 'v2';
+    });
+    const [found] = only(await lintWiki(dir), 'asset-caption-version');
+    expect(found).toMatchObject({ severity: 'error', path: 'wiki/intro.md', line: 8 });
+    expect(found.message).toContain('version v1');
+    expect(found.message).toContain('has v2');
+    expect(found.message).toContain('pan wiki artifact pages');
+  });
+
+  it('reports asset-needs-review', async () => {
+    await writeDiagramWiki();
+    await editManifest((d) => {
+      d[1].needs_review = true;
+    });
+    expect(only(await lintWiki(dir), 'asset-needs-review')).toEqual([
+      expect.objectContaining({ severity: 'warning', message: expect.stringContaining('demo-02') }),
+    ]);
+  });
+
+  it('reports asset-superseded-embedded', async () => {
+    await writeDiagramWiki();
+    await editManifest((d) => {
+      d[0].status = 'superseded';
+    });
+    expect(only(await lintWiki(dir), 'asset-superseded-embedded')).toEqual([
+      expect.objectContaining({ severity: 'warning', path: 'wiki/intro.md', line: 7 }),
+    ]);
+  });
+
+  it('reports asset-stale naming both versions', async () => {
+    await writeDiagramWiki();
+    await recordObservation(dir, 'demo', { version: 'v2', updated_at: '2026-12-09T00:00:00Z', now: NOW });
+    const found = only(await lintWiki(dir, { now: NOW }), 'asset-stale');
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ severity: 'warning', path: 'wiki/assets/diagrams.yaml' });
+    expect(found[0].message).toContain('version v1');
+    expect(found[0].message).toContain('live version is v2');
+  });
+
+  it('reports asset-observation-old once on live.yaml', async () => {
+    await writeDiagramWiki();
+    await recordObservation(dir, 'demo', { version: 'v1', updated_at: 'x', now: new Date('2026-12-01T00:00:00Z') });
+    await recordObservation(dir, 'other', { version: 'o1', updated_at: 'x', now: new Date('2026-12-02T00:00:00Z') });
+    expect(only(await lintWiki(dir, { now: NOW }), 'asset-observation-old')).toEqual([
+      expect.objectContaining({ severity: 'warning', path: 'raw/artifacts/live.yaml' }),
+    ]);
+    expect(only(await lintWiki(dir, { now: new Date('2026-12-05T00:00:00Z') }), 'asset-observation-old')).toEqual([]);
+  });
+
+  it('reports gallery-missing', async () => {
+    await writeDiagramWiki();
+    await rm(join(dir, 'wiki/diagrams.md'), { force: true });
+    expect(only(await lintWiki(dir), 'gallery-missing')).toEqual([
+      expect.objectContaining({ severity: 'error', path: 'wiki/diagrams.md' }),
+    ]);
   });
 });

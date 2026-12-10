@@ -9,6 +9,11 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('../../../lib/wsTransport', () => ({ getTransport: () => ({ request: vi.fn(), resolveFilePathExists: vi.fn() }) }))
 
 const rpc = vi.hoisted(() => ({ listDir: vi.fn() }))
+const mermaid = vi.hoisted(() => ({ render: vi.fn(async () => '<svg xmlns="http://www.w3.org/2000/svg"></svg>') }))
+vi.mock('../../explorer/viewers/mermaid/renderMermaid', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../explorer/viewers/mermaid/renderMermaid')>()),
+  renderMermaid: mermaid.render,
+}))
 vi.mock('../../explorer/explorer-rpc', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../explorer/explorer-rpc')>()),
   listDir: rpc.listDir,
@@ -81,5 +86,23 @@ describe('ChatMarkdown raw HTML (PAN-5430)', () => {
     )
 
     expect(screen.getByTitle('Copy code')).toBeInTheDocument()
+  })
+
+  it('a mermaid fence in a located preview renders the mermaid block', async () => {
+    renderMarkdown(
+      <StageDeckProvider value={deckValue()}>
+        <ChatMarkdown text={'```mermaid\ngraph TD\n  A --> B\n```'} cwd={undefined} docLocation={{ rootId: 'r', path: 'a.md' }} />
+      </StageDeckProvider>,
+    )
+
+    expect(await screen.findByTestId('mermaid-block')).toBeInTheDocument()
+    expect(mermaid.render).toHaveBeenCalledWith(expect.any(String), 'graph TD\n  A --> B', expect.any(String))
+  })
+
+  it('a mermaid fence without docLocation renders as code', () => {
+    renderMarkdown(<ChatMarkdown text={'```mermaid\ngraph TD\n  A --> B\n```'} cwd={undefined} />)
+
+    expect(screen.getByTitle('Copy code')).toBeInTheDocument()
+    expect(screen.queryByTestId('mermaid-block')).toBeNull()
   })
 })

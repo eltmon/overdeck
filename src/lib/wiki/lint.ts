@@ -1,6 +1,9 @@
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { entryForEmbedding, findEmbeddings, indexManifest } from './artifacts/embeddings.js';
+import { assetsDir, galleryPath, readManifest } from './artifacts/manifest.js';
+import { OBSERVATIONS_FILE, readObservations } from './artifacts/observe.js';
 import { extractLinks, resolveWikiHref } from './format.js';
 import { syncNav } from './nav.js';
 import { secretPatternsIn } from './redact.js';
@@ -18,7 +21,19 @@ export type WikiFindingCode =
   | 'page-without-source'
   | 'note-claim-without-source'
   | 'stale-page'
-  | 'secret-suspected';
+  | 'secret-suspected'
+  | 'asset-missing-file'
+  | 'asset-untracked'
+  | 'asset-unused'
+  | 'asset-pages-mismatch'
+  | 'asset-no-alt'
+  | 'asset-no-caption'
+  | 'asset-caption-version'
+  | 'asset-needs-review'
+  | 'asset-superseded-embedded'
+  | 'asset-stale'
+  | 'asset-observation-old'
+  | 'gallery-missing';
 
 export interface WikiFinding {
   code: WikiFindingCode;
@@ -32,6 +47,7 @@ const URL_SCHEME_RE = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 const NOTE_CLAIM_LINE_RE = /^\s*[-*]\s+/;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const READ_CONCURRENCY = 16;
+const OBSERVATION_MAX_AGE_DAYS = 7;
 
 async function mapConcurrent<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const results: R[] = new Array(items.length);
@@ -86,6 +102,122 @@ async function listMarkdownFiles(rootDir: string, subDir = ''): Promise<string[]
 
   await walk(subDir);
   return files;
+}
+
+/**
+ * Diagram findings (PAN-6400, WI-6): the manifest checked against the pages
+ * that embed its diagrams, the files on disk and the observed live versions.
+ * Nothing is reported when the wiki has no diagrams.yaml.
+ */
+async function assetFindings(rootDir: string, now: Date): Promise<WikiFinding[]> {
+  const assets = await assetsDir(rootDir);
+  const manifestPath = `${assets}/diagrams.yaml`;
+  if (!(await pathExists(join(rootDir, manifestPath)))) return [];
+
+  const [manifest, embeddings, observations, gallery] = await Promise.all([
+    readManifest(rootDir),
+    findEmbeddings(rootDir),
+    readObservations(rootDir),
+    galleryPath(rootDir),
+  ]);
+  const { byId, byTarget } = indexManifest(manifest.diagrams, assets);
+  const findings: WikiFinding[] = [];
+  const onManifest = (code: WikiFindingCode, severity: WikiFinding['severity'], message: string) =>
+    findings.push({ code, severity, path: manifestPath, message });
+
+  const embeddedOn = new Map<string, Set<string>>();
+  for (const e of embeddings) {
+    const at = { path: e.page, line: e.line };
+    const entry = entryForEmbedding(e, byId, byTarget);
+    if (entry === undefined) {
+      const what = e.form === 'fence' ? `diagram marker ${e.id ?? ''}` : e.target;
+      findings.push({ code: 'asset-untracked', severity: 'error', ...at, message: `No manifest entry for ${what}` });
+    } else {
+      const pages = embeddedOn.get(entry.id) ?? new Set<string>();
+      pages.add(e.page);
+      embeddedOn.set(entry.id, pages);
+      if (entry.status === 'superseded') {
+        findings.push({
+          code: 'asset-superseded-embedded',
+          severity: 'warning',
+          ...at,
+          message: `Embeds ${entry.id}, which is superseded; replace or remove it`,
+        });
+      }
+      if (e.captionVersion !== null && e.captionVersion !== entry.source_version) {
+        findings.push({
+          code: 'asset-caption-version',
+          severity: 'error',
+          path: e.page,
+          line: e.captionLine ?? e.line,
+          message: `Caption of ${entry.id} cites version ${e.captionVersion}, the manifest has ${entry.source_version}; run pan wiki artifact pages`,
+        });
+      }
+    }
+    if (e.form === 'image' && e.alt === '') {
+      findings.push({ code: 'asset-no-alt', severity: 'error', ...at, message: `Diagram image has no alt text: ${e.target}` });
+    }
+    if (e.caption === null) {
+      findings.push({ code: 'asset-no-caption', severity: 'error', ...at, message: 'Diagram has no caption line citing its source' });
+    }
+  }
+
+  let hasCurrent = false;
+  for (const entry of manifest.diagrams) {
+    const pages = [...(embeddedOn.get(entry.id) ?? [])].sort();
+    if (entry.status === 'current' && pages.length > 0 && entry.alt === '') {
+      onManifest('asset-no-alt', 'error', `${entry.id} is embedded but its manifest alt is empty`);
+    }
+    if (entry.status !== 'current') continue;
+    hasCurrent = true;
+    for (const rel of entry.data === undefined ? [entry.file] : [entry.file, entry.data]) {
+      if (!(await pathExists(join(rootDir, assets, rel)))) {
+        onManifest('asset-missing-file', 'error', `${entry.id}: missing file ${assets}/${rel}`);
+      }
+    }
+    if (pages.length === 0) {
+      onManifest('asset-unused', 'warning', `${entry.id} is not embedded on any page`);
+    }
+    if (JSON.stringify(pages) !== JSON.stringify([...entry.pages].sort())) {
+      onManifest(
+        'asset-pages-mismatch',
+        'error',
+        `${entry.id}: manifest pages [${entry.pages.join(', ')}] differ from the pages that embed it [${pages.join(', ')}]; run pan wiki artifact pages`,
+      );
+    }
+    if (entry.needs_review) {
+      onManifest('asset-needs-review', 'warning', `${entry.id} needs review: place it and set its alt and needs_review`);
+    }
+    const observed = observations[entry.source_slug];
+    if (observed !== undefined && observed.version !== entry.source_version) {
+      onManifest(
+        'asset-stale',
+        'warning',
+        `${entry.id} comes from ${entry.source_slug} version ${entry.source_version}; the live version is ${observed.version}`,
+      );
+    }
+  }
+
+  const maxAgeMs = OBSERVATION_MAX_AGE_DAYS * MS_PER_DAY;
+  const old = Object.entries(observations).filter(([, o]) => now.getTime() - new Date(o.observed_at).getTime() > maxAgeMs);
+  if (old.length > 0) {
+    findings.push({
+      code: 'asset-observation-old',
+      severity: 'warning',
+      path: OBSERVATIONS_FILE,
+      message: `Live versions observed more than ${OBSERVATION_MAX_AGE_DAYS} days ago (${old.map(([slug]) => slug).join(', ')}); the staleness check may be out of date`,
+    });
+  }
+
+  if (hasCurrent && !(await pathExists(join(rootDir, gallery)))) {
+    findings.push({
+      code: 'gallery-missing',
+      severity: 'error',
+      path: gallery,
+      message: `No gallery page: run pan wiki artifact gallery, then add ${gallery} to the reading path`,
+    });
+  }
+  return findings;
 }
 
 function sortFindings(findings: WikiFinding[]): WikiFinding[] {
@@ -147,10 +279,13 @@ export async function lintWiki(rootDir: string, opts?: { staleDays?: number; now
     }
   }
 
-  // page-without-source (karpathy kind only)
+  // page-without-source (karpathy kind only). The diagrams gallery is generated
+  // from the manifest, which records every diagram's source (PAN-6400).
   if (scan.kind === 'karpathy') {
+    const gallery = await galleryPath(rootDir);
     for (const page of scan.pages) {
       if (page.frontMatter.sources.length > 0) continue;
+      if (page.path === gallery) continue;
       const hasRawLink = scan.links.some((l) => l.from === page.path && l.to.startsWith('raw/'));
       if (hasRawLink) continue;
       const text = pageTextByPath.get(page.path) ?? '';
@@ -208,6 +343,8 @@ export async function lintWiki(rootDir: string, opts?: { staleDays?: number; now
       findings.push({ code: 'secret-suspected', severity: 'error', path: file, message: `Suspected secret: ${pattern}` });
     }
   }
+
+  findings.push(...(await assetFindings(rootDir, now)));
 
   if (scan.toc === null) {
     findings.push({

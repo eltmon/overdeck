@@ -6,12 +6,15 @@
  * is, anything else is dropped. Images render inline (Tailwind preflight
  * makes img a block) so <div align="center"> centres them and badge rows stay
  * on one line. `media` passes through, so <picture> follows the browser's
- * color scheme, as on GitHub.
+ * color scheme, as on GitHub. A click on an image with a resolved URL opens
+ * it enlarged in the shared lightbox, unless the image is inside a link
+ * (PAN-6400).
  */
 import type React from 'react';
 import type { ExtraProps } from 'react-markdown';
 
 import { explorerDownloadUrl } from '../explorer/explorer-http';
+import { openImageLightbox } from './ImageLightbox';
 import { resolveDocAsset, rewriteSrcSet } from '../../lib/markdownDocAssets';
 import { cn } from '../../lib/utils';
 
@@ -32,7 +35,20 @@ export function docAssetUrl(docLocation: DocAssetLocation, url: string | undefin
 type WithDoc<T> = T & ExtraProps & { docLocation: DocAssetLocation };
 
 export function MarkdownDocImage({ docLocation, node: _node, src, className, ...rest }: WithDoc<React.JSX.IntrinsicElements['img']>) {
-  return <img {...rest} src={docAssetUrl(docLocation, typeof src === 'string' ? src : undefined)} className={cn('inline max-w-full', className)} />;
+  const url = docAssetUrl(docLocation, typeof src === 'string' ? src : undefined);
+  if (url === undefined) return <img {...rest} src={url} className={cn('inline max-w-full', className)} />;
+  return (
+    <img
+      {...rest}
+      src={url}
+      title={rest.title ?? 'Click to enlarge'}
+      className={cn('inline max-w-full cursor-zoom-in', className)}
+      onClick={(event) => {
+        if (event.currentTarget.closest('a') !== null) return;
+        openImageLightbox(url, typeof rest.alt === 'string' ? rest.alt : '');
+      }}
+    />
+  );
 }
 
 export function MarkdownDocSource({ docLocation, node: _node, srcSet, ...rest }: WithDoc<React.JSX.IntrinsicElements['source']>) {
