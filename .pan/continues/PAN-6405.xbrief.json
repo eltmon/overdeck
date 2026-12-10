@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6405",
   "created": "2026-12-10T22:11:40.603Z",
-  "updated": "2026-12-10T22:50:40.873Z",
+  "updated": "2026-12-10T22:50:47.277Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -154,6 +154,11 @@
     "extract-control-new-conversation.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T22:50:40.873Z"
+    },
+    "wiki-pane-extract-wiring": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6405",
+      "claimedAt": "2026-12-10T22:50:47.277Z"
     }
   }
 }
