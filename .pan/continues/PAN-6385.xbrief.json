@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6385",
   "created": "2026-12-10T14:04:42.987Z",
-  "updated": "2026-12-10T15:15:41.755Z",
+  "updated": "2026-12-10T15:26:12.108Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -164,6 +164,14 @@
     "docs-project-display.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T15:15:41.755Z"
+    },
+    "header-project-chip.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T15:26:12.108Z"
+    },
+    "crumb-follows-conversation-project.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T15:26:12.108Z"
     }
   }
 }
