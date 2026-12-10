@@ -1,11 +1,12 @@
 /**
  * pan conversations show <id> — show detailed conversation / session info (PAN-457).
  *
- * Resolution order (PAN-2018): the numeric `<id>` is first treated as a
- * **conversation** id (the same namespace `pan conv jsonl` and the dashboard
- * `/conv/<id>` route use). If no conversation matches, it falls back to the
- * `discovered_sessions` scan-order index — the original raw-session behavior —
- * so nothing that previously resolved through that index is lost.
+ * Resolution order (PAN-2018, PAN-6385): a full conversation name (for example
+ * `20261208-3568`) first; then, when `<id>` is all digits, the **conversation**
+ * id (the same namespace `pan conv jsonl` and the dashboard `/conv/<id>` route
+ * use); if no conversation matches, the `discovered_sessions` scan-order index
+ * — the original raw-session behavior — so nothing that previously resolved
+ * through that index is lost. Any other input exits 1.
  */
 
 import { exitCli } from '../../exit.js';
@@ -13,12 +14,15 @@ import chalk from 'chalk';
 
 import { formatDisplayCost } from '../../../lib/currency/display.js';
 import { resolveConversationTranscript } from '../../../lib/conversations/transcript-path.js';
-import { getConversationById, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
+import { describeConversationProject, type ConversationProject } from '../../../lib/conversations/effective-project.js';
+import { getConversationById, getConversationByName, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import {
   getDiscoveredSessionByJsonlPath,
   getDiscoveredSessionById,
   type DiscoveredSession,
 } from '../../../lib/overdeck/discovered-sessions.js';
+import { listProjectsSync } from '../../../lib/projects.js';
+import { formatProjectLine } from './format.js';
 
 export interface ShowActionOptions {
   json?: boolean;
@@ -31,47 +35,61 @@ interface Resolved {
   displayId: number;
   conversation: LegacyConversation | null;
   session: DiscoveredSession | null;
+  /** The conversation's effective project (PAN-6385); null when it has none or there is no conversation. */
+  project: ConversationProject | null;
 }
 
-function resolveShowTarget(id: number): Resolved | null {
-  // 1. Conversation first (canonical — matches `pan conv jsonl` + dashboard).
-  const conversation = getConversationById(id);
-  if (conversation) {
-    const transcript = resolveConversationTranscript(conversation.cwd, conversation.claudeSessionId);
-    // Look up by the resolved path even if the file has expired/been pruned —
-    // the discovered_sessions row may still hold the last-scan summary, tokens,
-    // models, etc., which is more useful than showing nothing.
-    const session = transcript.path
-      ? getDiscoveredSessionByJsonlPath(transcript.path)
-      : null;
-    return { source: 'conversation', displayId: id, conversation, session };
-  }
+function conversationTarget(conversation: LegacyConversation): Resolved {
+  const transcript = resolveConversationTranscript(conversation.cwd, conversation.claudeSessionId);
+  // Look up by the resolved path even if the file has expired/been pruned —
+  // the discovered_sessions row may still hold the last-scan summary, tokens,
+  // models, etc., which is more useful than showing nothing.
+  const session = transcript.path
+    ? getDiscoveredSessionByJsonlPath(transcript.path)
+    : null;
+  const project = describeConversationProject(conversation, listProjectsSync());
+  return { source: 'conversation', displayId: conversation.id, conversation, session, project };
+}
 
-  // 2. Fallback: raw discovered-session scan-order index (pre-PAN-2018 behavior).
+/** PAN-6385: a full conversation name first, then an all-digit id (conversation, then discovered session). */
+function resolveShowTarget(input: string): Resolved | null {
+  // 1. Exact conversation name (for example `20261208-3568`).
+  const byName = getConversationByName(input);
+  if (byName) return conversationTarget(byName);
+
+  if (!/^\d+$/.test(input)) return null;
+  const id = Number(input);
+
+  // 2. Conversation id (canonical — matches `pan conv jsonl` + dashboard).
+  const conversation = getConversationById(id);
+  if (conversation) return conversationTarget(conversation);
+
+  // 3. Fallback: raw discovered-session scan-order index (pre-PAN-2018 behavior).
   const session = getDiscoveredSessionById(id);
   if (session) {
     const { id: displayId } = session;
-    return { source: 'session', displayId, conversation: null, session };
+    return { source: 'session', displayId, conversation: null, session, project: null };
   }
 
   return null;
 }
 
 export async function showAction(id: string, opts: ShowActionOptions): Promise<void> {
-  const numericId = parseInt(id, 10);
-  if (isNaN(numericId)) {
-    console.error(chalk.red(`Invalid ID: ${id}`));
-    return exitCli(1);
-  }
-
-  const resolved = resolveShowTarget(numericId);
+  const resolved = resolveShowTarget(id);
   if (!resolved) {
-    console.error(
-      chalk.red(`No conversation or session found for ID ${numericId}.`),
-    );
-    console.error(
-      chalk.gray(`  Tried conversation #${numericId} and discovered-session #${numericId}.`),
-    );
+    if (/^\d+$/.test(id)) {
+      console.error(
+        chalk.red(`No conversation or session found for ID ${id}.`),
+      );
+      console.error(
+        chalk.gray(`  Tried conversation #${id} and discovered-session #${id}.`),
+      );
+    } else {
+      console.error(chalk.red(`No conversation found named "${id}".`));
+      console.error(
+        chalk.gray(`  Pass a conversation id (for example 48) or its full name (for example 20261208-3568).`),
+      );
+    }
     return exitCli(1);
   }
 
@@ -91,7 +109,7 @@ const field = (label: string, value: unknown): void => {
 const yn = (v: boolean) => (v ? chalk.green('yes') : chalk.dim('no'));
 
 function printHuman(resolved: Resolved): void {
-  const { source, displayId, conversation, session } = resolved;
+  const { source, displayId, conversation, session, project } = resolved;
 
   console.log();
   const header = source === 'conversation' ? `Conversation #${displayId}` : `Session #${displayId}`;
@@ -106,6 +124,7 @@ function printHuman(resolved: Resolved): void {
     field('Effort', conversation.effort);
     field('Harness', conversation.harness);
     field('CWD', conversation.cwd);
+    field('Project', formatProjectLine(project));
     field('tmux', conversation.tmuxSession);
     field('Issue', conversation.issueId);
     field('Created', conversation.createdAt);
@@ -171,7 +190,7 @@ function printHuman(resolved: Resolved): void {
 }
 
 function printJson(resolved: Resolved): void {
-  const { source, displayId, conversation, session } = resolved;
+  const { source, displayId, conversation, session, project } = resolved;
   // Always emit both keys (null when absent) for a stable JSON contract.
   const payload: Record<string, unknown> = {
     id: displayId,
@@ -191,6 +210,8 @@ function printJson(resolved: Resolved): void {
           claudeSessionId: conversation.claudeSessionId,
           createdAt: conversation.createdAt,
           endedAt: conversation.endedAt,
+          projectKey: conversation.projectKey,
+          project,
         }
       : null,
     session,

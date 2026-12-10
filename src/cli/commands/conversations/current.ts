@@ -10,6 +10,9 @@
 import { exitCli } from '../../exit.js';
 import chalk from 'chalk';
 import { resolveCurrentConversation, currentTmuxSession } from '../../../lib/conversations/current.js';
+import { describeConversationProject } from '../../../lib/conversations/effective-project.js';
+import { listProjectsSync } from '../../../lib/projects.js';
+import { formatProjectLine } from './format.js';
 
 export async function currentAction(opts: { json?: boolean }): Promise<void> {
   const conv = await resolveCurrentConversation();
@@ -24,8 +27,10 @@ export async function currentAction(opts: { json?: boolean }): Promise<void> {
     return exitCli(1);
   }
 
+  const project = describeConversationProject(conv, listProjectsSync());
+
   if (opts.json) {
-    console.log(JSON.stringify(conv, null, 2));
+    console.log(JSON.stringify({ ...conv, project }, null, 2));
     return;
   }
 
@@ -43,6 +48,7 @@ export async function currentAction(opts: { json?: boolean }): Promise<void> {
   field('Model', conv.model ?? '—');
   field('Harness', conv.harness ?? 'claude-code');
   field('CWD', conv.cwd);
+  field('Project', formatProjectLine(project));
   field('tmux', conv.tmuxSession);
   field('Dashboard', `https://overdeck.localhost/conv/${conv.id}`);
   console.log();

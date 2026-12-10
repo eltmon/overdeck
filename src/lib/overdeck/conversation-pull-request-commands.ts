@@ -26,6 +26,7 @@ import {
   type PullRequestState,
 } from '@overdeck/contracts';
 
+import { resolveEffectiveProjectKey } from '../conversations/effective-project.js';
 import { findProjectByPath, getProjectSync, listProjectsSync, type ProjectConfig } from '../projects.js';
 import {
   emitConversationPullRequestsChanged,
@@ -223,14 +224,6 @@ export function getPullRequestConversations(url: string): PullRequestCommandResu
 
 const PULL_REQUEST_STATES: readonly string[] = ['open', 'merged', 'closed'];
 
-function effectiveProjectKey(
-  conv: { cwd: string; projectKey: string | null },
-  projects: ReadonlyArray<{ key: string; config: ProjectConfig }>,
-): string | null {
-  if (conv.projectKey) return conv.projectKey;
-  return projects.find(({ config }) => config.path && (conv.cwd === config.path || conv.cwd.startsWith(`${config.path}/`)))?.key ?? null;
-}
-
 /**
  * Every live link across conversations for the Pull requests list, optionally
  * filtered by snapshot state and by the conversation's effective project.
@@ -246,7 +239,7 @@ export function listPullRequestLinks(filter: { state?: string | null; project?: 
   const links = listAllPullRequestLinks({ state: state as PullRequestState | undefined })
     .map(({ conversationCwd, conversationProjectKey, ...link }) => ({
       ...link,
-      projectKey: effectiveProjectKey({ cwd: conversationCwd, projectKey: conversationProjectKey }, projects),
+      projectKey: resolveEffectiveProjectKey({ cwd: conversationCwd, projectKey: conversationProjectKey }, projects),
     }))
     .filter((link) => !filter.project || link.projectKey === filter.project);
   return { ok: true, status: 200, body: { links } };

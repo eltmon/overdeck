@@ -188,6 +188,8 @@ function defaultConversationResponse(method: string, url: string): Response | un
   }
   // PAN-5541 — PendingAgentRequestCards polls the shared agent-requests feed.
   if (method === 'GET' && url === '/api/agent-requests') return Response.json({ requests: [] });
+  // PAN-6385 — ConversationHeader reads registered projects for the status line's project chip.
+  if (method === 'GET' && url === '/api/registered-projects') return Response.json([]);
   return undefined;
 }
 
@@ -281,9 +283,11 @@ describe('ConversationPanel rename flow', () => {
     expect(screen.queryByRole('button', { name: /^Changes/ })).not.toBeInTheDocument();
     // D2-3: the turn cards still need the changes outside a Stage, so the panel
     // makes exactly one /changes?scope=conversation request and resolves no root.
+    // PAN-6385: the header's own registered-projects/workspace-registry requests
+    // are unrelated to this assertion, so only /changes requests are checked.
     await waitFor(() => {
       const urls = fetchControl.fetchMock.mock.calls.map(([input]) => String(input));
-      expect(urls.filter((url) => url.includes('/changes') || url === '/api/registered-projects' || url === '/api/workspace-registry'))
+      expect(urls.filter((url) => url.includes('/changes')))
         .toEqual(['/api/conversations/test-conv/changes?scope=conversation']);
     });
   });

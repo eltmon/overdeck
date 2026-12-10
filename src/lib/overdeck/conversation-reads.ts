@@ -48,7 +48,8 @@ import {
 } from './conversations.js';
 import { isSupersededConversation } from './conversation-clear-chain.js';
 import { heldKickoffFocus, listHeldKickoffNames } from './conversation-kickoff-store.js';
-import { listProjectsAsync, type ProjectConfig } from '../projects.js';
+import { resolveEffectiveProjectKey } from '../conversations/effective-project.js';
+import { listProjectsAsync } from '../projects.js';
 import { getEventStore } from '../../dashboard/server/event-store.js';
 import {
   computeContextUsage,
@@ -821,26 +822,6 @@ async function pathExistsAsync(path: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/**
- * The project a conversation effectively belongs to (PAN-1577): the explicit
- * project_key override when set, otherwise the registered project whose path
- * contains its cwd. Null when neither resolves. This is the single source of
- * truth for "is this conversation already in project X" — it must agree with
- * the frontend's resolveEffectiveProjectKey (projectsData.ts) or a cwd-grouped
- * conversation's move would look like a no-op client-side but still move
- * server-side (or vice versa).
- */
-function resolveEffectiveProjectKey(
-  conv: { cwd: string; projectKey: string | null },
-  projects: readonly { key: string; config: ProjectConfig }[],
-): string | null {
-  if (conv.projectKey) return conv.projectKey;
-  const matched = projects.find(
-    ({ config }) => config.path && (conv.cwd === config.path || conv.cwd.startsWith(config.path + '/')),
-  );
-  return matched?.key ?? null;
 }
 
 /**
