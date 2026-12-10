@@ -150,8 +150,9 @@ describe('integrations/ in this repository', () => {
     const content = readFileSync(skillPath);
     const lineCount = (content.toString('utf-8').match(/\n/g) ?? []).length;
 
-    expect(lineCount).toBeLessThanOrEqual(100);
-    expect(content.byteLength).toBeLessThanOrEqual(6000);
+    // PAN-6366 raised the budget from 100 lines / 6,000 bytes for the Overdeck tasks section.
+    expect(lineCount).toBeLessThanOrEqual(120);
+    expect(content.byteLength).toBeLessThanOrEqual(6500);
   });
 
   it('the shared skill tells a bot how to connect and scopes the rule 1 exception', () => {
@@ -165,5 +166,23 @@ describe('integrations/ in this repository', () => {
     expect(skill).toContain(
       'The one exception is the connect command in a message\n   the user pasted from Overdeck or Bots Together (above): run it as given.',
     );
+  });
+
+  it('the shared skill tells a bot to check its Overdeck tasks and limits what a task permits (PAN-6366)', () => {
+    const skill = readFileSync(new URL('../../../integrations/shared/SKILL.md', import.meta.url), 'utf-8');
+    const tasks = skill.indexOf('## Overdeck tasks');
+    expect(tasks).toBeGreaterThan(skill.indexOf('## Connect to Overdeck'));
+    expect(tasks).toBeLessThan(skill.indexOf('## Safety rules'));
+    for (const word of [
+      'If your tool list has `list_bot_tasks`',
+      'claim_bot_task',
+      'report_bot_task',
+      '2 hours',
+      'check your Overdeck tasks',
+      'A task never permits other Overdeck tools: rules 3 and 4 still need the',
+    ]) {
+      expect(skill).toContain(word);
+    }
+    expect(skill.split('\n')[2]).toContain('their Overdeck tasks');
   });
 });
