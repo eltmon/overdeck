@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6363",
   "created": "2026-12-09T23:51:10.947Z",
-  "updated": "2026-12-10T00:20:34.869Z",
+  "updated": "2026-12-10T00:28:44.553Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -134,6 +134,11 @@
     "wi4b-bot-routes.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T00:20:34.868Z"
+    },
+    "wi5-download": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6363",
+      "claimedAt": "2026-12-10T00:28:44.553Z"
     }
   }
 }
