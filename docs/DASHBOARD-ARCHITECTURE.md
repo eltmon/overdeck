@@ -3126,27 +3126,57 @@ with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` (`claudeLaunchEnv` in
   check after `'restarted'`); the sequencer runner and any other agent kind
   go through `stopAgent`/`resumeAgent` (the runner is never resumed); a
   busy row joins a 15 s self-rescheduling retry queue and expires after 30
-  minutes as a failure. The failure map and queue persist to
+  minutes as a failure ("click Move now to retry"). The failure map and queue persist to
   `~/.overdeck/claude-account-moves.json`, mode `0600`, no uuid or email.
-- **Routes.** `GET /api/plan-usage/accounts/stranded` and
+- **Use triggers (PAN-6360).** A stranded session moves when it is next
+  used, never all at once. Every trigger calls `ensureOnCurrentClaudeAccount`
+  (`src/lib/claude-account-use.ts`). In the primary dashboard,
+  `startClaudeAccountUseTriggers` (started from `main.ts`) registers
+  `moveStrandedSessionForUse` as the mover. It looks the key up in the 5 s
+  cached list, never interrupts a busy row, waits at most 30 s for a running
+  move, then calls `moveStrandedSessions([key])`. A moved conversation must
+  show its composer (`waitForClaudeResumeSurface`) before anything is typed.
+  Other processes ask the dashboard over HTTP, but only when the pane's launch
+  stamp names another account. A move runs inside `runInsideAccountMove`
+  (an `AsyncLocalStorage` flag), so a delivery made by the move itself never
+  starts another. The four triggers:
+  1. composer send: `deliverConversationMessage`
+     (`src/lib/overdeck/conversation-message.ts`), before any pane work; a
+     failed move answers 502 `not-delivered`, so the composer offers Resend;
+  2. agent messages: `messageAgent` (`src/lib/agents/messaging.ts`), before
+     the live-pane delivery, covering `pan tell` and pipeline feedback; a
+     failed move queues the text to mail. `deliverAgentMessage` is not hooked,
+     because its fan-out callers would bulk-move idle sessions;
+  3. pipeline resume: `resumeAgent` (`src/lib/agents/resume.ts`) moves a live
+     stranded pane instead of refusing it as healthy. Review dispatch and the
+     warm-idle reap already relaunch on the current sign-in;
+  4. refusal: a 15 s watcher moves each live `refused` row without a
+     `lastError`. It re-drives a conversation with one continue note; an agent
+     is re-driven by `resumeAgent`'s continue prompt. A key refused again
+     within 30 minutes of an automatic move becomes a failure, not a loop.
+- **Routes.** `GET /api/plan-usage/accounts/stranded`,
   `POST /api/plan-usage/accounts/move-stranded` (`{ keys?: string[] }`,
-  1–100 entries; `null` moves every row) are both admin-only — deliberately
+  1–100 entries; `null` moves every row) and
+  `POST /api/plan-usage/accounts/move-for-use` (`{ key, trigger }` →
+  `{ outcome, error? }`, PAN-6360) are all admin-only — deliberately
   absent from `ROUTE_SCOPES` — and need a trusted Origin or the internal
-  token; a concurrent move answers 409. Neither depends on the plan-usage
-  service above.
+  token; a concurrent move-stranded answers 409. None depends on the
+  plan-usage service above.
 - **Chip (PAN-6362).** `ClaudeAccountBanner.tsx` polls the GET every 15 s and,
   while any session is listed, renders the app bar's **Old account · N**
-  exception chip; its popover holds the sentence, **Move all**, and one row
-  per session (the PAN-6359 link, the busy/failed note, **Move now** posting
-  `{ keys: [key] }`). The same list renders as the **Old Claude account**
-  section of the health popover, so phones (where the chips are hidden)
-  still see it. There is no full-width banner. Each listed row is a link
-  (PAN-6359): a conversation opens `/conv/<conversationId>`, an agent opens
-  its issue view `/issues/<issueId>`, an agent with no issue (the sequencer
-  runner) opens its own conversation, and a row with no target opens
-  `/agents`. The server fills `conversationId` and `agentId` on every row,
-  including move-failed rows, which resolve them from the key at read time;
-  the persisted move file is unchanged. Links go through
+  exception chip; its popover holds the sentence "N sessions are on the old
+  account. Each moves the next time it is used.", a secondary **Move all
+  now** button, and one row per session (the PAN-6359 link, the busy/error
+  note, and a per-row **Move now** posting `{ keys: [key] }`, PAN-6360). The
+  same list renders as the **Old Claude account** section of the health
+  popover, so phones (where the chips are hidden) still see it. There is no
+  full-width banner. Each listed row is a link (PAN-6359): a conversation
+  opens `/conv/<conversationId>`, an agent opens its issue view
+  `/issues/<issueId>`, an agent with no issue (the sequencer runner) opens
+  its own conversation, and a row with no target opens `/agents`. The
+  server fills `conversationId` and `agentId` on every row, including
+  move-failed rows, which resolve them from the key at read time; the
+  persisted move file is unchanged. Links go through
   `decisionSubjectPath`/`navigateToDecisionSubject`, because `AppChrome`
   renders outside `DeckNavigationProvider`.
 

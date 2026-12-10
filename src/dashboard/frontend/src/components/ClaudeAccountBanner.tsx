@@ -57,8 +57,9 @@ function sessionRowLabel(session: StrandedSession): string {
 }
 
 function sessionRowStatus(session: StrandedSession): string | null {
-  if (session.busy) return 'busy — moves when idle';
   if (session.lastError) return `failed: ${session.lastError}`;
+  if (session.queued) return 'busy — moves when idle';
+  if (session.busy) return 'busy';
   return null;
 }
 
@@ -94,8 +95,20 @@ function moveResultMessage(result: MoveStrandedResult): string {
   return parts.length > 0 ? `Account move: ${parts.join(', ')}.` : 'No sessions needed to move.';
 }
 
+/**
+ * PAN-6360: the banner is passive. Each session moves the next time it is
+ * used (a composer send, a `pan tell`, a resume, or a refusal). "Move now"
+ * moves one row and "Move all now" is a secondary action.
+ */
+function bannerText(count: number): string {
+  return count === 1
+    ? '1 session is on the old account. It moves the next time it is used.'
+    : `${count} sessions are on the old account. Each moves the next time it is used.`;
+}
+
 function useStrandedSessions() {
-  const [moving, setMoving] = useState(false);
+  /** `'all'`, one row's key, or null when no move is running. */
+  const [moving, setMoving] = useState<string | null>(null);
 
   const { data: status, refetch } = useQuery({
     queryKey: ['claude-account-stranded'],
@@ -109,14 +122,14 @@ function useStrandedSessions() {
 
   const sessions = status?.sessions ?? [];
 
-  const move = async (keys: string[] | null) => {
+  const move = async (key: string | null) => {
     // No try/finally: the React Compiler cannot lower a TryStatement with a
     // finally clause, so moving/refetch run unconditionally after try/catch instead.
-    setMoving(true);
+    setMoving(key ?? 'all');
     try {
-      const res = await fetch('/api/plan-usage/accounts/move-stranded', keys
-        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keys }) }
-        : { method: 'POST' });
+      const res = await fetch('/api/plan-usage/accounts/move-stranded', key === null
+        ? { method: 'POST' }
+        : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keys: [key] }) });
       const body = await res.json().catch(() => ({})) as Partial<MoveStrandedResult> & { error?: string };
       if (res.status === 409) {
         toast.error(body.error ?? 'A move is already running');
@@ -128,16 +141,16 @@ function useStrandedSessions() {
     } catch {
       toast.error('Could not move stranded sessions');
     }
-    setMoving(false);
+    setMoving(null);
     await refetch();
   };
 
-  return { sessions, moving, moveAll: () => move(null), moveOne: (key: string) => move([key]) };
+  return { sessions, moving, moveAll: () => move(null), moveOne: (key: string) => move(key) };
 }
 
 function StrandedSessionList({ sessions, moving, onMoveAll, onMoveOne, onNavigate }: {
   sessions: StrandedSession[];
-  moving: boolean;
+  moving: string | null;
   onMoveAll: () => void;
   onMoveOne: (key: string) => void;
   onNavigate: () => void;
@@ -147,7 +160,7 @@ function StrandedSessionList({ sessions, moving, onMoveAll, onMoveOne, onNavigat
     <>
       <p className="mb-2 flex items-start gap-1.5 text-xs font-medium text-warning-foreground">
         <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span>You switched Claude accounts. {count} session{count === 1 ? ' is' : 's are'} still on the old account.</span>
+        <span>{bannerText(count)}</span>
       </p>
       <ul className="mb-3 flex max-h-64 flex-col gap-1 overflow-y-auto text-xs">
         {sessions.map((session) => {
@@ -167,10 +180,10 @@ function StrandedSessionList({ sessions, moving, onMoveAll, onMoveOne, onNavigat
               <button
                 type="button"
                 onClick={() => onMoveOne(session.key)}
-                disabled={moving}
+                disabled={moving !== null}
                 className="shrink-0 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
               >
-                Move now
+                {moving === session.key ? 'Moving…' : 'Move now'}
               </button>
             </li>
           );
@@ -179,11 +192,11 @@ function StrandedSessionList({ sessions, moving, onMoveAll, onMoveOne, onNavigat
       <button
         type="button"
         onClick={onMoveAll}
-        disabled={moving}
+        disabled={moving !== null}
         className="flex w-full items-center justify-center gap-1.5 rounded-md border badge-bg-warning badge-border-warning px-2 py-1.5 text-xs font-medium text-warning-foreground transition-colors hover:border-warning disabled:opacity-50"
       >
-        {moving && <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />}
-        {moving ? 'Moving…' : 'Move all to this account'}
+        {moving === 'all' && <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />}
+        {moving === 'all' ? 'Moving…' : 'Move all now'}
       </button>
     </>
   );

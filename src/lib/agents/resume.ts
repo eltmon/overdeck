@@ -31,6 +31,7 @@ import { freshLaunchCommand } from './agent-state-read.js';
 import { resolveLatestSessionId, saveSessionId } from './activity.js';
 import { clearAgentSessionPointers } from './session-pointers.js';
 import {
+  deliverAgentMessage,
   deliverInitialPromptWithRetry,
   deliverResumeMessageWithTranscriptConfirmation,
   resilientDeliveryMethod,
@@ -60,6 +61,7 @@ import {
 } from './spawn-prep.js';
 import { buildResumeContract, type ResumeCause } from '../resume-contract.js';
 import { withReviewLifecycleGuardForAgent } from '../review-lifecycle-guard.js';
+import { ensureOnCurrentClaudeAccount } from '../claude-account-use.js';
 
 /**
  * Resume a suspended agent (PAN-80)
@@ -207,6 +209,23 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
     || (agentState && allowedAgentStatuses.includes(agentState.status))
     || isCrashed
     || isCompactRecovery;
+
+  // PAN-6360 trigger 3: a live pane still on the old Claude account is moved
+  // (the move resumes it on the current account), not refused as healthy.
+  if (!canResume && isRunningOrStarting) {
+    const accountMove = await ensureOnCurrentClaudeAccount(normalizedId, 'resume');
+    if (accountMove.outcome === 'failed') {
+      const reason = `Cannot resume ${normalizedId}: moving it to the current Claude account failed: ${accountMove.error}`;
+      logAgentLifecycle(normalizedId, `resumeAgent BLOCKED: ${reason}`);
+      return { success: false, error: reason };
+    }
+    if (accountMove.outcome === 'moved') {
+      logAgentLifecycle(normalizedId, 'resumeAgent: moved a live pane to the current Claude account (PAN-6360)');
+      if (!message) return { success: true };
+      const delivery = await deliverAgentMessage(normalizedId, message, 'resumeAgent:account-move');
+      return { success: true, messageDelivered: delivery.ok };
+    }
+  }
 
   if (!canResume) {
     // PAN-2098: never refuse without a concrete reason. A running/starting agent

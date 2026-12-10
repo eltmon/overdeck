@@ -4,6 +4,7 @@ import { join } from 'path';
 import { Effect } from 'effect';
 import { emitActivityEntry } from '../activity-logger.js';
 import { BLANKED_PROVIDER_ENV } from '../child-env.js';
+import { ensureOnCurrentClaudeAccount } from '../claude-account-use.js';
 import { generateLauncherScript } from '../launcher-generator.js';
 import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
@@ -257,7 +258,8 @@ export async function messageAgent(
   opts: MessageAgentRedriveOptions = {},
 ): Promise<MessageDeliveryOutcome> {
   const normalizedId = normalizeAgentId(agentId);
-  const agentState = getAgentState(normalizedId);
+  // `let`: a PAN-6360 account move below relaunches the pane and rewrites the state.
+  let agentState = getAgentState(normalizedId);
 
   // PAN-3879: conversations (conv-*) have no agents/<id>/state.json, so the
   // harness must come from the conversation row — the same resolver the
@@ -706,6 +708,18 @@ export async function messageAgent(
       throw new Error(`Agent ${normalizedId} session is dead and resume failed: ${resumeResult.error}`);
     }
   }
+
+  // PAN-6360 trigger 2: a live pane still on the old Claude account moves to
+  // the current one first, then gets the message. A busy pane is never
+  // interrupted. A failed move keeps the message in mail, like the ensure-main
+  // refusal below.
+  const accountMove = await ensureOnCurrentClaudeAccount(normalizedId, 'message');
+  if (accountMove.outcome === 'failed') {
+    queueAgentMail(normalizedId, message, 'queued', opts.dedupKey, caller);
+    logAgentLifecycle(normalizedId, `messageAgent: account move failed: ${accountMove.error}`);
+    return { delivered: false, queuedToMail: true, reason: `Could not move ${normalizedId} to the current Claude account: ${accountMove.error}` };
+  }
+  if (accountMove.outcome === 'moved') agentState = getAgentState(normalizedId);
 
   // Claude Code uses its hook-driven runtime mirror (PAN-1594); on Herdr the
   // pane's agent_status answers as well (PAN-4186).

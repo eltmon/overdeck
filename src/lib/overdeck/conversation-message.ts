@@ -56,6 +56,7 @@ import { derivePromptTitle } from '../conversations/transcript-summary.js';
 import { captureRewindSnapshot, isRewindSnapshotTarget, parseRewindSnapshotId, pruneRewindSnapshots } from '../conversations/rewind-snapshots.js';
 import { captureTurnSnapshot, noteTurnBegin } from '../conversations/turn-snapshots.js';
 import { isRewinding } from '../conversations/rewind-lock.js';
+import { ensureOnCurrentClaudeAccount } from '../claude-account-use.js';
 import { ALLOWED_ATTACHMENT_EXTENSIONS, IMAGE_ATTACHMENT_EXTENSIONS } from './attachment-extensions.js';
 import { draftAttachmentDirName, isValidDraftId } from './conversation-drafts.js';
 import {
@@ -209,6 +210,8 @@ export interface ConversationMessageDependencies {
   deliveryGate?: ConversationDeliveryGate;
   /** PAN-6231: the HTTP route's decision on composer commands; absent = the sender runs none. */
   authorizeComposerCommand?: ComposerCommandAuthorizer;
+  /** PAN-6360: move a conversation still on the old Claude account before the message; default is the shared seam. */
+  ensureOnCurrentClaudeAccount?: typeof ensureOnCurrentClaudeAccount;
 }
 
 export function safeUploadExtension(filename: string, mimeType: string): string {
@@ -623,6 +626,21 @@ async function deliverConversationMessage(
       deliverAs: pickDeliverAs(body['deliverAs']),
     });
   } else {
+    // PAN-6360 trigger 1: a conversation still on the old Claude account moves
+    // now, before any pane work, then gets this message. A failed move keeps
+    // the message in the composer for Resend.
+    // Only a harness whose traffic can spend the Claude sign-in (Claude Code: `by-model`) can be stranded.
+    if (behavior.capabilities.planAccountRoute === 'by-model') {
+      const accountMove = await (deps.ensureOnCurrentClaudeAccount ?? ensureOnCurrentClaudeAccount)(conv.tmuxSession, 'composer');
+      if (accountMove.outcome === 'failed') {
+        return jsonResponse({
+          error: `Not delivered: moving this session to the current Claude account failed: ${accountMove.error}`,
+          code: 'not-delivered',
+          deliveryUnknown: false,
+          retryable: true,
+        }, { status: 502 });
+      }
+    }
     // PAN-5237: a cancelled send does no pane work at all (no ensure-main keys).
     if (gate.isCancelled()) return cancelledBeforeDeliveryResponse();
     if (behavior.capabilities.paneInputGuard) {
