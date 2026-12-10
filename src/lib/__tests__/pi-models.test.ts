@@ -30,10 +30,16 @@ describe('provisionPiProviderForModel', () => {
   it('adds missing xai ids under the built-in provider without touching its config', () => {
     provisionPiProviderForModel('grok-build-0.1', { agentDir: dir, catalogDir: null })
     const xai = read().providers.xai
-    expect(ids(xai)).toEqual(['grok-build-0.1', 'grok-4.7'])
+    expect(ids(xai)).toEqual(['grok-build-0.1', 'grok-4.7', 'grok-4.3'])
     expect(xai.models[0]).toMatchObject({ api: 'openai-responses', reasoning: true, contextWindow: 256000 })
     expect(xai).not.toHaveProperty('baseUrl')
     expect(xai).not.toHaveProperty('apiKey')
+  })
+
+  it('provisions grok-4.3 with its 1M context window (PAN-6367)', () => {
+    provisionPiProviderForModel('grok-4.3', { agentDir: dir, catalogDir: null })
+    const grok43 = read().providers.xai.models.find((m: { id: string }) => m.id === 'grok-4.3')
+    expect(grok43).toMatchObject({ id: 'grok-4.3', contextWindow: 1000000 })
   })
 
   it('writes only the ids the installed pi does not ship (an entry would replace a built-in)', () => {
@@ -48,12 +54,12 @@ describe('provisionPiProviderForModel', () => {
     written.providers.xai.models[0].name = 'Grok Build (mine)'
     writeFileSync(join(dir, 'models.json'), JSON.stringify(written))
 
-    provisionPiProviderForModel('grok-4.7', { agentDir: dir, catalogDir: catalog('xai', ['grok-4.7', 'grok-build-0.1']) })
+    provisionPiProviderForModel('grok-4.7', { agentDir: dir, catalogDir: catalog('xai', ['grok-4.7', 'grok-4.3', 'grok-build-0.1']) })
     expect(ids(read().providers.xai)).toEqual(['grok-build-0.1', 'my-grok'])
   })
 
   it('does not create models.json when the installed pi ships every planned id', () => {
-    provisionPiProviderForModel('grok-4.7', { agentDir: dir, catalogDir: catalog('xai', ['grok-4.7', 'grok-build-0.1']) })
+    provisionPiProviderForModel('grok-4.7', { agentDir: dir, catalogDir: catalog('xai', ['grok-4.7', 'grok-4.3', 'grok-build-0.1']) })
     expect(() => read()).toThrow()
   })
 
@@ -80,7 +86,7 @@ describe('provisionPiProviderForModel', () => {
     provisionPiProviderForModel('grok-4.7', { agentDir: dir, catalogDir: null })
     const registry = read()
     expect(registry.providers.ollama.models).toEqual([{ id: 'llama3.1:8b' }])
-    expect(ids(registry.providers.xai)).toEqual(['my-grok', 'grok-build-0.1', 'grok-4.7'])
+    expect(ids(registry.providers.xai)).toEqual(['my-grok', 'grok-build-0.1', 'grok-4.7', 'grok-4.3'])
   })
 
   it('is a no-op for providers pi already covers and for unknown models', () => {

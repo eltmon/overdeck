@@ -37331,6 +37331,20 @@ function mergeDiskResources(yaml, resolved, defaults) {
 		resolved.diskCriticalGb = defaults.diskCriticalGb;
 	}
 }
+/**
+* PAN-6367: configurable providers whose `models.providers.<id>` entry carries only
+* enabled, harness and api_key (no auth, no plan). config-yaml/merge.ts reads them in one loop.
+*/
+const KEY_ONLY_PROVIDERS = [
+	"minimax",
+	"zai",
+	"kimi",
+	"openrouter",
+	"mimo",
+	"nous",
+	"dashscope",
+	"xai"
+];
 //#endregion
 //#region ../../src/lib/config-yaml/merge.ts
 /**
@@ -37599,48 +37613,14 @@ function mergeConfigs(...configs) {
 				if (google.auth) result.providerAuth.google = google.auth;
 				if (google.plan) result.providerPlan.google = google.plan;
 			} else if (providers.google !== void 0) explicitlyDisabled.add("google");
-			const minimax = normalizeProviderConfig(providers.minimax, legacyKeys.minimax);
-			applyProviderHarness(result, "minimax", minimax.harness);
-			if (minimax.enabled) {
-				result.enabledProviders.add("minimax");
-				if (minimax.api_key) result.apiKeys.minimax = resolveEnvVar(minimax.api_key);
-			} else if (providers.minimax !== void 0) explicitlyDisabled.add("minimax");
-			const zai = normalizeProviderConfig(providers.zai, legacyKeys.zai);
-			applyProviderHarness(result, "zai", zai.harness);
-			if (zai.enabled) {
-				result.enabledProviders.add("zai");
-				if (zai.api_key) result.apiKeys.zai = resolveEnvVar(zai.api_key);
-			} else if (providers.zai !== void 0) explicitlyDisabled.add("zai");
-			const kimi = normalizeProviderConfig(providers.kimi, legacyKeys.kimi);
-			applyProviderHarness(result, "kimi", kimi.harness);
-			if (kimi.enabled) {
-				result.enabledProviders.add("kimi");
-				if (kimi.api_key) result.apiKeys.kimi = resolveEnvVar(kimi.api_key);
-			} else if (providers.kimi !== void 0) explicitlyDisabled.add("kimi");
-			const openrouter = normalizeProviderConfig(providers.openrouter, legacyKeys.openrouter);
-			applyProviderHarness(result, "openrouter", openrouter.harness);
-			if (openrouter.enabled) {
-				result.enabledProviders.add("openrouter");
-				if (openrouter.api_key) result.apiKeys.openrouter = resolveEnvVar(openrouter.api_key);
-			} else if (providers.openrouter !== void 0) explicitlyDisabled.add("openrouter");
-			const mimo = normalizeProviderConfig(providers.mimo, legacyKeys.mimo);
-			applyProviderHarness(result, "mimo", mimo.harness);
-			if (mimo.enabled) {
-				result.enabledProviders.add("mimo");
-				if (mimo.api_key) result.apiKeys.mimo = resolveEnvVar(mimo.api_key);
-			} else if (providers.mimo !== void 0) explicitlyDisabled.add("mimo");
-			const nous = normalizeProviderConfig(providers.nous, legacyKeys.nous);
-			applyProviderHarness(result, "nous", nous.harness);
-			if (nous.enabled) {
-				result.enabledProviders.add("nous");
-				if (nous.api_key) result.apiKeys.nous = resolveEnvVar(nous.api_key);
-			} else if (providers.nous !== void 0) explicitlyDisabled.add("nous");
-			const dashscope = normalizeProviderConfig(providers.dashscope, legacyKeys.dashscope);
-			applyProviderHarness(result, "dashscope", dashscope.harness);
-			if (dashscope.enabled) {
-				result.enabledProviders.add("dashscope");
-				if (dashscope.api_key) result.apiKeys.dashscope = resolveEnvVar(dashscope.api_key);
-			} else if (providers.dashscope !== void 0) explicitlyDisabled.add("dashscope");
+			for (const provider of KEY_ONLY_PROVIDERS) {
+				const normalized = normalizeProviderConfig(providers[provider], legacyKeys[provider]);
+				applyProviderHarness(result, provider, normalized.harness);
+				if (normalized.enabled) {
+					result.enabledProviders.add(provider);
+					if (normalized.api_key) result.apiKeys[provider] = resolveEnvVar(normalized.api_key);
+				} else if (providers[provider] !== void 0) explicitlyDisabled.add(provider);
+			}
 		}
 		for (const provider of [
 			"opencode",
@@ -37725,44 +37705,18 @@ function mergeConfigs(...configs) {
 			degradeInvalidTieredExecution(result, err);
 		}
 		if (config.api_keys) {
-			if (config.api_keys.openai) {
-				result.apiKeys.openai = resolveEnvVar(config.api_keys.openai);
-				if (!explicitlyDisabled.has("openai")) result.enabledProviders.add("openai");
+			for (const provider of [
+				"openai",
+				"google",
+				...KEY_ONLY_PROVIDERS
+			]) {
+				const key = config.api_keys[provider];
+				if (!key) continue;
+				result.apiKeys[provider] = resolveEnvVar(key);
+				if (!explicitlyDisabled.has(provider)) result.enabledProviders.add(provider);
 			}
 			if (config.api_keys.voyage) result.apiKeys.voyage = resolveEnvVar(config.api_keys.voyage);
 			if (config.api_keys.typesafe) result.apiKeys.typesafe = resolveEnvVar(config.api_keys.typesafe);
-			if (config.api_keys.google) {
-				result.apiKeys.google = resolveEnvVar(config.api_keys.google);
-				if (!explicitlyDisabled.has("google")) result.enabledProviders.add("google");
-			}
-			if (config.api_keys.minimax) {
-				result.apiKeys.minimax = resolveEnvVar(config.api_keys.minimax);
-				if (!explicitlyDisabled.has("minimax")) result.enabledProviders.add("minimax");
-			}
-			if (config.api_keys.zai) {
-				result.apiKeys.zai = resolveEnvVar(config.api_keys.zai);
-				if (!explicitlyDisabled.has("zai")) result.enabledProviders.add("zai");
-			}
-			if (config.api_keys.kimi) {
-				result.apiKeys.kimi = resolveEnvVar(config.api_keys.kimi);
-				if (!explicitlyDisabled.has("kimi")) result.enabledProviders.add("kimi");
-			}
-			if (config.api_keys.openrouter) {
-				result.apiKeys.openrouter = resolveEnvVar(config.api_keys.openrouter);
-				if (!explicitlyDisabled.has("openrouter")) result.enabledProviders.add("openrouter");
-			}
-			if (config.api_keys.mimo) {
-				result.apiKeys.mimo = resolveEnvVar(config.api_keys.mimo);
-				if (!explicitlyDisabled.has("mimo")) result.enabledProviders.add("mimo");
-			}
-			if (config.api_keys.nous) {
-				result.apiKeys.nous = resolveEnvVar(config.api_keys.nous);
-				if (!explicitlyDisabled.has("nous")) result.enabledProviders.add("nous");
-			}
-			if (config.api_keys.dashscope) {
-				result.apiKeys.dashscope = resolveEnvVar(config.api_keys.dashscope);
-				if (!explicitlyDisabled.has("dashscope")) result.enabledProviders.add("dashscope");
-			}
 		}
 		const retiredOverrides = config.models?.overrides;
 		if (retiredOverrides != null && !(typeof retiredOverrides === "object" && Object.keys(retiredOverrides).length === 0)) warnRetiredModelOverrides();
@@ -44730,6 +44684,10 @@ function applyEnvironmentFallbacks(config, explicitlyDisabled) {
 	if (process.env.DASHSCOPE_API_KEY && !config.apiKeys.dashscope) {
 		config.apiKeys.dashscope = process.env.DASHSCOPE_API_KEY;
 		if (!explicitlyDisabled.has("dashscope")) config.enabledProviders.add("dashscope");
+	}
+	if (process.env.XAI_API_KEY && !config.apiKeys.xai) {
+		config.apiKeys.xai = process.env.XAI_API_KEY;
+		if (!explicitlyDisabled.has("xai")) config.enabledProviders.add("xai");
 	}
 	if (process.env.LINEAR_API_KEY && !config.trackerKeys.linear) config.trackerKeys.linear = process.env.LINEAR_API_KEY;
 	if (process.env.GITHUB_TOKEN && !config.trackerKeys.github) config.trackerKeys.github = process.env.GITHUB_TOKEN;

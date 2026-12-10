@@ -47,6 +47,8 @@ vi.mock('fs/promises', async (importOriginal) => {
       throw error;
     }),
     writeFile: writeFileMock,
+    // PAN-6367: the save chmods config.yaml to 0600; the file here is in memory.
+    chmod: vi.fn(async () => undefined),
   };
 });
 vi.mock('../../../src/dashboard/server/services/settings-saved.js', () => ({ applySavedSettings: vi.fn(async () => undefined) }));
@@ -324,5 +326,45 @@ describe('settings secret masking (PAN-5695)', () => {
       expect(storedApiKeys().openai).toBe('sk-proj-ENTERED-by-the-user-01234');
       expect(JSON.stringify(disk.yaml)).not.toContain('ENVONLY');
     });
+  });
+});
+
+describe('xAI API key in Settings (PAN-6367)', () => {
+  const XAI = 'xai-CANARY-xai-0123456789abcdef';
+
+  beforeEach(() => {
+    useDisk({ api_keys: { xai: XAI } });
+  });
+
+  it('answers the stored xAI key masked', async () => {
+    const res = await call('GET', '/api/settings');
+    expect(res.text).not.toContain(CANARY);
+    expect(res.json.api_keys.xai).toMatch(/^•{8}cdef$/);
+  });
+
+  it('tests the stored key by listing models, without a prompt', async () => {
+    const mask = (await call('GET', '/api/settings')).json.api_keys.xai as string;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      new Response(JSON.stringify({ data: [{ id: 'grok-4.7' }, { id: 'grok-4.3' }] }), { status: 200 }));
+
+    const res = await call('POST', '/api/settings/test-api-key', { provider: 'xai', apiKey: mask });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe('https://api.x.ai/v1/models');
+    expect(new Headers(fetchSpy.mock.calls[0]?.[1]?.headers).get('authorization')).toBe(`Bearer ${XAI}`);
+    expect(fetchSpy.mock.calls[0]?.[1]?.body).toBeUndefined();
+    expect(res.json.success).toBe(true);
+    expect(res.text).not.toContain(CANARY);
+  });
+
+  it('reports a model the key cannot list', async () => {
+    const mask = (await call('GET', '/api/settings')).json.api_keys.xai as string;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      new Response(JSON.stringify({ data: [{ id: 'grok-4.7' }] }), { status: 200 }));
+
+    const res = await call('POST', '/api/settings/test-api-key', { provider: 'xai', apiKey: mask, model: 'grok-9' });
+
+    expect(res.json.success).toBe(false);
+    expect(res.json.error).toBe('Model not found: grok-9');
   });
 });

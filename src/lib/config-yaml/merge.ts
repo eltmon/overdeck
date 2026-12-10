@@ -10,6 +10,7 @@ import { BACKGROUND_AI_FEATURES } from '../background-ai/registry.js';
 import { isTerminalBackendName, KNOWN_HARNESSES } from '@overdeck/contracts';
 import { DEFAULT_TIERED_EXECUTION_CONFIG, TieredExecutionConfigError, validateTieredExecutionConfig } from '../agents/tier-table.js';
 import { DEFAULT_CONFIG } from './defaults.js';
+import { KEY_ONLY_PROVIDERS } from '../configurable-providers.js';
 import { normalizeOllamaConfig } from './ollama.js';
 import { normalizeJevConfig } from './jev.js';
 import { defaultPushConfig, mergePushConfig } from './push-config.js';
@@ -382,88 +383,16 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
         explicitlyDisabled.add('google');
       }
 
-      // MiniMax
-      const minimax = normalizeProviderConfig(providers.minimax, legacyKeys.minimax);
-      applyProviderHarness(result, 'minimax', minimax.harness);
-      if (minimax.enabled) {
-        result.enabledProviders.add('minimax');
-        if (minimax.api_key) {
-          result.apiKeys.minimax = resolveEnvVar(minimax.api_key);
+      // Key-only providers (PAN-6367): enabled, harness and api_key, nothing else.
+      for (const provider of KEY_ONLY_PROVIDERS) {
+        const normalized = normalizeProviderConfig(providers[provider], legacyKeys[provider]);
+        applyProviderHarness(result, provider, normalized.harness);
+        if (normalized.enabled) {
+          result.enabledProviders.add(provider);
+          if (normalized.api_key) result.apiKeys[provider] = resolveEnvVar(normalized.api_key);
+        } else if (providers[provider] !== undefined) {
+          explicitlyDisabled.add(provider);
         }
-      } else if (providers.minimax !== undefined) {
-        explicitlyDisabled.add('minimax');
-      }
-
-      // Z.AI
-      const zai = normalizeProviderConfig(providers.zai, legacyKeys.zai);
-      applyProviderHarness(result, 'zai', zai.harness);
-      if (zai.enabled) {
-        result.enabledProviders.add('zai');
-        if (zai.api_key) {
-          result.apiKeys.zai = resolveEnvVar(zai.api_key);
-        }
-      } else if (providers.zai !== undefined) {
-        explicitlyDisabled.add('zai');
-      }
-
-      // Kimi
-      const kimi = normalizeProviderConfig(providers.kimi, legacyKeys.kimi);
-      applyProviderHarness(result, 'kimi', kimi.harness);
-      if (kimi.enabled) {
-        result.enabledProviders.add('kimi');
-        if (kimi.api_key) {
-          result.apiKeys.kimi = resolveEnvVar(kimi.api_key);
-        }
-      } else if (providers.kimi !== undefined) {
-        explicitlyDisabled.add('kimi');
-      }
-
-      // OpenRouter
-      const openrouter = normalizeProviderConfig(providers.openrouter, legacyKeys.openrouter);
-      applyProviderHarness(result, 'openrouter', openrouter.harness);
-      if (openrouter.enabled) {
-        result.enabledProviders.add('openrouter');
-        if (openrouter.api_key) {
-          result.apiKeys.openrouter = resolveEnvVar(openrouter.api_key);
-        }
-      } else if (providers.openrouter !== undefined) {
-        explicitlyDisabled.add('openrouter');
-      }
-
-      // MiMo
-      const mimo = normalizeProviderConfig(providers.mimo, legacyKeys.mimo);
-      applyProviderHarness(result, 'mimo', mimo.harness);
-      if (mimo.enabled) {
-        result.enabledProviders.add('mimo');
-        if (mimo.api_key) {
-          result.apiKeys.mimo = resolveEnvVar(mimo.api_key);
-        }
-      } else if (providers.mimo !== undefined) {
-        explicitlyDisabled.add('mimo');
-      }
-
-      // Nous Portal
-      const nous = normalizeProviderConfig(providers.nous, legacyKeys.nous);
-      applyProviderHarness(result, 'nous', nous.harness);
-      if (nous.enabled) {
-        result.enabledProviders.add('nous');
-        if (nous.api_key) {
-          result.apiKeys.nous = resolveEnvVar(nous.api_key);
-        }
-      } else if (providers.nous !== undefined) {
-        explicitlyDisabled.add('nous');
-      }
-
-      // Alibaba DashScope
-      const dashscope = normalizeProviderConfig(providers.dashscope, legacyKeys.dashscope);
-      applyProviderHarness(result, 'dashscope', dashscope.harness);
-      if (dashscope.enabled) {
-        result.enabledProviders.add('dashscope');
-        if (dashscope.api_key) {
-          result.apiKeys.dashscope = resolveEnvVar(dashscope.api_key);
-        }
-      } else if (providers.dashscope !== undefined) {
-        explicitlyDisabled.add('dashscope');
       }
     }
 
@@ -640,11 +569,11 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
     // Merge legacy API keys (for backward compatibility)
     // Only enable providers that weren't explicitly disabled in models.providers
     if (config.api_keys) {
-      if (config.api_keys.openai) {
-        result.apiKeys.openai = resolveEnvVar(config.api_keys.openai);
-        if (!explicitlyDisabled.has('openai')) {
-          result.enabledProviders.add('openai');
-        }
+      for (const provider of ['openai', 'google', ...KEY_ONLY_PROVIDERS] as const) {
+        const key = config.api_keys[provider];
+        if (!key) continue;
+        result.apiKeys[provider] = resolveEnvVar(key);
+        if (!explicitlyDisabled.has(provider)) result.enabledProviders.add(provider);
       }
       if (config.api_keys.voyage) {
         result.apiKeys.voyage = resolveEnvVar(config.api_keys.voyage);
@@ -652,54 +581,6 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
       // TypeSafe is not a model provider, so no enabledProviders entry (PAN-4369).
       if (config.api_keys.typesafe) {
         result.apiKeys.typesafe = resolveEnvVar(config.api_keys.typesafe);
-      }
-      if (config.api_keys.google) {
-        result.apiKeys.google = resolveEnvVar(config.api_keys.google);
-        if (!explicitlyDisabled.has('google')) {
-          result.enabledProviders.add('google');
-        }
-      }
-      if (config.api_keys.minimax) {
-        result.apiKeys.minimax = resolveEnvVar(config.api_keys.minimax);
-        if (!explicitlyDisabled.has('minimax')) {
-          result.enabledProviders.add('minimax');
-        }
-      }
-      if (config.api_keys.zai) {
-        result.apiKeys.zai = resolveEnvVar(config.api_keys.zai);
-        if (!explicitlyDisabled.has('zai')) {
-          result.enabledProviders.add('zai');
-        }
-      }
-      if (config.api_keys.kimi) {
-        result.apiKeys.kimi = resolveEnvVar(config.api_keys.kimi);
-        if (!explicitlyDisabled.has('kimi')) {
-          result.enabledProviders.add('kimi');
-        }
-      }
-      if (config.api_keys.openrouter) {
-        result.apiKeys.openrouter = resolveEnvVar(config.api_keys.openrouter);
-        if (!explicitlyDisabled.has('openrouter')) {
-          result.enabledProviders.add('openrouter');
-        }
-      }
-      if (config.api_keys.mimo) {
-        result.apiKeys.mimo = resolveEnvVar(config.api_keys.mimo);
-        if (!explicitlyDisabled.has('mimo')) {
-          result.enabledProviders.add('mimo');
-        }
-      }
-      if (config.api_keys.nous) {
-        result.apiKeys.nous = resolveEnvVar(config.api_keys.nous);
-        if (!explicitlyDisabled.has('nous')) {
-          result.enabledProviders.add('nous');
-        }
-      }
-      if (config.api_keys.dashscope) {
-        result.apiKeys.dashscope = resolveEnvVar(config.api_keys.dashscope);
-        if (!explicitlyDisabled.has('dashscope')) {
-          result.enabledProviders.add('dashscope');
-        }
       }
     }
 

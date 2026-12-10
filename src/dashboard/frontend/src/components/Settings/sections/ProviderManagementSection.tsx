@@ -89,6 +89,7 @@ const PROVIDERS: { id: Provider; name: string; placeholder: string }[] = [
   { id: 'nous', name: 'Nous Portal', placeholder: 'ns-...' },
   { id: 'meta', name: 'Meta (Muse)', placeholder: '' },
   { id: 'dashscope', name: 'Alibaba DashScope', placeholder: 'sk-...' },
+  { id: 'xai', name: 'xAI API (Grok)', placeholder: 'xai-...' },
 ];
 
 function harnessLabel(harness: Harness): string {
@@ -111,6 +112,8 @@ const PRIME_AGENT_PROVIDERS: ReadonlySet<Provider | 'openrouter'> = new Set(['an
 function harnessOptionsFor(provider: Provider | 'openrouter'): Harness[] {
   if (provider === 'opencode' || provider === 'opencode-go') return ['opencode'];
   if (provider === 'grok') return ['grok'];
+  // PAN-6367: pi is the only harness verified against the xAI API.
+  if (provider === 'xai') return ['pi'];
   if (provider === 'meta') return ['muse'];
   const shared: Harness[] = ['claude-code', 'pi', 'ohmypi', 'codex'];
   // Antigravity (PAN-5587) runs Google models only; the policy gate limits it to the ids agy serves.

@@ -257,6 +257,7 @@ describe('agents auth routing', () => {
         'unset OPENROUTER_API_KEY',
         'unset NOUS_API_KEY',
         'unset DASHSCOPE_API_KEY',
+        'unset XAI_API_KEY',
         'unset QUANTUMLLAMA_API_KEY',
         'export CLAUDE_CODE_AUTO_COMPACT_WINDOW="200000"',
         '',

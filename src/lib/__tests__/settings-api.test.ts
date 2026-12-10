@@ -18,6 +18,8 @@ vi.mock('../remote-access/config.js', () => ({
 vi.mock('fs/promises', () => ({
   readFile: (...args: unknown[]) => mockReadFile(...args),
   writeFile: (...args: unknown[]) => mockWriteFile(...args),
+  // PAN-6367: the save chmods config.yaml to 0600; the file here is never written.
+  chmod: async () => undefined,
 }));
 
 vi.mock('../config-yaml.js', () => ({
@@ -321,6 +323,7 @@ describe('loadSettingsApi', () => {
       openrouter: 'pi',
       nous: 'pi',
       dashscope: 'pi',
+      xai: 'pi',
       opencode: 'opencode',
       'opencode-go': 'opencode',
       grok: 'grok',

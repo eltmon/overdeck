@@ -5,7 +5,7 @@
  * Converts between YAML config format and frontend API format.
  */
 export { getAvailableModelsApi } from './settings-model-catalog.js';
-import { readFile, writeFile } from 'fs/promises';
+import { chmod, readFile, writeFile } from 'fs/promises';
 import { parseDocument } from 'yaml';
 import {
   DEFAULT_CONFIG,
@@ -81,6 +81,7 @@ export interface ApiSettingsConfig {
       openrouter: boolean;
       nous: boolean;
       dashscope: boolean;
+      xai?: boolean;
       opencode?: boolean;
       "opencode-go"?: boolean; grok?: boolean;
       meta?: boolean;
@@ -140,6 +141,7 @@ export interface ApiSettingsConfig {
     openrouter?: string;
     nous?: string;
     dashscope?: string;
+    xai?: string;
     typesafe?: string;
   };
   agents?: {
@@ -246,7 +248,7 @@ export function getDefaultConversationModelApi(): ModelId | undefined {
 const ROLE_NAMES: readonly Role[] = ['plan', 'work', 'review', 'test', 'ship', 'flywheel', 'strike', 'sequencer', 'knowledge', 'worker'];
 
 const WORKHORSE_SLOTS: readonly WorkhorseSlot[] = ['expensive', 'mid', 'cheap'];
-const MODEL_PROVIDERS = ['anthropic', 'openai', 'google', 'minimax', 'zai', 'kimi', 'mimo', 'openrouter', 'nous', 'dashscope', 'meta', 'opencode', 'opencode-go', 'grok'] as const;
+const MODEL_PROVIDERS = ['anthropic', 'openai', 'google', 'minimax', 'zai', 'kimi', 'mimo', 'openrouter', 'nous', 'dashscope', 'xai', 'meta', 'opencode', 'opencode-go', 'grok'] as const;
 type ApiModelProvider = typeof MODEL_PROVIDERS[number];
 type ProviderHarnessesConfig = Partial<Record<ApiModelProvider, RuntimeName | ''>>;
 type BuiltInProviderHarnessesConfig = Record<ApiModelProvider, RuntimeName>;
@@ -631,6 +633,7 @@ export function loadSettingsApi(): ApiSettingsConfig {
         openrouter: config.enabledProviders.has('openrouter'),
         nous: config.enabledProviders.has('nous'),
         dashscope: config.enabledProviders.has('dashscope'),
+        xai: config.enabledProviders.has('xai'),
         opencode: config.enabledProviders.has('opencode'),
         'opencode-go': config.enabledProviders.has('opencode-go'), grok: config.enabledProviders.has('grok'),
         meta: config.enabledProviders.has('meta'),
@@ -815,7 +818,10 @@ async function writeYamlConfigPreservingComments(yamlConfig: YamlConfig): Promis
   if (isRecord(config.display)) setBlockMergePreserving(doc, ['display'], config.display as Record<string, unknown>);
   if (isRecord(config.usage)) setBlockMergePreserving(doc, ['usage'], config.usage as Record<string, unknown>);
 
-  await writeFile(configPath, doc.toString({ lineWidth: 120 }), 'utf-8');
+  // config.yaml holds provider API keys (PAN-6367): never world-readable. writeFile's mode
+  // applies only when it creates the file, so chmod an existing one too.
+  await writeFile(configPath, doc.toString({ lineWidth: 120 }), { encoding: 'utf-8', mode: 0o600 });
+  await chmod(configPath, 0o600);
 }
 
 function providerConfigForSave(
@@ -897,6 +903,7 @@ async function saveSettingsApiPromiseUnlocked(
         openrouter: providerConfigForSave('openrouter', settings.models.providers.openrouter, settings, currentConfig),
         nous: providerConfigForSave('nous', settings.models.providers.nous, settings, currentConfig),
         dashscope: providerConfigForSave('dashscope', settings.models.providers.dashscope, settings, currentConfig),
+        xai: providerConfigForSave('xai', settings.models.providers.xai ?? false, settings, currentConfig),
         opencode: providerConfigForSave('opencode', settings.models.providers.opencode ?? false, settings, currentConfig),
         'opencode-go': providerConfigForSave('opencode-go', settings.models.providers['opencode-go'] ?? false, settings, currentConfig), grok: providerConfigForSave('grok', settings.models.providers.grok ?? false, settings, currentConfig),
         meta: providerConfigForSave('meta', settings.models.providers.meta ?? false, settings, currentConfig),
@@ -915,6 +922,7 @@ async function saveSettingsApiPromiseUnlocked(
       openrouter: settings.api_keys.openrouter,
       nous: settings.api_keys.nous,
       dashscope: settings.api_keys.dashscope,
+      xai: settings.api_keys.xai,
       typesafe: settings.api_keys.typesafe,
     },
     agents: settings.agents?.rtk !== undefined
@@ -1136,7 +1144,7 @@ async function updateSettingsApi(updates: Partial<ApiSettingsConfig>): Promise<A
 
 /** Set (or clear) one provider's API key in the API settings. */
 export async function updateProviderApiKey(
-  provider: 'openai' | 'voyage' | 'google' | 'minimax' | 'zai' | 'kimi' | 'mimo' | 'openrouter' | 'nous' | 'dashscope',
+  provider: 'openai' | 'voyage' | 'google' | 'minimax' | 'zai' | 'kimi' | 'mimo' | 'openrouter' | 'nous' | 'dashscope' | 'xai',
   apiKey?: string
 ): Promise<ApiSettingsConfig> {
   return updateSettingsApi({
