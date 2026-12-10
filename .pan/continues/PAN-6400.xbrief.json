@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6400",
   "created": "2026-12-10T18:24:07.823Z",
-  "updated": "2026-12-10T18:26:57.224Z",
+  "updated": "2026-12-10T18:27:12.907Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "artifact-snapshot.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T18:26:57.224Z"
+    },
+    "artifact-observe": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:27:12.907Z"
     }
   }
 }
