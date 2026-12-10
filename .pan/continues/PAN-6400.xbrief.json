@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6400",
   "created": "2026-12-10T18:24:07.823Z",
-  "updated": "2026-12-10T18:39:37.319Z",
+  "updated": "2026-12-10T18:40:27.753Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -180,6 +180,11 @@
     "extract-run.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T18:39:37.319Z"
+    },
+    "embeddings": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:40:27.753Z"
     }
   }
 }
