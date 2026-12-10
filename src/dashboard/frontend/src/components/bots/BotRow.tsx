@@ -39,6 +39,7 @@ import {
   xaiExample,
   type BotPlatform,
 } from '../Settings/anywhere/botSnippets';
+import { BotTasksSetup } from '../Settings/anywhere/BotTasksSetup';
 import { HostedAppActions } from '../Settings/anywhere/HostedAppActions';
 import {
   BOTS_ACCESS_REQUESTS_QUERY_KEY,
@@ -185,6 +186,9 @@ function AddressPanel({ platform, flow }: { platform: BotPlatform; flow: Flow })
           </ol>
           <p className="mt-2 text-xs text-muted-foreground">{HOSTED_APPS[platform].note}</p>
           <p className="mt-1 text-xs text-muted-foreground">{HOSTED_APPS[platform].liveStatus}</p>
+          <div className="mt-3">
+            <BotTasksSetup platform={platform} />
+          </div>
         </>
       )}
       {platform === 'grok-bot' && (
@@ -198,6 +202,9 @@ function AddressPanel({ platform, flow }: { platform: BotPlatform; flow: Flow })
           </ol>
           <p className="mt-2 text-sm text-foreground">Grok Bot signs in with OAuth on first use. Approve it here.</p>
           <p className="mt-1 text-xs text-muted-foreground">{GROK_BOT_PUBLIC_LIVE_STATUS}</p>
+          <div className="mt-3">
+            <BotTasksSetup platform={platform} />
+          </div>
         </>
       )}
       {platform === 'xai-api' && (
