@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6389",
   "created": "2026-12-10T15:20:03.622Z",
-  "updated": "2026-12-10T15:25:01.780Z",
+  "updated": "2026-12-10T15:25:08.572Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "fragment-classify.ac3": {
       "status": "completed",
       "doneAt": "2026-12-10T15:25:01.780Z"
+    },
+    "heading-finder": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6389",
+      "claimedAt": "2026-12-10T15:25:08.571Z"
     }
   }
 }
