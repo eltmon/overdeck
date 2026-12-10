@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6400",
   "created": "2026-12-10T18:24:07.823Z",
-  "updated": "2026-12-10T18:43:33.541Z",
+  "updated": "2026-12-10T18:45:54.706Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -222,9 +222,26 @@
       "doneAt": "2026-12-10T18:42:52.836Z"
     },
     "lint-rules": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6400",
-      "claimedAt": "2026-12-10T18:43:33.541Z"
+      "claimedAt": "2026-12-10T18:43:33.541Z",
+      "doneAt": "2026-12-10T18:45:54.706Z"
+    },
+    "lint-rules.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:45:54.706Z"
+    },
+    "lint-rules.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:45:54.706Z"
+    },
+    "lint-rules.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:45:54.706Z"
+    },
+    "lint-rules.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:45:54.706Z"
     }
   }
 }
