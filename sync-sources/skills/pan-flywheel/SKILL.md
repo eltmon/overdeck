@@ -139,7 +139,7 @@ Every tick, before picking anything new, walk every in-flight issue and ask
 | Stall | How you see it | First move |
 | --- | --- | --- |
 | Planned but never started | planning finished, no work agent; `agent.start_blocked` in the agent's `lifecycle.log` | read the block reason; it is usually a substrate bug |
-| Agent dead or idle | `pan show <id> --health` says the session is not running, or no activity for a long time with work left | read the pane and transcript tail, then `pan resume` or `pan tell` |
+| Agent dead or idle | `pan show <id> --health` says the session is not running, or no activity for a long time with work left (`no work agent record — …` is not a death: the issue is still planning, or was never started) | read the pane and transcript tail, then `pan resume` or `pan tell` |
 | PR conflicts with `main` | `gh pr view <pr> --json mergeable` is `CONFLICTING` | tell the work agent to merge `main`; `pan sync-main` stops at conflicts and does not resolve them |
 | Review never reports | review requested, no verdict, no reviewer activity | `pan review restart <id>` |
 | Checks red | the PR's checks fail | if `main` is green, the PR broke it: tell the agent |

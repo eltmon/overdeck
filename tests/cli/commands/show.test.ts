@@ -140,6 +140,87 @@ describe('showCommand', () => {
       await showCommand('PAN-5', { cv: true, json: true });
       expect(cvMock).toHaveBeenCalledWith('PAN-5', { json: true });
     });
+
+    it('PAN-6414: --health with no work agent but a running planning agent prints its liveness, not dead', async () => {
+      getAgentStateMock.mockImplementation((agentId: string) =>
+        agentId === 'planning-pan-6388' ? { id: agentId, status: 'running' } : null);
+      getAgentRuntimeStateMock.mockReturnValue(null);
+      isAliveMock.mockResolvedValue({ alive: true, paneAlive: true });
+
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      await showCommand('PAN-6388', { health: true });
+      const textOut = logSpy.mock.calls.map((c) => String(c[0])).join('\n');
+      logSpy.mockRestore();
+
+      expect(textOut).toContain('no work agent record — planning-pan-6388 is running');
+      expect(textOut).not.toMatch(/dead/i);
+      expect(healthMock).not.toHaveBeenCalled();
+      expect(pingAgentMock).not.toHaveBeenCalled();
+      expect(isAliveMock).not.toHaveBeenCalledWith('agent-pan-6388');
+    });
+
+    it('PAN-6414: --health with no work agent and no planning agent record calls no liveness probe', async () => {
+      getAgentStateMock.mockReturnValue(null);
+      getAgentRuntimeStateMock.mockReturnValue(null);
+
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      await showCommand('PAN-6388', { health: true });
+      const textOut = logSpy.mock.calls.map((c) => String(c[0])).join('\n');
+      logSpy.mockRestore();
+
+      expect(textOut).toContain('no work agent record and no planning agent record');
+      expect(isAliveMock).not.toHaveBeenCalled();
+      expect(healthMock).not.toHaveBeenCalled();
+      expect(pingAgentMock).not.toHaveBeenCalled();
+    });
+
+    it('PAN-6414: --health with a planning record but an indeterminate liveness probe reads unknown, not running', async () => {
+      getAgentStateMock.mockImplementation((agentId: string) =>
+        agentId === 'planning-pan-6388' ? { id: agentId, status: 'running' } : null);
+      getAgentRuntimeStateMock.mockReturnValue(null);
+      isAliveMock.mockResolvedValue({ alive: false, reason: 'runtime-indeterminate' });
+
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      await showCommand('PAN-6388', { health: true });
+      const textOut = logSpy.mock.calls.map((c) => String(c[0])).join('\n');
+      logSpy.mockRestore();
+
+      expect(textOut).toContain('status unknown (liveness probe did not answer)');
+      expect(textOut).not.toContain('is running');
+    });
+
+    it('PAN-6414: --health with no work agent, json mode, emits one JSON document with planning liveness', async () => {
+      getAgentStateMock.mockImplementation((agentId: string) =>
+        agentId === 'planning-pan-6388' ? { id: agentId, status: 'running' } : null);
+      getAgentRuntimeStateMock.mockReturnValue(null);
+      isAliveMock.mockResolvedValue({ alive: true, paneAlive: true });
+
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      await showCommand('PAN-6388', { health: true, json: true });
+      expect(logSpy).toHaveBeenCalledTimes(1);
+      const payload = JSON.parse(String(logSpy.mock.calls[0][0]));
+      logSpy.mockRestore();
+
+      expect(payload.health).toBeNull();
+      expect(payload.planning.agentId).toBe('planning-pan-6388');
+      expect(payload.planning.status).toBe('alive');
+      expect(payload.summary).toBe('no work agent record — planning-pan-6388 is running');
+    });
+
+    it('PAN-6414 (CodeRabbit): --health with a starting planning agent and no session yet is launch-pending, not dead', async () => {
+      getAgentStateMock.mockImplementation((agentId: string) =>
+        agentId === 'planning-pan-6388' ? { id: agentId, status: 'starting' } : null);
+      getAgentRuntimeStateMock.mockReturnValue(null);
+      isAliveMock.mockResolvedValue({ alive: false, reason: 'no-session' });
+
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      await showCommand('PAN-6388', { health: true });
+      const textOut = logSpy.mock.calls.map((c) => String(c[0])).join('\n');
+      logSpy.mockRestore();
+
+      expect(textOut).toContain('status unknown (launch pending: the agent is starting and has no session yet)');
+      expect(textOut).not.toMatch(/is not running/);
+    });
   });
 
   describe('default path (no flags) — compact summary', () => {
@@ -512,9 +593,21 @@ describe('describeLiveness (PAN-3917 W12)', () => {
 
   it('maps each verdict to a status', () => {
     expect(describeLiveness({ alive: true, paneAlive: true }).status).toBe('alive');
+    expect(describeLiveness({ alive: false, reason: 'no-session' }).status).toBe('dead');
     expect(describeLiveness({ alive: false, reason: 'pane-dead' }).status).toBe('dead');
     expect(describeLiveness({ alive: false, reason: 'runtime-missing' }).status).toBe('dead');
     expect(describeLiveness({ alive: false, reason: 'runtime-indeterminate' }).status).toBe('unknown');
+  });
+
+  it('PAN-6414 (CodeRabbit): a starting agent with no session yet reads unknown/launch-pending, not dead', () => {
+    const result = describeLiveness({ alive: false, reason: 'no-session' }, 'starting');
+    expect(result.status).toBe('unknown');
+    expect(result.detail).toMatch(/launch pending/i);
+  });
+
+  it('PAN-6414 (CodeRabbit): a starting agent with any other dead reason still reads dead', () => {
+    expect(describeLiveness({ alive: false, reason: 'pane-dead' }, 'starting').status).toBe('dead');
+    expect(describeLiveness({ alive: false, reason: 'runtime-missing' }, 'starting').status).toBe('dead');
   });
 });
 
