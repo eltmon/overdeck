@@ -3,7 +3,7 @@
   "name": "Wiki and viewer (PAN-6387 set)",
   "status": "draft",
   "settings": {
-    "laneAConcurrency": 1,
+    "laneAConcurrency": 2,
     "posture": "open"
   },
   "items": [
@@ -51,5 +51,5 @@
     }
   ],
   "createdAt": "2026-12-10T18:39:50.723Z",
-  "updatedAt": "2026-12-10T18:41:07.001Z"
+  "updatedAt": "2026-12-10T18:41:40.569Z"
 }
