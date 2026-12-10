@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6388",
   "created": "2026-12-10T20:26:39.344Z",
-  "updated": "2026-12-10T20:36:25.124Z",
+  "updated": "2026-12-10T20:40:45.988Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -46,9 +46,30 @@
       "doneAt": "2026-12-10T20:36:20.478Z"
     },
     "wiki-rpc-handlers": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6388",
-      "claimedAt": "2026-12-10T20:36:25.124Z"
+      "claimedAt": "2026-12-10T20:36:25.124Z",
+      "doneAt": "2026-12-10T20:40:45.988Z"
+    },
+    "wiki-rpc-handlers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:40:45.988Z"
+    },
+    "wiki-rpc-handlers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:40:45.988Z"
+    },
+    "wiki-rpc-handlers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:40:45.988Z"
+    },
+    "wiki-rpc-handlers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:40:45.988Z"
+    },
+    "wiki-rpc-handlers.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:40:45.988Z"
     }
   }
 }
