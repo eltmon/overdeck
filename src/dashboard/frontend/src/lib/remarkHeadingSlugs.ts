@@ -23,6 +23,14 @@ export function headingSlug(text: string): string {
   return text.toLowerCase().replace(SLUG_STRIP_PATTERN, '').replace(SLUG_WHITESPACE_PATTERN, '-');
 }
 
+/** The heading element stamped with `slug`, or with its GitHub-normalized form; null when none matches. */
+export function findHeadingBySlug(container: ParentNode, slug: string): Element | null {
+  return (
+    container.querySelector(`[data-heading-slug="${CSS.escape(slug)}"]`) ??
+    container.querySelector(`[data-heading-slug="${CSS.escape(headingSlug(slug))}"]`)
+  );
+}
+
 function collectHeadingText(node: MarkdownNode): string {
   if (node.type === 'text' || node.type === 'inlineCode') return node.value ?? '';
   return (node.children ?? []).map(collectHeadingText).join('');
