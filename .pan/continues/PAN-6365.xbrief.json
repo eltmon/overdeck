@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6365",
   "created": "2026-12-10T02:32:56.928Z",
-  "updated": "2026-12-10T02:37:20.632Z",
+  "updated": "2026-12-10T02:38:35.336Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,9 +62,26 @@
       "doneAt": "2026-12-10T02:37:19.438Z"
     },
     "wi3-task-list": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6365",
-      "claimedAt": "2026-12-10T02:37:20.632Z"
+      "claimedAt": "2026-12-10T02:37:20.632Z",
+      "doneAt": "2026-12-10T02:38:35.336Z"
+    },
+    "wi3-task-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:38:35.336Z"
+    },
+    "wi3-task-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:38:35.336Z"
+    },
+    "wi3-task-list.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:38:35.336Z"
+    },
+    "wi3-task-list.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:38:35.336Z"
     }
   }
 }
