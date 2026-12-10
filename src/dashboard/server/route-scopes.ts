@@ -223,6 +223,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/self/memory/facts', scope: 'tell' },
   { method: 'POST', path: '/api/self/memory/search', scope: 'read:state' },
   { method: 'GET', path: '/api/agent-requests', scope: 'read:conversations' },
+  // PAN-6363: bot tasks; the handler admits only an agent token or a root credential as the sender.
+  { method: 'POST', path: '/api/bot-tasks', scope: 'tell' },
+  { method: 'GET', path: '/api/bot-tasks', scope: 'read:state' },
+  { method: 'GET', path: '/api/bot-tasks/:id', scope: 'read:state' },
   // POST /api/agent-requests/:id/secret, /decline and /linked have no row: root credentials only (D-4).
   // PAN-4960: GET /api/account has no row (admin); POST /api/account/sign-in has no row (root credentials from this machine only); GET /oauth/account/callback is outside /api/.
   // PAN-4943 W-PR1: PR-link routes (PAN-3822), for the MCP link/watch tools.

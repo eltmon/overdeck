@@ -412,6 +412,8 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/notifications/pause': 'fenced',
   // PAN-6047: the machine door that stops a dev server; machine credentials only, fenced here too.
   'POST /api/machines/dev-servers/stop': 'fenced',
+  // PAN-6363 D-4: a bot task is an outbound data channel, so an isolated token cannot send one.
+  'POST /api/bot-tasks': 'fenced',
 };
 
 describe('every write an agent token can reach is classified for isolated tokens (PAN-5754)', () => {
