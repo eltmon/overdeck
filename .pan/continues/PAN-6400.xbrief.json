@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6400",
   "created": "2026-12-10T18:24:07.823Z",
-  "updated": "2026-12-10T18:40:27.753Z",
+  "updated": "2026-12-10T18:41:26.232Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -182,9 +182,26 @@
       "doneAt": "2026-12-10T18:39:37.319Z"
     },
     "embeddings": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6400",
-      "claimedAt": "2026-12-10T18:40:27.753Z"
+      "claimedAt": "2026-12-10T18:40:27.753Z",
+      "doneAt": "2026-12-10T18:41:26.231Z"
+    },
+    "embeddings.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:41:26.231Z"
+    },
+    "embeddings.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:41:26.231Z"
+    },
+    "embeddings.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:41:26.231Z"
+    },
+    "embeddings.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:41:26.231Z"
     }
   }
 }
