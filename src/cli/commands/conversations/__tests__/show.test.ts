@@ -21,6 +21,14 @@ vi.mock('chalk', () => {
   return { default: chalk };
 });
 
+// PAN-6385: isolate the Project line/field from real projects.yaml I/O.
+vi.mock('../../../../lib/projects.js', () => ({
+  getProjectSync: vi.fn((key: string) => (key === 'edsresearch' ? { name: 'EdsResearch', path: '/home/u/Projects/edsresearch' } : null)),
+  listProjectsSync: vi.fn(() => [
+    { key: 'edsresearch', config: { name: 'EdsResearch', path: '/home/u/Projects/edsresearch' } },
+  ]),
+}));
+
 let odb: OverdeckTestDb;
 
 beforeEach(() => {
@@ -216,5 +224,63 @@ describe('showAction', () => {
     expect(parsed.conversation.harness).toBe('ohmypi');
     // No bridged session row exists.
     expect(parsed.session).toBeNull();
+  });
+
+  // ── PAN-6385: Project line/JSON ─────────────────────────────────────────────
+  it('prints the Project line and JSON for a moved, folder-outside conversation', async () => {
+    const { createConversation } = await import('../../../../lib/overdeck/conversations.js');
+
+    const conv = createConversation({
+      name: '20260620-1701',
+      tmuxSession: 'conv-20260620-1701',
+      cwd: '/home/u/Projects',
+      claudeSessionId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      model: 'claude-opus-4-8',
+      title: 'Moved conversation',
+      harness: 'claude-code',
+      projectKey: 'edsresearch',
+    });
+
+    const { showAction } = await import('../show.js');
+    const logs: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((msg) => logs.push(String(msg ?? '')));
+
+    await showAction(String(conv.id), {});
+    const output = logs.join('\n');
+    expect(output).toContain('EdsResearch (edsresearch) · assigned · folder outside project (/home/u/Projects/edsresearch)');
+
+    logs.length = 0;
+    await showAction(String(conv.id), { json: true });
+    const parsed = JSON.parse(logs.join(''));
+    expect(parsed.conversation.projectKey).toBe('edsresearch');
+    expect(parsed.conversation.project.folderOutsideProject).toBe(true);
+  });
+
+  it('prints a dashed Project line and null project JSON with no override and no cwd match', async () => {
+    const { createConversation } = await import('../../../../lib/overdeck/conversations.js');
+
+    const conv = createConversation({
+      name: '20260620-1702',
+      tmuxSession: 'conv-20260620-1702',
+      cwd: '/elsewhere',
+      claudeSessionId: 'bbbbbbbb-cccc-dddd-eeee-ffffffffffff',
+      model: 'claude-opus-4-8',
+      title: 'Unmatched conversation',
+      harness: 'claude-code',
+    });
+
+    const { showAction } = await import('../show.js');
+    const logs: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((msg) => logs.push(String(msg ?? '')));
+
+    await showAction(String(conv.id), {});
+    const output = logs.join('\n');
+    expect(output).toMatch(/Project\s+—/);
+
+    logs.length = 0;
+    await showAction(String(conv.id), { json: true });
+    const parsed = JSON.parse(logs.join(''));
+    expect(parsed.conversation.projectKey).toBeNull();
+    expect(parsed.conversation.project).toBeNull();
   });
 });

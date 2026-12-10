@@ -14,12 +14,15 @@ import chalk from 'chalk';
 
 import { formatDisplayCost } from '../../../lib/currency/display.js';
 import { resolveConversationTranscript } from '../../../lib/conversations/transcript-path.js';
+import { describeConversationProject, type ConversationProject } from '../../../lib/conversations/effective-project.js';
 import { getConversationById, getConversationByName, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import {
   getDiscoveredSessionByJsonlPath,
   getDiscoveredSessionById,
   type DiscoveredSession,
 } from '../../../lib/overdeck/discovered-sessions.js';
+import { listProjectsSync } from '../../../lib/projects.js';
+import { formatProjectLine } from './format.js';
 
 export interface ShowActionOptions {
   json?: boolean;
@@ -32,6 +35,8 @@ interface Resolved {
   displayId: number;
   conversation: LegacyConversation | null;
   session: DiscoveredSession | null;
+  /** The conversation's effective project (PAN-6385); null when it has none or there is no conversation. */
+  project: ConversationProject | null;
 }
 
 function conversationTarget(conversation: LegacyConversation): Resolved {
@@ -42,7 +47,8 @@ function conversationTarget(conversation: LegacyConversation): Resolved {
   const session = transcript.path
     ? getDiscoveredSessionByJsonlPath(transcript.path)
     : null;
-  return { source: 'conversation', displayId: conversation.id, conversation, session };
+  const project = describeConversationProject(conversation, listProjectsSync());
+  return { source: 'conversation', displayId: conversation.id, conversation, session, project };
 }
 
 /** PAN-6385: a full conversation name first, then an all-digit id (conversation, then discovered session). */
@@ -62,7 +68,7 @@ function resolveShowTarget(input: string): Resolved | null {
   const session = getDiscoveredSessionById(id);
   if (session) {
     const { id: displayId } = session;
-    return { source: 'session', displayId, conversation: null, session };
+    return { source: 'session', displayId, conversation: null, session, project: null };
   }
 
   return null;
@@ -103,7 +109,7 @@ const field = (label: string, value: unknown): void => {
 const yn = (v: boolean) => (v ? chalk.green('yes') : chalk.dim('no'));
 
 function printHuman(resolved: Resolved): void {
-  const { source, displayId, conversation, session } = resolved;
+  const { source, displayId, conversation, session, project } = resolved;
 
   console.log();
   const header = source === 'conversation' ? `Conversation #${displayId}` : `Session #${displayId}`;
@@ -118,6 +124,7 @@ function printHuman(resolved: Resolved): void {
     field('Effort', conversation.effort);
     field('Harness', conversation.harness);
     field('CWD', conversation.cwd);
+    field('Project', formatProjectLine(project));
     field('tmux', conversation.tmuxSession);
     field('Issue', conversation.issueId);
     field('Created', conversation.createdAt);
@@ -183,7 +190,7 @@ function printHuman(resolved: Resolved): void {
 }
 
 function printJson(resolved: Resolved): void {
-  const { source, displayId, conversation, session } = resolved;
+  const { source, displayId, conversation, session, project } = resolved;
   // Always emit both keys (null when absent) for a stable JSON contract.
   const payload: Record<string, unknown> = {
     id: displayId,
@@ -203,6 +210,8 @@ function printJson(resolved: Resolved): void {
           claudeSessionId: conversation.claudeSessionId,
           createdAt: conversation.createdAt,
           endedAt: conversation.endedAt,
+          projectKey: conversation.projectKey,
+          project,
         }
       : null,
     session,
