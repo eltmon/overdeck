@@ -1,0 +1,1543 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-10T22:30:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6403: Standalone OKF and wiki viewer: npx @overdeck/okf <path> opens only the viewer",
+    "updated": "2026-12-10T22:07:51.717Z"
+  },
+  "plan": {
+    "id": "pan-6403",
+    "title": "Standalone OKF and wiki viewer: npx @overdeck/okf <path> opens only the viewer",
+    "status": "proposed",
+    "uid": "6b9a102e-c1bf-4cb8-8131-6cc2aad73bf7",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-10T22:30:00Z",
+    "updated": "2026-12-10T22:07:51.717Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6403",
+        "label": "PAN-6403",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6403/.pan/drafts/pan-6403.md",
+        "label": "PRD draft (.pan/drafts/pan-6403.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "wiki",
+      "okf",
+      "knowledge",
+      "npm-package",
+      "cli",
+      "frontend",
+      "release"
+    ],
+    "metadata": {
+      "sizeJustification": "The viewer is usable only when its server, its page, the renderer seam and the package ship together, and a package that cannot be released is not done. About 20 files are the new package's small config files and 14 are new tests; the plan is decomposed into 19 items with their own tests so each lands and is reviewed on its own.",
+      "canonicalFilename": "2026-12-10-PAN-6403-standalone-okf-and-wiki-viewer-npx-overdeck-okf-path-opens-only-the-viewer.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "PAN-6388 built a site-like wiki view inside the dashboard, but a reader who only wants to browse an OKF bundle or a Karpathy wiki needs the dashboard, a project registration, or (for `pan knowledge open`) Node.js 24 plus the external @inkeep/open-knowledge viewer.",
+      "Proposal": "One read-only localhost server module (src/lib/wiki/viewer/) reused by a new zero-dependency npm package @overdeck/okf (bin overdeck-okf, `npx @overdeck/okf <path>`) and by `pan knowledge open --native`. It serves the wiki index, pages, assets, stat and a plain file-scan search, plus a viewer-only Vite page built from the existing WikiView with an HTTP-backed WikiSource. A small doc host React context replaces the Markdown renderer's three explorer calls when a host provides it, so the dashboard is unchanged. A CSP and a same-origin doc host keep the page off the network; the release tooling bumps and publishes the package, warning and skipping until its one-time bootstrap publish. Full detail, decisions D1-D20 and before/after snippets are in the PRD.",
+      "NonGoals": "- Opening a wiki tab in a running dashboard from the CLI; --native always starts the standalone viewer (D16)\n- Serving on the network, authentication, or a --host option\n- Editing, the Extract button (PAN-6405), the graph view or any other OpenKnowledge viewer feature; `pan knowledge open` without --native is unchanged\n- A file watcher or live reload (D8), a theme toggle (D17), loading remote images (D9)\n- Serving folders of Markdown files that are not wiki roots (no index.md and log.md) (D15)\n- Regular-expression or ranked search, or changing the dashboard's git grep search (D14)\n- Making a link to a folder do anything (it stays inert)\n- Editing the vendored okf skill's /okf open (that changes in eltmon/okf, eltmon/okf#13)\n- The first npm bootstrap publish of @overdeck/okf (an operator step after merge)\n- Any change to dashboard behaviour when no doc host provider is present\n- Raising any file-size, React Compiler or manual-memo baseline row"
+    },
+    "autoDecisions": [
+      {
+        "summary": "`pan knowledge open --native` always starts the standalone viewer in the foreground; it never opens a dashboard wiki tab (PRD D16).",
+        "rationale": "The issue sketch said 'or the dashboard's wiki tab when the dashboard is running', but no URL can open a given wiki tab today (tabs live in browser storage), and the issue body's own 'Decisions the PRD takes' list already records this choice."
+      },
+      {
+        "summary": "Ship as one plan with plan.metadata.sizeJustification instead of splitting the npm package and release wiring into a sibling issue.",
+        "rationale": "The issue's acceptance requires `npx @overdeck/okf` to work, which needs the package and its release path; the plan is decomposed into 19 small items with their own tests, and the quality lint accepts sizeJustification for both the file and subsystem limits."
+      },
+      {
+        "summary": "The pan-knowledge SKILL.md and cli/memory-commands.mdx edits ship in the knowledge-open-native item, not the docs item.",
+        "rationale": "scripts/lint-skills.sh compares a skill's flags against the built CLI's --help, so the skill must change in the same item that adds --native."
+      },
+      {
+        "summary": "WI-7 is split into three items (package CLI, viewer page build, publish build) and WI-3 into paths, search and server; frontend items that each add a test are chained because they all edit scripts/frontend-test-subset.txt.",
+        "rationale": "Each split has its own test file or build check, so it can be reviewed alone; edges follow shared files (root package.json, bun.lock, build-post-cli.mjs, frontend-test-subset.txt), not narrative order."
+      },
+      {
+        "summary": "The tarball end-to-end UAT (PRD AC-12) is carried by the okf-publish-build item and run in an isolated Playwright profile.",
+        "rationale": "That item produces the tarball the UAT installs; review and test only see xBRIEF ACs, so the browser checks must sit on a plan item."
+      }
+    ],
+    "items": [
+      {
+        "id": "download-headers-move",
+        "title": "Move the download header policy to src/lib/http (WI-1, D11)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6403",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/http/download-headers.ts",
+            "src/lib/http/__tests__/download-headers.test.ts",
+            "src/dashboard/server/services/explorer/download-headers.ts",
+            "src/dashboard/server/services/explorer/__tests__/download-headers.test.ts",
+            "src/dashboard/server/routes/explorer.ts",
+            "src/dashboard/server/routes/browser-downloads.ts",
+            "src/dashboard/server/routes/__tests__/explorer-download.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/http/__tests__/download-headers.test.ts src/dashboard/server/routes/__tests__/explorer-download.test.ts",
+            "git grep -n \"services/explorer/download-headers\" -- src tests || true",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both Vitest files report all tests passed",
+            "the git grep prints no lines",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly: git mv download-headers.ts and its test from src/dashboard/server/services/explorer/ to src/lib/http/, change only the first header-comment line, and repoint the three importers (explorer.ts, browser-downloads.ts, explorer-download.test.ts) and the moved test's own import. No behaviour change."
+        },
+        "items": [
+          {
+            "id": "download-headers-move.ac1",
+            "title": "Given the move, `git grep -n \"services/explorer/download-headers\" -- src tests` prints nothing and every remaining `download-headers` import resolves to src/lib/http/download-headers.js.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "download-headers-move.ac2",
+            "title": "The moved policy returns the same headers as before: `npx vitest run src/lib/http/__tests__/download-headers.test.ts src/dashboard/server/routes/__tests__/explorer-download.test.ts` passes with no test body changed beyond import lines.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "download-headers-move.ac3",
+            "title": "src/lib/http/download-headers.ts contains no import other than node:path, so the viewer package bundle stays dependency-free.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "okf-pointer",
+        "title": "One .okf.yml reader: readOkfBundlePointer, used by resolveKnowledgeBundleRoot (WI-2 steps 1-2, D12)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6403",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/wiki/okf-pointer.ts",
+            "src/lib/wiki/__tests__/okf-pointer.test.ts",
+            "src/lib/memory/injection.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/wiki/__tests__/okf-pointer.test.ts",
+            "npx vitest run $(git grep -l resolveKnowledgeBundleRoot -- 'src/**/*.test.ts' 'tests/**/*.test.ts')",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "okf-pointer.test.ts reports 4 tests passed",
+            "the resolveKnowledgeBundleRoot test files report all tests passed",
+            "lint completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Add the leaf module src/lib/wiki/okf-pointer.ts with readOkfBundlePointer exactly as PRD WI-2 step 1 shows (imports only node:fs/promises and yaml), and replace the inline .okf.yml parse in resolveKnowledgeBundleRoot (search `const pointer = parseYaml(await readFile(join(projectPath, '.okf.yml'), 'utf8'));`) with the two-line call from WI-2 step 2. Remove now-unused imports only when lint reports them."
+        },
+        "items": [
+          {
+            "id": "okf-pointer.ac1",
+            "title": "readOkfBundlePointer returns the trimmed `bundle` value, and returns null for a missing file, a file with no bundle key and a YAML list (the four named cases in okf-pointer.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "okf-pointer.ac2",
+            "title": "resolveKnowledgeBundleRoot preserves its behaviour: its existing tests (the files `git grep -l resolveKnowledgeBundleRoot -- 'src/**/*.test.ts' 'tests/**/*.test.ts'` lists) pass unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "okf-pointer.ac3",
+            "title": "src/lib/wiki/okf-pointer.ts contains no import other than node:fs/promises and yaml.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewer-target",
+        "title": "Resolve the CLI path argument to a wiki root: resolveViewerTarget (WI-2 step 3, D15)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6403",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/wiki/viewer/target.ts",
+            "src/lib/wiki/viewer/__tests__/target.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/wiki/viewer/__tests__/target.test.ts"
+          ],
+          "expected_outputs": [
+            "target.test.ts reports 11 tests passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/wiki/viewer/target.ts with ViewerTargetError, ViewerTarget and resolveViewerTarget following the five numbered rules of PRD WI-2 step 3, importing only node:fs/promises, node:path, ../scan.js and ../okf-pointer.js (never ../index.js). Write the eleven named tests with mkdtemp fixtures removed in afterEach."
+        },
+        "items": [
+          {
+            "id": "viewer-target.ac1",
+            "title": "Given a folder whose .okf.yml names a sibling wiki root, resolveViewerTarget returns that sibling as rootDir; given a .okf.yml whose bundle is not a wiki root, it rejects with a message naming the bundle folder.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-target.ac2",
+            "title": "Given a page file inside a wiki, it returns the wiki root and the page's wiki path; given that wiki's index.md, it returns no page (the home page).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-target.ac3",
+            "title": "Given a folder with two wikis below it, it rejects and the message lists both base paths; given a folder with no wiki, it rejects with a ViewerTargetError whose message contains `index.md and log.md`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-target.ac4",
+            "title": "When no argument is given it resolves the current folder, and a missing path rejects with `No such file or folder`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewer-paths",
+        "title": "Path containment for the viewer server: resolveInsideWiki (WI-3 step 1, D10)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6403",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/wiki/viewer/paths.ts",
+            "src/lib/wiki/viewer/__tests__/paths.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/wiki/viewer/__tests__/paths.test.ts"
+          ],
+          "expected_outputs": [
+            "paths.test.ts reports 5 tests passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/wiki/viewer/paths.ts with resolveInsideWiki(rootReal, wikiPath) per PRD WI-3 step 1: refuse empty, NUL, backslash, leading slash, any `..` or dot-leading segment, a realpath outside rootReal, and a symlink whose real path enters a dot folder; return null for a missing file. Use node:fs/promises only, no sync I/O."
+        },
+        "items": [
+          {
+            "id": "viewer-paths.ac1",
+            "title": "resolveInsideWiki returns the real path of a file inside the root.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-paths.ac2",
+            "title": "It returns null for `..`, an absolute path, a backslash, an empty path and a dot segment such as `.git/config`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-paths.ac3",
+            "title": "Given a symlink inside the root that points outside it, resolveInsideWiki returns null; a missing file also returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewer-search",
+        "title": "Plain file-scan search for the viewer: searchWiki (WI-3 step 2, D14)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6403",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/wiki/viewer/search.ts",
+            "src/lib/wiki/viewer/__tests__/search.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/wiki/viewer/__tests__/search.test.ts"
+          ],
+          "expected_outputs": [
+            "search.test.ts reports 5 tests passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/wiki/viewer/search.ts with WikiSearchHit and searchWiki(rootReal, query, { limit = 50 }) per PRD WI-3 step 2: case-insensitive substring match over .md/.mdx/.markdown files, skipping dot entries, node_modules, symlinks and files over 2,000,000 bytes; one hit per file (first matching line), sorted paths, stop at the limit. No git, no regex, no sync I/O."
+        },
+        "items": [
+          {
+            "id": "viewer-search.ac1",
+            "title": "searchWiki returns the first matching line of each file with its 1-based line number and a trimmed preview of at most 200 characters, matching case-insensitively.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-search.ac2",
+            "title": "It returns one hit per file, skips dot folders and non-Markdown files, and stops when the limit is reached.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-search.ac3",
+            "title": "An empty or whitespace-only query returns an empty array.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewer-server",
+        "title": "The read-only localhost viewer server: startWikiViewer and its HTTP API (WI-3 steps 3-4, D8-D10, D13)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6403",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/wiki/viewer/server.ts",
+            "src/lib/wiki/viewer/index.ts",
+            "src/lib/wiki/viewer/__tests__/server.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/wiki/viewer/__tests__/server.test.ts src/lib/wiki/viewer/__tests__/paths.test.ts src/lib/wiki/viewer/__tests__/search.test.ts",
+            "git grep -n \"from '\\.\\./index\\.js'\" -- src/lib/wiki/viewer || true",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "server.test.ts reports all 18 named tests passed",
+            "the git grep prints no lines",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-2",
+            "NFR-6",
+            "NFR-7"
+          ],
+          "foundationFor": [
+            "okf-package-cli",
+            "knowledge-open-native",
+            "standalone-source"
+          ],
+          "readinessReason": "Touches only new files under src/lib/wiki/viewer/; its blockers supply paths, search, target and the moved header policy."
+        },
+        "narrative": {
+          "Action": "Create src/lib/wiki/viewer/server.ts (startWikiViewer, viewerPageUrl, DEFAULT_VIEWER_PORT = 4650, VIEWER_PAGE_CSP = the D9 string) and index.ts re-exporting server, target, search and paths, following PRD WI-3 step 3 handler order exactly and the HTTP API table: 127.0.0.1 bind, GET/HEAD only, Host allowlist, routes /api/info, /api/index, /api/page, /api/stat, /api/asset, /api/search, the page for / and /p/*, static files from webDir. Imports: node built-ins, ../scan.js, ../types.js, ./paths.js, ./search.js, ../../http/download-headers.js — never ../index.js. Write the named server.test.ts cases against real HTTP on port 0."
+        },
+        "items": [
+          {
+            "id": "viewer-server.ac1",
+            "title": "A POST returns 405 with `Allow: GET, HEAD`, a request with `Host: evil.example` returns 403, and `/api/page?path=.git/config`, `/api/page?path=../package.json` and the symlink that leaves the root each return 404.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-server.ac2",
+            "title": "`/api/info` returns the folder name and kind, `/api/index` returns the scanWiki result, `/api/page` returns a file's text (415 for a binary file), `/api/stat` reports file, dir and missing, and `/api/search` returns hits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-server.ac3",
+            "title": "The server returns the viewer index.html for both `/` and `/p/wiki/a.md` with the D9 Content-Security-Policy and `Cache-Control: no-cache`; every response carries `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy: same-origin` and `Referrer-Policy: no-referrer`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-server.ac4",
+            "title": "When port 4650 is taken and no port is passed, the server falls back to another port; a missing webDir/index.html rejects with the `npm run build` hint and a non-wiki folder rejects.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-server.ac5",
+            "title": "Given a run of the whole server.test.ts suite, the fixture wiki's files are unchanged (the server writes nothing) and src/lib/wiki/viewer/ contains no import of ../index.js.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doc-host-seam",
+        "title": "Doc host seam for the Markdown renderer: DocHostProvider/useDocHost and its three call sites (WI-4, D4)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6403",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/docHost.tsx",
+            "src/dashboard/frontend/src/components/chat/docLinkTargets.ts",
+            "src/dashboard/frontend/src/components/chat/MarkdownDocAssets.tsx",
+            "src/dashboard/frontend/src/hooks/useFilePathExists.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/docHost.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MarkdownDocAssets.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/docHost.test.tsx src/components/chat/__tests__/MarkdownDocAssets.test.tsx src/components/chat/__tests__/MarkdownDocLink.test.tsx src/components/wiki/__tests__/WikiView.test.tsx",
+            "npm run lint:manual-memo",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all four frontend test files report all tests passed",
+            "lint:manual-memo reports no new call sites",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-4",
+            "FR-8"
+          ],
+          "foundationFor": [
+            "standalone-source",
+            "standalone-app"
+          ]
+        },
+        "narrative": {
+          "Action": "Add components/chat/docHost.tsx (DocLinkKind, DocHost with linkTarget/assetUrl/externalAssets/resolvesFilePaths, DocHostProvider, useDocHost; imports only react) and route the three explorer call sites through it exactly as PRD WI-4 steps 2-4 show with before/after snippets: useDocLinkTarget, docAssetUrl plus MarkdownDocImage/MarkdownDocSource, and useFilePathExists. With no provider every path stays on the explorer route. No useMemo/useCallback/memo; register docHost.test.tsx in scripts/frontend-test-subset.txt (sorted)."
+        },
+        "items": [
+          {
+            "id": "doc-host-seam.ac1",
+            "title": "Given a DocHostProvider whose linkTarget resolves `file`, useDocLinkTarget returns `file` and the mocked explorer listDir receives no call; with no provider it falls back to listDir exactly once; a rejecting doc host renders `missing`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doc-host-seam.ac2",
+            "title": "docAssetUrl returns the doc host's assetUrl for a path inside the root, returns undefined for a remote URL when externalAssets is false, and keeps the remote URL when there is no doc host.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doc-host-seam.ac3",
+            "title": "Given a doc host with resolvesFilePaths false, useFilePathExists returns `missing` and the mocked getTransport receives no call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doc-host-seam.ac4",
+            "title": "Existing MarkdownDocLink, MarkdownDocAssets and WikiView tests pass unchanged, and docHost.tsx contains no import besides react.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wikiview-open-file",
+        "title": "WikiView onOpenFile prop for non-page files of the wiki (WI-5, D6)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6403",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/wiki/WikiView.tsx",
+            "src/dashboard/frontend/src/components/wiki/__tests__/WikiView.test.tsx",
+            "src/dashboard/frontend/src/components/wiki/wikiSource.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/wiki/__tests__/WikiView.test.tsx src/components/wiki/__tests__/WikiPane.test.tsx",
+            "git grep -n onOpenFile -- src/dashboard/frontend/src/components/wiki/WikiPane.tsx src/dashboard/frontend/src/components/wiki/WikiPaneSlot.tsx || true"
+          ],
+          "expected_outputs": [
+            "both test files report all tests passed",
+            "the git grep prints no lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "In WikiView.tsx add the optional prop onOpenFile?: (path: string) => void after onOpenSource, and in the linkNavigator's openFile replace the final `return false` with: when onOpenFile is set call onOpenFile(wikiPath) and return true, else return false; earlier rules keep their order. Confirm the docLocation comment in wikiSource.ts already reads as PRD WI-5 step 1 (no edit expected). Add the two named WikiView tests. The dashboard's WikiPane passes no onOpenFile."
+        },
+        "items": [
+          {
+            "id": "wikiview-open-file.ac1",
+            "title": "When onOpenFile is set, a click on `[report](../assets/report.pdf)` in a page calls onOpenFile with the wiki path `assets/report.pdf`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wikiview-open-file.ac2",
+            "title": "With no onOpenFile and no Stage deck, that link renders as a non-live element, and the existing WikiView cases pass unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wikiview-open-file.ac3",
+            "title": "WikiPane.tsx and WikiPaneSlot.tsx contain no `onOpenFile`, so the dashboard wiki tab preserves its behaviour.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "standalone-source",
+        "title": "HTTP-backed WikiSource and viewer doc host for the standalone page (WI-6 steps 1-2, D5, D8, D9)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6403",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/wiki/standalone/viewerDocHost.ts",
+            "src/dashboard/frontend/src/components/wiki/standalone/httpWikiSource.ts",
+            "src/dashboard/frontend/src/components/wiki/standalone/__tests__/viewerDocHost.test.ts",
+            "src/dashboard/frontend/src/components/wiki/standalone/__tests__/httpWikiSource.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/wiki/standalone/__tests__/httpWikiSource.test.ts src/components/wiki/standalone/__tests__/viewerDocHost.test.ts"
+          ],
+          "expected_outputs": [
+            "httpWikiSource.test.ts reports 7 tests passed and viewerDocHost.test.ts reports 5 tests passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-8",
+            "FR-9",
+            "NFR-1",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Create viewerDocHost.ts (VIEWER_ROOT_ID = 'viewer:wiki', viewerAssetUrl, cached /api/stat linkTarget, externalAssets false, resolvesFilePaths false, clearViewerLinkCache) and httpWikiSource.ts (httpWikiSource with key 'viewer', index/readPage/search over /api/*, docLocation returning { rootId: VIEWER_ROOT_ID, path }, subscribe on window focus that clears the link cache; plus fetchViewerInfo) exactly as PRD WI-6 steps 1-2 show. Neither file imports lib/wsTransport, explorer-rpc, Stage or panesStore. Add both test files to scripts/frontend-test-subset.txt (sorted)."
+        },
+        "items": [
+          {
+            "id": "standalone-source.ac1",
+            "title": "httpWikiSource.index fetches /api/index, readPage encodes the path, a failed request rejects with the server's `error` text, and search with an empty query sends no request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "standalone-source.ac2",
+            "title": "docLocation returns `{ rootId: 'viewer:wiki', path: <wiki path> }` for every page, and subscribe calls onChange on a window focus event and stops after unsubscribe.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "standalone-source.ac3",
+            "title": "viewerDocHost.linkTarget sends one /api/stat request per path (two calls, one fetch), returns `missing` for a failed request, and asks again after clearViewerLinkCache.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "standalone-source.ac4",
+            "title": "viewerDocHost.assetUrl returns `/api/asset?path=<encoded>` and the host reports externalAssets false and resolvesFilePaths false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "standalone-location",
+        "title": "URL-backed navigation store for the standalone page: viewerLocation (WI-6 step 3, D7)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6403",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/wiki/standalone/viewerLocation.ts",
+            "src/dashboard/frontend/src/components/wiki/standalone/__tests__/viewerLocation.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/wiki/standalone/__tests__/viewerLocation.test.ts"
+          ],
+          "expected_outputs": [
+            "viewerLocation.test.ts reports 7 tests passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Create viewerLocation.ts with the exact exports and rules of PRD WI-6 step 3: parseViewerUrl/viewerUrlFor, a module-level external store over history.pushState with idx/maxIdx/nonce in history.state, a stable snapshot for useSyncExternalStore, one popstate listener, stepViewer calling history.back/forward, and resetViewerLocationForTests. No React state, no timers. Add the test file to scripts/frontend-test-subset.txt (sorted)."
+        },
+        "items": [
+          {
+            "id": "standalone-location.ac1",
+            "title": "parseViewerUrl returns `{ path: 'wiki/a b.md', fragment: 'my-heading' }` for `/p/wiki/a%20b.md` + `#my-heading`, treats `/` as the home page, and viewerUrlFor round-trips it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "standalone-location.ac2",
+            "title": "navigateViewer pushes a history entry and the snapshot shows canBack true; navigating to the current page only raises the nonce.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "standalone-location.ac3",
+            "title": "Given two navigations then a popstate with `{ idx: 1 }`, the snapshot updates the path and shows canForward true; getViewerLocation returns the same object until something changes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "standalone-app",
+        "title": "The standalone wiki app and its mount function (WI-6 steps 4-6, D6, D17, NFR-1, NFR-5)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6403",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/wiki/standalone/StandaloneWikiApp.tsx",
+            "src/dashboard/frontend/src/components/wiki/standalone/mountStandaloneWiki.tsx",
+            "src/dashboard/frontend/src/components/wiki/standalone/__tests__/StandaloneWikiApp.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/wiki/standalone/__tests__/",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:manual-memo",
+            "git grep -nE \"wsTransport|explorer-rpc|components/Stage/|panesStore\" -- src/dashboard/frontend/src/components/wiki/standalone || true"
+          ],
+          "expected_outputs": [
+            "all four standalone test files report all tests passed",
+            "reactCompilerCoverage --check exits 0",
+            "lint:manual-memo reports no new call sites",
+            "the git grep prints only test-file mock lines for wsTransport, no source-file lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "NFR-1",
+            "NFR-5",
+            "NFR-6"
+          ],
+          "readinessReason": "New files only plus one sorted line in the test subset; it runs after its three blockers."
+        },
+        "narrative": {
+          "Action": "Create StandaloneWikiApp.tsx (info and index queries, document.title effect, loading and error states, DocHostProvider around WikiView with onOpenFile opening /api/asset in a new tab and onOpenSource navigating Markdown in place, ImageLightboxHost) and mountStandaloneWiki.tsx (prefers-color-scheme theme through setLocalTheme, QueryClient with retry false and refetchOnWindowFocus false) exactly as PRD WI-6 steps 4-5 show; no onEdit, no onOpenFullViewer, no useMemo/useCallback/memo. Write the seven named StandaloneWikiApp tests and add the file to scripts/frontend-test-subset.txt (sorted)."
+        },
+        "items": [
+          {
+            "id": "standalone-app.ac1",
+            "title": "Given the fetch stub, the app renders the home page and sets document.title to `Index — <label>`; when /api/info rejects it shows an alert containing `Couldn't reach the viewer server`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "standalone-app.ac2",
+            "title": "A relative link in a page renders as a live link, and a click changes location.pathname to `/p/wiki/b.md`; onOpenSource('raw/notes.md') navigates to `/p/raw/notes.md`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "standalone-app.ac3",
+            "title": "A local image renders with src `/api/asset?path=…` and a remote image renders with no src; onOpenFile('assets/report.pdf') opens `/api/asset?path=assets%2Freport.pdf` with `_blank` and `noopener`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "standalone-app.ac4",
+            "title": "Across the test file the mocked getTransport receives no call and every fetch URL starts with `/api/`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "standalone-app.ac5",
+            "title": "None of the five files under components/wiki/standalone/ imports lib/wsTransport, explorer-rpc, components/Stage/ or lib/panesStore, and `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check` passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "okf-package-cli",
+        "title": "The @overdeck/okf package: bin, argument parsing and bundled server (WI-7 steps 1-7, 14-15)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "infra",
+          "issueLabel": "pan-6403",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/okf/package.json",
+            "packages/okf/README.md",
+            "packages/okf/tsconfig.json",
+            "packages/okf/tsdown.config.ts",
+            "packages/okf/bin/overdeck-okf.mjs",
+            "packages/okf/src/bin.ts",
+            "packages/okf/src/args.ts",
+            "packages/okf/src/open-url.ts",
+            "packages/okf/src/__tests__/args.test.ts",
+            "package.json",
+            "bun.lock"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/okf/src/__tests__/args.test.ts",
+            "npm --prefix packages/okf run build:cli && node scripts/lint-dist-externals.mjs --root packages/okf",
+            "node packages/okf/bin/overdeck-okf.mjs --version",
+            "bun install --frozen-lockfile && git diff --quiet bun.lock",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "args.test.ts reports 6 tests passed",
+            "lint-dist-externals prints `0 external packages`",
+            "the version printed equals packages/okf/package.json version",
+            "git diff --quiet exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-3"
+          ],
+          "readinessReason": "Owns the new packages/okf folder; root package.json and bun.lock are serialized by edges to the two later package items."
+        },
+        "narrative": {
+          "Action": "Create packages/okf with package.json (name @overdeck/okf, version = root version in the creating commit, bin overdeck-okf, files, engines node >=22, publishConfig access public, no dependencies key; in this item the scripts are build:cli and typecheck (cli tsconfig only) and the devDependencies are tsdown, typescript and @types/node), bin/overdeck-okf.mjs (mode 755, Node 22 check), src/args.ts, src/open-url.ts, src/bin.ts, tsdown.config.ts with deps.onlyBundle ['yaml'], tsconfig.json and README.md, all as PRD WI-7 steps 1-7 and 14 show. In the root package.json add the workspace after packages/ohmypi-extension and a typecheck:okf script running only packages/okf/tsconfig.json, appended to typecheck:lanes; run bun install and commit bun.lock. The web entry, build:web and the publish build are later items."
+        },
+        "items": [
+          {
+            "id": "okf-package-cli.ac1",
+            "title": "parseCliArgs defaults to the current folder with the default port and open true, reads path/--port/--no-open, and rejects a non-numeric port, a port above 65535, two paths and an unknown option with CliUsageError (args.test.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "okf-package-cli.ac2",
+            "title": "After `npm --prefix packages/okf run build:cli`, packages/okf/dist/cli.js exists and `node scripts/lint-dist-externals.mjs --root packages/okf` exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "okf-package-cli.ac3",
+            "title": "`node packages/okf/bin/overdeck-okf.mjs --version` prints the package.json version, and `node packages/okf/bin/overdeck-okf.mjs <missing path> --no-open` exits 1 and prints `No such file or folder`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "okf-package-cli.ac4",
+            "title": "packages/okf/package.json contains no `dependencies` key, and `bun install --frozen-lockfile` leaves bun.lock unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "okf-package-cli.ac5",
+            "title": "`npm run typecheck:okf` exits 0 and `npm run typecheck` runs it as part of typecheck:lanes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "okf-viewer-page",
+        "title": "Build the standalone viewer page into dist/okf-viewer on every npm run build (WI-7 steps 8-11, 17a, 18-19)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "infra",
+          "issueLabel": "pan-6403",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/okf/web/index.html",
+            "packages/okf/web/src/main.tsx",
+            "packages/okf/web/vite.config.ts",
+            "packages/okf/web/tailwind.config.js",
+            "packages/okf/web/postcss.config.js",
+            "packages/okf/web/tsconfig.json",
+            "packages/okf/package.json",
+            "package.json",
+            "bun.lock",
+            "scripts/build-post-cli.mjs",
+            "scripts/build-cli.mjs",
+            "scripts/lint-dist-externals.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "test -f dist/okf-viewer/index.html",
+            "npm run typecheck:okf",
+            "bun install --frozen-lockfile && git diff --quiet bun.lock"
+          ],
+          "expected_outputs": [
+            "npm run build exits 0 and its log shows the build:okf-viewer task finishing",
+            "test -f exits 0",
+            "typecheck:okf completes without errors",
+            "git diff --quiet exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-6"
+          ],
+          "readinessReason": "Serialized after okf-package-cli through the shared package.json files; owns the web folder and the three build scripts."
+        },
+        "narrative": {
+          "Action": "Create the six packages/okf/web files exactly as PRD WI-7 steps 8-11 show (Vite app modelled on apps/mobile/vite.config.ts, output dist/okf-viewer). In packages/okf/package.json add the build:web script, extend typecheck with the web tsconfig, and add devDependencies @vitejs/plugin-react, autoprefixer, oxc-transform-react, tailwindcss and vite with the version strings from apps/mobile/package.json. In the root package.json add build:okf-viewer and extend typecheck:okf with the web tsconfig; bun install and commit bun.lock. Add 'build:okf-viewer' to the parallel tasks in scripts/build-post-cli.mjs, preserve dist/okf-viewer across the tsdown clean in scripts/build-cli.mjs (restoreOkfViewer after every restoreDashboard call), and add join('dist','okf-viewer') to EXCLUDED_DIRS in scripts/lint-dist-externals.mjs."
+        },
+        "items": [
+          {
+            "id": "okf-viewer-page.ac1",
+            "title": "After `npm run build`, dist/okf-viewer/index.html exists and dist/okf-viewer contains no PDF, office or editor chunk (`ls dist/okf-viewer/assets | grep -iE 'pdf|docx|xlsx|monaco|codemirror'` prints nothing).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "okf-viewer-page.ac2",
+            "title": "A second `npm run build` preserves dist/okf-viewer across the CLI clean, and lint:dist-externals passes with dist/okf-viewer excluded.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "okf-viewer-page.ac3",
+            "title": "`npm run typecheck:okf` type-checks both packages/okf/tsconfig.json and packages/okf/web/tsconfig.json and exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "okf-viewer-page.ac4",
+            "title": "`bun install --frozen-lockfile` preserves bun.lock byte for byte.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "okf-publish-build",
+        "title": "Publish build of @overdeck/okf with size budget, run on every build (WI-7 steps 12-13, 16, 17b)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6403",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/okf/scripts/build-for-publish.mjs",
+            "packages/okf/scripts/package-policy.mjs",
+            "packages/okf/package.json",
+            "package.json",
+            ".gitignore",
+            "scripts/build-post-cli.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd packages/okf && npm pack --ignore-scripts --pack-destination ~/.overdeck/tmp/okf-pack",
+            "node packages/okf/bin/overdeck-okf.mjs --version"
+          ],
+          "expected_outputs": [
+            "the build log prints both pack sizes and they are within budget",
+            "npm pack writes overdeck-okf-<version>.tgz",
+            "the printed version equals packages/okf/package.json version"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-12",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Create packages/okf/scripts/package-policy.mjs (MAX_PACKED_BYTES 8 MiB, MAX_UNPACKED_BYTES 32 MiB, checkOkfPackSize) and scripts/build-for-publish.mjs (the six steps of PRD WI-7 step 13: require dist/okf-viewer, run tsdown, copy dist/okf-viewer to web-dist, lint-dist-externals --root, npm pack --dry-run size check, --version check). Add build:publish and prepublishOnly scripts to packages/okf/package.json, build:okf-package to the root package.json, `packages/okf/web-dist/` to .gitignore, and `await runTask('build:okf-package');` after lint:dist-externals in scripts/build-post-cli.mjs. Then perform the tarball end-to-end check (PRD AC-12) in an isolated Playwright browser profile."
+        },
+        "items": [
+          {
+            "id": "okf-publish-build.ac1",
+            "title": "`npm run build` runs build:okf-package, prints the packed and unpacked sizes, and fails when the tarball exceeds 8 MB or unpacks above 32 MB.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "okf-publish-build.ac2",
+            "title": "Given `npm pack` of packages/okf installed into an empty folder outside the repo, node_modules/@overdeck/okf/package.json contains no `dependencies` and `npm ls --all` lists no other package.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "okf-publish-build.ac3",
+            "title": "Given the installed tarball and the PRD AC-12 fixture wiki, `npx overdeck-okf ./<fixture> --no-open` prints `Wiki viewer: <url>`; in an isolated Playwright profile the home page renders, clicking the overview opens `/p/wiki/overview.md` with the type badge, `Sources (2)`, a visible SVG (naturalWidth > 0), the remote image's alt text and an `img[data-testid=\"mermaid-block\"]`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "okf-publish-build.ac4",
+            "title": "In the same session, following `people` then browser Back and Reload shows the overview; `notes` opens raw/notes.md in place; `data` opens `/api/asset?path=assets%2Fdata.csv` in a new tab; search for a word in people.md lists that page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "okf-publish-build.ac5",
+            "title": "The Playwright request recording shows every request URL on the printed origin, every method GET and no WebSocket; Ctrl-C exits 0 and the fixture's recursive listing (sizes and mtimes) is unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "knowledge-open-native",
+        "title": "`pan knowledge open --native` starts the same viewer on the project's bundle (WI-8, D16)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6403",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/knowledge.ts",
+            "src/cli/commands/__tests__/knowledge.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "sync-sources/skills/pan-knowledge/SKILL.md",
+            "cli/memory-commands.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/knowledge.test.ts",
+            "npm run build && node dist/cli/index.js knowledge open --help",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "bash scripts/lint-skills.sh"
+          ],
+          "expected_outputs": [
+            "knowledge.test.ts reports all tests passed",
+            "the help output lists --native and --port",
+            "lint-slash-commands exits 0",
+            "lint-skills exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Extend knowledge.ts exactly as PRD WI-8 step 1 shows: native/port options, startNative/webDir/waitForExit dependencies, openNativeViewer (lazy import of src/lib/wiki/viewer/index.js, web folder join(dirname(panCliBundlePath()), '..', 'okf-viewer'), port validation, `Knowledge viewer: <url>`, browser unless --no-browser, close on SIGINT/SIGTERM), and the --native and --port options on the open subcommand. Regenerate the slash-command manifest. Update sync-sources/skills/pan-knowledge/SKILL.md (WI-10 step 3 text) and the cli/memory-commands.mdx row and code block (WI-10 step 2 text) in this item, because lint:skills compares them with the built CLI's --help."
+        },
+        "items": [
+          {
+            "id": "knowledge-open-native.ac1",
+            "title": "Given an injected startNative, `--native` starts the viewer with the bundle path and the core okf-viewer web folder, prints `Knowledge viewer: <url>` and `Press Ctrl-C to stop.`, and never calls ensure or start.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "knowledge-open-native.ac2",
+            "title": "`--native` opens the browser unless --no-browser, passes --port as a number, rejects `--port abc` with `Invalid --port`, and closes the viewer once when waitForExit resolves; without --native the existing tests pass unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "knowledge-open-native.ac3",
+            "title": "`node dist/cli/index.js knowledge open --help` shows `--native` and `--port`, and `bash scripts/lint-slash-commands.sh --from-source` and `bash scripts/lint-skills.sh` exit 0 after `npm run build`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "knowledge-open-native.ac4",
+            "title": "Given a scratch project whose .okf.yml names an OKF bundle, `node dist/cli/index.js knowledge open --native --no-browser` prints `Knowledge viewer: <url>`, `curl <url>/api/info` returns the folder name with `\"kind\":\"okf\"`, and Ctrl-C exits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-manifests",
+        "title": "pan release bumps packages/okf/package.json and the pre-push tag guard checks it (WI-9 steps 1-3, 5)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6403",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/release.ts",
+            "tests/cli/commands/release-notes-grouping.test.ts",
+            ".husky/pre-push*",
+            "docs/RELEASING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/cli/commands/release-notes-grouping.test.ts",
+            "git grep -n \"packages/okf/package.json\" -- .husky/pre-push src/cli/commands/release.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "release-notes-grouping.test.ts reports all tests passed",
+            "git grep prints at least one line per file",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-9 steps 1-3 and 5: add okf to resolveReleaseManifestPaths, add readOkfPackageJson/writeOkfPackageJson and the version bump after the contracts bump, add packages/okf/package.json to the git add and git restore commands, add the okf line to the expected map in release-notes-grouping.test.ts, add the okf_v check to the refs/tags/v* case of .husky/pre-push (header says four package.json versions), and update docs/RELEASING.md `## Publishing to npm` to four packages with the bootstrap line and the PAN-6403 paragraph."
+        },
+        "items": [
+          {
+            "id": "release-manifests.ac1",
+            "title": "resolveReleaseManifestPaths returns an `okf` entry for packages/okf/package.json and release-notes-grouping.test.ts passes with that entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-manifests.ac2",
+            "title": "`git grep -n \"packages/okf/package.json\" -- .husky/pre-push src/cli/commands/release.ts` prints a match in each file, including the git add and git restore lines of release.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-manifests.ac3",
+            "title": "docs/RELEASING.md contains `Four packages publish together`, a table row for `@overdeck/okf` and the bootstrap command `( cd packages/okf && npm publish )`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-user",
+        "title": "User docs and changelog for npx @overdeck/okf and --native (WI-10 steps 1, 4, 5, 8, 9)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6403",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/knowledge.mdx",
+            "features/dashboard-views.mdx",
+            "README.md",
+            "changelog.d/pan-6403.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"## Read a bundle without Overdeck\" configuration/knowledge.mdx",
+            "test -f changelog.d/pan-6403.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints the heading line",
+            "test -f exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Add `## Read a bundle without Overdeck` to configuration/knowledge.mdx directly before `## Dashboard Knowledge page`, and the --native paragraph after the first code block of `## Open the viewer`, with the content listed in PRD WI-10 step 1; add the sentence of WI-10 step 4 to the Knowledge section of features/dashboard-views.mdx, the README.md sentence of step 5 after the `@overdeck/desktop` sentence, and changelog.d/pan-6403.md with the exact text of step 8. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-user.ac1",
+            "title": "configuration/knowledge.mdx contains the heading `## Read a bundle without Overdeck` before `## Dashboard Knowledge page`, and that section shows `npx @overdeck/okf <path>`, the accepted path forms, `--port`, `--no-open`, Node.js 22, no network requests and no remote images.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac2",
+            "title": "The `## Open the viewer` section contains `pan knowledge open --native` and says it runs until Ctrl-C without @inkeep/open-knowledge; features/dashboard-views.mdx and README.md each contain `npx @overdeck/okf <path>`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac3",
+            "title": "changelog.d/pan-6403.md exists with a `#### New` entry linking #6403, and `npm run lint:docs` exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-dev",
+        "title": "Developer docs and codebase map for the standalone viewer (WI-10 steps 6, 6b, 7)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6403",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            ".overdeck/context/codebase/architecture.md",
+            ".overdeck/context/codebase/stack.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:last-verified",
+            "grep -c \"last-verified\" .overdeck/context/codebase/architecture.md .overdeck/context/codebase/stack.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:last-verified exits 0",
+            "each file reports a count of 1"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "In docs/DASHBOARD-ARCHITECTURE.md append the `**Standalone wiki viewer (PAN-6403).**` paragraph after the `**Wiki browse (PAN-6388).**` paragraph with the content of PRD WI-10 step 6 (server module and two entry points, route table, three guards, CSP and why, the doc host seam and its three call sites, the no-transport rule for components/wiki/standalone/, the build path and size budget). In the codebase map add the packages/okf/ row to architecture.md and bump stack.md to 16 workspaces with okf listed (WI-10 step 6b), leaving each `<!-- last-verified: -->` line unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-dev.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains `**Standalone wiki viewer (PAN-6403).**` and that paragraph names src/lib/wiki/viewer/, components/chat/docHost.tsx, components/wiki/standalone/, dist/okf-viewer and the 8 MB budget.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-dev.ac2",
+            "title": "`.overdeck/context/codebase/architecture.md` contains a `packages/okf/` row and stack.md says `root plus 16 bun workspaces`; each file still ends with exactly one `<!-- last-verified: -->` line holding its old date.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-dev.ac3",
+            "title": "`npm run lint:docs` exits 0 and `npm run lint:last-verified` exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-workflow",
+        "title": "Release workflow: okf tag guard and warn-and-skip publish step (WI-9 step 4, D18)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6403",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/release.yml"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git grep -n \"Publish okf viewer to npm\" -- .github/workflows/release.yml",
+            "node -e \"require('yaml').parse(require('fs').readFileSync('.github/workflows/release.yml','utf8'))\""
+          ],
+          "expected_outputs": [
+            "git grep prints the step name line",
+            "the YAML parse exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-12"
+          ],
+          "readinessReason": "Must be the last commit on the branch: a push refused for the workflow scope then affects only this commit (PRD WI-9 checkpoint)."
+        },
+        "narrative": {
+          "Action": "In .github/workflows/release.yml add the okf_v line and check to the tag guard after the contracts check, and add the step `Publish okf viewer to npm` after `Publish desktop to npm` with the exact run script of PRD WI-9 step 4 (publish when `npm view @overdeck/okf name` succeeds, warn and skip on E404, fail otherwise). Commit it alone as the last commit of the branch. If the push is refused for lacking the workflow scope, drop only that commit, push the rest, and report with pan tell quoting the diff; do not move the change into another file."
+        },
+        "items": [
+          {
+            "id": "release-workflow.ac1",
+            "title": "release.yml contains a step named `Publish okf viewer to npm` placed after `Publish desktop to npm`, and its script warns with `::warning::` and exits 0 when npm view reports E404.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-workflow.ac2",
+            "title": "The tag guard of release.yml reads packages/okf/package.json and fails with `::error::packages/okf/package.json version is` when it differs from the tag.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-workflow.ac3",
+            "title": "`git grep -n \"packages/okf/package.json\" -- .github/workflows/release.yml` prints a match and the workflow file still parses as YAML (`node -e \"require('yaml').parse(require('fs').readFileSync('.github/workflows/release.yml','utf8'))\"` exits 0).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "okf-pointer",
+        "to": "viewer-target",
+        "type": "blocks"
+      },
+      {
+        "from": "download-headers-move",
+        "to": "viewer-server",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-paths",
+        "to": "viewer-server",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-search",
+        "to": "viewer-server",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-target",
+        "to": "viewer-server",
+        "type": "blocks"
+      },
+      {
+        "from": "doc-host-seam",
+        "to": "standalone-source",
+        "type": "blocks"
+      },
+      {
+        "from": "standalone-source",
+        "to": "standalone-location",
+        "type": "blocks"
+      },
+      {
+        "from": "standalone-location",
+        "to": "standalone-app",
+        "type": "blocks"
+      },
+      {
+        "from": "wikiview-open-file",
+        "to": "standalone-app",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-server",
+        "to": "okf-package-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "okf-package-cli",
+        "to": "okf-viewer-page",
+        "type": "blocks"
+      },
+      {
+        "from": "standalone-app",
+        "to": "okf-viewer-page",
+        "type": "blocks"
+      },
+      {
+        "from": "okf-viewer-page",
+        "to": "okf-publish-build",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-server",
+        "to": "knowledge-open-native",
+        "type": "blocks"
+      },
+      {
+        "from": "okf-viewer-page",
+        "to": "knowledge-open-native",
+        "type": "blocks"
+      },
+      {
+        "from": "okf-package-cli",
+        "to": "release-manifests",
+        "type": "blocks"
+      },
+      {
+        "from": "okf-publish-build",
+        "to": "release-workflow",
+        "type": "blocks"
+      },
+      {
+        "from": "release-manifests",
+        "to": "release-workflow",
+        "type": "blocks"
+      },
+      {
+        "from": "knowledge-open-native",
+        "to": "release-workflow",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-user",
+        "to": "release-workflow",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-dev",
+        "to": "release-workflow",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
