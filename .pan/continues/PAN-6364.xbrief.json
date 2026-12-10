@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6364",
   "created": "2026-12-10T02:45:18.181Z",
-  "updated": "2026-12-10T02:48:48.637Z",
+  "updated": "2026-12-10T02:48:49.939Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,6 +76,11 @@
     "wi3-bot-task.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T02:48:48.637Z"
+    },
+    "wi4-docs-cli-bot": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6364",
+      "claimedAt": "2026-12-10T02:48:49.939Z"
     }
   }
 }
