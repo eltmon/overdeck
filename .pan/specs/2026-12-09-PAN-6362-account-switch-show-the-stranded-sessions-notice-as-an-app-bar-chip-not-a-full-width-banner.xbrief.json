@@ -4,17 +4,17 @@
     "created": "2026-12-09T23:30:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6362: Account switch: show the stranded-sessions notice as an app-bar chip, not a full-width banner",
-    "updated": "2026-12-09T23:25:25.526Z"
+    "updated": "2026-12-10T00:03:05.093Z"
   },
   "plan": {
     "id": "pan-6362",
     "title": "Account switch: show the stranded-sessions notice as an app-bar chip, not a full-width banner",
-    "status": "proposed",
+    "status": "running",
     "uid": "8888219a-c748-4662-a586-4a2a20f9e627",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-09T23:30:00Z",
-    "updated": "2026-12-09T23:25:25.526Z",
+    "updated": "2026-12-10T00:03:05.093Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6362",
@@ -447,5 +447,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
