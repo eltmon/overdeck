@@ -420,6 +420,10 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const searchHighlightTerms = useMemo(() => extractSearchHighlightTerms(searchQuery), [searchQuery]);
 
   const scrollToRow = useCallback((rowIndex: number, rowId: string) => {
+    // PAN-6356 (CodeRabbit): any navigation — bookmark, search or target jump
+    // — must cancel a prior needs-you passage reveal, not just a newer one.
+    passageRevealCancelRef.current?.();
+    passageRevealCancelRef.current = null;
     isPinnedToBottomRef.current = false;
     userScrollIntentRef.current = true;
     setShowScrollToBottom(true);
@@ -469,7 +473,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     const passageItem = targetMessageId ? consumeNeedsYouPassage(targetMessageId) : null;
     const scrollRoot = scrollContainerRef.current;
     if (passageItem && scrollRoot) {
-      passageRevealCancelRef.current?.();
       passageRevealCancelRef.current = revealNeedsYouPassage(scrollRoot, targetMessageRow.row.id, passageItem);
     }
     onTargetMessageHandled?.();

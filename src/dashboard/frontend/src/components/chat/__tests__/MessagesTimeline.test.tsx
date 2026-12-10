@@ -18,7 +18,7 @@ import { useConnectionState } from '../../../lib/connectionState';
 import { ConversationBookmarksProvider, useConversationBookmarks } from '../bookmarks/ConversationBookmarks';
 import { requestNeedsYouPassage } from '../../../lib/needsYouPassage';
 
-const needsYouPassageMocks = vi.hoisted(() => ({ revealNeedsYouPassage: vi.fn(() => () => {}) }));
+const needsYouPassageMocks = vi.hoisted(() => ({ revealNeedsYouPassage: vi.fn(() => vi.fn()) }));
 
 vi.mock('../../../lib/needsYouPassage', async () => {
   const actual = await vi.importActual<typeof import('../../../lib/needsYouPassage')>('../../../lib/needsYouPassage');
@@ -910,6 +910,40 @@ describe('MessagesTimeline — needs-you passage reveal (PAN-6356)', () => {
     expect(needsYouPassageMocks.revealNeedsYouPassage).not.toHaveBeenCalled();
     const row = document.querySelector('[data-search-row-id="a1"]') as HTMLElement;
     expect(row).toHaveAttribute('data-flash', 'true');
+  });
+
+  function BookmarkJumpButton({ messageId }: { messageId: string }) {
+    const ctx = useConversationBookmarks();
+    return <button onClick={() => ctx?.jumpTo(messageId)}>bookmark-jump</button>;
+  }
+
+  it('a newer navigation (bookmark jump) cancels an earlier pending passage reveal (CodeRabbit)', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ bookmarks: [] }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      requestNeedsYouPassage('a1', PAN_3290_ITEM);
+      const messages: ChatMessage[] = [makeMessage('a1', 'assistant', 0, 'hello'), makeMessage('a2', 'assistant', 1000, 'world')];
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={client}>
+          <ConversationBookmarksProvider conversationName="conv-a">
+            <BookmarkJumpButton messageId="a2" />
+            <MessagesTimeline messages={messages} workLog={[]} streaming={false} targetMessageId="a1" targetMessageNonce={1} bookmarksEnabled />
+          </ConversationBookmarksProvider>
+        </QueryClientProvider>,
+      );
+      await act(() => vi.advanceTimersByTimeAsync(0));
+
+      expect(needsYouPassageMocks.revealNeedsYouPassage).toHaveBeenCalledTimes(1);
+      const firstCancel = needsYouPassageMocks.revealNeedsYouPassage.mock.results[0]!.value as ReturnType<typeof vi.fn>;
+
+      fireEvent.click(screen.getByText('bookmark-jump'));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+
+      expect(firstCancel).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

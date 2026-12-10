@@ -82,6 +82,27 @@ describe('findNeedsYouPassageElement (PAN-6356 FR-8)', () => {
     expect(element?.tagName).toBe('P');
   });
 
+  it('does not let a parent li combine a nested list\'s text and beat it (CodeRabbit)', () => {
+    const row = document.createElement('div');
+    row.setAttribute('data-search-row-id', 'm41');
+    row.innerHTML = [
+      '<ul>',
+      '<li>Summary:<ul><li>PAN-3290: status only.</li><li>Remove empty leftover workspace?</li></ul></li>',
+      '<li>PAN-3290 remove empty leftover workspace?</li>',
+      '</ul>',
+    ].join('');
+    const element = findNeedsYouPassageElement(row, 'PAN-3290 remove empty leftover workspace?');
+    expect(element?.textContent).toBe('PAN-3290 remove empty leftover workspace?');
+  });
+
+  it('matches an item word containing a Unicode letter (CodeRabbit)', () => {
+    const row = document.createElement('div');
+    row.setAttribute('data-search-row-id', 'm41');
+    row.innerHTML = '<p>Please review café settings before merging.</p>';
+    const element = findNeedsYouPassageElement(row, 'review café settings');
+    expect(element?.tagName).toBe('P');
+  });
+
   it('returns null when the item matches nothing', () => {
     const row = buildRow();
     expect(findNeedsYouPassageElement(row, 'PAN-9999 totally unrelated item')).toBeNull();

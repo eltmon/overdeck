@@ -123,9 +123,9 @@ The right column holds the `conv-flywheel` conversation itself, with its own com
 
 Needs-you items come from the tick marker's `needs-you=` field, one item per `; `-separated part. The loop keeps an item's wording identical until it is resolved, because the page matches items by their exact text.
 
-Each card shows the question, why it came up — the card quotes the part of the message about that item — and when (`tick <n> · HH:MM · <age>`). An issue id opens that issue; text written as `owner/repo#<n>` links to the GitHub pull request or issue; an item ending in a URL inside angle brackets (for example `<https://...>`) renders as a link. A real control appears only where one applies: the test-removal waiver, **Start `<ID>`** then **Confirm start**, or **Open `<ID>`**.
+Each card shows the question. A card raised by the loop's tick also shows why it came up — the part of the message about that item when one matches, otherwise the message's last paragraph — and when (`tick <n> · HH:MM · <age>`). A card for an in-flight row's unnamed blocker action has neither: just the question, an issue id, and its action. An issue id opens that issue; text written as `owner/repo#<n>` links to the GitHub pull request or issue; an item ending in a URL inside angle brackets (for example `<https://...>`) renders as a link. A real control appears only where one applies: the test-removal waiver, **Start `<ID>`** then **Confirm start**, or **Open `<ID>`**.
 
-The **show message** link (labelled "Show where this was raised" for screen readers) opens the `conv-flywheel` conversation at the message that first raised the item, scrolls to the part about that item and highlights it briefly, or reopens a pending question.
+The **show message** link (labelled "Show where this was raised" for screen readers) opens the `conv-flywheel` conversation at the message that first raised the item; when a part of that message names the item, it scrolls to that part and highlights it briefly, otherwise it just lands on the message. It can instead reopen a pending question.
 
 The top bar's `Needs you · N` button counts the one shared Needs-you list, which includes Flywheel items, and is always shown. See [Issue pipeline](/features/issue-pipeline) for Needs you in general.
 

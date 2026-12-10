@@ -4,6 +4,7 @@ import {
   TICK_MARKER_PREFIX,
   findLastTick,
   formatTickMarker,
+  needsYouBlocks,
   needsYouContext,
   parseTickMarker,
   pickNeedsYouBlock,
@@ -263,5 +264,29 @@ describe('needsYouContext passage (PAN-6356)', () => {
 
   it('pickNeedsYouBlock returns null when no block qualifies', () => {
     expect(pickNeedsYouBlock(['totally unrelated text'], 'PAN-9999 fix the widget')).toBeNull();
+  });
+
+  it('a shorter or mismatched fence-like line inside a fence does not close it (CodeRabbit)', () => {
+    const message = [
+      '````',
+      '```',
+      'PAN-3290 delete workspace?',
+      '````',
+      'flywheel-tick: tick=1 pick=none phase=watch in-flight=none needs-you=PAN-3290 delete workspace?',
+    ].join('\n');
+    expect(needsYouBlocks(message)).toEqual([]);
+  });
+
+  it('a fence closes only with a matching character and at least the opening length (CodeRabbit)', () => {
+    const message = ['~~~', 'code', '~~~~', 'after the fence'].join('\n');
+    expect(needsYouBlocks(message)).toEqual(['after the fence']);
+  });
+
+  it('matches an item word containing a Unicode letter (CodeRabbit)', () => {
+    const message = [
+      'Please review café settings before merging.',
+      'flywheel-tick: tick=1 pick=none phase=watch in-flight=none needs-you=review café settings',
+    ].join('\n');
+    expect(needsYouContext(message, 'review café settings')).toBe('Please review café settings before merging.');
   });
 });

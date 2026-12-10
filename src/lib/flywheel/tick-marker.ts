@@ -152,7 +152,15 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-const FENCE_RE = /^\s*(```|~~~)/;
+// CodeRabbit (PAN-6356): `\b` is ASCII-only, so it fails around a word with a
+// Unicode letter (e.g. "café" before a space never gets a trailing \b). Item
+// words can contain any Unicode letter/number, so match them with boundaries
+// defined the same way their tokens were extracted.
+function wordBoundaryPattern(word: string): string {
+  return `(?<![\\p{L}\\p{N}])${escapeRegex(word)}(?![\\p{L}\\p{N}])`;
+}
+
+const FENCE_RE = /^\s*(`{3,}|~{3,})/;
 const TABLE_SEPARATOR_RE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
 const TABLE_ROW_RE = /^\s*\|/;
 const HEADING_RE = /^\s{0,3}#{1,6}\s+/;
@@ -170,6 +178,8 @@ export function needsYouBlocks(messageText: string): string[] {
   const blocks: string[] = [];
   let current: string | null = null;
   let inFence = false;
+  let fenceChar: string | null = null;
+  let fenceLen = 0;
 
   const flush = (): void => {
     if (current !== null) {
@@ -181,9 +191,22 @@ export function needsYouBlocks(messageText: string): string[] {
 
   for (const rawLine of messageText.split('\n')) {
     if (rawLine.includes(TICK_MARKER_PREFIX)) continue;
-    if (FENCE_RE.test(rawLine)) {
-      flush();
-      inFence = !inFence;
+    const fenceMatch = FENCE_RE.exec(rawLine);
+    if (fenceMatch) {
+      const marker = fenceMatch[1]!;
+      if (!inFence) {
+        flush();
+        inFence = true;
+        fenceChar = marker[0]!;
+        fenceLen = marker.length;
+      } else if (marker[0] === fenceChar && marker.length >= fenceLen) {
+        // CodeRabbit (PAN-6356): close only with a fence of the same
+        // character and at least the opening length — a shorter or
+        // mismatched fence-like line inside is still code content.
+        inFence = false;
+        fenceChar = null;
+        fenceLen = 0;
+      }
       continue;
     }
     if (inFence) continue;
@@ -271,7 +294,7 @@ function scoreBlock(index: number, block: string, ids: readonly string[], words:
   let wordCount = 0;
   let wordAnchor = -1;
   for (const word of words) {
-    const match = new RegExp(`\\b${escapeRegex(word)}\\b`, 'i').exec(block);
+    const match = new RegExp(wordBoundaryPattern(word), 'iu').exec(block);
     if (match) {
       wordCount += 1;
       if (wordAnchor === -1 || match.index < wordAnchor) wordAnchor = match.index;

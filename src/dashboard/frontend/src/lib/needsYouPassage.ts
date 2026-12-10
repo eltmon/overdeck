@@ -31,6 +31,13 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+// CodeRabbit (PAN-6356, mirrors src/lib/flywheel/tick-marker.ts): `\b` is
+// ASCII-only, so it fails around a word with a Unicode letter (e.g. "café"
+// before a space never gets a trailing \b).
+function wordBoundaryPattern(word: string): string {
+  return `(?<![\\p{L}\\p{N}])${escapeRegex(word)}(?![\\p{L}\\p{N}])`;
+}
+
 const STOPWORDS: ReadonlySet<string> = new Set([
   'that', 'this', 'with', 'from', 'have', 'will', 'should', 'would', 'could', 'about', 'there', 'their',
   'then', 'than', 'when', 'what', 'which', 'into', 'they', 'them', 'were', 'been', 'also', 'only', 'still',
@@ -74,7 +81,7 @@ function scoreBlock(index: number, block: string, ids: readonly string[], words:
   let wordCount = 0;
   let wordAnchor = -1;
   for (const word of words) {
-    const match = new RegExp(`\\b${escapeRegex(word)}\\b`, 'i').exec(block);
+    const match = new RegExp(wordBoundaryPattern(word), 'iu').exec(block);
     if (match) {
       wordCount += 1;
       if (wordAnchor === -1 || match.index < wordAnchor) wordAnchor = match.index;
@@ -121,8 +128,18 @@ export function pickNeedsYouBlock(blocks: readonly string[], itemText: string): 
 
 const PASSAGE_CANDIDATE_SELECTOR = 'p, li, h1, h2, h3, h4, h5, h6, blockquote, tr';
 
+// CodeRabbit (PAN-6356): textContent would pull in a nested candidate's own
+// text too (e.g. a list item that wraps a nested list), letting the parent
+// tie — and by DOM order beat — the nested block that is the real passage.
+// Strip nested candidates out of a clone first, so each candidate scores only
+// its own text; the simple `li > p` case still works, since the `li`'s own
+// text becomes empty and the `p` is scored on its own.
 function candidateText(el: HTMLElement): string {
-  return (el.textContent ?? '').replace(/flywheel-tick:[^\n]*/g, ' ').replace(/\s+/g, ' ').trim();
+  const clone = el.cloneNode(true) as HTMLElement;
+  for (const nested of Array.from(clone.querySelectorAll(PASSAGE_CANDIDATE_SELECTOR))) {
+    nested.remove();
+  }
+  return (clone.textContent ?? '').replace(/flywheel-tick:[^\n]*/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 /**
