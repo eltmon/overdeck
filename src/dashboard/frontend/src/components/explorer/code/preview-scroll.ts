@@ -6,7 +6,7 @@ const PREVIEW_SELECTOR = '[data-testid="code-pane-markdown"]'
 const pending = new Map<string, number>()
 
 export function setPendingPreviewScroll(paneId: string, ratio: number): void {
-  if (Number.isFinite(ratio) && ratio > 0 && ratio <= 1) pending.set(paneId, ratio)
+  if (Number.isFinite(ratio) && ratio >= 0 && ratio <= 1) pending.set(paneId, ratio)
 }
 
 /** The ratio waiting for this pane, removed so it applies once. */

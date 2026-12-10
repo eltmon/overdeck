@@ -26,8 +26,10 @@ describe('preview-scroll (PAN-6387 D10)', () => {
     expect(takePendingPreviewScroll('p1')).toBeUndefined()
   })
 
-  it('set ignores 0, values above 1 and NaN', () => {
+  it('set keeps 0 (the top) and ignores negatives, values above 1 and NaN', () => {
     setPendingPreviewScroll('p1', 0)
+    expect(takePendingPreviewScroll('p1')).toBe(0)
+    setPendingPreviewScroll('p1', -0.1)
     expect(takePendingPreviewScroll('p1')).toBeUndefined()
     setPendingPreviewScroll('p1', 1.5)
     expect(takePendingPreviewScroll('p1')).toBeUndefined()

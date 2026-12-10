@@ -115,6 +115,9 @@ function PaneWindow({ deckKey, paneId, scroll }: { deckKey: string; paneId: stri
     return ok;
   });
   const [duplicate, setDuplicate] = useState(false);
+  // The pane mounts only once this window holds the lock: a duplicate window
+  // must not start the pane (a Browser pane would open a server tab).
+  const [owned, setOwned] = useState(false);
   const local = usePanesStore((s) => s.panesByWorkspace[popoutDeck]?.find((p) => p.paneId === paneId));
   const link = getPaneWindowLink();
 
@@ -131,6 +134,7 @@ function PaneWindow({ deckKey, paneId, scroll }: { deckKey: string; paneId: stri
         return;
       }
       owner = true;
+      setOwned(true);
       link.post({ kind: 'hello', deckKey, paneId });
     });
 
@@ -211,6 +215,10 @@ function PaneWindow({ deckKey, paneId, scroll }: { deckKey: string; paneId: stri
         </div>
       </div>
     );
+  }
+
+  if (!owned) {
+    return <div className="flex h-screen flex-col overflow-hidden bg-background" data-testid="pane-window-pending" />;
   }
 
   const ctx: StageContext = {

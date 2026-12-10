@@ -119,6 +119,14 @@ describe('Stage pane windows (PAN-6387)', () => {
     expect(screen.getByTestId('pane-body').textContent).toBe('overview.md')
   })
 
+  it("a detached tab's menu has no Open in new window", async () => {
+    await mountStage()
+    act(() => link.deliver({ kind: 'hello', deckKey: DECK, paneId: codeId }))
+    fireEvent.contextMenu(tab('overview.md'))
+    expect(screen.getByRole('menuitem', { name: 'Close tab' })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: 'Open in new window' })).toBeNull()
+  })
+
   it('Return to dashboard posts dock', async () => {
     await mountStage()
     act(() => link.deliver({ kind: 'hello', deckKey: DECK, paneId: codeId }))

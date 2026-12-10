@@ -4,11 +4,12 @@
  * deck's open handlers for the inbox. State messages are the inbox's job.
  */
 import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import { isNativeBrowserHost } from '../../lib/desktopBrowserBridge'
 import { usePanesStore, type WorkspacePane } from '../../lib/panesStore'
 import { getPaneWindowLink } from './paneWindows/link'
 import { paneWindowLock, parsePaneWindowLock } from './paneWindows/messages'
-import { openPaneWindow } from './paneWindows/openPaneWindow'
+import { openPaneWindow, paneHasUnsavedText } from './paneWindows/openPaneWindow'
 import { registerDeckOpenHandlers, type DeckOpenHandlers } from './paneWindows/PaneWindowInbox'
 import { paneWindowTarget } from './paneWindows/poppable'
 
@@ -60,7 +61,16 @@ export function usePaneWindowHost(deckKey: string, handlers: PaneWindowHostHandl
       }
     })
     const unsubscribe = link.subscribe((message) => {
-      if (message.kind === 'hello' && message.deckKey === deckKey) markDetached(message.paneId)
+      if (message.kind !== 'hello' || message.deckKey !== deckKey) return
+      // D7 during the handoff: text typed here while the window loaded would be
+      // lost when the tab detaches, so send the window back instead.
+      const pane = usePanesStore.getState().panesByWorkspace[deckKey]?.find((p) => p.paneId === message.paneId)
+      if (pane && paneHasUnsavedText(pane)) {
+        link.post({ kind: 'dock', deckKey, paneId: message.paneId })
+        toast.error(`Save ${pane.label} before opening it in a new window.`)
+        return
+      }
+      markDetached(message.paneId)
     })
     // D15: a detached tab that leaves the deck, by any close path, closes its window.
     const unsubscribeStore = usePanesStore.subscribe((state, prev) => {
@@ -85,9 +95,10 @@ export function usePaneWindowHost(deckKey: string, handlers: PaneWindowHostHandl
     paneWindowTarget(pane, { nativeBrowserHost: isNativeBrowserHost(), conversationId: handlers.conversationId })
   return {
     detachedIds,
-    canOpen: (pane) => targetOf(pane) !== null,
+    // A detached tab already has its window; opening it again would reload that window.
+    canOpen: (pane) => !detachedIds.has(pane.paneId) && targetOf(pane) !== null,
     open: (pane) => {
-      const target = targetOf(pane)
+      const target = detachedIds.has(pane.paneId) ? null : targetOf(pane)
       if (target) openPaneWindow(deckKey, pane, target)
     },
     dock: (paneId) => getPaneWindowLink().post({ kind: 'dock', deckKey, paneId }),

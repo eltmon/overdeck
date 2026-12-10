@@ -110,6 +110,17 @@ describe('StandalonePaneRoute (PAN-6387)', () => {
     expect(popoutPanes().find((p) => p.paneId === 'p1')?.browserOwner).toEqual({ kind: 'floating' });
   });
 
+  it('renders no pane while the lock request is pending', async () => {
+    link.hold = (name) => {
+      link.holds.push(name);
+      return new Promise<boolean>(() => {});
+    };
+    await renderRoute();
+    expect(screen.queryByTestId('pane-body')).toBeNull();
+    expect(screen.getByTestId('pane-window-pending')).toBeTruthy();
+    expect(link.posted).toEqual([]);
+  });
+
   it('says hello after taking the lock', async () => {
     await renderRoute();
     expect(link.holds).toEqual(['overdeck.pane-window:proj:p1']);

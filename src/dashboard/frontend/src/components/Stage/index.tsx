@@ -548,7 +548,10 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
   // PAN-6387: tabs open in their own OS window; a detached tab shows a placeholder.
   const paneWindows = usePaneWindowHost(deckKey, {
     openBeside,
-    openOrFocusAgentPane,
+    // A forwarded conversation must be on screen, not only the active tab behind a split.
+    openOrFocusAgentPane: (conversationId, label) => {
+      showConversation(deckKey, conversationId, label)
+    },
     openOrFocusEditorPane,
     conversationId: (name) => (conversations.find((c) => c.name === name) as unknown as { id?: number } | undefined)?.id,
   })

@@ -1,6 +1,8 @@
 import { act, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { usePanesStore, type WorkspacePane } from '../../../../lib/panesStore'
+import { useDeckLayoutStore } from '../../../../lib/deckLayoutStore'
+import { collectLeafIds, presetLayout } from '../../../../lib/paneLayout'
 import { takePendingPreviewScroll } from '../../../explorer/code/preview-scroll'
 import { TestDeckNavigationProvider, type DeckNavigationCall } from '../../../frame/deck/deckNavigation'
 import { setPaneWindowLinkForTests } from '../link'
@@ -31,6 +33,7 @@ let link: FakePaneWindowLink
 beforeEach(() => {
   localStorage.clear()
   usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} })
+  useDeckLayoutStore.setState({ layoutByDeck: {} })
   link = createFakePaneWindowLink()
   setPaneWindowLinkForTests(link)
 })
@@ -82,6 +85,19 @@ describe('applyPaneWindowMessage (PAN-6387)', () => {
     applyPaneWindowMessage({ kind: 'adopt', deckKey: 'proj', spec: { paneType: 'docs', label: 'Docs', issueId: 'PAN-1' } }, show)
     expect(deckPanes().some((p) => p.paneType === 'docs' && p.issueId === 'PAN-1')).toBe(true)
     expect(show).toHaveBeenCalledWith('proj')
+  })
+
+  it('a forwarded pane replaces the focused leaf of a split deck', () => {
+    const other = { paneId: 'p2', paneType: 'code', label: 'other.md', createdAt: 3, explorerRootId: 'project:proj', explorerPath: 'other.md' }
+    usePanesStore.setState({ panesByWorkspace: { proj: [HOME, CODE, other] as WorkspacePane[] }, activePaneByWorkspace: { proj: 'p2' } })
+    useDeckLayoutStore.getState().setLayout('proj', presetLayout(['p1', 'p2'], 2))
+    applyPaneWindowMessage(
+      { kind: 'open-beside', deckKey: 'proj', input: { rootId: 'project:proj', path: 'wiki/c.md' } },
+      vi.fn(),
+    )
+    const added = deckPanes().find((p) => p.explorerPath === 'wiki/c.md')!
+    const leaves = collectLeafIds(useDeckLayoutStore.getState().getLayout('proj')!)
+    expect(leaves).toEqual(['p1', added.paneId])
   })
 
   it('open-beside goes to the registered Stage handler and does not call show', () => {

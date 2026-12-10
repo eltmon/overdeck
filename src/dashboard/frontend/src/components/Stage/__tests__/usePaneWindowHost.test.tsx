@@ -7,6 +7,10 @@ import { paneWindowLock } from '../paneWindows/messages'
 import { applyPaneWindowMessage } from '../paneWindows/PaneWindowInbox'
 import { usePaneWindowHost, type PaneWindowHostHandlers } from '../usePaneWindowHost'
 import { createFakePaneWindowLink, type FakePaneWindowLink } from '../paneWindows/__tests__/fakeLink'
+import { setPaneDirty } from '../paneWindows/dirtyPanes'
+
+const toastMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }))
+vi.mock('sonner', () => ({ toast: toastMock }))
 
 let link: FakePaneWindowLink
 let codeId: string
@@ -57,6 +61,27 @@ describe('usePaneWindowHost (PAN-6387)', () => {
     expect(result.current.detachedIds.has(codeId)).toBe(true)
     act(() => link.release(paneWindowLock('proj', codeId)))
     expect(result.current.detachedIds.has(codeId)).toBe(false)
+  })
+
+  it('a hello for a pane that became dirty during the handoff sends the window back', async () => {
+    const editorId = usePanesStore.getState().addPane('proj', { paneType: 'editor', label: 'brief.md', editorFilePath: '/repo/brief.md' } as PaneSpec)
+    setPaneDirty(editorId, true)
+    const { result } = renderHook(() => usePaneWindowHost('proj', handlers()))
+    await settle()
+    act(() => link.deliver({ kind: 'hello', deckKey: 'proj', paneId: editorId }))
+    expect(result.current.detachedIds.has(editorId)).toBe(false)
+    expect(link.posted).toEqual([{ kind: 'dock', deckKey: 'proj', paneId: editorId }])
+    expect(toastMock.error).toHaveBeenCalledWith('Save brief.md before opening it in a new window.')
+    setPaneDirty(editorId, false)
+  })
+
+  it('a detached tab cannot be opened again', async () => {
+    const { result } = renderHook(() => usePaneWindowHost('proj', handlers()))
+    await settle()
+    const pane = usePanesStore.getState().panesByWorkspace.proj.find((p) => p.paneId === codeId)!
+    expect(result.current.canOpen(pane)).toBe(true)
+    act(() => link.deliver({ kind: 'hello', deckKey: 'proj', paneId: codeId }))
+    expect(result.current.canOpen(pane)).toBe(false)
   })
 
   it('a pane window already open at mount is detached', async () => {
