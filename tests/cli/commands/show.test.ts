@@ -206,6 +206,21 @@ describe('showCommand', () => {
       expect(payload.planning.status).toBe('alive');
       expect(payload.summary).toBe('no work agent record — planning-pan-6388 is running');
     });
+
+    it('PAN-6414 (CodeRabbit): --health with a starting planning agent and no session yet is launch-pending, not dead', async () => {
+      getAgentStateMock.mockImplementation((agentId: string) =>
+        agentId === 'planning-pan-6388' ? { id: agentId, status: 'starting' } : null);
+      getAgentRuntimeStateMock.mockReturnValue(null);
+      isAliveMock.mockResolvedValue({ alive: false, reason: 'no-session' });
+
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      await showCommand('PAN-6388', { health: true });
+      const textOut = logSpy.mock.calls.map((c) => String(c[0])).join('\n');
+      logSpy.mockRestore();
+
+      expect(textOut).toContain('status unknown (launch pending: the agent is starting and has no session yet)');
+      expect(textOut).not.toMatch(/is not running/);
+    });
   });
 
   describe('default path (no flags) — compact summary', () => {
@@ -578,9 +593,21 @@ describe('describeLiveness (PAN-3917 W12)', () => {
 
   it('maps each verdict to a status', () => {
     expect(describeLiveness({ alive: true, paneAlive: true }).status).toBe('alive');
+    expect(describeLiveness({ alive: false, reason: 'no-session' }).status).toBe('dead');
     expect(describeLiveness({ alive: false, reason: 'pane-dead' }).status).toBe('dead');
     expect(describeLiveness({ alive: false, reason: 'runtime-missing' }).status).toBe('dead');
     expect(describeLiveness({ alive: false, reason: 'runtime-indeterminate' }).status).toBe('unknown');
+  });
+
+  it('PAN-6414 (CodeRabbit): a starting agent with no session yet reads unknown/launch-pending, not dead', () => {
+    const result = describeLiveness({ alive: false, reason: 'no-session' }, 'starting');
+    expect(result.status).toBe('unknown');
+    expect(result.detail).toMatch(/launch pending/i);
+  });
+
+  it('PAN-6414 (CodeRabbit): a starting agent with any other dead reason still reads dead', () => {
+    expect(describeLiveness({ alive: false, reason: 'pane-dead' }, 'starting').status).toBe('dead');
+    expect(describeLiveness({ alive: false, reason: 'runtime-missing' }, 'starting').status).toBe('dead');
   });
 });
 

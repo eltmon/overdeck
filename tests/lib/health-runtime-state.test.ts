@@ -254,4 +254,32 @@ describe('health runtime-state classification', () => {
     expect(health.reason).toMatch(/launch pending/i);
     expect(health.consecutiveFailures).toBe(0);
   });
+
+  it('PAN-6414: a starting record whose pane exited after launch is still dead, not launch-pending', async () => {
+    // CodeRabbit (PR #6415): spawn records state.paneId as soon as the pane
+    // exists, without changing status away from 'starting'. A pane that then
+    // exits ('pane-dead') is a real failure, not a launch in flight — it must
+    // still count toward the force-kill threshold.
+    getAgentStateMock.mockReturnValue({ status: 'starting', paneId: 'pane-123' });
+    isAliveMock.mockResolvedValue({ alive: false, reason: 'pane-dead' });
+
+    const { pingAgent } = await import('../../src/lib/health.js');
+    const health = await Effect.runPromise(pingAgent('agent-pan-6414-pane-exited'));
+
+    expect(health.status).toBe('dead');
+    expect(health.consecutiveFailures).toBe(1);
+  });
+
+  it('PAN-6414: a starting record with a recorded pane but no-session is still dead, not launch-pending', async () => {
+    // Once a pane is recorded, a no-session verdict means the session the
+    // pane held is gone too — not a pre-pane launch window.
+    getAgentStateMock.mockReturnValue({ status: 'starting', paneId: 'pane-123' });
+    isAliveMock.mockResolvedValue({ alive: false, reason: 'no-session' });
+
+    const { pingAgent } = await import('../../src/lib/health.js');
+    const health = await Effect.runPromise(pingAgent('agent-pan-6414-pane-recorded-dead'));
+
+    expect(health.status).toBe('dead');
+    expect(health.consecutiveFailures).toBe(1);
+  });
 });

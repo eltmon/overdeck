@@ -62,6 +62,12 @@ export function describeLiveness(
     return { status: 'stopped', detail: 'agent was stopped' };
   }
   if (verdict.alive) return { status: 'alive', detail: 'running' };
+  if (agentStatus === 'starting' && verdict.reason === 'no-session') {
+    // #6414: spawnClaimedAgent and startPlanningSession write status
+    // 'starting' before the pane exists, so a no-session verdict here is a
+    // launch in flight, not a dead agent.
+    return { status: 'unknown', detail: 'launch pending: the agent is starting and has no session yet' };
+  }
   switch (verdict.reason) {
     case 'no-session': return { status: 'dead', detail: 'no agent by that name' };
     case 'pane-dead': return { status: 'dead', detail: 'the agent exited' };

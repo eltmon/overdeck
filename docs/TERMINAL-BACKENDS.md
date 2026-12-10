@@ -694,8 +694,10 @@ whether it acts:
   lookup with `liveness.ts`. A CLI process has no runtime mirror and a Herdr pane has no tmux
   `window_activity`, so without the heartbeat every Herdr agent older than 30 minutes would read
   `stuck` (PAN-4595). `pingAgent` reports an agent with no state or runtime record at all as
-  `absent` and writes no health.json for it, and `pan show --health` with no work-agent record
-  prints `no work agent record — …` about the planning agent instead of pinging one (PAN-6414).
+  `absent`, unless liveness itself answers `alive: true` (then it classifies normally instead);
+  either way its ping writes no health.json for that record-less id. `pan show --health` with no
+  work-agent record prints `no work agent record — …` about the planning agent instead of pinging
+  one (PAN-6414).
   Cloister `emergencyStop` stops every agent the inventory lists plus every
   `running` row, through `stopAgent` (which closes Herdr panes), and reports a stop whose pane is
   not confirmed gone as `unconfirmedAgents`, apart from `killedAgents`.

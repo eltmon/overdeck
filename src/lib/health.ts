@@ -103,12 +103,12 @@ function saveAgentHealth(health: AgentHealth): void {
  * Herdr agent as dead, and three dead pings force-kill and respawn an agent.
  * Never rejects.
  */
-async function isAgentAlive(agentId: string): Promise<boolean | null> {
+async function isAgentAlive(agentId: string): Promise<{ alive: boolean | null; verdict: LivenessVerdict }> {
   const verdict = await isAlive(agentId).catch(
     (): LivenessVerdict => ({ alive: false, reason: 'runtime-indeterminate' }),
   );
-  if (verdict.alive) return true;
-  return isConfirmedDead(verdict) ? false : null;
+  if (verdict.alive) return { alive: true, verdict };
+  return { alive: isConfirmedDead(verdict) ? false : null, verdict };
 }
 
 async function pingAgentBody(
@@ -130,7 +130,7 @@ async function pingAgentBody(
   const now = new Date();
   health.lastPing = now.toISOString();
 
-  const alive = await isAgentAlive(agentId);
+  const { alive, verdict } = await isAgentAlive(agentId);
 
   if (!hasRecord && alive !== true) {
     health.status = 'absent';
@@ -163,10 +163,15 @@ async function pingAgentBody(
     // Unknown is not dead: never count it toward the force-kill threshold.
     health.status = 'warning';
     health.reason = 'Liveness unknown (terminal backend did not answer)';
-  } else if (!alive && state?.status === 'starting') {
+  } else if (!alive && state?.status === 'starting' && !state?.paneId && !verdict.alive && verdict.reason === 'no-session') {
     // spawnClaimedAgent saves a starting record before launchAgentPane runs,
-    // so a no-session verdict here is a launch in flight, not a dead agent —
-    // the deacon's dead-agent settle owns genuinely failed launches.
+    // so a no-session verdict with no pane recorded yet is a launch in
+    // flight, not a dead agent. Once a pane exists (state.paneId is set),
+    // launchWorkSession has run: a dead verdict from here on is a real
+    // failure (e.g. the pane exited, 'pane-dead') and must still count
+    // toward the force-kill threshold — status stays stuck at 'starting'
+    // until spawn finishes, and the deacon's dead-agent settle would
+    // otherwise never see it.
     health.status = 'warning';
     health.reason = 'Launch pending: the agent is starting and has no session yet';
   } else if (!alive) {
