@@ -11,7 +11,18 @@ import {
   type McpRelayStatus,
   type PublicMcpStatus,
 } from '../anywhereApi';
-import { claudeAddConnectorLink, GROK_BOT_PUBLIC_LIVE_STATUS, HOSTED_APPS, type BotPlatform, type HostedApp } from '../botSnippets';
+import {
+  BOT_TASKS_INSTRUCTIONS,
+  BOT_TASKS_LEVEL_NOTE,
+  BOT_TASK_SCHEDULE_PROMPT,
+  BOT_TASK_SCHEDULE_UNVERIFIED,
+  claudeAddConnectorLink,
+  GROK_BOT_PUBLIC_LIVE_STATUS,
+  HOSTED_APPS,
+  type BotPlatform,
+  type HostedApp,
+} from '../botSnippets';
+import { BotTasksSetup } from '../BotTasksSetup';
 import { ConnectBotDialog } from '../ConnectBotDialog';
 
 vi.mock('../../../../lib/wsTransport', () => ({
@@ -610,5 +621,88 @@ describe('hosted apps (PAN-5954)', () => {
     expect(screen.getByRole('button', { name: 'Show Public MCP settings' })).toBeInTheDocument();
     expect(postedTo('/api/access-tokens')).toBe(false);
     expect(postedTo('/api/connectors/pairing')).toBe(false);
+  });
+});
+
+describe('bot tasks setup (PAN-6366)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** Pick a bot, wait until the relay query settled, then show the setup. */
+  async function showSetup(user: ReturnType<typeof userEvent.setup>, queryClient: QueryClient, label: string) {
+    await user.click(screen.getByLabelText(label));
+    await waitFor(() => {
+      const status = queryClient.getQueryState(ANYWHERE_MCP_RELAY_QUERY_KEY)?.status;
+      expect(status === 'success' || status === 'error').toBe(true);
+    });
+    await user.click(screen.getByRole('button', { name: 'Show setup' }));
+    await screen.findByRole('button', { name: 'Done' });
+  }
+
+  it('shows ChatGPT the task instructions, the Can message note and no schedule prompt while the relay is online', async () => {
+    mockServer({ relay: relayBody('online') });
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    await showSetup(user, queryClient, 'ChatGPT');
+
+    expect(screen.getByTestId('bot-tasks-setup')).toBeInTheDocument();
+    expect(screen.getByLabelText('Task instructions')).toHaveValue(BOT_TASKS_INSTRUCTIONS);
+    expect(screen.getByText(BOT_TASKS_LEVEL_NOTE)).toBeInTheDocument();
+    expect(screen.getByText(BOT_TASK_SCHEDULE_UNVERIFIED)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Schedule prompt')).toBeNull();
+  });
+
+  it('shows Grok Bot the task setup after its steps when the public URL is known', async () => {
+    mockServer();
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    await showGrokPublicSetup(user, queryClient);
+
+    const steps = screen.getByRole('list', { name: 'Grok Bot steps' });
+    const setup = screen.getByTestId('bot-tasks-setup');
+    expect(steps.compareDocumentPosition(setup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByLabelText('Task instructions')).toHaveValue(BOT_TASKS_INSTRUCTIONS);
+  });
+
+  it('shows Grok Bot no task setup while the public URL is unknown', async () => {
+    mockServer();
+    const { user } = await renderDialog({ publicMcp: publicMcpBody(true, null) });
+
+    await user.click(screen.getByLabelText('Grok Bot'));
+    await user.click(screen.getByLabelText('Public MCP'));
+    await user.click(screen.getByRole('button', { name: 'Show setup' }));
+
+    expect(await screen.findByText('Tailscale is not set up, so the public URL is unknown.')).toBeInTheDocument();
+    expect(screen.queryByTestId('bot-tasks-setup')).toBeNull();
+  });
+
+  it('shows Claude no task setup while the relay is not online', async () => {
+    mockServer({ relay: relayBody('certificate') });
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    await showSetup(user, queryClient, 'Claude');
+
+    expect(screen.getByText('Turn on the overdeck.ai relay, then open Connect a bot again.')).toBeInTheDocument();
+    expect(screen.queryByTestId('bot-tasks-setup')).toBeNull();
+  });
+
+  it('shows the xAI API on Public MCP no task setup', async () => {
+    mockServer();
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    await showSetup(user, queryClient, 'xAI API');
+
+    expect(screen.getByLabelText('Get a token')).toBeInTheDocument();
+    expect(screen.queryByTestId('bot-tasks-setup')).toBeNull();
+  });
+
+  it('shows the schedule prompt and its live status when the platform has a verified schedule', () => {
+    const liveStatus = 'Scheduled runs in ChatGPT were verified live to call Overdeck on 2026-12-12.';
+    render(<BotTasksSetup platform="chatgpt" schedules={{ chatgpt: { prompt: BOT_TASK_SCHEDULE_PROMPT, liveStatus } }} />);
+
+    expect(screen.getByLabelText('Schedule prompt')).toHaveValue(BOT_TASK_SCHEDULE_PROMPT);
+    expect(screen.getByText(liveStatus)).toBeInTheDocument();
+    expect(screen.queryByText(BOT_TASK_SCHEDULE_UNVERIFIED)).toBeNull();
   });
 });

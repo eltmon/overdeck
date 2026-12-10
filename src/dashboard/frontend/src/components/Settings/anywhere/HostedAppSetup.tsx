@@ -6,6 +6,7 @@
  * gets the URL and steps only through the overdeck.ai relay, never the port-8443 Funnel URL.
  */
 import { HOSTED_APPS, HOSTED_APP_DEFAULT_NAME, hostedAppSteps, type HostedApp } from './botSnippets';
+import { BotTasksSetup } from './BotTasksSetup';
 import { CopyField } from './McpUrlDialog';
 import { HostedAppActions } from './HostedAppActions';
 
@@ -52,6 +53,7 @@ export function HostedAppSetup({ app, result }: HostedAppSetupProps) {
               </a>
             </p>
           )}
+          <BotTasksSetup platform={app} />
         </>
       )}
     </>
