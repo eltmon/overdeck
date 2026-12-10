@@ -441,6 +441,7 @@ src/components/chat/__tests__/ImageLightbox.test.tsx
 src/components/chat/__tests__/MarkdownDocAssets.test.tsx
 src/components/chat/__tests__/MarkdownDocLink.test.tsx
 src/components/chat/__tests__/MarkdownFileLink.test.tsx
+src/components/chat/__tests__/MermaidBlock.test.tsx
 src/components/chat/__tests__/ModelPicker.test.tsx
 src/components/chat/__tests__/OpenPreviewPopover.test.tsx
 src/components/chat/__tests__/PendingAgentRequestCard.test.tsx

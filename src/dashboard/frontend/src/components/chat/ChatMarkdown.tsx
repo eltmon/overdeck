@@ -311,6 +311,8 @@ const streamdownSanitizeSchema = {
   },
 };
 
+const MermaidBlock = React.lazy(() => import('./MermaidBlock').then((m) => ({ default: m.MermaidBlock })));
+
 const StreamdownRenderer = React.lazy(async () => {
   const [{ Streamdown, defaultRehypePlugins }] = await Promise.all([
     import('streamdown'),
@@ -424,6 +426,16 @@ function makeComponents(
       const className = codeEl.props.className ?? '';
       const lang = /language-(\w+)/.exec(className)?.[1] ?? '';
       const code = String(codeEl.props.children ?? '').trimEnd();
+      // PAN-6400: a located preview renders a mermaid fence as a diagram.
+      if (docLocation && lang === 'mermaid' && !isStreaming) {
+        return (
+          <ChatMarkdownErrorBoundary fallback={<pre className={styles.codePlain}><code>{code}</code></pre>}>
+            <React.Suspense fallback={<pre className={styles.codePlain}><code>{code}</code></pre>}>
+              <MermaidBlock key={code} code={code} />
+            </React.Suspense>
+          </ChatMarkdownErrorBoundary>
+        );
+      }
 
       return (
         <ChatMarkdownErrorBoundary
