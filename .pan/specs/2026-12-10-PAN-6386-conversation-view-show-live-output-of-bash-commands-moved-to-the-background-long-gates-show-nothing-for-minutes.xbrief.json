@@ -1,0 +1,933 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-10T14:03:30Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6386: Conversation view: show live output of Bash commands moved to the background (long gates show nothing for minutes)",
+    "updated": "2026-12-10T14:23:09.430Z"
+  },
+  "plan": {
+    "id": "pan-6386",
+    "title": "Conversation view: show live output of Bash commands moved to the background (long gates show nothing for minutes)",
+    "status": "proposed",
+    "uid": "4f1823e3-9fdd-4fc4-9fca-e72d90c8688f",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-10T14:03:30Z",
+    "updated": "2026-12-10T14:23:09.430Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6386",
+        "label": "PAN-6386",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6386.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "conversation-view",
+      "claude-code",
+      "background-tasks",
+      "work-role"
+    ],
+    "metadata": {
+      "sizeJustification": "The subsystem count (first two path segments) is inflated by single-file doc and config paths (roles/work.md, docs/*.md x2, features/conversations.mdx, changelog.d/pan-6386.md, scripts/frontend-test-subset.txt). The code is one vertical slice, contract -> server stream -> frontend card, that cannot ship in parts because the new event needs a producer and a consumer; the guidance and docs items are small and edge-free.",
+      "canonicalFilename": "2026-12-10-PAN-6386-conversation-view-show-live-output-of-bash-commands-moved-to-the-background-long-gates-show-nothing-for-minutes.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "When Claude Code moves a Bash call to the background (run_in_background, its 120 s timeout, or a manual move), the conversation card shows only the command for the whole run. The dashboard never reads toolUseResult.backgroundOutputPath or links the later <task-notification> to the card, so a 13-minute `npm run lint` shows nothing, not even whether it failed. Agents also pipe gates into `| tail`, which keeps the output file empty until the end.",
+      "Proposal": "Add a server-side background-task poller beside the subagent poller in streamClaudeTranscript. It scans the transcript tail for launch records and task notifications, builds each output path from the session's own task-output directory (refusing anything else), reads cleaned 40-line tails of running tasks, and emits upsert `backgroundTasks` events on pan.subscribeConversationMessages. The frontend merges them into the conversation cache and the Bash card shows a fixed 4-line live tail while running, status text (exit code) in the header, and the full tail when expanded. roles/work.md gains a rule against piping long gates through tail, with the reason. Full detail: .pan/drafts/PAN-6386.md.",
+      "NonGoals": "- No change to parser.ts, WorkLogEntry or subagents.ts\n- No background output in subagent transcript views or for commands run inside subagents\n- No support for Codex, pi, OpenCode, ACP or remote (Fly) agents\n- No output in Shared Sessions viewers\n- No output in one-shot HTTP reads of ended conversations or dead agent sessions\n- No new HTTP route and no frontend polling\n- No full-output viewer beyond the 40-line tail\n- No reading of a transcript-supplied path outside the session's own task-output directory\n- No tracking of launch records copied into a fork (records with forkedFrom)\n- No change to src/lib/cloister/prompts/work.md or to the Show tool calls toggle"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Updates travel as a new `backgroundTasks` event on pan.subscribeConversationMessages; no new HTTP route.",
+        "rationale": "The issue forbids frontend polling and asks for the existing conversation event path; the dashboard server reads and serves the file over this RPC route, mirroring the subagent poller, and avoids new route-scope, fence and no-loss-matrix rows."
+      },
+      {
+        "summary": "The parser is not changed; a separate scanner keyed by tool_use id carries background state.",
+        "rationale": "The parser emits deltas for appended bytes only, so it cannot re-emit an old card when its command finishes; the subagent feature uses the same id join."
+      },
+      {
+        "summary": "The output path is built from the session's own parts and the transcript path is only compared; allowed roots are <OVERDECK_HOME>/tmp, os.tmpdir() and /tmp.",
+        "rationale": "Meets the issue's rule to never read an arbitrary transcript path; /tmp covers unmanaged sessions, and the built path still cannot reach another session's files. Verified on 2 666 of 2 688 launch records in 317 transcripts; the 22 others are fork-carried history (records with forkedFrom), which the scanner skips."
+      },
+      {
+        "summary": "All three background shapes (run_in_background, timeout move, manual move) are in scope.",
+        "rationale": "They share the same toolUseResult fields; run_in_background is ~80% of cases, and the operator's lint example can take either shape."
+      },
+      {
+        "summary": "Scope is main Claude Code transcripts on a live stream; subagent views, other harnesses, Shared Sessions and one-shot reads of ended conversations are NonGoals.",
+        "rationale": "The reported case is a live work agent; the other surfaces use different read paths and can follow as separate issues."
+      },
+      {
+        "summary": "Limits: 40 lines / 4096 bytes per tail, 20 tracked tasks, 8 MiB scan window, 2 s poll, 30 min idle -> unknown.",
+        "rationale": "Keeps each event under ~88 KiB (well inside the 1 MiB conversation payload budget) and matches the subagent poller's cadence and idle rule."
+      },
+      {
+        "summary": "A running task shows a fixed 4-line live box on the collapsed card; expanded shows up to 40 lines; Show tool calls off keeps hiding the group.",
+        "rationale": "The acceptance text says the card shows the latest lines while running; a fixed height avoids virtualized row jumps, and the operator's hide choice is respected."
+      },
+      {
+        "summary": "Frontend reads tasks through a BackgroundTasksContext instead of threading props through MessagesTimeline.",
+        "rationale": "Matches the ToolBodyLoaderContext precedent, avoids growing MessagesTimeline (901 lines), and adds no manual memo (ConversationPanel is at its baseline of 13)."
+      },
+      {
+        "summary": "Agent guidance goes in roles/work.md as a new section with a Prompt-Change trailer; the kickoff prompt is untouched.",
+        "rationale": "The issue names the role prompt; no existing file tells agents to use `| tail`, so the fix adds a rule with its reason."
+      },
+      {
+        "summary": "Plan critique round 1 accepted in full: realpath containment plus O_NONBLOCK open, UTF-8-safe tail for over-long lines, non-awaited first refresh, task clearing on reset/transcript change with a full re-send, and HTTP merges that keep stream-only tasks.",
+        "rationale": "Each finding was verified against the code (messagesQuery.ts mergeFetchedMessages, the fork reset snapshot, O_NOFOLLOW scope, FIFO open blocking); the fixes are recorded under 'Critique response' in the PRD."
+      },
+      {
+        "summary": "A Playwright spec with a fake /ws/rpc proves the card updates without a reload, with a stated fallback to UAT.",
+        "rationale": "pan-5767-silent-reconnect.spec.ts proves the harness pattern works; it makes the issue's live acceptance mechanically checkable in CI."
+      }
+    ],
+    "items": [
+      {
+        "id": "contract-event",
+        "title": "Add the BackgroundTaskOutput schema and the backgroundTasks conversation event to the contracts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T14:03:30Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6386",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/rpc.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ],
+          "foundationFor": [
+            "task-poller",
+            "frontend-cache",
+            "frontend-card",
+            "stream-wire"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD §5.1 (.pan/drafts/PAN-6386.md). In packages/contracts/src/rpc.ts add `export const BackgroundTaskOutput = Schema.Struct({...})` and its type directly after SubagentSummary (line ~245), with exactly the fields toolUseId, taskId, status (Literals running|completed|failed|killed|unknown), exitCode (optional Number), tail, outputBytes, truncated, unavailable (optional Literals outside-session|missing). Add a fourth ConversationEvent union member `{ kind: Schema.Literal('backgroundTasks'), tasks: Schema.Array(BackgroundTaskOutput) }` after the subagents member (line ~326). packages/contracts/src/index.ts already re-exports rpc. Rebuild contracts if the workspace build needs it. Change nothing else."
+        },
+        "items": [
+          {
+            "id": "contract-event.ac1",
+            "title": "Given the change, when `npm run typecheck` runs, then it exits 0 with the new `BackgroundTaskOutput` schema exported from @overdeck/contracts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-event.ac2",
+            "title": "Given rpc.ts, when the ConversationEvent union is read, then it accepts an event `{ kind: 'backgroundTasks', tasks: [...] }` whose task carries the eight fields named in PRD §5.1 with the status literals running, completed, failed, killed and unknown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-event.ac3",
+            "title": "Given rpc.ts, when the existing `messages`, `discovering` and `subagents` members are compared with origin/main, then they are unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "output-path-guard",
+        "title": "Build the task-output path from session parts and refuse any other transcript path",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T14:03:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6386",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/conversation/task-output-path.ts",
+            "tests/unit/dashboard/server/services/conversation/task-output-path.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/services/conversation/task-output-path.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "task-output-path.test.ts passes with every refusal case named in PRD WI-2",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "task-scanner",
+            "task-poller"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD §5.2 exactly. Create src/dashboard/server/services/conversation/task-output-path.ts exporting defaultTaskOutputRoots(), resolveTaskOutputPath(sessionFile, candidate, taskId, opts?) and openTaskOutput(path). The returned path is BUILT from trusted parts (allowed roots getAgentTmpDir()/os.tmpdir()//tmp, `claude-<uid>`, basename(dirname(sessionFile)), basename(sessionFile,'.jsonl'), 'tasks', `<taskId>.output`); the transcript candidate is only compared with resolve(). resolveTaskOutputPath returns { path, root } | null. openTaskOutput(path, root) first requires realpath(dirname(path)) to equal realpath(root) joined with claude-<uid>/<encodedProject>/<sessionUuid>/tasks (refuse any symlink below the root), then opens the file inside that canonical directory with constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK, then requires handle.stat().isFile(); ENOENT -> missing, ELOOP/ENXIO/EAGAIN/non-regular -> outside-session (PRD §5.2 steps 1-4). Async fs only. Write tests/unit/dashboard/server/services/conversation/task-output-path.test.ts with the named cases in PRD WI-2, using a mkdtemp root passed via opts.roots and opts.uid."
+        },
+        "items": [
+          {
+            "id": "output-path-guard.ac1",
+            "title": "Given a transcript at <tmp>/proj/<uuid>.jsonl and root <tmp>/root, when resolveTaskOutputPath receives <tmp>/root/claude-1000/proj/<uuid>/tasks/bab12.output with taskId 'bab12' and uid 1000, then it returns { path: that built path, root: <tmp>/root }.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "output-path-guard.ac2",
+            "title": "Given the same session, when the candidate names another session directory, another project directory, /etc/passwd, a relative path, or a '..' path that resolves elsewhere, then resolveTaskOutputPath returns null for each (one named unit test per case).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "output-path-guard.ac3",
+            "title": "Given a taskId containing '/' or '.', or a candidate whose file name is not `<taskId>.output`, when resolveTaskOutputPath runs, then it returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "output-path-guard.ac4",
+            "title": "Given a symlink at the built path, or a `tasks` directory that is a symlink to another session's tasks directory holding 'OTHER SESSION DATA', when openTaskOutput runs, then it returns `{ kind: 'unavailable', reason: 'outside-session' }` and never returns that data.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "output-path-guard.ac5",
+            "title": "Given a FIFO at the built path (made with mkfifo in the test), when openTaskOutput runs, then it returns reason 'outside-session' without blocking; given no file it returns 'missing'; given a regular file it returns `kind: 'ok'` with its size.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "output-tail-reader",
+        "title": "Read and clean the last lines of a task output file",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T14:03:30Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6386",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation/task-output-tail.ts",
+            "tests/unit/dashboard/server/services/conversation/task-output-tail.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/services/conversation/task-output-tail.test.ts"
+          ],
+          "expected_outputs": [
+            "task-output-tail.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD §5.3. Create src/dashboard/server/services/conversation/task-output-tail.ts exporting TASK_OUTPUT_TAIL_LINES = 40, TASK_OUTPUT_TAIL_BYTES = 4096, cleanTaskOutput(raw) and readTaskOutputTail(handle, size). Read at most the last 16 KiB into a Buffer; when start > 0 drop through the first 0x0A, or, when the window has no newline, keep the last 4096 bytes cut on a UTF-8 boundary (skip leading continuation bytes) so the tail is never empty; strip ANSI with a local ANSI_PATTERN constant; drop one trailing \\r per line then keep text after the last \\r; drop trailing empty lines; keep the last 40 lines and at most 4096 bytes; return { tail, truncated }. Write the tests listed in PRD WI-3."
+        },
+        "items": [
+          {
+            "id": "output-tail-reader.ac1",
+            "title": "Given output with CSI colour codes and an OSC title sequence, when cleanTaskOutput runs, then the returned text contains no \\u001b character.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "output-tail-reader.ac2",
+            "title": "Given a line 'a 10%\\ra 50%\\ra 100%' and CRLF line endings, when cleanTaskOutput runs, then it returns 'a 100%' and no '\\r'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "output-tail-reader.ac3",
+            "title": "Given a 100-line file, when readTaskOutputTail runs, then it returns lines 61-100 and truncated: true; given an empty file it returns tail '' and truncated: false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "output-tail-reader.ac4",
+            "title": "Given a file larger than 16 KiB or a single 10 KiB line, when readTaskOutputTail runs, then the tail starts at a line boundary and is at most 4096 bytes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "output-tail-reader.ac5",
+            "title": "Given a file holding one 20 KiB line of 'é' characters and no newline, when readTaskOutputTail runs, then it returns a non-empty tail of at most 4096 bytes containing no U+FFFD character.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "task-scanner",
+        "title": "Scan the transcript for background launch records and their task notifications",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T14:03:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6386",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation/background-tasks.ts",
+            "tests/unit/dashboard/server/services/conversation/background-tasks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/services/conversation/background-tasks.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "background-tasks.test.ts scanner cases pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD §5.4 (scanner part). Create src/dashboard/server/services/conversation/background-tasks.ts with the exported constants and createBackgroundTaskScanner(sessionFile, opts?). Mirror createTaskNotificationScanner (subagents.ts lines 159-203: open, chunked read, StringDecoder, carry the partial line) but start at max(0, size - scanBytes) and skip to the first newline; reset on a shrunk file. Prefilter lines on '\"backgroundOutputPath\"' or '<task-notification>'. Skip any record with a top-level forkedFrom field (history copied into a fork). Launch records: type 'user', toolUseResult with string backgroundTaskId and backgroundOutputPath, a tool_result block with tool_use_id; outputPath = resolveTaskOutputPath(...). Notifications: both shapes from subagents.ts lines 125-153 (copy the checks; do not edit subagents.ts); parse task-id, tool-use-id, status, summary; status completed/failed/killed else 'unknown-status'; exitCode from /exit code (\\d+)/. Keep the newest 20 tasks. The scanner returns { tasks, reset } where reset is true on the call that detected a shrunk transcript. Write the scanner tests listed in PRD WI-4 using the verified record shapes from PRD §2 as fixtures."
+        },
+        "items": [
+          {
+            "id": "task-scanner.ac1",
+            "title": "Given a transcript with one launch record of each of the three background shapes (PRD §2), when the scanner runs, then it returns three running tasks keyed by their tool_use ids with their task ids.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-scanner.ac2",
+            "title": "Given notifications whose summaries are 'completed (exit code 0)', 'failed with exit code 143', 'was stopped' and 'completed (exit code 1: No matches found)', when the scanner runs, then the tasks read completed/0, failed/143, killed with no exitCode, and completed/1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-scanner.ac3",
+            "title": "Given a notification that carries only a matching <task-id>, or a second copy of a notification, when the scanner runs, then the first sets the status and the second changes nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-scanner.ac4",
+            "title": "Given 25 launch records, or a launch record earlier than the scanBytes window, when the scanner runs, then it returns only the newest 20 and never the record before the window.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-scanner.ac5",
+            "title": "Given a transcript rewritten shorter than the scanned offset, when the scanner runs again, then it rescans from the window start and drops tasks that are no longer in the file; given a launch record with a top-level forkedFrom field, the scanner never tracks it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "task-poller",
+        "title": "Poll running background tasks and emit changed output tails on the conversation stream",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T14:03:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6386",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation/background-tasks.ts",
+            "tests/unit/dashboard/server/services/conversation/background-tasks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/services/conversation/background-tasks.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "background-tasks.test.ts poller cases pass with fake timers",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD §5.4 (poller part). Add startBackgroundTaskPolling(sessionFile, emit, opts?) to background-tasks.ts, mirroring startSubagentListPolling (subagents.ts lines 306-343): serialized refresh chain, stopped flag, setInterval(BACKGROUND_TASK_POLL_MS), console.warn on errors. refresh(): scan; per task open the built path with openTaskOutput, re-read the tail only when size or mtimeMs changed, read once more when the task becomes final and then never again, close every handle in finally; map statuses per PRD D10 (idle 30 min -> unknown); emit { kind: 'backgroundTasks', tasks: changed } with only tasks whose JSON changed (first emission = all); when the scanner reports reset, clear the last-emitted map and cached tails so every task is re-sent. startBackgroundTaskPolling starts the first refresh without awaiting it (void refresh()) and returns at once. Tests use vi.useFakeTimers() and await poller.refresh() directly for real I/O steps; never advance fake time over real I/O."
+        },
+        "items": [
+          {
+            "id": "task-poller.ac1",
+            "title": "Given a tracked running task with output 'line-1', when startBackgroundTaskPolling starts, then emit receives one backgroundTasks event containing that task with tail 'line-1' and status 'running'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-poller.ac2",
+            "title": "Given the output file gains 'line-2', when refresh() is awaited, then emit receives an event containing only that task with tail 'line-1\\nline-2'; given no change, refresh() emits nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-poller.ac3",
+            "title": "Given its notification 'failed with exit code 1' is appended, when refresh() is awaited, then the event carries status 'failed', exitCode 1 and the final tail, and a later file change produces no further event for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-poller.ac4",
+            "title": "Given a running task whose last activity is 31 minutes before opts.now(), or whose transcript path was refused, when refresh() runs, then the task reads status 'unknown', or unavailable 'outside-session' with tail ''.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-poller.ac5",
+            "title": "Given the transcript is rewritten shorter, when refresh() is awaited, then the next event re-sends every tracked task including unchanged ones; given a stubbed slow first output read, startBackgroundTaskPolling resolves before that read finishes; and when stop() is called, vi.getTimerCount() returns to its value before the poller started.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stream-wire",
+        "title": "Start the background-task poller in the Claude transcript stream",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T14:03:30Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6386",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/claude-transcript-stream.ts",
+            "src/dashboard/server/services/__tests__/claude-transcript-stream.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/claude-transcript-stream.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "claude-transcript-stream.test.ts passes including the new background-task cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD §5.5. In claude-transcript-stream.ts, after the subagent poller (line ~74), add `const backgroundPoller = agentId ? null : await startBackgroundTaskPolling(sessionFile, offer);`, call `void backgroundPoller?.refresh();` AFTER the offer in both the snapshot branch and the delta branch of the watchConversation callback (so a reset snapshot reaches the client before the re-sent tasks), and stop it in the returned stop(). In the test file add `vi.mock('../conversation/background-tasks.js', ...)` beside the subagents mock (a spy returning { refresh, stop }) and add the four cases from PRD WI-6."
+        },
+        "items": [
+          {
+            "id": "stream-wire.ac1",
+            "title": "Given a main transcript (no agentId), when streamClaudeTranscript starts, then startBackgroundTaskPolling is called once with the session file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-wire.ac2",
+            "title": "Given a subagent stream (agentId set), when streamClaudeTranscript starts, then startBackgroundTaskPolling is not called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-wire.ac3",
+            "title": "Given a watcher delta or a reset snapshot, when the callback runs, then the poller's refresh is called after that event is offered (the test asserts the call order); and when the stream stops, then the poller's stop is called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-wire.ac4",
+            "title": "Given the mocked poller emits a backgroundTasks event through its emit argument, when the stream is read, then that event appears in the stream output unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-cache",
+        "title": "Merge backgroundTasks events into the conversation messages cache",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T14:03:30Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6386",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/chat-types.ts",
+            "src/dashboard/frontend/src/components/chat/useConversationMessagesStream.ts",
+            "src/dashboard/frontend/src/components/chat/messagesQuery.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/backgroundTasksEvent.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/chat/__tests__/backgroundTasksEvent.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "backgroundTasksEvent.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD §5.6. In chat-types.ts add a hand-written BackgroundTaskOutput interface mirroring PRD §5.1 next to SubagentSummary (line ~136) and the union member `{ kind: 'backgroundTasks'; tasks: BackgroundTaskOutput[] }` (after line ~190). In useConversationMessagesStream.ts add `backgroundTasks?: BackgroundTaskOutput[]` to ConversationMessagesCache, an exported mergeBackgroundTasks(previous, incoming) (replace by toolUseId in place, append new, keep the last 50), and a `backgroundTasks` branch in applyConversationMessagesEvent after the subagents branch; a `messages` event clears backgroundTasks when reset is true or when window.transcript differs from the cached history.transcript. In messagesQuery.ts add backgroundTasks to MessagesResponse and make mergeFetchedMessages keep cached backgroundTasks when the HTTP body has none and the transcript is the same (PRD §5.6 snippet). Write src/dashboard/frontend/src/components/chat/__tests__/backgroundTasksEvent.test.ts and add `src/components/chat/__tests__/backgroundTasksEvent.test.ts` to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "frontend-cache.ac1",
+            "title": "Given an empty cache, when applyConversationMessagesEvent receives a backgroundTasks event with two tasks, then cache.backgroundTasks holds both.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-cache.ac2",
+            "title": "Given a cache with tasks A and B, when an event carries a new version of A, then A is replaced in place and B is preserved.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-cache.ac3",
+            "title": "Given 60 distinct tasks across events, when they are merged, then the cache keeps the newest 50.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-cache.ac4",
+            "title": "Given a cache with backgroundTasks, when a later `messages` delta event is applied, then backgroundTasks is preserved unchanged; when a `messages` event with reset: true or a different window.transcript is applied, then backgroundTasks is cleared.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-cache.ac5",
+            "title": "Given a cache with backgroundTasks, when mergeFetchedMessages folds an HTTP body without backgroundTasks for the same transcript, then the cached tasks are kept; for a different window.transcript they are dropped.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-card",
+        "title": "Show the live output tail and exit status on the Bash card",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T14:03:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6386",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/backgroundTaskOutput.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/workLogRows.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/__tests__/backgroundTaskOutput.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/chat/messagesTimeline/__tests__/backgroundTaskOutput.test.tsx src/dashboard/frontend/src/components/chat/messagesTimeline/__tests__/workLogRows.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "backgroundTaskOutput.test.tsx and workLogRows.test.tsx pass",
+            "typecheck completes without errors",
+            "manual-memo ratchet passes with ConversationPanel.tsx still at 13"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD §5.7, D11 and D12. Create messagesTimeline/backgroundTaskOutput.tsx with BackgroundTasksContext, useBackgroundTask, backgroundTaskStatusText, BackgroundTaskLiveTail (collapsed, fixed height of 4 lines, data-testid background-task-live-tail) and BackgroundTaskOutputBlock (expanded, max-height 20em, data-testid background-task-output). In workLogRows.tsx SimpleWorkEntryRow call useBackgroundTask(isTerminal ? entry.id : null), render the status text after the detail span, the live tail when running and collapsed, and the output block when expanded. In ConversationPanel.tsx wrap UsageLimitConversationContext.Provider (line ~880) in `<BackgroundTasksContext.Provider value={data?.backgroundTasks}>`. No useMemo/useCallback/memo. Use muted text colours per pan-style-guide; failures use var(--destructive); never green for running. Write the RTL tests in PRD WI-8 and add `src/components/chat/messagesTimeline/__tests__/backgroundTaskOutput.test.tsx` to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "frontend-card.ac1",
+            "title": "Given a Bash entry with a running task whose tail has 6 lines, when the collapsed row renders, then background-task-live-tail shows the last 4 lines and the header shows 'running in background'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-card.ac2",
+            "title": "Given the provider re-renders with a tail ending in 'line-7', when the row updates, then 'line-7' is visible without remounting the row; given outputBytes 0, the box shows the 'No output yet' sentence.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-card.ac3",
+            "title": "Given the row is expanded, when the task has a 40-line tail, then background-task-output renders all 40 lines with a 'Last 40 lines' caption.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-card.ac4",
+            "title": "Given a completed task with exitCode 0, when the row renders, then the header shows 'exit 0' and no live tail box renders; given failed with exitCode 1, the header shows 'failed · exit 1' in the destructive colour.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-card.ac5",
+            "title": "Given a non-Bash entry whose id matches a task, when it renders, then no background status text or output renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-guidance",
+        "title": "Tell work agents not to pipe long gates through tail, and why",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T14:03:30Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6386",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "roles/work.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'Long commands: keep their output visible' roles/work.md",
+            "npm run lint:prompt-trailer",
+            "npm run lint:prompts"
+          ],
+          "expected_outputs": [
+            "grep prints the new section heading",
+            "prompt-trailer check passes because the commit body has a Prompt-Change: line",
+            "lint:prompts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD §5.8. Insert the section `## Long commands: keep their output visible` with the exact paragraph from PRD §5.8 directly before `## Waiting on background work` in roles/work.md. The commit body must include a line starting `Prompt-Change:` (e.g. `Prompt-Change: work agents run long gates without a tail pipe so live output stays visible`). Do not change src/lib/cloister/prompts/work.md."
+        },
+        "items": [
+          {
+            "id": "work-guidance.ac1",
+            "title": "Given roles/work.md, when `grep -n 'Long commands: keep their output visible' roles/work.md` runs, then it prints one line placed before '## Waiting on background work'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-guidance.ac2",
+            "title": "Given the new section, when it is read, then it tells agents never to pipe a long command into `tail`, states that `tail` prints nothing until its input ends so the background output file stays empty, and tells the agent to read the end of the output file after the notification.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-guidance.ac3",
+            "title": "Given the branch, when `npm run lint:prompt-trailer` runs, then it passes because the commit that changes roles/work.md carries a `Prompt-Change:` line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document background command output for operators and developers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T14:03:30Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6386",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONVERSATION-BACKGROUND-TASKS.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/conversations.mdx",
+            "changelog.d/pan-6386.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'Commands running in the background' features/conversations.mdx",
+            "grep -n 'CONVERSATION-BACKGROUND-TASKS' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "grep prints the new subsection heading",
+            "grep prints the new link sentence"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-10. Create docs/CONVERSATION-BACKGROUND-TASKS.md (record shapes, path rule and allowed roots, tail cleaning and limits 40 lines/4096 bytes, 8 MiB scan window, status rules incl. 30-minute unknown, upsert event semantics, frontend join, NonGoals). Add one sentence with a link to it in the subscribeConversationMessages paragraph of docs/DASHBOARD-ARCHITECTURE.md (line ~498). Add `### Commands running in the background` to features/conversations.mdx directly before `### File paths in replies`. Add changelog.d/pan-6386.md with an `#### Improved` bullet in the changelog.d/README.md format. Values in the docs must equal the PRD constants."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given features/conversations.mdx, when the new subsection is read, then it describes the 4-line live box, the status texts (running in background, exit N, failed · exit N, stopped, no completion notice), the 'No output yet' case caused by a pipe into tail, and that ended conversations and shared viewers do not show output.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given docs/CONVERSATION-BACKGROUND-TASKS.md, when it is read, then it states the built-path rule with the three allowed roots, the 40-line/4096-byte tail limits, the 8 MiB scan window and the 20-task cap.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given the branch, when `npm run lint:docs` runs, then it passes with changelog.d/pan-6386.md containing one `#### Improved` heading and a bullet linking issue #6386.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-spec",
+        "title": "Browser spec: the Bash card tail advances without a reload",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T14:03:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6386",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6386-background-output.spec.ts",
+            "src/dashboard/frontend/package.json"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6386-background-output.spec.ts"
+          ],
+          "expected_outputs": [
+            "playwright reports 1 passed for pan-6386-background-output.spec.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-11. Model the spec on src/dashboard/frontend/tests/pan-5767-silent-reconnect.spec.ts (isolated dashboard from tests/fixtures/isolated-dashboard.js, fake /ws/rpc via page.routeWebSocket, never the operator's dashboard on :3011, isolated browser context). The fake sends a conversation snapshot with one Bash work-log entry id 'toolu_6386', then backgroundTasks events: running 'line-1', running 'line-1\\nline-2', completed exitCode 0. Add the spec to the test:playwright script in src/dashboard/frontend/package.json. If the implementation checkpoint in PRD WI-11 fails, follow its stated fallback: do not commit the spec or close the item; run `pan task block PAN-6386 browser-spec` and raise `pan ask` as written in the PRD."
+        },
+        "items": [
+          {
+            "id": "browser-spec.ac1",
+            "title": "Given the fake RPC sends a running task with tail 'line-1', when the conversation opens, then 'line-1' is visible in the Bash card.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac2",
+            "title": "Given the fake RPC then sends tail 'line-1\\nline-2', when no page.reload() happens, then 'line-2' becomes visible in the same card.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac3",
+            "title": "Given the fake RPC then sends status completed with exitCode 0, when the card updates, then 'exit 0' is visible and the background-task-live-tail element is gone.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contract-event",
+        "to": "task-poller",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-event",
+        "to": "frontend-cache",
+        "type": "blocks"
+      },
+      {
+        "from": "output-path-guard",
+        "to": "task-scanner",
+        "type": "blocks"
+      },
+      {
+        "from": "output-tail-reader",
+        "to": "task-poller",
+        "type": "blocks"
+      },
+      {
+        "from": "task-scanner",
+        "to": "task-poller",
+        "type": "blocks"
+      },
+      {
+        "from": "task-poller",
+        "to": "stream-wire",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-cache",
+        "to": "frontend-card",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-card",
+        "to": "browser-spec",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
