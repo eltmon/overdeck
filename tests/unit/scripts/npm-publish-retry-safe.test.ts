@@ -18,6 +18,25 @@ echo "$*" >> "$root/calls.log"
 
 case "$1" in
   view)
+    # PAN-6403: a package-level "npm view <name> name" (the --skip-unpublished check).
+    if [ "\${3:-}" = name ]; then
+      case "\${FAKE_NPM_PACKAGE:-exists}" in
+        exists)
+          echo "$2"
+          exit 0
+          ;;
+        missing)
+          echo 'npm error code E404' >&2
+          echo "npm error 404 Not Found - GET https://registry.npmjs.org/$2 - Not found" >&2
+          exit 1
+          ;;
+        error)
+          echo 'npm error code E500' >&2
+          echo 'npm error 500 Internal Server Error' >&2
+          exit 1
+          ;;
+      esac
+    fi
     counter_file="$root/view-count"
     count=0
     if [ -f "$counter_file" ]; then
@@ -297,5 +316,56 @@ describe('npm-publish-retry-safe.sh', () => {
     const notAPackage = runScript(root, ['--tag', 'latest', join(root, 'nope')], env);
     expect(notAPackage.status).toBe(2);
     expect(notAPackage.output).toContain('usage:');
+  });
+  describe('--skip-unpublished (PAN-6403)', () => {
+    it('warns and exits 0 without publishing while npm answers E404 for the package', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildPkgDir(root);
+
+      const result = runScript(root, ['--tag', 'latest', '--skip-unpublished', dir], {
+        ...baseEnv(root),
+        FAKE_NPM_PACKAGE: 'missing',
+      });
+
+      expect(result.status).toBe(0);
+      expect(result.output).toContain('::warning::@overdeck/core is not on npm yet');
+      expect(result.output).toContain('docs/RELEASING.md');
+      const calls = readCallsLog(root);
+      expect(calls).toEqual(['view @overdeck/core name']);
+    });
+
+    it('fails on any other npm view error', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildPkgDir(root);
+
+      const result = runScript(root, ['--tag', 'latest', '--skip-unpublished', dir], {
+        ...baseEnv(root),
+        FAKE_NPM_PACKAGE: 'error',
+      });
+
+      expect(result.status).toBe(1);
+      expect(result.output).toContain('E500');
+      expect(readCallsLog(root).some((line) => line.startsWith('publish'))).toBe(false);
+    });
+
+    it('publishes as usual once the package exists on npm', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildPkgDir(root);
+
+      const result = runScript(root, ['--tag', 'latest', '--skip-unpublished', dir], {
+        ...baseEnv(root),
+        FAKE_NPM_PACKAGE: 'exists',
+        FAKE_NPM_PUBLISH: 'ok',
+        FAKE_NPM_VISIBLE_FROM_VIEW: '2',
+      });
+
+      expect(result.status).toBe(0);
+      const calls = readCallsLog(root);
+      expect(calls[0]).toBe('view @overdeck/core name');
+      expect(calls.filter((line) => line.startsWith('publish'))).toHaveLength(1);
+    });
   });
 });
