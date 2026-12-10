@@ -5,7 +5,7 @@
  * `.okf.yml` file or a folder that holds one, or a folder with exactly one wiki
  * up to three levels below it. Anything else is a ViewerTargetError whose
  * message says what a wiki folder needs. Imports `../scan.js` and
- * `../okf-pointer.js` directly, never `../index.js` (NFR-7).
+ * `../okf-pointer.js` directly, never the wiki barrel module (NFR-7).
  */
 import { stat } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
