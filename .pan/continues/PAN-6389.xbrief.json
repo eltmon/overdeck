@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6389",
   "created": "2026-12-10T15:20:03.622Z",
-  "updated": "2026-12-10T16:09:42.319Z",
+  "updated": "2026-12-10T16:09:51.522Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,6 +150,11 @@
     "header-history.ac3": {
       "status": "completed",
       "doneAt": "2026-12-10T16:09:42.318Z"
+    },
+    "codepane-view": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6389",
+      "claimedAt": "2026-12-10T16:09:51.522Z"
     }
   }
 }
