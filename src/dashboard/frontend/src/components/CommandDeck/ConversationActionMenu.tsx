@@ -249,7 +249,7 @@ export function ConversationActionMenu({ conversation, mutations, position, onCl
                   onClick={() => { window.open(`/popout/conversation/${conversation.id}`, '_blank', 'popup=yes,width=920,height=1040'); onClose(); }}
                 >
                   <ExternalLink size={14} />
-                  Pop out to window
+                  Open in new window
                 </MenuItemButton>
                 {onCloseOthers && (
                   <MenuItemButton onClick={() => { onCloseOthers(); onClose(); }}>
