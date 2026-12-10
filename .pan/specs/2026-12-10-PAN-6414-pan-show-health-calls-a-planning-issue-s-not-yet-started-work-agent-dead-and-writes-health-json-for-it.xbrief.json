@@ -4,17 +4,17 @@
     "created": "2026-12-10T20:30:28Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6414: pan show --health calls a planning issue's not-yet-started work agent DEAD and writes health.json for it",
-    "updated": "2026-12-10T20:40:03.865Z"
+    "updated": "2026-12-10T20:40:54.425Z"
   },
   "plan": {
     "id": "pan-6414",
     "title": "pan show --health calls a planning issue's not-yet-started work agent DEAD and writes health.json for it",
-    "status": "proposed",
+    "status": "running",
     "uid": "d144c9ad-a504-4291-aac6-4731dc11e77b",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-10T20:30:28Z",
-    "updated": "2026-12-10T20:40:03.865Z",
+    "updated": "2026-12-10T20:40:54.425Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6414",
@@ -325,5 +325,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
