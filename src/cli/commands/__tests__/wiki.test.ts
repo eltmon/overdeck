@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -8,11 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configureWikiCommand } from '../wiki.js';
 
 let dir: string;
+let projectsRoot: string;
 let logs: string[];
 let errors: string[];
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'wiki-cli-'));
+  projectsRoot = await mkdtemp(join(tmpdir(), 'wiki-cli-projects-'));
   logs = [];
   errors = [];
   vi.spyOn(console, 'log').mockImplementation((line: string) => void logs.push(line));
@@ -24,7 +26,16 @@ afterEach(async () => {
   vi.restoreAllMocks();
   process.exitCode = undefined;
   await rm(dir, { recursive: true, force: true });
+  await rm(projectsRoot, { recursive: true, force: true });
 });
+
+async function writeSession(projectName: string, sessionId: string, entries: unknown[]): Promise<string> {
+  const projectDir = join(projectsRoot, projectName);
+  await mkdir(projectDir, { recursive: true });
+  const file = join(projectDir, `${sessionId}.jsonl`);
+  await writeFile(file, `${entries.map((e) => JSON.stringify(e)).join('\n')}\n`, 'utf8');
+  return file;
+}
 
 async function write(relPath: string, content: string): Promise<void> {
   const full = join(dir, relPath);
@@ -133,5 +144,20 @@ describe('pan wiki', () => {
     expect(errors[0]).toContain('No wiki found at or above');
     expect(errors[0]).toContain('Run pan wiki init first.');
     expect(process.exitCode).toBe(1);
+  });
+
+  it('ingest-conversations --dry-run lists ranked sessions and writes nothing', async () => {
+    await writeCleanWiki();
+    logs.length = 0;
+    await writeSession('proj', 'session-a', [
+      { type: 'user', timestamp: '2026-01-01T00:00:00Z', origin: { kind: 'human' }, message: { content: 'topic topic topic' } },
+    ]);
+
+    await run('ingest-conversations', 'topic', dir, '--projects-root', projectsRoot, '--dry-run');
+
+    expect(logs.some((l) => l.includes('session-a'))).toBe(true);
+    expect(process.exitCode).toBeUndefined();
+    const conversationEntries = await readdir(join(dir, 'raw', 'conversations')).catch(() => null);
+    expect(conversationEntries).toBeNull();
   });
 });

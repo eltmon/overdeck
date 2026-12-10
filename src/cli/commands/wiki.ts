@@ -1,7 +1,8 @@
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 
 import type { Command } from 'commander';
 
+import { ingestConversations } from '../../lib/wiki/conversations.js';
 import { initWiki } from '../../lib/wiki/init.js';
 import { lintWiki } from '../../lib/wiki/lint.js';
 import { syncNav } from '../../lib/wiki/nav.js';
@@ -141,4 +142,54 @@ export function configureWikiCommand(program: Command): void {
         process.exitCode = 1;
       }
     });
+
+  wiki
+    .command('ingest-conversations <topic> [dir]')
+    .description('Rank, condense and redact Claude Code sessions matching a topic into raw/conversations/')
+    .option('--limit <n>', 'Maximum number of sessions to ingest', '20')
+    .option('--since <date>', 'Only consider sessions with a message on or after this date (YYYY-MM-DD)')
+    .option('--projects-root <dir>', "Folder of Claude Code project transcript folders (default: Claude Code's own)")
+    .option('--dry-run', 'Rank and report without writing any file')
+    .option('--json', 'Print the result as JSON')
+    .action(
+      async (
+        topic: string,
+        dir: string | undefined,
+        options: { limit: string; since?: string; projectsRoot?: string; dryRun?: boolean; json?: boolean },
+      ) => {
+        const rootDir = await resolveWikiRoot(resolve(dir ?? process.cwd()));
+        if (rootDir === null) {
+          process.exitCode = 1;
+          return;
+        }
+        try {
+          const result = await ingestConversations(rootDir, {
+            topic,
+            limit: Number.parseInt(options.limit, 10),
+            since: options.since,
+            projectsRoot: options.projectsRoot,
+            dryRun: options.dryRun ?? false,
+          });
+          if (options.json) {
+            console.log(JSON.stringify(result));
+          } else {
+            for (const candidate of result.ranked) {
+              const date = candidate.lastTimestamp ? candidate.lastTimestamp.slice(0, 10) : 'undated';
+              console.log(`${candidate.score} ${candidate.operatorMessages} ${date} ${candidate.sessionId}`);
+            }
+            for (const path of result.written) console.log(`written ${path}`);
+            for (const refused of result.refused) {
+              const sessionId = basename(refused.file).replace(/\.jsonl$/, '');
+              console.log(`refused ${sessionId} ${refused.pattern}`);
+            }
+          }
+          if (result.refused.length > 0) {
+            process.exitCode = 1;
+          }
+        } catch (error) {
+          printError(error);
+          process.exitCode = 1;
+        }
+      },
+    );
 }
