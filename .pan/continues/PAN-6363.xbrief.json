@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6363",
   "created": "2026-12-09T23:51:10.947Z",
-  "updated": "2026-12-10T00:28:44.553Z",
+  "updated": "2026-12-10T00:29:26.759Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -136,9 +136,26 @@
       "doneAt": "2026-12-10T00:20:34.868Z"
     },
     "wi5-download": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6363",
-      "claimedAt": "2026-12-10T00:28:44.553Z"
+      "claimedAt": "2026-12-10T00:28:44.553Z",
+      "doneAt": "2026-12-10T00:29:26.759Z"
+    },
+    "wi5-download.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:29:26.759Z"
+    },
+    "wi5-download.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:29:26.759Z"
+    },
+    "wi5-download.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:29:26.759Z"
+    },
+    "wi5-download.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:29:26.759Z"
     }
   }
 }
