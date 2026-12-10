@@ -1,0 +1,1396 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-10T18:06:49Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6387: Pop out any dashboard tab (file preview, Browser, conversation) into a separate OS window",
+    "updated": "2026-12-10T18:15:39.558Z"
+  },
+  "plan": {
+    "id": "pan-6387",
+    "title": "Pop out any dashboard tab (file preview, Browser, conversation) into a separate OS window",
+    "status": "proposed",
+    "uid": "6dc9f7f3-5459-49e6-9e06-e47c9d0da308",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-10T18:06:49Z",
+    "updated": "2026-12-10T18:15:39.558Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6387",
+        "label": "PAN-6387",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6387/.pan/drafts/pan-6387.md",
+        "label": "PRD draft (.pan/drafts/pan-6387.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6387/.pan/drafts/pan-6387-6390-strategy.md",
+        "label": "Strategy for PAN-6387..6390 and PAN-6400",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "stage",
+      "pane-windows",
+      "popout"
+    ],
+    "metadata": {
+      "sizeJustification": "A pane window is usable only when the opener, the cross-window link, the inbox, the standalone route and the detached tab body ship together; 13 of the ~41 files are new or extended tests the CI frontend list requires and 6 are docs. All code is in one subsystem (the dashboard frontend), and items are split so independent ones run in parallel.",
+      "canonicalFilename": "2026-12-10-PAN-6387-pop-out-any-dashboard-tab-file-preview-browser-conversation-into-a-separate-os-window.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A dashboard tab can only be shown inside the dashboard window. To read a Markdown preview on a second monitor while a conversation runs on the first, the user must split the pane or switch tabs. Only conversation tabs can open in their own window today.",
+      "Proposal": "Add Open in new window to the tab menu and the split-pane header. It opens /popout/pane?deck&pane, a standalone route that renders the one pane through the Stage's renderPane from a private popout deck seeded verbatim from the dashboard's stored spec. Presence is derived from a Web Lock the pane window holds; the dashboard tab shows an 'is open in another window' body while it is held. Changes in the pane window travel over a BroadcastChannel and a window-level inbox applies them to the dashboard's pane spec, so closing the window docks the tab on the same file, view and scroll. Conversation tabs keep their existing pop-out, relabelled.",
+      "NonGoals": "- Home, issue, terminal, files and session-agent tabs in a window, and desktop native-render Browser tabs (PAN-6404)\n- Dragging a file tab off the tab bar to detach it\n- Carrying Monaco's cursor or scroll between windows\n- Carrying a code pane's Back/Forward history between windows\n- Pushing the dashboard's own changes of a detached tab to its pane window\n- Tracking pane windows in the Electron main process, or any change under apps/desktop/\n- Any change under src/dashboard/server/\n- Unsaved text crossing windows\n- Editing App/StandaloneRoutes.tsx, ConversationPanel.tsx, ConversationHeaderMenu.tsx or FlywheelConversationPane.tsx\n- Changing how conversation, diff, Flywheel or terminal windows open\n- A stored 'detached' flag in the pane spec or localStorage\n- Timers, heartbeats or polling for presence\n- New npm dependencies\n- Making two dashboard windows agree on decks"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Kept the existing PRD and its decisions D1-D12; revised it in place against 529eb3a1b6a instead of rewriting.",
+        "rationale": "The PRD was written the same day for this exact issue; only drifted references and probe gaps needed fixing."
+      },
+      {
+        "summary": "Phase 1 covers code, editor, issue-scoped docs/plan/commits, streamed Browser and conversation tabs; Home, issue, session-agent and desktop-native Browser tabs stay in PAN-6404.",
+        "rationale": "The issue allows 'Start with file and Browser tabs'; the PRD and strategy already moved the rest to PAN-6404."
+      },
+      {
+        "summary": "Pane-window state messages are applied by a window-level PaneWindowInbox mounted once in App.tsx, not by the Stage.",
+        "rationale": "The Command Deck mounts one Stage keyed by project, so a Stage-scoped handler drops updates for any project not on screen (FR-14)."
+      },
+      {
+        "summary": "The pane window seeds its private deck verbatim with the same pane id via usePanesStore.setState, not addPane.",
+        "rationale": "addPane dedups and re-groups floating browser panes, which would change the spec and sync that change back to the dashboard."
+      },
+      {
+        "summary": "A detached tab closing by any path closes its window through a panes-store subscription in the host hook.",
+        "rationale": "Three of the four close paths bypass handleClosePane; one subscription covers all without touching them."
+      },
+      {
+        "summary": "Docs, Plan and Commits tabs open in a window only when they carry an issueId.",
+        "rationale": "They fall back to ctx.workspaceId as the issue id, which is the popout deck key in a pane window."
+      },
+      {
+        "summary": "Detaching a reusable preview tab pins it (explorerPreview false).",
+        "rationale": "Otherwise a single click in the file tree retargets a tab the user cannot see."
+      },
+      {
+        "summary": "A pane window holding unsaved text refuses Return to dashboard and dock with a Save toast and prompts on OS close via beforeunload (D19, FR-17).",
+        "rationale": "The issue requires the tab to come back with its state intact; the drafts store is per window, so closing would silently drop typed text."
+      },
+      {
+        "summary": "The repo gates and the browser UAT are acceptance criteria of the final stage-wiring item, not a separate no-diff item.",
+        "rationale": "pan task done needs an Item: commit; PAN-6389 placed its UAT on its final wiring item the same way."
+      },
+      {
+        "summary": "The comment quoting 'Pop out to window' in App/StandaloneRoutes.tsx stays; the grep acceptance checks are scoped to components and docs.",
+        "rationale": "StandaloneRoutes.tsx is a forbidden file under the TENET-10 guard."
+      }
+    ],
+    "items": [
+      {
+        "id": "render-pane-extract",
+        "title": "Move renderPane and PanePlaceholder out of Stage/index.tsx into Stage/renderPane.tsx",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:06:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6387",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/renderPane.tsx",
+            "src/dashboard/frontend/src/components/Stage/index.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/PaneBar.test.tsx src/components/Stage/Stage.test.tsx src/components/Stage/__tests__/openBeside.test.tsx src/components/Stage/__tests__/openConversationInDeck.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports 0 failed across the four Stage test files",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of the PRD .pan/drafts/pan-6387.md. Create components/Stage/renderPane.tsx holding PanePlaceholder and renderPane moved verbatim from components/Stage/index.tsx (search 'function renderPane(pane: WorkspacePane, ctx: StageContext)'), with the eight pane-component imports and styles; export renderPane. In index.tsx delete both functions and the now-unused pane imports (keep BrowserFloatingPlayer) and import renderPane from './renderPane'. No behaviour change."
+        },
+        "items": [
+          {
+            "id": "render-pane-extract.ac1",
+            "title": "components/Stage/renderPane.tsx exports renderPane, and git grep -n 'function renderPane' -- src/dashboard/frontend/src/components/Stage/index.tsx prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "render-pane-extract.ac2",
+            "title": "Given the move, when PaneBar.test.tsx, Stage.test.tsx, __tests__/openBeside.test.tsx and __tests__/openConversationInDeck.test.ts run unedited, then vitest reports 0 failed tests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "render-pane-extract.ac3",
+            "title": "wc -l src/dashboard/frontend/src/components/Stage/index.tsx prints a number below 898",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "preview-scroll",
+        "title": "Add the Preview scroll hand-off module and restore a pending ratio in CodePane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:06:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6387",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/explorer/code/preview-scroll.ts",
+            "src/dashboard/frontend/src/components/explorer/code/CodePane.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/preview-scroll.test.ts",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/CodePane.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/explorer/code/__tests__/preview-scroll.test.ts src/components/explorer/code/__tests__/CodePane.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "vitest reports 0 failed in preview-scroll.test.ts and CodePane.test.tsx",
+            "reactCompilerCoverage --check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of the PRD .pan/drafts/pan-6387.md. Create components/explorer/code/preview-scroll.ts with setPendingPreviewScroll, takePendingPreviewScroll, readPreviewScrollRatio and applyPreviewScrollRatio exactly as written there. In CodePane.tsx add the useEffect that takes and applies a pending ratio directly after the PAN-6389 D8 fragment-scroll effect (search 'PAN-6389 D8: scroll the Preview to the heading'); read previewRef only inside the effect. Add the five unit tests and one CodePane.test.tsx case; list the new test file in scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "preview-scroll.ac1",
+            "title": "takePendingPreviewScroll returns a ratio set with setPendingPreviewScroll once, then returns undefined; setPendingPreviewScroll ignores 0, values above 1 and NaN",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preview-scroll.ac2",
+            "title": "Given a code-pane-markdown div with scrollHeight 1000, clientHeight 200 and scrollTop 400, readPreviewScrollRatio returns 0.5, and applyPreviewScrollRatio(el, 0.25) sets scrollTop to 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preview-scroll.ac3",
+            "title": "When a CodePane showing a Markdown Preview mounts with a pending ratio for its pane id, then takePendingPreviewScroll(paneId) returns undefined afterwards (the effect consumed it)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preview-scroll.ac4",
+            "title": "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check exits 0 with CodePane.tsx still at 1 diagnostic",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-window-protocol",
+        "title": "Define the pane-window message protocol, lock names and spec helpers in paneWindows/messages.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:06:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6387",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/messages.ts",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/messages.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/paneWindows/__tests__/messages.test.ts"
+          ],
+          "expected_outputs": [
+            "vitest reports 0 failed in messages.test.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-8",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "pane-window-link",
+            "open-pane-window",
+            "pane-window-inbox",
+            "pane-window-host",
+            "pane-window-route"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of the PRD .pan/drafts/pan-6387.md. Create components/Stage/paneWindows/messages.ts with PANE_WINDOW_CHANNEL, popoutDeckKey, paneWindowName, paneWindowLock, parsePaneWindowLock, the PaneWindowMessage union (hello, spec, closed, bye, adopt, open-beside, open-agent, open-editor, dock), paneSpecOf and specPatch exactly as written. Every later pane-window item imports this file, so keep names and message shapes as specified. Add the five tests and list the test file in scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "pane-window-protocol.ac1",
+            "title": "parsePaneWindowLock(paneWindowLock('a:b', 'p1')) returns { deckKey: 'a:b', paneId: 'p1' } and parsePaneWindowLock('other:x') returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-window-protocol.ac2",
+            "title": "Given current has explorerRevealSlug 'x' and next lacks it, specPatch returns an object whose explorerRevealSlug key is present with value undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-window-protocol.ac3",
+            "title": "specPatch returns an object, and paneSpecOf returns an object, that contains no paneId and no createdAt key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-window-link",
+        "title": "Add the BroadcastChannel and Web Locks link in paneWindows/link.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:06:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6387",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/link.ts",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/link.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/paneWindows/__tests__/link.test.ts"
+          ],
+          "expected_outputs": [
+            "vitest reports 0 failed in link.test.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3",
+            "NFR-4",
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of the PRD .pan/drafts/pan-6387.md. Create components/Stage/paneWindows/link.ts with the PaneWindowLink interface, createPaneWindowLink, getPaneWindowLink and setPaneWindowLinkForTests exactly as written: hold uses locks.request with ifAvailable and a never-settling promise, held uses locks.query, whenReleased queues a request with an AbortSignal. No timers. Test with a stubbed navigator.locks (vi.stubGlobal) and no real timers; list the test file in scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "pane-window-link.ac1",
+            "title": "Given a fake navigator.locks whose query returns held [{ name: 'n1' }], held() resolves ['n1']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-window-link.ac2",
+            "title": "hold resolves false when the fake grants the callback null, and resolves true while the callback's returned promise stays pending when granted a lock",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-window-link.ac3",
+            "title": "whenReleased calls onReleased when the queued request is granted, and its cancel function aborts the request signal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-window-link.ac4",
+            "title": "With navigator.locks undefined, supportsPresence is false, held() resolves [] and hold resolves true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "read-stored-pane",
+        "title": "Export readStoredPane from the panes store to read one stored pane without loading its deck",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:06:49Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6387",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/panesStore.ts",
+            "src/dashboard/frontend/src/lib/panesStore.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/panesStore.test.ts"
+          ],
+          "expected_outputs": [
+            "vitest reports 0 failed in panesStore.test.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of the PRD .pan/drafts/pan-6387.md. In lib/panesStore.ts add the exported readStoredPane(workspaceId, paneId) after readStoredPanes (search 'function readStoredPanes'); it reads localStorage only and never touches the store state. Add the test case to lib/panesStore.test.ts."
+        },
+        "items": [
+          {
+            "id": "read-stored-pane.ac1",
+            "title": "Given pan-panes:proj holds panes h and p1 in localStorage, readStoredPane('proj', 'p1') returns pane p1 and readStoredPane('proj', 'nope') returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-stored-pane.ac2",
+            "title": "After readStoredPane('proj', 'p1') runs, usePanesStore.getState().panesByWorkspace contains no 'proj' key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "poppable-rules",
+        "title": "Decide which panes can open in a window in paneWindows/poppable.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:06:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6387",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/poppable.ts",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/poppable.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/paneWindows/__tests__/poppable.test.ts"
+          ],
+          "expected_outputs": [
+            "vitest reports 0 failed in poppable.test.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of the PRD .pan/drafts/pan-6387.md and decision D6. Create components/Stage/paneWindows/poppable.ts with POPPABLE_PANE_TYPES, the NEEDS_ISSUE set (docs, plan, commits), PoppableEnv, PaneWindowTarget and paneWindowTarget exactly as written. Add the six tests and list the test file in scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "poppable-rules.ac1",
+            "title": "paneWindowTarget returns { kind: 'pane' } for a code pane, an editor pane, a docs pane with issueId and a browser pane when nativeBrowserHost is false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "poppable-rules.ac2",
+            "title": "paneWindowTarget returns null for home, issue, terminal and files panes, for a docs pane without issueId, and for a browser pane when nativeBrowserHost is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "poppable-rules.ac3",
+            "title": "Given an agent pane whose conversation env.conversationId maps to 42, paneWindowTarget returns { kind: 'conversation', id: 42 }; given an unknown conversation it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "editor-dirty-registry",
+        "title": "Register the editor pane's unsaved state in paneWindows/dirtyPanes.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:06:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6387",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/dirtyPanes.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/EditorPane.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/EditorPane.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/panes/EditorPane.test.tsx",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "vitest reports 0 failed in EditorPane.test.tsx",
+            "lint:manual-memo exits 0 with EditorPane.tsx still at 7"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of the PRD .pan/drafts/pan-6387.md. Create components/Stage/paneWindows/dirtyPanes.ts (setPaneDirty, isPaneDirty). In EditorPane.tsx add the useEffect after the line 'const dirty = load.status === 'ready' && draft !== load.text' that calls setPaneDirty(pane.paneId, dirty) and clears it on cleanup. Add one case to EditorPane.test.tsx reusing the set-up of the test 'saves the draft with the last-read expectedMtimeMs'."
+        },
+        "items": [
+          {
+            "id": "editor-dirty-registry.ac1",
+            "title": "Given a loaded editor pane, when the user types into its textarea, then isPaneDirty(paneId) returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "editor-dirty-registry.ac2",
+            "title": "When the draft is saved, isPaneDirty(paneId) returns false; when the pane unmounts, isPaneDirty(paneId) returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "open-pane-window",
+        "title": "Open a tab in its own OS window with openPaneWindow, refusing unsaved text",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:06:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6387",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/openPaneWindow.ts",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/openPaneWindow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/paneWindows/__tests__/openPaneWindow.test.ts"
+          ],
+          "expected_outputs": [
+            "vitest reports 0 failed in openPaneWindow.test.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-12",
+            "FR-13",
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of the PRD .pan/drafts/pan-6387.md and decisions D7, D8, D13. Create components/Stage/paneWindows/openPaneWindow.ts with CONVERSATION_WINDOW_FEATURES, PANE_WINDOW_FEATURES, the exported paneHasUnsavedText (the route reuses it), paneWindowUrl and openPaneWindow exactly as written: refuse a dirty code draft or dirty editor pane with a toast, pin a reusable preview tab (explorerPreview false), flush panes persistence, read the Preview scroll under [data-pane-id], open the named window, toast when blocked. Add the seven tests (spy window.open, mock sonner) and list the test file in scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "open-pane-window.ac1",
+            "title": "openPaneWindow('proj', codePane p1, { kind: 'pane' }) opens a window through window.open with '/popout/pane?deck=proj&pane=p1', 'overdeck-pane-p1' and PANE_WINDOW_FEATURES",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-pane-window.ac2",
+            "title": "Given a [data-pane-id=\"p1\"] element holding a scrollable code-pane-markdown div at half scroll, the opened URL contains scroll=0.5000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-pane-window.ac3",
+            "title": "Given a dirty code draft or setPaneDirty('p1', true) on an editor pane, window.open receives no call, the function returns false and toast.error receives text starting 'Save '",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-pane-window.ac4",
+            "title": "Given a code pane with explorerPreview true in the store, after the call the store pane has explorerPreview false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-pane-window.ac5",
+            "title": "When window.open returns null the function returns false and shows the pop-up toast; a { kind: 'conversation', id: 7 } target opens '/popout/conversation/7' with '_blank'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-window-inbox",
+        "title": "Apply pane-window messages in the dashboard window with PaneWindowInbox mounted in App.tsx",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:06:49Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6387",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowInbox.tsx",
+            "src/dashboard/frontend/src/components/Stage/openEditorInDeck.ts",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowInbox.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/paneWindows/__tests__/PaneWindowInbox.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports 0 failed in PaneWindowInbox.test.tsx",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-8",
+            "FR-14",
+            "FR-15",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "pane-window-host",
+            "stage-wiring",
+            "pane-window-route"
+          ],
+          "parallelSafeReason": "New files plus two added lines in App.tsx; its only App.tsx sibling (pane-window-route) waits on an edge."
+        },
+        "narrative": {
+          "Action": "Follow WI-9 of the PRD .pan/drafts/pan-6387.md and decisions D5, D9, D16. Create components/Stage/openEditorInDeck.ts (openOrFocusEditorInDeck) and components/Stage/paneWindows/PaneWindowInbox.tsx with DeckOpenHandlers, registerDeckOpenHandlers, applyPaneWindowMessage and the PaneWindowInbox component exactly as written: state messages (spec, closed, bye) load the deck with ensureHome when it is not in memory; forwarded opens use the registered Stage handlers, else open at store level and call show(deckKey) except for ALL_PROJECTS_KEY. In App.tsx add the import and '<PaneWindowInbox />' directly after '<DeckNavigationProvider value={deckNavigation}>' (two lines). Never mount it in a pane window. Add the nine tests and list the test file in scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "pane-window-inbox.ac1",
+            "title": "Given pan-panes:proj in localStorage and no 'proj' deck in the store, a spec message for pane p1 loads the deck and the store pane p1 has the message's explorerPath; a field the spec dropped becomes undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-window-inbox.ac2",
+            "title": "A closed message closes the pane in the store, and a bye message with previewScroll 0.4 makes takePendingPreviewScroll(paneId) return 0.4",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-window-inbox.ac3",
+            "title": "Given no registered Stage for 'proj', an open-beside message opens a code pane for the input's rootId and path at store level and calls show('proj'); an adopt message adds the pane and calls show('proj')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-window-inbox.ac4",
+            "title": "Given registerDeckOpenHandlers('proj', handlers), an open-beside message calls handlers.openBeside with the input and show receives no call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-window-inbox.ac5",
+            "title": "App.tsx contains '<PaneWindowInbox />' as the first child of '<DeckNavigationProvider value={deckNavigation}>', and App.tsx grows by exactly two lines in this item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-window-host",
+        "title": "Track detached tabs per deck with usePaneWindowHost and render DetachedPanePlaceholder",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:06:49Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6387",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/usePaneWindowHost.ts",
+            "src/dashboard/frontend/src/components/Stage/DetachedPanePlaceholder.tsx",
+            "src/dashboard/frontend/src/components/Stage/__tests__/usePaneWindowHost.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/__tests__/usePaneWindowHost.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "vitest reports 0 failed in usePaneWindowHost.test.tsx",
+            "reactCompilerCoverage --check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-10",
+            "FR-11"
+          ],
+          "parallelSafeReason": "Only new files; it starts after its imports (protocol, link, poppable, opener, inbox) land."
+        },
+        "narrative": {
+          "Action": "Follow WI-10 of the PRD .pan/drafts/pan-6387.md and decisions D3, D4, D15. Create components/Stage/DetachedPanePlaceholder.tsx and components/Stage/usePaneWindowHost.ts exactly as written: detachedIds from 'hello' plus held() at mount, released through whenReleased; a panes-store subscription that posts dock when a detached pane id leaves the deck; registerDeckOpenHandlers re-registered after every render; canOpen, open and dock. No useMemo, useCallback or refs; no synchronous setState in an effect body. Add the nine tests and list the test file in scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "pane-window-host.ac1",
+            "title": "Given a hello message for pane p1 of deck 'proj', detachedIds contains p1; when the fake lock for p1 is released, detachedIds no longer contains p1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-window-host.ac2",
+            "title": "Given held() resolves [paneWindowLock('proj', 'p1'), paneWindowLock('other', 'p2')] at mount, detachedIds contains p1 and not p2; with supportsPresence false a hello leaves detachedIds empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-window-host.ac3",
+            "title": "When a detached pane is closed with usePanesStore.getState().closePane('proj', id), the link receives { kind: 'dock', deckKey: 'proj', paneId: id }; closing a pane that is not detached sends nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-window-host.ac4",
+            "title": "When the hook is mounted, applyPaneWindowMessage of an open-beside for 'proj' calls the hook's openBeside handler and not show; after unmount the same message calls show",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-window-host.ac5",
+            "title": "The detached tab body renders '<label> is open in another window', and when its Return to dashboard button is clicked onReturn runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-window-route",
+        "title": "Render one pane from a private popout deck at /popout/pane with StandalonePaneRoute",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:06:49Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6387",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/StandalonePaneRoute.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/__tests__/StandalonePaneRoute.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App/__tests__/StandalonePaneRoute.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports 0 failed in StandalonePaneRoute.test.tsx",
+            "reactCompilerCoverage --check exits 0 with App.tsx at 49",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-17",
+            "NFR-2",
+            "NFR-6"
+          ],
+          "parallelSafeReason": "New files plus two App.tsx lines; the inbox's App.tsx edit lands first through an edge.",
+          "acJustification": "Seven criteria: the route is the whole pane-window side (seeding, presence, sync, close paths, the D19 unsaved guard and the NFR-2 isolation), each separately testable."
+        },
+        "narrative": {
+          "Action": "Follow WI-11 of the PRD .pan/drafts/pan-6387.md and decisions D2, D8, D9, D17, D18. Create App/StandalonePaneRoute.tsx: seedPopoutDeck removes stale popout keys and writes the stored pane verbatim with the same pane id into popout:<paneId> via usePanesStore.setState (never addPane); hold the lock and say hello or show the duplicate message; forward spec, adopt and closed from a store subscription; close on dock and on Return to dashboard unless paneHasUnsavedText (then toast 'Save <label> before returning it to the dashboard.' and stay open), prevent beforeunload while unsaved (D19); post bye and clear popout keys on pagehide; render the header, renderPane inside StageDeckProvider, BrowserFloatingPlayer for the popout deck and Toaster. In App.tsx add the import and the '/popout/pane' line after the '/popout/diff' block, then run the D18 compiler checkpoint and use the combined-branch fallback if App.tsx rises above 49. Do not edit App/StandaloneRoutes.tsx and never render PaneWindowInbox here. Add the seventeen tests and list the test file in scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "pane-window-route.ac1",
+            "title": "Given pan-panes:proj holds code pane p1, the route renders p1 from panesByWorkspace['popout:p1'] with the same pane id, panesByWorkspace['proj'] stays undefined, and after an update plus flushPanesPersistence localStorage['pan-panes:proj'] is byte-identical to the seeded string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-window-route.ac2",
+            "title": "Given a stale pan-panes:popout:p1 entry, the route renders the dashboard's stored spec; a floating browser pane stored without a group keeps no group in the popout copy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-window-route.ac3",
+            "title": "When the lock is free the link receives hello; when hold resolves false the route renders 'This tab is already open in another window.'; an unknown pane id renders 'This tab is no longer open in the dashboard.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-window-route.ac4",
+            "title": "A change of pane p1 in the popout deck sends a spec message; a pane a component adds sends adopt and leaves p1 as the only non-home pane; closing p1 sends closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-window-route.ac5",
+            "title": "A dock message and the Return to dashboard button call window.close; pagehide sends bye and removes the pan-panes:popout:p1 key; a scroll=0.5 URL parameter makes takePendingPreviewScroll('p1') return 0.5",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-window-route.ac6",
+            "title": "Given the local code pane has a dirty draft, Return to dashboard and a dock message leave window.close uncalled and show a toast starting 'Save ', and a cancelable beforeunload event ends with defaultPrevented true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-window-route.ac7",
+            "title": "The route renders without ever rendering PaneWindowInbox (its mocked module records no call) (NFR-2)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tab-menu-item",
+        "title": "Add the Open in new window item to PaneTabMenu below Split down",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:06:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6387",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/PaneTabMenu.tsx",
+            "src/dashboard/frontend/src/components/Stage/__tests__/PaneTabMenu.window.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/__tests__/PaneTabMenu.window.test.tsx"
+          ],
+          "expected_outputs": [
+            "vitest reports 0 failed in PaneTabMenu.window.test.tsx"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-12 of the PRD .pan/drafts/pan-6387.md. Add the optional prop onOpenInWindow to PaneTabMenu and render a MenuItemButton with the ExternalLink icon and the text 'Open in new window' directly after the Split down item; the click calls the handler, then onClose. Add the three tests and list the test file in scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "tab-menu-item.ac1",
+            "title": "Given onOpenInWindow, the menu renders items in the order Split right, Split down, Open in new window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-menu-item.ac2",
+            "title": "Clicking Open in new window calls onOpenInWindow once and then onClose",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-menu-item.ac3",
+            "title": "Without onOpenInWindow the menu contains no 'Open in new window' item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "split-header-button",
+        "title": "Add the Open in new window button and data-pane-id to PaneLayoutView split panes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:06:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6387",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/PaneLayoutView.tsx",
+            "src/dashboard/frontend/src/components/Stage/__tests__/PaneLayoutView.popout.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/__tests__/PaneLayoutView.popout.test.tsx src/components/Stage/__tests__/PaneLayoutView.only.test.tsx",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "vitest reports 0 failed in both PaneLayoutView test files",
+            "lint:manual-memo exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-13 of the PRD .pan/drafts/pan-6387.md. Add the optional props onPopOut and canPopOut to PaneLayoutViewProps and its destructuring; render the ExternalLink icon button titled 'Open in new window' directly before the Make this the only pane button when onPopOut is given and canPopOut(pane) is true; add data-pane-id={paneId} to the pane body div (search '<div className={styles.pane} style={{ position: 'relative' }}>'). Add no manual memo. Add the four tests, copying the set-up of __tests__/PaneLayoutView.only.test.tsx, and list the test file in scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "split-header-button.ac1",
+            "title": "Given a split layout and canPopOut returning true, a pane's header renders an 'Open in new window' button immediately before the 'Make this the only pane' button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "split-header-button.ac2",
+            "title": "When that button is clicked, onPopOut receives the pane id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "split-header-button.ac3",
+            "title": "When canPopOut returns false, or onPopOut is absent, the header contains no 'Open in new window' button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "split-header-button.ac4",
+            "title": "Each rendered pane body element contains a data-pane-id attribute equal to its pane id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversation-menu-label",
+        "title": "Relabel the conversation menu's Pop out to window item as Open in new window",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:06:49Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6387",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationActionMenu.tsx",
+            "src/dashboard/frontend/src/components/Stage/PaneBar.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "! git grep -n 'Pop out to window' -- src/dashboard/frontend/src/components/CommandDeck src/dashboard/frontend/src/components/Stage/PaneBar.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the negated git grep exits 0 (no match)",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-14 of the PRD .pan/drafts/pan-6387.md and decision D12. In components/CommandDeck/ConversationActionMenu.tsx change only the text 'Pop out to window' (line 252) to 'Open in new window'. In components/Stage/PaneBar.tsx update the comment on line 51 that quotes the old label. Do not touch App/StandaloneRoutes.tsx (forbidden) or Stage/index.tsx (stage-wiring changes its comment)."
+        },
+        "items": [
+          {
+            "id": "conversation-menu-label.ac1",
+            "title": "git grep -n 'Pop out to window' -- src/dashboard/frontend/src/components/CommandDeck src/dashboard/frontend/src/components/Stage/PaneBar.tsx prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-menu-label.ac2",
+            "title": "git diff origin/main -- src/dashboard/frontend/src/components/CommandDeck/ConversationActionMenu.tsx shows exactly one changed line, and the window.open('/popout/conversation/...') call is preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stage-wiring",
+        "title": "Wire pane windows into the Stage: host hook, detached body, menu item and split-header button",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:06:49Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6387",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/index.tsx",
+            "src/dashboard/frontend/src/components/Stage/__tests__/Stage.paneWindows.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/__tests__/Stage.paneWindows.test.tsx src/components/Stage/PaneBar.test.tsx src/components/Stage/Stage.test.tsx",
+            "npm run typecheck",
+            "npm run lint",
+            "bash scripts/lint-file-size.sh",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "test -z \"$(git diff --stat origin/main -- apps/desktop src/dashboard/server)\""
+          ],
+          "expected_outputs": [
+            "vitest reports 0 failed in Stage.paneWindows.test.tsx, PaneBar.test.tsx and Stage.test.tsx",
+            "typecheck, lint, lint-file-size and reactCompilerCoverage each exit 0",
+            "the desktop/server diff check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-10",
+            "FR-11",
+            "FR-12",
+            "FR-14",
+            "FR-17",
+            "NFR-1",
+            "NFR-6"
+          ],
+          "parallelSafeReason": "Sole editor of Stage/index.tsx after render-pane-extract; every import it needs arrives through edges.",
+          "acJustification": "This is the final integration item, so it also carries the repo gates and the PRD AC-17 browser acceptance (as PAN-6389 did on codepane-wiring): an item with no diff cannot carry an Item: commit. If the agent cannot start a dashboard or browser in its workspace it states so in the commit body, relies on Stage.paneWindows.test.tsx and StandalonePaneRoute.test.tsx for these steps, and leaves the browser run to the test role's required UAT."
+        },
+        "narrative": {
+          "Action": "Follow WI-15 of the PRD .pan/drafts/pan-6387.md. In components/Stage/index.tsx: import usePaneWindowHost, DetachedPanePlaceholder and openOrFocusEditorInDeck; make openOrFocusEditorPane call openOrFocusEditorInDeck; call usePaneWindowHost directly after openBrowserBeside; move the renderPaneContent useCallback after it and render DetachedPanePlaceholder for detached ids (deps detachedIds and dockPane, not the whole host object); change the comment that quotes 'Pop out to window'; pass onPopOut and canPopOut to PaneLayoutView and onOpenInWindow to PaneTabMenu. Leave handleClosePane and handleTabDetach unchanged. Keep the manual-memo count at 34 and the file compiled by the React Compiler. Add the six tests and list the test file in scripts/frontend-test-subset.txt. Then run the repo gates and the PRD AC-17 browser check in an isolated Playwright profile (WI-17 of the PRD, including its fallback when no browser can be started)."
+        },
+        "items": [
+          {
+            "id": "stage-wiring.ac1",
+            "title": "Right-clicking a code tab shows 'Open in new window'; clicking it calls window.open with a URL starting '/popout/pane?deck=overdeck&pane='",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-wiring.ac2",
+            "title": "Right-clicking the Home tab shows a menu that contains no 'Open in new window' item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-wiring.ac3",
+            "title": "Given a hello message for an open code tab, the tab body renders '<label> is open in another window' instead of the pane body; when its lock is released the pane body renders again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-wiring.ac4",
+            "title": "Clicking Return to dashboard in the detached body sends a dock message; choosing Close tab in the menu of a detached tab removes the tab and sends dock",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-wiring.ac5",
+            "title": "wc -l on Stage/index.tsx prints a number below 898; npm run typecheck, npm run lint (with lint:manual-memo reporting Stage/index.tsx at 34), bash scripts/lint-file-size.sh and reactCompilerCoverage --check exit 0; git diff --stat origin/main -- apps/desktop src/dashboard/server prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-wiring.ac6",
+            "title": "UAT in an isolated Playwright profile (scratch project with wiki/overview.md, 80 lines, linking to wiki/b.md): given overview.md in Preview scrolled half-way, when Open in new window is chosen, then a /popout/pane page renders the Preview scrolled away from the top with no sidebar and no tab bar, and the dashboard tab shows 'overview.md is open in another window'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-wiring.ac7",
+            "title": "UAT: when a line is appended to wiki/overview.md on disk, the pane window renders it without a reload; when the link to b.md is followed there and the window is closed, the dashboard tab renders b.md in Preview",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-wiring.ac8",
+            "title": "UAT: given an open pane window, reloading the dashboard shows the tab detached again and Return to dashboard in the dashboard closes the window; with another project shown, a link followed in the window survives closing it and switching back",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-wiring.ac9",
+            "title": "UAT: a file tab with one typed unsaved character opens no window and shows a toast starting 'Save'; a pane window with typed unsaved text stays open on Return to dashboard and shows a toast starting 'Save'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-pane-windows",
+        "title": "Document pane windows in the user docs, the architecture and desktop docs, and the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:06:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6387",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/mission-control.mdx",
+            "features/file-explorer.mdx",
+            "concepts.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/DESKTOP-APP.md",
+            "changelog.d/pan-6387.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "! git grep -n 'Pop out to window' -- concepts.mdx features docs"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0",
+            "the negated git grep exits 0 (no match)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6",
+            "FR-12",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-16 of the PRD .pan/drafts/pan-6387.md. Add the section '### A tab in its own window' to features/mission-control.mdx after '### All projects and side-by-side conversations'; add the one-sentence pointer to the '## Markdown preview' section of features/file-explorer.mdx; replace '**Pop out to window**' in concepts.mdx; add the '**Pane windows (PAN-6387).**' paragraph under '### Stage seams' in docs/DASHBOARD-ARCHITECTURE.md; add the pane-window sentence under '### Window security' in docs/DESKTOP-APP.md; create changelog.d/pan-6387.md under '#### New'. Then run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-pane-windows.ac1",
+            "title": "features/mission-control.mdx contains the heading '### A tab in its own window', which names Open in new window, Return to dashboard, the pop-up permission prompt, the save-first rule and the tabs that cannot open yet (Home, issue tabs, pipeline agent tabs, desktop Browser tabs)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-pane-windows.ac2",
+            "title": "The '## Markdown preview' section of features/file-explorer.mdx contains a link to /features/mission-control#a-tab-in-its-own-window, and git grep -n 'Pop out to window' -- concepts.mdx features docs prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-pane-windows.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains '**Pane windows (PAN-6387).**' naming /popout/pane, popout:<paneId>, the lock prefix overdeck.pane-window:, the channel overdeck.pane-windows, its nine message kinds and PaneWindowInbox; docs/DESKTOP-APP.md under '### Window security' names /popout/pane",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-pane-windows.ac4",
+            "title": "changelog.d/pan-6387.md exists with a '#### New' entry linking #6387, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "render-pane-extract",
+        "to": "pane-window-route",
+        "type": "blocks"
+      },
+      {
+        "from": "render-pane-extract",
+        "to": "stage-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "preview-scroll",
+        "to": "open-pane-window",
+        "type": "blocks"
+      },
+      {
+        "from": "preview-scroll",
+        "to": "pane-window-inbox",
+        "type": "blocks"
+      },
+      {
+        "from": "preview-scroll",
+        "to": "pane-window-route",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-window-protocol",
+        "to": "pane-window-link",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-window-protocol",
+        "to": "open-pane-window",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-window-protocol",
+        "to": "pane-window-inbox",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-window-protocol",
+        "to": "pane-window-host",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-window-protocol",
+        "to": "pane-window-route",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-window-link",
+        "to": "pane-window-inbox",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-window-link",
+        "to": "pane-window-host",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-window-link",
+        "to": "pane-window-route",
+        "type": "blocks"
+      },
+      {
+        "from": "read-stored-pane",
+        "to": "pane-window-route",
+        "type": "blocks"
+      },
+      {
+        "from": "poppable-rules",
+        "to": "open-pane-window",
+        "type": "blocks"
+      },
+      {
+        "from": "poppable-rules",
+        "to": "pane-window-host",
+        "type": "blocks"
+      },
+      {
+        "from": "editor-dirty-registry",
+        "to": "open-pane-window",
+        "type": "blocks"
+      },
+      {
+        "from": "open-pane-window",
+        "to": "pane-window-host",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-window-inbox",
+        "to": "pane-window-host",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-window-inbox",
+        "to": "pane-window-route",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-window-inbox",
+        "to": "stage-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-window-host",
+        "to": "stage-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-menu-item",
+        "to": "stage-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "split-header-button",
+        "to": "stage-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "open-pane-window",
+        "to": "pane-window-route",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-window-route",
+        "to": "stage-wiring",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
