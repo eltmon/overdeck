@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6386",
   "created": "2026-12-10T14:25:09.624Z",
-  "updated": "2026-12-10T14:51:44.715Z",
+  "updated": "2026-12-10T14:51:52.020Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "output-path-guard.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T14:51:44.715Z"
+    },
+    "output-tail-reader": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6386",
+      "claimedAt": "2026-12-10T14:51:52.020Z"
     }
   }
 }
