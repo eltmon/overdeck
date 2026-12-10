@@ -6,7 +6,7 @@ import type { PanRpcProtocolClient } from '../../lib/wsTransport';
 import { transportForConversation } from '../../lib/linkedConversation';
 import { fetchWithTimeout } from '../../lib/apiFetch';
 import type { Conversation } from '../CommandDeck/ConversationList';
-import type { ChatMessage, CompactBoundary, ContextUsage, ConversationEvent, ConversationWindow, ProposedPlan, SubagentSummary, WorkLogEntry } from './chat-types';
+import type { BackgroundTaskOutput, ChatMessage, CompactBoundary, ContextUsage, ConversationEvent, ConversationWindow, ProposedPlan, SubagentSummary, WorkLogEntry } from './chat-types';
 import { mergeWindowIntoCache, resumePayloadFromCache } from './conversationHistory';
 import { mergeFetchedMessages } from './messagesQuery';
 
@@ -57,6 +57,8 @@ export interface ConversationMessagesCache {
   workLog: WorkLogEntry[];
   streaming: boolean;
   subagents?: SubagentSummary[];
+  /** PAN-6386: background Bash tasks, upserted by `toolUseId`; newest 50 kept. */
+  backgroundTasks?: BackgroundTaskOutput[];
   discovering?: boolean;
   totalCost?: number;
   proposedPlan?: ProposedPlan;
@@ -65,6 +67,20 @@ export interface ConversationMessagesCache {
   contextUsage?: ContextUsage | null;
   /** PAN-4558: cursor and transcript id of the loaded window; older rows page in from `history.cursor`. */
   history?: ConversationWindow;
+}
+
+const BACKGROUND_TASKS_MAX = 50;
+
+/** Replaces entries with the same `toolUseId` in place, appends new ones, keeps the last 50. */
+export function mergeBackgroundTasks(
+  previous: BackgroundTaskOutput[] | undefined,
+  incoming: BackgroundTaskOutput[],
+): BackgroundTaskOutput[] {
+  const merged = new Map<string, BackgroundTaskOutput>();
+  for (const task of previous ?? []) merged.set(task.toolUseId, task);
+  for (const task of incoming) merged.set(task.toolUseId, task);
+  const all = Array.from(merged.values());
+  return all.length > BACKGROUND_TASKS_MAX ? all.slice(all.length - BACKGROUND_TASKS_MAX) : all;
 }
 
 export function applyConversationMessagesEvent(
@@ -88,6 +104,15 @@ export function applyConversationMessagesEvent(
       streaming: previous?.streaming ?? true,
       ...previous,
       subagents: event.subagents,
+    };
+  }
+  if (event.kind === 'backgroundTasks') {
+    return {
+      messages: previous?.messages ?? [],
+      workLog: previous?.workLog ?? [],
+      streaming: previous?.streaming ?? true,
+      ...previous,
+      backgroundTasks: mergeBackgroundTasks(previous?.backgroundTasks, event.tasks),
     };
   }
 
@@ -118,6 +143,16 @@ export function applyConversationMessagesEvent(
           workLog: mergeById(previous?.workLog ?? [], event.workLog),
           history: previous?.history,
         };
+  // PAN-6386: a fork switch sends a reset (or a windowed snapshot naming a
+  // different transcript) carrying copied Bash toolUseIds from the parent
+  // session; keeping the parent's background tasks would show the parent's
+  // output on the fork's cards, so they are cleared and the server re-sends
+  // the fork's own tasks after the reset.
+  const transcriptChanged =
+    event.window?.transcript !== undefined
+    && previous?.history?.transcript !== undefined
+    && event.window.transcript !== previous.history.transcript;
+  const clearBackgroundTasks = event.reset === true || transcriptChanged;
   return {
     ...previous,
     ...rows,
@@ -129,6 +164,7 @@ export function applyConversationMessagesEvent(
       : mergeById(previous?.compactBoundaries ?? [], event.compactBoundaries ?? []),
     contextUsage: 'contextUsage' in event ? event.contextUsage : previous?.contextUsage,
     discovering: false,
+    backgroundTasks: clearBackgroundTasks ? undefined : previous?.backgroundTasks,
   };
 }
 
