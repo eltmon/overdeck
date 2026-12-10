@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6386",
   "created": "2026-12-10T14:25:09.624Z",
-  "updated": "2026-12-10T15:02:00.186Z",
+  "updated": "2026-12-10T15:02:09.478Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,6 +104,11 @@
     "task-scanner.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T15:02:00.186Z"
+    },
+    "task-poller": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6386",
+      "claimedAt": "2026-12-10T15:02:09.477Z"
     }
   }
 }
