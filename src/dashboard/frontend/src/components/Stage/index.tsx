@@ -40,16 +40,9 @@ import { useStageShortcuts } from './useStageShortcuts'
 import { TerminalDrawer } from '../terminal/TerminalDrawer'
 import { useTerminalStateStore, selectThreadTerminalState } from '../terminal/terminalStateStore'
 import { PENDING_TERMINAL_EVENT, peekPendingTerminal } from '../home/pendingTerminal'
-import { TerminalPane } from './panes/TerminalPane'
-import { CommitsPane } from './panes/CommitsPane'
-import { PlanPane } from './panes/PlanPane'
-import { DocsPane } from './panes/DocsPane'
-import { AgentPane } from './panes/AgentPane'
-import { BrowserPane } from './panes/BrowserPane'
 import { BrowserFloatingPlayer } from './BrowserFloatingPlayer'
-import { EditorPane } from './panes/EditorPane'
-import { CodePaneSlot } from '../explorer/code/CodePaneSlot'
-import type { StageContext, PaneWrapperProps, StageApi } from './types'
+import type { StageContext, StageApi } from './types'
+import { renderPane } from './renderPane'
 import { StageDeckProvider, type StageDeckContextValue, type OpenBesideInput, type OpenBrowserBesideInput, type OpenDockInput } from './StageDeckContext'
 import { layoutBeside } from './stageBesideLayout'
 import { openCodePane } from '../explorer/openCodePane'
@@ -100,44 +93,6 @@ const PANE_LABELS: Record<PaneType, string> = {
   browser: 'Web',
   editor: 'Editor',
   code: 'File',
-}
-
-/** Safe fallback for pane types whose wrapper has not been built yet. */
-function PanePlaceholder({ pane }: PaneWrapperProps) {
-  return (
-    <div className={styles.placeholder} data-pane-type={pane.paneType}>
-      <div className={styles.placeholderTitle}>{pane.label}</div>
-      <div className={styles.placeholderHint}>
-        This {pane.paneType} pane is not implemented yet.
-      </div>
-    </div>
-  )
-}
-
-/** Dispatch a non-home/non-issue pane to its wrapper. The home and issue panes
- * are composed by the caller's render props (they need project/issue data), so
- * they are handled before this. */
-function renderPane(pane: WorkspacePane, ctx: StageContext) {
-  switch (pane.paneType) {
-    case 'terminal':
-      return <TerminalPane pane={pane} ctx={ctx} />
-    case 'commits':
-      return <CommitsPane pane={pane} ctx={ctx} />
-    case 'plan':
-      return <PlanPane pane={pane} ctx={ctx} />
-    case 'docs':
-      return <DocsPane pane={pane} ctx={ctx} />
-    case 'agent':
-      return <AgentPane pane={pane} ctx={ctx} />
-    case 'browser':
-      return <BrowserPane pane={pane} ctx={ctx} />
-    case 'editor':
-      return <EditorPane pane={pane} ctx={ctx} />
-    case 'code':
-      return <CodePaneSlot pane={pane} ctx={ctx} />
-    default:
-      return <PanePlaceholder pane={pane} ctx={ctx} />
-  }
 }
 
 /** A bare Claude Code session UUID, the `<session-id>.jsonl` file stem. */
