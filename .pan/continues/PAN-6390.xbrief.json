@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6390",
   "created": "2026-12-10T15:23:06.902Z",
-  "updated": "2026-12-10T16:52:41.458Z",
+  "updated": "2026-12-10T16:52:49.104Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -258,6 +258,11 @@
     "wiki-cli-ingest.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T16:52:41.458Z"
+    },
+    "wiki-skill": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6390",
+      "claimedAt": "2026-12-10T16:52:49.104Z"
     }
   }
 }
