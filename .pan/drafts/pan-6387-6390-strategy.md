@@ -1,10 +1,10 @@
 # Strategy for PAN-6387, PAN-6388, PAN-6389, PAN-6390 and PAN-6400
 
 **Issues:** [PAN-6387](https://github.com/eltmon/overdeck/issues/6387) (pop out a tab into its own window), [PAN-6388](https://github.com/eltmon/overdeck/issues/6388) (browse wikis and OKF bundles like a site), [PAN-6389](https://github.com/eltmon/overdeck/issues/6389) (a Preview link opens in Edit), [PAN-6390](https://github.com/eltmon/overdeck/issues/6390) (the `/wiki` skill with a reading path), [PAN-6400](https://github.com/eltmon/overdeck/issues/6400) (artifacts and their diagrams in a wiki).
-**PRDs:** [pan-6387.md](pan-6387.md), [pan-6388.md](pan-6388.md), [pan-6389.md](pan-6389.md), [pan-6390.md](pan-6390.md), [pan-6400.md](pan-6400.md).
+**PRDs:** [pan-6387.md](pan-6387.md), [pan-6388.md](pan-6388.md), [pan-6389.md](pan-6389.md), [pan-6390.md](pan-6390.md), [pan-6400.md](pan-6400.md), and for the follow-up [PAN-6403](https://github.com/eltmon/overdeck/issues/6403) (the standalone viewer) [pan-6403.md](pan-6403.md).
 **Written:** 2026-12-10 at base `fbd2dd5d1ad`. Every claim about existing code was checked at that commit.
 
-The operator filed the first four issues together and added PAN-6400 the same day. They are one feature seen from five sides: read a set of linked Markdown pages like a website (6389, 6388), on a second monitor if you like (6387), have a skill that builds such a set with a reading order (6390), and give it pictures with known sources (6400). A sixth request made during planning, a standalone viewer (`npx @overdeck/okf <path>`), is filed as [PAN-6403](https://github.com/eltmon/overdeck/issues/6403) and has no PRD yet; this document says how the other five leave room for it.
+The operator filed the first four issues together and added PAN-6400 the same day. They are one feature seen from five sides: read a set of linked Markdown pages like a website (6389, 6388), on a second monitor if you like (6387), have a skill that builds such a set with a reading order (6390), and give it pictures with known sources (6400). A sixth request made during planning, a standalone viewer (`npx @overdeck/okf <path>`), is filed as [PAN-6403](https://github.com/eltmon/overdeck/issues/6403); its PRD is [pan-6403.md](pan-6403.md), and it starts when PAN-6388 has merged (see Order).
 
 ## Glossary
 
@@ -105,6 +105,8 @@ Why S4 is TypeScript in `src/lib` and not a script inside the skill: the dashboa
 
 Do not run 6387 and 6388 at the same time: both add a pane-rendering branch and a menu entry in `components/Stage/`.
 
+5. **Start PAN-6403 when PAN-6388 has merged.** It mounts 6388's `WikiView` with an HTTP-backed `WikiSource` (S8) on a server built from `src/lib/wiki/` (S4), and it adds one optional prop to `WikiView`. It also adds a doc host seam to the Markdown renderer (`components/chat/docHost.tsx`) that 6389, 6400 and 6388 must have finished editing first.
+
 ## TENET-10
 
 **None of the five issues is pipeline machinery.** Checked against the rule's list:
@@ -115,6 +117,8 @@ Do not run 6387 and 6388 at the same time: both add a pane-rendering branch and 
 - PAN-6400 adds library code, CLI verbs, skill text and two preview components. Its skill steps tell an agent to start subagents; that is skill text, not a change to the agents runtime.
 
 All five can go through `pan start`.
+
+**PAN-6403 is not pipeline machinery either.** It adds a library module, a package, a frontend seam and a CLI flag. It does change the release path (`src/cli/commands/release.ts` gets a fourth manifest and `.github/workflows/release.yml` a guarded publish step); both changes are additive. Its first publish needs a one-time npm sign-in by the operator after the merge; until then the release workflow warns and skips that package.
 
 ## Decisions taken here
 
@@ -132,7 +136,7 @@ All five can go through `pan start`.
 
 | Issue | What | Why it is separate |
 | --- | --- | --- |
-| [PAN-6403](https://github.com/eltmon/overdeck/issues/6403) | A standalone viewer: `npx @overdeck/okf <path>` starts a local read-only server and shows only the wiki view. Also the home of `pan knowledge open --native`, which PAN-6388 asked for. | It needs a new published package, a second frontend entry and a search that works without git. It depends on PAN-6388 (S8) and PAN-6390 (S4). No PRD yet. |
+| [PAN-6403](https://github.com/eltmon/overdeck/issues/6403) | A standalone viewer: `npx @overdeck/okf <path>` starts a local read-only server and shows only the wiki view. Also the home of `pan knowledge open --native`, which PAN-6388 asked for. | It needs a new published package, a second frontend entry and a search that works without git. It depends on PAN-6388 (S8) and PAN-6390 (S4). PRD: [pan-6403.md](pan-6403.md). |
 | [PAN-6404](https://github.com/eltmon/overdeck/issues/6404) | Pop out Home, issue and pipeline agent tabs, and native-render Browser tabs in the desktop app. | Home and issue tabs render through props only the Command Deck page computes; native browser tabs need Electron main-process work. PAN-6387's own text allows the phasing. |
 | [PAN-6405](https://github.com/eltmon/overdeck/issues/6405) | An **Extract** button in the wiki tab that runs `/okf extract` for the current page. | It starts an agent run from a viewer; it needs its own design for where the answer goes. |
 | [eltmon/okf#13](https://github.com/eltmon/okf/issues/13) | The okf skill learns the reading path (`toc.md`) and the diagram asset convention. | The okf skill is vendored; it changes in `eltmon/okf` and is re-vendored by tag. PAN-6390 and PAN-6400 ship bridges that need no okf change. |
