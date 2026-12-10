@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6363",
   "created": "2026-12-09T23:51:10.947Z",
-  "updated": "2026-12-10T00:36:34.474Z",
+  "updated": "2026-12-10T00:37:09.822Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -158,9 +158,26 @@
       "doneAt": "2026-12-10T00:29:26.759Z"
     },
     "wi6-tools": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6363",
-      "claimedAt": "2026-12-10T00:36:34.474Z"
+      "claimedAt": "2026-12-10T00:36:34.474Z",
+      "doneAt": "2026-12-10T00:37:09.821Z"
+    },
+    "wi6-tools.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:37:09.821Z"
+    },
+    "wi6-tools.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:37:09.821Z"
+    },
+    "wi6-tools.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:37:09.821Z"
+    },
+    "wi6-tools.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:37:09.821Z"
     }
   }
 }
