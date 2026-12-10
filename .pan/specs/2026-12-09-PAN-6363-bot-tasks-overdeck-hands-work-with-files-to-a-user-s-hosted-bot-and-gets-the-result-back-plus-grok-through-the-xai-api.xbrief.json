@@ -4,17 +4,17 @@
     "created": "2026-12-09T23:34:36Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6363: Bot tasks — Overdeck hands work (with files) to a user's hosted bot and gets the result back",
-    "updated": "2026-12-09T23:43:21.492Z"
+    "updated": "2026-12-09T23:45:00.268Z"
   },
   "plan": {
     "id": "pan-6363",
     "title": "Bot tasks: Overdeck hands work (with files) to a user's hosted bot and gets the result back, plus Grok through the xAI API",
-    "status": "proposed",
+    "status": "running",
     "uid": "6af98ab0-b592-41ed-bab2-258c02bb7183",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-09T23:34:36Z",
-    "updated": "2026-12-09T23:43:21.492Z",
+    "updated": "2026-12-09T23:45:00.268Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6363",
@@ -873,5 +873,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
