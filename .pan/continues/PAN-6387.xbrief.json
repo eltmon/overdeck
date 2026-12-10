@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6387",
   "created": "2026-12-10T18:16:34.554Z",
-  "updated": "2026-12-10T18:33:03.889Z",
+  "updated": "2026-12-10T18:37:12.507Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -214,9 +214,38 @@
       "doneAt": "2026-12-10T18:32:59.686Z"
     },
     "pane-window-route": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6387",
-      "claimedAt": "2026-12-10T18:33:03.889Z"
+      "claimedAt": "2026-12-10T18:33:03.889Z",
+      "doneAt": "2026-12-10T18:37:12.507Z"
+    },
+    "pane-window-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:12.507Z"
+    },
+    "pane-window-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:12.507Z"
+    },
+    "pane-window-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:12.507Z"
+    },
+    "pane-window-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:12.507Z"
+    },
+    "pane-window-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:12.507Z"
+    },
+    "pane-window-route.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:12.507Z"
+    },
+    "pane-window-route.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:37:12.507Z"
     }
   }
 }
