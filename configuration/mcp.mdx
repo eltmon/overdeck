@@ -1070,6 +1070,29 @@ message" level because a report puts text into your conversation. A task that
 is already claimed is being worked on by another chat of the same bot: the
 bot should not redo it unless `claimedAt` is more than 2 hours old.
 
+**Checking for tasks.** A bot does not check for tasks on its own. Bots with
+the Overdeck plugin or skill (the Grok Bot plugin, the ChatGPT directory
+package) read the skill's "Overdeck tasks" section. A bot added as a custom
+connector reads only tool descriptions, so Connect a bot and the Bots page
+show a paragraph to paste into the bot's custom instructions. It tells the bot
+to call `list_bot_tasks` at the start of every chat and when you ask it to
+check its Overdeck tasks, and says that a task never permits answering
+approvals or starting or stopping work. Where a vendor's scheduled runs were
+verified live to call Overdeck, the dialog also gives a schedule prompt;
+otherwise ask the bot "Check your Overdeck tasks."
+
+**Live checks.** The lead conversation runs these checks on the operator's
+screen
+([runbook](https://github.com/eltmon/overdeck/blob/main/integrations/grok-bot/docs/bot-tasks-checkpoint.md),
+tracked in [#6377](https://github.com/eltmon/overdeck/issues/6377)), and this
+table records each result with its date.
+
+| Check | Grok Bot | ChatGPT |
+| --- | --- | --- |
+| A scheduled run calls Overdeck | Not run yet | Not run yet |
+| Fetches a 4-minute MP4 from a file link | Not run yet | Not run yet |
+| Posts a video and reports the links (end to end) | Not run yet | Not planned |
+
 **File links.** A claim answers one link per file:
 `https://<machine address>/mcp/bot-file?t=<token>`. The address is this
 machine's own relay address while the relay tunnel is online, else the Funnel

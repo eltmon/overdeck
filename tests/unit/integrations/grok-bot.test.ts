@@ -3,7 +3,15 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { connectMessage } from '../../../src/dashboard/frontend/src/components/Settings/anywhere/connectMessage';
-import { defaultBotName, oauthIssueCommand, xaiExample, PUBLIC_MCP_PLACEHOLDER_URL } from '../../../src/dashboard/frontend/src/components/Settings/anywhere/botSnippets';
+import {
+  BOT_TASKS_INSTRUCTIONS,
+  BOT_TASKS_LEVEL_NOTE,
+  botTaskSchedule,
+  defaultBotName,
+  oauthIssueCommand,
+  xaiExample,
+  PUBLIC_MCP_PLACEHOLDER_URL,
+} from '../../../src/dashboard/frontend/src/components/Settings/anywhere/botSnippets';
 import { registrationFor, registrationLines } from '../../../src/lib/mcp/connector/connect-output.js';
 
 // PAN-4956 W-INT4 WI-2 (AC-2), WI-5 (AC-5): the Grok Bot plugin manifest, mcp.json, LICENSE,
@@ -130,6 +138,22 @@ describe('integrations/grok-bot README', () => {
     );
     expect(readme).toContain(readFileSync(mcpJsonPath, 'utf-8').trimEnd());
     expect(readme).toContain(registrationLines('grok-bot', registrationFor({ version: ROOT_VERSION, env: {} })).slice(1).join('\n'));
+  });
+
+  it('gives the Overdeck tasks setup between Public MCP and the xAI API (PAN-6366)', () => {
+    const readme = readFileSync(readmePath, 'utf-8');
+
+    const tasks = readme.indexOf('## Overdeck tasks');
+    expect(tasks).toBeGreaterThan(readme.indexOf('## Grok Bot over Public MCP'));
+    expect(tasks).toBeLessThan(readme.indexOf('## xAI API'));
+    expect(readme).toContain(BOT_TASKS_INSTRUCTIONS);
+    expect(readme).toContain(BOT_TASKS_LEVEL_NOTE);
+    expect(readme).toContain('docs/bot-tasks-checkpoint.md');
+    expect(readme).toContain('Read only, or Can message if Grok Bot should do Overdeck tasks');
+    expect(readme).not.toContain('Read only unless you want more');
+    const schedule = botTaskSchedule('grok-bot');
+    if (schedule !== null) expect(readme).toContain(schedule.prompt);
+    else expect(readme).toContain('not been verified live');
   });
 });
 

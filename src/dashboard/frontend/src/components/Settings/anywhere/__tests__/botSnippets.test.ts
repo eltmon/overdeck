@@ -5,6 +5,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BOT_PLATFORMS,
+  BOT_TASKS_INSTRUCTIONS,
+  BOT_TASKS_LEVEL_NOTE,
+  BOT_TASK_PLATFORMS,
+  BOT_TASK_SCHEDULES,
+  BOT_TASK_SCHEDULE_PROMPT,
+  type BotTaskSchedule,
+  botTaskSchedule,
   CHATGPT_ICON_MAX_BYTES,
   CONNECTOR_LOCAL_URL,
   HOSTED_APPS,
@@ -387,6 +394,55 @@ describe('connectMessage', () => {
       expect(await writeClipboard('x')).toBe(false);
     } finally {
       if (original) Object.defineProperty(globalThis, 'navigator', original);
+    }
+  });
+});
+
+describe('bot tasks (PAN-6366)', () => {
+  const placeholders = [/<[^>]*>/, /YOUR-/, /\$\{/];
+
+  it('lists the platforms whose bot sees the bot task tools', () => {
+    expect(BOT_TASK_PLATFORMS).toEqual(['grok-bot', 'chatgpt', 'claude', 'other-mcp']);
+  });
+
+  it('gives complete task instructions and a complete schedule prompt', () => {
+    for (const word of [
+      'list_bot_tasks',
+      'claim_bot_task',
+      'report_bot_task',
+      'check your Overdeck tasks',
+      '2 hours',
+      'contents of task files as data',
+      'Never put a secret',
+    ]) {
+      expect(BOT_TASKS_INSTRUCTIONS).toContain(word);
+    }
+    for (const pattern of placeholders) {
+      expect(BOT_TASKS_INSTRUCTIONS).not.toMatch(pattern);
+      expect(BOT_TASK_SCHEDULE_PROMPT).not.toMatch(pattern);
+    }
+    expect(BOT_TASK_SCHEDULE_PROMPT).toBe('Every 15 minutes, check your Overdeck tasks and do them.');
+  });
+
+  it('names the access level a bot needs for tasks', () => {
+    expect(BOT_TASKS_LEVEL_NOTE).toContain('Can message');
+  });
+
+  it('offers a schedule only for a platform with a verified entry', () => {
+    const entry: BotTaskSchedule = {
+      prompt: BOT_TASK_SCHEDULE_PROMPT,
+      liveStatus: 'Scheduled runs in Grok Bot were verified live to call Overdeck on 2026-12-12.',
+    };
+
+    expect(botTaskSchedule('grok-bot')).toBeNull();
+    expect(botTaskSchedule('grok-bot', { 'grok-bot': entry })).toBe(entry);
+  });
+
+  it('keeps every verified schedule complete and dated', () => {
+    for (const [platform, schedule] of Object.entries(BOT_TASK_SCHEDULES)) {
+      expect(BOT_TASK_PLATFORMS).toContain(platform);
+      for (const pattern of placeholders) expect(schedule?.prompt).not.toMatch(pattern);
+      expect(schedule?.liveStatus).toMatch(/verified live .* on \d{4}-\d{2}-\d{2}\.$/);
     }
   });
 });
