@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6403",
   "created": "2026-12-10T22:08:52.475Z",
-  "updated": "2026-12-10T22:17:09.925Z",
+  "updated": "2026-12-10T22:19:59.012Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -130,9 +130,26 @@
       "doneAt": "2026-12-10T22:17:04.810Z"
     },
     "doc-host-seam": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6403",
-      "claimedAt": "2026-12-10T22:17:09.925Z"
+      "claimedAt": "2026-12-10T22:17:09.925Z",
+      "doneAt": "2026-12-10T22:19:59.012Z"
+    },
+    "doc-host-seam.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:19:59.012Z"
+    },
+    "doc-host-seam.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:19:59.012Z"
+    },
+    "doc-host-seam.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:19:59.012Z"
+    },
+    "doc-host-seam.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:19:59.012Z"
     }
   }
 }
