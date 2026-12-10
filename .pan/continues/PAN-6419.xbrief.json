@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6419",
   "created": "2026-12-10T23:45:32.119Z",
-  "updated": "2026-12-10T23:47:59.158Z",
+  "updated": "2026-12-10T23:48:06.803Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "gate-row.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T23:47:59.158Z"
+    },
+    "refusal-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6419",
+      "claimedAt": "2026-12-10T23:48:06.803Z"
     }
   }
 }
