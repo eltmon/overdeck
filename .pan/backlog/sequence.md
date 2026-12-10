@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T19:31:50Z · model: claude-opus-5-5 · open: 808_
+_Last sequenced: 2026-12-10T20:28:01Z · model: claude-opus-5-5 · open: 808_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -611,7 +611,7 @@ _Last sequenced: 2026-12-10T19:31:50Z · model: claude-opus-5-5 · open: 808_
 | 587 | PAN-4409 | M | medium | ok |  |  | Overdeck integration on OKF v0.2.0 (injector trust tiers, new verbs); blocked on external eltmon/okf#9 |
 | 588 | PAN-4410 | M | medium | ok |  | PAN-4409 | Migrate eltmon/overdeck-knowledge to OKF v0.2 and refresh stale concepts; last link in the OKF chain |
 | 589 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
-| 589 | PAN-6388 | L | medium | ok |  |  | Detect Karpathy-style wikis and OKF bundles and browse them as a site (links, history, backlinks, search) instead of per-file previews. |
+| 589 | PAN-6388 | L | medium | ok |  | PAN-6387, PAN-6400 | Detect Karpathy-style wikis and OKF bundles and browse them as a site (links, history, backlinks, search) instead of per-file previews. |
 | 590 | PAN-4878 | XS | low | ok |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
 | 590 | PAN-6387 | M | medium | ok |  |  | Add Open in new window to dashboard tabs (file, Browser, conversation), reusing the detachable-terminal path; state stays live. |
 | 591 | PAN-1754 | M | medium | ok |  |  | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
@@ -1143,7 +1143,7 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T19:31:50Z",
+  "generatedAt": "2026-12-10T20:28:01Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 808,
@@ -8898,7 +8898,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "importance": "medium",
       "score": 44,
       "condition": "ok",
-      "dependsOn": [],
+      "dependsOn": [
+        "PAN-6387",
+        "PAN-6400"
+      ],
       "why": "Detect Karpathy-style wikis and OKF bundles and browse them as a site (links, history, backlinks, search) instead of per-file previews.",
       "rationale": "New self-contained feature with a clear proposal; ranked beside the OKF v0.2 integration work it builds on, below substrate and pipeline fixes.",
       "gate": "auto",
@@ -12689,17 +12692,17 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
     },
     {
       "from": "PAN-6387",
-      "to": "PAN-6404",
+      "to": "PAN-6388",
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
     },
     {
-      "from": "PAN-6388",
-      "to": "PAN-6400",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
+      "from": "PAN-6387",
+      "to": "PAN-6404",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
     },
     {
       "from": "PAN-6388",
@@ -12795,6 +12798,13 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
     {
       "from": "PAN-6396",
       "to": "PAN-6397",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6400",
+      "to": "PAN-6388",
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
