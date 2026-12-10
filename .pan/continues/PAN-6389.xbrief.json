@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6389",
   "created": "2026-12-10T15:20:03.622Z",
-  "updated": "2026-12-10T15:41:40.024Z",
+  "updated": "2026-12-10T15:41:54.062Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "pane-spec-view.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T15:41:40.023Z"
+    },
+    "doc-history": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6389",
+      "claimedAt": "2026-12-10T15:41:54.062Z"
     }
   }
 }
