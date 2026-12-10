@@ -29,8 +29,17 @@ function fail(message) {
   process.exit(1);
 }
 
+// npm is npm.cmd on Windows, which only a shell can run (as in apps/desktop/scripts/build-for-publish.mjs).
+const isWindows = process.platform === 'win32';
+const npmCmd = isWindows ? 'npm.cmd' : 'npm';
+
 function run(command, args, opts = {}) {
-  const result = spawnSync(command, args, { cwd: packageDir, encoding: 'utf8', stdio: opts.capture ? 'pipe' : 'inherit' });
+  const result = spawnSync(command, args, {
+    cwd: packageDir,
+    encoding: 'utf8',
+    stdio: opts.capture ? 'pipe' : 'inherit',
+    shell: opts.shell === true,
+  });
   if (result.error) fail(`${command} ${args.join(' ')}: ${result.error.message}`);
   if (result.status !== 0) {
     if (opts.capture) process.stderr.write(result.stderr ?? '');
@@ -50,7 +59,7 @@ cpSync(viewerDir, webDist, { recursive: true });
 
 run(process.execPath, [join(repoRoot, 'scripts', 'lint-dist-externals.mjs'), '--root', packageDir]);
 
-const packJson = run('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { capture: true });
+const packJson = run(npmCmd, ['pack', '--dry-run', '--json', '--ignore-scripts'], { capture: true, shell: isWindows });
 const [entry] = JSON.parse(packJson);
 const sizeCheck = checkOkfPackSize(entry ?? {});
 console.log(`[okf build] ${sizeCheck.message}`);
