@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6362",
   "created": "2026-12-10T00:04:07.580Z",
-  "updated": "2026-12-10T00:19:53.462Z",
+  "updated": "2026-12-10T00:36:08.242Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,9 +54,30 @@
       "doneAt": "2026-12-10T00:19:42.488Z"
     },
     "appchrome-mounts": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6362",
-      "claimedAt": "2026-12-10T00:19:53.462Z"
+      "claimedAt": "2026-12-10T00:19:53.462Z",
+      "doneAt": "2026-12-10T00:36:08.242Z"
+    },
+    "appchrome-mounts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:36:08.242Z"
+    },
+    "appchrome-mounts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:36:08.242Z"
+    },
+    "appchrome-mounts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:36:08.242Z"
+    },
+    "appchrome-mounts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:36:08.242Z"
+    },
+    "appchrome-mounts.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:36:08.242Z"
     }
   }
 }
