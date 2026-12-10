@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6400",
   "created": "2026-12-10T18:24:07.823Z",
-  "updated": "2026-12-10T18:42:52.836Z",
+  "updated": "2026-12-10T18:43:33.541Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -220,6 +220,11 @@
     "gallery.ac3": {
       "status": "completed",
       "doneAt": "2026-12-10T18:42:52.836Z"
+    },
+    "lint-rules": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:43:33.541Z"
     }
   }
 }
