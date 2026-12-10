@@ -48,6 +48,7 @@ jobs:
           root_v=$(node -p "require('./package.json').version")
           desktop_v=$(node -p "require('./apps/desktop/package.json').version")
           contracts_v=$(node -p "require('./packages/contracts/package.json').version")
+          okf_v=$(node -p "require('./packages/okf/package.json').version")
           notes_path=".release/${tag}.md"
 
           fail=0
@@ -61,6 +62,10 @@ jobs:
           fi
           if [ "$contracts_v" != "$expected" ]; then
             echo "::error::packages/contracts/package.json version is $contracts_v, expected $expected."
+            fail=1
+          fi
+          if [ "$okf_v" != "$expected" ]; then
+            echo "::error::packages/okf/package.json version is $okf_v, expected $expected."
             fail=1
           fi
           if [ ! -f "$notes_path" ]; then
@@ -390,6 +395,23 @@ jobs:
         env:
           NPM_TAG: ${{ needs.classify.outputs.npm_tag }}
         run: bash scripts/npm-publish-retry-safe.sh --tag "$NPM_TAG" apps/desktop
+
+      # PAN-6403: @overdeck/okf publishes last. Trusted Publishing works only for
+      # a package that already exists on npm, so until its one-time bootstrap
+      # (docs/RELEASING.md) this step warns and skips, instead of failing a
+      # release whose other packages are already out.
+      - name: Publish okf viewer to npm
+        env:
+          NPM_TAG: ${{ needs.classify.outputs.npm_tag }}
+        run: |
+          if out=$(npm view @overdeck/okf name 2>&1); then
+            bash scripts/npm-publish-retry-safe.sh --tag "$NPM_TAG" packages/okf
+          elif printf '%s' "$out" | grep -q 'E404'; then
+            echo "::warning::@overdeck/okf is not on npm yet. Do the one-time bootstrap in docs/RELEASING.md, then publish this version by hand."
+          else
+            printf '%s\n' "$out" >&2
+            exit 1
+          fi
 
       # The deprecate step is dropped intentionally: it required a long-lived
       # NPM_TOKEN and OIDC trusted publishing only covers publish, not metadata
