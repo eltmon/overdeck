@@ -2463,9 +2463,12 @@ PAN-5287 added. Use these instead of adding a second copy of any of them.
 `StageDeckContext` (`components/Stage/StageDeckContext.tsx`) carries two more
 functions, implemented in `components/Stage/index.tsx`:
 
-- `openBeside({ rootId, path, line?, preview?, besidePaneId? })` opens a code
-  pane beside `besidePaneId` (default: the active pane) and returns its pane id.
-  An unsplit deck splits into a row, the beside pane left and the file right.
+- `openBeside({ rootId, path, line?, preview?, view?, fragment?, besidePaneId? })`
+  opens a code pane beside `besidePaneId` (default: the active pane) and
+  returns its pane id. An unsplit deck splits into a row, the beside pane left
+  and the file right. `view` sets the code pane's Edit/Preview view
+  (`WorkspacePane.explorerView`, PAN-6389); `fragment` scrolls a Preview to a
+  heading.
 - In a split deck, a region that already shows a code pane is reused before any
   other region, so the chat keeps its region. With no explicit `besidePaneId`,
   an active code pane counts as that region.

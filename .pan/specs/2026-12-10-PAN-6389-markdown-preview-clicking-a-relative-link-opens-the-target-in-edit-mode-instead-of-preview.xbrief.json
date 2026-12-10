@@ -1,0 +1,821 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-10T15:12:03Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6389: Markdown Preview: clicking a relative link opens the target in Edit mode instead of Preview",
+    "updated": "2026-12-10T15:19:37.507Z"
+  },
+  "plan": {
+    "id": "pan-6389",
+    "title": "Markdown Preview: clicking a relative link opens the target in Edit mode instead of Preview",
+    "status": "running",
+    "uid": "a7f170b3-f69c-40d4-9b6d-ed4f44d26979",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-10T15:12:03Z",
+    "updated": "2026-12-10T15:19:37.507Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6389",
+        "label": "PAN-6389",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6389/.pan/drafts/pan-6389.md",
+        "label": "PRD draft (.pan/drafts/pan-6389.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5340",
+        "label": "PAN-5340 (superseded; close on merge)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "markdown-preview",
+      "code-pane",
+      "explorer"
+    ],
+    "metadata": {
+      "sizeJustification": "29 files (one optional: usePreviewNavigation.ts) in 6 subsystems, all the dashboard frontend plus its docs, changelog and the CI test-subset list. It is one user-visible fix, and seams S1-S3 (pane-spec view, link navigator, per-tab history) must land together for PAN-6387 and PAN-6388 to consume them; splitting would ship a Preview link that still opens in Edit.",
+      "canonicalFilename": "2026-12-10-PAN-6389-markdown-preview-clicking-a-relative-link-opens-the-target-in-edit-mode-instead-of-preview.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "In a code pane, a relative link clicked in a Markdown Preview opens the target in the Edit view, because the code pane keeps Edit/Preview in component state that resets on every file change and no open path can carry a view. `page.md#section` also ignores the heading, and a Preview outside a Stage deck renders links as plain text.",
+      "Proposal": "Store the view in the pane spec (`explorerView`) and let openCodePane/openBeside carry a view and a fragment. MarkdownDocLink asks a host-supplied link navigator (a React context) first, then the deck, and requests Preview for a Markdown target with no line. The code pane supplies a navigator that retargets its own tab in place, records per-tab Back/Forward history (lib/docHistory.ts) shown as two header buttons, and scrolls to a fragment's heading once per reveal nonce. Full detail, code and tests: PRD .pan/drafts/pan-6389.md.",
+      "NonGoals": "- Restoring the scroll position of the page you go Back to.\n- A keyboard shortcut for Back and Forward (Alt+Left is the browser's own Back).\n- In-place navigation of the editor pane (paneType 'editor'); its links open a code pane in Preview.\n- Opening chat file chips in Preview.\n- Persisting Back/Forward history across a reload.\n- The wiki browse tab, sidebar, backlinks and search (PAN-6388).\n- Links in a pop-out window (PAN-6387 supplies its own navigator).\n- Any change to Files tree, content search, Go to file or dock opens: Markdown still opens in Edit from them.\n- No new npm dependency, server route or RPC; no new useMemo/useCallback/memo; no file-size, manual-memo or React Compiler baseline raise.\n- No change to chat transcripts: ChatMarkdown without docLocation behaves as before."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Adopt the existing PRD's decisions D1-D11 as written, including in-place navigation with Back/Forward.",
+        "rationale": "The PRD was written today against the same frontend code (no frontend commit since its base) and the issue lists in-place navigation as the preferred fix when the tab model allows it, which the PRD shows it does."
+      },
+      {
+        "summary": "Add D12: Back/Forward open a Markdown entry in Preview and any other entry with no view; a Files-tree retarget does not clear history.",
+        "rationale": "A tree single-click can retarget the italic pane to a non-Markdown file while it has history; deriving the view from the path keeps D2 (tree opens use the default view) true without a cleanup hook."
+      },
+      {
+        "summary": "Widen the docs item to docs/MARKDOWN-EDITOR-PANE.md and docs/DASHBOARD-ARCHITECTURE.md.",
+        "rationale": "Both describe the old behaviour (`other.md#heading` ignores the heading; the old openBeside signature) and would be false after this change."
+      },
+      {
+        "summary": "Keep one issue over the 25-file limit with a sizeJustification.",
+        "rationale": "All files are one frontend fix plus docs; the seams are a contract for PAN-6387/6388 and must land together."
+      }
+    ],
+    "items": [
+      {
+        "id": "fragment-classify",
+        "title": "classifyDocHref keeps the fragment of a relative link",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T15:12:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6389",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/markdownDocLinks.ts",
+            "src/dashboard/frontend/src/lib/__tests__/markdownDocLinks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/markdownDocLinks.test.ts"
+          ],
+          "expected_outputs": [
+            "markdownDocLinks.test.ts passes, including the renamed and two new cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6389.md WI-1 exactly: add `fragment?: string` to the relative DocHref variant; the final return of classifyDocHref sets a percent-decoded, non-empty fragment from the hash. The `:12` and `#L12` returns stay unchanged (no fragment key). Rename the test `splits x.md#h into path x.md with no line` to `keeps the heading of x.md#h as fragment h` and add `decodes a percent-encoded fragment` and `drops an empty fragment`."
+        },
+        "items": [
+          {
+            "id": "fragment-classify.ac1",
+            "title": "Given the href `x.md#h`, classifyDocHref returns `{ kind: 'relative', path: 'x.md', fragment: 'h', trailingSlash: false }`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fragment-classify.ac2",
+            "title": "Given `x.md#a%20b`, classifyDocHref returns fragment `a b`; given `x.md#`, it returns an object with no `fragment` key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fragment-classify.ac3",
+            "title": "Given `x.md#L12C3` or `x.md:12:3`, classifyDocHref returns line 12 column 3 and no `fragment` key, and markdownDocLinks.test.ts passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "heading-finder",
+        "title": "findHeadingBySlug helper, used by ChatMarkdown scrollToHeading",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T15:12:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6389",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/remarkHeadingSlugs.ts",
+            "src/dashboard/frontend/src/lib/__tests__/remarkHeadingSlugs.test.ts",
+            "src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/remarkHeadingSlugs.test.ts src/components/chat/__tests__/ChatMarkdown.relative-links.test.tsx"
+          ],
+          "expected_outputs": [
+            "both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6389.md WI-2: export `findHeadingBySlug(container: ParentNode, slug: string): Element | null` from lib/remarkHeadingSlugs.ts (exact slug first, then headingSlug(slug)). Replace the two querySelector lines in ChatMarkdown.tsx `function scrollToHeading` with `findHeadingBySlug(container, slug)?.scrollIntoView({ block: 'start' })`; drop the `headingSlug` import there if nothing else uses it. Add the three named tests."
+        },
+        "items": [
+          {
+            "id": "heading-finder.ac1",
+            "title": "Given a div holding `<h2 data-heading-slug=\"roles\">`, findHeadingBySlug(div, 'roles') and findHeadingBySlug(div, 'Roles') both return that h2.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "heading-finder.ac2",
+            "title": "Given no matching heading, findHeadingBySlug returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "heading-finder.ac3",
+            "title": "ChatMarkdown scrollToHeading calls findHeadingBySlug, and ChatMarkdown.relative-links.test.tsx still passes its `scrolls to the heading on a fragment click` case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-spec-view",
+        "title": "Pane spec and openCodePane carry a view and a fragment; retargetCodePane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T15:12:03Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6389",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/panesStore.ts",
+            "src/dashboard/frontend/src/components/explorer/openCodePane.ts",
+            "src/dashboard/frontend/src/components/Stage/StageDeckContext.tsx",
+            "src/dashboard/frontend/src/components/Stage/index.tsx",
+            "src/dashboard/frontend/src/components/explorer/__tests__/openCodePane.preview.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/explorer/__tests__/openCodePane.preview.test.ts src/components/explorer/__tests__/openCodePane.test.ts src/lib/__tests__/panesStore.code.test.ts",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "lint-file-size reports no violation; Stage/index.tsx grows by at most 2 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-6",
+            "FR-8",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "link-navigator",
+            "preview-navigation",
+            "codepane-view",
+            "codepane-wiring"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6389.md WI-3 exactly. Add `explorerView?: 'edit' | 'preview'` and `explorerRevealSlug?: string` (with the PRD comments) to WorkspacePane; add `view` and `fragment` to CodePaneTarget and OpenBesideInput; extract `revealPatch` (line wins over fragment); write `explorerView: target.view` on the preview-retarget and addPane paths and only when named on the existing-pane path; export `retargetCodePane(deckKey, paneId, { path, view?, fragment? })`; pass view and fragment through openBeside in Stage/index.tsx (the only edit to that file). These signatures are a contract consumed by PAN-6387 and PAN-6388: do not rename or reshape them. Add the five named tests."
+        },
+        "items": [
+          {
+            "id": "pane-spec-view.ac1",
+            "title": "Given openCodePane with `view: 'preview'` on a new pane, the stored pane has `explorerView: 'preview'`; a later preview retarget with no view leaves `explorerView` undefined.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-spec-view.ac2",
+            "title": "Given an existing non-preview pane with `explorerView: 'preview'`, reopening the same file with no view preserves `explorerView: 'preview'`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-spec-view.ac3",
+            "title": "Given a pane opened with `line: 3`, reopening with `fragment: 'roles'` sets `explorerRevealSlug: 'roles'`, clears `explorerRevealLine` and writes a larger `explorerRevealNonce`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-spec-view.ac4",
+            "title": "Given retargetCodePane(deck, id, { path: 'cross/b.md', view: 'preview', fragment: 'x' }), the stored pane explorerPath `cross/b.md`, label `b.md`, explorerView `preview` and explorerRevealSlug `x` (it stores the values).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-spec-view.ac5",
+            "title": "openBeside forwards `view` and `fragment` to openCodePane, and `git diff --stat origin/main -- src/dashboard/frontend/src/components/Stage/index.tsx` shows at most 2 added lines.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doc-history",
+        "title": "Per-tab Back/Forward history store lib/docHistory.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T15:12:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6389",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/docHistory.ts",
+            "src/dashboard/frontend/src/lib/__tests__/docHistory.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/docHistory.test.ts",
+            "grep -n 'src/lib/__tests__/docHistory.test.ts' scripts/frontend-test-subset.txt"
+          ],
+          "expected_outputs": [
+            "docHistory.test.ts passes its six cases",
+            "the grep prints one line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6389.md WI-4: create lib/docHistory.ts with the exact code in the PRD (DocHistoryEntry, PaneDocHistory, DOC_HISTORY_LIMIT = 50, pushHistory, stepHistory, useDocHistoryStore, selectCanStep). No useMemo/useCallback. Add the six named tests and the line `src/lib/__tests__/docHistory.test.ts` to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "doc-history.ac1",
+            "title": "Given a history with a Forward entry, pushHistory appends `from` to back and empties forward; after 51 pushes back holds 50 entries with the oldest dropped.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doc-history.ac2",
+            "title": "stepHistory back returns the last back entry and moves `current` onto forward; stepHistory forward does the reverse; an empty stack returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doc-history.ac3",
+            "title": "Given a push on pane p1, selectCanStep('p2', 'back') returns false, and the test file is listed in scripts/frontend-test-subset.txt.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "link-navigator",
+        "title": "Link navigator context; MarkdownDocLink opens Markdown targets in Preview",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T15:12:03Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6389",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/docLinkNavigation.tsx",
+            "src/dashboard/frontend/src/components/chat/MarkdownDocLink.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MarkdownDocLink.test.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/CodePane.markdown-links.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/MarkdownDocLink.test.tsx src/components/explorer/code/__tests__/CodePane.markdown-links.test.tsx src/components/chat/__tests__/ChatMarkdown.relative-links.test.tsx"
+          ],
+          "expected_outputs": [
+            "the three test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-7",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "preview-navigation",
+            "codepane-wiring"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6389.md WI-5 exactly: create components/chat/docLinkNavigation.tsx (DocLinkTarget, DocLinkNavigator, DocLinkNavigatorProvider, useDocLinkNavigator; imports only react). In MarkdownDocLink.tsx: openFile takes a DocLinkTarget and adds `view: 'preview'` (and the fragment) only for a Markdown target with no line (isMarkdownPath from ../explorer/code/CodePaneHeader, which imports only react, lucide-react and a CSS module); ask the navigator first, then the deck; a link is live when either can handle it. Replace the header phrase per PRD WI-7 note. Update the MarkdownDocLink tests as listed, and change the expectation in CodePane.markdown-links.test.tsx `opens a relative link through openBeside...` to include `view: 'preview'` (that pane is not in the store, and this item is what adds the view)."
+        },
+        "items": [
+          {
+            "id": "link-navigator.ac1",
+            "title": "Given a Markdown link with no line, a click calls deck.openBeside with `{ rootId: 'project:dfai', path: 'docs/fort3d.md', preview: true, view: 'preview' }`; a `fort3d.md#roles` link also passes `fragment: 'roles'`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-navigator.ac2",
+            "title": "Given a `:12` link or a link to `a.ts`, openBeside receives no `view` key, exactly as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-navigator.ac3",
+            "title": "Given a DocLinkNavigatorProvider whose openFile returns true, a click calls the navigator with `{ rootId: 'project:dfai', path: 'docs/fort3d.md' }` and openBeside receives no call; when it returns false, openBeside is called once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-navigator.ac4",
+            "title": "Given a navigator and no StageDeckProvider, the link renders with role `link` and a click reaches the navigator.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "preview-navigation",
+        "title": "preview-navigation.ts: in-place retarget and Back/Forward step for a code pane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T15:12:03Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6389",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/explorer/code/preview-navigation.ts",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/preview-navigation.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/explorer/code/__tests__/preview-navigation.test.ts",
+            "grep -n 'src/components/explorer/code/__tests__/preview-navigation.test.ts' scripts/frontend-test-subset.txt"
+          ],
+          "expected_outputs": [
+            "preview-navigation.test.ts passes all named cases",
+            "the grep prints one line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6389.md WI-6 step 1: create components/explorer/code/preview-navigation.ts with navigatePreviewInPlace and stepPreviewHistory as written in the PRD, including the D12 rule that stepPreviewHistory passes `view: isMarkdownPath(entry.path) ? 'preview' : undefined`. Write preview-navigation.test.ts with every case the PRD lists for it (including `Forward to a non-Markdown entry opens it with no view`) and add it to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "preview-navigation.ac1",
+            "title": "Given a pane on `wiki/overview.md`, navigatePreviewInPlace to `wiki/cross/people.md` returns true, the pane shows that path with `explorerView: 'preview'`, and selectCanStep(paneId, 'back') returns true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preview-navigation.ac2",
+            "title": "navigatePreviewInPlace returns false and leaves the pane unchanged for a link with a line, a non-Markdown target, another root, a dirty draft of the current file, or a target another tab already shows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preview-navigation.ac3",
+            "title": "Given a same-file target with fragment `roles`, navigatePreviewInPlace returns true, sets explorerRevealSlug `roles` and records no Back entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preview-navigation.ac4",
+            "title": "stepPreviewHistory back returns to the previous page and enables Forward; when another tab shows the entry it focuses that tab and leaves this pane unchanged; a non-Markdown Forward entry opens with explorerView undefined.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "header-history",
+        "title": "CodePaneHeader shows Back and Forward buttons when the tab has history",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T15:12:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6389",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/explorer/code/CodePaneHeader.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/CodePaneHeader.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/explorer/code/__tests__/CodePaneHeader.test.tsx"
+          ],
+          "expected_outputs": [
+            "CodePaneHeader.test.tsx passes, including the new history cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6389.md WI-6 step 2: add the optional `history` prop to CodePaneHeaderProps and render the `code-pane-history` span with Back/Forward buttons (ArrowLeft/ArrowRight from lucide-react, the existing TOGGLE class) as the first child of the root div, only when canBack or canForward. Add the three CodePaneHeader.test.tsx cases the PRD lists under WI-6."
+        },
+        "items": [
+          {
+            "id": "header-history.ac1",
+            "title": "Given no history prop, or canBack and canForward both false, the header renders no element with test id `code-pane-history`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-history.ac2",
+            "title": "Given `{ canBack: true, canForward: false }`, the header renders an enabled button named Back and a disabled button named Forward.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-history.ac3",
+            "title": "When Back is clicked, onBack receives one call; when an enabled Forward is clicked, onForward receives one call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codepane-view",
+        "title": "CodePane reads and writes its Edit/Preview view in the pane spec",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T15:12:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6389",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/explorer/code/CodePane.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/CodePane.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/explorer/code/__tests__/CodePane.test.tsx",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "CodePane.test.tsx passes, including the two new cases",
+            "lint:manual-memo passes with CodePane.tsx still at 15"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6389.md WI-6 step 3, first bullet only: replace `const [chosenView, setView] = useState<CodePaneView | null>(null)` with localView state plus `chosenView = pane.explorerView ?? localView` and a plain `setView` that also calls usePanesStore.getState().updatePane(workspaceId, pane.paneId, { explorerView: next }). No useMemo/useCallback (CodePane.tsx has 15 in scripts/manual-memo-baseline.txt, which may not grow). Leave switchDiff's dependency array as is (react-hooks/exhaustive-deps is off in .eslintrc.cjs). Add the three CodePane.test.tsx cases the PRD lists under WI-6 (pane added to usePanesStore first)."
+        },
+        "items": [
+          {
+            "id": "codepane-view.ac1",
+            "title": "Given a stored code pane on a Markdown file, clicking Preview persists `explorerView: 'preview'` on that pane in usePanesStore.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codepane-view.ac2",
+            "title": "Given a stored pane with `explorerView: 'preview'`, CodePane renders `code-pane-markdown` and no `monaco` element on first render.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codepane-view.ac3",
+            "title": "Given a pane with no explorerView (a Files-tree open), a Markdown file renders the Edit view, as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codepane-wiring",
+        "title": "CodePane Preview: link navigator provider, Back/Forward, fragment scroll",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T15:12:03Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6389",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/explorer/code/CodePane.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/CodePane.preview-navigation.test.tsx",
+            "scripts/frontend-test-subset.txt",
+            "src/dashboard/frontend/src/components/explorer/code/usePreviewNavigation.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/explorer/code/__tests__/CodePane.preview-navigation.test.tsx src/components/explorer/code/__tests__/CodePane.markdown-links.test.tsx src/components/explorer/code/__tests__/CodePane.test.tsx",
+            "npm run lint:manual-memo",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "lint:manual-memo passes",
+            "React Compiler coverage check passes with no baseline change",
+            "lint-file-size reports no violation"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6389.md WI-6 step 3, remaining bullets: the fragment-scroll effect (previewRef, once per nonce, deps [revealSlug, revealNonce, loadStatus, chosenView], findHeadingBySlug); the plain selfRef/linkNavigator/history objects declared before the early returns; `history={history}` on CodePaneHeader; wrap MarkdownTab in DocLinkNavigatorProvider inside the `code-pane-markdown` div with `ref={previewRef}`. Implementation checkpoint: CodePane.tsx must stay under 480 lines; if not, move the navigator/history objects into a new hook file usePreviewNavigation.ts (no useMemo/useCallback). Create CodePane.preview-navigation.test.tsx with every case the PRD lists for it (render through CodePaneSlot from the store so a retarget remounts), and add it to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "codepane-wiring.ac1",
+            "title": "Given a code pane in Preview on `docs/index.md` with link `[Fort](fort3d.md)`, when Fort is clicked, then the same pane shows `docs/fort3d.md` rendered, no `monaco` element exists, and deck.openBeside receives no call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codepane-wiring.ac2",
+            "title": "Given that navigation, clicking Back renders `docs/index.md` in Preview again and the Forward button is enabled.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codepane-wiring.ac3",
+            "title": "Given a link `fort3d.md#roles`, after the click the target page renders and Element.scrollIntoView is called on the element with `data-heading-slug=\"roles\"`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codepane-wiring.ac4",
+            "title": "Given the PRD AC-9 scratch-repo fixture and an isolated Playwright profile against the branch build, when `wiki/overview.md` is opened from Files, Preview is clicked and then `people`, then the same tab renders `people-and-roles.md` with no Monaco editor, the tab count is unchanged and a Back button shows; Back, `roles` scrolls the Roles heading into the viewport; Back, `line` opens the editor at line 3; a reload preserves Preview.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Docs and changelog describe Preview links, Back/Forward and fragments",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T15:12:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6389",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/file-explorer.mdx",
+            "changelog.d/pan-6389.md",
+            "docs/MARKDOWN-EDITOR-PANE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "gh issue view 5340 --json state",
+            "grep -c 'opens that file in Preview in the same tab' features/file-explorer.mdx",
+            "grep -c 'ignores the heading' docs/MARKDOWN-EDITOR-PANE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "state is CLOSED",
+            "the first grep prints 1",
+            "the second grep prints 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6389.md WI-7 exactly: the two sentence replacements in features/file-explorer.mdx `## Markdown preview`; new changelog.d/pan-6389.md with the given `#### Fixed` entry; the two replacements in docs/MARKDOWN-EDITOR-PANE.md (navigator-first link handling; `other.md#heading` now scrolls); the openBeside signature line in docs/DASHBOARD-ARCHITECTURE.md (`view?, fragment?, besidePaneId?` plus one sentence). Then run npm run lint:docs. Finally close the duplicate PAN-5340 with the exact gh command in PRD WI-7 step 6; do not put a closing keyword in the PR body (ensure-pr.ts builds it without one on purpose)."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "features/file-explorer.mdx contains `opens that file in Preview in the same tab` and states that a link with a line number opens in the editor view.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "changelog.d/pan-6389.md contains exactly one `#### Fixed` heading and a link to issue 6389.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "docs/MARKDOWN-EDITOR-PANE.md contains `useDocLinkNavigator` and no longer contains `ignores the heading`; docs/DASHBOARD-ARCHITECTURE.md contains `view?, fragment?, besidePaneId?`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac4",
+            "title": "npm run lint:docs exits 0, and `gh issue view 5340 --json state` returns state CLOSED with a last comment that names #6389.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "fragment-classify",
+        "to": "link-navigator",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-spec-view",
+        "to": "link-navigator",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-spec-view",
+        "to": "preview-navigation",
+        "type": "blocks"
+      },
+      {
+        "from": "doc-history",
+        "to": "preview-navigation",
+        "type": "blocks"
+      },
+      {
+        "from": "link-navigator",
+        "to": "preview-navigation",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-spec-view",
+        "to": "codepane-view",
+        "type": "blocks"
+      },
+      {
+        "from": "codepane-view",
+        "to": "codepane-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "heading-finder",
+        "to": "codepane-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "preview-navigation",
+        "to": "codepane-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "header-history",
+        "to": "codepane-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "link-navigator",
+        "to": "codepane-wiring",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

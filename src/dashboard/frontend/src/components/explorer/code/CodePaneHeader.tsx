@@ -6,7 +6,7 @@
  * sub-tab markup follows EditorPane.tsx.
  */
 import { Fragment } from 'react'
-import { LocateFixed } from 'lucide-react'
+import { ArrowLeft, ArrowRight, LocateFixed } from 'lucide-react'
 import styles from '../../Stage/stage.module.css'
 
 export type CodePaneView = 'edit' | 'preview'
@@ -35,6 +35,8 @@ export interface CodePaneHeaderProps {
   onKeepOpen(): void
   /** Make this pane active and reveal its file in the dock's Files tab; absent outside a Stage. */
   onReveal?: () => void
+  /** Back/Forward through the pages this tab navigated (PAN-6389); the buttons show only when one is possible. */
+  history?: { canBack: boolean; canForward: boolean; onBack(): void; onForward(): void }
 }
 
 export function CodePaneHeader(props: CodePaneHeaderProps) {
@@ -45,6 +47,16 @@ export function CodePaneHeader(props: CodePaneHeaderProps) {
   const leading = segments.slice(0, -1)
   return (
     <div className={`${styles.subTabs} items-center`} data-testid="code-pane-header">
+      {props.history && (props.history.canBack || props.history.canForward) ? (
+        <span className="flex shrink-0 items-center" data-testid="code-pane-history">
+          <button type="button" aria-label="Back" title="Back" className={TOGGLE} disabled={!props.history.canBack} onClick={props.history.onBack}>
+            <ArrowLeft size={13} aria-hidden />
+          </button>
+          <button type="button" aria-label="Forward" title="Forward" className={TOGGLE} disabled={!props.history.canForward} onClick={props.history.onForward}>
+            <ArrowRight size={13} aria-hidden />
+          </button>
+        </span>
+      ) : null}
       <span className="flex min-w-0 items-center overflow-hidden text-xs text-muted-foreground" title={path} data-testid="code-pane-breadcrumb">
         <span className="min-w-0 truncate" data-testid="code-pane-breadcrumb-lead">
           <span>{rootLabel}</span>

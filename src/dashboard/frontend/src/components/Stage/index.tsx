@@ -584,7 +584,7 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
   const openBeside = useCallback(
     (input: OpenBesideInput): string => {
       const beside = input.besidePaneId ?? activeId
-      const id = openCodePane(deckKey, { rootId: input.rootId, path: input.path, line: input.line, preview: input.preview })
+      const id = openCodePane(deckKey, { rootId: input.rootId, path: input.path, line: input.line, preview: input.preview, view: input.view, fragment: input.fragment })
       // A region already showing a code pane is reused before any other, so the chat keeps its region.
       // With no explicit beside pane, an active code pane is that region (the next file replaces it).
       const next = layoutBeside({

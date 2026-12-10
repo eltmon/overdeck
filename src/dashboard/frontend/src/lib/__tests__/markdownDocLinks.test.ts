@@ -30,8 +30,26 @@ describe('classifyDocHref', () => {
     expect(classifyDocHref('#Install')).toEqual({ kind: 'fragment', slug: 'Install' })
   })
 
-  it('splits x.md#h into path x.md with no line', () => {
-    expect(classifyDocHref('x.md#h')).toEqual({ kind: 'relative', path: 'x.md', trailingSlash: false })
+  it('keeps the heading of x.md#h as fragment h', () => {
+    expect(classifyDocHref('x.md#h')).toEqual({
+      kind: 'relative',
+      path: 'x.md',
+      fragment: 'h',
+      trailingSlash: false,
+    })
+  })
+
+  it('decodes a percent-encoded fragment', () => {
+    expect(classifyDocHref('x.md#a%20b')).toEqual({
+      kind: 'relative',
+      path: 'x.md',
+      fragment: 'a b',
+      trailingSlash: false,
+    })
+  })
+
+  it('drops an empty fragment', () => {
+    expect(classifyDocHref('x.md#')).toEqual({ kind: 'relative', path: 'x.md', trailingSlash: false })
   })
 
   it('reads x.md:12:3 and x.md#L12C3 as line 12 column 3', () => {

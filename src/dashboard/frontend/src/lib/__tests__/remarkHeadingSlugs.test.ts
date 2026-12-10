@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { headingSlug, remarkHeadingSlugs } from '../remarkHeadingSlugs';
+import { findHeadingBySlug, headingSlug, remarkHeadingSlugs } from '../remarkHeadingSlugs';
 
 interface TestNode {
   type: string;
@@ -56,5 +56,30 @@ describe('remarkHeadingSlugs', () => {
     remarkHeadingSlugs()(tree);
     expect(slugOf(codeHeading)).toBe('run-pan-done');
     expect(paragraph.data).toBeUndefined();
+  });
+});
+
+describe('findHeadingBySlug', () => {
+  function divWithHeading(slug: string): HTMLDivElement {
+    const div = document.createElement('div');
+    const h2 = document.createElement('h2');
+    h2.setAttribute('data-heading-slug', slug);
+    div.appendChild(h2);
+    return div;
+  }
+
+  it('finds an exact slug', () => {
+    const div = divWithHeading('roles');
+    expect(findHeadingBySlug(div, 'roles')).toBe(div.querySelector('h2'));
+  });
+
+  it('falls back to the normalized slug', () => {
+    const div = divWithHeading('roles');
+    expect(findHeadingBySlug(div, 'Roles')).toBe(div.querySelector('h2'));
+  });
+
+  it('returns null when nothing matches', () => {
+    const div = divWithHeading('roles');
+    expect(findHeadingBySlug(div, 'missing')).toBeNull();
   });
 });

@@ -387,7 +387,12 @@ describe('EditorPane Preview document location (PAN-5337)', () => {
 
     const link = await screen.findByRole('link', { name: 'Fort' })
     fireEvent.click(link)
-    expect(openBeside).toHaveBeenCalledWith({ rootId: 'project:dfai', path: 'docs/fort3d.md', preview: true })
+    expect(openBeside).toHaveBeenCalledWith({
+      rootId: 'project:dfai',
+      path: 'docs/fort3d.md',
+      preview: true,
+      view: 'preview',
+    })
   })
 
   it('renders relative links inert for a file outside every registered project', async () => {

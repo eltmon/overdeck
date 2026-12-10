@@ -14,6 +14,7 @@ import { StageDeckProvider, type StageDeckContextValue } from '../../Stage/Stage
 import { useActiveDock } from '../../dock/activeDock';
 import { useWorkDockStore } from '../../dock/workDockStore';
 import type { DocHref } from '../../../lib/markdownDocLinks';
+import { DocLinkNavigatorProvider, type DocLinkNavigator } from '../docLinkNavigation';
 
 type RelativeHref = Extract<DocHref, { kind: 'relative' }>;
 
@@ -68,7 +69,12 @@ describe('MarkdownDocLink', () => {
     expect(link).not.toHaveAttribute('href');
 
     fireEvent.click(link);
-    expect(deck.openBeside).toHaveBeenCalledWith({ rootId: 'project:dfai', path: 'docs/fort3d.md', preview: true });
+    expect(deck.openBeside).toHaveBeenCalledWith({
+      rootId: 'project:dfai',
+      path: 'docs/fort3d.md',
+      preview: true,
+      view: 'preview',
+    });
     expect(deck.openBeside).toHaveBeenCalledTimes(1);
     expect(rpc.listDir).toHaveBeenCalledWith('project:dfai', 'docs');
   });
@@ -93,6 +99,104 @@ describe('MarkdownDocLink', () => {
       line: 12,
       preview: true,
     });
+  });
+
+  it('passes the fragment of a Markdown link', async () => {
+    rpc.listDir.mockResolvedValue(listing([entry('docs/fort3d.md')]));
+    const deck = deckValue();
+
+    render(
+      <StageDeckProvider value={deck}>
+        <MarkdownDocLink rootId="project:dfai" fromDir="docs" target={relTarget('fort3d.md', { fragment: 'roles' })}>
+          Fort
+        </MarkdownDocLink>
+      </StageDeckProvider>,
+    );
+
+    const link = await screen.findByRole('link', { name: 'Fort' });
+    fireEvent.click(link);
+    expect(deck.openBeside).toHaveBeenCalledWith({
+      rootId: 'project:dfai',
+      path: 'docs/fort3d.md',
+      preview: true,
+      view: 'preview',
+      fragment: 'roles',
+    });
+  });
+
+  it('opens a non-Markdown file with no view', async () => {
+    rpc.listDir.mockResolvedValue(listing([entry('docs/a.ts')]));
+    const deck = deckValue();
+
+    render(
+      <StageDeckProvider value={deck}>
+        <MarkdownDocLink rootId="project:dfai" fromDir="docs" target={relTarget('a.ts')}>
+          A
+        </MarkdownDocLink>
+      </StageDeckProvider>,
+    );
+
+    const link = await screen.findByRole('link', { name: 'A' });
+    fireEvent.click(link);
+    expect(deck.openBeside).toHaveBeenCalledWith({ rootId: 'project:dfai', path: 'docs/a.ts', preview: true });
+  });
+
+  it('a navigator that answers true stops the deck', async () => {
+    rpc.listDir.mockResolvedValue(listing([entry('docs/fort3d.md')]));
+    const deck = deckValue();
+    const navigator: DocLinkNavigator = { openFile: vi.fn(() => true) };
+
+    render(
+      <DocLinkNavigatorProvider value={navigator}>
+        <StageDeckProvider value={deck}>
+          <MarkdownDocLink rootId="project:dfai" fromDir="docs" target={relTarget('fort3d.md')}>
+            Fort
+          </MarkdownDocLink>
+        </StageDeckProvider>
+      </DocLinkNavigatorProvider>,
+    );
+
+    const link = await screen.findByRole('link', { name: 'Fort' });
+    fireEvent.click(link);
+    expect(navigator.openFile).toHaveBeenCalledWith({ rootId: 'project:dfai', path: 'docs/fort3d.md' });
+    expect(deck.openBeside).not.toHaveBeenCalled();
+  });
+
+  it('a navigator that answers false falls back to the deck', async () => {
+    rpc.listDir.mockResolvedValue(listing([entry('docs/fort3d.md')]));
+    const deck = deckValue();
+    const navigator: DocLinkNavigator = { openFile: vi.fn(() => false) };
+
+    render(
+      <DocLinkNavigatorProvider value={navigator}>
+        <StageDeckProvider value={deck}>
+          <MarkdownDocLink rootId="project:dfai" fromDir="docs" target={relTarget('fort3d.md')}>
+            Fort
+          </MarkdownDocLink>
+        </StageDeckProvider>
+      </DocLinkNavigatorProvider>,
+    );
+
+    const link = await screen.findByRole('link', { name: 'Fort' });
+    fireEvent.click(link);
+    expect(deck.openBeside).toHaveBeenCalledTimes(1);
+  });
+
+  it('a navigator makes a link live with no deck', async () => {
+    rpc.listDir.mockResolvedValue(listing([entry('docs/fort3d.md')]));
+    const navigator: DocLinkNavigator = { openFile: vi.fn(() => true) };
+
+    render(
+      <DocLinkNavigatorProvider value={navigator}>
+        <MarkdownDocLink rootId="project:dfai" fromDir="docs" target={relTarget('fort3d.md')}>
+          Fort
+        </MarkdownDocLink>
+      </DocLinkNavigatorProvider>,
+    );
+
+    const link = await screen.findByRole('link', { name: 'Fort' });
+    fireEvent.click(link);
+    expect(navigator.openFile).toHaveBeenCalledWith({ rootId: 'project:dfai', path: 'docs/fort3d.md' });
   });
 
   it('reveals a folder link in the Files dock, retargeting a dock on a different root first', async () => {

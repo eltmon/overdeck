@@ -37,7 +37,7 @@ import { resolveMarkdownFileLinkMeta, shouldPreserveMarkdownFileLinkHref, splitM
 import { classifyDocHref, docDirOf } from '../../lib/markdownDocLinks';
 import { DOC_PREVIEW_SANITIZE_SCHEMA } from '../../lib/markdownDocSanitize';
 import { MarkdownDocImage, MarkdownDocSource } from './MarkdownDocAssets';
-import { headingSlug, remarkHeadingSlugs } from '../../lib/remarkHeadingSlugs';
+import { findHeadingBySlug, remarkHeadingSlugs } from '../../lib/remarkHeadingSlugs';
 import { MarkdownFileLink } from './MarkdownFileLink';
 import { MarkdownDocLink } from './MarkdownDocLink';
 import { useFilePathExists } from '../../hooks/useFilePathExists';
@@ -396,9 +396,7 @@ function scrollToHeading(slug: string) {
     event.preventDefault();
     const container = event.currentTarget.closest('[data-testid="markdown-tab"]');
     if (!container) return;
-    const bySlug = container.querySelector(`[data-heading-slug="${CSS.escape(slug)}"]`);
-    const target = bySlug ?? container.querySelector(`[data-heading-slug="${CSS.escape(headingSlug(slug))}"]`);
-    target?.scrollIntoView({ block: 'start' });
+    findHeadingBySlug(container, slug)?.scrollIntoView({ block: 'start' });
   };
 }
 

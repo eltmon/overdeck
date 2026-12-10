@@ -258,6 +258,25 @@ describe('CodePane', () => {
     })
     await waitFor(() => expect(mocks.editor.revealLineInCenter).toHaveBeenCalledTimes(2))
   })
+
+  it('a line reveal with explorerView edit (openCodePane D3) mounts Monaco and reveals the line', async () => {
+    mocks.readFile.mockResolvedValue(textRead({ text: '# Title\n' }))
+    render(
+      <CodePane
+        pane={pane({
+          explorerPath: 'docs/README.md',
+          label: 'README.md',
+          explorerView: 'edit',
+          explorerRevealLine: 12,
+          explorerRevealNonce: 1,
+        })}
+        ctx={ctx}
+      />,
+    )
+    await screen.findByTestId('monaco')
+    expect(screen.queryByTestId('code-pane-markdown')).toBeNull()
+    await waitFor(() => expect(mocks.editor.revealLineInCenter).toHaveBeenCalledWith(12))
+  })
 })
 
 describe('CodePane header', () => {
@@ -331,6 +350,35 @@ describe('CodePane header', () => {
     expect(useWorkDockStore.getState().byDeck['PAN-1']).toMatchObject({ rootOverride: 'issue:PAN-1', rootOverrideAnchor: 'p1' })
     expect(openDock).toHaveBeenCalledWith({ tab: 'files', reveal: { rootId: 'issue:PAN-1', path: 'src/a.ts' } })
     useWorkDockStore.setState({ byDeck: {} })
+  })
+
+  it('the Preview choice is written to the pane spec', async () => {
+    mocks.readFile.mockResolvedValue(textRead({ text: '# Title\n' }))
+    const theirPane = pane({ explorerPath: 'docs/README.md', label: 'README.md' })
+    usePanesStore.setState({ panesByWorkspace: { 'PAN-1': [theirPane] }, activePaneByWorkspace: {} })
+    render(<CodePane pane={theirPane} ctx={ctx} />)
+    await screen.findByTestId('monaco')
+    fireEvent.click(screen.getByRole('tab', { name: 'Preview' }))
+    await screen.findByTestId('code-pane-markdown')
+    const stored = usePanesStore.getState().panesByWorkspace['PAN-1']!.find((p) => p.paneId === 'p1')
+    expect(stored?.explorerView).toBe('preview')
+    usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} })
+  })
+
+  it('a pane that opens with explorerView preview renders Preview first', async () => {
+    mocks.readFile.mockResolvedValue(textRead({ text: '# Title\n' }))
+    render(
+      <CodePane pane={pane({ explorerPath: 'docs/README.md', label: 'README.md', explorerView: 'preview' })} ctx={ctx} />,
+    )
+    const preview = await screen.findByTestId('code-pane-markdown')
+    expect(preview.textContent).toContain('Title')
+    expect(screen.queryByTestId('monaco')).toBeNull()
+  })
+
+  it('a pane with no view opens Markdown in Edit', async () => {
+    mocks.readFile.mockResolvedValue(textRead({ text: '# Title\n' }))
+    render(<CodePane pane={pane({ explorerPath: 'docs/README.md', label: 'README.md' })} ctx={ctx} />)
+    expect(await screen.findByTestId('monaco')).toBeTruthy()
   })
 })
 
