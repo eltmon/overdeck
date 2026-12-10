@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6403",
   "created": "2026-12-10T22:08:52.475Z",
-  "updated": "2026-12-10T22:29:14.236Z",
+  "updated": "2026-12-10T22:30:46.244Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -236,9 +236,30 @@
       "doneAt": "2026-12-10T22:29:07.610Z"
     },
     "okf-package-cli": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6403",
-      "claimedAt": "2026-12-10T22:29:14.236Z"
+      "claimedAt": "2026-12-10T22:29:14.236Z",
+      "doneAt": "2026-12-10T22:30:46.243Z"
+    },
+    "okf-package-cli.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:30:46.243Z"
+    },
+    "okf-package-cli.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:30:46.243Z"
+    },
+    "okf-package-cli.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:30:46.243Z"
+    },
+    "okf-package-cli.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:30:46.243Z"
+    },
+    "okf-package-cli.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:30:46.243Z"
     }
   }
 }
