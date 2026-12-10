@@ -71,6 +71,63 @@ export function describeLiveness(
 }
 
 /**
+ * #6414: `pan show --health` on an issue with no work-agent record at all
+ * (planning, or already cleaned up) has nothing to ping — the planning
+ * agent's liveness, if any, is the only signal worth a line.
+ */
+export function describeNoWorkAgent(
+  planningAgentId: string,
+  planning: { status: 'alive' | 'dead' | 'stopped' | 'unknown'; detail: string } | null,
+): string {
+  if (!planning) return 'no work agent record and no planning agent record';
+  switch (planning.status) {
+    case 'alive': return `no work agent record — ${planningAgentId} is running`;
+    case 'stopped': return `no work agent record — ${planningAgentId} was stopped`;
+    case 'dead': return `no work agent record — ${planningAgentId} is not running (${planning.detail})`;
+    case 'unknown': return `no work agent record — ${planningAgentId} status unknown (${planning.detail})`;
+  }
+}
+
+/**
+ * #6414: the --health path for an issue with no work-agent record. Never
+ * pings — `pingAgent` is for a work agent that exists; this reports the
+ * planning agent's liveness instead, or says neither record exists.
+ */
+async function printNoWorkAgentHealth(
+  issueId: string,
+  agentId: string,
+  planningAgentId: string,
+  json: boolean | undefined,
+): Promise<void> {
+  const planningState = getAgentState(planningAgentId);
+  const planningRuntime = getAgentRuntimeStateSync(planningAgentId);
+  const hasPlanningRecord = Boolean(planningState || planningRuntime);
+
+  const planning = hasPlanningRecord
+    ? describeLiveness(
+      await isAlive(planningAgentId).catch((): LivenessVerdict => ({ alive: false, reason: 'runtime-indeterminate' })),
+      planningState?.status,
+      planningRuntime?.state,
+    )
+    : null;
+
+  const summary = describeNoWorkAgent(planningAgentId, planning);
+
+  if (json) {
+    console.log(JSON.stringify({
+      issueId,
+      agentId,
+      health: null,
+      planning: planning ? { agentId: planningAgentId, status: planning.status, detail: planning.detail } : null,
+      summary,
+    }, null, 2));
+    return;
+  }
+
+  console.log(summary);
+}
+
+/**
  * The CV with this issue's outcome derived from its PR (PAN-3420).
  *
  * `startWork` records an `in_progress` entry at spawn, and nothing records the
@@ -270,7 +327,11 @@ export async function showCommand(id: string, options: ShowOptions = {}): Promis
   // Scoped views delegate to the full sub-commands
   if (cv) return cvCommand(issueId, { json });
   if (context) return contextCommand('state', agentId, undefined, { json });
-  if (health) return healthCommand('ping', issueId, { json });
+  if (health) {
+    return (getAgentState(agentId) || getAgentRuntimeStateSync(agentId))
+      ? healthCommand('ping', issueId, { json })
+      : printNoWorkAgentHealth(issueId, agentId, `planning-${normalizedId}`, json);
+  }
 
   const issueState = await getDerivedIssueState(issueId);
   const runtimeState = getAgentRuntimeStateSync(agentId);
