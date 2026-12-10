@@ -4,7 +4,7 @@
  * the operator through `POST /api/bot-tasks` with `bot: <clientId>`. The server owns every rule
  * but the full-path check; a refusal shows as `<error> (<code>)` and the dialog keeps its input.
  */
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import type { McpSignIn } from '../Settings/anywhere/anywhereApi';
 import { isOk } from '../Settings/anywhere/anywhereApi';
 import { Modal } from '../shared/Modal';
@@ -27,17 +27,22 @@ export function BotTaskDialog({ signIn, facts, onClose, onSent }: BotTaskDialogP
   const [expiresInHours, setExpiresInHours] = useState(DEFAULT_EXPIRY_HOURS);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The full-path check belongs to the Files field: it is marked invalid and names this error.
+  const [filesError, setFilesError] = useState<string | null>(null);
+  const filesErrorId = useId();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending || text.trim() === '') return;
     const parsed = parseFilePaths(files);
     if (!parsed.ok) {
-      setError(parsed.error);
+      setError(null);
+      setFilesError(parsed.error);
       return;
     }
     setSending(true);
     setError(null);
+    setFilesError(null);
     // No `finally`: the React Compiler skips a component that uses one.
     let sent: BotTaskRow | null = null;
     let failure: string | null = null;
@@ -58,11 +63,13 @@ export function BotTaskDialog({ signIn, facts, onClose, onSent }: BotTaskDialogP
       title={`Send a task to ${name}`}
       size="default"
       onClose={onClose}
+      // A send in flight keeps the dialog open, so its answer cannot close a dialog reopened with a new draft.
+      dismissible={!sending}
       onSubmit={(event) => void submit(event)}
       pinned={error ? <p className={formStyles.error} role="alert">{error}</p> : null}
       footer={
         <>
-          <button type="button" className={formStyles.button} onClick={onClose}>
+          <button type="button" className={formStyles.button} onClick={onClose} disabled={sending}>
             Cancel
           </button>
           <button type="submit" className={formStyles.primaryButton} disabled={sending || text.trim() === ''}>
@@ -93,8 +100,18 @@ export function BotTaskDialog({ signIn, facts, onClose, onSent }: BotTaskDialogP
             className={`${formStyles.textarea} ${formStyles.mono}`}
             rows={3}
             value={files}
-            onChange={(event) => setFiles(event.target.value)}
+            aria-invalid={filesError !== null}
+            aria-describedby={filesError ? filesErrorId : undefined}
+            onChange={(event) => {
+              setFiles(event.target.value);
+              setFilesError(null);
+            }}
           />
+          {filesError && (
+            <p id={filesErrorId} role="alert" className={formStyles.error}>
+              {filesError}
+            </p>
+          )}
           <p className={formStyles.hint}>
             Full paths on this machine, one per line. Up to 4 files, each at most 1 GiB. Overdeck copies each file when you send.
           </p>

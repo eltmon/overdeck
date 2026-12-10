@@ -439,6 +439,34 @@ describe('BotRow task controls (PAN-6365)', () => {
     expect(useBotsFlowStore.getState().announcement).toBe('Task sent to ChatGPT.');
   });
 
+  it('keeps the draft and the open list when the task target moves to another family', async () => {
+    taskApi.loadBotTasks.mockResolvedValue([]);
+    const before: BotRowGroup = { connections: [{ kind: 'sign-in', row: signIn }, { kind: 'sign-in', row: { ...family2, lastUsedAt: null, createdAt: '2026-11-30T00:00:00Z' } }], pending: [] };
+    const { rerender, queryClient, onConnect, onCancel, onRetry } = renderRow('chatgpt', { group: before });
+    await userEvent.click(screen.getByRole('button', { name: 'Manage ChatGPT' }));
+    let items = within(screen.getByTestId('bot-row-manage')).getAllByRole('listitem');
+    expect(within(items[0]).getByRole('button', { name: 'Send a task to ChatGPT' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Tasks' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send a task to ChatGPT' }));
+    await userEvent.type(screen.getByLabelText('Task'), 'Half typed');
+
+    // The next sign-in poll finds fam-2 used more recently: the buttons move to it.
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <DialogProvider>
+          <ul>
+            <BotRow platform="chatgpt" facts={FACTS} group={{ connections: [{ kind: 'sign-in', row: signIn }, { kind: 'sign-in', row: family2 }], pending: [] }} flow={undefined} forbidden={false} onConnect={onConnect} onCancel={onCancel} onRetry={onRetry} />
+          </ul>
+        </DialogProvider>
+      </QueryClientProvider>,
+    );
+    items = within(screen.getByTestId('bot-row-manage')).getAllByRole('listitem');
+    expect(within(items[1]).getByRole('button', { name: 'Send a task to ChatGPT' })).toBeInTheDocument();
+    expect(within(items[0]).queryByRole('button', { name: 'Send a task to ChatGPT' })).toBeNull();
+    expect((screen.getByLabelText('Task') as HTMLTextAreaElement).value).toBe('Half typed');
+    expect(screen.getByRole('button', { name: 'Tasks' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('a refetch turns a queued task into a done one with its report and link', async () => {
     taskApi.loadBotTasks.mockResolvedValue([queuedTask()]);
     const { queryClient } = renderRow('chatgpt', { group: { connections: [{ kind: 'sign-in', row: signIn }], pending: [] } });

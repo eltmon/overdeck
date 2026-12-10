@@ -1,38 +1,78 @@
 /**
  * PAN-6365 WI-4: Send a task and Tasks under one sign-in in the Bots page's Manage panel. The
- * row renders these only for the task target of each client id and only for a viewer that is not
- * forbidden. After a send it closes the dialog, opens the list, refreshes it and announces the send.
+ * row renders the buttons only for the task target of each client id and only for a viewer that
+ * is not forbidden. After a send it closes the dialog, opens the list, refreshes it and announces
+ * the send.
+ *
+ * The task target can move to another family of the same client between two sign-in polls. So
+ * the open dialog and the open lists belong to the Manage panel, keyed by client id
+ * (`useBotTaskState`), and the dialog renders once for the panel (`BotTaskDialogHost`): moving the
+ * buttons to another family keeps the operator's draft and the open list.
  */
 import { useId, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { McpSignIn } from '../Settings/anywhere/anywhereApi';
 import formStyles from '../shared/ModalForm.module.css';
+import type { BotConnection } from './botAttribution';
 import type { MachineFacts } from './botModel';
 import { useBotsFlowStore } from './botsFlowStore';
 import { BotTaskDialog } from './BotTaskDialog';
 import { BotTaskList } from './BotTaskList';
-import { botDisplayName } from './botTaskModel';
+import { botDisplayName, taskTargetFamilies } from './botTaskModel';
 import { botTasksQueryKey } from './botTasksApi';
 
-export function BotTaskControls({ signIn, facts }: { signIn: McpSignIn; facts: MachineFacts }) {
+export interface BotTaskState {
+  /** The client id whose Send a task dialog is open, or null. */
+  dialogClientId: string | null;
+  openLists: ReadonlySet<string>;
+  openDialog: (clientId: string) => void;
+  closeDialog: () => void;
+  toggleList: (clientId: string) => void;
+  sent: (signIn: McpSignIn) => void;
+}
+
+/** The Manage panel's task state, keyed by client id so it outlives a change of task target. */
+export function useBotTaskState(): BotTaskState {
   const queryClient = useQueryClient();
   const announce = useBotsFlowStore((state) => state.announce);
-  const listId = useId();
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [listOpen, setListOpen] = useState(false);
-  const name = botDisplayName(signIn.clientName);
+  const [dialogClientId, setDialogClientId] = useState<string | null>(null);
+  const [openLists, setOpenLists] = useState<ReadonlySet<string>>(() => new Set());
 
-  function onSent() {
-    setDialogOpen(false);
-    setListOpen(true);
-    void queryClient.invalidateQueries({ queryKey: botTasksQueryKey(signIn.clientId) });
-    announce(`Task sent to ${name}.`);
+  function toggleList(clientId: string) {
+    setOpenLists((current) => {
+      const next = new Set(current);
+      if (next.has(clientId)) next.delete(clientId);
+      else next.add(clientId);
+      return next;
+    });
   }
+
+  function sent(signIn: McpSignIn) {
+    setDialogClientId(null);
+    setOpenLists((current) => new Set(current).add(signIn.clientId));
+    void queryClient.invalidateQueries({ queryKey: botTasksQueryKey(signIn.clientId) });
+    announce(`Task sent to ${botDisplayName(signIn.clientName)}.`);
+  }
+
+  return {
+    dialogClientId,
+    openLists,
+    openDialog: setDialogClientId,
+    closeDialog: () => setDialogClientId(null),
+    toggleList,
+    sent,
+  };
+}
+
+export function BotTaskControls({ signIn, state }: { signIn: McpSignIn; state: BotTaskState }) {
+  const listId = useId();
+  const name = botDisplayName(signIn.clientName);
+  const listOpen = state.openLists.has(signIn.clientId);
 
   return (
     <div data-testid="bot-task-controls" className="mt-2">
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={formStyles.button} aria-label={`Send a task to ${name}`} onClick={() => setDialogOpen(true)}>
+        <button type="button" className={formStyles.button} aria-label={`Send a task to ${name}`} onClick={() => state.openDialog(signIn.clientId)}>
           Send a task
         </button>
         <button
@@ -40,13 +80,23 @@ export function BotTaskControls({ signIn, facts }: { signIn: McpSignIn; facts: M
           className={formStyles.button}
           aria-expanded={listOpen}
           aria-controls={listId}
-          onClick={() => setListOpen((open) => !open)}
+          onClick={() => state.toggleList(signIn.clientId)}
         >
           Tasks
         </button>
       </div>
       {listOpen && <BotTaskList clientId={signIn.clientId} id={listId} />}
-      {dialogOpen && <BotTaskDialog signIn={signIn} facts={facts} onClose={() => setDialogOpen(false)} onSent={onSent} />}
     </div>
   );
+}
+
+/** The open Send a task dialog of the panel, for the current task target of its client id. */
+export function BotTaskDialogHost({ connections, facts, state }: { connections: readonly BotConnection[]; facts: MachineFacts; state: BotTaskState }) {
+  const targets = taskTargetFamilies(connections);
+  const target = connections.find(
+    (connection) => connection.kind === 'sign-in' && connection.row.clientId === state.dialogClientId && targets.has(connection.row.familyId),
+  );
+  if (!target || target.kind !== 'sign-in') return null;
+  const signIn = target.row;
+  return <BotTaskDialog key={signIn.clientId} signIn={signIn} facts={facts} onClose={state.closeDialog} onSent={() => state.sent(signIn)} />;
 }

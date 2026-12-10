@@ -92,6 +92,42 @@ describe('BotTaskDialog', () => {
     expect(api.sendBotTask).not.toHaveBeenCalled();
   });
 
+  it('marks Files invalid with the path error and clears it once Files changes', async () => {
+    renderDialog();
+    const files = screen.getByLabelText('Files');
+    expect(files.getAttribute('aria-invalid')).toBe('false');
+    await userEvent.type(screen.getByLabelText('Task'), 'Post this');
+    await userEvent.type(files, 'b.mp4');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(files.getAttribute('aria-invalid')).toBe('true');
+    const describedBy = files.getAttribute('aria-describedby');
+    expect(describedBy).toBeTruthy();
+    expect(document.getElementById(describedBy!)?.textContent).toBe('Line 1 is not a full path. Start it with /.');
+    await userEvent.clear(files);
+    await userEvent.type(files, '/b.mp4');
+    expect(files.getAttribute('aria-invalid')).toBe('false');
+    expect(files.getAttribute('aria-describedby')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('cannot be dismissed while a send is in flight, and can be after a refusal', async () => {
+    let answer: (value: unknown) => void = () => {};
+    api.sendBotTask.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const { onClose } = renderDialog();
+    await userEvent.type(screen.getByLabelText('Task'), 'Post this');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    const cancel = screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement;
+    expect(cancel.disabled).toBe(true);
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).not.toHaveBeenCalled();
+
+    answer({ status: 429, body: { error: 'inbox full', code: 'inbox-full' } });
+    expect((await screen.findByRole('alert')).textContent).toBe('inbox full (inbox-full)');
+    expect(cancel.disabled).toBe(false);
+    await userEvent.click(cancel);
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it('sends the task, its files and the chosen expiry as the client id', async () => {
     api.sendBotTask.mockResolvedValue({ status: 201, body: { task: TASK } });
     renderDialog();

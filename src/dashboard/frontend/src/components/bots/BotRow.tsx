@@ -64,7 +64,7 @@ import {
   type OfferedAccessLevel,
 } from './botModel';
 import { connectedText, COPY_FAILED, STEP_ANNOUNCEMENTS, useBotsFlowStore, type Flow, type FlowStep } from './botsFlowStore';
-import { BotTaskControls } from './BotTaskControls';
+import { BotTaskControls, BotTaskDialogHost, useBotTaskState } from './BotTaskControls';
 import { taskTargetFamilies } from './botTaskModel';
 
 export interface BotRowProps {
@@ -350,6 +350,7 @@ function ApprovalPanel({ platform, pending, forbidden }: { platform: BotPlatform
 function ManagePanel({ connections, forbidden, facts }: { connections: BotConnection[]; forbidden: boolean; facts: MachineFacts }) {
   const queryClient = useQueryClient();
   const targets = taskTargetFamilies(connections);
+  const taskState = useBotTaskState();
   const confirm = useConfirm();
   const announce = useBotsFlowStore((state) => state.announce);
   const now = useNow();
@@ -400,12 +401,13 @@ function ManagePanel({ connections, forbidden, facts }: { connections: BotConnec
                 )}
               </div>
               {!forbidden && connection.kind === 'sign-in' && targets.has(connection.row.familyId) && (
-                <BotTaskControls signIn={connection.row} facts={facts} />
+                <BotTaskControls signIn={connection.row} state={taskState} />
               )}
             </li>
           );
         })}
       </ul>
+      {!forbidden && <BotTaskDialogHost connections={connections} facts={facts} state={taskState} />}
       {error && (
         <p role="alert" className="mt-2 text-sm text-destructive">
           {error}
