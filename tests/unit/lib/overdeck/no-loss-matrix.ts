@@ -111,6 +111,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/workers',                                        kind: 'http', disposition: 'WRITE',      door: 'agents/worker/start.startWorker, shared with pan worker run (PAN-4649)' },
   { surface: 'POST /mcp',                                                kind: 'http', disposition: 'AGGREGATE',  door: "lib/mcp tool module proxying the dashboard routes with the caller's token (PAN-4649)" },
   { surface: 'GET /mcp',                                                 kind: 'http', disposition: 'READ',       door: '405 Allow: POST (stateless MCP, PAN-4649)' },
+  { surface: 'GET /mcp/bot-file',                                        kind: 'http', disposition: 'READ',       door: 'services/bot-tasks.openDownload, capability link (PAN-6363)' },
   { surface: 'DELETE /mcp',                                              kind: 'http', disposition: 'READ',       door: '405 Allow: POST (stateless MCP, PAN-4649)' },
   { surface: 'GET /.well-known/oauth-protected-resource',                kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'MCP OAuth (PAN-4945): RFC 9728 protected-resource metadata' },
   { surface: 'GET /.well-known/oauth-protected-resource/mcp',            kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'MCP OAuth (PAN-4945): RFC 9728 protected-resource metadata for /mcp' },

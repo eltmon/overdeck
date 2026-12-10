@@ -44,6 +44,7 @@
  * dep, so tests inject the clock, the sign-ins, the public base and the lookups.
  */
 import { randomBytes } from 'node:crypto';
+import { stat } from 'node:fs/promises';
 import { hostname } from 'node:os';
 
 import { knownMcpClient } from '@overdeck/contracts';
@@ -57,12 +58,15 @@ import {
   MAX_BOT_TASK_FILE_BYTES,
   MAX_BOT_TASK_FILES,
   MAX_LIVE_SNAPSHOT_BYTES,
+  FILE_TOKEN_RE,
+  hashFileToken,
   mintFileToken,
   removeSnapshot,
   resolveSendFile,
   type ResolvedSendFile,
   type SendFileRule,
   snapshotFiles,
+  snapshotPath,
 } from '../../../lib/bot-tasks/files.js';
 import { isPublicIngressOpen } from '../../../lib/mcp/public-mcp.js';
 import { mcpOAuthService, type SignInView } from '../../../lib/mcp/oauth-service.js';
@@ -75,6 +79,7 @@ import {
   claimBotTask,
   countLiveForBot,
   expireDue,
+  findFileByTokenHash,
   getBotTask,
   insertBotTask,
   listBotTasks,
@@ -140,7 +145,18 @@ export interface BotTaskService {
   inbox(credential: DashboardCredential | null): Promise<BotTaskResult>;
   claim(credential: DashboardCredential | null, id: string): Promise<BotTaskResult>;
   report(credential: DashboardCredential | null, id: string, body: unknown): Promise<BotTaskResult>;
+  /**
+   * D-9: the snapshot a file link names, or null (answered 404). `bearerClientId`
+   * is the OAuth client id of a bearer the download carried, if any.
+   */
+  openDownload(token: string, bearerClientId: string | null): Promise<BotTaskDownload | null>;
   sweep(): Promise<void>;
+}
+
+export interface BotTaskDownload {
+  path: string;
+  name: string;
+  bytes: number;
 }
 
 const SENDER_NOT_ALLOWED = { error: 'only an agent token or the operator may send or list bot tasks', code: 'sender-not-allowed' } as const;
@@ -703,7 +719,35 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
     return { status: 200, body: { task: senderView(task) } };
   }
 
-  return { send, list, get, inbox, claim, report, sweep };
+  async function openDownload(token: string, bearerClientId: string | null): Promise<BotTaskDownload | null> {
+    // D-16: a refusal is recorded with a reason and the task id when known, never the token.
+    const refuse = (reason: string, task: BotTaskRecord | null = null): null => {
+      deps.emitActivity({
+        source: 'dashboard',
+        level: 'info',
+        message: `Bot file download refused (${reason})`,
+        details: task === null ? JSON.stringify({ reason }) : activityDetails(task, { reason }),
+      });
+      return null;
+    };
+    if (!FILE_TOKEN_RE.test(token)) return refuse('malformed-token');
+    await sweep();
+    const found = findFileByTokenHash(hashFileToken(token));
+    if (found === null) return refuse('unknown-token');
+    const { task, file } = found;
+    if (task.status !== 'claimed' || deps.now() >= task.expiresAtMs) return refuse('task-not-claimed', task);
+    if (bearerClientId !== null && bearerClientId !== task.botClientId) return refuse('other-client', task);
+    const path = snapshotPath(task.id, file.index, deps.overdeckHome());
+    try {
+      const info = await stat(path);
+      if (!info.isFile()) return refuse('snapshot-missing', task);
+      return { path, name: file.name, bytes: info.size };
+    } catch {
+      return refuse('snapshot-missing', task);
+    }
+  }
+
+  return { send, list, get, inbox, claim, report, openDownload, sweep };
 }
 
 let shared: BotTaskService | null = null;

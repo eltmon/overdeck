@@ -207,6 +207,12 @@ describe('publicMcpSurface', () => {
     expect(publicMcpSurface('GET', '/oauth/mcp/authorize/status#frag')).toBe('GET /oauth/mcp/authorize/status');
   });
 
+  it('matches the bot task file link with its token, never a sub-path (PAN-6363)', () => {
+    expect(publicMcpSurface('GET', '/mcp/bot-file?t=abc')).toBe('GET /mcp/bot-file');
+    expect(publicMcpSurface('GET', '/mcp/bot-file/abc')).toBeNull();
+    expect(publicMcpSurface('POST', '/mcp/bot-file?t=abc')).toBeNull();
+  });
+
   it.each([
     ['POST', '/mcp/'],
     ['POST', '//mcp'],

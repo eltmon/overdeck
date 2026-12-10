@@ -3,14 +3,16 @@
  * that arrives through a public ingress: Tailscale Funnel, or the overdeck.ai
  * relay (PAN-5492, `publicIngressOf`).
  *
- * D-5: one global middleware covers all nine surfaces. It acts only on the
+ * D-5: one global middleware covers all ten surfaces. It acts only on the
  * requests the gate admits through rule 0 for public MCP (a public ingress
  * that `isPublicIngressOpen` admits, an exact public surface), so it is correct
  * in either order against `remoteRequestGateLayer`. Every other request passes
  * untouched.
  * D-6: keys are `token:<tokenId>` (60/min) for a `POST /mcp` with an OAuth
- * token, `poll:<ip>` (60/min) for the authorize page's status poll, and
- * `ip:<ip>` (20/min) for everything else. The IP is `publicClientIp`: the
+ * token, `poll:<ip>` (60/min) for the authorize page's status poll,
+ * `file:<ip>` (60/min) for a bot task file download (PAN-6363 D-18: a large
+ * fetch may retry or use ranges), and `ip:<ip>` (20/min) for everything else.
+ * The audit records the file surface without its query, so never the token. The IP is `publicClientIp`: the
  * relay socket tag's client IP for a relay request (never `x-forwarded-for`,
  * which a relay visitor controls), the first `x-forwarded-for` entry for a
  * Funnel request, else `unknown`.
@@ -42,6 +44,7 @@ import { getHeaderFromMap, type HeaderMap } from './routes/origin-validation.js'
 
 const MCP_LIMIT = 60;
 const POLL_LIMIT = 60;
+const FILE_LIMIT = 60;
 const IP_LIMIT = 20;
 /** The shape `registerClient` mints; any other `client_id` from the public authorize URL is audited as null. */
 const CLIENT_ID_SHAPE = new RegExp(`^${CLIENT_ID_PREFIX}[0-9a-f]{32}$`);
@@ -83,7 +86,9 @@ export function makePublicMcpFunnelLayer(deps: PublicMcpFunnelDeps) {
           ? [`token:${credential.tokenId}`, MCP_LIMIT]
           : surface === 'GET /oauth/mcp/authorize/status'
             ? [`poll:${ip}`, POLL_LIMIT]
-            : [`ip:${ip}`, IP_LIMIT];
+            : surface === 'GET /mcp/bot-file'
+              ? [`file:${ip}`, FILE_LIMIT]
+              : [`ip:${ip}`, IP_LIMIT];
         const queryClientId = surface === 'GET /oauth/mcp/authorize'
           ? new URL(request.url, 'http://localhost').searchParams.get('client_id')
           : null;

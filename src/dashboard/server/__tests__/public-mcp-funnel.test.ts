@@ -130,6 +130,19 @@ describe('public MCP Funnel middleware (PAN-4947)', () => {
     expect((await send('POST', '/oauth/mcp/token')).status).toBe(200);
   });
 
+  it('gives bot task file downloads their own 60-per-minute bucket and never audits the token (PAN-6363)', async () => {
+    const token = 'T'.repeat(43);
+    for (let i = 0; i < 60; i += 1) expect((await send('GET', `/mcp/bot-file?t=${token}`)).status).toBe(200);
+    expect((await send('GET', `/mcp/bot-file?t=${token}`)).status).toBe(429);
+    // The address bucket for the other surfaces is untouched.
+    expect((await send('POST', '/oauth/mcp/token')).status).toBe(200);
+    expect(audit.mock.calls[0]?.[0]).toEqual({
+      source: 'dashboard', level: 'info', message: 'Public MCP GET /mcp/bot-file 200',
+      details: JSON.stringify({ clientId: null, ingress: 'funnel' }),
+    });
+    expect(JSON.stringify(audit.mock.calls)).not.toContain(token);
+  });
+
   it('limits POST /mcp per OAuth token, 60 per minute', async () => {
     const first = await oauthToken('1');
     const second = await oauthToken('2');

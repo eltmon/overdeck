@@ -1,5 +1,5 @@
 /**
- * PAN-4947 WI-2: gate rule 0 admits exactly the nine public MCP surfaces from
+ * PAN-4947 WI-2: gate rule 0 admits exactly the ten public MCP surfaces from
  * Tailscale Funnel while `mcp.public.enabled` is on, matched on the raw path.
  *
  * `new Request()` normalizes `/api/../mcp` before the gate sees it, so every
@@ -70,8 +70,8 @@ afterEach(async () => {
 });
 
 describe('remote request gate: public MCP through Funnel (PAN-4947)', () => {
-  it('lists nine surfaces', () => {
-    expect(SURFACES).toHaveLength(9);
+  it('lists ten surfaces', () => {
+    expect(SURFACES).toHaveLength(10);
   });
 
   it('answers 404 on every surface while the switch is off, and still reaches POST /hooks/*', async () => {
