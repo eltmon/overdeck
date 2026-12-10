@@ -321,6 +321,7 @@ src/components/Stage/__tests__/revealPane.test.tsx
 src/components/Stage/__tests__/Stage.allProjects.test.tsx
 src/components/Stage/__tests__/stageDockMenu.test.tsx
 src/components/Stage/__tests__/PaneTabMenu.scroll.test.tsx
+src/components/Stage/__tests__/PaneTabMenu.window.test.tsx
 src/components/Stage/cockpit/IssueMissionControl.header-title.test.tsx
 src/components/Stage/cockpit/IssueMissionControl.render-count.test.tsx
 src/components/Stage/cockpit/IssueMissionControl.sections.test.tsx
