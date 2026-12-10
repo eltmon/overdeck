@@ -69,3 +69,11 @@ export interface Unsupported {
   reason: string;
   hint: string;
 }
+
+/**
+ * What an extractor makes of one candidate element: a diagram, an
+ * unsupported report, or null when the element is not a candidate (an icon,
+ * a nested match). The extraction run walks the page once and asks each
+ * extractor per element, so diagrams keep document order (WI-5).
+ */
+export type ExtractedElement = { diagram: ExtractedDiagram } | { unsupported: Unsupported } | null;
