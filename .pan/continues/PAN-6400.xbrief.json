@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6400",
   "created": "2026-12-10T18:24:07.823Z",
-  "updated": "2026-12-10T18:41:26.232Z",
+  "updated": "2026-12-10T18:41:52.128Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -202,6 +202,11 @@
     "embeddings.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T18:41:26.231Z"
+    },
+    "gallery": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:41:52.128Z"
     }
   }
 }
