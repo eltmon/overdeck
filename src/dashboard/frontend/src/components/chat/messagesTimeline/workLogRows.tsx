@@ -4,6 +4,7 @@ import { hasToolResult } from '@overdeck/contracts';
 import type { SubagentSummary, WorkLogEntry } from '../chat-types';
 import { ChatMarkdown } from '../ChatMarkdown';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
+import { BackgroundTaskLiveTail, BackgroundTaskOutputBlock, backgroundTaskStatusText, useBackgroundTask } from './backgroundTaskOutput';
 import { MAX_VISIBLE_WORK_LOG_ENTRIES } from './helpers';
 import { useToolBody } from './toolBodyLoader';
 
@@ -305,7 +306,7 @@ function ToolUseExpanded({
   );
 }
 
-function formatResultSize(bytes: number): string {
+export function formatResultSize(bytes: number): string {
   return bytes < 1024 ? `${bytes} B` : `${Math.round(bytes / 1024)} KB`;
 }
 
@@ -328,6 +329,7 @@ function SimpleWorkEntryRow({ entry, cwd, issueId, subagentByToolUseId, onOpenSu
   };
 
   const isTerminal = TERMINAL_TOOLS.has(entry.toolTitle ?? entry.label);
+  const task = useBackgroundTask(isTerminal ? entry.id : null);
   const isThinking = entry.tone === 'thinking';
   const hasResult = hasToolResult(entry);
   const hasToolBody = !!entry.toolInput && (entry.tone === 'tool' || entry.tone === 'error');
@@ -366,6 +368,11 @@ function SimpleWorkEntryRow({ entry, cwd, issueId, subagentByToolUseId, onOpenSu
             {displayDetail.length > WORK_LOG_DETAIL_MAX ? '…' : ''}
           </span>
         )}
+        {task && (
+          <span className={styles.workLogDetail} style={{ color: backgroundTaskStatusText(task).color }}>
+            {backgroundTaskStatusText(task).text}
+          </span>
+        )}
         {entry.resultBytes !== undefined && !showResult && (
           <span className={styles.workLogDetail}>{formatResultSize(entry.resultBytes)}</span>
         )}
@@ -382,6 +389,7 @@ function SimpleWorkEntryRow({ entry, cwd, issueId, subagentByToolUseId, onOpenSu
           />
         )}
       </div>
+      {task?.status === 'running' && !showResult && <BackgroundTaskLiveTail task={task} />}
       {showResult && (
         <>
           {body.loading && <div className={styles.workLogResult}>Loading full output…</div>}
@@ -401,6 +409,7 @@ function SimpleWorkEntryRow({ entry, cwd, issueId, subagentByToolUseId, onOpenSu
               </div>
             )
           )}
+          {task && <BackgroundTaskOutputBlock task={task} />}
         </>
       )}
     </div>
