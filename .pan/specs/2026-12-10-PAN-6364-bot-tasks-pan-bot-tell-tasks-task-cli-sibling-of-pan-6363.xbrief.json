@@ -4,17 +4,17 @@
     "created": "2026-12-10T02:28:25Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6364: Bot tasks: pan bot tell / tasks / task CLI (sibling of PAN-6363)",
-    "updated": "2026-12-10T02:37:13.921Z"
+    "updated": "2026-12-10T02:38:24.908Z"
   },
   "plan": {
     "id": "pan-6364",
     "title": "Bot tasks: pan bot tell / tasks / task CLI (sibling of PAN-6363)",
-    "status": "proposed",
+    "status": "running",
     "uid": "8b95e29f-6ed4-4d16-a6e5-426f3cc6ab78",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-10T02:28:25Z",
-    "updated": "2026-12-10T02:37:13.921Z",
+    "updated": "2026-12-10T02:38:24.908Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6364",
@@ -442,5 +442,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
