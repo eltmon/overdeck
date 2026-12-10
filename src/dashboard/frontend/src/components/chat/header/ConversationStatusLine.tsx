@@ -1,6 +1,8 @@
 import { Circle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Conversation } from '../../CommandDeck/ConversationList';
+import type { ConversationProjectChip } from '../../CommandDeck/projectsData';
+import { ProjectMark } from '../../frame/ProjectMark';
 import { ConversationMachineChip } from '../ConversationMachineBanner';
 import { ConversationBranchMeta } from '../ConversationBranchMeta';
 import { Money } from '../../shared/Money';
@@ -31,6 +33,10 @@ export interface ConversationStatusLineProps {
   native: boolean;
   /** Change data and the deck's openDock inside a Stage, else null (D1-7). */
   changes?: HeaderChanges | null;
+  /** PAN-6385: the conversation's effective project. `undefined` renders no
+   * project part (registered projects not loaded yet); `null` renders
+   * "No project"; otherwise the chip. */
+  project?: ConversationProjectChip | null;
 }
 
 const ACTION_CLASS = 'underline decoration-dotted underline-offset-2 hover:text-foreground';
@@ -45,7 +51,7 @@ function Sep() {
  * not pushed · files not committed · cost. Inside a Stage the folder and the
  * change parts open the dock.
  */
-export function ConversationStatusLine({ conversation, status, changes = null }: ConversationStatusLineProps) {
+export function ConversationStatusLine({ conversation, status, changes = null, project }: ConversationStatusLineProps) {
   const totals = changes?.totals ?? null;
   const openDock = changes?.openDock;
   const parts: ReactNode[] = [];
@@ -80,6 +86,15 @@ export function ConversationStatusLine({ conversation, status, changes = null }:
         {status.label}
       </span>
       <ConversationMachineChip conversation={conversation} />
+      {project !== undefined && <Sep />}
+      {project === undefined ? null : project ? (
+        <span className="inline-flex min-w-0 items-center gap-1" data-testid="conversation-project" title={`Project ${project.name} · ${project.path}`}>
+          <ProjectMark size="sm" name={project.name} projectKey={project.key} />
+          <span className="truncate">{project.name}</span>
+        </span>
+      ) : (
+        <span className="text-muted-foreground" data-testid="conversation-project">No project</span>
+      )}
       {cwd && (
         <>
           <Sep />

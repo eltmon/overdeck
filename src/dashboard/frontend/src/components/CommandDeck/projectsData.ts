@@ -85,6 +85,22 @@ export function resolveConversationProject(
   return key ? registeredProjects.find((project) => project.key === key) ?? null : null;
 }
 
+/** PAN-6385: what the conversation header shows for its project; null = No project. */
+export interface ConversationProjectChip { key: string; name: string; path: string; folderOutsideProject: boolean }
+
+export function describeConversationProject(
+  conv: { cwd?: string | null; projectKey?: string | null; origin?: string | null; gitOrigin?: string | null },
+  registeredProjects: readonly RegisteredProjectLite[],
+): ConversationProjectChip | null {
+  const key = resolveEffectiveProjectKey(conv, registeredProjects);
+  const project = key ? registeredProjects.find((p) => p.key === key) : undefined;
+  if (!project) return null;
+  const cwd = conv.cwd ?? '';
+  const local = conv.origin !== 'linked' && conv.origin !== 'vault';
+  const inside = cwd === project.path || cwd.startsWith(`${project.path}/`);
+  return { key: project.key, name: project.name || project.key, path: project.path, folderOutsideProject: local && !!cwd && !!project.path && !inside };
+}
+
 /** True when a conversation doesn't resolve to any registered project — i.e. it
  * belongs in the No-project bucket. */
 export function isUnscopedConversation(
