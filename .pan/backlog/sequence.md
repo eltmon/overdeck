@@ -1,12 +1,10 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T12:21:23Z · model: claude-opus-5-5 · open: 799_
+_Last sequenced: 2026-12-10T13:34:03Z · model: claude-opus-5-5 · open: 793_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6357 | S | medium | ok |  |  | Dashboard sends no $pageview, so PostHog stock dashboards read 0; send a URL-free manual pageview carrying only the closed tab name. |
-| 1 | PAN-6358 | S | low | ok |  |  | Pack rows at project and issue level use the LevelSwitch like skill rows; merged, verifying on main. |
 | 1 | PAN-6382 | S | medium | ok |  |  | Document viewers inherit ChatMarkdown's 50k-char chat guard, so 212 large PRDs show as raw text; lift the limit for PrdViewer/MarkdownTab. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
@@ -28,6 +26,7 @@ _Last sequenced: 2026-12-10T12:21:23Z · model: claude-opus-5-5 · open: 799_
 | 11 | PAN-6079 | M | critical | ok |  |  | Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically. |
 | 11 | PAN-6127 | S | critical | ok |  |  | Close-out main-verify fallback walks --first-parent, misses green CI behind a merge commit on main, so pan close is refused. |
 | 11 | PAN-6338 | S | critical | ok |  |  | Verification-stuck pause counts any 3 red CI runs, so an agent fixing a different failure each run is paused on an approved PR. |
+| 11 | PAN-6383 | S | critical | ok |  |  | Single-repo merge door tells the work agent to git rebase and force-push, which the git guard refuses, so non-clean merges stall. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 12 | PAN-6341 | S | high | ok |  |  | Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round. |
@@ -353,7 +352,6 @@ _Last sequenced: 2026-12-10T12:21:23Z · model: claude-opus-5-5 · open: 799_
 | 277 | PAN-4926 | XS | medium | ok |  |  | pan down SIGTERMs the smee pidfile PID without verifying it is smee; a reused PID kills an unrelated process. XS guard + test. |
 | 278 | PAN-2243 | S | high | ok |  |  | pan plan finalize: CLI aborts complete-planning at 90s while the server handler legitimately finishes later (false ✖ Failed) |
 | 279 | PAN-2202 | S | high | ok |  |  | complete-planning silently skips spec promotion on a dead session's unanswered AskUserQuestion |
-| 280 | PAN-2065 | XL | medium | ok | ✓ |  | Epic: Orca + T3 Code plan-usage parity, 5 slices with approved PRD and mockup; S1 merged, S2-S5 unblocked. |
 | 280 | PAN-2237 | S | high | ok |  |  | pan plan done swallows vbrief quality lint details |
 | 282 | PAN-4811 | M | medium | ok |  |  | Lanes on a new Fly VM plus gauntlet.fly.max_vms cap; PAN-4743 landed the Fly target door, so this is now unblocked. |
 | 283 | PAN-5079 | S | high | ok |  |  | pan task claim/cancel/done write any id, so a typo leaves a stray row in the committed continue file an agent can't remove. |
@@ -371,7 +369,6 @@ _Last sequenced: 2026-12-10T12:21:23Z · model: claude-opus-5-5 · open: 799_
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
 | 292 | PAN-6141 | L | medium | ok |  |  | Slack bot: @mention or DM Overdeck in Slack to start work; questions and approvals arrive as DMs with buttons. |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
-| 296 | PAN-6035 | XL | medium | ok | ✓ |  | Epic: Overdeck Browser parity, 17 pillars P0-P16 with PRD; P0 mockup and P1 browser host merged, P2 is next. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
@@ -801,19 +798,8 @@ _Last sequenced: 2026-12-10T12:21:23Z · model: claude-opus-5-5 · open: 799_
 | 904 | PAN-5405 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
 | 905 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
-| 910 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
-| 910 | PAN-5973 | XS | low | ok |  |  | God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains. |
-| 911 | PAN-6069 | XS | low | ok |  |  | Fix already on main (b8ed38b): needs-you Flywheel rows open their card, not the external link; verify and close. |
 
 ## Rationale detail
-
-### PAN-6357 (rank 1)
-
-New in-pipeline issue with no prior rank, so it is pinned at rank 1; it makes stock PostHog active-user charts usable without breaking the no-URL telemetry promise.
-
-### PAN-6358 (rank 1)
-
-New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is the unfiled follow-up to PAN-5245 and is already merged and verifying on main.
 
 ### PAN-6382 (rank 1)
 
@@ -898,6 +884,10 @@ New substrate-improvement bug seen live on PAN-6038: a merge commit on main hide
 ### PAN-6338 (rank 11)
 
 New pipeline-stall bug with a named cause in ci-failure-feedback.ts and clear acceptance tests; it idled an approved PR for 56 minutes twice, so it ranks with the other critical stall fixes.
+
+### PAN-6383 (rank 11)
+
+New issue. The merge door's non-CLEAN single-repo path sends rebase and --force-with-lease instructions that launcher-git-guard refuses, so every approved PR behind main stalls until someone intervenes. PAN-5815 already fixed the polyrepo twin by having the server merge the target itself, so the fix is a well-scoped port; it sits in the critical merge-stall tier beside PAN-6062 and PAN-6079.
 
 ### PAN-4733 (rank 12)
 
@@ -1127,6 +1117,10 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 
 New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
 
+### PAN-5971 (rank 19)
+
+New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1134,37 +1128,11 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T12:21:23Z",
+  "generatedAt": "2026-12-10T13:34:03Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 799,
+  "openCount": 793,
   "nodes": [
-    {
-      "issue": "PAN-6357",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Dashboard sends no $pageview, so PostHog stock dashboards read 0; send a URL-free manual pageview carrying only the closed tab name.",
-      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; it makes stock PostHog active-user charts usable without breaking the no-URL telemetry promise.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6358",
-      "rank": 1,
-      "size": "S",
-      "importance": "low",
-      "score": 44,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Pack rows at project and issue level use the LevelSwitch like skill rows; merged, verifying on main.",
-      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is the unfiled follow-up to PAN-5245 and is already merged and verifying on main.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-6382",
       "rank": 1,
@@ -1435,6 +1403,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "Verification-stuck pause counts any 3 red CI runs, so an agent fixing a different failure each run is paused on an approved PR.",
       "rationale": "New pipeline-stall bug with a named cause in ci-failure-feedback.ts and clear acceptance tests; it idled an approved PR for 56 minutes twice, so it ranks with the other critical stall fixes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6383",
+      "rank": 11,
+      "size": "S",
+      "importance": "critical",
+      "score": 78,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Single-repo merge door tells the work agent to git rebase and force-push, which the git guard refuses, so non-clean merges stall.",
+      "rationale": "New issue. The merge door's non-CLEAN single-repo path sends rebase and --force-with-lease instructions that launcher-git-guard refuses, so every approved PR behind main stalls until someone intervenes. PAN-5815 already fixed the polyrepo twin by having the server merge the target itself, so the fix is a well-scoped port; it sits in the critical merge-stall tier beside PAN-6062 and PAN-6079.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5618,20 +5599,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "planning": "auto"
     },
     {
-      "issue": "PAN-2065",
-      "rank": 280,
-      "size": "XL",
-      "importance": "medium",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Epic: Orca + T3 Code plan-usage parity, 5 slices with approved PRD and mockup; S1 merged, S2-S5 unblocked.",
-      "rationale": "S1 merged on 2026-12-05. The epic still ranks by its open children, led by S4 (limit warnings that would have caught the 10-hour z.ai outage) and S3 (Usage page).",
-      "gate": "auto",
-      "planning": "auto",
-      "isEpic": true
-    },
-    {
       "issue": "PAN-2237",
       "rank": 280,
       "size": "S",
@@ -5863,20 +5830,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "why": "Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403)",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-6035",
-      "rank": 296,
-      "size": "XL",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Epic: Overdeck Browser parity, 17 pillars P0-P16 with PRD; P0 mockup and P1 browser host merged, P2 is next.",
-      "rationale": "The epic now has a committed PRD and 17 pillar issues with explicit build order, and the operator pre-approved porting Orca and t3code code, so it moves up from the placeholder band to sit just ahead of its next workable pillar (P2). It also supersedes PAN-2295, PAN-1550 and PAN-2685, which closed. P3 browser chrome (PAN-6039) merged and closed on 2026-12-06. P6 agent browser control (PAN-6042) merged on 2026-12-06, and a new child, PAN-6219 (dashboard-link hand-off), was filed; rank held.",
-      "gate": "auto",
-      "planning": "auto",
-      "isEpic": true
     },
     {
       "issue": "PAN-1766",
@@ -11215,44 +11168,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
-    },
-    {
-      "issue": "PAN-5939",
-      "rank": 910,
-      "size": "XS",
-      "importance": "low",
-      "score": 20,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains.",
-      "rationale": "New issue whose fix is already on main, so it ranks at the bottom: nothing is left to build.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5973",
-      "rank": 910,
-      "size": "XS",
-      "importance": "low",
-      "score": 20,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains.",
-      "rationale": "New issue whose fix already landed on main, so only close-out remains.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6069",
-      "rank": 911,
-      "size": "XS",
-      "importance": "low",
-      "score": 20,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Fix already on main (b8ed38b): needs-you Flywheel rows open their card, not the external link; verify and close.",
-      "gate": "auto",
-      "planning": "auto"
     }
   ],
   "edges": [
@@ -12256,27 +12171,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6035",
-      "to": "PAN-6071",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6035",
-      "to": "PAN-6138",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6035",
-      "to": "PAN-6280",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6079",
