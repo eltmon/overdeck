@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6386",
   "created": "2026-12-10T14:25:09.624Z",
-  "updated": "2026-12-10T14:33:30.916Z",
+  "updated": "2026-12-10T14:33:40.812Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "contract-event.ac3": {
       "status": "completed",
       "doneAt": "2026-12-10T14:33:30.915Z"
+    },
+    "output-path-guard": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6386",
+      "claimedAt": "2026-12-10T14:33:40.812Z"
     }
   }
 }
