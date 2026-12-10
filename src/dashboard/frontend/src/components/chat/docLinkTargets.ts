@@ -9,11 +9,12 @@
  */
 
 import { listDir } from '../explorer/explorer-rpc';
+import { useDocHost, type DocLinkKind } from './docHost';
 import { docDirOf } from '../../lib/markdownDocLinks';
 import { useEffect, useState } from 'react';
 import type { ExplorerListDirResult } from '@overdeck/contracts';
 
-export type DocLinkTargetState = 'loading' | 'file' | 'dir' | 'missing' | 'unknown';
+export type DocLinkTargetState = 'loading' | DocLinkKind;
 
 const CACHE_TTL_MS = 10_000;
 
@@ -37,11 +38,16 @@ function listDirCached(rootId: string, parentDir: string): Promise<ExplorerListD
   return promise;
 }
 
-function stateFromListing(path: string, result: ExplorerListDirResult): DocLinkTargetState {
+function stateFromListing(path: string, result: ExplorerListDirResult): DocLinkKind {
   const basename = path.slice(path.lastIndexOf('/') + 1);
   const entry = result.entries.find((candidate) => candidate.path === path || candidate.name === basename);
   if (entry) return entry.kind === 'dir' ? 'dir' : 'file';
   return result.truncated ? 'unknown' : 'missing';
+}
+
+/** The dashboard's link-target check: one cached listDir per folder. */
+function explorerLinkTarget(rootId: string, path: string): Promise<DocLinkKind> {
+  return listDirCached(rootId, docDirOf(path)).then((result) => stateFromListing(path, result));
 }
 
 /** Clears the cache; tests only. */
@@ -51,6 +57,8 @@ export function clearDocLinkTargetCache(): void {
 
 /** Whether `path` (root-relative, inside `rootId`) is a file, a folder, or missing. */
 export function useDocLinkTarget(rootId: string, path: string): DocLinkTargetState {
+  const host = useDocHost();
+  const linkTarget = host?.linkTarget ?? explorerLinkTarget;
   const [state, setState] = useState<DocLinkTargetState>(() => (path === '' ? 'dir' : 'loading'));
 
   useEffect(() => {
@@ -60,9 +68,9 @@ export function useDocLinkTarget(rootId: string, path: string): DocLinkTargetSta
     }
     setState('loading');
     let cancelled = false;
-    void listDirCached(rootId, docDirOf(path))
-      .then((result) => {
-        if (!cancelled) setState(stateFromListing(path, result));
+    void linkTarget(rootId, path)
+      .then((kind) => {
+        if (!cancelled) setState(kind);
       })
       .catch(() => {
         if (!cancelled) setState('missing');
@@ -70,7 +78,7 @@ export function useDocLinkTarget(rootId: string, path: string): DocLinkTargetSta
     return () => {
       cancelled = true;
     };
-  }, [rootId, path]);
+  }, [rootId, path, linkTarget]);
 
   return state;
 }

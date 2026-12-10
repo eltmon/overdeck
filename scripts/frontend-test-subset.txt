@@ -470,6 +470,7 @@ src/components/chat/__tests__/composerTriggers.test.ts
 src/components/chat/__tests__/conversationHistory.test.ts
 src/components/chat/__tests__/conversationMachineState.test.ts
 src/components/chat/__tests__/diffWindow.test.ts
+src/components/chat/__tests__/docHost.test.tsx
 src/components/chat/__tests__/heldKickoff.test.tsx
 src/components/chat/__tests__/queuedPromptSend.test.ts
 src/components/chat/__tests__/remarkConversationReferences.test.ts
