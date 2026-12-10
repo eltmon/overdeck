@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6403",
   "created": "2026-12-10T22:08:52.475Z",
-  "updated": "2026-12-10T22:30:46.244Z",
+  "updated": "2026-12-10T22:30:50.380Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -260,6 +260,11 @@
     "okf-package-cli.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T22:30:46.243Z"
+    },
+    "okf-viewer-page": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6403",
+      "claimedAt": "2026-12-10T22:30:50.380Z"
     }
   }
 }
