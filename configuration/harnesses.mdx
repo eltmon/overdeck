@@ -245,13 +245,15 @@ could confuse a shell running `claude` directly.
 #### Switching Claude accounts
 
 A `/login` to another account stops every running Claude Code session at its
-next turn with "This session belongs to another account". The dashboard
-shows a banner listing them, and **Move all to this account** restarts each
-one on the new account with its history (the same transcript); the backlog
-sequencer runner is stopped and starts fresh on its next run. A busy session
-moves once it is idle, and a session that fails stays listed with its error.
-Each session in the list is a link: click it to open that conversation, or
-the issue the agent works on, before you move it.
+next turn with "This session belongs to another account". The top bar shows
+an **Old account · N** chip; click it to see the sessions, and **Move all to
+this account** restarts each one on the new account with its history (the
+same transcript); the backlog sequencer runner is stopped and starts fresh on
+its next run. A busy session moves once it is idle, and a session that fails
+stays listed with its error. Each session in the list is a link: click it to
+open that conversation, or the issue the agent works on, before you move it.
+On a phone the chips are hidden, so open the health dot: the same list is its
+**Old Claude account** section.
 
 Overdeck launches Claude Code with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`, so
 a resumed session never stops on Claude Code's "belongs to another account"
