@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ClaudeAccountBanner, type MoveStrandedResult, type StrandedSession, type StrandedSessionsStatus } from './ClaudeAccountBanner';
@@ -35,21 +35,26 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderBanner(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+function renderBanner(variant: 'pill' | 'section' = 'pill', queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={queryClient}>
-      <ClaudeAccountBanner />
+      <ClaudeAccountBanner variant={variant} />
     </QueryClientProvider>,
   );
+}
+
+async function openChip() {
+  fireEvent.click(await screen.findByTestId('claude-account-chip'));
 }
 
 describe('ClaudeAccountBanner (ac1)', () => {
   it('renders nothing when the GET returns an empty sessions list', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([]) }));
 
-    const { container } = renderBanner();
+    renderBanner();
 
-    await waitFor(() => expect(container.querySelector('[data-component="claude-account-banner"]')).toBeNull());
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
+    expect(screen.queryByTestId('claude-account-chip')).toBeNull();
   });
 });
 
@@ -61,6 +66,7 @@ describe('ClaudeAccountBanner (ac2)', () => {
     }));
 
     renderBanner();
+    await openChip();
 
     expect(await screen.findByText('You switched Claude accounts. 2 sessions are still on the old account.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Move all to this account' })).toBeInTheDocument();
@@ -70,6 +76,7 @@ describe('ClaudeAccountBanner (ac2)', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([session()]) }));
 
     renderBanner();
+    await openChip();
 
     expect(await screen.findByText('You switched Claude accounts. 1 session is still on the old account.')).toBeInTheDocument();
   });
@@ -84,6 +91,7 @@ describe('ClaudeAccountBanner (ac3)', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     renderBanner();
+    await openChip();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Move all to this account' }));
 
@@ -94,15 +102,14 @@ describe('ClaudeAccountBanner (ac3)', () => {
 });
 
 describe('ClaudeAccountBanner (ac4)', () => {
-  it("expanding 'Show sessions' renders 'failed: boom' for a session with lastError", async () => {
+  it("opening the chip renders 'failed: boom' for a session with lastError", async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
       json: async () => status([session({ lastError: 'boom', reason: 'move-failed', live: false })]),
     }));
 
     renderBanner();
-
-    fireEvent.click(await screen.findByText('Show sessions'));
+    await openChip();
 
     expect(await screen.findByText(/failed: boom/)).toBeInTheDocument();
   });
@@ -111,8 +118,7 @@ describe('ClaudeAccountBanner (ac4)', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([session({ busy: true })]) }));
 
     renderBanner();
-
-    fireEvent.click(await screen.findByText('Show sessions'));
+    await openChip();
 
     expect(await screen.findByText(/busy — moves when idle/)).toBeInTheDocument();
   });
@@ -132,7 +138,7 @@ describe('ClaudeAccountBanner: row links (PAN-6359)', () => {
     }));
 
     renderBanner();
-    fireEvent.click(await screen.findByText('Show sessions'));
+    await openChip();
 
     expect(screen.getByRole('link', { name: 'Chat A · conversation · PAN-9' })).toHaveAttribute('href', '/conv/42');
   });
@@ -141,7 +147,7 @@ describe('ClaudeAccountBanner: row links (PAN-6359)', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([session()]) }));
 
     renderBanner();
-    fireEvent.click(await screen.findByText('Show sessions'));
+    await openChip();
 
     expect(screen.getByRole('link', { name: 'PAN-1 · work · PAN-1' })).toHaveAttribute('href', '/issues/PAN-1');
   });
@@ -155,7 +161,7 @@ describe('ClaudeAccountBanner: row links (PAN-6359)', () => {
     }));
 
     renderBanner();
-    fireEvent.click(await screen.findByText('Show sessions'));
+    await openChip();
 
     expect(screen.getByRole('link', { name: 'sequencer-runner · runner' })).toHaveAttribute('href', '/conv/7');
   });
@@ -167,7 +173,7 @@ describe('ClaudeAccountBanner: row links (PAN-6359)', () => {
     }));
 
     renderBanner();
-    fireEvent.click(await screen.findByText('Show sessions'));
+    await openChip();
 
     expect(screen.getByRole('link', { name: 'PAN-1 · work' })).toHaveAttribute('href', '/agents');
   });
@@ -177,9 +183,105 @@ describe('ClaudeAccountBanner: row links (PAN-6359)', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([session()]) }));
 
     renderBanner();
-    fireEvent.click(await screen.findByText('Show sessions'));
+    await openChip();
     fireEvent.click(screen.getByRole('link', { name: 'PAN-1 · work · PAN-1' }));
 
     expect(window.location.pathname).toBe('/issues/PAN-1');
+  });
+});
+
+describe('ClaudeAccountBanner pill (PAN-6362)', () => {
+  afterEach(() => {
+    window.history.pushState({}, '', '/');
+  });
+
+  it('shows the chip only while sessions are stranded', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => status([session({ key: 'a' }), session({ key: 'b', label: 'PAN-2', issueId: 'PAN-2' })]),
+    }));
+
+    renderBanner();
+
+    const chip = await screen.findByTestId('claude-account-chip');
+    expect(chip.tagName).toBe('BUTTON');
+    expect(chip).toHaveTextContent('Old account · 2');
+    expect(chip).toHaveAttribute('aria-expanded', 'false');
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([]) }));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ClaudeAccountBanner variant="pill" />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
+    expect(screen.queryAllByTestId('claude-account-chip')).toHaveLength(1);
+  });
+
+  it('opens a popover that lists every row as a link', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => status([
+        session({ key: 'conv-a', kind: 'conversation', label: 'Chat A', issueId: null, agentId: null, conversationId: 42 }),
+        session(),
+      ]),
+    }));
+
+    renderBanner();
+    await openChip();
+
+    const dialog = screen.getByRole('dialog', { name: 'Sessions on the old Claude account' });
+    expect(within(dialog).getByRole('link', { name: 'Chat A · conversation' })).toHaveAttribute('href', '/conv/42');
+    expect(within(dialog).getByRole('link', { name: 'PAN-1 · work · PAN-1' })).toHaveAttribute('href', '/issues/PAN-1');
+    expect(within(dialog).getAllByRole('button', { name: 'Move now' })).toHaveLength(2);
+  });
+
+  it('closes the popover on Escape, outside pointerdown and a row-link click', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([session()]) }));
+
+    renderBanner();
+
+    await openChip();
+    expect(screen.getByRole('dialog', { name: 'Sessions on the old Claude account' })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await openChip();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await openChip();
+    const agentLink = screen.getByRole('link', { name: 'PAN-1 · work · PAN-1' });
+    fireEvent.click(agentLink);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it("Move now posts the row's key", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => status([session()]) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => EMPTY_RESULT })
+      .mockResolvedValueOnce({ ok: true, json: async () => status([session()]) });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderBanner();
+    await openChip();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Move now' }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/plan-usage/accounts/move-stranded', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ keys: ['agent-pan-1'] }),
+    }));
+  });
+
+  it('renders no full-width banner', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([session()]) }));
+
+    const { container } = renderBanner();
+    await openChip();
+
+    expect(container.querySelector('[data-component="claude-account-banner"]')).toBeNull();
+    expect(screen.queryByText('Show sessions')).toBeNull();
   });
 });
