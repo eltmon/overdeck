@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6363",
   "created": "2026-12-09T23:51:10.947Z",
-  "updated": "2026-12-10T00:40:18.149Z",
+  "updated": "2026-12-10T00:41:53.464Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -200,6 +200,11 @@
     "wi7-e2e.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T00:40:18.149Z"
+    },
+    "wi8-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6363",
+      "claimedAt": "2026-12-10T00:41:53.463Z"
     }
   }
 }
