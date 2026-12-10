@@ -1,11 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T22:47:53Z · model: claude-opus-5-5 · open: 805_
+_Last sequenced: 2026-12-10T23:48:23Z · model: claude-opus-5-5 · open: 806_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6385 | S | medium | ok |  |  | pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names. |
+| 1 | PAN-6419 | S | high | ok |  |  | pan done lacks a hook-bundles contract gate, so stale sync-sources/hooks bundles reach PRs; 3 PRs went red on CI in one day. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -817,6 +818,10 @@ _Last sequenced: 2026-12-10T22:47:53Z · model: claude-opus-5-5 · open: 805_
 
 New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.
 
+### PAN-6419 (rank 1)
+
+New in-pipeline substrate-improvement issue with no prior rank, so it is pinned at rank 1; it adds a scripts/contract-gates.json row so pan done refuses stale hook bundles before push, saving a CI round per affected PR.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1129,10 +1134,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 
 New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
 
-### PAN-5971 (rank 19)
-
-New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1140,10 +1141,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T22:47:53Z",
+  "generatedAt": "2026-12-10T23:48:23Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 805,
+  "openCount": 806,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -1155,6 +1156,19 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "dependsOn": [],
       "why": "pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names.",
       "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6419",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "pan done lacks a hook-bundles contract gate, so stale sync-sources/hooks bundles reach PRs; 3 PRs went red on CI in one day.",
+      "rationale": "New in-pipeline substrate-improvement issue with no prior rank, so it is pinned at rank 1; it adds a scripts/contract-gates.json row so pan done refuses stale hook bundles before push, saving a CI round per affected PR.",
       "gate": "auto",
       "planning": "auto"
     },
