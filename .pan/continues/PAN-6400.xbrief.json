@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6400",
   "created": "2026-12-10T18:24:07.823Z",
-  "updated": "2026-12-10T18:37:20.400Z",
+  "updated": "2026-12-10T18:38:10.443Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -154,6 +154,11 @@
     "extract-mermaid.ac3": {
       "status": "completed",
       "doneAt": "2026-12-10T18:37:20.399Z"
+    },
+    "extract-run": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:38:10.443Z"
     }
   }
 }
