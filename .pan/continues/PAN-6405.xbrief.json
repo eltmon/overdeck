@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6405",
   "created": "2026-12-10T22:11:40.603Z",
-  "updated": "2026-12-10T22:55:53.472Z",
+  "updated": "2026-12-10T22:56:00.404Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -164,6 +164,11 @@
     "wiki-pane-extract-wiring.ac1": {
       "status": "completed",
       "doneAt": "2026-12-10T22:55:53.471Z"
+    },
+    "register-frontend-tests": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6405",
+      "claimedAt": "2026-12-10T22:56:00.404Z"
     }
   }
 }
