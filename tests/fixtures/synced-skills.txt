@@ -119,6 +119,7 @@ stitch-react-components
 stitch-setup
 unarchive-conversation
 web-design-guidelines
+wiki
 work-complete
 workspace-add-repo
 workspace-status

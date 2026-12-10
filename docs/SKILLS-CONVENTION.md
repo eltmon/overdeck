@@ -32,6 +32,8 @@ for keeping the two in sync.
 ### For workflow / reference / topical skills
 
 1. Still use the `pan-` prefix — the prefix is what tells discovery tooling and agents the skill belongs to Overdeck's namespace.
+
+   Exception: `okf` and `wiki` keep the command name their users type (`/okf`, `/wiki`); a skill is invoked by its directory name.
 2. Frontmatter description should make the shape obvious: `"Workflow:"`, `"Reference:"`, `"Topical:"` is allowed as a lead-in but not required.
 3. These skills are exempt from the strict CLI-flag matching the wrappers are subject to — they're allowed to discuss CLI verbs descriptively without being required to enumerate every flag.
 
