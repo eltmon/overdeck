@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6386",
   "created": "2026-12-10T14:25:09.624Z",
-  "updated": "2026-12-10T15:17:18.248Z",
+  "updated": "2026-12-10T15:17:27.434Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -130,6 +130,11 @@
     "task-poller.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T15:17:18.247Z"
+    },
+    "stream-wire": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6386",
+      "claimedAt": "2026-12-10T15:17:27.434Z"
     }
   }
 }
