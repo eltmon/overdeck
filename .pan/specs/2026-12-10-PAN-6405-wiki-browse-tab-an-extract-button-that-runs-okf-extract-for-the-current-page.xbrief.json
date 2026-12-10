@@ -4,17 +4,17 @@
     "created": "2026-12-10T22:05:28Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6405: Wiki browse tab: an Extract button that runs /okf extract for the current page",
-    "updated": "2026-12-10T22:10:29.176Z"
+    "updated": "2026-12-10T22:11:22.927Z"
   },
   "plan": {
     "id": "pan-6405",
     "title": "Wiki browse tab: an Extract button that runs /okf extract for the current page",
-    "status": "proposed",
+    "status": "running",
     "uid": "f24a9c9e-08ad-4b2f-9bed-46dbc47d091a",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-10T22:05:28Z",
-    "updated": "2026-12-10T22:10:29.176Z",
+    "updated": "2026-12-10T22:11:22.927Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6405",
@@ -800,5 +800,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
