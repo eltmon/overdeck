@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6405",
+  "created": "2026-12-10T22:11:40.603Z",
+  "updated": "2026-12-10T22:11:40.603Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "post-new-conversation": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6405",
+      "claimedAt": "2026-12-10T22:11:40.603Z"
+    }
+  }
+}
