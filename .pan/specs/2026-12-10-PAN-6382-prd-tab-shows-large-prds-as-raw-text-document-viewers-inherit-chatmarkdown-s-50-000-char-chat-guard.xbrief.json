@@ -4,17 +4,17 @@
     "created": "2026-12-10T12:19:29Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6382: PRD tab shows large PRDs as raw text: document viewers inherit ChatMarkdown's 50,000-char chat guard",
-    "updated": "2026-12-10T12:24:51.987Z"
+    "updated": "2026-12-10T12:26:15.252Z"
   },
   "plan": {
     "id": "pan-6382",
     "title": "PRD tab shows large PRDs as raw text: document viewers inherit ChatMarkdown's 50,000-char chat guard",
-    "status": "proposed",
+    "status": "running",
     "uid": "15f31260-5ebd-49d2-9308-6e1fae5dc4f9",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-10T12:19:29Z",
-    "updated": "2026-12-10T12:24:51.987Z",
+    "updated": "2026-12-10T12:26:15.252Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6382",
@@ -352,5 +352,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
