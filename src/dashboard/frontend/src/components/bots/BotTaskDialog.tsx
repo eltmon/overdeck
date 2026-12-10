@@ -88,6 +88,7 @@ export function BotTaskDialog({ signIn, facts, onClose, onSent }: BotTaskDialogP
             required
             maxLength={32000}
             rows={5}
+            disabled={sending}
             value={text}
             onChange={(event) => setText(event.target.value)}
           />
@@ -99,6 +100,7 @@ export function BotTaskDialog({ signIn, facts, onClose, onSent }: BotTaskDialogP
             data-testid="bot-task-files"
             className={`${formStyles.textarea} ${formStyles.mono}`}
             rows={3}
+            disabled={sending}
             value={files}
             aria-invalid={filesError !== null}
             aria-describedby={filesError ? filesErrorId : undefined}
@@ -127,6 +129,7 @@ export function BotTaskDialog({ signIn, facts, onClose, onSent }: BotTaskDialogP
             aria-label="Expires after"
             data-testid="bot-task-expiry"
             className={formStyles.select}
+            disabled={sending}
             value={expiresInHours}
             onChange={(event) => setExpiresInHours(Number(event.target.value))}
           >

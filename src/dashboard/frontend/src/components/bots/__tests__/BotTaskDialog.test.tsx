@@ -110,7 +110,7 @@ describe('BotTaskDialog', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('cannot be dismissed while a send is in flight, and can be after a refusal', async () => {
+  it('cannot be dismissed or edited while a send is in flight, and can be after a refusal', async () => {
     let answer: (value: unknown) => void = () => {};
     api.sendBotTask.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
     const { onClose } = renderDialog();
@@ -118,12 +118,16 @@ describe('BotTaskDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
     const cancel = screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement;
     expect(cancel.disabled).toBe(true);
+    const fields = ['Task', 'Files', 'Expires after'].map((label) => screen.getByLabelText(label) as HTMLTextAreaElement | HTMLSelectElement);
+    for (const field of fields) expect(field.disabled).toBe(true);
     await userEvent.keyboard('{Escape}');
     expect(onClose).not.toHaveBeenCalled();
 
     answer({ status: 429, body: { error: 'inbox full', code: 'inbox-full' } });
     expect((await screen.findByRole('alert')).textContent).toBe('inbox full (inbox-full)');
     expect(cancel.disabled).toBe(false);
+    for (const field of fields) expect(field.disabled).toBe(false);
+    expect((screen.getByLabelText('Task') as HTMLTextAreaElement).value).toBe('Post this');
     await userEvent.click(cancel);
     expect(onClose).toHaveBeenCalled();
   });

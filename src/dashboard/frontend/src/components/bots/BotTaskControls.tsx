@@ -4,10 +4,10 @@
  * is not forbidden. After a send it closes the dialog, opens the list, refreshes it and announces
  * the send.
  *
- * The task target can move to another family of the same client between two sign-in polls. So
- * the open dialog and the open lists belong to the Manage panel, keyed by client id
- * (`useBotTaskState`), and the dialog renders once for the panel (`BotTaskDialogHost`): moving the
- * buttons to another family keeps the operator's draft and the open list.
+ * The task target can move to another family of the same client between two sign-in polls, and
+ * an approval request can replace the Manage panel. So the open dialog and the open lists belong
+ * to the row, keyed by client id (`useBotTaskState`), and the dialog renders once for the row
+ * (`BotTaskDialogHost`): either change keeps the operator's draft and the open list.
  */
 import { useId, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -31,7 +31,7 @@ export interface BotTaskState {
   sent: (signIn: McpSignIn) => void;
 }
 
-/** The Manage panel's task state, keyed by client id so it outlives a change of task target. */
+/** The row's task state, keyed by client id so it outlives a change of task target or panel. */
 export function useBotTaskState(): BotTaskState {
   const queryClient = useQueryClient();
   const announce = useBotsFlowStore((state) => state.announce);
@@ -90,7 +90,7 @@ export function BotTaskControls({ signIn, state }: { signIn: McpSignIn; state: B
   );
 }
 
-/** The open Send a task dialog of the panel, for the current task target of its client id. */
+/** The open Send a task dialog of the row, for the current task target of its client id. */
 export function BotTaskDialogHost({ connections, facts, state }: { connections: readonly BotConnection[]; facts: MachineFacts; state: BotTaskState }) {
   const targets = taskTargetFamilies(connections);
   const target = connections.find(

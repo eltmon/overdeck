@@ -65,7 +65,7 @@ import {
   type OfferedAccessLevel,
 } from './botModel';
 import { connectedText, COPY_FAILED, STEP_ANNOUNCEMENTS, useBotsFlowStore, type Flow, type FlowStep } from './botsFlowStore';
-import { BotTaskControls, BotTaskDialogHost, useBotTaskState } from './BotTaskControls';
+import { BotTaskControls, BotTaskDialogHost, useBotTaskState, type BotTaskState } from './BotTaskControls';
 import { taskTargetFamilies } from './botTaskModel';
 
 export interface BotRowProps {
@@ -354,10 +354,9 @@ function ApprovalPanel({ platform, pending, forbidden }: { platform: BotPlatform
   );
 }
 
-function ManagePanel({ connections, forbidden, facts }: { connections: BotConnection[]; forbidden: boolean; facts: MachineFacts }) {
+function ManagePanel({ connections, forbidden, taskState }: { connections: BotConnection[]; forbidden: boolean; taskState: BotTaskState }) {
   const queryClient = useQueryClient();
   const targets = taskTargetFamilies(connections);
-  const taskState = useBotTaskState();
   const confirm = useConfirm();
   const announce = useBotsFlowStore((state) => state.announce);
   const now = useNow();
@@ -414,7 +413,6 @@ function ManagePanel({ connections, forbidden, facts }: { connections: BotConnec
           );
         })}
       </ul>
-      {!forbidden && <BotTaskDialogHost connections={connections} facts={facts} state={taskState} />}
       {error && (
         <p role="alert" className="mt-2 text-sm text-destructive">
           {error}
@@ -432,6 +430,8 @@ export function BotRow({ platform, facts, group, flow, forbidden, ready = true, 
   const label = labelOf(platform);
   const pending = group.pending[0];
   const connections = group.connections;
+  // Owned by the row, not by Manage: an approval that replaces the panel keeps the dialog and its draft.
+  const taskState = useBotTaskState();
   const connected = connections.length > 0;
   const phase = flow?.phase;
 
@@ -491,7 +491,7 @@ export function BotRow({ platform, facts, group, flow, forbidden, ready = true, 
         ? `Approved. Waiting for ${appName(platform)} to finish signing in.`
         : `Approved. Tell ${appName(platform)} to run the command again; it connects then.`;
     panel = <p className="text-sm text-foreground">{text}</p>;
-  } else if (connected && manageOpen) panel = <ManagePanel connections={connections} forbidden={forbidden} facts={facts} />;
+  } else if (connected && manageOpen) panel = <ManagePanel connections={connections} forbidden={forbidden} taskState={taskState} />;
   else if (justConnected) panel = <p className="text-sm text-foreground">{connectedText(platform)}</p>;
 
   return (
@@ -528,6 +528,7 @@ export function BotRow({ platform, facts, group, flow, forbidden, ready = true, 
           {panel}
         </div>
       )}
+      {!forbidden && <BotTaskDialogHost connections={connections} facts={facts} state={taskState} />}
     </li>
   );
 }

@@ -478,6 +478,31 @@ describe('BotRow task controls (PAN-6365)', () => {
     expect(screen.getByRole('button', { name: 'Tasks' })).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('keeps the open dialog and its draft when an approval request replaces the Manage panel', async () => {
+    const connected: BotRowGroup = { connections: [{ kind: 'sign-in', row: signIn }], pending: [] };
+    const { rerender, queryClient, onConnect, onCancel, onRetry } = renderRow('chatgpt', { group: connected });
+    const renderGroup = (group: BotRowGroup) => rerender(
+      <QueryClientProvider client={queryClient}>
+        <DialogProvider>
+          <ul>
+            <BotRow platform="chatgpt" facts={FACTS} group={group} flow={undefined} forbidden={false} onConnect={onConnect} onCancel={onCancel} onRetry={onRetry} />
+          </ul>
+        </DialogProvider>
+      </QueryClientProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Manage ChatGPT' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send a task to ChatGPT' }));
+    await userEvent.type(screen.getByLabelText('Task'), 'Half typed');
+
+    renderGroup({ connections: connected.connections, pending: [{ kind: 'mcp-approval', row: approval }] });
+    expect(screen.getByTestId('bot-row-approval')).toBeInTheDocument();
+    expect(screen.queryByTestId('bot-row-manage')).toBeNull();
+    expect((screen.getByLabelText('Task') as HTMLTextAreaElement).value).toBe('Half typed');
+
+    renderGroup(connected);
+    expect((screen.getByLabelText('Task') as HTMLTextAreaElement).value).toBe('Half typed');
+  });
+
   it('a refetch turns a queued task into a done one with its report and link', async () => {
     taskApi.loadBotTasks.mockResolvedValue([queuedTask()]);
     const { queryClient } = renderRow('chatgpt', { group: { connections: [{ kind: 'sign-in', row: signIn }], pending: [] } });
