@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6387",
   "created": "2026-12-10T18:16:34.554Z",
-  "updated": "2026-12-10T18:56:43.904Z",
+  "updated": "2026-12-10T18:56:51.906Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -325,6 +325,11 @@
     "stage-wiring.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T18:56:43.904Z"
+    },
+    "docs-pane-windows": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:56:51.906Z"
     }
   }
 }
