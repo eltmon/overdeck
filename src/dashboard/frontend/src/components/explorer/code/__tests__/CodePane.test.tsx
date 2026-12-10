@@ -258,6 +258,25 @@ describe('CodePane', () => {
     })
     await waitFor(() => expect(mocks.editor.revealLineInCenter).toHaveBeenCalledTimes(2))
   })
+
+  it('a line reveal with explorerView edit (openCodePane D3) mounts Monaco and reveals the line', async () => {
+    mocks.readFile.mockResolvedValue(textRead({ text: '# Title\n' }))
+    render(
+      <CodePane
+        pane={pane({
+          explorerPath: 'docs/README.md',
+          label: 'README.md',
+          explorerView: 'edit',
+          explorerRevealLine: 12,
+          explorerRevealNonce: 1,
+        })}
+        ctx={ctx}
+      />,
+    )
+    await screen.findByTestId('monaco')
+    expect(screen.queryByTestId('code-pane-markdown')).toBeNull()
+    await waitFor(() => expect(mocks.editor.revealLineInCenter).toHaveBeenCalledWith(12))
+  })
 })
 
 describe('CodePane header', () => {

@@ -67,6 +67,9 @@ export function openCodePane(deckKey: string, target: CodePaneTarget): PaneId {
   const store = usePanesStore.getState()
   const preview = target.preview === true
   const patch = revealPatch(target)
+  // D3: a line reveal needs Monaco, so a line with no explicit view forces Edit,
+  // even onto a pane whose stored view is Preview (FR-5/FR-8).
+  const view = target.view ?? (target.line !== undefined ? 'edit' : undefined)
   const panes = store.panesByWorkspace[deckKey] ?? []
   const existing = panes.find(
     (p) => p.paneType === 'code' && p.explorerRootId === target.rootId && p.explorerPath === target.path,
@@ -74,7 +77,7 @@ export function openCodePane(deckKey: string, target: CodePaneTarget): PaneId {
   if (existing) {
     const pin: Partial<WorkspacePane> = {
       ...(!preview && existing.explorerPreview ? { explorerPreview: false } : {}),
-      ...(target.view ? { explorerView: target.view } : {}),
+      ...(view ? { explorerView: view } : {}),
     }
     if (Object.keys(patch).length > 0 || Object.keys(pin).length > 0) {
       store.updatePane(deckKey, existing.paneId, { ...patch, ...pin })
@@ -90,7 +93,10 @@ export function openCodePane(deckKey: string, target: CodePaneTarget): PaneId {
       store.updatePane(deckKey, previewPane.paneId, {
         explorerPath: target.path,
         label: codePaneLabel(target.path),
-        explorerView: target.view,
+        explorerView: view,
+        explorerRevealLine: undefined,
+        explorerRevealColumn: undefined,
+        explorerRevealSlug: undefined,
         ...patch,
       })
       store.setActivePane(deckKey, previewPane.paneId)
@@ -103,7 +109,7 @@ export function openCodePane(deckKey: string, target: CodePaneTarget): PaneId {
     explorerRootId: target.rootId,
     explorerPath: target.path,
     explorerPreview: preview,
-    explorerView: target.view,
+    explorerView: view,
     ...patch,
   })
 }

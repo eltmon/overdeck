@@ -63,6 +63,16 @@ describe('openCodePane preview', () => {
     expect(codePanes()[0]).toMatchObject({ explorerPath: 'src/b.ts', explorerRevealLine: 12, explorerRevealColumn: 3 })
   })
 
+  it('a retargeted preview pane with no reveal target drops the previous one', () => {
+    openCodePane(WS, { rootId: 'project:p', path: 'a.md', fragment: 'roles', preview: true })
+    openCodePane(WS, { rootId: 'project:p', path: 'b.md', preview: true })
+    expect(codePanes()[0]).toMatchObject({
+      explorerPath: 'b.md',
+      explorerRevealSlug: undefined,
+      explorerRevealLine: undefined,
+    })
+  })
+
   it('a new pane carries the requested view', () => {
     openCodePane(WS, { rootId: 'project:p', path: 'a.md', preview: true, view: 'preview' })
     expect(codePanes()[0]).toMatchObject({ explorerView: 'preview' })
@@ -88,6 +98,19 @@ describe('openCodePane preview', () => {
     expect(pane.explorerRevealSlug).toBe('roles')
     expect(pane.explorerRevealLine).toBeUndefined()
     expect(pane.explorerRevealNonce!).toBeGreaterThan(nonceAfterLine)
+  })
+
+  it('a line reopen of a Preview pane switches it to Edit', () => {
+    const id = openCodePane(WS, { rootId: 'project:p', path: 'notes.md', view: 'preview' })
+    expect(codePanes().find((p) => p.paneId === id)).toMatchObject({ explorerView: 'preview' })
+    openCodePane(WS, { rootId: 'project:p', path: 'notes.md', line: 12 })
+    expect(codePanes().find((p) => p.paneId === id)).toMatchObject({ explorerView: 'edit', explorerRevealLine: 12 })
+  })
+
+  it('a line open onto the preview pane switches it to Edit', () => {
+    openCodePane(WS, { rootId: 'project:p', path: 'a.md', preview: true, view: 'preview' })
+    openCodePane(WS, { rootId: 'project:p', path: 'b.md', line: 3, preview: true })
+    expect(codePanes()[0]).toMatchObject({ explorerPath: 'b.md', explorerView: 'edit', explorerRevealLine: 3 })
   })
 
   it('retargetCodePane changes path, label and view', () => {
