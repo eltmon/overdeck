@@ -26,15 +26,24 @@
  * Delivery (D-14, D-15): a conversation sender gets the report envelope through
  * the trigger door's message sender, unless it is waiting for an operator
  * answer (then the delivery is `held`); an agent sender gets it through the
- * agent message door with caller `bot-task:report`, and any outcome other than
- * delivered is `held`; the operator gets nothing (`none`). A delivery problem
+ * agent message door with caller `bot-task:report`: an outcome that already
+ * wrote the message somewhere (mail, a subagent, an unconfirmed turn) is
+ * `queued` and never retried, and any other refusal is `held`; the operator
+ * gets nothing (`none`). A delivery problem
  * never fails the bot's report call.
  *
- * Expiry and retry (D-13): there is no timer. Every entry point first runs
- * `sweep()`, which marks due tasks `expired` (the store clears their link token
- * hashes), removes their snapshots, writes one activity entry per expiry and
- * tells the sender, then retries held deliveries whose last attempt is at least
- * 60 s old and whose report is under 24 h old. One sweep runs at a time.
+ * Expiry and retry (D-13): there is no timer. Every entry point first marks due
+ * tasks `expired` (the store clears their link token hashes), removes their
+ * snapshots and writes one activity entry per expiry. It then tells the senders
+ * of expired tasks and retries held deliveries whose last attempt is at least
+ * 60 s old and whose report is under 24 h old; one delivery run goes at a time.
+ * The sender-side routes wait for that run; the bot-side routes and downloads do
+ * not, so a slow agent delivery never stalls a hosted bot's call.
+ *
+ * A send's file-copy failure is answered with a code and logged by its errno
+ * code only, because the copy error's message names the file (NFR-1). The D-7
+ * limits are checked again inside the insert, so parallel sends cannot pass
+ * them together.
  *
  * Logging (D-16, NFR-1): activity entries carry ids, the bot's client id and
  * name, the sender, the status, the file count and the total bytes. They never
@@ -85,6 +94,7 @@ import {
   listBotTasks,
   listHeldDeliveries,
   listInbox,
+  listPendingExpiryNotices,
   liveSnapshotBytes,
   reportBotTask,
   setDelivery,
@@ -430,12 +440,25 @@ function doorCode(sent: { status: number; body: unknown }): string {
   return typeof code === 'string' && /^[a-z0-9-]{1,64}$/.test(code) ? code : `http-${sent.status}`;
 }
 
-/** Why an agent message was not delivered, as a short code. */
-function agentHoldCode(outcome: MessageDeliveryOutcome): string {
-  if (outcome.inputTargetRefusal) return 'input-target-refused';
-  if (outcome.landedInSubagent) return 'landed-in-subagent';
-  if (outcome.queuedToMail) return 'queued-to-mail';
-  return 'not-delivered';
+/**
+ * D-14 (as built): how an agent message outcome is recorded. Delivered is
+ * `delivered`. An outcome that already wrote the message somewhere (to the
+ * agent's mail, into a subagent, or injected without a confirmed turn; each
+ * sets `queuedToMail`) is `queued` and never retried, so the sender does not get
+ * the same report again. Any other refusal is `held` and retried by the sweep.
+ */
+function agentOutcome(outcome: MessageDeliveryOutcome): { state: BotTaskDeliveryState; error: string | null } {
+  if (outcome.delivered) return { state: 'delivered', error: null };
+  if (outcome.queuedToMail) {
+    return { state: 'queued', error: outcome.landedInSubagent ? 'landed-in-subagent' : outcome.confirmed === false ? 'unconfirmed' : 'queued-to-mail' };
+  }
+  return { state: 'held', error: outcome.inputTargetRefusal ? 'input-target-refused' : 'not-delivered' };
+}
+
+/** The errno-style code of a failure, never its message (which can name a path). */
+function errorCode(error: unknown): string {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  return typeof code === 'string' && /^[A-Z0-9_]{1,32}$/.test(code) ? code : 'error';
 }
 
 export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
@@ -510,11 +533,7 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
           }
         } else {
           const outcome = await deps.messageAgent(task.senderId, message, BOT_TASK_REPORT_CALLER);
-          if (outcome.delivered) state = 'delivered';
-          else {
-            state = 'held';
-            error = agentHoldCode(outcome);
-          }
+          ({ state, error } = agentOutcome(outcome));
         }
       } catch {
         state = 'failed';
@@ -522,7 +541,7 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
       }
     }
     setDelivery(task.id, state, error, deps.now());
-    const held = state === 'held' || state === 'failed';
+    const held = state === 'held' || state === 'failed' || state === 'queued';
     deps.emitActivity({
       source: 'dashboard',
       level: held ? 'warn' : 'info',
@@ -533,7 +552,8 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
     });
   }
 
-  async function runSweep(): Promise<void> {
+  /** D-13, first half: mark due tasks expired, remove their snapshots, and record each expiry. */
+  async function expireTasks(): Promise<void> {
     for (const task of expireDue(deps.now())) {
       await removeSnapshotQuietly(task.id);
       deps.emitActivity({
@@ -542,17 +562,42 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
         message: `Bot task ${task.id} to ${task.botName} expired without a report`,
         details: activityDetails(task),
       });
-      await deliver(task);
     }
+  }
+
+  /**
+   * D-13, second half: tell senders of expired tasks (those still `pending`, so a
+   * restart loses none) and retry held deliveries.
+   */
+  async function runDeliveries(): Promise<void> {
+    for (const task of listPendingExpiryNotices()) await deliver(task);
     for (const task of listHeldDeliveries(deps.now())) await deliver(task);
   }
 
-  let sweeping: Promise<void> | null = null;
+  let delivering: Promise<void> | null = null;
 
-  /** D-13: one sweep at a time; a caller that arrives during a sweep waits for it. */
-  function sweep(): Promise<void> {
-    sweeping ??= runSweep().finally(() => { sweeping = null; });
-    return sweeping;
+  /** One delivery run at a time; a caller that arrives during one shares it. */
+  function deliveries(): Promise<void> {
+    delivering ??= runDeliveries().finally(() => { delivering = null; });
+    return delivering;
+  }
+
+  /** The whole sweep, awaited: the sender-side routes and tests use it. */
+  async function sweep(): Promise<void> {
+    await expireTasks();
+    await deliveries();
+  }
+
+  /**
+   * The bot-side routes and downloads wait only for expiry, which is fast; the
+   * deliveries run on without them, because an agent delivery can wait for an
+   * agent to resume and a hosted bot's call must not time out behind it.
+   */
+  async function sweepForBot(): Promise<void> {
+    await expireTasks();
+    void deliveries().catch((error: unknown) => {
+      console.warn(`[bot-tasks] background delivery failed: ${errorCode(error)}`);
+    });
   }
 
   /** FR-3: an inbox entry, with the fixed notice (D-17). */
@@ -564,7 +609,7 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
   async function inbox(credential: DashboardCredential | null): Promise<BotTaskResult> {
     const client = botClientOf(credential);
     if (client === null) return { status: 403, body: NOT_A_BOT };
-    await sweep();
+    await sweepForBot();
     const machineLabel = await deps.machineLabel();
     return { status: 200, body: { tasks: listInbox(client, deps.now()).map((task) => inboxEntry(task, machineLabel)) } };
   }
@@ -572,7 +617,7 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
   async function claim(credential: DashboardCredential | null, id: string): Promise<BotTaskResult> {
     const client = botClientOf(credential);
     if (client === null) return { status: 403, body: NOT_A_BOT };
-    await sweep();
+    await sweepForBot();
     const outcome = claimBotTask(id, client, deps.now());
     if (outcome === 'unknown') return { status: 404, body: UNKNOWN_TASK };
     if (typeof outcome === 'object') return taskEnded(outcome.ended);
@@ -609,7 +654,7 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
     if (client === null) return { status: 403, body: NOT_A_BOT };
     const parsed = parseReport(body);
     if (!parsed.ok) return parsed.result;
-    await sweep();
+    await sweepForBot();
     const outcome = reportBotTask(id, client, deps.now(), parsed.report);
     if (outcome === 'unknown') return { status: 404, body: UNKNOWN_TASK };
     if (typeof outcome === 'object') return taskEnded(outcome.ended);
@@ -665,9 +710,21 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
     const id = `bt_${randomBytes(8).toString('hex')}`;
     const home = deps.overdeckHome();
     const now = deps.now();
-    if (files.length > 0) await snapshotFiles(id, files, home);
+    if (files.length > 0) {
+      try {
+        await snapshotFiles(id, files, home);
+      } catch (error) {
+        // NFR-1: a copy error's message names both paths, so only its code is logged.
+        const code = errorCode(error);
+        console.warn(`[bot-tasks] snapshot of ${id} failed: ${code}`);
+        return code === 'ENOSPC'
+          ? { status: 507, body: { error: 'the disk is full; a file could not be copied', code: 'storage-full' } }
+          : { status: 500, body: { error: 'could not copy a file', code: 'snapshot-failed' } };
+      }
+    }
+    let inserted;
     try {
-      insertBotTask({
+      inserted = insertBotTask({
         id,
         botClientId: bot.clientId,
         botName: bot.name,
@@ -678,10 +735,20 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
         createdAtMs: now,
         expiresAtMs: now + input.expiresInHours * HOUR_MS,
         deliveryState: sender.kind === 'operator' ? 'none' : 'pending',
-      }, files.map((file, index) => ({ index, name: file.name, bytes: file.bytes })));
+      }, files.map((file, index) => ({ index, name: file.name, bytes: file.bytes })), {
+        maxLiveForBot: BOT_TASK_MAX_LIVE_PER_BOT,
+        maxLiveBytes: MAX_LIVE_SNAPSHOT_BYTES,
+      });
     } catch (error) {
       await removeSnapshot(id, home);
       throw error;
+    }
+    // The limits again, inside the insert: a parallel send may have passed the early checks too.
+    if (inserted !== 'inserted') {
+      await removeSnapshot(id, home);
+      return inserted === 'inbox-full'
+        ? { status: 429, body: { error: `this bot already has ${BOT_TASK_MAX_LIVE_PER_BOT} open tasks`, code: 'inbox-full' } }
+        : { status: 507, body: { error: 'open bot tasks already hold 4 GiB of files', code: 'storage-full' } };
     }
     const task = getBotTask(id)!;
     deps.emitActivity({
@@ -731,7 +798,7 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
       return null;
     };
     if (!FILE_TOKEN_RE.test(token)) return refuse('malformed-token');
-    await sweep();
+    await sweepForBot();
     const found = findFileByTokenHash(hashFileToken(token));
     if (found === null) return refuse('unknown-token');
     const { task, file } = found;

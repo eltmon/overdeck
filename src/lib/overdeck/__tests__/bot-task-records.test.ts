@@ -174,6 +174,29 @@ describe('bot task records (PAN-6363)', () => {
     expect(records.findFileByTokenHash('c'.repeat(64))?.file.index).toBe(0);
   });
 
+  it('re-checks the D-7 limits inside the insert', async () => {
+    const records = await door();
+    const limits = { maxLiveForBot: 2, maxLiveBytes: 100 };
+    expect(records.insertBotTask(task({ id: 'bt_1' }), [{ index: 0, name: 'a', bytes: 60 }], limits)).toBe('inserted');
+    expect(records.insertBotTask(task({ id: 'bt_2' }), [{ index: 0, name: 'b', bytes: 41 }], limits)).toBe('storage-full');
+    expect(records.insertBotTask(task({ id: 'bt_3' }), [{ index: 0, name: 'c', bytes: 40 }], limits)).toBe('inserted');
+    expect(records.insertBotTask(task({ id: 'bt_4' }), [], limits)).toBe('inbox-full');
+    expect(records.listBotTasks({ limit: 10 }).map((row) => row.id).sort()).toEqual(['bt_1', 'bt_3']);
+    // The open-task count is per bot, and a task with no files adds no bytes.
+    expect(records.insertBotTask(task({ id: 'bt_5', botClientId: CLIENT_B }), [], limits)).toBe('inserted');
+  });
+
+  it('lists expired tasks whose sender has not been told', async () => {
+    const records = await door();
+    records.insertBotTask(task({ id: 'bt_pending', expiresAtMs: T0 + HOUR }), []);
+    records.insertBotTask(task({ id: 'bt_operator', expiresAtMs: T0 + HOUR, deliveryState: 'none' }), []);
+    records.insertBotTask(task({ id: 'bt_live' }), []);
+    records.expireDue(T0 + HOUR);
+    expect(records.listPendingExpiryNotices().map((row) => row.id)).toEqual(['bt_pending']);
+    records.setDelivery('bt_pending', 'delivered', null, T0 + HOUR);
+    expect(records.listPendingExpiryNotices()).toEqual([]);
+  });
+
   it('sets link hashes only on a claimed task', async () => {
     const records = await door();
     records.insertBotTask(task(), FILES.slice(0, 1));

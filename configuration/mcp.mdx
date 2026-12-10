@@ -1082,7 +1082,9 @@ per address.
 line, then the bot's report between two marker lines with a random nonce, so
 the report cannot pose as Overdeck. A conversation that waits on an operator
 answer gets the message later: Overdeck holds it and tries again at least a
-minute apart, for up to 24 hours. When a task expires without a report, the
+minute apart, for up to 24 hours. An agent that cannot take the message now
+gets the same retries, unless the message already reached its mail (or a
+subagent); then it is recorded as `queued` and not sent again. When a task expires without a report, the
 sender gets `Bot task <id> to <bot> expired without a report.` Tasks the
 operator sent deliver nothing.
 
@@ -1092,7 +1094,8 @@ file bytes.
 
 **Logging.** The activity log records task ids, the bot, the sender, the
 status, the file count and the total size. It never records the task text,
-the report, file names, link tokens or URLs.
+the report, file names, link tokens or URLs. A file that cannot be copied when
+you send answers `snapshot-failed`, and the log keeps only the error code.
 
 ## Fleet reach
 

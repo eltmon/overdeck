@@ -23,7 +23,12 @@ import { getOverdeckDatabase } from './infra.js';
 export type BotTaskStatus = 'queued' | 'claimed' | 'done' | 'failed' | 'expired';
 export type BotTaskEndedStatus = 'done' | 'failed' | 'expired';
 export type BotTaskSenderKind = 'agent' | 'conversation' | 'operator';
-export type BotTaskDeliveryState = 'pending' | 'delivered' | 'held' | 'failed' | 'none';
+/**
+ * `queued`: the agent message door wrote the message to the agent's mail (or
+ * into a subagent, or injected it without a confirmed turn); it is not retried,
+ * so the sender never gets the same report twice.
+ */
+export type BotTaskDeliveryState = 'pending' | 'delivered' | 'queued' | 'held' | 'failed' | 'none';
 
 /** A held delivery is retried when its last attempt is at least this old (D-13). */
 export const BOT_TASK_HELD_RETRY_INTERVAL_MS = 60_000;
@@ -72,6 +77,14 @@ export interface BotTaskListFilter {
   status?: BotTaskStatus;
   limit: number;
 }
+
+/** The D-7 limits `insertBotTask` re-checks inside its transaction, so parallel sends cannot pass them together. */
+export interface BotTaskInsertLimits {
+  maxLiveForBot: number;
+  maxLiveBytes: number;
+}
+
+export type BotTaskInsertOutcome = 'inserted' | 'inbox-full' | 'storage-full';
 
 /** `claimBotTask`'s answer (D-12). `unknown` covers a task of another client. */
 export type BotTaskClaimOutcome = 'claimed' | 'reclaimed' | 'unknown' | { ended: BotTaskEndedStatus };
@@ -208,9 +221,23 @@ function notChanged(row: BotTaskRow | undefined, botClientId: string, nowMs: num
   return 'live';
 }
 
-export function insertBotTask(task: NewBotTask, files: readonly Omit<BotTaskFileRecord, 'taskId'>[]): void {
+/**
+ * Inserts a `queued` task and its files. With `limits`, the open-task count for
+ * the bot and the open snapshot total are checked in the same transaction, and a
+ * task that would pass either is not inserted.
+ */
+export function insertBotTask(
+  task: NewBotTask,
+  files: readonly Omit<BotTaskFileRecord, 'taskId'>[],
+  limits?: BotTaskInsertLimits,
+): BotTaskInsertOutcome {
   const db = database();
-  db.transaction(() => {
+  return db.transaction((): BotTaskInsertOutcome => {
+    if (limits) {
+      if (countLiveForBot(task.botClientId) >= limits.maxLiveForBot) return 'inbox-full';
+      const bytes = files.reduce((sum, file) => sum + file.bytes, 0);
+      if (liveSnapshotBytes() + bytes > limits.maxLiveBytes) return 'storage-full';
+    }
     db.prepare(`
       INSERT INTO bot_tasks (
         id, bot_client_id, bot_name, sender_kind, sender_id, sender_label, text, status,
@@ -231,6 +258,7 @@ export function insertBotTask(task: NewBotTask, files: readonly Omit<BotTaskFile
     );
     const insertFile = db.prepare('INSERT INTO bot_task_files (task_id, idx, name, bytes, token_hash) VALUES (?, ?, ?, ?, NULL)');
     for (const file of files) insertFile.run(task.id, file.index, file.name, file.bytes);
+    return 'inserted';
   })();
 }
 
@@ -386,6 +414,15 @@ export function listHeldDeliveries(nowMs: number): BotTaskRecord[] {
       AND COALESCE(reported_at, expires_at) > ?
     ORDER BY created_at ASC, id ASC
   `).all<BotTaskRow>(nowMs - BOT_TASK_HELD_RETRY_INTERVAL_MS, nowMs - BOT_TASK_HELD_RETRY_WINDOW_MS);
+  return withFiles(db, rows);
+}
+
+/** Expired tasks whose sender has not been told yet (`delivery_state = 'pending'`), oldest first. */
+export function listPendingExpiryNotices(): BotTaskRecord[] {
+  const db = database();
+  const rows = db.prepare(`
+    SELECT * FROM bot_tasks WHERE status = 'expired' AND delivery_state = 'pending' ORDER BY expires_at ASC, id ASC
+  `).all<BotTaskRow>();
   return withFiles(db, rows);
 }
 

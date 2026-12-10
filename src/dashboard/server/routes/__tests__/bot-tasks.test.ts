@@ -1,5 +1,5 @@
 /** PAN-6363 WI-4: the bot task service and routes (sender half). */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -230,6 +230,31 @@ describe('POST /api/bot-tasks (PAN-6363 FR-1)', () => {
     expect(bodyOf(inboxFull)).toMatchObject({ code: 'inbox-full' });
   });
 
+  it('answers snapshot-failed when a checked file cannot be copied, and logs no file name (NFR-1)', async () => {
+    const missing = join(workspace, 'PRIVATE-launch-video.mp4');
+    const svc = await service({
+      resolveFile: async () => ({ ok: true, realPath: missing, name: 'PRIVATE-launch-video.mp4', bytes: 10 }),
+    });
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const errored = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const result = await svc.send(conversationToken, { bot: 'Grok Bot', text: TASK_TEXT, files: ['PRIVATE-launch-video.mp4'] });
+      expect(result.status).toBe(500);
+      expect(bodyOf(result)).toEqual({ error: 'could not copy a file', code: 'snapshot-failed' });
+      expect(warned).toHaveBeenCalledWith(expect.stringMatching(/^\[bot-tasks\] snapshot of bt_[0-9a-f]{16} failed: ENOENT$/));
+      const logged = JSON.stringify([...warned.mock.calls, ...errored.mock.calls, result.body]);
+      expect(logged).not.toContain('PRIVATE');
+      expect(logged).not.toContain(workspace);
+    } finally {
+      warned.mockRestore();
+      errored.mockRestore();
+    }
+    const records = await import('../../../../lib/overdeck/bot-task-records.js');
+    expect(records.listBotTasks({ limit: 10 })).toEqual([]);
+    expect(existsSync(join(overdeckHome, 'bot-tasks'))).toBe(true);
+    expect(readdirSync(join(overdeckHome, 'bot-tasks'))).toEqual([]);
+  });
+
   it('rejects bad bodies', async () => {
     const svc = await service();
     expect(bodyOf(await svc.send(conversationToken, undefined))).toMatchObject({ code: 'bad-body' });
@@ -454,6 +479,42 @@ describe('the bot side: inbox, claim, report (PAN-6363 FR-3..FR-5)', () => {
     await svc.sweep();
     expect(messageAgent).toHaveBeenCalledTimes(2);
     expect(bodyOf(await svc.get(agentToken, task.id)).task.delivery).toEqual({ state: 'delivered', error: null });
+  });
+
+  it('records a message the agent door already mailed as queued and never retries it', async () => {
+    messageAgent.mockResolvedValueOnce({
+      delivered: false,
+      queuedToMail: true,
+      confirmed: false,
+      landedInSubagent: { agentId: 'sub-1', description: 'a subagent' },
+    });
+    const svc = await service();
+    const task = await sendToA(svc, agentToken);
+    await svc.report(botToken, task.id, { status: 'done', text: 'ok' });
+    expect(bodyOf(await svc.get(agentToken, task.id)).task.delivery).toEqual({ state: 'queued', error: 'landed-in-subagent' });
+
+    now += 2 * 60_000;
+    await svc.sweep();
+    expect(messageAgent).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not make a bot wait for a slow delivery to finish', async () => {
+    let release: (outcome: MessageDeliveryOutcome) => void = () => {};
+    const svc = await service();
+    const task = await sendToA(svc, agentToken);
+    messageAgent.mockResolvedValueOnce({ delivered: false, queuedToMail: false, reason: 'gated' });
+    await svc.report(botToken, task.id, { status: 'done', text: 'ok' });
+    expect(bodyOf(await svc.get(agentToken, task.id)).task.delivery.state).toBe('held');
+
+    // The held retry now hangs (an agent resuming); the bot's inbox call still answers.
+    messageAgent.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+    now += 61_000;
+    const inbox = await svc.inbox(botToken);
+    expect(inbox.status).toBe(200);
+    await vi.waitFor(() => expect(messageAgent).toHaveBeenCalledTimes(2));
+    release({ delivered: true, queuedToMail: false });
+    await svc.sweep();
+    expect(bodyOf(await svc.get(agentToken, task.id)).task.delivery.state).toBe('delivered');
   });
 
   it('never fails the report when delivery throws, and records failed', async () => {
