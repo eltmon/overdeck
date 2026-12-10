@@ -52,5 +52,11 @@
     "name": "Browser parity epic remainder (PAN-6035)",
     "status": "complete",
     "updatedAt": "2026-12-07T20:33:44.728Z"
+  },
+  {
+    "id": "2026-12-10-wiki-and-viewer-pan-6387-set",
+    "name": "Wiki and viewer (PAN-6387 set)",
+    "status": "draft",
+    "updatedAt": "2026-12-10T18:39:50.723Z"
   }
 ]
