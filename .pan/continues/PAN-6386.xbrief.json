@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6386",
   "created": "2026-12-10T14:25:09.624Z",
-  "updated": "2026-12-10T16:05:14.348Z",
+  "updated": "2026-12-10T16:05:25.818Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -222,6 +222,11 @@
     "work-guidance.ac3": {
       "status": "completed",
       "doneAt": "2026-12-10T16:05:14.348Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6386",
+      "claimedAt": "2026-12-10T16:05:25.818Z"
     }
   }
 }
