@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6362",
   "created": "2026-12-10T00:04:07.580Z",
-  "updated": "2026-12-10T00:04:07.580Z",
+  "updated": "2026-12-10T00:13:02.353Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "notice-pill": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6362",
-      "claimedAt": "2026-12-10T00:04:07.580Z"
+      "claimedAt": "2026-12-10T00:04:07.580Z",
+      "doneAt": "2026-12-10T00:13:02.353Z"
+    },
+    "notice-pill.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:13:02.353Z"
+    },
+    "notice-pill.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:13:02.353Z"
+    },
+    "notice-pill.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:13:02.353Z"
+    },
+    "notice-pill.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:13:02.353Z"
+    },
+    "notice-pill.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:13:02.353Z"
     }
   }
 }
