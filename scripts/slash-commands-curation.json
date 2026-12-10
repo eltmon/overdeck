@@ -78,6 +78,7 @@
     "restore": "Data",
     "cost": "Data",
     "knowledge": "Data",
+    "wiki": "Data",
     "registry": "Data",
     "docs": "Data",
     "artifacts": "Data",

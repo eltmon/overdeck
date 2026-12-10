@@ -46,6 +46,11 @@ export const COMMAND_GROUPS = {
     load: () => import('./commands/knowledge.js'),
     register: (mod, program) => { mod.configureKnowledgeCommand(program); },
   }),
+  wiki: group({
+    names: ['wiki'],
+    load: () => import('./commands/wiki.js'),
+    register: (mod, program) => { mod.configureWikiCommand(program); },
+  }),
   swarm: group({
     names: ['swarm'],
     load: () => import('./commands/swarm.js'),

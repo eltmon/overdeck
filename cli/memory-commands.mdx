@@ -220,6 +220,30 @@ pan knowledge open
 
 See [Knowledge](/configuration/knowledge).
 
+## pan wiki
+
+Build and maintain a Karpathy-style LLM wiki: a folder with a required reading path
+(`wiki/toc.md`) and generated Previous/Contents/Next navigation on every page.
+
+```bash
+pan wiki init
+pan wiki nav
+pan wiki lint --json
+pan wiki ingest-conversations "reading path" --dry-run
+```
+
+| Command | Options | What it does |
+| --- | --- | --- |
+| `pan wiki init [dir]` | `--schema <file>` (`CLAUDE.md` or `AGENTS.md`; default `CLAUDE.md`) | Scaffolds a wiki root: `raw/`, `wiki/`, `index.md`, `log.md`, `wiki/toc.md` and a schema file. Never overwrites an existing file. |
+| `pan wiki scan [dir]` | `--json` | Prints the wiki's kind, page count, link count and whether a reading path exists. |
+| `pan wiki nav [dir]` | `--check` | Rewrites every page's navigation footer to match the reading path; `--check` reports what would change without writing. |
+| `pan wiki lint [dir]` | `--json`, `--stale-days <n>` | Reports broken links, orphan pages, reading-path problems, stale footers, missing sources and suspected secrets; exits 1 on any `error` finding. |
+| `pan wiki ingest-conversations <topic> [dir]` | `--limit <n>` (default 20), `--since <date>`, `--projects-root <dir>`, `--dry-run`, `--json` | Ranks Claude Code sessions by operator mentions of the topic, condenses and redacts the top matches, and writes them under `raw/conversations/`; exits 1 when any session is refused after redaction. |
+
+`[dir]` defaults to the current directory; `scan`, `nav`, `lint` and `ingest-conversations` walk up to the nearest wiki root.
+
+See [Karpathy wikis and the /wiki skill](/configuration/knowledge#karpathy-wikis-and-the-wiki-skill).
+
 ## pan docs
 
 Query and maintain Overdeck's own documentation retrieval index, which chunks `docs/`, skills,

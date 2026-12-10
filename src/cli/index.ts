@@ -487,7 +487,7 @@ program
   .option('--effort <level>', 'Strike effort: low | medium | high | xhigh | max (default high)')
   .option('--dry-run', 'Print what would happen without spawning')
   .action(async (ids: string[], options: { model?: string; harness?: RuntimeName; effort?: RoleEffort; dryRun?: boolean }) => (await import('./commands/strike.js')).strikeCommand(ids, options));
-await groups.register('knowledge');
+await groups.register('knowledge'); await groups.register('wiki');
 await groups.register('swarm'); await groups.register('task');
 await groups.register('workspace');
 await groups.register('vault');

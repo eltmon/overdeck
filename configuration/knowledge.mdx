@@ -115,6 +115,26 @@ ok init --mcp --no-skills --scope user
 
 Choose `--scope project` for repository-local registration or `--scope both` for both locations. OpenKnowledge supports Claude Code (`~/.claude.json` or `.mcp.json`), Codex (`~/.codex/config.toml` or `.codex/config.toml`), and Cursor (`~/.cursor/mcp.json` or `.cursor/mcp.json`). Review the paths reported by `ok init`, then restart the client when required.
 
+## Karpathy wikis and the /wiki skill
+
+A Karpathy wiki is a different kind of knowledge bundle from an OKF bundle: a folder an LLM maintains by hand, with raw sources under `raw/`, extracted claims under `raw/notes/`, pages under `wiki/`, a catalog `index.md`, an append-only `log.md`, and — unlike the first hand-built version of this pattern — a required reading path, `wiki/toc.md`, that lists every page exactly once in the order it should be read. A folder is a wiki root once it has both `index.md` and `log.md`.
+
+The `/wiki` skill and its five `pan wiki` subcommands cover the whole loop:
+
+| Command | What it does |
+| --- | --- |
+| `pan wiki init [dir]` | Scaffold a new wiki root: `raw/`, `wiki/`, `index.md`, `log.md`, `wiki/toc.md`, and a schema file (`CLAUDE.md` or `AGENTS.md`). |
+| `pan wiki scan [dir]` | Print a wiki's kind, page count, reading-path status, and link count. |
+| `pan wiki nav [dir]` | Rewrite every page's navigation footer so Previous, Contents and Next match `wiki/toc.md`'s order. |
+| `pan wiki lint [dir]` | Report broken links, orphan pages, reading-path problems, stale footers, missing sources and suspected secrets. |
+| `pan wiki ingest-conversations <topic> [dir]` | Rank Claude Code sessions by operator mentions of a topic, condense and redact the top matches, and write them under `raw/conversations/`. |
+
+Every page gets a generated footer between `<!-- NAV:BEGIN -->` and `<!-- NAV:END -->`, built from the reading path: the first page has no Previous link, the last has no Next link, and the block is never hand-edited — `pan wiki nav` owns it, and a stale footer is a `pan wiki lint` finding (`nav-stale`). `pan wiki lint` is also how the skill checks its own work before calling a compile step done: it must exit 0 before `/wiki compile` or `/wiki ingest` reports success.
+
+The conversation source (`pan wiki ingest-conversations`) only ever reads Claude Code transcripts, never writes to them, and redacts every message it condenses before it reaches disk; a session that still matches a secret pattern after redaction is refused outright rather than written with the match left in.
+
+OKF bundles are a separate thing and stay under `/okf` — this skill does not replace it. After `/wiki compile`, the skill offers a bridge: `/okf convert wiki/` turns a compiled Karpathy wiki into an OKF bundle, keeping the reading path as a concept page and the "Start here" link above the OKF index markers.
+
 ## License boundary
 
 `@inkeep/open-knowledge` is licensed GPL-3.0-or-later. Overdeck is MIT-licensed and keeps the viewer at arm's length: it is installed separately, launched as an executable, and accessed over HTTP and WebSocket. No OpenKnowledge code is imported, linked, or bundled into `@overdeck/*`.
