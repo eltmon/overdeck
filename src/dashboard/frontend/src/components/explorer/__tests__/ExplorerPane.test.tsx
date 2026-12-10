@@ -35,6 +35,8 @@ vi.mock('../explorer-rpc', async (importOriginal) => {
     subscribeWatchStream: rpc.subscribeWatchStream,
   }
 })
+// PAN-6388: the tree asks for the root's wikis (Browse as wiki); none here.
+vi.mock('../../wiki/wiki-rpc', () => ({ wikiRoots: async () => ({ wikis: [] }), wikiIndex: async () => null }))
 
 import { DialogProvider } from '../../DialogProvider'
 import { StageDeckProvider, type StageDeckContextValue } from '../../Stage/StageDeckContext'
