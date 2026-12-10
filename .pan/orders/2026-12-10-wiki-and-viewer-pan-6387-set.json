@@ -42,12 +42,14 @@
       "issue": "PAN-6403",
       "lane": "A",
       "order": 4,
-      "prereqs": [],
+      "prereqs": [
+        "PAN-6388"
+      ],
       "reVerify": false,
       "addedAt": "2026-12-10T18:40:17.461Z",
       "addedBy": "conv-flywheel"
     }
   ],
   "createdAt": "2026-12-10T18:39:50.723Z",
-  "updatedAt": "2026-12-10T18:40:41.451Z"
+  "updatedAt": "2026-12-10T18:41:07.001Z"
 }
