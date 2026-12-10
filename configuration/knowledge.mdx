@@ -119,7 +119,7 @@ Choose `--scope project` for repository-local registration or `--scope both` for
 
 A Karpathy wiki is a different kind of knowledge bundle from an OKF bundle: a folder an LLM maintains by hand, with raw sources under `raw/`, extracted claims under `raw/notes/`, pages under `wiki/`, a catalog `index.md`, an append-only `log.md`, and — unlike the first hand-built version of this pattern — a required reading path, `wiki/toc.md`, that lists every page exactly once in the order it should be read. A folder is a wiki root once it has both `index.md` and `log.md`.
 
-The `/wiki` skill and its five `pan wiki` subcommands cover the whole loop:
+The `/wiki` skill and its `pan wiki` subcommands cover the whole loop:
 
 | Command | What it does |
 | --- | --- |
@@ -128,10 +128,40 @@ The `/wiki` skill and its five `pan wiki` subcommands cover the whole loop:
 | `pan wiki nav [dir]` | Rewrite every page's navigation footer so Previous, Contents and Next match `wiki/toc.md`'s order. |
 | `pan wiki lint [dir]` | Report broken links, orphan pages, reading-path problems, stale footers, missing sources and suspected secrets. |
 | `pan wiki ingest-conversations <topic> [dir]` | Rank Claude Code sessions by operator mentions of a topic, condense and redact the top matches, and write them under `raw/conversations/`. |
+| `pan wiki artifact snapshot <slug> [dir]` | Store one claude.ai artifact version, from a file or an https URL, as an immutable snapshot under `raw/artifacts/<slug>@<version>/`. |
+| `pan wiki artifact extract <slug@version> [dir]` | Extract a snapshot's diagrams into the assets folder and record them in `diagrams.yaml`, with no model. |
+| `pan wiki artifact observe <slug> [dir]` | Record an artifact's live version in `raw/artifacts/live.yaml` for the staleness check. |
+| `pan wiki artifact pages [dir]` | Rewrite each diagram's `pages` list and each caption's version from the wiki's embeddings. |
+| `pan wiki artifact gallery [dir]` | Write the gallery page of every current diagram from the manifest. |
 
 Every page gets a generated footer between `<!-- NAV:BEGIN -->` and `<!-- NAV:END -->`, built from the reading path: the first page has no Previous link, the last has no Next link, and the block is never hand-edited — `pan wiki nav` owns it, and a stale footer is a `pan wiki lint` finding (`nav-stale`). `pan wiki lint` is also how the skill checks its own work before calling a compile step done: it must exit 0 before `/wiki compile` or `/wiki ingest` reports success.
 
 The conversation source (`pan wiki ingest-conversations`) only ever reads Claude Code transcripts, never writes to them, and redacts every message it condenses before it reaches disk; a session that still matches a secret pattern after redaction is refused outright rather than written with the match left in.
+
+### Artifacts and diagrams
+
+A wiki built from conversations has no pictures, while the claude.ai artifacts made in the same work hold the diagrams. `/wiki ingest --artifacts [--query <text> | --slugs <a,b>]` brings them in, and records where every diagram came from so the wiki can tell when one is out of date.
+
+**Snapshots.** Each artifact version is stored once under `raw/artifacts/<slug>@<version>/`: the content (`content.html`, or `content.md` for a Docs export) and `meta.yaml` with the slug, version, title, URL and when and how it was fetched. A snapshot is immutable: `pan wiki artifact snapshot` succeeds without writing when the same version is already stored with the same bytes, refuses different content for that version, and refuses a file that still holds the artifact tool's `<untrusted-document-…>` wrapper. A newer version gets a new folder.
+
+**Extraction.** `pan wiki artifact extract <slug>@<version>` turns three kinds of element into diagram files with scripts, not model tokens: an inline SVG is copied and cleaned (CSS variables resolved, scripts and event handlers removed, a size, title and background added); an HTML/CSS bar chart of `track` rows and `seg` segments is redrawn as SVG with its numbers saved as JSON beside it; and Mermaid text is kept as a `.mmd` source. It prints every other element as unsupported, with a reason; the skill can take a browser screenshot of one worth keeping. Diagram files live under `wiki/assets/diagrams/<slug>/` (`assets/` when the wiki has no `wiki/` folder). Extracting a newer version matches diagrams by content first, so an unchanged diagram keeps its id and file, a changed one keeps its id and is flagged for review, and one that is gone is marked `superseded`.
+
+**The manifest and the embedding format.** `wiki/assets/diagrams.yaml` is the one record of provenance: one entry per diagram with its file, title, source artifact and version, method (`copied`, `rebuilt`, `source` or `screenshot`), content hash, the pages that embed it, its status and its alt text. A page embeds a diagram as plain Markdown, an image followed by a caption that cites the artifact and version:
+
+```markdown
+![Three boxes joined by arrows](../assets/diagrams/<slug>/<id>.svg)
+*Figure: The review loop. Source: [Review design](https://claude.ai/…), version <version>.*
+```
+
+A Mermaid diagram is embedded as a `<!-- diagram: <id> -->` marker, a fenced `mermaid` block and the same caption line. Placing diagrams, writing alt text and captions is the one step that uses a model; the skill's placement brief records a drawing that disagrees with its page as a `Note:` in the caption instead of changing either. `pan wiki artifact pages` rewrites each entry's `pages` list from the embeddings.
+
+**The gallery page.** `pan wiki artifact gallery` writes `wiki/diagrams.md`: every current diagram with its caption and the pages that use it. It belongs in the reading path like any page.
+
+**Staleness.** Looking up an artifact's live version needs the artifact metadata tool, so the skill records it with `pan wiki artifact observe`, in `raw/artifacts/live.yaml`. `pan wiki lint` then reports `asset-stale` for every diagram whose artifact has a newer live version, and `asset-observation-old` when the lookups are more than 7 days old. `/wiki refresh` looks every version up again, snapshots and re-extracts only the changed artifacts, runs placement only for the diagrams that need review, and brings each caption's version in step with the manifest. `pan wiki lint` also reports a missing diagram file, an embedding with no manifest entry, alt text or caption, a diagram no page uses, and a missing gallery page.
+
+**Fetch routes and cost.** The skill gets an artifact's content onto disk by the cheapest route that works: a local file; for the user's own artifact, the artifact tool's `read_file` with `paths`, which Claude Code saves to a file without the content passing through the model; an artifact published to the web, with `--from-url`; and last, a subagent on a small model that reads the artifact and writes it to a file. Only the subagent fallback costs plan usage (about 0.5 to 1 point of the 5-hour window per artifact), and the skill asks before it, as it does before placement (about 1 to 3 points per 10 diagrams).
+
+An OKF bundle can hold the same assets folder and manifest: they are plain files inside the bundle, and `pan wiki lint` runs on an OKF bundle too.
 
 OKF bundles are a separate thing and stay under `/okf` — this skill does not replace it. After `/wiki compile`, the skill offers a bridge: `/okf convert wiki/` turns a compiled Karpathy wiki into an OKF bundle, keeping the reading path as a concept page and the "Start here" link above the OKF index markers.
 
