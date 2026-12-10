@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6400",
   "created": "2026-12-10T18:24:07.823Z",
-  "updated": "2026-12-10T18:36:30.601Z",
+  "updated": "2026-12-10T18:36:47.351Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -136,6 +136,11 @@
     "extract-charts.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T18:36:30.600Z"
+    },
+    "extract-mermaid": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:36:47.351Z"
     }
   }
 }
