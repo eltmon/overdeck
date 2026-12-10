@@ -33,7 +33,9 @@ pan show PAN-123 --health  # Health + heartbeat only
 ## What It Does
 
 Displays the current state of the agent working on an issue. The bare form shows a combined
-summary of work history and health. Flags narrow to a specific view.
+summary of work history and health. Flags narrow to a specific view. `--health` on an issue with
+no work agent record prints one line about its planning agent instead of pinging a work agent
+that doesn't exist yet.
 
 ## When to Use
 
