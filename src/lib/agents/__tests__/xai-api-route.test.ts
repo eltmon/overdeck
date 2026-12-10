@@ -35,6 +35,8 @@ import { loadSettingsApi, updateProviderApiKey } from '../../settings-api.js';
 import { resolveHarness } from '../../harness-resolve.js';
 import { piFamilyProviderForModel } from '../../providers.js';
 import { buildSpawnEnvForModel, getProviderExportsForModel } from '../provider-env.js';
+import { buildGrokAcpSpawnInput } from '../../acp/grok.js';
+import { getHarnessBehavior } from '../../runtimes/behavior.js';
 
 const configPath = join(overdeckHome, 'config.yaml');
 const SAVED_KEY = 'xai-test-0123456789';
@@ -127,5 +129,27 @@ describe('a Settings-saved xAI key reaches a Grok worker (PAN-6367)', () => {
     process.env.XAI_API_KEY = 'xai-inherited';
     const env = await buildSpawnEnvForModel('claude-sonnet-5-5');
     expect(env).not.toHaveProperty('XAI_API_KEY');
+  });
+});
+
+describe('a Grok Build agent never sees XAI_API_KEY (PAN-6367)', () => {
+  it('keeps a Settings-saved key out of the dashboard environment and the Grok spawn env', async () => {
+    await updateProviderApiKey('xai', 'xai-settings-key');
+
+    expect(process.env.XAI_API_KEY).toBeUndefined();
+    expect(buildGrokAcpSpawnInput(null, overdeckHome).env).not.toHaveProperty('XAI_API_KEY');
+  });
+
+  it('strips an inherited XAI_API_KEY from the Grok spawn env', () => {
+    vi.stubEnv('XAI_API_KEY', 'xai-env-key');
+    try {
+      expect(buildGrokAcpSpawnInput(null, overdeckHome).env).not.toHaveProperty('XAI_API_KEY');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('launches grok as an ACP host, which gets no provider env or exports', () => {
+    expect(getHarnessBehavior('grok').launchCommandKind).toBe('acp-host');
   });
 });
