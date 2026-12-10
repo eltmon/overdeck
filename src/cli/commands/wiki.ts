@@ -1,7 +1,14 @@
+import { readFile } from 'node:fs/promises';
 import { basename, dirname, resolve } from 'node:path';
 
 import type { Command } from 'commander';
 
+import { syncManifestPages } from '../../lib/wiki/artifacts/embeddings.js';
+import { extractArtifact } from '../../lib/wiki/artifacts/extract.js';
+import { syncGallery } from '../../lib/wiki/artifacts/gallery.js';
+import { readObservations, recordObservation } from '../../lib/wiki/artifacts/observe.js';
+import { parseArtifactRef, snapshotArtifact } from '../../lib/wiki/artifacts/snapshot.js';
+import type { ArtifactMeta } from '../../lib/wiki/artifacts/types.js';
 import { ingestConversations } from '../../lib/wiki/conversations.js';
 import { initWiki } from '../../lib/wiki/init.js';
 import { lintWiki } from '../../lib/wiki/lint.js';
@@ -44,9 +51,211 @@ async function resolveWikiRoot(startDir: string): Promise<string | null> {
   return root;
 }
 
+const ARTIFACT_KINDS: readonly ArtifactMeta['kind'][] = ['html', 'markdown', 'text', 'other'];
+const FETCHED_BY: readonly ArtifactMeta['fetched_by'][] = ['file', 'url', 'tool'];
+const FETCH_TIMEOUT_MS = 30_000;
+
+interface SnapshotOptions {
+  version: string;
+  title: string;
+  url: string;
+  updatedAt: string;
+  kind: string;
+  file?: string;
+  fromUrl?: string;
+  fetchedBy?: string;
+}
+
+/** Read the content for `pan wiki artifact snapshot`; null after printing why it cannot. */
+async function readSnapshotContent(options: SnapshotOptions): Promise<Buffer | null> {
+  if (options.file !== undefined) return readFile(resolve(options.file));
+  const url = options.fromUrl ?? '';
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    console.error(`Invalid --from-url: "${url}" is not a URL.`);
+    return null;
+  }
+  if (parsed.protocol !== 'https:') {
+    console.error(`Invalid --from-url: "${url}" must be an https: URL.`);
+    return null;
+  }
+  const response = await fetch(parsed, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  if (!response.ok) {
+    console.error(`GET ${url} failed: ${response.status} ${response.statusText}`.trim());
+    return null;
+  }
+  return Buffer.from(await response.arrayBuffer());
+}
+
 /**
- * Registers `pan wiki init|scan|nav|lint` (WI-7a). `pan wiki ingest-conversations`
- * is added by WI-7b.
+ * Registers `pan wiki artifact snapshot|extract|observe|pages|gallery`
+ * (PAN-6400, WI-7): bring claude.ai artifacts and their diagrams into a wiki
+ * with no model call.
+ */
+function configureWikiArtifactCommand(wiki: Command): void {
+  const artifact = wiki
+    .command('artifact')
+    .description('Snapshot claude.ai artifacts, extract their diagrams and track which version each came from');
+
+  artifact
+    .command('snapshot <slug> [dir]')
+    .description('Store one artifact version as an immutable snapshot under raw/artifacts/<slug>@<version>/')
+    .requiredOption('--version <id>', 'The artifact version id')
+    .requiredOption('--title <text>', 'The artifact title')
+    .requiredOption('--url <url>', 'The artifact URL')
+    .requiredOption('--updated-at <iso>', 'When the artifact version was published (ISO time)')
+    .option('--kind <kind>', 'Content kind: html, markdown, text or other', 'html')
+    .option('--file <path>', 'Read the content from this file')
+    .option('--from-url <url>', 'GET the content from this https: URL (an artifact published to the web)')
+    .option('--fetched-by <how>', 'How the content was fetched: file, url or tool (default: file with --file, url with --from-url)')
+    .action(async (slug: string, dir: string | undefined, options: SnapshotOptions) => {
+      if ((options.file === undefined) === (options.fromUrl === undefined)) {
+        console.error('Give exactly one of --file <path> or --from-url <url>.');
+        process.exitCode = 1;
+        return;
+      }
+      const kind = options.kind as ArtifactMeta['kind'];
+      if (!ARTIFACT_KINDS.includes(kind)) {
+        console.error(`Invalid --kind: "${options.kind}" must be one of ${ARTIFACT_KINDS.join(', ')}.`);
+        process.exitCode = 1;
+        return;
+      }
+      const fetchedBy = (options.fetchedBy ?? (options.file !== undefined ? 'file' : 'url')) as ArtifactMeta['fetched_by'];
+      if (!FETCHED_BY.includes(fetchedBy)) {
+        console.error(`Invalid --fetched-by: "${options.fetchedBy}" must be one of ${FETCHED_BY.join(', ')}.`);
+        process.exitCode = 1;
+        return;
+      }
+      const rootDir = await resolveWikiRoot(resolve(dir ?? process.cwd()));
+      if (rootDir === null) {
+        process.exitCode = 1;
+        return;
+      }
+      try {
+        const content = await readSnapshotContent(options);
+        if (content === null) {
+          process.exitCode = 1;
+          return;
+        }
+        const result = await snapshotArtifact(rootDir, {
+          slug,
+          version: options.version,
+          title: options.title,
+          url: options.url,
+          updated_at: options.updatedAt,
+          kind,
+          fetched_by: fetchedBy,
+          content,
+        });
+        console.log(`${result.created ? 'created' : 'already snapshotted'} ${result.dir}`);
+      } catch (error) {
+        printError(error);
+        process.exitCode = 1;
+      }
+    });
+
+  artifact
+    .command('extract <ref> [dir]')
+    .description('Extract the diagrams of a snapshot (<slug>@<version>) into the assets folder and the manifest')
+    .option('--json', 'Print the result as JSON')
+    .action(async (refText: string, dir: string | undefined, options: { json?: boolean }) => {
+      const ref = parseArtifactRef(refText);
+      if (ref === null) {
+        console.error(`Invalid snapshot reference: "${refText}" must be <slug>@<version>.`);
+        process.exitCode = 1;
+        return;
+      }
+      const rootDir = await resolveWikiRoot(resolve(dir ?? process.cwd()));
+      if (rootDir === null) {
+        process.exitCode = 1;
+        return;
+      }
+      try {
+        const result = await extractArtifact(rootDir, ref);
+        if (options.json) {
+          console.log(JSON.stringify(result));
+          return;
+        }
+        for (const id of result.written) console.log(`written ${id}`);
+        for (const id of result.unchanged) console.log(`unchanged ${id}`);
+        for (const id of result.superseded) console.log(`superseded ${id}`);
+        for (const id of result.needsReview) console.log(`needs-review ${id}`);
+        for (const u of result.unsupported) console.log(`unsupported ${u.kind} ${u.hint}: ${u.reason}`);
+      } catch (error) {
+        printError(error);
+        process.exitCode = 1;
+      }
+    });
+
+  artifact
+    .command('observe <slug> [dir]')
+    .description("Record an artifact's live version in raw/artifacts/live.yaml for the staleness check")
+    .requiredOption('--version <id>', 'The live version id')
+    .requiredOption('--updated-at <iso>', 'When the live version was published (ISO time)')
+    .action(async (slug: string, dir: string | undefined, options: { version: string; updatedAt: string }) => {
+      if (parseArtifactRef(`${slug}@${options.version}`) === null) {
+        console.error('Invalid artifact slug or version');
+        process.exitCode = 1;
+        return;
+      }
+      const rootDir = await resolveWikiRoot(resolve(dir ?? process.cwd()));
+      if (rootDir === null) {
+        process.exitCode = 1;
+        return;
+      }
+      try {
+        await recordObservation(rootDir, slug, { version: options.version, updated_at: options.updatedAt });
+        const stored = (await readObservations(rootDir))[slug];
+        console.log(`${slug} version ${stored.version} updated_at ${stored.updated_at} observed_at ${stored.observed_at}`);
+      } catch (error) {
+        printError(error);
+        process.exitCode = 1;
+      }
+    });
+
+  artifact
+    .command('pages [dir]')
+    .description("Rewrite each diagram's pages list and each caption's version from the wiki's embeddings")
+    .action(async (dir: string | undefined) => {
+      const rootDir = await resolveWikiRoot(resolve(dir ?? process.cwd()));
+      if (rootDir === null) {
+        process.exitCode = 1;
+        return;
+      }
+      try {
+        const result = await syncManifestPages(rootDir);
+        for (const id of result.pagesChanged) console.log(`pages ${id}`);
+        for (const id of result.captionsChanged) console.log(`caption ${id}`);
+      } catch (error) {
+        printError(error);
+        process.exitCode = 1;
+      }
+    });
+
+  artifact
+    .command('gallery [dir]')
+    .description('Write the diagrams gallery page from the manifest')
+    .action(async (dir: string | undefined) => {
+      const rootDir = await resolveWikiRoot(resolve(dir ?? process.cwd()));
+      if (rootDir === null) {
+        process.exitCode = 1;
+        return;
+      }
+      try {
+        const result = await syncGallery(rootDir);
+        console.log(`${result.changed ? 'changed' : 'unchanged'} ${result.path}`);
+      } catch (error) {
+        printError(error);
+        process.exitCode = 1;
+      }
+    });
+}
+
+/**
+ * Registers `pan wiki init|scan|nav|lint` (WI-7a), `pan wiki ingest-conversations`
+ * (WI-7b) and the `pan wiki artifact` verbs (PAN-6400).
  */
 export function configureWikiCommand(program: Command): void {
   const wiki = program
@@ -224,4 +433,6 @@ export function configureWikiCommand(program: Command): void {
         }
       },
     );
+
+  configureWikiArtifactCommand(wiki);
 }
