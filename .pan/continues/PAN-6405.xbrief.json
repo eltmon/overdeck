@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6405",
   "created": "2026-12-10T22:11:40.603Z",
-  "updated": "2026-12-10T22:21:50.819Z",
+  "updated": "2026-12-10T22:21:56.785Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "wiki-ref-bundle-flag.ac3": {
       "status": "completed",
       "doneAt": "2026-12-10T22:21:50.818Z"
+    },
+    "extract-message": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6405",
+      "claimedAt": "2026-12-10T22:21:56.784Z"
     }
   }
 }
