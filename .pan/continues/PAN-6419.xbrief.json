@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6419",
   "created": "2026-12-10T23:45:32.119Z",
-  "updated": "2026-12-10T23:49:54.626Z",
+  "updated": "2026-12-10T23:49:59.046Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "refusal-test.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T23:49:54.626Z"
+    },
+    "docs-pipeline-gates": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6419",
+      "claimedAt": "2026-12-10T23:49:59.046Z"
     }
   }
 }
