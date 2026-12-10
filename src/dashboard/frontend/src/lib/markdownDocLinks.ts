@@ -19,7 +19,14 @@ export type DocHref =
   | { kind: 'empty' }
   | { kind: 'fragment'; slug: string }
   | { kind: 'absolute' }
-  | { kind: 'relative'; path: string; line?: number; column?: number; trailingSlash: boolean }
+  | {
+      kind: 'relative'
+      path: string
+      line?: number
+      column?: number
+      fragment?: string
+      trailingSlash: boolean
+    }
 
 export type ResolvedDocPath = { kind: 'inside'; path: string } | { kind: 'outside' }
 
@@ -79,7 +86,8 @@ export function classifyDocHref(href: string | undefined): DocHref {
     }
   }
 
-  return { kind: 'relative', path: decodedPath, trailingSlash }
+  const fragment = hash.length > 1 ? safeDecode(hash.slice(1)) : ''
+  return { kind: 'relative', path: decodedPath, ...(fragment ? { fragment } : {}), trailingSlash }
 }
 
 /** True when `href` is document-relative (no scheme, no leading `/`, not a bare fragment). */

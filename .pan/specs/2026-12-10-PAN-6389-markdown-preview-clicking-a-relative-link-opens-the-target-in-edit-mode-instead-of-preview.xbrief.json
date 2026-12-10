@@ -4,17 +4,17 @@
     "created": "2026-12-10T15:12:03Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6389: Markdown Preview: clicking a relative link opens the target in Edit mode instead of Preview",
-    "updated": "2026-12-10T15:18:18.650Z"
+    "updated": "2026-12-10T15:19:37.507Z"
   },
   "plan": {
     "id": "pan-6389",
     "title": "Markdown Preview: clicking a relative link opens the target in Edit mode instead of Preview",
-    "status": "proposed",
+    "status": "running",
     "uid": "a7f170b3-f69c-40d4-9b6d-ed4f44d26979",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-10T15:12:03Z",
-    "updated": "2026-12-10T15:18:18.650Z",
+    "updated": "2026-12-10T15:19:37.507Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6389",
@@ -817,5 +817,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
