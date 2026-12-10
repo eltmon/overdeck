@@ -805,6 +805,8 @@ src/components/wiki/__tests__/WikiView.test.tsx
 src/components/wiki/__tests__/openWikiPane.test.ts
 src/components/wiki/__tests__/wikiModel.test.ts
 src/components/wiki/__tests__/wikiSource.test.ts
+src/components/wiki/standalone/__tests__/httpWikiSource.test.ts
+src/components/wiki/standalone/__tests__/viewerDocHost.test.ts
 src/components/workspace-rail-filter.test.tsx
 src/components/workspace/new/__tests__/smartField.test.ts
 src/components/workspace/new/__tests__/useWorkspaceCreateIntent.test.ts
