@@ -769,6 +769,7 @@ export async function runRefusalTick(overrides: Partial<UseMoveDeps> = {}): Prom
         continue;
       }
       const outcome = await moveStrandedSessionForUse(row.key, 'refusal', deps);
+      if (outcome.outcome === 'failed') console.warn(`[claude-account-sessions] ${row.key}: refusal move did not finish: ${outcome.error}`);
       if (outcome.outcome !== 'moved') continue;
       refusalMovedAt.set(row.key, Date.now());
       if (row.kind !== 'conversation') continue;

@@ -629,7 +629,8 @@ async function deliverConversationMessage(
     // PAN-6360 trigger 1: a conversation still on the old Claude account moves
     // now, before any pane work, then gets this message. A failed move keeps
     // the message in the composer for Resend.
-    if (harness === 'claude-code') {
+    // Only a harness whose traffic can spend the Claude sign-in (Claude Code: `by-model`) can be stranded.
+    if (behavior.capabilities.planAccountRoute === 'by-model') {
       const accountMove = await (deps.ensureOnCurrentClaudeAccount ?? ensureOnCurrentClaudeAccount)(conv.tmuxSession, 'composer');
       if (accountMove.outcome === 'failed') {
         return jsonResponse({

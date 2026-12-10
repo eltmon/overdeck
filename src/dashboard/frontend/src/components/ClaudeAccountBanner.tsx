@@ -9,10 +9,6 @@ import { toast } from 'sonner';
  * switched to another account. GET /api/plan-usage/accounts/stranded is the
  * same detection the Move action re-reads before acting; this just surfaces
  * it so the operator does not have to grep transcripts to find it.
- *
- * PAN-6360: the banner is passive. Each session moves the next time it is
- * used (a composer send, a `pan tell`, a resume, or a refusal). "Move now"
- * moves one row and "Move all now" is a secondary action.
  */
 
 export type StrandedKind = 'conversation' | 'work' | 'plan' | 'review' | 'test' | 'uat' | 'runner' | 'agent';
@@ -58,11 +54,6 @@ function sessionRowStatus(session: StrandedSession): string | null {
   return null;
 }
 
-function bannerText(count: number): string {
-  return count === 1
-    ? '1 session is on the old account. It moves the next time it is used.'
-    : `${count} sessions are on the old account. Each moves the next time it is used.`;
-}
 
 function moveResultMessage(result: MoveStrandedResult): string {
   const parts: string[] = [];
@@ -71,6 +62,17 @@ function moveResultMessage(result: MoveStrandedResult): string {
   if (result.failed.length > 0) parts.push(`${result.failed.length} failed`);
   if (result.gone.length > 0) parts.push(`${result.gone.length} already gone`);
   return parts.length > 0 ? `Account move: ${parts.join(', ')}.` : 'No sessions needed to move.';
+}
+
+/**
+ * PAN-6360: the banner is passive. Each session moves the next time it is
+ * used (a composer send, a `pan tell`, a resume, or a refusal). "Move now"
+ * moves one row and "Move all now" is a secondary action.
+ */
+function bannerText(count: number): string {
+  return count === 1
+    ? '1 session is on the old account. It moves the next time it is used.'
+    : `${count} sessions are on the old account. Each moves the next time it is used.`;
 }
 
 export function ClaudeAccountBanner() {

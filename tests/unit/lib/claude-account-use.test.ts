@@ -12,6 +12,9 @@ import {
   type ClaudeAccountUseDeps,
 } from '../../../src/lib/claude-account-use.js';
 
+const http = vi.hoisted(() => ({ dashboardFetch: vi.fn() }));
+vi.mock('../../../src/lib/dashboard-client/agent-credential.js', () => ({ dashboardFetch: http.dashboardFetch }));
+
 const SIGN_IN: ClaudeSignInIdentity = { accountUuid: 'uuid-current', organizationUuid: 'org-current' };
 const OLD_STAMP: ClaudeLaunchAccount = { accountUuid: 'uuid-old', organizationUuid: 'org-old', launchedAt: '2026-12-09T10:00:00.000Z' };
 const CURRENT_STAMP: ClaudeLaunchAccount = { ...SIGN_IN, launchedAt: '2026-12-09T10:00:00.000Z' };
@@ -89,5 +92,37 @@ describe('ensureOnCurrentClaudeAccount, in the dashboard', () => {
 
     expect(outcome).toEqual({ outcome: 'skipped' });
     expect(mover).not.toHaveBeenCalled();
+  });
+});
+
+describe('ensureOnCurrentClaudeAccount over HTTP (the default askDashboard)', () => {
+  const stamped = { readSignIn: async () => SIGN_IN, readLaunchAccount: async () => OLD_STAMP };
+
+  it('posts the key and trigger and answers the dashboard outcome', async () => {
+    http.dashboardFetch.mockResolvedValueOnce(new Response(JSON.stringify({ outcome: 'moved' }), { status: 200 }));
+
+    expect(await ensureOnCurrentClaudeAccount('agent-pan-1', 'message', stamped)).toEqual({ outcome: 'moved' });
+    expect(http.dashboardFetch).toHaveBeenCalledWith('/api/plan-usage/accounts/move-for-use', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ key: 'agent-pan-1', trigger: 'message' }),
+    }));
+  });
+
+  it('a 403 (an isolated agent\'s token) is skipped', async () => {
+    http.dashboardFetch.mockResolvedValueOnce(new Response('{}', { status: 403 }));
+    expect(await ensureOnCurrentClaudeAccount('agent-pan-1', 'message', stamped)).toEqual({ outcome: 'skipped' });
+  });
+
+  it('a dashboard that is not listening is skipped', async () => {
+    http.dashboardFetch.mockRejectedValueOnce(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }));
+    expect(await ensureOnCurrentClaudeAccount('agent-pan-1', 'message', stamped)).toEqual({ outcome: 'skipped' });
+  });
+
+  it('a connection dropped after the request was sent is failed, so nothing is delivered mid-move', async () => {
+    http.dashboardFetch.mockRejectedValueOnce(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } }));
+    expect(await ensureOnCurrentClaudeAccount('agent-pan-1', 'message', stamped)).toEqual({
+      outcome: 'failed',
+      error: 'The connection to the dashboard dropped during the account move',
+    });
   });
 });

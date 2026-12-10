@@ -56,8 +56,18 @@ export function runInsideAccountMove<T>(fn: () => Promise<T>): Promise<T> {
   return insideMove.run(true, fn);
 }
 
-/** The HTTP client gave up mid-move; the pane may be closing, so the caller must not deliver. */
+/** The HTTP client lost the dashboard mid-move; the pane may be closing, so the caller must not deliver. */
 export class MoveForUseTimeoutError extends Error {}
+
+const CONNECTION_NEVER_MADE_CODES: ReadonlySet<string> = new Set([
+  'ECONNREFUSED', 'ENOENT', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT',
+]);
+
+/** fetch wraps the socket error in `cause`; the raw socket request throws it directly. */
+function connectionNeverMade(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code ?? (error as { cause?: { code?: unknown } } | null)?.cause?.code;
+  return typeof code === 'string' && CONNECTION_NEVER_MADE_CODES.has(code);
+}
 
 async function askDashboardOverHttp(key: string, trigger: StrandedUseTrigger): Promise<StrandedUseOutcome | null> {
   const { dashboardFetch } = await import('./dashboard-client/agent-credential.js');
@@ -71,7 +81,10 @@ async function askDashboardOverHttp(key: string, trigger: StrandedUseTrigger): P
     });
   } catch (error) {
     if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) throw new MoveForUseTimeoutError();
-    return null;
+    // Only a request that never reached the dashboard is safe to skip; a drop
+    // after it was sent may leave the pane mid-move, the same as a timeout.
+    if (connectionNeverMade(error)) return null;
+    throw new MoveForUseTimeoutError('The connection to the dashboard dropped during the account move');
   }
   if (!response.ok) return null;
   const body = await response.json() as Partial<{ outcome: string; error: string }>;
@@ -118,7 +131,7 @@ export async function ensureOnCurrentClaudeAccount(
     return (await deps.askDashboard(key, trigger)) ?? { outcome: 'skipped' };
   } catch (error) {
     if (error instanceof MoveForUseTimeoutError) {
-      return { outcome: 'failed', error: 'The dashboard did not finish moving this session to the current Claude account in 3 minutes' };
+      return { outcome: 'failed', error: error.message || 'The dashboard did not finish moving this session to the current Claude account in 3 minutes' };
     }
     console.warn(`[claude-account-use] ${key}: account check skipped (${error instanceof Error ? error.message : String(error)})`);
     return { outcome: 'skipped' };
