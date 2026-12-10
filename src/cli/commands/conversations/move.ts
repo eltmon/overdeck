@@ -11,6 +11,7 @@ import chalk from 'chalk';
 
 import { exitCli } from '../../exit.js';
 import { getDashboardApiUrl } from '../../../lib/config.js';
+import { resolveEffectiveProjectKey } from '../../../lib/conversations/effective-project.js';
 import { getConversationByName, listConversations, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { getProjectSync, listProjectsSync } from '../../../lib/projects.js';
 
@@ -29,21 +30,6 @@ export function resolveConversation(query: string): ResolveResult {
   const candidates = listConversations().filter((c) => (c.title ?? '').toLowerCase().includes(q));
   if (candidates.length === 1) return { conversation: candidates[0], candidates: [] };
   return { conversation: null, candidates };
-}
-
-/**
- * The project a conversation effectively belongs to (PAN-1577): the explicit
- * project_key override when set, otherwise the registered project whose path
- * contains its cwd. Must agree with the server's and frontend's identically-named
- * resolvers, or the CLI's "from" label would show "(no project)" for a
- * cwd-grouped conversation the server considers already-in-project (a no-op).
- */
-function resolveEffectiveProjectKey(conv: { cwd: string; projectKey: string | null }): string | null {
-  if (conv.projectKey) return conv.projectKey;
-  const matched = listProjectsSync().find(
-    ({ config }) => config.path && (conv.cwd === config.path || conv.cwd.startsWith(config.path + '/')),
-  );
-  return matched?.key ?? null;
 }
 
 function projectLabel(key: string | null): string {
@@ -66,7 +52,7 @@ export async function moveAction(query: string, projectKey: string): Promise<voi
     return exitCli(1);
   }
 
-  const fromLabel = projectLabel(resolveEffectiveProjectKey(conversation));
+  const fromLabel = projectLabel(resolveEffectiveProjectKey(conversation, listProjectsSync()));
 
   try {
     const response = await fetch(`${DASHBOARD_URL}/api/conversations/${encodeURIComponent(conversation.name)}/move`, {

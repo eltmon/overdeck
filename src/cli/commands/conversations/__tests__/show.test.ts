@@ -21,6 +21,14 @@ vi.mock('chalk', () => {
   return { default: chalk };
 });
 
+// PAN-6385: isolate the Project line/field from real projects.yaml I/O.
+vi.mock('../../../../lib/projects.js', () => ({
+  getProjectSync: vi.fn((key: string) => (key === 'edsresearch' ? { name: 'EdsResearch', path: '/home/u/Projects/edsresearch' } : null)),
+  listProjectsSync: vi.fn(() => [
+    { key: 'edsresearch', config: { name: 'EdsResearch', path: '/home/u/Projects/edsresearch' } },
+  ]),
+}));
+
 let odb: OverdeckTestDb;
 
 beforeEach(() => {
@@ -59,15 +67,52 @@ async function seedSession(overrides: Record<string, unknown> = {}) {
 }
 
 describe('showAction', () => {
-  it('exits 1 for non-numeric id', async () => {
+  it('exits 1 for non-numeric, unmatched input', async () => {
     const { showAction } = await import('../show.js');
     const exitSpy = vi.spyOn(process, 'exit').mockImplementation((code) => {
       throw new Error(`exit ${code}`);
     });
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     await expect(showAction('notanumber', {})).rejects.toThrow('exit 1');
     expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(errorSpy.mock.calls.join('\n')).toContain('No conversation found named "notanumber".');
+  });
+
+  // ── PAN-6385: full conversation name resolution ────────────────────────────
+  it('resolves show <id> by full conversation name', async () => {
+    const { createConversation } = await import('../../../../lib/overdeck/conversations.js');
+
+    const conv = createConversation({
+      name: '20261208-3568',
+      tmuxSession: 'conv-20261208-3568',
+      cwd: '/home/user/Projects/myapp',
+      claudeSessionId: '22222222-3333-4444-5555-666666666666',
+      model: 'claude-opus-4-8',
+      title: 'Named conversation',
+      harness: 'claude-code',
+    });
+
+    const { showAction } = await import('../show.js');
+    const logs: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((msg) => logs.push(String(msg ?? '')));
+
+    await showAction('20261208-3568', {});
+
+    const output = logs.join('\n');
+    expect(output).toContain(`Conversation #${conv.id}`);
+  });
+
+  it('exits 1 for a non-digit, non-matching name like "48abc"', async () => {
+    const { showAction } = await import('../show.js');
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((code) => {
+      throw new Error(`exit ${code}`);
+    });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(showAction('48abc', {})).rejects.toThrow('exit 1');
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(errorSpy.mock.calls.join('\n')).toContain('No conversation found named "48abc".');
   });
 
   it('exits 1 when neither conversation nor session matches the id', async () => {
@@ -179,5 +224,63 @@ describe('showAction', () => {
     expect(parsed.conversation.harness).toBe('ohmypi');
     // No bridged session row exists.
     expect(parsed.session).toBeNull();
+  });
+
+  // ── PAN-6385: Project line/JSON ─────────────────────────────────────────────
+  it('prints the Project line and JSON for a moved, folder-outside conversation', async () => {
+    const { createConversation } = await import('../../../../lib/overdeck/conversations.js');
+
+    const conv = createConversation({
+      name: '20260620-1701',
+      tmuxSession: 'conv-20260620-1701',
+      cwd: '/home/u/Projects',
+      claudeSessionId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      model: 'claude-opus-4-8',
+      title: 'Moved conversation',
+      harness: 'claude-code',
+      projectKey: 'edsresearch',
+    });
+
+    const { showAction } = await import('../show.js');
+    const logs: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((msg) => logs.push(String(msg ?? '')));
+
+    await showAction(String(conv.id), {});
+    const output = logs.join('\n');
+    expect(output).toContain('EdsResearch (edsresearch) · assigned · folder outside project (/home/u/Projects/edsresearch)');
+
+    logs.length = 0;
+    await showAction(String(conv.id), { json: true });
+    const parsed = JSON.parse(logs.join(''));
+    expect(parsed.conversation.projectKey).toBe('edsresearch');
+    expect(parsed.conversation.project.folderOutsideProject).toBe(true);
+  });
+
+  it('prints a dashed Project line and null project JSON with no override and no cwd match', async () => {
+    const { createConversation } = await import('../../../../lib/overdeck/conversations.js');
+
+    const conv = createConversation({
+      name: '20260620-1702',
+      tmuxSession: 'conv-20260620-1702',
+      cwd: '/elsewhere',
+      claudeSessionId: 'bbbbbbbb-cccc-dddd-eeee-ffffffffffff',
+      model: 'claude-opus-4-8',
+      title: 'Unmatched conversation',
+      harness: 'claude-code',
+    });
+
+    const { showAction } = await import('../show.js');
+    const logs: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((msg) => logs.push(String(msg ?? '')));
+
+    await showAction(String(conv.id), {});
+    const output = logs.join('\n');
+    expect(output).toMatch(/Project\s+—/);
+
+    logs.length = 0;
+    await showAction(String(conv.id), { json: true });
+    const parsed = JSON.parse(logs.join(''));
+    expect(parsed.conversation.projectKey).toBeNull();
+    expect(parsed.conversation.project).toBeNull();
   });
 });

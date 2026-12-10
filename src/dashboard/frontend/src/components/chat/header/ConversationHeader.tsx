@@ -1,10 +1,12 @@
 import { useCallback, useRef, useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileX, Globe, Loader2, MoreHorizontal, Pencil, Square, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Conversation } from '../../CommandDeck/ConversationList';
 import { updateConversationTitle } from '../../CommandDeck/ConversationList';
 import type { useConversationMutations } from '../../CommandDeck/useConversationMutations';
+import { describeConversationProject } from '../../CommandDeck/projectsData';
+import { fetchRegisteredProjects } from '../../CommandDeck/UnknownProjectState';
 import { ViewToggle } from '../../shared/ViewToggle';
 import { isNativeShell } from '../../../lib/nativeShell';
 import { useEditorOpenFavoriteShortcut } from '../../../lib/keybindings';
@@ -69,6 +71,11 @@ export function ConversationHeader({
   onToggleSubagents,
 }: ConversationHeaderProps) {
   const queryClient = useQueryClient();
+  // PAN-6385: three-state project value (D-8) — undefined while registered
+  // projects have no array data (loading, refused, or failed), so the header
+  // shows no project part rather than a false "No project".
+  const { data: registeredProjects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
+  const project = Array.isArray(registeredProjects) ? describeConversationProject(conversation, registeredProjects) : undefined;
   const native = isNativeShell(); // The phone app (PAN-4837): hide what its phone token cannot do.
   // ⌘⇧O / Ctrl+Shift+O opens the folder in the favorite editor with the ⋯ menu closed (D1-5).
   useEditorOpenFavoriteShortcut(native || conversation.origin === 'linked' || conversation.origin === 'vault' ? null : (conversation.cwd ?? null));
@@ -304,7 +311,7 @@ export function ConversationHeader({
       </div>
 
       {/* Row 2 — read-only metadata */}
-      <ConversationStatusLine conversation={conversation} status={status} native={native} changes={changes} />
+      <ConversationStatusLine conversation={conversation} status={status} native={native} changes={changes} project={project} />
     </>
   );
 

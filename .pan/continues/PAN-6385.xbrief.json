@@ -1,0 +1,222 @@
+{
+  "version": "1",
+  "issueId": "PAN-6385",
+  "created": "2026-12-10T14:04:42.987Z",
+  "updated": "2026-12-10T15:41:30.039Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-10T15:37:27.263Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-10T15:38Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-10T15:38:40.919Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-10T15:39Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-10T15:39:39.662Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-10T15:41Z] review-agent → CHANGES-REQUESTED — seq 3",
+      "timestamp": "2026-12-10T15:41:30.039Z"
+    }
+  ],
+  "items": {
+    "effective-project-resolver": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6385",
+      "claimedAt": "2026-12-10T14:04:42.987Z",
+      "doneAt": "2026-12-10T14:39:57.899Z"
+    },
+    "effective-project-resolver.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:39:57.899Z"
+    },
+    "effective-project-resolver.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:39:57.899Z"
+    },
+    "effective-project-resolver.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:39:57.899Z"
+    },
+    "effective-project-resolver.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:39:57.899Z"
+    },
+    "cli-show-accepts-name": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6385",
+      "claimedAt": "2026-12-10T14:40:12.947Z",
+      "doneAt": "2026-12-10T14:44:24.773Z"
+    },
+    "cli-show-accepts-name.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:44:24.773Z"
+    },
+    "cli-show-accepts-name.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:44:24.773Z"
+    },
+    "cli-show-accepts-name.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:44:24.773Z"
+    },
+    "cli-show-accepts-name.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:44:24.773Z"
+    },
+    "cli-show-project-line": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6385",
+      "claimedAt": "2026-12-10T14:44:31.458Z",
+      "doneAt": "2026-12-10T14:49:19.895Z"
+    },
+    "cli-show-project-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:49:19.895Z"
+    },
+    "cli-show-project-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:49:19.895Z"
+    },
+    "cli-show-project-line.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:49:19.895Z"
+    },
+    "cli-current-project-line": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6385",
+      "claimedAt": "2026-12-10T14:49:24.321Z",
+      "doneAt": "2026-12-10T14:51:40.671Z"
+    },
+    "cli-current-project-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:51:40.671Z"
+    },
+    "cli-current-project-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:51:40.671Z"
+    },
+    "cli-current-project-line.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:51:40.671Z"
+    },
+    "header-project-chip": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6385",
+      "claimedAt": "2026-12-10T14:51:45.500Z",
+      "doneAt": "2026-12-10T14:58:37.294Z"
+    },
+    "header-project-chip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:58:37.294Z"
+    },
+    "header-project-chip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:58:37.294Z"
+    },
+    "header-project-chip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:58:37.294Z"
+    },
+    "header-folder-outside-hint": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6385",
+      "claimedAt": "2026-12-10T14:58:44.137Z",
+      "doneAt": "2026-12-10T15:00:42.740Z"
+    },
+    "header-folder-outside-hint.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T15:00:42.740Z"
+    },
+    "header-folder-outside-hint.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T15:00:42.740Z"
+    },
+    "crumb-follows-conversation-project": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6385",
+      "claimedAt": "2026-12-10T15:00:47.886Z",
+      "doneAt": "2026-12-10T15:13:30.401Z"
+    },
+    "crumb-follows-conversation-project.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T15:13:30.401Z"
+    },
+    "crumb-follows-conversation-project.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T15:13:30.401Z"
+    },
+    "crumb-follows-conversation-project.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T15:13:30.401Z"
+    },
+    "crumb-follows-conversation-project.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T15:13:30.401Z"
+    },
+    "docs-project-display": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6385",
+      "claimedAt": "2026-12-10T15:13:35.986Z",
+      "doneAt": "2026-12-10T15:15:41.755Z"
+    },
+    "docs-project-display.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T15:15:41.755Z"
+    },
+    "docs-project-display.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T15:15:41.755Z"
+    },
+    "docs-project-display.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T15:15:41.755Z"
+    },
+    "docs-project-display.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T15:15:41.755Z"
+    },
+    "header-project-chip.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T15:26:12.108Z"
+    },
+    "crumb-follows-conversation-project.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T15:26:12.108Z"
+    }
+  },
+  "agentModel": "claude-opus-5-5",
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-10T15:38:40Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6385\n\nPull request: https://github.com/eltmon/overdeck/pull/6406 (head `220d3655`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/149272719510/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/48580534849/job/149272719510  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/chat/__tests__/ConversationPanel.native.test.tsx\u001b[2m > \u001b[22mConversationPanel in the phone app (PAN-4837)\u001b[2m > \u001b[22mkeeps Stop the agent and hides every admin action, the rename pencil and the open-folder items\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/chat/__tests__/ConversationPanel.native.test.tsx\u001b[2m > \u001b[22mConversationPanel in the phone app (PAN-4837)\u001b[2m > \u001b[22mshows every action outside the phone app\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ 'GET /api/registered-projects' ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"GET /api/registered-projects\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m Object.assertNoUnexpectedRequests src/test-utils/strictFetchMock.ts:\u001b[2m39:34\u001b[22m\u001b[39m\n    \u001b[90m 37|\u001b[39m     assertNoUnexpectedRequests\u001b[33m:\u001b[39m \u001b[35masync\u001b[39m () \u001b[33m=>\u001b[39m {\n    \u001b[90m 38|\u001b[39m       \u001b[35mawait\u001b[39m \u001b[33mPromise\u001b[39m\u001b[33m.\u001b[39m\u001b[34mallSettled\u001b[39m([\u001b[33m...\u001b[39mpendingRequests])\u001b[33m;\u001b[39m\n    \u001b[90m 39|\u001b[39m       \u001b[34mexpect\u001b[39m(unexpectedRequests)\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m([])\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                                  \u001b[31m^\u001b[39m\n    \u001b[90m 40|\u001b[39m     }\u001b[33m,\u001b[39m\n    \u001b[90m 41|\u001b[39m   }\u001b[33m;\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m src/components/chat/__tests__/ConversationPanel.native.test.tsx:\u001b[2m97:5\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/91]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/chat/__tests__/ConversationPanel.native.test.tsx\u001b[2m > \u001b[22mConversationPanel in the phone app (PAN-4837)\u001b[2m > \u001b[22mshows every action outside the phone app\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected 'About this conversationBookmarksShow …' to contain 'Favorite'\u001b[39m\n\nExpected: \u001b[32m\"Favorite\"\u001b[39m\nReceived: \u001b[31m\"About this conversationBookmarksShow tool callsonCopy conversation idtest-convCopy linkOpen in new windowFull diff in a new wi\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m3 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m912 passed\u001b[39m\u001b[22m\u001b[90m (915)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-10T15:39:39Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6385 (PR #6406)\n\nCodeRabbit posted 4 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4874942061 · src/dashboard/frontend/src/components/chat/header/ConversationHeader.tsx:77 [Minor]: Use the same failure contract for every producer of this query key.\n  https://github.com/eltmon/overdeck/pull/6406#discussion_r4874942061\n- Thread 4874942080 · src/dashboard/frontend/src/components/CommandDeck/projectsData.ts:100 [Minor]: Normalize project paths before checking containment.\n  https://github.com/eltmon/overdeck/pull/6406#discussion_r4874942080\n- Thread 4874942101 · src/lib/conversations/effective-project.ts:14 [Minor]: Handle trailing separators in project paths.\n  https://github.com/eltmon/overdeck/pull/6406#discussion_r4874942101\n- Thread 4874942136 · src/lib/conversations/effective-project.ts:44 [Minor]: Exclude vault conversations from the outside-folder hint.\n  https://github.com/eltmon/overdeck/pull/6406#discussion_r4874942136\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6406/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6385 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6406 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 3,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-10T15:41:30Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6385\n\n# Review — PAN-6385\n## Verdict: CHANGES REQUESTED — the header's new `registered-projects` query breaks 91 frontend tests (CI `test-e2e`/`test` red)\n\n## Context\n- Run ID: agent-pan-6385-review-220d3655\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6385/.pan/review/agent-pan-6385-review-220d3655/context.json\n- Branch / workspace: feature/pan-6385 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6385\n- PR: https://github.com/eltmon/overdeck/pull/6406\n- HEAD reviewed: 220d36554fbd9e0331a3272299ac3208ffc047af\n- Base: be67af977bf964f803b5625ca0c20b9c1c1c4e1b (merge base with main); prior cycle SHA: none\n\n## Blocking Findings\n\n### [correctness / validation] `ConversationHeader` now fetches `/api/registered-projects`, breaking 91 existing frontend tests — `src/dashboard/frontend/src/components/chat/header/ConversationHeader.tsx:77`\n- Severity: ! (MUST)\n- Classification / requirement scope: implementation defect (test-contract breakage); in_pr_scope. The spec's own AC says \"the existing status line tests pass unchanged\", and the PR leaves the existing header/panel test suites red.\n- Trigger and changed-code connection: this PR adds `useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 })` to `ConversationHeader`. Every test that renders `ConversationPanel` or the header uses `strictFetchMock` (`src/test-utils/strictFetchMock.ts`), which records any unmocked request and fails `assertNoUnexpectedRequests()`. Some tests also assert the exact list of fetched URLs, and the new request appears first.\n- Expected / observed / impact: expected these suites to stay green. Observed on CI run 48580534849 (job `test-e2e`, which runs `npm run test:frontend-subset`): `Test Files 3 failed | 912 passed`, `Tests 89 failed` in that log, across:\n  - `src/components/chat/__tests__/ConversationPanel.test.tsx` (86 FAIL lines)\n  - `src/components/chat/__tests__/ConversationPanel.native.test.tsx` (3)\n  - `src/components/chat/header/__tests__/headerBrowserButton.test.tsx` (2)\n  The errors are `expected [ 'GET /api/registered-projects' ] to deeply equal []` (16×), `expected [ '/api/registered-projects', …(1) ] to deeply equal [ Array(1) ]`, and one cascading `expected 'About this conversation…' to contain 'Favorite'`. The aggregate `test` check is red, so the PR cannot merge. Main is green at the merge base (CI run 48578332373, `success`, head be67af97), and the PR does not touch `components/chat/__tests__/`, so this PR introduces the failures.\n- Evidence: CI job log (`gh api repos/eltmon/overdeck/actions/jobs/149272719510/logs`). Reproduced locally: `cd src/dashboard/frontend && npx vitest run src/components/chat/header/__tests__/headerBrowserButton.test.tsx` → 2 failed with `expected [ 'GET /api/registered-projects' ] to deeply equal []`.\n- Fix: register a `/api/registered-projects` response in the strict fetch mocks these three suites use (ConversationPanel.test.tsx, ConversationPanel.native.test.tsx, headerBrowserButton.test.tsx), and update the URL-list assertions to allow for the new request. Alternatively, have the parent pass `registeredProjects` in so the header does no fetch of its own. Then re-run those three files and `npm run test:frontend-subset` scope on CI. The production behavior itself is fine; only the test contract broke.\n\n## Non-blocking Findings\n\n- `~` **Breadcrumb's `registered-projects` query has no `staleTime`** — `src/dashboard/frontend/src/App/topbar/Breadcrumb.tsx:39`. Every other consumer of `['registered-projects']` (useProjectScope, CommandDeck index, the header in this PR) sets `staleTime: 60000`. Without it the always-mounted crumb makes the shared query refetch on mount and window focus. The cost is small and bounded (one request per focus), so this is advisory. Fix: add `staleTime: 60000`.\n- `?` **Name-first resolution in `show` can shadow a numeric id.** `resolveShowTarget` tries `getConversationByName(input)` before the all-digit id path, so a conversation literally named `48` would be shown for `pan conversations show 48` instead of conversation #48. Generated names are date-shaped (`20261208-3568`), so this needs a user-renamed all-digit name to trigger. This follows the spec's stated order (FR-2 \"a full name resolves first\"), so it is a spec-level note, not an implementation defect.\n- `?` **Node-side `describeConversationProject` ignores `origin`.** The frontend twin returns `folderOutsideProject: false` for `linked`/`vault` conversations; the Node copy does not check origin. The CLI reads the local conversations table, so a linked conversation's remote cwd is unlikely to reach it. No present impact found.\n- Note: `type ProjectConfig` is still imported in `conversation-pull-request-commands.ts` and still used there (lines 74, 89), so no orphan import.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| src/lib/conversations/effective-project.ts | reviewed — rule matches the three removed copies exactly (override, then cwd equal or under `path/`) |\n| src/lib/overdeck/conversation-reads.ts | reviewed — local copy removed, imports shared resolver; move no-op behavior preserved (move tests pass) |\n| src/lib/overdeck/conversation-pull-request-commands.ts | reviewed — local `effectiveProjectKey` removed, call site switched |\n| src/cli/commands/conversations/move.ts | reviewed — passes `listProjectsSync()` explicitly; same behavior |\n| src/cli/commands/conversations/show.ts | reviewed — name-first, then digit id, then discovered session; non-digit miss exits 1 with the specified message; JSON adds `projectKey`/`project`, keeps all prior keys |\n| src/cli/commands/conversations/current.ts | reviewed — null path unchanged (returns before describe); JSON spreads `conv` and adds `project` |\n| src/cli/commands/conversations/format.ts | reviewed — `formatProjectLine` matches AC strings |\n| src/cli/commands/conversations/index.ts | reviewed — description only |\n| packages/contracts/src/composer-commands.generated.ts | reviewed — regenerated description matches index.ts; `lint-group (skills)` green |\n| src/dashboard/frontend/src/App/topbar/Breadcrumb.tsx | reviewed — `conversationId` is the conversation name (openConversationTab/openConversationInDeck), so `c.name === conversationId` is correct; issue panes (no conversationId) fall back to deck label; All projects crumb untouched |\n| src/dashboard/frontend/src/components/CommandDeck/projectsData.ts | reviewed — frontend `describeConversationProject`; unregistered key → null; linked/vault never \"outside\" |\n| src/dashboard/frontend/src/components/chat/header/ConversationHeader.tsx | reviewed — **blocking test breakage** (above) |\n| src/dashboard/frontend/src/components/chat/header/ConversationStatusLine.tsx | reviewed — three-state prop; chip is a span, not a button; hint after folder |\n| features/conversations.mdx, features/mission-control.mdx, docs/DASHBOARD-ARCHITECTURE.md | reviewed — match behavior |\n| sync-sources/skills/pan-conversations/SKILL.md | reviewed — show and current notes carry Project line + JSON field |\n| changelog.d/pan-6385.md | reviewed — single `#### Fixed` section linking #6385 |\n| 8 test files (effective-project, format, current, show, Breadcrumb, projectsData.origin, ConversationStatusLine) | reviewed — run locally, all pass |\n| .pan/continues, .pan/drafts, .pan/specs plan artifacts | not applicable — planning artifacts, read for ACs only |\n\n### Dimensions\n- Correctness: one blocker (test contract). Resolver extraction is behavior-preserving; show/current changes trace correctly.\n- Security: no new trust boundary. `show` passes user input to `getConversationByName` (existing parameterized lookup) and a digit regex; the error message echoes the user's own argument to stderr only. Nothing found.\n- Performance: `listProjectsSync()` in CLI paths is a one-off config read (CLI, not server). Breadcrumb reuses the shared `['conversations']` query with the same `refetchInterval: 10000` as the existing consumers, so no new polling cadence. One minor `staleTime` advisory.\n- Requirements/UX: see AC matrix.\n\n### AC matrix\n| # | AC | Status / evidence |\n| --- | --- | --- |\n| 1 | one resolver definition | met — grep returns only `src/lib/conversations/effective-project.ts` |\n| 2 | describe/resolve cases | met — effective-project.test.ts passes |\n| 3 | formatProjectLine strings | met — format.test.ts passes |\n| 4 | move tests unchanged pass | met — move.test.ts + conversation-move.test.ts pass locally |\n| 5–7 | show by name / bad name / digit fallback | met — show.test.ts passes |\n| 8 | manifest + SKILL show note | met — generated file updated; `lint-group (skills)` green |\n| 9–11 | show Project line / JSON / null | met — show.test.ts |\n| 12–14 | current Project line / JSON / null path | met — current.test.ts |\n| 15–16 | status line chip order, No project, absent when undefined, \"existing status line tests pass unchanged\" | partially met — ConversationStatusLine tests pass, but the header change breaks existing ConversationPanel/headerBrowserButton suites (blocker) |\n| 17 | frontend describe cases | met — projectsData.origin.test.ts |\n| 18, 24 | live Playwright move updates header/crumb within 10s | unverified by this review — work agent's commit 7030fdce records a live check in the feature workspace (~1.1s); not re-run here |\n| 19–20 | folder-outside hint and title | met — ConversationStatusLine tests |\n| 21–23, 25 | crumb follows conversation / fallbacks / existing tests | met — Breadcrumb.test.tsx passes |\n| 26–28 | docs | met — diff read |\n| 29 | changelog + lint:docs | met — file read; CI lint groups green |\n\n## Verification\n- CI (PR head 220d3655, run 48580534849): `test-e2e` FAIL (frontend subset: 3 files, 89 failed in summary / 91 FAIL lines), aggregate `test` FAIL; `test-shard 1–4/4` pass; `build (22)`, `lint`, `lint-group (core|effect|skills|state)`, `Clean install + server smoke test` pass; `bare-host-linux`/`bare-host-macos` pending; CodeRabbit pending.\n- `overdeck/verification`: pass (typecheck + lint).\n- `npm run lint:effect-diagnostics`: covered by CI `lint-group (effect)` pass on this HEAD.\n- Main baseline: CI run 48578332373 on be67af97 = success.\n- Local focused runs:\n  - `npx vitest run` effective-project, format, current, show, move, conversation-move tests → 6 files, 48 tests passed.\n  - `cd src/dashboard/frontend && npx vitest run` Breadcrumb.test.tsx, projectsData.origin.test.ts, ConversationStatusLine.test.tsx, headerBrowserButton.test.tsx → 31 passed, 2 failed (headerBrowserButton, `GET /api/registered-projects` unexpected) — reproduces the CI blocker.\n- Skipped: live Playwright move check (relied on the work agent's recorded evidence; not a blocker either way).\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6385/.pan/review/agent-pan-6385-review-220d3655/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6385 -m \"Fixed review issues\"`"
+    }
+  ]
+}

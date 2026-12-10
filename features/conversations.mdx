@@ -59,15 +59,19 @@ show them.
 
 The second row is the status line. It says, in words and in this order: the
 state (for example "Working"), the machine a linked conversation runs on, the
-folder (with your home directory shortened to `~`), the branch and its pull
-request, **N commits pushed**, **N commits not pushed**, **N files not
-committed**, and the cost. The commit and file counts
+project (its mark and name, or **No project**), the folder (with your home
+directory shortened to `~`), the branch and its pull request, **N commits
+pushed**, **N commits not pushed**, **N files not committed**, and the cost.
+The commit and file counts
 show only in a Command Deck tab, and a count of zero is left out. In a Command
 Deck tab the folder opens the Files tab, the commit counts open the Changes tab on
 **This conversation**, and **N files not committed** opens it on **Not
 committed**. In a detached checkout the branch reads **detached**. When the
 checkout has no upstream branch, as in a detached checkout, a commit counts
-as pushed when any remote branch has it.
+as pushed when any remote branch has it. When the project was assigned with
+Move or `pan conversations move` and the folder is not inside the project's
+folder, **folder outside project** follows the folder; hover it to see both
+paths. The agent then does not load the project's `CLAUDE.md`.
 
 The ⋯ menu lists, in groups:
 

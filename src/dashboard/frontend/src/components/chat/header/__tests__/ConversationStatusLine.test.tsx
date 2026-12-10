@@ -113,4 +113,73 @@ describe('ConversationStatusLine', () => {
     expect(branch).toHaveAttribute('title', 'Detached HEAD · /home/eltmon/Projects/dfai');
     expect(screen.queryByText('HEAD')).toBeNull();
   });
+
+  // ── PAN-6385: project chip ──────────────────────────────────────────────────
+  it('renders the project chip between the state and the folder, not as a button', () => {
+    const { container } = render(
+      <ConversationStatusLine
+        conversation={CONVERSATION}
+        status={STATUS}
+        native={false}
+        project={{ key: 'eds', name: 'EdsResearch', path: '/home/eltmon/Projects/eds', folderOutsideProject: false }}
+      />,
+    );
+    const text = container.textContent ?? '';
+    const order = ['Working', 'EdsResearch', '~/Projects/dfai'];
+    const positions = order.map((part) => text.indexOf(part));
+    expect(positions.every((p) => p >= 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    const chip = screen.getByTestId('conversation-project');
+    expect(chip.tagName).not.toBe('BUTTON');
+    expect(chip.querySelector('button')).toBeNull();
+  });
+
+  it('renders "No project" for project={null} before the folder', () => {
+    const { container } = render(
+      <ConversationStatusLine conversation={CONVERSATION} status={STATUS} native={false} project={null} />,
+    );
+    const text = container.textContent ?? '';
+    expect(text.indexOf('No project')).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf('No project')).toBeLessThan(text.indexOf('~/Projects/dfai'));
+    expect(screen.getByTestId('conversation-project')).toHaveTextContent('No project');
+  });
+
+  it('renders no project element with no project prop (registered projects not loaded)', () => {
+    render(<ConversationStatusLine conversation={CONVERSATION} status={STATUS} native={false} />);
+    expect(screen.queryByTestId('conversation-project')).toBeNull();
+  });
+
+  // ── PAN-6385: folder outside project hint ───────────────────────────────────
+  it('renders "folder outside project" after the folder, with both paths in its tooltip', () => {
+    const { container } = render(
+      <ConversationStatusLine
+        conversation={CONVERSATION}
+        status={STATUS}
+        native={false}
+        project={{ key: 'eds', name: 'EdsResearch', path: '/home/eltmon/Projects/eds', folderOutsideProject: true }}
+      />,
+    );
+    const text = container.textContent ?? '';
+    expect(text.indexOf('~/Projects/dfai')).toBeLessThan(text.indexOf('folder outside project'));
+    const hint = screen.getByTestId('conversation-folder-outside-project');
+    const title = hint.getAttribute('title') ?? '';
+    expect(title).toContain('/home/eltmon/Projects/dfai');
+    expect(title).toContain('/home/eltmon/Projects/eds');
+  });
+
+  it('renders no folder-outside-project element when folderOutsideProject is false or there is no project', () => {
+    render(
+      <ConversationStatusLine
+        conversation={CONVERSATION}
+        status={STATUS}
+        native={false}
+        project={{ key: 'eds', name: 'EdsResearch', path: '/home/eltmon/Projects/eds', folderOutsideProject: false }}
+      />,
+    );
+    expect(screen.queryByTestId('conversation-folder-outside-project')).toBeNull();
+
+    cleanup();
+    render(<ConversationStatusLine conversation={CONVERSATION} status={STATUS} native={false} project={null} />);
+    expect(screen.queryByTestId('conversation-folder-outside-project')).toBeNull();
+  });
 });
