@@ -4,17 +4,17 @@
     "created": "2026-12-10T15:16:11Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6390: Karpathy wiki skill (/wiki init|ingest|compile|lint) with a required TOC reading path and Previous/Next navigation",
-    "updated": "2026-12-10T15:20:50.836Z"
+    "updated": "2026-12-10T15:22:05.906Z"
   },
   "plan": {
     "id": "pan-6390",
     "title": "Karpathy wiki skill (/wiki init|ingest|compile|lint) with a required TOC reading path and Previous/Next navigation",
-    "status": "proposed",
+    "status": "running",
     "uid": "ee253783-cc31-48e4-a5c4-93f110f20ef6",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-10T15:16:11Z",
-    "updated": "2026-12-10T15:20:50.836Z",
+    "updated": "2026-12-10T15:22:05.906Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6390",
@@ -1111,5 +1111,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
