@@ -17,17 +17,20 @@
  * D-19: the body streams from the snapshot with a fixed content type map,
  * `attachment` disposition, `no-store`, `nosniff`, and one optional
  * `Range: bytes=a-b` (or `a-`) answered 206; any other range form is ignored.
+ *
+ * NFR-1: the URL carries the token, so this route catches its own failures and
+ * logs only the error's name. It does not use `httpHandler`, whose error path
+ * logs the request URL.
  */
 import { open } from 'node:fs/promises';
 
-import { Effect, Option, Stream } from 'effect';
+import { Cause, Effect, Option, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
 import { contentTypeFor } from '../../../lib/bot-tasks/files.js';
 import { jsonResponse } from '../http-helpers.js';
 import { type BotTaskService, defaultBotTaskService } from '../services/bot-tasks.js';
 import { resolveDashboardCredential } from './dashboard-auth.js';
-import { httpHandler } from './http-handler.js';
 import { getHeaderFromMap, type HeaderMap } from './origin-validation.js';
 
 function notFound(): HttpServerResponse.HttpServerResponse {
@@ -44,12 +47,22 @@ export function parseSingleRange(header: string | undefined, size: number): { st
   return { start, end };
 }
 
+/** A failure of the download route, logged without the URL (which holds the token). */
+function failed(cause: Cause.Cause<unknown>): HttpServerResponse.HttpServerResponse {
+  if (Cause.hasInterruptsOnly(cause)) return jsonResponse({ error: 'Request cancelled' }, { status: 499 });
+  const error = Cause.squash(cause);
+  console.error(`[bot-tasks] GET /mcp/bot-file failed: ${error instanceof Error ? error.name : typeof error}`);
+  return jsonResponse({ error: 'server_error' }, { status: 500, headers: { 'Cache-Control': 'no-store' } });
+}
+
 export function makeBotTaskFileRouteLayer(service: BotTaskService) {
   return HttpRouter.add(
     'GET',
     '/mcp/bot-file',
-    httpHandler(Effect.gen(function* () {
+    Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
+      // D-19: HEAD is not served, even where a router would map it onto this GET route.
+      if (request.method !== 'GET') return notFound();
       const url = HttpServerRequest.toURL(request);
       const token = Option.isSome(url) ? url.value.searchParams.get('t') ?? '' : '';
       const headers = request.headers as HeaderMap;
@@ -80,7 +93,7 @@ export function makeBotTaskFileRouteLayer(service: BotTaskService) {
       // createReadStream closes the handle when the stream ends or is destroyed.
       const body = Stream.fromAsyncIterable<Uint8Array, unknown>(handle.createReadStream({ start, end }), (error) => error);
       return HttpServerResponse.stream(body, { status: range ? 206 : 200, headers: responseHeaders });
-    })),
+    }).pipe(Effect.catchCause((cause) => Effect.sync(() => failed(cause)))),
   );
 }
 

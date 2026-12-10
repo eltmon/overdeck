@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { Effect, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resolveSendFile } from '../../../../lib/bot-tasks/files.js';
 import type { SignInView } from '../../../../lib/mcp/oauth-service.js';
@@ -37,10 +37,15 @@ beforeEach(async () => {
   process.env.OVERDECK_HOME = overdeckHome;
   const { closeOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
   closeOverdeckDatabase();
+  const { _resetAccessTokensForTests } = await import('../../../../lib/access-tokens.js');
+  _resetAccessTokensForTests();
   now = T0;
 });
 
 afterEach(async () => {
+  const { _resetAccessTokensForTests, _settleAccessTokenWritesForTests } = await import('../../../../lib/access-tokens.js');
+  await _settleAccessTokenWritesForTests();
+  _resetAccessTokensForTests();
   const { closeOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
   closeOverdeckDatabase();
   if (originalHome !== undefined) process.env.HOME = originalHome;
@@ -89,9 +94,9 @@ async function claimedTask(svc: BotTaskService, expiresInHours = 168): Promise<{
   return { id, token: path.split('t=')[1]! };
 }
 
-async function download(svc: BotTaskService, url: string, headers: Record<string, string> = {}): Promise<Response> {
+async function download(svc: BotTaskService, url: string, headers: Record<string, string> = {}, method = 'GET'): Promise<Response> {
   const { makeBotTaskFileRouteLayer } = await import('../bot-task-file.js');
-  const request = HttpServerRequest.fromWeb(new Request(`http://dashboard.test${url}`, { headers }))
+  const request = HttpServerRequest.fromWeb(new Request(`http://dashboard.test${url}`, { method, headers }))
     .modify({ url, remoteAddress: Option.some('127.0.0.1') });
   const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
     HttpRouter.toHttpEffect(makeBotTaskFileRouteLayer(svc)),
@@ -177,6 +182,27 @@ describe('GET /mcp/bot-file (PAN-6363 FR-6)', () => {
     const expiring = await claimedTask(svc, 1);
     now = T0 + 2 * HOUR;
     await expectNotFound(`/mcp/bot-file?t=${expiring.token}`);
+  });
+
+  it('does not serve HEAD (D-19)', async () => {
+    const svc = await service();
+    const { token } = await claimedTask(svc);
+    expect((await download(svc, `/mcp/bot-file?t=${token}`, {}, 'HEAD')).status).toBe(404);
+  });
+
+  it('answers 500 on a failure and never logs the URL or the token (NFR-1)', async () => {
+    const token = 'Z'.repeat(43);
+    const broken = { openDownload: async () => { throw new Error(`database locked at ${token}`); } } as unknown as BotTaskService;
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const response = await download(broken, `/mcp/bot-file?t=${token}`);
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: 'server_error' });
+      expect(logged).toHaveBeenCalledWith('[bot-tasks] GET /mcp/bot-file failed: Error');
+      expect(JSON.stringify(logged.mock.calls)).not.toContain(token);
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it('parses only one satisfiable bytes range', () => {

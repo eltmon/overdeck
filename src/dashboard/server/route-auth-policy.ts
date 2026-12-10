@@ -50,6 +50,11 @@ export const UNGATED_ROUTE_POLICIES: ReadonlyArray<UngatedRoutePolicy> = [
   { surface: 'POST /mcp', guard: 'route', reason: 'an untrusted Origin is refused, then an odk_ bearer token whose scopes the MCP tools enforce' },
   { surface: 'GET /mcp', guard: 'public', reason: 'answers 405 method_not_allowed and nothing else' },
   { surface: 'DELETE /mcp', guard: 'public', reason: 'answers 405 method_not_allowed and nothing else' },
+  {
+    surface: 'GET /mcp/bot-file',
+    guard: 'public',
+    reason: 'bot task file link (PAN-6363): the unguessable token in the query is the credential; only a claimed, unexpired task\'s current token serves, and every refusal is 404 (bot-task-file.ts)',
+  },
   { surface: 'POST /hooks/:id/:secret', guard: 'public', reason: 'trigger delivery; the unguessable secret in the path is the credential (trigger-hooks.ts)' },
   { surface: 'POST /oauth/mcp/register', guard: 'public', reason: 'OAuth dynamic client registration for MCP clients (RFC 7591)' },
   { surface: 'GET /oauth/mcp/authorize', guard: 'public', reason: 'OAuth authorize step; the operator approves each sign-in in the dashboard' },

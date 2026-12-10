@@ -341,6 +341,10 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/agents/:id/plan-action': 'refused',
   'POST /api/agents/:id/permissions/:requestId/respond': 'refused',
   'POST /api/conversations': 'refused',
+  // PAN-6363: bot tasks address bots signed in to this machine only (D-20); a linked machine's agent never sends, claims or reports one.
+  'POST /api/bot-tasks': 'refused',
+  'POST /api/bot-tasks/:id/claim': 'refused',
+  'POST /api/bot-tasks/:id/report': 'refused',
   'POST /api/workers': 'refused',
   'POST /api/conversations/:name/stop': OWN_CONVERSATION,
   'POST /api/conversations/:name/abort': OWN_CONVERSATION,
