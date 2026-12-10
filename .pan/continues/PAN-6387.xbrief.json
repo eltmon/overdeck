@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6387",
   "created": "2026-12-10T18:16:34.554Z",
-  "updated": "2026-12-10T18:22:53.690Z",
+  "updated": "2026-12-10T18:23:09.720Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,6 +102,11 @@
     "read-stored-pane.ac2": {
       "status": "completed",
       "doneAt": "2026-12-10T18:22:53.689Z"
+    },
+    "poppable-rules": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:23:09.720Z"
     }
   }
 }
