@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6365",
   "created": "2026-12-10T02:32:56.928Z",
-  "updated": "2026-12-10T02:41:15.973Z",
+  "updated": "2026-12-10T02:43:46.552Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,9 +110,22 @@
       "doneAt": "2026-12-10T02:41:10.824Z"
     },
     "wi5-playwright-uat": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6365",
-      "claimedAt": "2026-12-10T02:41:15.973Z"
+      "claimedAt": "2026-12-10T02:41:15.973Z",
+      "doneAt": "2026-12-10T02:43:46.552Z"
+    },
+    "wi5-playwright-uat.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:43:46.552Z"
+    },
+    "wi5-playwright-uat.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:43:46.552Z"
+    },
+    "wi5-playwright-uat.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:43:46.552Z"
     }
   }
 }
