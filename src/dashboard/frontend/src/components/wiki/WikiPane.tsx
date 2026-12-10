@@ -12,6 +12,7 @@ import { openPath } from '../home/advanced/homeLinks'
 import { navigateWikiPane } from './openWikiPane'
 import { toExplorerPath } from './wikiModel'
 import { explorerWikiSource } from './wikiSource'
+import { WikiExtractControl } from './WikiExtractControl'
 import { WikiView } from './WikiView'
 
 const EDIT_TITLE = 'Open this page in the editor'
@@ -61,6 +62,18 @@ export function WikiPane({ pane, ctx }: PaneWrapperProps) {
       }
     : () => openPath('/knowledge')
 
+  const conversationBeside = deck?.conversationBeside?.(pane.paneId)
+  const toolbarExtra =
+    pane.wikiBundle === true && pane.wikiKind === 'okf' && conversationBeside !== undefined ? (
+      <WikiExtractControl
+        source={source}
+        rootId={rootId}
+        wikiPath={pane.wikiPath}
+        deckKey={ctx.workspaceId}
+        conversationBeside={conversationBeside}
+      />
+    ) : undefined
+
   return (
     <WikiView
       source={source}
@@ -75,6 +88,7 @@ export function WikiPane({ pane, ctx }: PaneWrapperProps) {
       editTitle={rootId.startsWith('knowledge:') ? KNOWLEDGE_EDIT_TITLE : EDIT_TITLE}
       onOpenSource={onOpenSource}
       onOpenFullViewer={onOpenFullViewer}
+      toolbarExtra={toolbarExtra}
     />
   )
 }

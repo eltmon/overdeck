@@ -154,6 +154,7 @@ src/components/frame/__tests__/newConversationSummary.test.ts
 src/components/frame/__tests__/projectPickerParity.test.tsx
 src/components/frame/deck/__tests__/deckNavigation.test.tsx
 src/components/frame/deck/__tests__/newConversationDefaults.test.tsx
+src/components/frame/deck/__tests__/postNewConversation.test.ts
 src/components/frame/deck/__tests__/useCreateConversation.test.tsx
 src/components/frame/deck/__tests__/useDeckProjects.test.tsx
 src/components/frame/deck/__tests__/useIssueSessionActions.test.tsx
@@ -798,10 +799,12 @@ src/components/usage/spend/__tests__/PricesDialog.test.tsx
 src/components/usage/spend/__tests__/RecentSessions.test.tsx
 src/components/usage/spend/__tests__/ShareCard.test.tsx
 src/components/usage/spend/__tests__/SpendView.test.tsx
+src/components/wiki/__tests__/WikiExtractControl.test.tsx
 src/components/wiki/__tests__/WikiPageHeader.test.tsx
 src/components/wiki/__tests__/WikiPane.test.tsx
 src/components/wiki/__tests__/WikiSidebar.test.tsx
 src/components/wiki/__tests__/WikiView.test.tsx
+src/components/wiki/__tests__/extractMessage.test.ts
 src/components/wiki/__tests__/openWikiPane.test.ts
 src/components/wiki/__tests__/wikiModel.test.ts
 src/components/wiki/__tests__/wikiSource.test.ts

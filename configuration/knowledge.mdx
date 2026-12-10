@@ -83,6 +83,8 @@ The tab starts on `index.md`. Its sidebar lists the reading path (`wiki/toc.md` 
 
 The tab is read-only. **Edit this page** opens the page in a code tab beside it; edits to a project's wiki then follow the usual [edit workspace](/features/file-explorer#edit-workspaces) flow. An OKF bundle outside the project opens read-only there too: change a bundle with `/okf author`. For an OKF bundle the toolbar also links to the **Full viewer**, the Knowledge page below, which stays the place for the bundle's editor and graph.
 
+**Extract.** On the project's configured bundle, the wiki tab has an **Extract** button. Its menu offers **Send to**, naming a Claude Code or Codex conversation open beside the tab in the project folder, and **New conversation beside**, which asks first and uses your plan like any conversation. Either way it runs `/okf extract` for the page's title, and the cited context arrives as that conversation's answer; the wiki tab stays open. The button is off when the okf skill is off for the project, and on the bundle's home page and reading-path page — open a concept page to extract its topic.
+
 ## Read a bundle without Overdeck
 
 Anyone can read a bundle or a Markdown wiki with one command, without the dashboard, a project or an account:

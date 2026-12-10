@@ -4125,6 +4125,19 @@ otherwise the root is `ROOT_NOT_FOUND`. Neither method has an
 the explorer methods, so the view does not depend on the Stage or the pane
 store.
 
+**Wiki Extract (PAN-6405).** `pan.wikiRoots` sets `bundle: true` on the
+project's configured OKF bundle, and the `wiki` pane spec carries it as
+`wikiBundle` (refreshed by `openWikiPane` on every open, because panes
+persist). `WikiView` takes extra toolbar controls through `toolbarExtra`,
+which `WikiPane` fills with `WikiExtractControl` only for a bundle tab in a
+deck with `conversationBeside`; the control sends `/okf extract "<title>"`
+through the conversation send door, or creates a conversation with
+`postNewConversation` (`components/frame/deck/postNewConversation.ts`), which
+POSTs `/api/conversations` without opening the conversation, and opens it
+with `openConversationBeside`. `useCreateConversation.create` uses the same
+helper and then opens the conversation; `planNewConversation` reports what
+`postNewConversation` would send.
+
 **Standalone wiki viewer (PAN-6403).** The same `WikiView` also runs with no
 dashboard. The server is one module, `src/lib/wiki/viewer/` (`target.ts`
 resolves the path argument, `paths.ts` contains paths, `search.ts` is a plain
