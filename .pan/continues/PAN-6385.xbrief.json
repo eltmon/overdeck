@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6385",
   "created": "2026-12-10T14:04:42.987Z",
-  "updated": "2026-12-10T15:13:30.401Z",
+  "updated": "2026-12-10T15:13:35.986Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -142,6 +142,11 @@
     "crumb-follows-conversation-project.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T15:13:30.401Z"
+    },
+    "docs-project-display": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6385",
+      "claimedAt": "2026-12-10T15:13:35.986Z"
     }
   }
 }
