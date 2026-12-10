@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T15:39:14Z · model: claude-opus-5-5 · open: 810_
+_Last sequenced: 2026-12-10T17:10:01Z · model: claude-opus-5-5 · open: 810_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -486,7 +486,6 @@ _Last sequenced: 2026-12-10T15:39:14Z · model: claude-opus-5-5 · open: 810_
 | 447 | PAN-5562 | M | medium | ok |  |  | pan cost today/week/month/report read dead per-day files and print $0; budgets never accrue; Costs page Event Count wrong. |
 | 447 | PAN-5576 | S | medium | ok |  |  | Moonshine, the default dictation provider, has no sidecar on npm installs; pan install builds only in a source checkout. |
 | 448 | PAN-5264 | M | medium | ok |  |  | Attribute the app-rest GitHub caller (1,422 untraced App REST calls/hour), then cut the largest path. |
-| 449 | PAN-5340 | S | medium | needs-refinement |  |  | Superseded by in-pipeline PAN-6389 (same Preview-link-opens-in-Edit bug); close as duplicate when PAN-6389 merges. |
 | 450 | PAN-5440 | L | medium | ok |  |  | React Compiler burn-down for all remaining components: 78 skips in 42 files, 288 memo sites. Largest group; do last. |
 | 451 | PAN-5557 | S | medium | ok |  |  | pan up on Linux treats the overdeck CLI in ~/.local/bin as the desktop app, prints a false launch and skips its own startup path. |
 | 452 | PAN-3616 | S | medium | ok |  |  | Planned deploy restarts show the alarm-toned Reconnecting banner; use the lifecycle signal for calm 'updating' copy. |
@@ -728,6 +727,7 @@ _Last sequenced: 2026-12-10T15:39:14Z · model: claude-opus-5-5 · open: 810_
 | 748 | PAN-5431 | XS | low | ok |  |  | CodeRabbit minor follow-up on PR #5429 (PAN-5424): RELEASING.md direct vs transitive deps wording; native path in a test assertion. |
 | 748 | PAN-5629 | XS | low | ok |  |  | 3 Minor CodeRabbit findings on merged PAN-5599 PR #5627: order-book docs wording and a post-backfill detail snapshot. |
 | 748 | PAN-6188 | XS | low | ok |  |  | 1 Minor CodeRabbit doc finding on merged PAN-6182 PR #6186: asset-recovery note says blob: failures never reload; fix wording. |
+| 748 | PAN-6408 | XS | low | ok |  |  | 1 Minor CodeRabbit finding on merged PAN-6385 PR #6406: ConversationHeader query key needs one failure contract; fix or close. |
 | 749 | PAN-962 | M | low | needs-refinement |  |  | Post-PAN-946: vBRIEF lifecycle follow-up plan |
 | 751 | PAN-5365 | S | low | needs-refinement |  |  | MCP memory_add gains a source param now that PAN-5360 shipped; the supersedes-on-agent-surface decision is still open. |
 | 753 | PAN-908 | M | low | ok |  |  | PAN-908: Make work-agent spawn limits configurable and overridable |
@@ -1145,7 +1145,7 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T15:39:14Z",
+  "generatedAt": "2026-12-10T17:10:01Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 810,
@@ -7325,19 +7325,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "planning": "auto"
     },
     {
-      "issue": "PAN-5340",
-      "rank": 449,
-      "size": "S",
-      "importance": "medium",
-      "score": 30,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Superseded by in-pipeline PAN-6389 (same Preview-link-opens-in-Edit bug); close as duplicate when PAN-6389 merges.",
-      "rationale": "Rank kept, but marked needs-refinement and scored lower because PAN-6389, now in the pipeline, states it supersedes this issue; picking it up would duplicate that work.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5440",
       "rank": 450,
       "size": "L",
@@ -10344,6 +10331,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "planning": "auto"
     },
     {
+      "issue": "PAN-6408",
+      "rank": 748,
+      "size": "XS",
+      "importance": "low",
+      "score": 34,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "1 Minor CodeRabbit finding on merged PAN-6385 PR #6406: ConversationHeader query key needs one failure contract; fix or close.",
+      "rationale": "New auto-filed follow-up with a single Minor finding; placed with the other one-finding minor CodeRabbit follow-ups at rank 748.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-962",
       "rank": 749,
       "size": "M",
@@ -12708,6 +12708,13 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "confidence": 0.5
     },
     {
+      "from": "PAN-6385",
+      "to": "PAN-6408",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
       "from": "PAN-6387",
       "to": "PAN-6404",
       "type": "unblocks",
@@ -12734,13 +12741,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.85
-    },
-    {
-      "from": "PAN-6389",
-      "to": "PAN-5340",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
     },
     {
       "from": "PAN-6389",
