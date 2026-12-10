@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6365",
   "created": "2026-12-10T02:32:56.928Z",
-  "updated": "2026-12-10T02:38:35.336Z",
+  "updated": "2026-12-10T02:38:36.421Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "wi3-task-list.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T02:38:35.336Z"
+    },
+    "wi4-wire-controls": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6365",
+      "claimedAt": "2026-12-10T02:38:36.421Z"
     }
   }
 }
