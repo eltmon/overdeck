@@ -1,0 +1,33 @@
+{
+  "version": "1",
+  "issueId": "PAN-6367",
+  "created": "2026-12-10T02:56:28.250Z",
+  "updated": "2026-12-10T02:56:28.250Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "fold-config-key-blocks": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:56:28.250Z"
+    },
+    "fold-config-key-blocks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:56:28.250Z"
+    },
+    "fold-config-key-blocks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:56:28.250Z"
+    },
+    "fold-config-key-blocks.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:56:28.250Z"
+    },
+    "fold-config-key-blocks.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:56:28.250Z"
+    }
+  }
+}
