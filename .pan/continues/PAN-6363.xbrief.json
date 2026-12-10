@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6363",
   "created": "2026-12-09T23:51:10.947Z",
-  "updated": "2026-12-10T00:09:57.071Z",
+  "updated": "2026-12-10T00:10:27.114Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,9 +80,34 @@
       "doneAt": "2026-12-09T23:58:23.756Z"
     },
     "wi4a-sender-routes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6363",
-      "claimedAt": "2026-12-10T00:09:57.070Z"
+      "claimedAt": "2026-12-10T00:09:57.070Z",
+      "doneAt": "2026-12-10T00:10:27.114Z"
+    },
+    "wi4a-sender-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:10:27.114Z"
+    },
+    "wi4a-sender-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:10:27.114Z"
+    },
+    "wi4a-sender-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:10:27.114Z"
+    },
+    "wi4a-sender-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:10:27.114Z"
+    },
+    "wi4a-sender-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:10:27.114Z"
+    },
+    "wi4a-sender-routes.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:10:27.114Z"
     }
   }
 }
