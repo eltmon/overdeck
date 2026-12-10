@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6362",
+  "created": "2026-12-10T00:04:07.580Z",
+  "updated": "2026-12-10T00:04:07.580Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "notice-pill": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6362",
+      "claimedAt": "2026-12-10T00:04:07.580Z"
+    }
+  }
+}
