@@ -48,6 +48,9 @@ const operatorInterventionMocks = vi.hoisted(() => ({
 
 const dashboardAuthMocks = vi.hoisted(() => ({
   rejectUnsafeDashboardMutationRequest: vi.fn(),
+  // PAN-6231: message routes resolve the caller via composerCommandAuthorizerForRequest;
+  // null is a trusted local (operator) caller.
+  resolveRequestCredential: vi.fn(),
 }));
 
 vi.mock('../dashboard-auth.js', () => dashboardAuthMocks);
@@ -354,6 +357,7 @@ describe('operator.intervention dashboard routes', () => {
     // and the request reaches the start-gate (clearGates) logic under test.
     issueServiceMock.getIssues.mockReturnValue([]);
     dashboardAuthMocks.rejectUnsafeDashboardMutationRequest.mockReturnValue(null);
+    dashboardAuthMocks.resolveRequestCredential.mockReturnValue(null);
     issuePauseMocks.haltIssueSpecialistsForPause.mockReset();
     issuePauseMocks.haltIssueSpecialistsForPause.mockResolvedValue(null);
     issuePauseMocks.restartIssueAfterUnpause.mockReset();

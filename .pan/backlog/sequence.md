@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-09T23:51:19Z · model: claude-opus-5-5 · open: 806_
+_Last sequenced: 2026-12-10T00:51:26Z · model: claude-opus-5-5 · open: 807_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -11,6 +11,7 @@ _Last sequenced: 2026-12-09T23:51:19Z · model: claude-opus-5-5 · open: 806_
 | 1 | PAN-6359 | S | medium | ok |  |  | Account-switch banner rows become links to the conversation or issue view, so the operator can check a session before it moves. |
 | 1 | PAN-6362 | S | medium | ok |  | PAN-6359 | Account-switch notice becomes an app-bar exception chip with a popover; drop the full-width banner. Builds on PAN-6359 row links. |
 | 1 | PAN-6363 | L | medium | ok |  |  | Bot inbox: Overdeck sends tasks (with expiring file links) to a connected hosted bot and gets its report back; in pipeline. |
+| 1 | PAN-6372 | XS | high | ok |  |  | operator-interventions route tests fail on main: mock lacks resolveRequestCredential; quarantine hides it. Fix mock, unquarantine. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -838,6 +839,10 @@ New in-pipeline issue with no prior rank, so it is pinned at rank 1; it removes 
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is the parent of the bot-task siblings PAN-6364, PAN-6365 and PAN-6366, which all wait on its store, routes and MCP tools.
 
+### PAN-6372 (rank 1)
+
+New in-pipeline issue with no prior rank, so it is pinned at rank 1; it restores test coverage that the flaky quarantine hid after PAN-6231 added resolveRequestCredential, and the body gives an exact mock fix and unquarantine step.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1130,10 +1135,6 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
 
 PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice is unblocked; rank held at 18 behind the critical substrate bugs.
 
-### PAN-6243 (rank 18)
-
-PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside PAN-6242; rank held at 18 behind the critical substrate bugs.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1141,10 +1142,10 @@ PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside P
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-09T23:51:19Z",
+  "generatedAt": "2026-12-10T00:51:26Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 806,
+  "openCount": 807,
   "nodes": [
     {
       "issue": "PAN-6356",
@@ -1223,6 +1224,19 @@ PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside P
       "dependsOn": [],
       "why": "Bot inbox: Overdeck sends tasks (with expiring file links) to a connected hosted bot and gets its report back; in pipeline.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is the parent of the bot-task siblings PAN-6364, PAN-6365 and PAN-6366, which all wait on its store, routes and MCP tools.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6372",
+      "rank": 1,
+      "size": "XS",
+      "importance": "high",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "operator-interventions route tests fail on main: mock lacks resolveRequestCredential; quarantine hides it. Fix mock, unquarantine.",
+      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; it restores test coverage that the flaky quarantine hid after PAN-6231 added resolveRequestCredential, and the body gives an exact mock fix and unquarantine step.",
       "gate": "auto",
       "planning": "auto"
     },
