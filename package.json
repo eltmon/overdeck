@@ -101,6 +101,7 @@
     "build:pi-extension": "npm --prefix ./packages/pi-extension run build",
     "build:ohmypi-extension": "npm --prefix ./packages/ohmypi-extension run build",
     "build:okf-viewer": "npm --prefix ./packages/okf run build:web",
+    "build:okf-package": "npm --prefix ./packages/okf run build:publish",
     "build:cli": "node scripts/build-cli.mjs",
     "build:computer-macos": "node scripts/build-computer-macos.mjs",
     "build:docs-index": "node scripts/build-docs-index.mjs",

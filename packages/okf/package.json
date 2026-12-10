@@ -27,6 +27,8 @@
   "scripts": {
     "build:web": "vite build --config web/vite.config.ts",
     "build:cli": "tsdown",
+    "build:publish": "node scripts/build-for-publish.mjs",
+    "prepublishOnly": "node scripts/build-for-publish.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p web/tsconfig.json"
   },
   "devDependencies": {
