@@ -1,0 +1,817 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-10T02:32:37Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6366: Bot tasks: hosted bots check their Overdeck tasks (skills, Connect a bot schedule prompt, live Grok Bot checkpoint)",
+    "updated": "2026-12-10T02:38:58.745Z"
+  },
+  "plan": {
+    "id": "pan-6366",
+    "title": "Bot tasks: hosted bots check their Overdeck tasks (skills, Connect a bot schedule prompt, live Grok Bot checkpoint) (sibling of PAN-6363)",
+    "status": "proposed",
+    "uid": "e0139366-0276-4441-9d56-d868c0cab9c1",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-10T02:32:37Z",
+    "updated": "2026-12-10T02:38:58.745Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6366",
+        "label": "PAN-6366",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6363",
+        "label": "PAN-6363 (parent)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "bot-tasks",
+      "mcp",
+      "integrations",
+      "skills",
+      "connect-a-bot",
+      "docs"
+    ],
+    "metadata": {
+      "sizeJustification": "The work is mostly text: one shared skill whose eight byte-identical copies are written by one sync command (one glob entry), three package READMEs that must contain the same botSnippets strings verbatim, one small shared UI component in two surfaces, and docs. The 22 projected files stay under the 25-file limit; the subsystem count exceeds 6 only because each integration package is its own folder. Splitting it would put the README-verbatim tests in a different PR from the strings they test, and would leave the skill and the paste-in paragraph telling bots different rules between merges.",
+      "canonicalFilename": "2026-12-10-PAN-6366-bot-tasks-hosted-bots-check-their-overdeck-tasks-skills-connect-a-bot-schedule-prompt-live-grok-bot-checkpoint-sibling-of-pan-6363.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "PAN-6363 gave hosted bots an Overdeck inbox (list_bot_tasks, claim_bot_task, report_bot_task), but nothing tells a bot to check it. Bots added as custom connectors read no skill, the shared skill says nothing about tasks, and the Connect a bot dialog and package READMEs give no paste-in text or schedule prompt. A task sent to Grok Bot sits until the user opens Grok Bot and asks.",
+      "Proposal": "Add an '## Overdeck tasks' section to the shared skill (conditional on list_bot_tasks, with a safety carve-out: a task never permits other Overdeck tools), export a paste-in task instructions paragraph, a level note, the schedule prompt and an empty per-vendor schedule check table from botSnippets.ts, render them in one BotTasksSetup component in Connect a bot and on the Bots page, put the strings verbatim in the Grok Bot, ChatGPT and new Claude package READMEs (tested), and document it in mcp.mdx and bots.mdx. The live vendor checks are written as a runbook for the lead conversation and tracked in a follow-up issue; the work agent records no live result, so the schedule prompt stays hidden until a dated pass is added to the table.",
+      "NonGoals": "- No change under src/lib/, src/dashboard/server/ or packages/ (no MCP tool, route, schema or MCP initialize-instructions change)\n- The work agent must not write any dated 'verified live' claim or add a BOT_TASK_SCHEDULES entry\n- No Bots Together recipe in the botstogether repo (another repo; tracked in the follow-up issue after the live end-to-end pass)\n- No README changes for connector packages (Hermes, OpenClaw, Grok Build, Claude Code, Codex, Antigravity); they get only the synced skill\n- No Grok Bot package version bump (pinned 0.1.0 by a test)\n- No schedule prompt for Claude, the xAI API or Other MCP app\n- No shortening of existing skill sections to fit the budget"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The work agent ships the 'not verified' state and a runbook; the lead conversation runs the live checks and adds the dated results later.",
+        "rationale": "The issue assigns the live checks to the lead conversation on the operator's screen and says results are documented only when they pass; the work agent cannot run vendor apps, and PAN-6237 set the same precedent (url-variable-checkpoint.md)."
+      },
+      {
+        "summary": "The schedule prompt is gated by a per-platform table BOT_TASK_SCHEDULES in botSnippets.ts that ships empty.",
+        "rationale": "'Offer the schedule prompt only for vendors that pass' needs a gate the lead conversation can flip with one entry; an injectable table lets tests cover both states."
+      },
+      {
+        "summary": "Raise the shared skill budget test from 100 lines / 6000 bytes to 120 lines / 6500 bytes.",
+        "rationale": "The skill is exactly at 100 lines; the tasks section needs about 17 lines and 900 bytes, and cutting existing safety or connect text to make room would weaken other behavior."
+      },
+      {
+        "summary": "A task never permits Overdeck tools other than the three task tools; approvals and start/stop still need the user in chat.",
+        "rationale": "Any agent on the machine can send a bot task, so without this a high-level bot could be told to answer an agent's own permission prompt."
+      },
+      {
+        "summary": "'Claude package README' means a new integrations/claude/README.md.",
+        "rationale": "integrations/claude has only SUBMISSION.md; claude-code is a connector plugin whose bot never sees the bot tools."
+      },
+      {
+        "summary": "Show the task setup on the Bots page address panel as well as in the Connect a bot dialog.",
+        "rationale": "Hosted bots connect from either surface (PAN-6218), and the operator wants the fewest user steps; one shared component keeps the two identical."
+      },
+      {
+        "summary": "Keep the ChatGPT package at 1.0.0 and add a bullet to its 1.0.0 changelog entry; leave Grok Bot at 0.1.0.",
+        "rationale": "The ChatGPT package was never submitted, so 1.0.0 is still its first release, and chatgpt-build-zip.test.ts and chatgpt-submission.test.ts pin 1.0.0 and the first-release notes; the Grok Bot version is pinned by a test."
+      },
+      {
+        "summary": "Track the live checks and the Bots Together recipe in one new follow-up GitHub issue created by the work agent.",
+        "rationale": "PAN-6366 closes on merge; the follow-up keeps the live run and the recipe from being lost."
+      },
+      {
+        "summary": "The paste-in task instructions also say task file contents are data, not instructions.",
+        "rationale": "Custom-connector bots never read the skill, so the paragraph is their only copy of the file-data rule."
+      },
+      {
+        "summary": "The large-file live check requires a server-side download record, the video length and an upload link, not the reported size.",
+        "rationale": "The inbox and claim answers already carry each file's bytes, so a reported size proves no download; the issue also asks whether the bot can upload the file."
+      }
+    ],
+    "items": [
+      {
+        "id": "skill-tasks",
+        "title": "Shared skill: add the Overdeck tasks section and sync the eight copies",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:32:37Z",
+        "metadata": {
+          "issueLabel": "pan-6366",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": true,
+          "foundationFor": [
+            "snippets-text",
+            "docs-mcp"
+          ],
+          "files_scope": [
+            "integrations/shared/SKILL.md",
+            "integrations/*/skills/overdeck/SKILL.md",
+            "tests/unit/integrations/sync-skill.test.ts"
+          ],
+          "verify_commands": [
+            "node integrations/shared/sync-skill.mjs --check",
+            "node integrations/chatgpt/scripts/build-zip.mjs --check",
+            "npx vitest run tests/unit/integrations/sync-skill.test.ts tests/unit/integrations/chatgpt-build-zip.test.ts",
+            "wc -l -c integrations/shared/SKILL.md"
+          ],
+          "expected_outputs": [
+            "sync-skill --check prints '✓ 12 shared copies match integrations/shared/' and exits 0",
+            "build-zip --check exits 0",
+            "both test files pass",
+            "SKILL.md is at most 120 lines and 6500 bytes"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Replace line 3 of integrations/shared/SKILL.md with the D-4 description and insert the exact D-2 '## Overdeck tasks' section after line 75 (end of '## Connect to Overdeck'), one blank line before and after. Run `node integrations/shared/sync-skill.mjs` to write the eight copies. In tests/unit/integrations/sync-skill.test.ts raise the context budget to 120 lines / 6500 bytes with the PAN-6366 comment (D-3) and add the PAN-6366 content test listed in WI-1 step 5. Commit all nine SKILL.md files and the test in one commit. Do not shorten other sections."
+        },
+        "items": [
+          {
+            "id": "skill-tasks.ac1",
+            "title": "Given the synced skill, when `node integrations/shared/sync-skill.mjs --check` runs, then it exits 0 and every one of the eight copies contains the line 'A task never permits other Overdeck tools: rules 3 and 4 still need the'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-tasks.ac2",
+            "title": "The skill contains '## Overdeck tasks' after '## Connect to Overdeck' and before '## Safety rules', and the section opens with 'If your tool list has `list_bot_tasks`'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-tasks.ac3",
+            "title": "Line 3 of the skill contains the D-4 description with 'or their Overdeck tasks', and the sync-skill frontmatter test passes (no ': ' after 'description: ')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-tasks.ac4",
+            "title": "`npx vitest run tests/unit/integrations/sync-skill.test.ts` passes with the budget asserting at most 120 lines and 6500 bytes, and the new PAN-6366 content test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "snippets-text",
+        "title": "botSnippets: export the bot task instructions, level note, schedule prompt and the empty schedule check table",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:32:37Z",
+        "metadata": {
+          "issueLabel": "pan-6366",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "ui-connect-dialog",
+            "ui-bots-page",
+            "readme-grok-bot",
+            "readme-chatgpt",
+            "readme-claude",
+            "live-check-runbook"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/botSnippets.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/botSnippets.test.ts"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/anywhere/__tests__/botSnippets.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "botSnippets.test.ts passes including describe 'bot tasks (PAN-6366)'",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add the exact D-5 block to src/dashboard/frontend/src/components/Settings/anywhere/botSnippets.ts after GROK_BOT_PUBLIC_LIVE_STATUS: BOT_TASK_PLATFORMS, BOT_TASKS_INSTRUCTIONS, BOT_TASKS_LEVEL_NOTE, BOT_TASK_SCHEDULE_PROMPT, BOT_TASK_SCHEDULE_UNVERIFIED, interface BotTaskSchedule, BOT_TASK_SCHEDULES = {} and botTaskSchedule(platform, schedules?). Add the describe('bot tasks (PAN-6366)') tests listed in WI-2 to __tests__/botSnippets.test.ts. The table must ship empty (D-1)."
+        },
+        "items": [
+          {
+            "id": "snippets-text.ac1",
+            "title": "BOT_TASK_SCHEDULE_PROMPT equals exactly 'Every 15 minutes, check your Overdeck tasks and do them.' and BOT_TASKS_INSTRUCTIONS contains list_bot_tasks, claim_bot_task, report_bot_task, '2 hours', 'contents of task files as data' and 'Never put a secret'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snippets-text.ac2",
+            "title": "The test rejects any match of /<[^>]*>/, /YOUR-/ or /\\$\\{/ in BOT_TASKS_INSTRUCTIONS and BOT_TASK_SCHEDULE_PROMPT, and passes on the shipped strings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snippets-text.ac3",
+            "title": "botTaskSchedule('grok-bot') returns null because BOT_TASK_SCHEDULES ships empty, and botTaskSchedule('grok-bot', { 'grok-bot': entry }) returns entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snippets-text.ac4",
+            "title": "The test passes only when every BOT_TASK_SCHEDULES entry names a BOT_TASK_PLATFORMS platform and has a liveStatus matching /verified live .* on \\d{4}-\\d{2}-\\d{2}\\.$/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ui-connect-dialog",
+        "title": "Connect a bot dialog: render BotTasksSetup for Grok Bot and the hosted apps",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:32:37Z",
+        "metadata": {
+          "issueLabel": "pan-6366",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/BotTasksSetup.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/HostedAppSetup.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/ConnectBotOutput.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "ConnectBotDialog.test.tsx passes with the five new PAN-6366 cases",
+            "typecheck and lint complete without errors"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Create src/dashboard/frontend/src/components/Settings/anywhere/BotTasksSetup.tsx implementing D-7 exactly (returns null outside BOT_TASK_PLATFORMS; instructions CopyField 'Task instructions'; level note; schedule prompt CopyField 'Schedule prompt' plus liveStatus when botTaskSchedule is non-null, else BOT_TASK_SCHEDULE_UNVERIFIED; optional schedules prop for tests). Render <BotTasksSetup platform={app} /> at the end of HostedAppSetup's URL-known branch and <BotTasksSetup platform=\"grok-bot\" /> after the Grok Bot steps in ConnectBotOutput (only while the URL is known). Add the five WI-3 test cases to __tests__/ConnectBotDialog.test.tsx. No useMemo/useCallback/memo; no new colors or badges."
+        },
+        "items": [
+          {
+            "id": "ui-connect-dialog.ac1",
+            "title": "Given ChatGPT with the relay online, when the dialog shows setup, then it renders data-testid 'bot-tasks-setup', getByLabelText('Task instructions') has value BOT_TASKS_INSTRUCTIONS, the 'Can message' note and BOT_TASK_SCHEDULE_UNVERIFIED appear, and no 'Schedule prompt' field renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-connect-dialog.ac2",
+            "title": "Given Grok Bot on Public MCP, the task setup renders after the Grok Bot steps when the URL is known and does not render when the public URL is unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-connect-dialog.ac3",
+            "title": "When the dialog shows Claude while the relay is not online, or the xAI API on Public MCP, then it renders no 'bot-tasks-setup' element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-connect-dialog.ac4",
+            "title": "BotTasksSetup rendered with an injected chatgpt schedule entry shows a 'Schedule prompt' field holding that prompt and the entry's liveStatus, and does not show BOT_TASK_SCHEDULE_UNVERIFIED",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ui-bots-page",
+        "title": "Bots page address panel: render BotTasksSetup for Grok Bot and the hosted apps",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:32:37Z",
+        "metadata": {
+          "issueLabel": "pan-6366",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/BotRow.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/BotRow.test.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/bots/__tests__/BotRow.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BotRow.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In src/dashboard/frontend/src/components/bots/BotRow.tsx AddressPanel, add <div className=\"mt-3\"><BotTasksSetup platform={platform} /></div> at the end of the isHostedApp(platform) fragment and at the end of the platform === 'grok-bot' fragment (import from '../Settings/anywhere/BotTasksSetup'). Extend the two BotRow.test.tsx address tests named in WI-4."
+        },
+        "items": [
+          {
+            "id": "ui-bots-page.ac1",
+            "title": "Given a ChatGPT row in the address state, when it renders, then it shows 'bot-tasks-setup' with the Task instructions value BOT_TASKS_INSTRUCTIONS after the ChatGPT steps",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-bots-page.ac2",
+            "title": "Given a grok-bot row in the address state it renders 'bot-tasks-setup', and given an xai-api row it renders no 'bot-tasks-setup' element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-bots-page.ac3",
+            "title": "BotRow.tsx stays under 1000 lines: `wc -l` prints fewer than 1000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "readme-grok-bot",
+        "title": "Grok Bot README: add the Overdeck tasks section and the Can message access wording",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:32:37Z",
+        "metadata": {
+          "issueLabel": "pan-6366",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "integrations/grok-bot/README.md",
+            "tests/unit/integrations/grok-bot.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/grok-bot.test.ts"
+          ],
+          "expected_outputs": [
+            "grok-bot.test.ts passes, including the existing heading-order and snippet tests"
+          ],
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In integrations/grok-bot/README.md add '## Overdeck tasks' (D-9 shape, Grok Bot schedule paragraph linking docs/bot-tasks-checkpoint.md) after '## Grok Bot over Public MCP' and before '## xAI API', and apply D-10 to step 3. Extend tests/unit/integrations/grok-bot.test.ts 'integrations/grok-bot README' describe with the WI-5 assertions, importing BOT_TASKS_INSTRUCTIONS, BOT_TASKS_LEVEL_NOTE and botTaskSchedule from botSnippets. Do not bump plugin.json (pinned 0.1.0)."
+        },
+        "items": [
+          {
+            "id": "readme-grok-bot.ac1",
+            "title": "The Grok Bot README contains BOT_TASKS_INSTRUCTIONS and BOT_TASKS_LEVEL_NOTE verbatim, and the test asserts both with toContain",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readme-grok-bot.ac2",
+            "title": "The README contains '## Overdeck tasks' after '## Grok Bot over Public MCP' and before '## xAI API', and the section contains a link to docs/bot-tasks-checkpoint.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readme-grok-bot.ac3",
+            "title": "Step 3 reads 'Read only, or Can message if Grok Bot should do Overdeck tasks' and the README contains no 'Read only unless you want more'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readme-grok-bot.ac4",
+            "title": "When botTaskSchedule('grok-bot') is non-null the test requires its prompt in the README; with the shipped empty table the README states that scheduled tasks have not been verified live yet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "readme-chatgpt",
+        "title": "ChatGPT package: add the Overdeck tasks section to the README and a 1.0.0 changelog bullet",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:32:37Z",
+        "metadata": {
+          "issueLabel": "pan-6366",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "integrations/chatgpt/README.md",
+            "integrations/chatgpt/CHANGELOG.md",
+            "tests/unit/integrations/chatgpt-readme.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/chatgpt-readme.test.ts tests/unit/integrations/chatgpt-build-zip.test.ts tests/unit/integrations/chatgpt-submission.test.ts",
+            "node integrations/chatgpt/scripts/build-zip.mjs --check",
+            "git diff --quiet origin/main -- integrations/chatgpt/plugin.json integrations/chatgpt/SUBMISSION.md"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "build-zip --check exits 0",
+            "git diff --quiet exits 0 (plugin.json and SUBMISSION.md unchanged)"
+          ],
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 and D-11. In integrations/chatgpt/README.md add '## Overdeck tasks' (D-9, ChatGPT shape) after '## What a user needs'. Append the D-11 bullet to the existing '## 1.0.0' entry of integrations/chatgpt/CHANGELOG.md. Do NOT change plugin.json or SUBMISSION.md: the package is unsubmitted and chatgpt-build-zip.test.ts and chatgpt-submission.test.ts pin version 1.0.0 and the first-release notes. Extend tests/unit/integrations/chatgpt-readme.test.ts with the WI-6 assertions."
+        },
+        "items": [
+          {
+            "id": "readme-chatgpt.ac1",
+            "title": "The ChatGPT README contains '## Overdeck tasks', BOT_TASKS_INSTRUCTIONS and BOT_TASKS_LEVEL_NOTE verbatim, asserted by chatgpt-readme.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readme-chatgpt.ac2",
+            "title": "CHANGELOG.md's first '## ' heading stays '## 1.0.0' and that entry contains a bullet naming PAN-6366, while `git diff --quiet origin/main -- integrations/chatgpt/plugin.json integrations/chatgpt/SUBMISSION.md` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readme-chatgpt.ac3",
+            "title": "`node integrations/chatgpt/scripts/build-zip.mjs --check` exits 0 and chatgpt-build-zip.test.ts and chatgpt-submission.test.ts pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "readme-claude",
+        "title": "Claude package: create integrations/claude/README.md with the Overdeck tasks section",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:32:37Z",
+        "metadata": {
+          "issueLabel": "pan-6366",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "integrations/claude/README.md",
+            "tests/unit/integrations/claude-submission.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/claude-submission.test.ts"
+          ],
+          "expected_outputs": [
+            "claude-submission.test.ts passes including the README describe"
+          ],
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 and D-8. Create integrations/claude/README.md: '# Overdeck for Claude', a paragraph on SUBMISSION.md and connecting Claude as a custom connector over the relay URL (link https://overdeck.ai/configuration/bots#claude), then '## Overdeck tasks' per D-9 with the Claude schedule sentence. Add describe('integrations/claude/README.md (PAN-6366)') to tests/unit/integrations/claude-submission.test.ts."
+        },
+        "items": [
+          {
+            "id": "readme-claude.ac1",
+            "title": "integrations/claude/README.md exists and contains BOT_TASKS_INSTRUCTIONS and BOT_TASKS_LEVEL_NOTE verbatim, asserted with toContain",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readme-claude.ac2",
+            "title": "The README contains SUBMISSION.md, a link to https://overdeck.ai/configuration/bots#claude and the sentence that Claude's scheduled runs have not been checked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readme-claude.ac3",
+            "title": "The existing SUBMISSION.md tests in claude-submission.test.ts keep passing (the file passes as a whole)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-check-runbook",
+        "title": "Write the live checkpoint runbook and open the follow-up issue for the lead conversation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:32:37Z",
+        "metadata": {
+          "issueLabel": "pan-6366",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "integrations/grok-bot/docs/bot-tasks-checkpoint.md"
+          ],
+          "verify_commands": [
+            "grep -n 'Check 1\\|Check 2\\|Check 3\\|What follows\\|Tracked in #' integrations/grok-bot/docs/bot-tasks-checkpoint.md",
+            "gh issue list --repo eltmon/overdeck --search 'Bot tasks live checks in:title' --state open"
+          ],
+          "expected_outputs": [
+            "the runbook shows all five anchors",
+            "the follow-up issue is listed open"
+          ],
+          "traces": [
+            "FR-7",
+            "NFR-2"
+          ],
+          "acJustification": "Five criteria: the follow-up issue, the runbook structure, the strengthened file-fetch rule, the no-live-claim rule and the edit-on-pass rule are separately checkable."
+        },
+        "narrative": {
+          "Action": "PRD WI-8 and D-12. First search for the follow-up issue (`gh issue list --repo eltmon/overdeck --state all --search 'Bot tasks live checks in:title'`); reuse a match, else create it with `gh issue create --repo eltmon/overdeck` (title and body per D-12, including the Bots Together recipe). Note its number N. Then write integrations/grok-bot/docs/bot-tasks-checkpoint.md with the WI-8 sections: header naming PAN-6366, that the work agent did not run the checks, and 'Tracked in #N'; Before you start; Check 1 scheduled runs; Check 2 large file fetch and upload (pass needs a `Public MCP GET /mcp/bot-file 200|206` activity entry during the run, the right video length, and an opening upload link, because the task's bytes are visible without a download); Check 3 end to end; What to record; What follows (D-13). Record no live result (D-1)."
+        },
+        "items": [
+          {
+            "id": "live-check-runbook.ac1",
+            "title": "`gh issue list --repo eltmon/overdeck --state all --search 'Bot tasks live checks in:title'` returns exactly one issue, open, whose body links the runbook and names the Bots Together recipe",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-check-runbook.ac2",
+            "title": "The runbook contains 'Check 1', 'Check 2', 'Check 3', 'What to record' and 'What follows' sections, each check with a stated pass rule",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-check-runbook.ac3",
+            "title": "Check 2's pass rule requires a 'Public MCP GET /mcp/bot-file' 200 or 206 activity entry during the bot's run, the reported video length, and an upload link that opens, and states that the reported size alone does not count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-check-runbook.ac4",
+            "title": "The runbook header contains the follow-up issue number and the sentence that the work agent did not run the checks, and the file records no date as a live pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-check-runbook.ac5",
+            "title": "The 'What follows' section contains the D-13 rule: on a pass add the BOT_TASK_SCHEDULES entry with liveStatus 'Scheduled runs in <App> were verified live to call Overdeck on <YYYY-MM-DD>.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-mcp",
+        "title": "configuration/mcp.mdx: add Checking for tasks and the Live checks table; add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:32:37Z",
+        "metadata": {
+          "issueLabel": "pan-6366",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "configuration/mcp.mdx",
+            "changelog.d/pan-6366.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'Checking for tasks\\|Live checks' configuration/mcp.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "both anchors found inside '## Bot tasks'"
+          ],
+          "traces": [
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. In configuration/mcp.mdx '## Bot tasks', after the '**Receiving.**' paragraph, add the '**Checking for tasks.**' paragraph and the '**Live checks.**' sentence and table (every cell 'Not run yet'; end-to-end ChatGPT cell 'Not planned'), linking the runbook and the follow-up issue #N from live-check-runbook. Create changelog.d/pan-6366.md with the WI-9 '#### New' bullet."
+        },
+        "items": [
+          {
+            "id": "docs-mcp.ac1",
+            "title": "`grep -n 'Live checks' configuration/mcp.mdx` returns a line inside '## Bot tasks', and the table there contains rows for scheduled runs, the 4-minute MP4 fetch and the end-to-end post with every cell reading 'Not run yet' or 'Not planned'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-mcp.ac2",
+            "title": "The '**Checking for tasks.**' paragraph contains the statements that custom-connector bots read only tool descriptions, that Connect a bot shows a paste-in paragraph, and that a task never permits answering approvals or starting or stopping work",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-mcp.ac3",
+            "title": "The Live checks sentence contains links to integrations/grok-bot/docs/bot-tasks-checkpoint.md and to the follow-up issue by number, and `grep -nE 'verified live .* on 20[0-9]{2}-' configuration/mcp.mdx` returns no line inside '## Bot tasks'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-mcp.ac4",
+            "title": "changelog.d/pan-6366.md exists with one '#### New' bullet and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-bots",
+        "title": "configuration/bots.mdx: describe the task instructions and schedule prompt in Connect a bot and on the Bots page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:32:37Z",
+        "metadata": {
+          "issueLabel": "pan-6366",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "trivial",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "configuration/bots.mdx"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'Task instructions\\|Schedule prompt\\|Can message' configuration/bots.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "the three phrases appear in the dialog section"
+          ],
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. In configuration/bots.mdx '## The Connect a bot dialog' Public MCP bullet, add the two WI-10 sentences (Task instructions, Can message, Schedule prompt only after a live check, link /configuration/mcp#bot-tasks). In '## The Bots page', add one sentence that a hosted bot's address panel shows the same task instructions."
+        },
+        "items": [
+          {
+            "id": "docs-bots.ac1",
+            "title": "'## The Connect a bot dialog' in configuration/bots.mdx contains **Task instructions**, **Can message** and **Schedule prompt** and links /configuration/mcp#bot-tasks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-bots.ac2",
+            "title": "The schedule sentence contains the rule that the prompt shows only for an app whose scheduled runs were verified live, and the page contains no vendor marked verified for scheduled runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-bots.ac3",
+            "title": "'## The Bots page' contains a sentence that a hosted bot's address panel shows the same task instructions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "snippets-text",
+        "to": "ui-connect-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "snippets-text",
+        "to": "readme-grok-bot",
+        "type": "blocks"
+      },
+      {
+        "from": "snippets-text",
+        "to": "readme-chatgpt",
+        "type": "blocks"
+      },
+      {
+        "from": "snippets-text",
+        "to": "readme-claude",
+        "type": "blocks"
+      },
+      {
+        "from": "snippets-text",
+        "to": "live-check-runbook",
+        "type": "blocks"
+      },
+      {
+        "from": "ui-connect-dialog",
+        "to": "ui-bots-page",
+        "type": "blocks"
+      },
+      {
+        "from": "live-check-runbook",
+        "to": "readme-grok-bot",
+        "type": "blocks"
+      },
+      {
+        "from": "live-check-runbook",
+        "to": "docs-mcp",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
