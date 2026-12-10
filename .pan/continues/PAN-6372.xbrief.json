@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6372",
   "created": "2026-12-10T00:28:49.667Z",
-  "updated": "2026-12-10T00:31:10.602Z",
+  "updated": "2026-12-10T00:33:47.939Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,22 @@
       "doneAt": "2026-12-10T00:30:51.105Z"
     },
     "unquarantine-operator-interventions": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6372",
-      "claimedAt": "2026-12-10T00:31:10.602Z"
+      "claimedAt": "2026-12-10T00:31:10.602Z",
+      "doneAt": "2026-12-10T00:33:47.939Z"
+    },
+    "unquarantine-operator-interventions.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:33:47.939Z"
+    },
+    "unquarantine-operator-interventions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:33:47.939Z"
+    },
+    "unquarantine-operator-interventions.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:33:47.939Z"
     }
   }
 }
