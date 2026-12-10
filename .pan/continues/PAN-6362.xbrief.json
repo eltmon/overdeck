@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6362",
   "created": "2026-12-10T00:04:07.580Z",
-  "updated": "2026-12-10T00:19:42.488Z",
+  "updated": "2026-12-10T00:19:53.462Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "notice-section.ac3": {
       "status": "completed",
       "doneAt": "2026-12-10T00:19:42.488Z"
+    },
+    "appchrome-mounts": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6362",
+      "claimedAt": "2026-12-10T00:19:53.462Z"
     }
   }
 }
