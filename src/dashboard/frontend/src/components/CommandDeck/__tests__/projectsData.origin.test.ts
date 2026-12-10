@@ -55,4 +55,28 @@ describe('describeConversationProject (PAN-6385)', () => {
       folderOutsideProject: true,
     });
   });
+
+  // ── CodeRabbit (PAN-6385 PR #6406): trailing-slash path normalization ──────
+  it('matches a cwd inside a project path configured with a trailing slash', () => {
+    const trailingSlashProjects = [{ key: 'overdeck', name: 'Overdeck', path: '/home/me/Projects/overdeck/' }];
+    expect(resolveEffectiveProjectKey({ cwd: '/home/me/Projects/overdeck/src' }, trailingSlashProjects, index(true))).toBe('overdeck');
+    const conv = { projectKey: 'overdeck', cwd: '/home/me/Projects/overdeck/src' };
+    expect(describeConversationProject(conv, trailingSlashProjects)).toEqual({
+      key: 'overdeck',
+      name: 'Overdeck',
+      path: '/home/me/Projects/overdeck/',
+      folderOutsideProject: false,
+    });
+  });
+
+  it('matches any absolute cwd for a project rooted at /', () => {
+    const rootProjects = [{ key: 'root', name: 'Root', path: '/' }];
+    const conv = { projectKey: 'root', cwd: '/home/me/anywhere' };
+    expect(describeConversationProject(conv, rootProjects)).toEqual({
+      key: 'root',
+      name: 'Root',
+      path: '/',
+      folderOutsideProject: false,
+    });
+  });
 });

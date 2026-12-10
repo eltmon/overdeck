@@ -36,7 +36,7 @@ const CRUMB_CLASS = 'flex min-w-0 shrink items-center gap-1.5 text-sm max-sm:hid
 /** PAN-6385: the project label of the conversation in the active pane; undefined = not a resolvable conversation pane. */
 function useConversationCrumbProject(conversationId: string | undefined): string | undefined {
   const { data: conversations } = useQuery({ queryKey: ['conversations'], queryFn: fetchConversations, refetchInterval: 10000 });
-  const { data: projects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects });
+  const { data: projects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
   if (!conversationId || !Array.isArray(conversations) || !Array.isArray(projects)) return undefined;
   const conv = conversations.find((c) => c.name === conversationId);
   if (!conv) return undefined;

@@ -25,6 +25,23 @@ describe('isPathInside', () => {
   it('rejects a sibling path sharing a prefix without a slash', () => {
     expect(isPathInside('/p/app2', '/p/app')).toBe(false);
   });
+
+  // ── CodeRabbit (PAN-6385 PR #6406): trailing-slash and root-path handling ──
+  it('matches a cwd inside a root configured with a trailing slash', () => {
+    expect(isPathInside('/p/app/src', '/p/app/')).toBe(true);
+  });
+
+  it('matches an equal root even when both carry a trailing slash', () => {
+    expect(isPathInside('/p/app/', '/p/app/')).toBe(true);
+  });
+
+  it('matches any absolute path for a project rooted at /', () => {
+    expect(isPathInside('/anywhere', '/')).toBe(true);
+  });
+
+  it('still rejects a sibling path when the root carries a trailing slash', () => {
+    expect(isPathInside('/p/app2', '/p/app/')).toBe(false);
+  });
 });
 
 describe('resolveEffectiveProjectKey', () => {
@@ -94,5 +111,18 @@ describe('describeConversationProject', () => {
   it('returns null when nothing resolves', () => {
     const conv = { cwd: '/elsewhere', projectKey: null };
     expect(describeConversationProject(conv, [EDS, APP])).toBeNull();
+  });
+
+  // ── CodeRabbit (PAN-6385 PR #6406): vault browse copies never report "outside" ──
+  it('suppresses folderOutsideProject for a vault browse copy', () => {
+    const conv = { cwd: '/remote/app', projectKey: 'edsresearch', origin: 'vault' as const };
+    expect(describeConversationProject(conv, [EDS, APP])).toEqual({
+      key: 'edsresearch',
+      name: 'EdsResearch',
+      source: 'assigned',
+      registered: true,
+      path: '/p/eds',
+      folderOutsideProject: false,
+    });
   });
 });
