@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6386",
   "created": "2026-12-10T14:25:09.624Z",
-  "updated": "2026-12-10T16:24:34.895Z",
+  "updated": "2026-12-10T16:33:40.479Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-10T16:33Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-10T16:33:40.479Z"
+    }
+  ],
   "items": {
     "contract-event": {
       "status": "completed",
@@ -259,5 +265,14 @@
       "status": "completed",
       "doneAt": "2026-12-10T16:24:34.894Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-10T16:33:40Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6386\n\nPull request: https://github.com/eltmon/overdeck/pull/6407 (head `039c24c0`)\n\nSource: check_run:lint-group (core)\n\n## Failing checks (1)\n\n### lint-group (core)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/149319144238/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/48593364834/job/149319144238  \n```\nurces/hooks/record-cost-event.js is stale — run 'npm run build:scripts' and commit the result (PAN-5879).\n    first difference at line 18643:\n    committed: /** PAN-4558: where a windowed response or page sits in the whole transcript. */\n    rebuilt:   /** PAN-6386: a Bash command Claude Code moved to the background, with its output tail. */\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/c055b9b9-46eb-4044-a402-358dd152a38e' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
