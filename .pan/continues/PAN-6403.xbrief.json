@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6403",
   "created": "2026-12-10T22:08:52.475Z",
-  "updated": "2026-12-10T22:30:50.380Z",
+  "updated": "2026-12-10T22:34:02.437Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -262,9 +262,26 @@
       "doneAt": "2026-12-10T22:30:46.243Z"
     },
     "okf-viewer-page": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6403",
-      "claimedAt": "2026-12-10T22:30:50.380Z"
+      "claimedAt": "2026-12-10T22:30:50.380Z",
+      "doneAt": "2026-12-10T22:34:02.437Z"
+    },
+    "okf-viewer-page.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:34:02.437Z"
+    },
+    "okf-viewer-page.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:34:02.437Z"
+    },
+    "okf-viewer-page.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:34:02.437Z"
+    },
+    "okf-viewer-page.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:34:02.437Z"
     }
   }
 }
