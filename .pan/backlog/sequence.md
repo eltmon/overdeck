@@ -1,11 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T14:05:08Z · model: claude-opus-5-5 · open: 797_
+_Last sequenced: 2026-12-10T14:35:49Z · model: claude-opus-5-5 · open: 801_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6382 | S | medium | ok |  |  | Document viewers inherit ChatMarkdown's 50k-char chat guard, so 212 large PRDs show as raw text; lift the limit for PrdViewer/MarkdownTab. |
+| 1 | PAN-6385 | S | medium | ok |  |  | pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names. |
 | 1 | PAN-6386 | M | high | ok |  |  | Backgrounded Bash cards show nothing for minutes during long gates; tail backgroundOutputPath live and stop agents piping gates to tail. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
@@ -325,6 +326,7 @@ _Last sequenced: 2026-12-10T14:05:08Z · model: claude-opus-5-5 · open: 797_
 | 240 | PAN-3218 | S | high | ok |  |  | No release-drift signal: an install-breaking fix sat merged and unpublished for ~9 hours with nothing surfacing it. |
 | 241 | PAN-3210 | XS | high | ok |  |  | Close-out teardown scopes by compose project while the guard scopes by working_dir, so an unprefixed dead init container blocks it. |
 | 241 | PAN-5848 | XL | medium | ok | ✓ |  | Epic: Resources page overhaul. Layout approved (PAN-5857); linked machines: local page plus strip, no switcher. Container only. |
+| 242 | PAN-6393 | L | medium | needs-refinement | ✓ |  | Epic: write the sequencing model (hard deps vs conflict zones), make pickup honour it, rework Backlog/Home. No children or PRD filed yet. |
 | 244 | PAN-3108 | XS | high | ok |  |  | dashboard.log reached 867MB with no rotation — disk cost and un-greppable incident logs exactly when they're needed. |
 | 245 | PAN-3094 | XS | high | ok |  |  | pan done's merge fallback still force-pushes a fast-forwardable branch, so a rejected push leaves completion half-done. |
 | 246 | PAN-3012 | M | high | ok |  |  | Archiving preserves the pointer, not the data: harnesses delete session JSONL on their own schedule and the conversation is unrecoverable. |
@@ -602,6 +604,7 @@ _Last sequenced: 2026-12-10T14:05:08Z · model: claude-opus-5-5 · open: 797_
 | 580 | PAN-5141 | M | medium | ok |  |  | Reviewer pairing code: multi-day, reusable, restart-safe code so app store review can pair unattended. |
 | 582 | PAN-1839 | M | medium | ok |  |  | Settings → Providers: show each provider's default harness in the collapsed row (no expand needed) |
 | 583 | PAN-1776 | M | medium | ok |  |  | Hot-updatable message delivery: version-stamped supervisors + server-side delivery logic |
+| 585 | PAN-6389 | S | medium | ok |  |  | Relative .md links followed from Markdown Preview open the target in Edit mode, so linked docs and wikis can't be read page to page. |
 | 587 | PAN-4409 | M | medium | ok |  |  | Overdeck integration on OKF v0.2.0 (injector trust tiers, new verbs); blocked on external eltmon/okf#9 |
 | 588 | PAN-4410 | M | medium | ok |  | PAN-4409 | Migrate eltmon/overdeck-knowledge to OKF v0.2 and refresh stale concepts; last link in the OKF chain |
 | 589 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
@@ -609,6 +612,7 @@ _Last sequenced: 2026-12-10T14:05:08Z · model: claude-opus-5-5 · open: 797_
 | 590 | PAN-4878 | XS | low | ok |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
 | 590 | PAN-6387 | M | medium | ok |  |  | Add Open in new window to dashboard tabs (file, Browser, conversation), reusing the detachable-terminal path; state stays live. |
 | 591 | PAN-1754 | M | medium | ok |  |  | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
+| 592 | PAN-6390 | L | medium | ok |  |  | New /wiki skill (init, ingest, compile, lint, query) for Karpathy-style wikis with a required reading-order TOC and Previous/Next footers. |
 | 593 | PAN-1750 | M | medium | ok |  |  | UAT assembly/conflict agent |
 | 594 | PAN-1748 | M | medium | ok |  |  | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
 | 596 | PAN-1685 | XS | medium | ok |  |  | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
@@ -808,6 +812,10 @@ _Last sequenced: 2026-12-10T14:05:08Z · model: claude-opus-5-5 · open: 797_
 ### PAN-6382 (rank 1)
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is a contained frontend fix with clear acceptance criteria that makes about a fifth of all PRDs readable in the PRD tab.
+
+### PAN-6385 (rank 1)
+
+New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.
 
 ### PAN-6386 (rank 1)
 
@@ -1121,10 +1129,6 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
 
-### PAN-5969 (rank 19)
-
-New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1132,10 +1136,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T14:05:08Z",
+  "generatedAt": "2026-12-10T14:35:49Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 797,
+  "openCount": 801,
   "nodes": [
     {
       "issue": "PAN-6382",
@@ -1147,6 +1151,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "Document viewers inherit ChatMarkdown's 50k-char chat guard, so 212 large PRDs show as raw text; lift the limit for PrdViewer/MarkdownTab.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is a contained frontend fix with clear acceptance criteria that makes about a fifth of all PRDs readable in the PRD tab.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6385",
+      "rank": 1,
+      "size": "S",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names.",
+      "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5271,6 +5288,20 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "isEpic": true
     },
     {
+      "issue": "PAN-6393",
+      "rank": 242,
+      "size": "L",
+      "importance": "medium",
+      "score": 52,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Epic: write the sequencing model (hard deps vs conflict zones), make pickup honour it, rework Backlog/Home. No children or PRD filed yet.",
+      "rationale": "New epic with no child issues filed and a placeholder PRD link, so it is ranked by expected child impact on pickup order and marked needs-refinement until children exist.",
+      "gate": "auto",
+      "planning": "auto",
+      "isEpic": true
+    },
+    {
       "issue": "PAN-3108",
       "rank": 244,
       "size": "XS",
@@ -8754,6 +8785,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "planning": "skip"
     },
     {
+      "issue": "PAN-6389",
+      "rank": 585,
+      "size": "S",
+      "importance": "medium",
+      "score": 42,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Relative .md links followed from Markdown Preview open the target in Edit mode, so linked docs and wikis can't be read page to page.",
+      "rationale": "New, small, well-specified file-viewer bug; ranked just ahead of the wiki browse view (PAN-6388) because it improves the same reading flow at lower cost.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4409",
       "rank": 587,
       "size": "M",
@@ -8842,6 +8886,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "condition": "ok",
       "dependsOn": [],
       "why": "surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6390",
+      "rank": 592,
+      "size": "L",
+      "importance": "medium",
+      "score": 38,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "New /wiki skill (init, ingest, compile, lint, query) for Karpathy-style wikis with a required reading-order TOC and Previous/Next footers.",
+      "rationale": "New feature skill with clear acceptance criteria but no substrate impact; placed beside PAN-6388, whose viewer would render its TOC and footers.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12507,6 +12564,20 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "from": "PAN-6382",
       "to": "PAN-6384",
       "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6389",
+      "to": "PAN-6388",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6390",
+      "to": "PAN-6388",
+      "type": "informs",
       "source": "github-ref",
       "confidence": 0.9
     },
