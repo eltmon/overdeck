@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T00:51:26Z · model: claude-opus-5-5 · open: 807_
+_Last sequenced: 2026-12-10T00:52:13Z · model: claude-opus-5-5 · open: 807_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -1142,7 +1142,7 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T00:51:26Z",
+  "generatedAt": "2026-12-10T00:52:13Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 807,
@@ -12831,6 +12831,13 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6372",
+      "to": "PAN-2421",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.7
     },
     {
       "from": "PAN-750",
