@@ -51,7 +51,7 @@ interface FlywheelStatusPaneProps {
   unreachable: boolean;
   nowMs: number;
   onNavigateIssue?: (issueId: string) => void;
-  onNeedsYouClick?: (messageId: string) => void;
+  onNeedsYouClick?: (messageId: string, itemText?: string) => void;
 }
 
 export function FlywheelStatusPane({ status, unreachable, nowMs, onNavigateIssue, onNeedsYouClick }: FlywheelStatusPaneProps) {

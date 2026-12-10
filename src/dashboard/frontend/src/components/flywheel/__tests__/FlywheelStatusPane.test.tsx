@@ -102,7 +102,7 @@ describe('FlywheelStatusPane (PAN-3964 FR-9)', () => {
     });
     render(<FlywheelStatusPane status={status} unreachable={false} nowMs={NOW} onNeedsYouClick={onNeedsYouClick} />);
     fireEvent.click(screen.getByTestId('flywheel-needs-you-jump'));
-    expect(onNeedsYouClick).toHaveBeenCalledWith('m2');
+    expect(onNeedsYouClick).toHaveBeenCalledWith('m2', 'PR #7 merge');
   });
 
   it('renders no jump button when the item has no first-raised id (PAN-5239)', () => {
@@ -130,7 +130,7 @@ describe('FlywheelStatusPane (PAN-3964 FR-9)', () => {
     expect(rows[0]!.querySelector('[data-testid="flywheel-needs-you-jump"]')).not.toBeNull();
     expect(rows[1]!.querySelector('[data-testid="flywheel-needs-you-jump"]')).toBeNull();
     fireEvent.click(screen.getByTestId('flywheel-needs-you-jump'));
-    expect(onNeedsYouClick).toHaveBeenCalledWith('m2');
+    expect(onNeedsYouClick).toHaveBeenCalledWith('m2', 'PR #7 merge');
   });
 
   it('the jump button renders and does not throw without onNeedsYouClick (PAN-5217)', () => {
@@ -186,10 +186,10 @@ describe('FlywheelStatusPane (PAN-3964 FR-9)', () => {
       )!;
       fireEvent.click(textSegment);
       expect(onNeedsYouClick).toHaveBeenCalledTimes(1);
-      expect(onNeedsYouClick).toHaveBeenNthCalledWith(1, 'm2');
+      expect(onNeedsYouClick).toHaveBeenNthCalledWith(1, 'm2', 'waive PAN-5095 test removal; PR #4001 merge');
       fireEvent.click(row);
       expect(onNeedsYouClick).toHaveBeenCalledTimes(2);
-      expect(onNeedsYouClick).toHaveBeenNthCalledWith(2, 'm2');
+      expect(onNeedsYouClick).toHaveBeenNthCalledWith(2, 'm2', 'waive PAN-5095 test removal; PR #4001 merge');
     });
 
     it('clicking the jump button jumps exactly once (ac2)', () => {
@@ -197,7 +197,7 @@ describe('FlywheelStatusPane (PAN-3964 FR-9)', () => {
       render(<FlywheelStatusPane status={jumpableRowStatus()} unreachable={false} nowMs={NOW} onNeedsYouClick={onNeedsYouClick} />);
       fireEvent.click(screen.getByTestId('flywheel-needs-you-jump'));
       expect(onNeedsYouClick).toHaveBeenCalledTimes(1);
-      expect(onNeedsYouClick).toHaveBeenCalledWith('m2');
+      expect(onNeedsYouClick).toHaveBeenCalledWith('m2', 'waive PAN-5095 test removal; PR #4001 merge');
     });
 
     it('an inner issue button navigates and does not jump (ac3)', () => {
@@ -274,7 +274,7 @@ describe('FlywheelStatusPane (PAN-3964 FR-9)', () => {
       getSelectionSpy.mockRestore();
       fireEvent.click(row);
       expect(onNeedsYouClick).toHaveBeenCalledTimes(1);
-      expect(onNeedsYouClick).toHaveBeenCalledWith('m2');
+      expect(onNeedsYouClick).toHaveBeenCalledWith('m2', 'waive PAN-5095 test removal; PR #4001 merge');
     });
   });
 

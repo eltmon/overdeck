@@ -25,6 +25,7 @@ import { FlywheelPage } from '../FlywheelPage';
 import { flywheelStatus, renderWithQuery, stubFetch } from '../../components/flywheel/__tests__/fixtures';
 import { consumePendingReveal, requestRevealNeedsYou } from '../../lib/flywheelReveal';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
+import { consumeNeedsYouPassage } from '../../lib/needsYouPassage';
 
 const config = { auto_pickup_backlog: false, require_uat_before_merge: true, merge_train_enabled: true, batch_size: 3, batch_wait_minutes: 30 };
 
@@ -305,6 +306,7 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
     fireEvent.click(jump);
     expect(onOpen).toHaveBeenCalledWith('conv-flywheel', 'msg-9');
     expect(useAskUserQuestionUiStore.getState().reopenNonce).toBe(0);
+    expect(consumeNeedsYouPassage('msg-9')).toBe('decide the scope');
 
     fireEvent.click(jump);
     expect(onOpen).toHaveBeenCalledTimes(2);
@@ -326,6 +328,8 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
 
     fireEvent.click(jump);
     expect(onOpen).toHaveBeenCalledWith('conv-flywheel', 'msg-2');
+    // Drain the passage channel so it does not leak into a later test.
+    expect(consumeNeedsYouPassage('msg-2')).toBe('decide the scope');
   });
 
   it('a needs-you row reopens the pending question instead of jumping to its first-raised message (PAN-5198)', async () => {
@@ -344,5 +348,6 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
     fireEvent.click(jump);
     expect(useAskUserQuestionUiStore.getState().reopenNonce).toBe(1);
     expect(onOpen).not.toHaveBeenCalled();
+    expect(consumeNeedsYouPassage('msg-2')).toBeNull();
   });
 });
