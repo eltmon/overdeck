@@ -4497,7 +4497,7 @@ commands touches the primary checkout's working tree or index.
 
 **Downloads are never active content.** Repo files are served from the
 dashboard origin, so a file that ran script would run with the operator's
-session. `services/explorer/download-headers.ts` picks the content type by
+session. `src/lib/http/download-headers.ts` picks the content type by
 extension: HTML, XHTML and XML files go out as `text/plain; charset=utf-8`, and
 SVG goes out as `image/svg+xml` but always as an attachment. `inline=1` gives
 `Content-Disposition: inline` only for the passive allow-list (raster images,

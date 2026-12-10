@@ -10,7 +10,7 @@ import { HttpServerResponse } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { explorerError } from '../../services/explorer/errors.js';
-import { DOWNLOAD_CSP } from '../../services/explorer/download-headers.js';
+import { DOWNLOAD_CSP } from '../../../../lib/http/download-headers.js';
 import type { ExplorerRoot } from '../../services/explorer/roots.js';
 import { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } from '../../../../lib/internal-token.js';
 import { _resetDashboardSessionTokenForTests } from '../dashboard-auth.js';
