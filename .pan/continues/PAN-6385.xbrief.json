@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6385",
   "created": "2026-12-10T14:04:42.987Z",
-  "updated": "2026-12-10T15:00:42.741Z",
+  "updated": "2026-12-10T15:00:47.886Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,6 +120,11 @@
     "header-folder-outside-hint.ac2": {
       "status": "completed",
       "doneAt": "2026-12-10T15:00:42.740Z"
+    },
+    "crumb-follows-conversation-project": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6385",
+      "claimedAt": "2026-12-10T15:00:47.886Z"
     }
   }
 }
