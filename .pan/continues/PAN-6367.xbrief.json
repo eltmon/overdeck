@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6367",
   "created": "2026-12-10T02:56:28.250Z",
-  "updated": "2026-12-10T03:31:30.591Z",
+  "updated": "2026-12-10T03:32:30.990Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -202,9 +202,22 @@
       "doneAt": "2026-12-10T03:31:29.238Z"
     },
     "docs-grok-xai-api": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6367",
-      "claimedAt": "2026-12-10T03:31:30.591Z"
+      "claimedAt": "2026-12-10T03:31:30.591Z",
+      "doneAt": "2026-12-10T03:32:30.990Z"
+    },
+    "docs-grok-xai-api.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T03:32:30.990Z"
+    },
+    "docs-grok-xai-api.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T03:32:30.990Z"
+    },
+    "docs-grok-xai-api.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T03:32:30.990Z"
     }
   }
 }
