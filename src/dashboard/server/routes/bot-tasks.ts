@@ -12,6 +12,11 @@
  *   task, an agent token only the tasks it sent.
  * - `GET /api/bot-tasks/:id` (`read:state`): one task under the same rule;
  *   a task the caller may not see answers 404 `unknown-task`.
+ * - `GET /api/bot-tasks/inbox` (`read:state`), `POST /api/bot-tasks/:id/claim`
+ *   and `POST /api/bot-tasks/:id/report` (`tell`): the bot side. Only a bot
+ *   caller (an OAuth token, identified by its client id) may use them; any
+ *   other credential gets 403 `not-a-bot`, and another bot's task answers 404
+ *   `unknown-task`. The inbox route is registered before `/:id`.
  *
  * Each handler checks the request with the dashboard auth helpers, resolves
  * the credential, and hands both to the service. Answers are `no-store`.
@@ -82,7 +87,46 @@ export function makeBotTasksRouteLayer(service: BotTaskService) {
     })),
   );
 
-  return Layer.mergeAll(sendRoute, listRoute, getRoute);
+  const inboxRoute = HttpRouter.add(
+    'GET',
+    '/api/bot-tasks/inbox',
+    httpHandler(Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const authError = rejectUnauthorizedDashboardRequest(request);
+      if (authError) return noStore(authError);
+      const credential = resolveRequestCredential(request);
+      return answer(yield* Effect.promise(() => service.inbox(credential)));
+    })),
+  );
+
+  const claimRoute = HttpRouter.add(
+    'POST',
+    '/api/bot-tasks/:id/claim',
+    httpHandler(Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const authError = rejectUnsafeDashboardMutationRequest(request);
+      if (authError) return noStore(authError);
+      const id = (yield* HttpRouter.params)['id'] ?? '';
+      const credential = resolveRequestCredential(request);
+      return answer(yield* Effect.promise(() => service.claim(credential, id)));
+    })),
+  );
+
+  const reportRoute = HttpRouter.add(
+    'POST',
+    '/api/bot-tasks/:id/report',
+    httpHandler(Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const authError = rejectUnsafeDashboardMutationRequest(request);
+      if (authError) return noStore(authError);
+      const id = (yield* HttpRouter.params)['id'] ?? '';
+      const body = parseJson(yield* request.text);
+      const credential = resolveRequestCredential(request);
+      return answer(yield* Effect.promise(() => service.report(credential, id, body)));
+    })),
+  );
+
+  return Layer.mergeAll(sendRoute, listRoute, inboxRoute, getRoute, claimRoute, reportRoute);
 }
 
 export const botTasksRouteLayer = makeBotTasksRouteLayer(defaultBotTaskService());

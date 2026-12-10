@@ -2,9 +2,10 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EmitActivityOptions } from '../../../../lib/activity-logger.js';
+import type { MessageDeliveryOutcome } from '../../../../lib/agents/messaging.js';
 import { resolveSendFile } from '../../../../lib/bot-tasks/files.js';
 import type { SignInView } from '../../../../lib/mcp/oauth-service.js';
 import type { BotTaskServiceDeps } from '../../services/bot-tasks.js';
@@ -24,6 +25,9 @@ let outside: string;
 let originalHome: string | undefined;
 let now: number;
 let activity: EmitActivityOptions[];
+let pendingInput: string[] | null;
+let sendConversationMessage: ReturnType<typeof vi.fn<(name: string, message: string) => Promise<{ status: number; body: unknown }>>>;
+let messageAgent: ReturnType<typeof vi.fn<(agentId: string, message: string, caller: string) => Promise<MessageDeliveryOutcome>>>;
 
 beforeEach(async () => {
   originalHome = process.env.HOME;
@@ -42,6 +46,9 @@ beforeEach(async () => {
   closeOverdeckDatabase();
   now = T0;
   activity = [];
+  pendingInput = [];
+  sendConversationMessage = vi.fn(async () => ({ status: 202, body: { ok: true } }));
+  messageAgent = vi.fn(async () => ({ delivered: true, queuedToMail: false }));
 });
 
 afterEach(async () => {
@@ -77,6 +84,7 @@ const agentToken: DashboardCredential = {
   kind: 'token', tokenId: 'tok-agent', scopes: ['tell', 'read:state'], agentId: 'agent-pan-1', agentKind: 'agent',
 };
 const botToken: DashboardCredential = { kind: 'token', tokenId: 'tok-bot', scopes: ['tell', 'read:state'], oauthClientId: CLIENT_A };
+const botTokenB: DashboardCredential = { kind: 'token', tokenId: 'tok-bot-b', scopes: ['tell', 'read:state'], oauthClientId: CLIENT_B };
 const deviceCredential: DashboardCredential = { kind: 'device', deviceId: 'dev-1', scopes: ['tell', 'read:state'] };
 const rootCredential: DashboardCredential = { kind: 'internal-token' };
 
@@ -91,6 +99,10 @@ async function service(overrides: Partial<BotTaskServiceDeps> = {}) {
     getAgentState: (id) => (id === 'agent-pan-1' ? { workspace, issueId: 'PAN-1' } : null),
     getConversationByName: (name) => (name === 'video-chat' ? { cwd: workspace, tmuxSession: 'conv-video-chat', issueId: null } : null),
     resolveFile: resolveSendFile,
+    machineLabel: async () => 'Desk Mac',
+    pendingInputKinds: async () => pendingInput,
+    sendConversationMessage,
+    messageAgent,
     ...overrides,
   });
 }
@@ -266,8 +278,8 @@ describe('GET /api/bot-tasks and /api/bot-tasks/:id (PAN-6363 FR-7, FR-8)', () =
 
     expect(bodyOf(listed).tasks[0]).toMatchObject({ id: task.id, status: 'expired' });
     expect(existsSync(join(overdeckHome, 'bot-tasks', task.id))).toBe(false);
-    expect(activity.at(-1)).toMatchObject({ level: 'warn' });
-    expect(activity.at(-1)?.message).toContain('expired');
+    const expiry = activity.find((entry) => entry.message.includes('expired without a report'));
+    expect(expiry).toMatchObject({ level: 'warn' });
   });
 
   it('never puts the task text or a file name in an activity entry (ac5)', async () => {
@@ -282,6 +294,215 @@ describe('GET /api/bot-tasks and /api/bot-tasks/:id (PAN-6363 FR-7, FR-8)', () =
       expect(text).not.toContain('SECRET-TASK-TEXT');
       expect(text).not.toContain(FILE_NAME);
       expect(text).not.toContain('UNIQUE');
+    }
+  });
+});
+
+describe('the bot side: inbox, claim, report (PAN-6363 FR-3..FR-5)', () => {
+  async function sendToA(svc: Awaited<ReturnType<typeof service>>, credential: DashboardCredential = conversationToken, files: string[] = []) {
+    const result = await svc.send(credential, { bot: 'Grok Bot', text: TASK_TEXT, files });
+    expect(result.status).toBe(201);
+    return bodyOf(result).task as { id: string };
+  }
+
+  it('lists only the caller\'s live tasks with claimedAt and the notice, and refuses non-bots (ac1)', async () => {
+    const svc = await service();
+    const forA = await sendToA(svc);
+    now += 1;
+    await svc.send(conversationToken, { bot: 'ChatGPT', text: 'for B' });
+
+    const inbox = await svc.inbox(botToken);
+    expect(inbox.status).toBe(200);
+    expect(bodyOf(inbox).tasks).toHaveLength(1);
+    expect(bodyOf(inbox).tasks[0]).toMatchObject({
+      id: forA.id,
+      text: TASK_TEXT,
+      status: 'queued',
+      claimedAt: null,
+      sender: { kind: 'conversation', label: 'video-chat' },
+      files: [],
+    });
+    expect(bodyOf(inbox).tasks[0].notice).toContain('your owner\'s own Overdeck on Desk Mac');
+    expect(bodyOf(inbox).tasks[0].notice).toContain('sent by the conversation video-chat');
+    expect(bodyOf(inbox).tasks[0].notice).toContain('claimedAt is more than 2 hours old');
+
+    const notABot = await svc.inbox(agentToken);
+    expect(notABot.status).toBe(403);
+    expect(bodyOf(notABot)).toMatchObject({ code: 'not-a-bot' });
+    expect((await svc.claim(rootCredential, forA.id)).status).toBe(403);
+    expect((await svc.report(conversationToken, forA.id, { status: 'done' })).status).toBe(403);
+  });
+
+  it('claims twice with fresh links, the older link stops resolving, and another bot gets 404 (ac2)', async () => {
+    const svc = await service();
+    const task = await sendToA(svc, conversationToken, [FILE_NAME]);
+    const records = await import('../../../../lib/overdeck/bot-task-records.js');
+    const { hashFileToken } = await import('../../../../lib/bot-tasks/files.js');
+
+    const first = await svc.claim(botToken, task.id);
+    expect(first.status).toBe(200);
+    const firstTask = bodyOf(first).task;
+    expect(firstTask).toMatchObject({ id: task.id, status: 'claimed', reclaimed: false, claimedAt: new Date(T0).toISOString() });
+    expect(firstTask.linkExpiresAt).toBe(new Date(T0 + 168 * HOUR).toISOString());
+    expect(firstTask.files[0].url.startsWith('https://box.mcp.overdeck.ai/mcp/bot-file?t=')).toBe(true);
+    expect(firstTask.files[0].path).toMatch(/^\/mcp\/bot-file\?t=[A-Za-z0-9_-]{43}$/);
+    const firstToken = firstTask.files[0].path.split('t=')[1];
+    expect(records.findFileByTokenHash(hashFileToken(firstToken))?.task.id).toBe(task.id);
+
+    now += 1;
+    const second = await svc.claim(botToken, task.id);
+    expect(second.status).toBe(200);
+    expect(bodyOf(second).task.reclaimed).toBe(true);
+    expect(bodyOf(second).task.files[0].url.startsWith('https://box.mcp.overdeck.ai/mcp/bot-file?t=')).toBe(true);
+    const secondToken = bodyOf(second).task.files[0].path.split('t=')[1];
+    expect(secondToken).not.toBe(firstToken);
+    expect(records.findFileByTokenHash(hashFileToken(firstToken))).toBeNull();
+    expect(records.findFileByTokenHash(hashFileToken(secondToken))?.task.id).toBe(task.id);
+
+    const byB = await svc.claim(botTokenB, task.id);
+    expect(byB.status).toBe(404);
+    expect(bodyOf(byB)).toMatchObject({ code: 'unknown-task' });
+    expect(bodyOf(await svc.report(botTokenB, task.id, { status: 'failed', reason: 'x' }))).toMatchObject({ code: 'unknown-task' });
+  });
+
+  it('gives a null url and a path when no public address is up at claim time', async () => {
+    let base: string | null = 'https://box.mcp.overdeck.ai';
+    const svc = await service({ publicBase: () => base });
+    const task = await sendToA(svc, conversationToken, [FILE_NAME]);
+    base = null;
+    const claimed = bodyOf(await svc.claim(botToken, task.id)).task;
+    expect(claimed.files[0].url).toBeNull();
+    expect(claimed.files[0].path).toMatch(/^\/mcp\/bot-file\?t=/);
+  });
+
+  it('reports done to a conversation as one envelope with both links, and records delivered (ac3)', async () => {
+    const svc = await service();
+    const task = await sendToA(svc, conversationToken, [FILE_NAME]);
+    await svc.claim(botToken, task.id);
+    const links = ['https://youtu.be/abc', 'https://x.com/op/status/1'];
+
+    const reported = await svc.report(botToken, task.id, { status: 'done', text: 'Posted it.', links });
+    expect(reported.status).toBe(200);
+    expect(bodyOf(reported).task).toMatchObject({ id: task.id, status: 'done' });
+    expect(bodyOf(reported).task).not.toHaveProperty('delivery');
+
+    expect(sendConversationMessage).toHaveBeenCalledTimes(1);
+    const [name, message] = sendConversationMessage.mock.calls[0]!;
+    expect(name).toBe('video-chat');
+    expect(message.startsWith(`Bot task ${task.id} to Grok Bot finished: done.`)).toBe(true);
+    for (const link of links) expect(message).toContain(link);
+    expect(message).toContain('Posted it.');
+
+    const row = bodyOf(await svc.get(conversationToken, task.id)).task;
+    expect(row).toMatchObject({
+      status: 'done',
+      report: { text: 'Posted it.', links, reason: null },
+      delivery: { state: 'delivered', error: null },
+    });
+    expect(existsSync(join(overdeckHome, 'bot-tasks', task.id))).toBe(false);
+    const records = await import('../../../../lib/overdeck/bot-task-records.js');
+    expect(records.getBotTask(task.id)?.files).toHaveLength(1);
+  });
+
+  it('holds a report for a conversation waiting on the operator and delivers it once on a later call (ac4)', async () => {
+    const svc = await service();
+    const task = await sendToA(svc);
+    pendingInput = ['permission'];
+    await svc.report(botToken, task.id, { status: 'failed', reason: 'X refused the upload.' });
+
+    expect(sendConversationMessage).not.toHaveBeenCalled();
+    expect(bodyOf(await svc.get(rootCredential, task.id)).task.delivery).toEqual({ state: 'held', error: 'pending-input' });
+
+    pendingInput = [];
+    now += 30_000;
+    await svc.list(rootCredential, { bot: null, status: null });
+    expect(sendConversationMessage).not.toHaveBeenCalled();
+
+    now = T0 + 61_000;
+    await svc.list(rootCredential, { bot: null, status: null });
+    expect(sendConversationMessage).toHaveBeenCalledTimes(1);
+    expect(sendConversationMessage.mock.calls[0]![1]).toContain('Reason: X refused the upload.');
+    expect(bodyOf(await svc.get(rootCredential, task.id)).task.delivery).toEqual({ state: 'delivered', error: null });
+
+    now += 120_000;
+    await svc.list(rootCredential, { bot: null, status: null });
+    expect(sendConversationMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('delivers to an agent sender with caller bot-task:report, holds a refused delivery, and refuses a second report (ac5)', async () => {
+    messageAgent.mockResolvedValueOnce({
+      delivered: false,
+      queuedToMail: false,
+      inputTargetRefusal: { reason: 'subagent running', inputTarget: { kind: 'subagent' } as never },
+    });
+    const svc = await service();
+    const task = await sendToA(svc, agentToken);
+
+    const reported = await svc.report(botToken, task.id, { status: 'done', links: ['https://youtu.be/abc'] });
+    expect(reported.status).toBe(200);
+    expect(messageAgent).toHaveBeenCalledTimes(1);
+    expect(messageAgent.mock.calls[0]![0]).toBe('agent-pan-1');
+    expect(messageAgent.mock.calls[0]![2]).toBe('bot-task:report');
+    expect(bodyOf(await svc.get(agentToken, task.id)).task.delivery).toEqual({ state: 'held', error: 'input-target-refused' });
+
+    const again = await svc.report(botToken, task.id, { status: 'done' });
+    expect(again.status).toBe(409);
+    expect(bodyOf(again)).toMatchObject({ code: 'task-ended', status: 'done' });
+    expect(bodyOf(await svc.claim(botToken, task.id))).toMatchObject({ code: 'task-ended', status: 'done' });
+
+    now += 61_000;
+    await svc.sweep();
+    expect(messageAgent).toHaveBeenCalledTimes(2);
+    expect(bodyOf(await svc.get(agentToken, task.id)).task.delivery).toEqual({ state: 'delivered', error: null });
+  });
+
+  it('never fails the report when delivery throws, and records failed', async () => {
+    sendConversationMessage.mockRejectedValueOnce(new Error('boom'));
+    const svc = await service();
+    const task = await sendToA(svc);
+    const reported = await svc.report(botToken, task.id, { status: 'done', text: 'ok' });
+    expect(reported.status).toBe(200);
+    expect(bodyOf(await svc.get(rootCredential, task.id)).task.delivery).toEqual({ state: 'failed', error: 'delivery-error' });
+  });
+
+  it('tells the sender when a task expires, and records none for the operator', async () => {
+    const svc = await service();
+    const task = await sendToA(svc);
+    const operatorTask = bodyOf(await svc.send(rootCredential, { bot: 'Grok Bot', text: 'op', expiresInHours: 1 })).task;
+    now = T0 + 169 * HOUR;
+    await svc.sweep();
+
+    expect(sendConversationMessage).toHaveBeenCalledTimes(1);
+    expect(sendConversationMessage.mock.calls[0]![1]).toBe(`Bot task ${task.id} to Grok Bot expired without a report.`);
+    expect(bodyOf(await svc.get(rootCredential, task.id)).task).toMatchObject({ status: 'expired', delivery: { state: 'delivered' } });
+    expect(bodyOf(await svc.get(rootCredential, operatorTask.id)).task).toMatchObject({ status: 'expired', delivery: { state: 'none' } });
+    expect(bodyOf(await svc.claim(botToken, task.id))).toMatchObject({ code: 'task-ended', status: 'expired' });
+  });
+
+  it('validates the report body (D-7)', async () => {
+    const svc = await service();
+    const task = await sendToA(svc);
+    const bad = async (body: unknown) => bodyOf(await svc.report(botToken, task.id, body)).code;
+    expect(await bad({ status: 'maybe' })).toBe('bad-report');
+    expect(await bad({ status: 'failed' })).toBe('bad-report');
+    expect(await bad({ status: 'failed', reason: 'x'.repeat(2_001) })).toBe('bad-report');
+    expect(await bad({ status: 'done', links: ['ftp://x'] })).toBe('bad-report');
+    expect(await bad({ status: 'done', links: Array(21).fill('https://x.com') })).toBe('bad-report');
+    expect(await bad({ status: 'done', text: 'x'.repeat(32_001) })).toBe('bad-report');
+    expect(await bad([])).toBe('bad-body');
+    expect(bodyOf(await svc.get(rootCredential, task.id)).task.status).toBe('queued');
+  });
+
+  it('keeps report text, task text, file names and link tokens out of every activity entry', async () => {
+    const svc = await service();
+    const task = await sendToA(svc, conversationToken, [FILE_NAME]);
+    const claimed = bodyOf(await svc.claim(botToken, task.id)).task;
+    const token = claimed.files[0].path.split('t=')[1];
+    await svc.report(botToken, task.id, { status: 'done', text: 'REPORT-SECRET-TEXT', links: ['https://youtu.be/LINKSECRET'] });
+
+    for (const entry of activity) {
+      const text = JSON.stringify(entry);
+      for (const secret of ['SECRET-TASK-TEXT', 'REPORT-SECRET-TEXT', 'LINKSECRET', FILE_NAME, token]) expect(text).not.toContain(secret);
     }
   });
 });

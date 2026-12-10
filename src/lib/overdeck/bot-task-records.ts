@@ -288,15 +288,19 @@ export function claimBotTask(id: string, botClientId: string, nowMs: number): Bo
 }
 
 /**
- * Replaces the link token hash of each file of a task: `hashes[i]` belongs to
- * file index `i`. Returns the number of files updated.
+ * Replaces the link token hash of each file of a `claimed` task: `hashes[i]`
+ * belongs to file index `i`. A task that ended in the meantime keeps no hash.
+ * Returns the number of files updated.
  */
 export function setFileTokenHashes(taskId: string, hashes: readonly string[]): number {
   const db = database();
   return db.transaction((): number => {
-    const update = db.prepare('UPDATE bot_task_files SET token_hash = ? WHERE task_id = ? AND idx = ?');
+    const update = db.prepare(`
+      UPDATE bot_task_files SET token_hash = ?
+      WHERE task_id = ? AND idx = ? AND EXISTS (SELECT 1 FROM bot_tasks WHERE id = ? AND status = 'claimed')
+    `);
     let changed = 0;
-    hashes.forEach((hash, index) => { changed += update.run(hash, taskId, index).changes; });
+    hashes.forEach((hash, index) => { changed += update.run(hash, taskId, index, taskId).changes; });
     return changed;
   })();
 }

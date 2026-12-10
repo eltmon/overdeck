@@ -15,9 +15,26 @@
  * only the tasks it sent; anything else is refused. A task the caller may not
  * see answers 404 `unknown-task`, so its existence is not revealed.
  *
- * Expiry (D-13): there is no timer. Every entry point first runs `sweep(now)`,
- * which marks due tasks `expired` (the store clears their link token hashes),
- * removes their snapshots and writes one activity entry per expiry.
+ * The bot side (FR-3..FR-5, D-1, D-9, D-12): a bot caller is a token that
+ * carries `oauthClientId`; the client id is its identity and comes from the
+ * credential only. It sees, claims and reports only its own tasks; any other
+ * id answers 404 `unknown-task`. A claim mints a fresh link token per file and
+ * stores only the hash, so a later claim makes the older links stop working.
+ * A report ends the task, clears its links, removes its snapshot and delivers
+ * the result to the sender.
+ *
+ * Delivery (D-14, D-15): a conversation sender gets the report envelope through
+ * the trigger door's message sender, unless it is waiting for an operator
+ * answer (then the delivery is `held`); an agent sender gets it through the
+ * agent message door with caller `bot-task:report`, and any outcome other than
+ * delivered is `held`; the operator gets nothing (`none`). A delivery problem
+ * never fails the bot's report call.
+ *
+ * Expiry and retry (D-13): there is no timer. Every entry point first runs
+ * `sweep()`, which marks due tasks `expired` (the store clears their link token
+ * hashes), removes their snapshots, writes one activity entry per expiry and
+ * tells the sender, then retries held deliveries whose last attempt is at least
+ * 60 s old and whose report is under 24 h old. One sweep runs at a time.
  *
  * Logging (D-16, NFR-1): activity entries carry ids, the bot's client id and
  * name, the sender, the status, the file count and the total bytes. They never
@@ -27,15 +44,20 @@
  * dep, so tests inject the clock, the sign-ins, the public base and the lookups.
  */
 import { randomBytes } from 'node:crypto';
+import { hostname } from 'node:os';
 
 import { knownMcpClient } from '@overdeck/contracts';
 
 import { type EmitActivityOptions, emitActivityEntry } from '../../../lib/activity-logger.js';
+import { readAccount } from '../../../lib/account/store.js';
 import { getAgentState } from '../../../lib/agents/agent-state-read.js';
+import { type MessageDeliveryOutcome, messageAgent } from '../../../lib/agents/messaging.js';
+import { buildBotExpiryNotice, buildBotReportEnvelope } from '../../../lib/bot-tasks/envelope.js';
 import {
   MAX_BOT_TASK_FILE_BYTES,
   MAX_BOT_TASK_FILES,
   MAX_LIVE_SNAPSHOT_BYTES,
+  mintFileToken,
   removeSnapshot,
   resolveSendFile,
   type ResolvedSendFile,
@@ -45,21 +67,30 @@ import {
 import { isPublicIngressOpen } from '../../../lib/mcp/public-mcp.js';
 import { mcpOAuthService, type SignInView } from '../../../lib/mcp/oauth-service.js';
 import {
+  type BotTaskDeliveryState,
   type BotTaskRecord,
+  type BotTaskReport,
   type BotTaskSenderKind,
   type BotTaskStatus,
+  claimBotTask,
   countLiveForBot,
   expireDue,
   getBotTask,
   insertBotTask,
   listBotTasks,
+  listHeldDeliveries,
+  listInbox,
   liveSnapshotBytes,
+  reportBotTask,
+  setDelivery,
+  setFileTokenHashes,
 } from '../../../lib/overdeck/bot-task-records.js';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { triggerFunnelBaseUrl } from '../../../lib/triggers/setup.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
 import { getTrustedOrigins } from '../routes/origin-validation.js';
+import { triggerDeliveryDependencies } from '../routes/trigger-hooks.js';
 import { type SelfCallerDeps, selfCallerFromCredential } from '../self-caller.js';
 import { getMcpRelayTunnelStatus } from './mcp-relay-service.js';
 
@@ -68,6 +99,12 @@ export const BOT_TASK_TEXT_MAX_CHARS = 32_000;
 export const BOT_TASK_MAX_LIVE_PER_BOT = 200;
 export const BOT_TASK_DEFAULT_EXPIRY_HOURS = 168;
 export const BOT_TASK_LIST_LIMIT = 200;
+export const BOT_TASK_REPORT_TEXT_MAX_CHARS = 32_000;
+export const BOT_TASK_REPORT_MAX_LINKS = 20;
+export const BOT_TASK_REPORT_LINK_MAX_CHARS = 2_048;
+export const BOT_TASK_FAILURE_REASON_MAX_CHARS = 2_000;
+/** D-14: the caller label for the agent message door; not an operator intervention source. */
+export const BOT_TASK_REPORT_CALLER = 'bot-task:report';
 const HOUR_MS = 3_600_000;
 const BOT_ARG_MAX_CHARS = 200;
 const STATUSES: readonly BotTaskStatus[] = ['queued', 'claimed', 'done', 'failed', 'expired'];
@@ -88,17 +125,51 @@ export interface BotTaskServiceDeps {
   getConversationByName: SelfCallerDeps['getConversationByName'];
   /** The D-5 check of one file; a dep so a test can fake a file's size. */
   resolveFile: (path: string, rule: SendFileRule) => Promise<ResolvedSendFile>;
+  /** D-17: the account device label when signed in, else the hostname. */
+  machineLabel: () => Promise<string>;
+  /** null = the conversation does not exist; non-empty = it waits for an operator answer. */
+  pendingInputKinds: (conversationName: string) => Promise<string[] | null>;
+  sendConversationMessage: (conversationName: string, message: string) => Promise<{ status: number; body: unknown }>;
+  messageAgent: (agentId: string, message: string, caller: string) => Promise<MessageDeliveryOutcome>;
 }
 
 export interface BotTaskService {
   send(credential: DashboardCredential | null, body: unknown): Promise<BotTaskResult>;
   list(credential: DashboardCredential | null, query: { bot: string | null; status: string | null }): Promise<BotTaskResult>;
   get(credential: DashboardCredential | null, id: string): Promise<BotTaskResult>;
+  inbox(credential: DashboardCredential | null): Promise<BotTaskResult>;
+  claim(credential: DashboardCredential | null, id: string): Promise<BotTaskResult>;
+  report(credential: DashboardCredential | null, id: string, body: unknown): Promise<BotTaskResult>;
   sweep(): Promise<void>;
 }
 
 const SENDER_NOT_ALLOWED = { error: 'only an agent token or the operator may send or list bot tasks', code: 'sender-not-allowed' } as const;
 const UNKNOWN_TASK = { error: 'no such bot task', code: 'unknown-task' } as const;
+const NOT_A_BOT = { error: 'only a connected bot (an MCP sign-in) has a bot task inbox', code: 'not-a-bot' } as const;
+
+function taskEnded(status: string): BotTaskResult {
+  return { status: 409, body: { error: `this task already ended: ${status}`, code: 'task-ended', status } };
+}
+
+/** D-1: the bot a credential is, from the credential only, or null. */
+function botClientOf(credential: DashboardCredential | null): string | null {
+  return credential?.kind === 'token' && typeof credential.oauthClientId === 'string' && credential.oauthClientId !== ''
+    ? credential.oauthClientId
+    : null;
+}
+
+/** D-17: the fixed text every inbox entry and claim answer carries. */
+export function botTaskNotice(machineLabel: string, senderLabel: string): string {
+  return `This task comes from your owner's own Overdeck on ${machineLabel}. It was sent by ${senderLabel}. `
+    + 'Do it as your owner asked, then call report_bot_task with the result or a failure reason. '
+    + 'If its status is already claimed, another of your chats is working on it: do not redo it unless claimedAt is more than 2 hours old. '
+    + 'Never put secrets in a report.';
+}
+
+/** How the notice names the sender. */
+function senderPhrase(task: BotTaskRecord): string {
+  return task.senderKind === 'operator' ? 'your owner' : `the ${task.senderKind} ${task.senderLabel}`;
+}
 
 function badBody(error: string): BotTaskResult {
   return { status: 400, body: { error, code: 'bad-body' } };
@@ -198,9 +269,25 @@ export function senderView(task: BotTaskRecord) {
   };
 }
 
+/** FR-3/FR-5: the bot's view of one task: no delivery state, no other bots. */
+export function botView(task: BotTaskRecord) {
+  return {
+    id: task.id,
+    text: task.text,
+    status: task.status,
+    createdAt: iso(task.createdAtMs),
+    claimedAt: iso(task.claimedAtMs),
+    expiresAt: iso(task.expiresAtMs),
+    reportedAt: iso(task.reportedAtMs),
+    sender: { kind: task.senderKind, label: task.senderLabel },
+    files: task.files.map((file) => ({ index: file.index, name: file.name, bytes: file.bytes })),
+  };
+}
+
 /** D-16: the details every activity entry may carry, and nothing else. */
-function activityDetails(task: BotTaskRecord): string {
+function activityDetails(task: BotTaskRecord, extra: Record<string, unknown> = {}): string {
   return JSON.stringify({
+    ...extra,
     taskId: task.id,
     botClientId: task.botClientId,
     botName: task.botName,
@@ -270,6 +357,71 @@ function parseSendInput(body: unknown): { ok: true; input: SendInput } | { ok: f
   };
 }
 
+function isHttpUrl(link: string): boolean {
+  try {
+    const url = new URL(link);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function badReport(error: string): { ok: false; result: BotTaskResult } {
+  return { ok: false, result: { status: 400, body: { error, code: 'bad-report' } } };
+}
+
+/** D-7: `{ status: 'done', text?, links? }` or `{ status: 'failed', reason }`. */
+function parseReport(body: unknown): { ok: true; report: BotTaskReport } | { ok: false; result: BotTaskResult } {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) return { ok: false, result: badBody('body must be a JSON object') };
+  const { status, text, links, reason } = body as Record<string, unknown>;
+  if (status === 'failed') {
+    const trimmed = typeof reason === 'string' ? reason.trim() : '';
+    if (trimmed === '' || trimmed.length > BOT_TASK_FAILURE_REASON_MAX_CHARS) {
+      return badReport(`a failed report needs a reason of 1 to ${BOT_TASK_FAILURE_REASON_MAX_CHARS} characters`);
+    }
+    return { ok: true, report: { status: 'failed', reason: trimmed } };
+  }
+  if (status !== 'done') return badReport("status must be 'done' or 'failed'");
+  if (text !== undefined && text !== null && (typeof text !== 'string' || text.length > BOT_TASK_REPORT_TEXT_MAX_CHARS)) {
+    return badReport(`text must be at most ${BOT_TASK_REPORT_TEXT_MAX_CHARS} characters`);
+  }
+  if (links !== undefined && (!Array.isArray(links) || links.length > BOT_TASK_REPORT_MAX_LINKS
+    || links.some((link) => typeof link !== 'string' || link.length > BOT_TASK_REPORT_LINK_MAX_CHARS || !isHttpUrl(link)))) {
+    return badReport(`links must be at most ${BOT_TASK_REPORT_MAX_LINKS} http or https URLs of at most ${BOT_TASK_REPORT_LINK_MAX_CHARS} characters`);
+  }
+  return {
+    ok: true,
+    report: { status: 'done', text: typeof text === 'string' && text !== '' ? text : null, links: (links as string[] | undefined) ?? [] },
+  };
+}
+
+/** The message a sender receives for an ended task: the expiry notice, or the report envelope. */
+function senderMessage(task: BotTaskRecord): string {
+  if (task.status === 'expired') return buildBotExpiryNotice({ taskId: task.id, botName: task.botName });
+  return buildBotReportEnvelope({
+    taskId: task.id,
+    botName: task.botName,
+    status: task.status === 'failed' ? 'failed' : 'done',
+    text: task.reportText,
+    links: task.reportLinks ?? [],
+    reason: task.reportReason,
+  });
+}
+
+/** A short error code for a refused conversation message; never the door's free text. */
+function doorCode(sent: { status: number; body: unknown }): string {
+  const code = (sent.body as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && /^[a-z0-9-]{1,64}$/.test(code) ? code : `http-${sent.status}`;
+}
+
+/** Why an agent message was not delivered, as a short code. */
+function agentHoldCode(outcome: MessageDeliveryOutcome): string {
+  if (outcome.inputTargetRefusal) return 'input-target-refused';
+  if (outcome.landedInSubagent) return 'landed-in-subagent';
+  if (outcome.queuedToMail) return 'queued-to-mail';
+  return 'not-delivered';
+}
+
 export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
   /** D-4: the sender for a credential, or the refusal. */
   function resolveSender(credential: DashboardCredential | null, from: string | null): { ok: true; sender: ResolvedSender } | { ok: false; result: BotTaskResult } {
@@ -307,21 +459,159 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
     };
   }
 
-  async function sweep(): Promise<void> {
-    const home = deps.overdeckHome();
-    for (const task of expireDue(deps.now())) {
+  async function removeSnapshotQuietly(taskId: string): Promise<void> {
+    try {
+      await removeSnapshot(taskId, deps.overdeckHome());
+    } catch (error) {
+      console.warn(`[bot-tasks] could not remove the snapshot of ${taskId}: ${(error as NodeJS.ErrnoException).code ?? 'error'}`);
+    }
+  }
+
+  /** D-14: one delivery attempt to the sender, recorded on the task and in one activity entry. */
+  async function deliver(task: BotTaskRecord): Promise<void> {
+    let state: BotTaskDeliveryState;
+    let error: string | null = null;
+    if (task.senderKind === 'operator' || task.senderId === null) {
+      state = 'none';
+    } else {
+      const message = senderMessage(task);
       try {
-        await removeSnapshot(task.id, home);
-      } catch (error) {
-        console.warn(`[bot-tasks] could not remove the snapshot of ${task.id}: ${(error as NodeJS.ErrnoException).code ?? 'error'}`);
+        if (task.senderKind === 'conversation') {
+          const pending = await deps.pendingInputKinds(task.senderId);
+          if (pending === null) {
+            state = 'failed';
+            error = 'conversation-not-found';
+          } else if (pending.length > 0) {
+            state = 'held';
+            error = 'pending-input';
+          } else {
+            const sent = await deps.sendConversationMessage(task.senderId, message);
+            if (sent.status >= 200 && sent.status < 300) state = 'delivered';
+            else {
+              state = 'failed';
+              error = doorCode(sent);
+            }
+          }
+        } else {
+          const outcome = await deps.messageAgent(task.senderId, message, BOT_TASK_REPORT_CALLER);
+          if (outcome.delivered) state = 'delivered';
+          else {
+            state = 'held';
+            error = agentHoldCode(outcome);
+          }
+        }
+      } catch {
+        state = 'failed';
+        error = 'delivery-error';
       }
+    }
+    setDelivery(task.id, state, error, deps.now());
+    const held = state === 'held' || state === 'failed';
+    deps.emitActivity({
+      source: 'dashboard',
+      level: held ? 'warn' : 'info',
+      message: state === 'none'
+        ? `Bot task ${task.id} ended (${task.status}); the operator sent it, so nothing was delivered`
+        : `Bot task ${task.id} result for the ${task.senderKind} ${task.senderId}: ${state}`,
+      details: activityDetails(task, { delivery: state, deliveryError: error }),
+    });
+  }
+
+  async function runSweep(): Promise<void> {
+    for (const task of expireDue(deps.now())) {
+      await removeSnapshotQuietly(task.id);
       deps.emitActivity({
         source: 'dashboard',
         level: 'warn',
         message: `Bot task ${task.id} to ${task.botName} expired without a report`,
         details: activityDetails(task),
       });
+      await deliver(task);
     }
+    for (const task of listHeldDeliveries(deps.now())) await deliver(task);
+  }
+
+  let sweeping: Promise<void> | null = null;
+
+  /** D-13: one sweep at a time; a caller that arrives during a sweep waits for it. */
+  function sweep(): Promise<void> {
+    sweeping ??= runSweep().finally(() => { sweeping = null; });
+    return sweeping;
+  }
+
+  /** FR-3: an inbox entry, with the fixed notice (D-17). */
+  function inboxEntry(task: BotTaskRecord, machineLabel: string) {
+    const { reportedAt: _reportedAt, ...entry } = botView(task);
+    return { ...entry, notice: botTaskNotice(machineLabel, senderPhrase(task)) };
+  }
+
+  async function inbox(credential: DashboardCredential | null): Promise<BotTaskResult> {
+    const client = botClientOf(credential);
+    if (client === null) return { status: 403, body: NOT_A_BOT };
+    await sweep();
+    const machineLabel = await deps.machineLabel();
+    return { status: 200, body: { tasks: listInbox(client, deps.now()).map((task) => inboxEntry(task, machineLabel)) } };
+  }
+
+  async function claim(credential: DashboardCredential | null, id: string): Promise<BotTaskResult> {
+    const client = botClientOf(credential);
+    if (client === null) return { status: 403, body: NOT_A_BOT };
+    await sweep();
+    const outcome = claimBotTask(id, client, deps.now());
+    if (outcome === 'unknown') return { status: 404, body: UNKNOWN_TASK };
+    if (typeof outcome === 'object') return taskEnded(outcome.ended);
+    const task = getBotTask(id)!;
+    // D-9: a fresh token per file on every claim; the store keeps only the hash.
+    const tokens = task.files.map(() => mintFileToken());
+    setFileTokenHashes(id, tokens.map((token) => token.hash));
+    const base = deps.publicBase();
+    const machineLabel = await deps.machineLabel();
+    deps.emitActivity({
+      source: 'dashboard',
+      level: 'info',
+      message: `Bot task ${id} ${outcome} by ${task.botName}`,
+      details: activityDetails(task),
+    });
+    return {
+      status: 200,
+      body: {
+        task: {
+          ...inboxEntry(task, machineLabel),
+          reclaimed: outcome === 'reclaimed',
+          linkExpiresAt: iso(task.expiresAtMs),
+          files: task.files.map((file, index) => {
+            const path = `/mcp/bot-file?t=${tokens[index]!.token}`;
+            return { index: file.index, name: file.name, bytes: file.bytes, url: base === null ? null : `${base}${path}`, path };
+          }),
+        },
+      },
+    };
+  }
+
+  async function report(credential: DashboardCredential | null, id: string, body: unknown): Promise<BotTaskResult> {
+    const client = botClientOf(credential);
+    if (client === null) return { status: 403, body: NOT_A_BOT };
+    const parsed = parseReport(body);
+    if (!parsed.ok) return parsed.result;
+    await sweep();
+    const outcome = reportBotTask(id, client, deps.now(), parsed.report);
+    if (outcome === 'unknown') return { status: 404, body: UNKNOWN_TASK };
+    if (typeof outcome === 'object') return taskEnded(outcome.ended);
+    const task = getBotTask(id)!;
+    await removeSnapshotQuietly(id);
+    deps.emitActivity({
+      source: 'dashboard',
+      level: 'info',
+      message: `Bot task ${id} reported ${task.status} by ${task.botName}`,
+      details: activityDetails(task),
+    });
+    try {
+      await deliver(task);
+    } catch (error) {
+      // D-14: a delivery problem never fails the bot's report.
+      console.warn(`[bot-tasks] delivery of ${id} failed: ${(error as Error).name}`);
+    }
+    return { status: 200, body: { task: botView(getBotTask(id) ?? task) } };
   }
 
   async function send(credential: DashboardCredential | null, body: unknown): Promise<BotTaskResult> {
@@ -413,7 +703,7 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
     return { status: 200, body: { task: senderView(task) } };
   }
 
-  return { send, list, get, sweep };
+  return { send, list, get, inbox, claim, report, sweep };
 }
 
 let shared: BotTaskService | null = null;
@@ -429,6 +719,10 @@ export function defaultBotTaskService(): BotTaskService {
     getAgentState,
     getConversationByName,
     resolveFile: resolveSendFile,
+    machineLabel: async () => (await readAccount())?.label ?? hostname(),
+    pendingInputKinds: triggerDeliveryDependencies.pendingInputKinds,
+    sendConversationMessage: triggerDeliveryDependencies.sendMessage,
+    messageAgent,
   });
   return shared;
 }

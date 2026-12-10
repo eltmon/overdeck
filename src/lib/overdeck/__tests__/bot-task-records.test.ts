@@ -174,6 +174,16 @@ describe('bot task records (PAN-6363)', () => {
     expect(records.findFileByTokenHash('c'.repeat(64))?.file.index).toBe(0);
   });
 
+  it('sets link hashes only on a claimed task', async () => {
+    const records = await door();
+    records.insertBotTask(task(), FILES.slice(0, 1));
+    expect(records.setFileTokenHashes('bt_0000000000000001', ['e'.repeat(64)])).toBe(0);
+    expect(records.findFileByTokenHash('e'.repeat(64))).toBeNull();
+    records.claimBotTask('bt_0000000000000001', CLIENT_A, T0 + 1);
+    records.reportBotTask('bt_0000000000000001', CLIENT_A, T0 + 2, { status: 'failed', reason: 'x' });
+    expect(records.setFileTokenHashes('bt_0000000000000001', ['e'.repeat(64)])).toBe(0);
+  });
+
   it('records a report without a claim with claimed_at equal to reported_at, and refuses another client', async () => {
     const records = await door();
     records.insertBotTask(task(), []);
