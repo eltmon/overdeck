@@ -1,5 +1,6 @@
 import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatHealthStatus } from '../../src/lib/health.js';
 
 const {
   existsSyncMock,
@@ -197,5 +198,60 @@ describe('health runtime-state classification', () => {
     expect(unknown.consecutiveFailures).toBe(1);
     expect((await ping({ alive: false, reason: 'no-session' })).consecutiveFailures).toBe(2);
     expect((await ping({ alive: true, paneAlive: true })).consecutiveFailures).toBe(0);
+  });
+
+  it('PAN-6414: a stateless agent with no session is absent and persists nothing', async () => {
+    isAliveMock.mockResolvedValue({ alive: false, reason: 'no-session' });
+
+    const { pingAgent } = await import('../../src/lib/health.js');
+    const health = await Effect.runPromise(pingAgent('agent-pan-6414-absent'));
+
+    expect(health.status).toBe('absent');
+    expect(health.consecutiveFailures).toBe(0);
+    expect(mkdirSyncMock).not.toHaveBeenCalled();
+    expect(writeFileSyncMock).not.toHaveBeenCalled();
+    expect(formatHealthStatus(health)).toContain('ABSENT');
+  });
+
+  it('PAN-6414: a phantom health.json from an earlier bad ping is ignored for an absent agent', async () => {
+    existsSyncMock.mockReturnValue(true);
+    readFileSyncMock.mockReturnValue(JSON.stringify({
+      agentId: 'agent-pan-6414-absent',
+      status: 'dead',
+      consecutiveFailures: 2,
+      forceKillCount: 0,
+      recoveryCount: 0,
+      inCooldown: false,
+    }));
+    isAliveMock.mockResolvedValue({ alive: false, reason: 'no-session' });
+
+    const { pingAgent } = await import('../../src/lib/health.js');
+    const health = await Effect.runPromise(pingAgent('agent-pan-6414-absent'));
+
+    expect(health.status).toBe('absent');
+    expect(health.consecutiveFailures).toBe(0);
+    expect(writeFileSyncMock).not.toHaveBeenCalled();
+  });
+
+  it('PAN-6414: a stateless but alive agent is healthy, not persisted', async () => {
+    isAliveMock.mockResolvedValue({ alive: true, paneAlive: true });
+
+    const { pingAgent } = await import('../../src/lib/health.js');
+    const health = await Effect.runPromise(pingAgent('agent-pan-6414-alive'));
+
+    expect(health.status).toBe('healthy');
+    expect(writeFileSyncMock).not.toHaveBeenCalled();
+  });
+
+  it('PAN-6414: a starting record with no session yet is a launch-pending warning, never dead', async () => {
+    getAgentStateMock.mockReturnValue({ status: 'starting' });
+    isAliveMock.mockResolvedValue({ alive: false, reason: 'no-session' });
+
+    const { pingAgent } = await import('../../src/lib/health.js');
+    const health = await Effect.runPromise(pingAgent('agent-pan-6414-starting'));
+
+    expect(health.status).toBe('warning');
+    expect(health.reason).toMatch(/launch pending/i);
+    expect(health.consecutiveFailures).toBe(0);
   });
 });

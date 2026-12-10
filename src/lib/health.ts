@@ -36,7 +36,7 @@ export const DEFAULT_CHECK_INTERVAL_MS = 30 * 1000; // 30 seconds
 
 export interface AgentHealth {
   agentId: string;
-  status: 'healthy' | 'warning' | 'stuck' | 'dead' | 'stopped';
+  status: 'healthy' | 'warning' | 'stuck' | 'dead' | 'stopped' | 'absent';
   lastActivity?: string;
   lastPing?: string;
   lastPingResponse?: string;
@@ -62,10 +62,8 @@ function getHealthFile(agentId: string): string {
 /**
  * Get or create health record for an agent
  */
-export function getAgentHealth(agentId: string): AgentHealth {
-  const healthFile = getHealthFile(agentId);
-
-  const defaultHealth: AgentHealth = {
+function defaultAgentHealth(agentId: string): AgentHealth {
+  return {
     agentId,
     status: 'healthy',
     consecutiveFailures: 0,
@@ -73,6 +71,12 @@ export function getAgentHealth(agentId: string): AgentHealth {
     recoveryCount: 0,
     inCooldown: false,
   };
+}
+
+export function getAgentHealth(agentId: string): AgentHealth {
+  const healthFile = getHealthFile(agentId);
+
+  const defaultHealth = defaultAgentHealth(agentId);
 
   if (existsSync(healthFile)) {
     try {
@@ -116,13 +120,25 @@ async function pingAgentBody(
     checkIntervalMs: DEFAULT_CHECK_INTERVAL_MS,
   }
 ): Promise<AgentHealth> {
-  const health = getAgentHealth(agentId);
+  const state = getAgentState(agentId);
+  const runtime = getAgentRuntimeStateSync(agentId);
+  // #6414: a record-less agent id (never started, or already cleaned up) has
+  // no health.json of its own to read or write — getAgentHealth would read
+  // (or leave behind) a phantom file for a work agent that doesn't exist yet.
+  const hasRecord = state !== null || runtime !== null;
+  const health = hasRecord ? getAgentHealth(agentId) : defaultAgentHealth(agentId);
   const now = new Date();
   health.lastPing = now.toISOString();
 
-  const state = getAgentState(agentId);
-  const runtime = getAgentRuntimeStateSync(agentId);
   const alive = await isAgentAlive(agentId);
+
+  if (!hasRecord && alive !== true) {
+    health.status = 'absent';
+    health.reason = 'No agent state: never started, or already cleaned up';
+    console.log(`[health] ${agentId} classified as absent`);
+    return health;
+  }
+
   const runtimeLastActivity = runtime?.lastActivity ? new Date(runtime.lastActivity) : null;
   const stateLastActivity = state?.lastActivity ? new Date(state.lastActivity) : null;
   // PAN-3546: prefer the effective activity resolver (runtime mirror + tmux
@@ -147,6 +163,12 @@ async function pingAgentBody(
     // Unknown is not dead: never count it toward the force-kill threshold.
     health.status = 'warning';
     health.reason = 'Liveness unknown (terminal backend did not answer)';
+  } else if (!alive && state?.status === 'starting') {
+    // spawnClaimedAgent saves a starting record before launchAgentPane runs,
+    // so a no-session verdict here is a launch in flight, not a dead agent —
+    // the deacon's dead-agent settle owns genuinely failed launches.
+    health.status = 'warning';
+    health.reason = 'Launch pending: the agent is starting and has no session yet';
   } else if (!alive) {
     health.status = 'dead';
     health.consecutiveFailures++;
@@ -199,7 +221,7 @@ async function pingAgentBody(
     health.inCooldown = false;
   }
 
-  saveAgentHealth(health);
+  if (hasRecord) saveAgentHealth(health);
   return health;
 }
 
@@ -338,6 +360,8 @@ async function runHealthCheckBody(
         break;
       case 'stopped':
         break;
+      case 'absent':
+        break;
     }
   }
 
@@ -394,6 +418,7 @@ export function formatHealthStatus(health: AgentHealth): string {
     stuck: '\u{1f7e0}',
     dead: '\u274c',
     stopped: '\u23f9\ufe0f',
+    absent: '\u2796',
   };
 
   const lines: string[] = [
