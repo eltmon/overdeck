@@ -1,0 +1,144 @@
+import { dirname, resolve } from 'node:path';
+
+import type { Command } from 'commander';
+
+import { initWiki } from '../../lib/wiki/init.js';
+import { lintWiki } from '../../lib/wiki/lint.js';
+import { syncNav } from '../../lib/wiki/nav.js';
+import { isWikiRoot, scanWiki } from '../../lib/wiki/scan.js';
+
+async function findWikiRootUpward(startDir: string): Promise<string | null> {
+  let current = startDir;
+  for (;;) {
+    if (await isWikiRoot(current)) return current;
+    const parent = dirname(current);
+    if (parent === current) return null;
+    current = parent;
+  }
+}
+
+function printNoWikiMessage(dir: string): void {
+  console.error(`No wiki found at or above ${dir}: a wiki folder has index.md and log.md. Run pan wiki init first.`);
+}
+
+function printError(error: unknown): void {
+  console.error(error instanceof Error ? error.message : String(error));
+}
+
+async function resolveWikiRoot(startDir: string): Promise<string | null> {
+  const root = await findWikiRootUpward(startDir);
+  if (root === null) {
+    printNoWikiMessage(startDir);
+  }
+  return root;
+}
+
+/**
+ * Registers `pan wiki init|scan|nav|lint` (WI-7a). `pan wiki ingest-conversations`
+ * is added by WI-7b.
+ */
+export function configureWikiCommand(program: Command): void {
+  const wiki = program
+    .command('wiki')
+    .description('Build and maintain a Karpathy-style LLM wiki with a required reading path');
+
+  wiki
+    .command('init [dir]')
+    .description('Scaffold a new wiki: raw/, wiki/, index.md, log.md, wiki/toc.md and a schema file')
+    .option('--schema <file>', 'Schema file to write: CLAUDE.md or AGENTS.md', 'CLAUDE.md')
+    .action(async (dir: string | undefined, options: { schema: string }) => {
+      const rootDir = resolve(dir ?? process.cwd());
+      try {
+        const schemaFile = options.schema === 'AGENTS.md' ? 'AGENTS.md' : 'CLAUDE.md';
+        const result = await initWiki(rootDir, { schemaFile });
+        for (const path of result.created) console.log(`created ${path}`);
+        for (const path of result.skipped) console.log(`skipped ${path}`);
+      } catch (error) {
+        printError(error);
+        process.exitCode = 1;
+      }
+    });
+
+  wiki
+    .command('scan [dir]')
+    .description("Print a wiki's kind, page count, reading path and link count")
+    .option('--json', 'Print the full scan result as JSON')
+    .action(async (dir: string | undefined, options: { json?: boolean }) => {
+      const rootDir = await resolveWikiRoot(resolve(dir ?? process.cwd()));
+      if (rootDir === null) {
+        process.exitCode = 1;
+        return;
+      }
+      try {
+        const scan = await scanWiki(rootDir);
+        if (options.json) {
+          console.log(JSON.stringify(scan));
+        } else {
+          console.log(`kind: ${scan.kind}`);
+          console.log(`pages: ${scan.pages.length}`);
+          console.log(`links: ${scan.links.length}`);
+          console.log(`reading path: ${scan.toc ? 'yes' : 'no'}`);
+        }
+      } catch (error) {
+        printError(error);
+        process.exitCode = 1;
+      }
+    });
+
+  wiki
+    .command('nav [dir]')
+    .description('Rewrite navigation footers to match the reading path')
+    .option('--check', 'Report what would change without writing files')
+    .action(async (dir: string | undefined, options: { check?: boolean }) => {
+      const rootDir = await resolveWikiRoot(resolve(dir ?? process.cwd()));
+      if (rootDir === null) {
+        process.exitCode = 1;
+        return;
+      }
+      try {
+        const check = options.check ?? false;
+        const result = await syncNav(rootDir, { check });
+        for (const path of result.changed) console.log(`changed ${path}`);
+        for (const path of result.missingFromToc) console.log(`missing-from-toc ${path}`);
+        for (const path of result.missingFiles) console.log(`missing-file ${path}`);
+        if ((check && result.changed.length > 0) || result.missingFromToc.length > 0 || result.missingFiles.length > 0) {
+          process.exitCode = 1;
+        }
+      } catch (error) {
+        printError(error);
+        process.exitCode = 1;
+      }
+    });
+
+  wiki
+    .command('lint [dir]')
+    .description('Report broken links, orphans, reading-path problems, stale footers and more')
+    .option('--json', 'Print findings as JSON')
+    .option('--stale-days <n>', 'Days before a page with no recent update is reported stale (default 90)')
+    .action(async (dir: string | undefined, options: { json?: boolean; staleDays?: string }) => {
+      const rootDir = await resolveWikiRoot(resolve(dir ?? process.cwd()));
+      if (rootDir === null) {
+        process.exitCode = 1;
+        return;
+      }
+      try {
+        const staleDays = options.staleDays !== undefined ? Number.parseInt(options.staleDays, 10) : undefined;
+        const findings = await lintWiki(rootDir, { staleDays });
+        if (options.json) {
+          console.log(JSON.stringify(findings));
+        } else {
+          for (const finding of findings) {
+            const location = finding.line !== undefined ? `${finding.path}:${finding.line}` : finding.path;
+            console.log(`${finding.severity} ${finding.code} ${location} ${finding.message}`);
+          }
+          console.log(`${findings.length} finding(s)`);
+        }
+        if (findings.some((f) => f.severity === 'error')) {
+          process.exitCode = 1;
+        }
+      } catch (error) {
+        printError(error);
+        process.exitCode = 1;
+      }
+    });
+}
