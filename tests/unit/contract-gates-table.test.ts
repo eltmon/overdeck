@@ -7,7 +7,7 @@ const repoRoot = join(import.meta.dirname, '..', '..');
 const tablePath = join(repoRoot, 'scripts', 'contract-gates.json');
 
 describe('scripts/contract-gates.json', () => {
-  it('parses to ok: true with exactly the five overdeck rows', () => {
+  it('parses to ok: true with exactly the six overdeck rows', () => {
     const table = parseContractGateTable(readFileSync(tablePath, 'utf8'), 'scripts/contract-gates.json');
 
     expect(table.ok).toBe(true);
@@ -18,6 +18,7 @@ describe('scripts/contract-gates.json', () => {
       'slash-command-manifest',
       'http-route-lists',
       'delivery-no-loss-audit',
+      'hook-bundles',
     ]);
   });
 
@@ -28,7 +29,7 @@ describe('scripts/contract-gates.json', () => {
     const idsFor = (changedFiles: string[]): string[] =>
       matchContractGates(table.rows, changedFiles).map(({ row }) => row.id);
 
-    expect(idsFor(['packages/contracts/src/telemetry.ts'])).toEqual(['telemetry-docs', 'http-route-lists']);
+    expect(idsFor(['packages/contracts/src/telemetry.ts'])).toEqual(['telemetry-docs', 'http-route-lists', 'hook-bundles']);
     expect(idsFor(['src/dashboard/frontend/src/components/NewPanel.tsx'])).toEqual(['react-compiler-coverage']);
     expect(idsFor(['src/dashboard/frontend/src/lib/useThing.ts'])).toEqual(['react-compiler-coverage']);
     // PAN-6352: src/cli is also a delivery-no-loss-audit scan root (SCAN_ROOTS
@@ -36,7 +37,9 @@ describe('scripts/contract-gates.json', () => {
     // command change legitimately needs both gates: either one could add an
     // unaudited messageAgent/resumeAgent/deliverAgentMessage call site.
     expect(idsFor(['src/cli/commands/done.ts'])).toEqual(['slash-command-manifest', 'delivery-no-loss-audit']);
-    expect(idsFor(['README.md', 'src/lib/work/done-preflight.ts'])).toEqual([]);
+    expect(idsFor(['README.md'])).toEqual([]);
+    // PAN-6419: every src/lib file can be inlined into record-cost-event.js.
+    expect(idsFor(['src/lib/work/done-preflight.ts'])).toEqual(['hook-bundles']);
   });
 
   it('maps route-list changes to http-route-lists and nothing unrelated (PAN-6343)', () => {
@@ -54,7 +57,7 @@ describe('scripts/contract-gates.json', () => {
     // telemetry-docs, slash-command-manifest), not this one.
     expect(idsFor(['src/dashboard/server/route-scopes.ts'])).toEqual(['http-route-lists', 'delivery-no-loss-audit']);
     expect(idsFor(['src/dashboard/server/routes/browser-agent.ts'])).toEqual(['http-route-lists', 'delivery-no-loss-audit']);
-    expect(idsFor(['packages/contracts/src/rpc.ts'])).toEqual(['http-route-lists']);
+    expect(idsFor(['packages/contracts/src/rpc.ts'])).toEqual(['http-route-lists', 'hook-bundles']);
     expect(idsFor(['tests/unit/lib/overdeck/no-loss-matrix.ts'])).toEqual(['http-route-lists']);
     // Both outside http-route-lists' narrow routes/*.ts glob (no no-loss-matrix
     // row needed for a nested implementation file or a test), but inside
@@ -80,5 +83,44 @@ describe('scripts/contract-gates.json', () => {
     ]) {
       expect(row?.command, testFile).toContain(testFile);
     }
+  });
+
+  it('maps hook-bundle inputs to hook-bundles (PAN-6419)', () => {
+    const table = parseContractGateTable(readFileSync(tablePath, 'utf8'), 'scripts/contract-gates.json');
+    if (!table.ok) throw new Error('unreachable');
+    const idsFor = (changedFiles: string[]): string[] =>
+      matchContractGates(table.rows, changedFiles).map(({ row }) => row.id);
+
+    for (const file of [
+      'packages/contracts/src/types.ts',
+      'src/lib/cost.ts',
+      'sync-sources/hooks/record-cost-event.ts',
+      'sync-sources/hooks/record-cost-event.js',
+      'sync-sources/hooks/record-cost-event.d.ts',
+      'sync-sources/hooks/tsdown.config.ts',
+      'scripts/check-hook-bundles.mjs',
+      'package.json',
+      'bun.lock',
+    ]) {
+      expect(idsFor([file]), file).toEqual(['hook-bundles']);
+    }
+    // src/lib/cloister is also a delivery-no-loss-audit scan root.
+    expect(idsFor(['src/lib/cloister/merge-agent.ts'])).toEqual(['delivery-no-loss-audit', 'hook-bundles']);
+    // Shell hooks and nested git hooks are not tsdown inputs.
+    for (const file of [
+      'sync-sources/hooks/stop-hook',
+      'sync-sources/hooks/git-hooks/post-checkout',
+      'packages/contracts/package.json',
+    ]) {
+      expect(idsFor([file]), file).toEqual([]);
+    }
+
+    const row = table.rows.find((candidate) => candidate.id === 'hook-bundles');
+    // D9: install from the committed lockfile, then compare.
+    expect(row?.command).toBe(
+      'export PATH="$HOME/.bun/bin:$PATH" && bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs',
+    );
+    expect(row?.hint).toContain('Run npm run build:scripts and commit sync-sources/hooks/*');
+    expect(row?.hint).toContain('run bun install and commit bun.lock');
   });
 });
