@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6390",
   "created": "2026-12-10T15:23:06.902Z",
-  "updated": "2026-12-10T15:50:01.602Z",
+  "updated": "2026-12-10T15:50:10.355Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "wiki-scan.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T15:50:01.602Z"
+    },
+    "wiki-nav": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6390",
+      "claimedAt": "2026-12-10T15:50:10.355Z"
     }
   }
 }
