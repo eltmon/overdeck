@@ -18,6 +18,10 @@ describe('paneWindowTarget (PAN-6387 D6)', () => {
     expect(paneWindowTarget(pane('browser'), env)).toEqual({ kind: 'pane' })
   })
 
+  it('a wiki pane is poppable', () => {
+    expect(paneWindowTarget(pane('wiki', { wikiRootId: 'project:p', wikiBasePath: 'knowledge' }), env)).toEqual({ kind: 'pane' })
+  })
+
   it('home, issue, terminal and files are not', () => {
     for (const type of ['home', 'issue', 'terminal', 'files'] as const) {
       expect(paneWindowTarget(pane(type), env)).toBeNull()

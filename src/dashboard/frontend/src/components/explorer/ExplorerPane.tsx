@@ -12,6 +12,7 @@ import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type Dra
 import { Check, ChevronDown, ChevronsDownUp, FilePlus, MoreHorizontal } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../shared/ContextMenu'
 import { browserOwnerOfRoot, openBrowserDocument } from '../../lib/browserDocuments'
@@ -46,6 +47,9 @@ import {
   type TreeRow,
 } from './tree/explorer-tree-model'
 import { useExplorerWatch } from './watch/useExplorerWatch'
+import { openWikiPane } from '../wiki/openWikiPane'
+import { wikiRoots } from '../wiki/wiki-rpc'
+import { toWikiPath, wikiContaining } from '../wiki/wikiModel'
 
 const EXPAND_ALL_CAP = 2000
 
@@ -373,9 +377,25 @@ export function ExplorerFiles({ rootId, deckKey, changedPaths: scopeChangedPaths
     [rootId],
   )
 
+  // PAN-6388 FR-14: the wikis of this root, for Browse as wiki. Refreshed on
+  // resync only (D17): each call scans the root three folder levels deep.
+  const queryClient = useQueryClient()
+  const wikis = useQuery({ queryKey: ['wiki-roots', rootId], queryFn: () => wikiRoots(rootId), staleTime: 60_000 }).data?.wikis ?? []
+  const wikiFor = (path: string) => wikiContaining(wikis, rootId, path)
+  const browseWiki = (path: string, kind: 'file' | 'dir') => {
+    const wiki = wikiContaining(wikis, rootId, path)
+    if (!wiki || !deckKey) return
+    const wikiPath = kind === 'file' ? (toWikiPath(wiki.basePath, path) ?? undefined) : undefined
+    const id = openWikiPane(deckKey, wiki, wikiPath || undefined)
+    deck?.revealPane?.(id)
+  }
+
   useExplorerWatch(rootId, {
     onDirsChanged: (dirs) => reloadLoaded(dirs),
-    onResync: () => reloadLoaded(),
+    onResync: () => {
+      reloadLoaded()
+      void queryClient.invalidateQueries({ queryKey: ['wiki-roots', rootId] })
+    },
   })
 
   const showDotfiles = root?.showDotfiles ?? true
@@ -619,6 +639,8 @@ export function ExplorerFiles({ rootId, deckKey, changedPaths: scopeChangedPaths
               : null,
           })
         }
+        wikiFor={wikiFor}
+        onBrowseWiki={browseWiki}
         onFindInFolder={onFindInFolder}
         onGitChanged={git.refresh}
         writable={writable}

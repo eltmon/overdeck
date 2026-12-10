@@ -41,6 +41,10 @@ export interface ExplorerContextMenuProps {
   onOpen(path: string): void
   /** PAN-6052: opens a .html, .htm, .pdf or .svg file in a browser tab. */
   onOpenInBrowser?(path: string): void
+  /** PAN-6388: the wiki a path lies in, or null. Absent = no wiki items. */
+  wikiFor?(path: string): { kind: 'karpathy' | 'okf' } | null
+  /** PAN-6388: open the wiki tab on the file, or on the wiki's home page for a folder. */
+  onBrowseWiki?(path: string, kindOfTarget: 'file' | 'dir'): void
   onFindInFolder(dirPath: string): void
   onGitChanged(): void
   /** True when write actions apply: the Changed filter is off (PAN-5190). Project roots write through an edit workspace (PAN-5191). */
@@ -90,6 +94,8 @@ export function ExplorerContextMenu({
   decorations,
   onOpen,
   onOpenInBrowser,
+  wikiFor,
+  onBrowseWiki,
   onFindInFolder,
   onGitChanged,
   writable,
@@ -114,6 +120,12 @@ export function ExplorerContextMenu({
   const single = targets.length === 1 ? targets[0] : null
   const paths = targets.map((t) => t.path)
   const changes = targets.flatMap((t) => workingChanges(t, decorations))
+  // PAN-6388 FR-14: a Markdown file or a folder inside a detected wiki.
+  const browseTarget =
+    single && single.kind !== 'symlink' && (single.kind === 'dir' || /\.(md|mdx|markdown)$/i.test(single.path))
+      ? single
+      : null
+  const browseWiki = browseTarget && onBrowseWiki && wikiFor ? wikiFor(browseTarget.path) : null
   // `staged` is the index column only: a staged file can still have unstaged
   // edits, which the contract cannot express. So Stage stays enabled for any
   // working-tree change; `git add` on a fully staged file changes nothing.
@@ -158,6 +170,11 @@ export function ExplorerContextMenu({
         {single && single.kind !== 'dir' && <ContextMenuItem onSelect={() => onOpen(single.path)}>Open</ContextMenuItem>}
         {single && single.kind === 'file' && onOpenInBrowser && isBrowserDocumentPath(single.path) && (
           <ContextMenuItem onSelect={() => onOpenInBrowser(single.path)}>Open in browser</ContextMenuItem>
+        )}
+        {browseTarget && browseWiki && onBrowseWiki && (
+          <ContextMenuItem onSelect={() => onBrowseWiki(browseTarget.path, browseTarget.kind === 'dir' ? 'dir' : 'file')}>
+            {browseWiki.kind === 'okf' ? 'Browse in OKF' : 'Browse as wiki'}
+          </ContextMenuItem>
         )}
         {targets.length > 0 && (
           <>

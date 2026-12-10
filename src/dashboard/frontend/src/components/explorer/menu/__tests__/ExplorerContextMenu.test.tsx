@@ -204,3 +204,55 @@ describe('Open in browser (PAN-6052)', () => {
     expect(screen.queryByRole('menuitem', { name: 'Open in browser' })).toBeNull()
   })
 })
+
+describe('Browse as wiki (PAN-6388)', () => {
+  const PAGE: ExplorerMenuTarget = { path: 'docs/wiki/a.md', kind: 'file', absPath: '/ws/docs/wiki/a.md' }
+  const karpathy = () => ({ kind: 'karpathy' as const })
+
+  it('offers Browse as wiki for a Markdown file in a karpathy wiki', () => {
+    renderMenu({ targets: [PAGE], wikiFor: vi.fn(karpathy), onBrowseWiki: vi.fn() })
+    expect(item('Browse as wiki')).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Browse in OKF' })).toBeNull()
+  })
+
+  it('offers Browse in OKF for a file in an okf wiki', () => {
+    renderMenu({ targets: [PAGE], wikiFor: () => ({ kind: 'okf' }), onBrowseWiki: vi.fn() })
+    expect(item('Browse in OKF')).toBeInTheDocument()
+  })
+
+  it('offers it for a folder', () => {
+    const props = renderMenu({
+      targets: [{ path: 'docs/wiki', kind: 'dir', absPath: '/ws/docs/wiki' }],
+      wikiFor: vi.fn(karpathy),
+      onBrowseWiki: vi.fn(),
+    })
+    fireEvent.click(item('Browse as wiki'))
+    expect(props.onBrowseWiki).toHaveBeenCalledWith('docs/wiki', 'dir')
+  })
+
+  it('offers nothing for a non-Markdown file', () => {
+    renderMenu({ targets: [FILE_A], wikiFor: vi.fn(karpathy), onBrowseWiki: vi.fn() })
+    expect(screen.queryByRole('menuitem', { name: 'Browse as wiki' })).toBeNull()
+  })
+
+  it('offers nothing outside a wiki', () => {
+    renderMenu({ targets: [PAGE], wikiFor: () => null, onBrowseWiki: vi.fn() })
+    expect(screen.queryByRole('menuitem', { name: 'Browse as wiki' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Browse in OKF' })).toBeNull()
+  })
+
+  it('selecting it calls onBrowseWiki with the path and kind', () => {
+    const props = renderMenu({ targets: [PAGE], wikiFor: vi.fn(karpathy), onBrowseWiki: vi.fn() })
+    fireEvent.click(item('Browse as wiki'))
+    expect(props.onBrowseWiki).toHaveBeenCalledWith('docs/wiki/a.md', 'file')
+  })
+
+  it('offers nothing for a multi-selection', () => {
+    renderMenu({
+      targets: [PAGE, { path: 'docs/wiki/b.md', kind: 'file', absPath: '/ws/docs/wiki/b.md' }],
+      wikiFor: vi.fn(karpathy),
+      onBrowseWiki: vi.fn(),
+    })
+    expect(screen.queryByRole('menuitem', { name: 'Browse as wiki' })).toBeNull()
+  })
+})

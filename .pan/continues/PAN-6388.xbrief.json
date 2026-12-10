@@ -1,0 +1,368 @@
+{
+  "version": "1",
+  "issueId": "PAN-6388",
+  "created": "2026-12-10T20:26:39.344Z",
+  "updated": "2026-12-10T21:36:03.864Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-10T21:36Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-10T21:36:03.864Z"
+    }
+  ],
+  "items": {
+    "knowledge-root": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T20:26:39.344Z",
+      "doneAt": "2026-12-10T20:32:59.096Z"
+    },
+    "knowledge-root.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:32:59.096Z"
+    },
+    "knowledge-root.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:32:59.096Z"
+    },
+    "knowledge-root.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:32:59.096Z"
+    },
+    "knowledge-root.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:32:59.096Z"
+    },
+    "wiki-contracts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T20:33:07.408Z",
+      "doneAt": "2026-12-10T20:36:20.478Z"
+    },
+    "wiki-contracts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:36:20.478Z"
+    },
+    "wiki-contracts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:36:20.478Z"
+    },
+    "wiki-rpc-handlers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T20:36:25.124Z",
+      "doneAt": "2026-12-10T20:40:45.988Z"
+    },
+    "wiki-rpc-handlers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:40:45.988Z"
+    },
+    "wiki-rpc-handlers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:40:45.988Z"
+    },
+    "wiki-rpc-handlers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:40:45.988Z"
+    },
+    "wiki-rpc-handlers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:40:45.988Z"
+    },
+    "wiki-rpc-handlers.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:40:45.988Z"
+    },
+    "wiki-model": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T20:40:54.181Z",
+      "doneAt": "2026-12-10T20:43:04.696Z"
+    },
+    "wiki-model.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:43:04.696Z"
+    },
+    "wiki-model.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:43:04.696Z"
+    },
+    "wiki-model.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:43:04.696Z"
+    },
+    "wiki-model.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:43:04.696Z"
+    },
+    "wiki-pane-type": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T20:43:05.829Z",
+      "doneAt": "2026-12-10T20:46:48.462Z"
+    },
+    "wiki-pane-type.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:46:48.462Z"
+    },
+    "wiki-pane-type.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:46:48.462Z"
+    },
+    "wiki-pane-type.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:46:48.462Z"
+    },
+    "wiki-pane-type.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:46:48.462Z"
+    },
+    "wiki-source": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T20:46:49.802Z",
+      "doneAt": "2026-12-10T20:50:14.717Z"
+    },
+    "wiki-source.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:50:14.717Z"
+    },
+    "wiki-source.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:50:14.717Z"
+    },
+    "wiki-source.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:50:14.717Z"
+    },
+    "wiki-source.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:50:14.717Z"
+    },
+    "markdown-frontmatter-hidden": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T20:50:15.822Z",
+      "doneAt": "2026-12-10T20:50:49.809Z"
+    },
+    "markdown-frontmatter-hidden.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:50:49.809Z"
+    },
+    "markdown-frontmatter-hidden.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:50:49.809Z"
+    },
+    "wiki-page-header": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T20:50:51.170Z",
+      "doneAt": "2026-12-10T20:51:48.342Z"
+    },
+    "wiki-page-header.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:51:48.342Z"
+    },
+    "wiki-page-header.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:51:48.342Z"
+    },
+    "wiki-page-header.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:51:48.342Z"
+    },
+    "wiki-sidebar": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T20:51:49.472Z",
+      "doneAt": "2026-12-10T20:52:54.483Z"
+    },
+    "wiki-sidebar.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:52:54.483Z"
+    },
+    "wiki-sidebar.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:52:54.483Z"
+    },
+    "wiki-sidebar.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:52:54.483Z"
+    },
+    "wiki-sidebar.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:52:54.483Z"
+    },
+    "wiki-view": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T20:52:55.468Z",
+      "doneAt": "2026-12-10T20:55:19.257Z"
+    },
+    "wiki-view.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:55:19.257Z"
+    },
+    "wiki-view.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:55:19.257Z"
+    },
+    "wiki-view.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:55:19.257Z"
+    },
+    "wiki-view.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:55:19.257Z"
+    },
+    "wiki-view.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:55:19.257Z"
+    },
+    "wiki-pane": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T20:55:20.609Z",
+      "doneAt": "2026-12-10T20:59:30.374Z"
+    },
+    "wiki-pane.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:59:30.374Z"
+    },
+    "wiki-pane.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:59:30.374Z"
+    },
+    "wiki-pane.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:59:30.374Z"
+    },
+    "wiki-pane.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:59:30.374Z"
+    },
+    "wiki-pane.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:59:30.374Z"
+    },
+    "files-menu-browse": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T20:59:34.931Z",
+      "doneAt": "2026-12-10T21:25:31.363Z"
+    },
+    "files-menu-browse.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T21:04:05.758Z"
+    },
+    "files-menu-browse.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T21:04:05.758Z"
+    },
+    "files-menu-browse.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T21:04:05.758Z"
+    },
+    "knowledge-card": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T21:04:12.934Z",
+      "doneAt": "2026-12-10T21:26:02.502Z"
+    },
+    "knowledge-card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T21:04:35.506Z"
+    },
+    "knowledge-card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T21:04:35.506Z"
+    },
+    "knowledge-card.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T21:04:35.506Z"
+    },
+    "knowledge-card.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T21:04:35.506Z"
+    },
+    "docs-user": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T21:04:46.256Z",
+      "doneAt": "2026-12-10T21:05:39.184Z"
+    },
+    "docs-user.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T21:05:39.184Z"
+    },
+    "docs-user.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T21:05:39.184Z"
+    },
+    "docs-user.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T21:05:39.184Z"
+    },
+    "docs-user.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T21:05:39.184Z"
+    },
+    "docs-architecture": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T21:05:40.634Z",
+      "doneAt": "2026-12-10T21:06:32.933Z"
+    },
+    "docs-architecture.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T21:06:32.933Z"
+    },
+    "docs-architecture.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T21:06:32.933Z"
+    },
+    "docs-architecture.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T21:06:32.933Z"
+    },
+    "ci-test-list": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T21:06:34.581Z",
+      "doneAt": "2026-12-10T21:07:17.049Z"
+    },
+    "ci-test-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T21:07:17.049Z"
+    },
+    "ci-test-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T21:07:17.049Z"
+    },
+    "files-menu-browse.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T21:25:31.363Z"
+    },
+    "files-menu-browse.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T21:25:31.363Z"
+    },
+    "knowledge-card.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T21:26:02.502Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-10T21:36:03Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6388\n\nPull request: https://github.com/eltmon/overdeck/pull/6416 (head `58657800`)\n\nSource: check_run:lint-group (core)\n\n## Failing checks (1)\n\n### lint-group (core)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/149529630618/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/48651998620/job/149529630618  \n```\noks/record-cost-event.js is stale — run 'npm run build:scripts' and commit the result (PAN-5879).\n    first difference at line 18304:\n    committed: /** \"project:<key>\", \"issue:<id>\" or \"workspace:<id>\". */\n    rebuilt:   /** \"project:<key>\", \"issue:<id>\" or \"workspace:<id>\", or \"knowledge:<projectKey>\" (a read-only OKF bundle, PAN-6388). */\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/eb8009b7-abce-4225-aa98-5c8ef6ba3cd4' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

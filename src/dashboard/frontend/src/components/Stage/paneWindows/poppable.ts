@@ -1,7 +1,7 @@
 import type { PaneType, WorkspacePane } from '../../../lib/panesStore'
 
-/** Pane types the generic pane window can render (PAN-6387 D6). PAN-6388 adds 'wiki'. */
-export const POPPABLE_PANE_TYPES: ReadonlySet<PaneType> = new Set<PaneType>(['code', 'editor', 'docs', 'plan', 'commits', 'browser'])
+/** Pane types the generic pane window can render (PAN-6387 D6). 'wiki' added by PAN-6388. */
+export const POPPABLE_PANE_TYPES: ReadonlySet<PaneType> = new Set<PaneType>(['code', 'editor', 'docs', 'plan', 'commits', 'browser', 'wiki'])
 /** These read `pane.issueId ?? ctx.workspaceId`; in a pane window the fallback is the popout deck, so they need an issue id. */
 const NEEDS_ISSUE: ReadonlySet<PaneType> = new Set<PaneType>(['docs', 'plan', 'commits'])
 

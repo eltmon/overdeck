@@ -1,0 +1,1398 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-10T20:18:54Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6388: First-class Karpathy wikis and OKF bundles: detect them and browse them like a website in the dashboard",
+    "updated": "2026-12-10T20:25:19.474Z"
+  },
+  "plan": {
+    "id": "pan-6388",
+    "title": "First-class Karpathy wikis and OKF bundles: detect them and browse them like a website in the dashboard",
+    "status": "proposed",
+    "uid": "ab4ee5b6-f076-4faa-ad8d-70f71c5dcf60",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-10T20:18:54Z",
+    "updated": "2026-12-10T20:25:19.474Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6388",
+        "label": "PAN-6388",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6388/.pan/drafts/pan-6388.md",
+        "label": "PRD draft (.pan/drafts/pan-6388.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6388/.pan/drafts/pan-6387-6390-strategy.md",
+        "label": "Strategy (PAN-6387..6390)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "wiki",
+      "okf",
+      "knowledge",
+      "explorer",
+      "stage",
+      "frontend",
+      "rpc"
+    ],
+    "metadata": {
+      "sizeJustification": "A new pane type is visible only when its index RPC, its pane and one entry point ship together; the remaining entry points are two to three files each and share one opener. About a third of the files are new tests or docs. The CLI entry point (#6403) and the Extract button (#6405) are already separate issues.",
+      "canonicalFilename": "2026-12-10-PAN-6388-first-class-karpathy-wikis-and-okf-bundles-detect-them-and-browse-them-like-a-website-in-the-dashboard.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Karpathy-style LLM wikis and OKF bundles are interlinked pages meant to be read like a site, but the dashboard opens them one Markdown preview at a time: no home page, no sidebar, no reading order, no backlinks, and front matter shows as a key/value table. The only site-like viewer is the external /knowledge viewer, which needs an install, Node 24 and a subprocess, and covers only OKF bundles.",
+      "Proposal": "Add a native, read-only wiki tab (paneType 'wiki') addressed by an explorer root id plus the wiki's base path. Two admin-only read RPCs (pan.wikiRoots, pan.wikiIndex) expose the PAN-6390 scanner; a new read-only explorer root knowledge:<projectKey> reaches an OKF bundle outside the project. The tab renders pages through the existing MarkdownTab with a front matter header, a reading-path sidebar, Back/Forward, breadcrumb, Previous/Next, Backlinks and search, navigates relative links in place (PAN-6389 navigator), opens raw/ sources beside it, and can pop out (PAN-6387). Entry points: Files context menu (Browse as wiki / Browse in OKF) and a Knowledge card on Project home.",
+      "NonGoals": "- pan knowledge open --native or any CLI/npx entry point (issue #6403).\n- The Extract button that runs /okf extract (issue #6405).\n- Editing inside the wiki tab; any write to a knowledge: root; any new write RPC.\n- Showing knowledge: roots in the Files tree.\n- Changing or replacing the /knowledge page or the external @inkeep/open-knowledge viewer.\n- A graph view of the wiki.\n- Detecting wikis nested deeper than three folder levels below an explorer root.\n- Extracting or managing diagrams (PAN-6400); the tab shows what MarkdownTab renders.\n- Adding RPC_METHOD_SCOPES rows that would let a non-admin token call pan.wikiRoots or pan.wikiIndex.\n- Changing the root.kind === 'project' checks in git.ts, folder-archive.ts or watch-supervisor.ts.\n- Re-scanning for wikis on ordinary directory-change events; a separate conversation-tab wiki button.\n- New npm dependencies, timers, useMemo/useCallback/memo, or raising any file-size, manual-memo or React Compiler baseline row."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Kept the existing PRD and corrected it in place: line numbers re-verified at 7aa4179ee3e after PAN-6387, 6389, 6390 and 6400 merged.",
+        "rationale": "The PRD is authoritative and its design still matches the merged prerequisites; only references drifted."
+      },
+      {
+        "summary": "One helper, resolveProjectBundle, resolves the bundle for both the knowledge: root and pan.wikiRoots (D14).",
+        "rationale": "Separate resolution could list a bundle the root then refuses, or miss an in-tree bundle behind a symlink."
+      },
+      {
+        "summary": "pan.wikiIndex on a non-wiki folder fails with NOT_FOUND and a base-path message (D15).",
+        "rationale": "toExplorerRpcError would otherwise map it to EXPLORER_FAILED with an absolute path."
+      },
+      {
+        "summary": "The three other root.kind === 'project' server checks stay unchanged (D16).",
+        "rationale": "Each either degrades to an empty result for a bundle repo or excludes a workspaces/ folder a bundle never has."
+      },
+      {
+        "summary": "The Files tree refreshes its wiki list on resync only, with a 60 s stale time (D17).",
+        "rationale": "Each pan.wikiRoots call scans three levels deep; agents change directories constantly."
+      },
+      {
+        "summary": "Full viewer in a pane window opens /knowledge in a browser tab (D18).",
+        "rationale": "openPath would navigate the pane window itself away from its pane."
+      },
+      {
+        "summary": "New frontend tests join scripts/frontend-test-subset.txt in one final item (D19).",
+        "rationale": "Parallel items editing the same list would need serializing edges; CI runs once on the PR head."
+      },
+      {
+        "summary": "Schemas (wiki.ts) ship separately from Rpc registration, which ships with its handlers (D20).",
+        "rationale": "PanRpcGroup.of requires a handler for every Rpc, so registration without handlers breaks typecheck."
+      },
+      {
+        "summary": "No separate conversation-tab button (D21): the conversation header's change counts open the work dock, whose Files tab, like the left nav's Files button, shows the Files tree that offers Browse as wiki.",
+        "rationale": "Meets the operator's entry-point rule without adding UI the issue did not ask for."
+      },
+      {
+        "summary": "No split into sibling issues; plan.metadata.sizeJustification carries the reason.",
+        "rationale": "The feature is visible only with its RPC, pane and one entry point together; CLI and Extract are already separate issues."
+      }
+    ],
+    "items": [
+      {
+        "id": "knowledge-root",
+        "title": "Add the read-only knowledge:<projectKey> explorer root (WI-1)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T20:18:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6388",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/explorer/roots.ts",
+            "src/dashboard/server/services/explorer/paths.ts",
+            "src/dashboard/server/services/explorer/watch-supervisor.ts",
+            "src/dashboard/server/services/explorer/__tests__/roots.test.ts",
+            "src/dashboard/server/services/explorer/__tests__/paths.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/explorer/__tests__/roots.test.ts src/dashboard/server/services/explorer/__tests__/paths.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "roots.test.ts and paths.test.ts pass including the new knowledge-root cases",
+            "typecheck exits 0",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "wiki-rpc-handlers"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 and decisions D2, D14, D16. In src/dashboard/server/services/explorer/roots.ts add 'knowledge' to ExplorerRoot.kind, add the exported resolveProjectBundle(key) (realpath of the project's OKF bundle from resolveKnowledgeBundleRoot({ projectPath: project.config.path }), returned only when it is a directory, inside realpath(homedir()) and a wiki root per isWikiRoot imported from src/lib/wiki/scan.js), add resolveKnowledgeRoot(key) returning { kind: 'knowledge', id: 'knowledge:<key>', writable: false, ... }, and add case 'knowledge' to the resolveExplorerRoot switch. In paths.ts refuse forWrite for kind 'knowledge' like 'project'. Add 'knowledge' to the kind union in watch-supervisor.ts line 29. Do not change git.ts line 120, folder-archive.ts line 33 or watch-supervisor.ts line 298 (D16). Add the five roots.test.ts cases and the paths.test.ts case named in the PRD; every knowledge-root case mocks node:os homedir to an ancestor of its temp fixture (the outside-home case mocks it to a sibling), because CI temp folders are outside the real home."
+        },
+        "items": [
+          {
+            "id": "knowledge-root.ac1",
+            "title": "Given a project whose mocked bundle folder holds index.md and log.md inside the home directory, resolveExplorerRoot('knowledge:<key>') returns a root with kind 'knowledge' and writable false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "knowledge-root.ac2",
+            "title": "Given the bundle lacks log.md, or lies outside the mocked home directory, or the project has no bundle, resolveExplorerRoot('knowledge:<key>') rejects with code ROOT_NOT_FOUND.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "knowledge-root.ac3",
+            "title": "When the bundle path is a symlink, resolveProjectBundle returns the realpath of the target folder.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "knowledge-root.ac4",
+            "title": "resolveInsideRoot with forWrite true on a knowledge root throws code EDIT_WORKSPACE_REQUIRED.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wiki-contracts",
+        "title": "Add the wiki browse schemas to packages/contracts (WI-2)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T20:18:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6388",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/wiki.ts",
+            "packages/contracts/src/index.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ],
+          "foundationFor": [
+            "wiki-rpc-handlers",
+            "wiki-model",
+            "wiki-pane-type",
+            "wiki-source",
+            "wiki-page-header"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2 and D20. Create packages/contracts/src/wiki.ts with the Effect Schema definitions WikiKind, WikiRef, WikiRootsInput, WikiRootsResult, WikiFrontMatter, WikiPage, WikiLink, WikiTocEntry, WikiTocPart, WikiToc, WikiIndexInput and WikiIndexResult exactly as the PRD lists them, mirroring src/lib/wiki/types.ts field for field. Add export * from \"./wiki\" after export * from \"./explorer\" in packages/contracts/src/index.ts. Do not touch rpc.ts here: the Rpcs are registered with their handlers in wiki-rpc-handlers."
+        },
+        "items": [
+          {
+            "id": "wiki-contracts.ac1",
+            "title": "Given the new wiki.ts, packages/contracts/src/index.ts exports WikiRef, WikiIndexResult, WikiRootsResult and WikiRootsInput from the new wiki.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-contracts.ac2",
+            "title": "npm run typecheck exits 0 with the new module.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wiki-rpc-handlers",
+        "title": "Register pan.wikiRoots and pan.wikiIndex with their server handlers (WI-3)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T20:18:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6388",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/rpc.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/ws-rpc-wiki.ts",
+            "src/dashboard/server/ws-rpc.ts",
+            "src/dashboard/server/__tests__/ws-rpc-wiki.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/ws-rpc-wiki.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "ws-rpc-wiki.test.ts and the three gate test files pass",
+            "typecheck exits 0",
+            "file-size guard passes with ws-rpc.ts under its 1221-line cap"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3, D14 and D15. In one commit: add wikiRoots and wikiIndex to WS_METHODS, add WikiRootsRpc and WikiIndexRpc after ExplorerBeginEditRpc and in PanRpcGroup in packages/contracts/src/rpc.ts; add the two READ rows to NO_LOSS_MATRIX after the pan.explorerBeginEdit row; create src/dashboard/server/ws-rpc-wiki.ts with listWikis (uses resolveProjectBundle from roots.ts) and wikiRpcHandlers (wikiIndex checks isWikiRoot first and throws explorerError NOT_FOUND with the base path); spread ...wikiRpcHandlers after ...explorerRpcHandlers in ws-rpc.ts. Add no RPC_METHOD_SCOPES row: both methods stay admin-only. Write ws-rpc-wiki.test.ts with the eight cases named in the PRD."
+        },
+        "items": [
+          {
+            "id": "wiki-rpc-handlers.ac1",
+            "title": "Given a temp project root with a karpathy wiki folder, listWikis returns an entry with that folder's base path, kind karpathy and the folder name as label.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-rpc-handlers.ac2",
+            "title": "Given resolveProjectBundle returns a folder outside the project, listWikis returns an entry with rootId 'knowledge:<key>' and basePath ''; for an in-tree bundle it marks the existing entry kind okf.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-rpc-handlers.ac3",
+            "title": "wikiIndex returns pages, links and the reading path of a fixture wiki that Schema.decodeUnknownSync(WikiIndexResult) accepts, and reports kind okf for a knowledge root.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-rpc-handlers.ac4",
+            "title": "wikiIndex on a folder without index.md and log.md fails with code NOT_FOUND and a message naming the base path, not an absolute path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-rpc-handlers.ac5",
+            "title": "Given the two new methods, the http-route-lists gate test files (no-loss-matrix, route-scopes, telemetry-client-route) each pass.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wiki-model",
+        "title": "Add the pure wiki model functions (WI-4a)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T20:18:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6388",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/wiki/wikiModel.ts",
+            "src/dashboard/frontend/src/components/wiki/__tests__/wikiModel.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/wiki/__tests__/wikiModel.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "wikiModel.test.ts passes",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4 step 6. Create src/dashboard/frontend/src/components/wiki/wikiModel.ts with the pure functions toExplorerPath, toWikiPath, wikiContaining, readingOrder, previousNext, backlinksOf, breadcrumbOf, pagesByFolder, titleOf, stripNavFooter and isRawSource, with the signatures and the example values the PRD gives. No React, no store, no RPC imports. Write wikiModel.test.ts with one case per function on the hand-built three-page index the PRD describes."
+        },
+        "items": [
+          {
+            "id": "wiki-model.ac1",
+            "title": "toWikiPath('knowledge', 'knowledge/a.md') returns 'a.md', toWikiPath('knowledge', 'src/a.md') returns null and toExplorerPath('', 'a.md') returns 'a.md'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-model.ac2",
+            "title": "previousNext returns the reading-path neighbours for a middle page and returns no neighbours for a page the reading path does not list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-model.ac3",
+            "title": "stripNavFooter removes the last <!-- NAV:BEGIN -->...<!-- NAV:END --> block and preserves the body text above it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-model.ac4",
+            "title": "backlinksOf returns distinct source pages sorted by title, and wikiContaining picks the deepest wiki that contains the path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wiki-pane-type",
+        "title": "Register the wiki pane type and the wiki tab opener (WI-4b)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T20:18:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6388",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/panesStore.ts",
+            "src/dashboard/frontend/src/components/Stage/index.tsx",
+            "src/dashboard/frontend/src/components/Stage/PaneBar.tsx",
+            "src/dashboard/frontend/src/components/wiki/openWikiPane.ts",
+            "src/dashboard/frontend/src/components/wiki/__tests__/openWikiPane.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/wiki/__tests__/openWikiPane.test.ts src/lib/panesStore.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "openWikiPane.test.ts and panesStore.test.ts pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4 steps 1, 2, 3 and 7 and decision D4. In lib/panesStore.ts add 'wiki' to PaneType, the wikiRootId, wikiBasePath, wikiKind, wikiPath, wikiFragment and wikiNonce fields to WorkspacePane, and the wiki duplicate clause in addPane before the files clause. Add wiki: 'Wiki' to PANE_LABELS in components/Stage/index.tsx (one line only) and wiki: BookOpen to PANE_ICONS in PaneBar.tsx. Create components/wiki/openWikiPane.ts with openWikiPane and navigateWikiPane as written in the PRD. Do not touch renderPane.tsx or poppable.ts (they belong to wiki-pane). Write openWikiPane.test.ts with the four cases."
+        },
+        "items": [
+          {
+            "id": "wiki-pane-type.ac1",
+            "title": "openWikiPane adds a pane with paneType 'wiki' and the wiki's label; a second call for the same rootId and basePath returns the same pane id and leaves one wiki pane in the deck.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-pane-type.ac2",
+            "title": "Given a second open of the same wiki with a wikiPath, the existing pane's wikiPath updates to that page and its wikiNonce increases.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-pane-type.ac3",
+            "title": "Opening two different wikis of one root creates two separate wiki panes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-pane-type.ac4",
+            "title": "components/Stage/index.tsx grows by exactly one line and npm run typecheck exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wiki-source",
+        "title": "Add the WikiSource data seam backed by the explorer RPCs (WI-5)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T20:18:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6388",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/wiki/wiki-rpc.ts",
+            "src/dashboard/frontend/src/components/wiki/wikiSource.ts",
+            "src/dashboard/frontend/src/components/wiki/__tests__/wikiSource.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/wiki/__tests__/wikiSource.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "wikiSource.test.ts passes",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-16",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5 and D11. Create components/wiki/wiki-rpc.ts with wikiRoots(rootId) and wikiIndex(rootId, basePath) wrappers over getTransport().request. Create components/wiki/wikiSource.ts with the WikiSearchHit and WikiSource interfaces and explorerWikiSource(rootId, basePath), cached in a module-level Map by key so the same pair returns the same object; readPage rejects non-text files; search scopes to the base path, keeps .md/.mdx/.markdown files, maps to wiki paths and returns at most 50; subscribe uses subscribeExplorerWatch and fires on resync and on events inside the base path. Write wikiSource.test.ts with the seven cases."
+        },
+        "items": [
+          {
+            "id": "wiki-source.ac1",
+            "title": "explorerWikiSource returns the same object for the same root id and base path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-source.ac2",
+            "title": "readPage reads the explorer path under the base path and rejects with 'This file cannot be shown as a page.' for a binary file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-source.ac3",
+            "title": "search scopes the explorer search to the base path and returns wiki-relative paths of Markdown files only; an empty query calls nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-source.ac4",
+            "title": "When a watch event inside the wiki or a resync arrives, subscribe calls onChange; for an event outside the base path it does not.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "markdown-frontmatter-hidden",
+        "title": "Let MarkdownTab hide its front matter list (WI-6a)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T20:18:54Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6388",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/MarkdownTab.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/__tests__/MarkdownTab.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/ZoneCOverviewTabs/__tests__/MarkdownTab.test.tsx"
+          ],
+          "expected_outputs": [
+            "MarkdownTab.test.tsx passes including the new hidden case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6 step 1 and decision D7. Add the optional prop frontMatter?: 'list' | 'hidden' (default 'list') to MarkdownTab in components/CommandDeck/ZoneCOverviewTabs/MarkdownTab.tsx and render FrontMatterList only when entries exist and frontMatter is not 'hidden' (line 61). Add the test 'frontMatter hidden renders the body without the front matter list' to MarkdownTab.test.tsx. Other callers keep the list."
+        },
+        "items": [
+          {
+            "id": "markdown-frontmatter-hidden.ac1",
+            "title": "Given a body with front matter and frontMatter='hidden', MarkdownTab renders the body text and renders no element with data-testid markdown-front-matter.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "markdown-frontmatter-hidden.ac2",
+            "title": "Given the same body and no frontMatter prop, MarkdownTab still renders the markdown-front-matter list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wiki-page-header",
+        "title": "Render wiki front matter as a page header with a Sources list (WI-6b)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T20:18:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6388",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/wiki/WikiPageHeader.tsx",
+            "src/dashboard/frontend/src/components/wiki/__tests__/WikiPageHeader.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/wiki/__tests__/WikiPageHeader.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "WikiPageHeader.test.tsx passes",
+            "React Compiler coverage check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6 step 2 and decision D7. Load the pan-style-guide skill first. Create components/wiki/WikiPageHeader.tsx with props { title, frontMatter: WikiPage['frontMatter'] }: an h1 title, badges (data-testid wiki-badge) for type, area and each tag in that order, 'Updated <date>' when set, and a collapsed <details data-testid=\"wiki-sources\"> with summary 'Sources (<n>)' when sources exist (http/https sources are links with target _blank rel noreferrer). Follow the badge formula: no pills, no decorative colour. Write WikiPageHeader.test.tsx with the four cases."
+        },
+        "items": [
+          {
+            "id": "wiki-page-header.ac1",
+            "title": "WikiPageHeader renders the title as an h1 and wiki-badge elements in the order type, area, then each tag.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-page-header.ac2",
+            "title": "Given two sources, WikiPageHeader renders a closed details element whose summary reads 'Sources (2)', with an anchor for an https source and plain text for a non-URL source.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-page-header.ac3",
+            "title": "Given an empty sources array, WikiPageHeader renders no wiki-sources element.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wiki-sidebar",
+        "title": "Add the wiki sidebar with reading path, page list and search (WI-6c)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T20:18:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6388",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/wiki/WikiSidebar.tsx",
+            "src/dashboard/frontend/src/components/wiki/__tests__/WikiSidebar.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/wiki/__tests__/WikiSidebar.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "WikiSidebar.test.tsx passes",
+            "React Compiler coverage check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6 step 3 and decisions D5 and D9. Create components/wiki/WikiSidebar.tsx with props { index, currentPath, onNavigate, onSearch }: a nav aria-label 'Wiki contents'; a search form whose Enter calls onSearch and lists hits as buttons, 'No matches' for none and the error text on rejection; a Home button; with a reading path, part headings and numbered entry buttons with aria-current='page' on the current one plus a 'Reading path' button; without one, pagesByFolder groups. No debounce timer. Write WikiSidebar.test.tsx with the four cases."
+        },
+        "items": [
+          {
+            "id": "wiki-sidebar.ac1",
+            "title": "Given an index with a two-part reading path, WikiSidebar renders both part headings and numbered entries, and marks the current page's entry with aria-current='page'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-sidebar.ac2",
+            "title": "Given an index with no reading path, WikiSidebar renders the pages grouped under their folder headings.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-sidebar.ac3",
+            "title": "When the user types a query and presses Enter, WikiSidebar calls onSearch once and renders each hit; a click on a hit calls onNavigate with its path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-sidebar.ac4",
+            "title": "Given onSearch resolves to an empty list it shows 'No matches', and given it rejects it shows the error message.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wiki-view",
+        "title": "Build WikiView: toolbar, page, links, Previous/Next and Backlinks (WI-6d)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T20:18:54Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6388",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/wiki/WikiView.tsx",
+            "src/dashboard/frontend/src/components/wiki/__tests__/WikiView.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/wiki/__tests__/WikiView.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "WikiView.test.tsx passes",
+            "React Compiler coverage check exits 0",
+            "lint:manual-memo exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-9",
+            "FR-10",
+            "FR-12",
+            "FR-16",
+            "FR-18",
+            "NFR-4",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "wiki-pane"
+          ],
+          "parallelSafeReason": "Creates two new files that no other item touches; it runs after its blockers finish."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6 step 4 and decisions D5 to D9 and D11. Create components/wiki/WikiView.tsx with the WikiViewProps interface from the PRD; load the index and the current page through useQuery keyed on source.key; subscribe to source changes in a useEffect and invalidate both queries; render the toolbar (Back, Forward, breadcrumb, Edit this page, Full viewer for okf), WikiSidebar, WikiPageHeader, MarkdownTab with frontMatter='hidden' and the nav footer stripped when a reading path exists, Previous/Next and Backlinks; supply a DocLinkNavigatorProvider whose openFile routes wiki Markdown links to onNavigate and raw/ links to onOpenSource. No imports from components/Stage, lib/panesStore or explorer-rpc (NFR-5); no useMemo or useCallback. Write WikiView.test.tsx with the cases the PRD lists."
+        },
+        "items": [
+          {
+            "id": "wiki-view.ac1",
+            "title": "Given a wiki source, WikiView shows the home page first and renders front matter through WikiPageHeader with no markdown-front-matter element.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-view.ac2",
+            "title": "When a body link to another wiki page is clicked, WikiView calls onNavigate with its wiki path and fragment; when a link into raw/ is clicked, it calls onOpenSource and does not call onNavigate.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-view.ac3",
+            "title": "Given a wiki with a reading path, WikiView renders Previous and Next in reading-path order and does not render the generated navigation footer text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-view.ac4",
+            "title": "WikiView renders a Backlinks section listing the pages that link to the current page, and calling the captured subscribe callback refetches the index.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-view.ac5",
+            "title": "WikiView hides Edit this page when onEdit is absent and shows Full viewer only for an okf wiki.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wiki-pane",
+        "title": "Bind WikiView to the Stage as the wiki tab, with pop-out support (WI-6e)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T20:18:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6388",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/wiki/WikiPane.tsx",
+            "src/dashboard/frontend/src/components/wiki/WikiPaneSlot.tsx",
+            "src/dashboard/frontend/src/components/Stage/renderPane.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/poppable.ts",
+            "src/dashboard/frontend/src/components/wiki/__tests__/WikiPane.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/poppable.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/wiki/__tests__/WikiPane.test.tsx src/components/Stage/paneWindows/__tests__/poppable.test.ts",
+            "npm run typecheck",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "WikiPane.test.tsx and poppable.test.ts pass",
+            "typecheck exits 0",
+            "React Compiler coverage check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-12",
+            "FR-13",
+            "FR-17",
+            "FR-18"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6 steps 5 to 7 and decisions D10 and D18. Create components/wiki/WikiPane.tsx (source from explorerWikiSource, history through useDocHistoryStore push/step/selectCanStep, onEdit and onOpenSource through deck.openBeside, Full viewer via openPath in the dashboard and window.open in a popout: deck) and components/wiki/WikiPaneSlot.tsx (lazy + Suspense like CodePaneSlot). Add case 'wiki' to renderPane.tsx before default, and add 'wiki' to POPPABLE_PANE_TYPES in poppable.ts. Write WikiPane.test.tsx with the six cases the PRD lists (including the raw/ source case) and add 'a wiki pane is poppable' to poppable.test.ts."
+        },
+        "items": [
+          {
+            "id": "wiki-pane.ac1",
+            "title": "When WikiView calls onNavigate, WikiPane records the previous page in the doc history and updates the pane's wikiPath; Back returns to the previous page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-pane.ac2",
+            "title": "When Edit this page is clicked, WikiPane calls deck.openBeside with the explorer path, view 'edit' and besidePaneId set to the wiki pane's id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-pane.ac3",
+            "title": "A wiki pane with no wikiRootId renders the text 'No wiki', and paneWindowTarget returns { kind: 'pane' } for a wiki pane with no issue id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-pane.ac4",
+            "title": "Given ctx.workspaceId 'popout:p1', Full viewer calls window.open with '/knowledge'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-pane.ac5",
+            "title": "When WikiView calls onOpenSource for raw/notes/a.md, WikiPane calls deck.openBeside with that explorer path, preview true and besidePaneId set to the wiki pane's id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "files-menu-browse",
+        "title": "Offer Browse as wiki / Browse in OKF in the Files context menu (WI-7)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T20:18:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6388",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/explorer/menu/ExplorerContextMenu.tsx",
+            "src/dashboard/frontend/src/components/explorer/ExplorerPane.tsx",
+            "src/dashboard/frontend/src/components/explorer/menu/__tests__/ExplorerContextMenu.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/explorer/menu/__tests__/ExplorerContextMenu.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "ExplorerContextMenu.test.tsx passes including the Browse as wiki describe block",
+            "typecheck exits 0",
+            "lint:manual-memo exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7 and decision D17. In ExplorerContextMenu.tsx add the optional props wikiFor and onBrowseWiki and render the 'Browse as wiki' (karpathy) or 'Browse in OKF' (okf) item after 'Open in browser' for a single Markdown file or folder inside a detected wiki. In ExplorerPane.tsx inside ExplorerFiles: query ['wiki-roots', rootId] with staleTime 60000, define wikiFor and browseWiki as plain functions (no useMemo/useCallback; the manual-memo baseline of 21 must not grow), pass them to the menu, and invalidate ['wiki-roots', rootId] in onResync only. Add the seven menu tests in a new describe block of ExplorerContextMenu.test.tsx."
+        },
+        "items": [
+          {
+            "id": "files-menu-browse.ac1",
+            "title": "Given wikiFor returns a karpathy wiki, the context menu of a single Markdown file shows 'Browse as wiki'; given an okf wiki it shows 'Browse in OKF'; a folder in a wiki shows the item too.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "files-menu-browse.ac2",
+            "title": "The menu shows no browse item for a non-Markdown file, for a path where wikiFor returns null, or for a multi-selection.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "files-menu-browse.ac3",
+            "title": "When the item is selected, the menu calls onBrowseWiki with the path and 'file' or 'dir'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "files-menu-browse.ac4",
+            "title": "UAT (isolated Playwright profile, AC-11 steps 1-4): right-clicking wiki/overview.md opens a wiki tab; clicking 'people' shows people-and-roles.md in the same tab and Back returns; the 'source' link opens raw/notes/a.md beside the tab; search with Enter lists the second page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "files-menu-browse.ac5",
+            "title": "UAT (isolated Playwright profile, AC-11 steps 6-7): 'Open in new window' on the wiki tab renders the wiki in the pane window; an SVG image with its caption and a mermaid fence in wiki/overview.md render in the wiki tab, and a click on the image opens it enlarged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "knowledge-card",
+        "title": "Show a Knowledge card on Project home (WI-8)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T20:18:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6388",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/KnowledgeHomeCard.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/KnowledgeHomeCard.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/HomePane/KnowledgeHomeCard.test.tsx src/components/Stage/ProjectHome.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "KnowledgeHomeCard.test.tsx and ProjectHome.test.tsx pass",
+            "typecheck exits 0",
+            "lint:manual-memo exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15",
+            "FR-18"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-8. Create components/Stage/HomePane/KnowledgeHomeCard.tsx: query wikiRoots('project:<key>') with staleTime 60000, render nothing while loading, on error or with no wikis, else a section aria-label 'Knowledge' in the BrowserHomeCard markup pattern with one row per wiki (label, 'OKF bundle' or 'Wiki' badge, Browse button, and a Full viewer link for okf). In ProjectHome.tsx render it after the BrowserHomeCard block and open a wiki pane through api.openPane. Mock KnowledgeHomeCard in ProjectHome.test.tsx. Write KnowledgeHomeCard.test.tsx with the four cases."
+        },
+        "items": [
+          {
+            "id": "knowledge-card.ac1",
+            "title": "Given wikiRoots resolves to no wikis, KnowledgeHomeCard renders nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "knowledge-card.ac2",
+            "title": "Given one karpathy wiki and one okf bundle, KnowledgeHomeCard renders two rows with the badges 'Wiki' and 'OKF bundle', and shows Full viewer only on the okf row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "knowledge-card.ac3",
+            "title": "When Browse is clicked, the card calls onBrowse with that wiki's WikiRef.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "knowledge-card.ac4",
+            "title": "ProjectHome.test.tsx passes unchanged apart from the added KnowledgeHomeCard mock.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "knowledge-card.ac5",
+            "title": "UAT (AC-11 step 5): on the second scratch project's home the Knowledge card lists the bundle, and Browse opens a wiki tab on index.md whose sidebar lists the concept page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-user",
+        "title": "Document wiki browsing in the user docs and changelog (WI-9 parts 1-4, 7)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T20:18:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6388",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/knowledge.mdx",
+            "features/file-explorer.mdx",
+            "features/dashboard-views.mdx",
+            "features/mission-control.mdx",
+            "changelog.d/pan-6388.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14",
+            "FR-15",
+            "FR-17",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-9 steps 1, 2, 3, 4 and 7. Add the section '## Browse a wiki or bundle in the dashboard' before '## Dashboard Knowledge page' in configuration/knowledge.mdx with the content the PRD lists, plus one pointer sentence in the Dashboard Knowledge page section; add the Browse as wiki sentence to '## File actions' in features/file-explorer.mdx; add the Knowledge card sentence to '## Knowledge' in features/dashboard-views.mdx; add wiki tabs to '### A tab in its own window' in features/mission-control.mdx; create changelog.d/pan-6388.md with the PRD's entry. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-user.ac1",
+            "title": "configuration/knowledge.mdx contains the heading '## Browse a wiki or bundle in the dashboard' and states that browsing needs no install and no network, and that search needs a git repository.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac2",
+            "title": "features/file-explorer.mdx contains 'Browse as wiki' with a link to /configuration/knowledge#browse-a-wiki-or-bundle-in-the-dashboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac3",
+            "title": "features/dashboard-views.mdx contains a sentence naming the Knowledge card on Project home, and features/mission-control.mdx contains 'wiki tabs' in its '### A tab in its own window' section.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac4",
+            "title": "changelog.d/pan-6388.md exists with a '#### New' entry, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-architecture",
+        "title": "Document the wiki RPCs and knowledge root in the architecture doc (WI-9 parts 5-6)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T20:18:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6388",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "packages/contracts/src/explorer.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-9 steps 5 and 6. In docs/DASHBOARD-ARCHITECTURE.md add rows for pan.wikiRoots and pan.wikiIndex to the explorer method table (near line 4102) and a paragraph '**Wiki browse (PAN-6388).**' after the table covering the { rootId, basePath } address, the knowledge:<projectKey> root and its two guards (wiki root, inside home), that src/lib/wiki/ is shared with the pan wiki verbs, the wiki pane type and its spec fields, and the WikiSource seam. In packages/contracts/src/explorer.ts line 10 extend the ExplorerRootId comment with knowledge:<projectKey>."
+        },
+        "items": [
+          {
+            "id": "docs-architecture.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains table rows for pan.wikiRoots and pan.wikiIndex and a paragraph starting '**Wiki browse (PAN-6388).**' that names resolveProjectBundle and the WikiSource seam.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-architecture.ac2",
+            "title": "The ExplorerRootId comment in packages/contracts/src/explorer.ts contains \"knowledge:<projectKey>\" as a read-only OKF bundle root.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-architecture.ac3",
+            "title": "npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ci-test-list",
+        "title": "Add the eight new frontend test files to the CI test list (WI-10)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T20:18:54Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6388",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/run-frontend-test-subset.mjs --dry-run"
+          ],
+          "expected_outputs": [
+            "the dry run lists the eight new wiki and Knowledge card test files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14",
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-10 and decision D19. Insert the eight new frontend test paths listed in the PRD into scripts/frontend-test-subset.txt, each beside its alphabetical neighbours, without re-sorting or removing any existing line. The extended test files are already listed and need no line."
+        },
+        "items": [
+          {
+            "id": "ci-test-list.ac1",
+            "title": "node scripts/run-frontend-test-subset.mjs --dry-run prints all eight new test file paths.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-test-list.ac2",
+            "title": "git diff --stat on scripts/frontend-test-subset.txt shows 8 insertions and 0 deletions.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "knowledge-root",
+        "to": "wiki-rpc-handlers",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-contracts",
+        "to": "wiki-rpc-handlers",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-contracts",
+        "to": "wiki-model",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-contracts",
+        "to": "wiki-pane-type",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-contracts",
+        "to": "wiki-page-header",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-rpc-handlers",
+        "to": "wiki-source",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-model",
+        "to": "wiki-source",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-model",
+        "to": "wiki-sidebar",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-model",
+        "to": "wiki-view",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-model",
+        "to": "files-menu-browse",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-source",
+        "to": "wiki-sidebar",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-source",
+        "to": "wiki-view",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-source",
+        "to": "wiki-pane",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-source",
+        "to": "files-menu-browse",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-source",
+        "to": "knowledge-card",
+        "type": "blocks"
+      },
+      {
+        "from": "markdown-frontmatter-hidden",
+        "to": "wiki-view",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-page-header",
+        "to": "wiki-view",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-sidebar",
+        "to": "wiki-view",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-view",
+        "to": "wiki-pane",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-pane",
+        "to": "files-menu-browse",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-pane",
+        "to": "knowledge-card",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-pane-type",
+        "to": "wiki-pane",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-pane-type",
+        "to": "files-menu-browse",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-pane-type",
+        "to": "knowledge-card",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-model",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-pane-type",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-source",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-page-header",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-sidebar",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-view",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-pane",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "knowledge-card",
+        "to": "ci-test-list",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}

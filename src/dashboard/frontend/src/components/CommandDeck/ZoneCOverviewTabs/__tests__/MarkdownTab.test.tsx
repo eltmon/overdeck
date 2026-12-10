@@ -31,12 +31,16 @@ function deckValue(): StageDeckContextValue {
   };
 }
 
-function renderTab(body: string, docLocation?: { rootId: string; path: string }) {
+function renderTab(
+  body: string,
+  docLocation?: { rootId: string; path: string },
+  frontMatter?: 'list' | 'hidden',
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <StageDeckProvider value={deckValue()}>
-        <MarkdownTab body={body} docLocation={docLocation} />
+        <MarkdownTab body={body} docLocation={docLocation} frontMatter={frontMatter} />
       </StageDeckProvider>
     </QueryClientProvider>,
   );
@@ -125,6 +129,13 @@ describe('MarkdownTab front matter (PAN-5427)', () => {
       expect(p.textContent).not.toContain('title: Mission Control');
     }
     expect(document.querySelector('hr')).toBeNull();
+  });
+
+  it('frontMatter hidden renders the body without the front matter list', () => {
+    renderTab(MISSION_CONTROL_BODY, undefined, 'hidden');
+
+    expect(screen.queryByTestId('markdown-front-matter')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Mission Control' })).toBeInTheDocument();
   });
 
   it('still renders a mid-document "---" as an hr and skips the front matter list', () => {

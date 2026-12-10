@@ -7,6 +7,7 @@ import { AgentPane } from './panes/AgentPane'
 import { BrowserPane } from './panes/BrowserPane'
 import { EditorPane } from './panes/EditorPane'
 import { CodePaneSlot } from '../explorer/code/CodePaneSlot'
+import { WikiPaneSlot } from '../wiki/WikiPaneSlot'
 import type { StageContext, PaneWrapperProps } from './types'
 import styles from './stage.module.css'
 
@@ -43,6 +44,8 @@ export function renderPane(pane: WorkspacePane, ctx: StageContext) {
       return <EditorPane pane={pane} ctx={ctx} />
     case 'code':
       return <CodePaneSlot pane={pane} ctx={ctx} />
+    case 'wiki':
+      return <WikiPaneSlot pane={pane} ctx={ctx} />
     default:
       return <PanePlaceholder pane={pane} ctx={ctx} />
   }

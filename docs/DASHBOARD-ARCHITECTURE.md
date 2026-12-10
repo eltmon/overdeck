@@ -4100,6 +4100,30 @@ t3code).
 | `pan.explorerDelete` | write | PAN-5187 | Move paths to the Overdeck trash |
 | `pan.explorerRestore` | write | PAN-5187 | Move a trash entry back to its path |
 | `pan.explorerBeginEdit` | write | PAN-5191 | Reuse the project's open edit workspace or create `scratch/edit-<slug>` |
+| `pan.wikiRoots` | read | PAN-6388 | The wikis under a root, three folder levels deep; a project root also lists its OKF bundle |
+| `pan.wikiIndex` | read | PAN-6388 | One wiki's kind, pages with front matter, links and reading path; `NOT_FOUND` for a folder that is not a wiki |
+
+**Wiki browse (PAN-6388).** A wiki is addressed as `{ rootId, basePath }`: an
+explorer root and the wiki folder's root-relative path (`''` is the root
+itself), so the wiki tab reads pages, images, link targets, search results and
+change events through the explorer methods above. The handlers live in
+`ws-rpc-wiki.ts` and call the async scan in `src/lib/wiki/`, the same module
+the `pan wiki` verbs use. A project's OKF bundle that lies outside the project
+folder is reached through a fourth root kind, `knowledge:<projectKey>`:
+read-only (`resolveInsideRoot` refuses writes with `EDIT_WORKSPACE_REQUIRED`)
+and never shown in the Files tree. `resolveProjectBundle` (`roots.ts`) is its
+one resolver, shared with `pan.wikiRoots`: it takes the realpath of the bundle
+from `resolveKnowledgeBundleRoot` and returns it only when the folder is a wiki
+root (`index.md` and `log.md`) inside the operator's real home directory;
+otherwise the root is `ROOT_NOT_FOUND`. Neither method has an
+`RPC_METHOD_SCOPES` row, so only `admin` credentials reach them, like every
+`pan.explorer*` method. On the frontend the `wiki` pane type carries
+`wikiRootId`, `wikiBasePath`, `wikiKind`, `wikiPath`, `wikiFragment` and
+`wikiNonce`; one wiki tab per wiki per deck, and it can open in a pane window.
+`WikiView` reads a wiki only through the `WikiSource` interface
+(`components/wiki/wikiSource.ts`), whose dashboard implementation is backed by
+the explorer methods, so the view does not depend on the Stage or the pane
+store.
 
 Errors are `PanRpcError`s whose `code` is one of `EXPLORER_ERROR_CODES`:
 `ROOT_NOT_FOUND`, `PATH_OUTSIDE_ROOT`, `PATH_IN_GIT_DIR`, `NOT_FOUND`,

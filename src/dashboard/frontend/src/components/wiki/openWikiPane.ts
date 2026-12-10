@@ -1,0 +1,29 @@
+// Open or navigate the wiki tab (PAN-6388, D4). One wiki tab per wiki per
+// deck: addPane focuses the existing tab for the same (root, base path), and
+// a requested page then moves that tab to it.
+
+import type { WikiRef } from '@overdeck/contracts'
+import { usePanesStore, type PaneId } from '../../lib/panesStore'
+
+let nonceSeq = 0
+
+/** Open (or focus) the wiki tab for `wiki` in `deckKey`, on `wikiPath` when given. Returns the pane id. */
+export function openWikiPane(deckKey: string, wiki: WikiRef, wikiPath?: string): PaneId {
+  const store = usePanesStore.getState()
+  const paneId = store.addPane(deckKey, {
+    paneType: 'wiki',
+    label: wiki.label,
+    wikiRootId: wiki.rootId,
+    wikiBasePath: wiki.basePath,
+    wikiKind: wiki.kind,
+    ...(wikiPath ? { wikiPath } : {}),
+  })
+  // addPane focused an existing tab for the same wiki: move it to the requested page.
+  if (wikiPath) store.updatePane(deckKey, paneId, { wikiPath, wikiFragment: undefined, wikiNonce: ++nonceSeq })
+  return paneId
+}
+
+/** Show another page in a wiki tab. */
+export function navigateWikiPane(deckKey: string, paneId: PaneId, wikiPath: string, fragment?: string): void {
+  usePanesStore.getState().updatePane(deckKey, paneId, { wikiPath, wikiFragment: fragment, wikiNonce: ++nonceSeq })
+}

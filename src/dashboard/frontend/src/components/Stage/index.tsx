@@ -96,6 +96,7 @@ const PANE_LABELS: Record<PaneType, string> = {
   browser: 'Web',
   editor: 'Editor',
   code: 'File',
+  wiki: 'Wiki',
 }
 
 /** A bare Claude Code session UUID, the `<session-id>.jsonl` file stem. */
