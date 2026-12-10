@@ -59,3 +59,5 @@ Shipped, deployed and closed:
 Learnings in state.md: a deploy restart that lands at the same moment as a planning→work handoff killed the PAN-6356 spawn; a plain `pan start` recovered it. A `pan tell` reply arrives in the other conversation's transcript, so read that transcript every tick while waiting.
 
 Stopped idle: nothing in flight, nothing released, and auto-pickup is off.
+
+After the stop, I ran three reloads for the Bots Together lead's merges: PAN-6363 and PAN-6364 (a6a8e90d0), PAN-6367 (033766b00) and PAN-6365 (e4a259d4b). PAN-6365 looked stuck to the lead, but it was in the merge train's normal 5-minute cooldown after its last CI check finished. Stopped idle again at tick 698.
