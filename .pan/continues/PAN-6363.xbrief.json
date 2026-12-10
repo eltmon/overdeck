@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6363",
   "created": "2026-12-09T23:51:10.947Z",
-  "updated": "2026-12-10T00:10:27.114Z",
+  "updated": "2026-12-10T00:19:57.606Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "wi4a-sender-routes.ac6": {
       "status": "completed",
       "doneAt": "2026-12-10T00:10:27.114Z"
+    },
+    "wi4b-bot-routes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6363",
+      "claimedAt": "2026-12-10T00:19:57.606Z"
     }
   }
 }
