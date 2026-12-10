@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6366",
   "created": "2026-12-10T02:40:24.603Z",
-  "updated": "2026-12-10T02:50:47.323Z",
+  "updated": "2026-12-10T02:50:51.787Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -176,6 +176,11 @@
     "readme-grok-bot.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T02:50:47.323Z"
+    },
+    "docs-mcp": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6366",
+      "claimedAt": "2026-12-10T02:50:51.787Z"
     }
   }
 }
