@@ -1,12 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T17:10:01Z · model: claude-opus-5-5 · open: 810_
+_Last sequenced: 2026-12-10T17:43:51Z · model: claude-opus-5-5 · open: 810_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6385 | S | medium | ok |  |  | pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names. |
-| 1 | PAN-6386 | M | high | ok |  |  | Backgrounded Bash cards show nothing for minutes during long gates; tail backgroundOutputPath live and stop agents piping gates to tail. |
+| 1 | PAN-6386 | M | high | ok |  |  | Merged via PR #6407 and closed out; backgrounded Bash cards now tail live output. Awaiting verification on main, not pickable. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -824,7 +824,7 @@ New in-pipeline issue with a live workspace and no prior rank, so it is pinned a
 
 ### PAN-6386 (rank 1)
 
-New in-pipeline issue with no prior rank, so it is pinned at rank 1; its substrate-improvement label sets a high floor, and live gate output removes minutes of blind waiting while operators watch work agents.
+Rank unchanged: the issue left the pipeline because PR #6407 merged and close-out ran, so it keeps its pinned rank until the manifest drops it and needs no pickup.
 
 ### PAN-5566 (rank 7)
 
@@ -1145,7 +1145,7 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T17:10:01Z",
+  "generatedAt": "2026-12-10T17:43:51Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 810,
@@ -1171,8 +1171,8 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "score": 70,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Backgrounded Bash cards show nothing for minutes during long gates; tail backgroundOutputPath live and stop agents piping gates to tail.",
-      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; its substrate-improvement label sets a high floor, and live gate output removes minutes of blind waiting while operators watch work agents.",
+      "why": "Merged via PR #6407 and closed out; backgrounded Bash cards now tail live output. Awaiting verification on main, not pickable.",
+      "rationale": "Rank unchanged: the issue left the pipeline because PR #6407 merged and close-out ran, so it keeps its pinned rank until the manifest drops it and needs no pickup.",
       "gate": "auto",
       "planning": "auto"
     },
