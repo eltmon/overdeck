@@ -1,11 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T13:34:03Z · model: claude-opus-5-5 · open: 793_
+_Last sequenced: 2026-12-10T14:05:08Z · model: claude-opus-5-5 · open: 797_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6382 | S | medium | ok |  |  | Document viewers inherit ChatMarkdown's 50k-char chat guard, so 212 large PRDs show as raw text; lift the limit for PrdViewer/MarkdownTab. |
+| 1 | PAN-6386 | M | high | ok |  |  | Backgrounded Bash cards show nothing for minutes during long gates; tail backgroundOutputPath live and stop agents piping gates to tail. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -290,6 +291,7 @@ _Last sequenced: 2026-12-10T13:34:03Z · model: claude-opus-5-5 · open: 793_
 | 208 | PAN-5897 | M | medium | ok |  |  | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
 | 209 | PAN-6180 | S | medium | ok |  |  | 3 CodeRabbit findings on merged PAN-6168 PR #6179; 1 Major: Home composer card can misplace slash and mention menus. |
 | 210 | PAN-6376 | S | medium | ok |  |  | Bots page and Connect a bot show 'Grok through the xAI API' as a run-now option; both blockers (PAN-6367, PAN-6365) merged. |
+| 211 | PAN-6384 | XS | medium | ok |  | PAN-6382 | Follow-up to PAN-6382: measure PRD document-variant open latency (NFR-1) on a dashboard that resolves projects; lower limit if 5 s missed. |
 | 213 | PAN-3508 | S | high | ok |  |  | pan reload deletes the generation the global pan link points at, so the CLI vanishes mid-deploy for anyone invoking from elsewhere. |
 | 214 | PAN-3303 | S | high | ok |  |  | An empty registered-projects 200 is treated as authoritative, latching Command Deck at 'Unknown project' until a manual page reload. |
 | 215 | PAN-4364 | S | medium | ok |  |  | GPT-6 catalog: gpt-6-sol misclassed frontier and OpenAI tierModels still remap to GPT-5.6; prerequisites have closed |
@@ -603,7 +605,9 @@ _Last sequenced: 2026-12-10T13:34:03Z · model: claude-opus-5-5 · open: 793_
 | 587 | PAN-4409 | M | medium | ok |  |  | Overdeck integration on OKF v0.2.0 (injector trust tiers, new verbs); blocked on external eltmon/okf#9 |
 | 588 | PAN-4410 | M | medium | ok |  | PAN-4409 | Migrate eltmon/overdeck-knowledge to OKF v0.2 and refresh stale concepts; last link in the OKF chain |
 | 589 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
+| 589 | PAN-6388 | L | medium | ok |  |  | Detect Karpathy-style wikis and OKF bundles and browse them as a site (links, history, backlinks, search) instead of per-file previews. |
 | 590 | PAN-4878 | XS | low | ok |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
+| 590 | PAN-6387 | M | medium | ok |  |  | Add Open in new window to dashboard tabs (file, Browser, conversation), reusing the detachable-terminal path; state stays live. |
 | 591 | PAN-1754 | M | medium | ok |  |  | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
 | 593 | PAN-1750 | M | medium | ok |  |  | UAT assembly/conflict agent |
 | 594 | PAN-1748 | M | medium | ok |  |  | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
@@ -804,6 +808,10 @@ _Last sequenced: 2026-12-10T13:34:03Z · model: claude-opus-5-5 · open: 793_
 ### PAN-6382 (rank 1)
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is a contained frontend fix with clear acceptance criteria that makes about a fifth of all PRDs readable in the PRD tab.
+
+### PAN-6386 (rank 1)
+
+New in-pipeline issue with no prior rank, so it is pinned at rank 1; its substrate-improvement label sets a high floor, and live gate output removes minutes of blind waiting while operators watch work agents.
 
 ### PAN-5566 (rank 7)
 
@@ -1117,10 +1125,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 
 New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
 
-### PAN-5971 (rank 19)
-
-New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1128,10 +1132,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T13:34:03Z",
+  "generatedAt": "2026-12-10T14:05:08Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 793,
+  "openCount": 797,
   "nodes": [
     {
       "issue": "PAN-6382",
@@ -1143,6 +1147,19 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "dependsOn": [],
       "why": "Document viewers inherit ChatMarkdown's 50k-char chat guard, so 212 large PRDs show as raw text; lift the limit for PrdViewer/MarkdownTab.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is a contained frontend fix with clear acceptance criteria that makes about a fifth of all PRDs readable in the PRD tab.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6386",
+      "rank": 1,
+      "size": "M",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Backgrounded Bash cards show nothing for minutes during long gates; tail backgroundOutputPath live and stop agents piping gates to tail.",
+      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; its substrate-improvement label sets a high floor, and live gate output removes minutes of blind waiting while operators watch work agents.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4819,6 +4836,21 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "dependsOn": [],
       "why": "Bots page and Connect a bot show 'Grok through the xAI API' as a run-now option; both blockers (PAN-6367, PAN-6365) merged.",
       "rationale": "Rank raised from 217 to 210 because its last blocker, PAN-6365, merged in PR #6378, so it is now startable.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6384",
+      "rank": 211,
+      "size": "XS",
+      "importance": "medium",
+      "score": 44,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6382"
+      ],
+      "why": "Follow-up to PAN-6382: measure PRD document-variant open latency (NFR-1) on a dashboard that resolves projects; lower limit if 5 s missed.",
+      "rationale": "New issue; a small verification checkpoint that can only run after PAN-6382 merges, so it sits just behind that work in the medium tier.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -8763,6 +8795,19 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "planning": "auto"
     },
     {
+      "issue": "PAN-6388",
+      "rank": 589,
+      "size": "L",
+      "importance": "medium",
+      "score": 44,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Detect Karpathy-style wikis and OKF bundles and browse them as a site (links, history, backlinks, search) instead of per-file previews.",
+      "rationale": "New self-contained feature with a clear proposal; ranked beside the OKF v0.2 integration work it builds on, below substrate and pipeline fixes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4878",
       "rank": 590,
       "size": "XS",
@@ -8774,6 +8819,19 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "rationale": "Its blocker PAN-4852 has closed, so the dependency is cleared; rank holds because nothing else about the issue changed.",
       "gate": "auto",
       "planning": "skip"
+    },
+    {
+      "issue": "PAN-6387",
+      "rank": 590,
+      "size": "M",
+      "importance": "medium",
+      "score": 42,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Add Open in new window to dashboard tabs (file, Browser, conversation), reusing the detachable-terminal path; state stays live.",
+      "rationale": "New self-contained UI feature with clear acceptance criteria and prior art to reuse; useful but not on the shipping path, so mid-tier.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-1754",
@@ -11732,6 +11790,13 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "confidence": 1
     },
     {
+      "from": "PAN-4409",
+      "to": "PAN-6388",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
       "from": "PAN-4418",
       "to": "PAN-4419",
       "type": "unblocks",
@@ -12437,6 +12502,13 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6382",
+      "to": "PAN-6384",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
     },
     {
       "from": "PAN-750",
