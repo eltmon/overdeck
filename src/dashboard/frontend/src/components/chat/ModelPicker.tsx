@@ -424,10 +424,12 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
 
   useEffect(() => {
     if (!followProviderDefault || !providerHarnessesLoaded || showHarnessModelPermutations) return;
+    // A harness-labeled row (e.g. "— Antigravity") is an explicit harness pick; the provider default must not revert it.
+    if (selectedModel?.harness !== undefined) return;
     if (!selectedProviderHarness || selectedProviderHarness === harness || !onHarnessChange) return;
     onHarnessChange(selectedProviderHarness);
     saveStoredHarness(selectedProviderHarness);
-  }, [followProviderDefault, providerHarnessesLoaded, showHarnessModelPermutations, selectedProviderHarness, harness, onHarnessChange]);
+  }, [followProviderDefault, providerHarnessesLoaded, showHarnessModelPermutations, selectedModel?.harness, selectedProviderHarness, harness, onHarnessChange]);
 
   // Show provider sidebar when there are multiple AI providers
   const showProviderSidebar = groups.length > 1;
