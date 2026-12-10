@@ -14,6 +14,8 @@ export const WikiRef = Schema.Struct({
   kind: WikiKind,
   /** A short name for menus and tab labels: the wiki folder's name, or the project name for a root-level wiki. */
   label: Schema.String,
+  /** True for the project's configured OKF bundle (knowledge_repo or .okf.yml); the Extract button needs it (PAN-6405). */
+  bundle: Schema.optional(Schema.Boolean),
 })
 export type WikiRef = typeof WikiRef.Type
 

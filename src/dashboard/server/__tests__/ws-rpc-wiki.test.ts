@@ -91,6 +91,7 @@ describe('listWikis', () => {
   it('lists a wiki folder inside the root with its base path and label', async () => {
     const wikis = await listWikis(root('issue', projectPath));
     expect(wikis).toContainEqual({ rootId: 'issue:PAN-1', basePath: 'docs/wiki', kind: 'karpathy', label: 'wiki' });
+    expect(wikis.every((w) => w.bundle === undefined)).toBe(true);
   });
 
   it("marks the project's in-tree bundle as okf", async () => {
@@ -98,15 +99,21 @@ describe('listWikis', () => {
     const wikis = await listWikis(root('project', projectPath));
     expect(wikis).toEqual([
       { rootId: 'project:p', basePath: 'docs/wiki', kind: 'karpathy', label: 'wiki' },
-      { rootId: 'project:p', basePath: 'knowledge', kind: 'okf', label: 'knowledge' },
+      { rootId: 'project:p', basePath: 'knowledge', kind: 'okf', label: 'knowledge', bundle: true },
     ]);
   });
 
   it('adds an out-of-tree bundle as a knowledge: wiki with an empty base path', async () => {
     mocks.resolveProjectBundle.mockResolvedValue(outsideBundle);
     const wikis = await listWikis(root('project', projectPath));
-    expect(wikis).toContainEqual({ rootId: 'knowledge:p', basePath: '', kind: 'okf', label: 'proj-knowledge' });
+    expect(wikis).toContainEqual({ rootId: 'knowledge:p', basePath: '', kind: 'okf', label: 'proj-knowledge', bundle: true });
     expect(wikis).toHaveLength(3);
+  });
+
+  it('appends the project\'s in-tree bundle when the scan did not find it', async () => {
+    mocks.resolveProjectBundle.mockResolvedValue(join(projectPath, 'deep', 'a', 'b', 'kb'));
+    const wikis = await listWikis(root('project', projectPath));
+    expect(wikis).toContainEqual({ rootId: 'project:p', basePath: 'deep/a/b/kb', kind: 'okf', label: 'kb', bundle: true });
   });
 
   it('adds no bundle entry for an issue root', async () => {
