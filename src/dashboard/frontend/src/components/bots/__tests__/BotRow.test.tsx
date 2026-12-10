@@ -29,7 +29,12 @@ vi.mock('../../Settings/anywhere/anywhereApi', async (importOriginal) => ({
 import { DialogProvider } from '../../DialogProvider';
 import type { McpSignIn, McpSignInApproval } from '../../Settings/anywhere/anywhereApi';
 import type { ConnectorAccessRequestRow, ConnectorRow } from '../../Settings/anywhere/botsApi';
-import { claudeAddConnectorLink, GROK_BOT_PUBLIC_LIVE_STATUS, type BotPlatform } from '../../Settings/anywhere/botSnippets';
+import {
+  BOT_TASKS_INSTRUCTIONS,
+  claudeAddConnectorLink,
+  GROK_BOT_PUBLIC_LIVE_STATUS,
+  type BotPlatform,
+} from '../../Settings/anywhere/botSnippets';
 import type { BotRowGroup } from '../botAttribution';
 import type { MachineFacts } from '../botModel';
 import { BotRow, type BotRowProps } from '../BotRow';
@@ -309,6 +314,10 @@ describe('BotRow', () => {
     expect(screen.queryByText(/approve the Needs-you card/)).toBeNull();
     expect(screen.getByText('Waiting for ChatGPT to sign in. You can leave this page.')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Add to Claude' })).toBeNull();
+    const steps = screen.getByText(`Under Connection, enter the Server URL ${url}.`).closest('ol');
+    const tasks = screen.getByTestId('bot-tasks-setup');
+    expect(steps!.compareDocumentPosition(tasks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(tasks).getByLabelText('Task instructions')).toHaveValue(BOT_TASKS_INSTRUCTIONS);
   });
 
   it('address on claude offers Add to Claude with the address and name filled in (PAN-6236 FR-1)', () => {
@@ -331,10 +340,12 @@ describe('BotRow', () => {
     expect(screen.getByText('Grok Bot signs in with OAuth on first use. Approve it here.')).toBeInTheDocument();
     expect(screen.getByText(GROK_BOT_PUBLIC_LIVE_STATUS)).toBeInTheDocument();
     expect(screen.queryByText(/has not been verified live/)).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('bot-tasks-setup')).getByLabelText('Task instructions')).toHaveValue(BOT_TASKS_INSTRUCTIONS);
     unmount();
     renderRow('xai-api', { flow: flow({ phase: 'address', value: url }) });
     expect(screen.getByText(/pan mcp oauth issue --name 'xAI API' --level read/)).toBeInTheDocument();
     expect(screen.getByText(/api\.x\.ai/)).toBeInTheDocument();
+    expect(screen.queryByTestId('bot-tasks-setup')).toBeNull();
   });
 
   it('prompt: shows the prompt in a named region with Copy again', () => {

@@ -2,6 +2,11 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { relayHostnameFor } from '../../../packages/contracts/src/mcp-relay.ts';
+import {
+  BOT_TASKS_INSTRUCTIONS,
+  BOT_TASKS_LEVEL_NOTE,
+  botTaskSchedule,
+} from '../../../src/dashboard/frontend/src/components/Settings/anywhere/botSnippets';
 
 // PAN-6237 WI-11: the Claude directory submission material. Each portal field is a
 // `### <Field>` heading followed by one fenced `text` block (D-9).
@@ -66,5 +71,23 @@ describe('integrations/claude/SUBMISSION.md', () => {
 
   it('contains no email address', () => {
     expect(submission).not.toMatch(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+  });
+});
+
+describe('integrations/claude/README.md (PAN-6366)', () => {
+  const readme = readFileSync(new URL('../../../integrations/claude/README.md', import.meta.url), 'utf-8');
+
+  it('names the submission material and links the Claude setup', () => {
+    expect(readme).toContain('SUBMISSION.md');
+    expect(readme).toContain('https://overdeck.ai/configuration/bots#claude');
+  });
+
+  it('carries the dialog task instructions and level note verbatim', () => {
+    expect(readme).toContain('## Overdeck tasks');
+    expect(readme).toContain(BOT_TASKS_INSTRUCTIONS);
+    expect(readme).toContain(BOT_TASKS_LEVEL_NOTE);
+    const schedule = botTaskSchedule('claude');
+    if (schedule !== null) expect(readme).toContain(schedule.prompt);
+    else expect(readme).toContain("Claude's scheduled runs have not been checked.");
   });
 });
