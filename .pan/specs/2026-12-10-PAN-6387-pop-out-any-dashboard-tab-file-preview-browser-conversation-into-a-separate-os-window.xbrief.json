@@ -4,17 +4,17 @@
     "created": "2026-12-10T18:06:49Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6387: Pop out any dashboard tab (file preview, Browser, conversation) into a separate OS window",
-    "updated": "2026-12-10T18:15:39.558Z"
+    "updated": "2026-12-10T18:16:26.069Z"
   },
   "plan": {
     "id": "pan-6387",
     "title": "Pop out any dashboard tab (file preview, Browser, conversation) into a separate OS window",
-    "status": "proposed",
+    "status": "running",
     "uid": "6dc9f7f3-5459-49e6-9e06-e47c9d0da308",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-10T18:06:49Z",
-    "updated": "2026-12-10T18:15:39.558Z",
+    "updated": "2026-12-10T18:16:26.069Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6387",
@@ -1392,5 +1392,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
