@@ -36,3 +36,9 @@ export const CONFIGURABLE_PROVIDERS = [
 export type ConfigurableProvider = (typeof CONFIGURABLE_PROVIDERS)[number];
 
 export const CONFIGURABLE_PROVIDER_SET: ReadonlySet<string> = new Set(CONFIGURABLE_PROVIDERS);
+
+/**
+ * PAN-6367: configurable providers whose `models.providers.<id>` entry carries only
+ * enabled, harness and api_key (no auth, no plan). config-yaml/merge.ts reads them in one loop.
+ */
+export const KEY_ONLY_PROVIDERS = ['minimax', 'zai', 'kimi', 'openrouter', 'mimo', 'nous', 'dashscope'] as const satisfies readonly ConfigurableProvider[];

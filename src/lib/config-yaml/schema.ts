@@ -16,6 +16,9 @@ import type { NormalizedOllamaConfig, YamlOllamaConfig } from './ollama.js';
 
 export type { SubscriptionPlan, AuthMode };
 
+/** Keys `api_keys` (YAML) and `apiKeys` (normalized) may hold. */
+export type ApiKeyName = 'openai' | 'voyage' | 'google' | 'minimax' | 'zai' | 'kimi' | 'mimo' | 'openrouter' | 'nous' | 'dashscope' | 'quantumllama' | 'typesafe';
+
 /**
  * Provider configuration (enable/disable + API keys)
  */
@@ -536,20 +539,7 @@ export interface YamlConfig {
   planning?: PlanningConfig;
 
   /** Legacy API keys (for backward compatibility) */
-  api_keys?: {
-    openai?: string;
-    voyage?: string;
-    google?: string;
-    minimax?: string;
-    zai?: string;
-    kimi?: string;
-    mimo?: string;
-    openrouter?: string;
-    nous?: string;
-    dashscope?: string;
-    quantumllama?: string;
-    typesafe?: string;
-  };
+  api_keys?: Partial<Record<ApiKeyName, string>>;
 
   /** Tracker API keys (override environment variables) */
   tracker_keys?: {
@@ -833,20 +823,7 @@ export interface NormalizedConfig {
   enabledProviders: Set<ModelProvider>;
 
   /** API keys by provider */
-  apiKeys: {
-    openai?: string;
-    voyage?: string;
-    google?: string;
-    minimax?: string;
-    zai?: string;
-    kimi?: string;
-    mimo?: string;
-    openrouter?: string;
-    nous?: string;
-    dashscope?: string;
-    quantumllama?: string;
-    typesafe?: string;
-  };
+  apiKeys: Partial<Record<ApiKeyName, string>>;
 
   /** Provider auth mode (subscription vs api-key) by provider */
   providerAuth: Partial<Record<ModelProvider, AuthMode>>;
