@@ -4,17 +4,17 @@
     "created": "2026-12-10T02:32:37Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6366: Bot tasks: hosted bots check their Overdeck tasks (skills, Connect a bot schedule prompt, live Grok Bot checkpoint)",
-    "updated": "2026-12-10T02:38:58.745Z"
+    "updated": "2026-12-10T02:40:07.805Z"
   },
   "plan": {
     "id": "pan-6366",
     "title": "Bot tasks: hosted bots check their Overdeck tasks (skills, Connect a bot schedule prompt, live Grok Bot checkpoint) (sibling of PAN-6363)",
-    "status": "proposed",
+    "status": "running",
     "uid": "e0139366-0276-4441-9d56-d868c0cab9c1",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-10T02:32:37Z",
-    "updated": "2026-12-10T02:38:58.745Z",
+    "updated": "2026-12-10T02:40:07.805Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6366",
@@ -813,5 +813,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
