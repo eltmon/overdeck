@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T22:17:55Z · model: claude-opus-5-5 · open: 807_
+_Last sequenced: 2026-12-10T22:47:53Z · model: claude-opus-5-5 · open: 805_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6385 | S | medium | ok |  |  | pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names. |
-| 1 | PAN-6414 | S | high | ok |  |  | Merged (#6415), verifying on main: pan show --health no longer calls a not-yet-started work agent DEAD or writes health.json. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -612,7 +611,6 @@ _Last sequenced: 2026-12-10T22:17:55Z · model: claude-opus-5-5 · open: 807_
 | 587 | PAN-4409 | M | medium | ok |  |  | Overdeck integration on OKF v0.2.0 (injector trust tiers, new verbs); blocked on external eltmon/okf#9 |
 | 588 | PAN-4410 | M | medium | ok |  | PAN-4409 | Migrate eltmon/overdeck-knowledge to OKF v0.2 and refresh stale concepts; last link in the OKF chain |
 | 589 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
-| 589 | PAN-6388 | L | medium | ok |  |  | Merged (#6416), verifying on main: browse wikis and OKF bundles as a site. Unblocks in-pipeline PAN-6403 and PAN-6405. |
 | 590 | PAN-4878 | XS | low | ok |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
 | 591 | PAN-1754 | M | medium | ok |  |  | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
 | 593 | PAN-1750 | M | medium | ok |  |  | UAT assembly/conflict agent |
@@ -621,7 +619,7 @@ _Last sequenced: 2026-12-10T22:17:55Z · model: claude-opus-5-5 · open: 807_
 | 597 | PAN-6403 | L | medium | ok |  |  | npx @overdeck/okf <path> serves a read-only standalone wiki/OKF viewer; reuses WikiView (#6388) and src/lib/wiki (#6390). |
 | 598 | PAN-6405 | S | low | ok |  |  | Extract button in the wiki browse tab running /okf extract into a chosen conversation; PRD now settles the open questions. |
 | 599 | PAN-1657 | M | medium | ok |  |  | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
-| 599 | PAN-6404 | L | low | ok |  | PAN-6388, PAN-6405 | Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts. |
+| 599 | PAN-6404 | L | low | ok |  | PAN-6405 | Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts. |
 | 600 | PAN-1656 | M | medium | ok |  |  | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
 | 601 | PAN-1655 | M | medium | ok |  |  | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
 | 602 | PAN-1654 | XS | medium | ok |  |  | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
@@ -818,10 +816,6 @@ _Last sequenced: 2026-12-10T22:17:55Z · model: claude-opus-5-5 · open: 807_
 ### PAN-6385 (rank 1)
 
 New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.
-
-### PAN-6414 (rank 1)
-
-Rank unchanged (in-pipeline, pinned): the fix merged and is verifying on main.
 
 ### PAN-5566 (rank 7)
 
@@ -1135,6 +1129,10 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 
 New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
 
+### PAN-5971 (rank 19)
+
+New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1142,10 +1140,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T22:17:55Z",
+  "generatedAt": "2026-12-10T22:47:53Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 807,
+  "openCount": 805,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -1157,19 +1155,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names.",
       "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6414",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged (#6415), verifying on main: pan show --health no longer calls a not-yet-started work agent DEAD or writes health.json.",
-      "rationale": "Rank unchanged (in-pipeline, pinned): the fix merged and is verifying on main.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -8904,19 +8889,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "planning": "auto"
     },
     {
-      "issue": "PAN-6388",
-      "rank": 589,
-      "size": "L",
-      "importance": "medium",
-      "score": 44,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged (#6416), verifying on main: browse wikis and OKF bundles as a site. Unblocks in-pipeline PAN-6403 and PAN-6405.",
-      "rationale": "Rank unchanged: the PR merged and the issue is verifying on main, so it needs no pickup; its merge clears the dependency for PAN-6403 and PAN-6405.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4878",
       "rank": 590,
       "size": "XS",
@@ -9023,11 +8995,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "score": 32,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6388",
         "PAN-6405"
       ],
       "why": "Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts.",
-      "rationale": "PAN-6387 merged, so only PAN-6388 and PAN-6405 still gate it; rank unchanged, still just after PAN-6405.",
+      "rationale": "PAN-6388 is now closed, so only PAN-6405 still gates it; rank unchanged, still just after PAN-6405.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11948,13 +11919,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "confidence": 1
     },
     {
-      "from": "PAN-4409",
-      "to": "PAN-6388",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
       "from": "PAN-4418",
       "to": "PAN-4419",
       "type": "unblocks",
@@ -12667,27 +12631,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-6388",
-      "to": "PAN-6403",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6388",
-      "to": "PAN-6404",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6388",
-      "to": "PAN-6405",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
     },
     {
       "from": "PAN-6393",
