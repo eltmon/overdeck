@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6367",
   "created": "2026-12-10T02:56:28.250Z",
-  "updated": "2026-12-10T03:27:30.467Z",
+  "updated": "2026-12-10T03:29:26.957Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -169,6 +169,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6367",
       "claimedAt": "2026-12-10T03:27:30.467Z"
+    },
+    "settings-xai-provider-row": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6367",
+      "claimedAt": "2026-12-10T03:29:26.957Z"
     }
   }
 }
