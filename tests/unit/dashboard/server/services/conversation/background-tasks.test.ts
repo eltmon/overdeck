@@ -1,9 +1,15 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { appendFile, mkdir, mkdtemp, open, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createBackgroundTaskScanner } from '../../../../../../src/dashboard/server/services/conversation/background-tasks.js';
+import {
+  createBackgroundTaskScanner,
+  startBackgroundTaskPolling,
+} from '../../../../../../src/dashboard/server/services/conversation/background-tasks.js';
+
+const UID = 1000;
 
 let tempDir: string;
 let sessionFile: string;
@@ -242,5 +248,251 @@ describe('createBackgroundTaskScanner', () => {
 
     expect(after.reset).toBe(true);
     expect(after.tasks.map((t) => t.toolUseId)).toEqual(['toolu_3']);
+  });
+});
+
+describe('startBackgroundTaskPolling', () => {
+  let outputDir: string;
+
+  beforeEach(async () => {
+    tempDir = await mkdtemp(join(tmpdir(), 'overdeck-background-poller-'));
+    sessionFile = join(tempDir, 'proj', 'uuid1.jsonl');
+    await mkdir(join(tempDir, 'proj'), { recursive: true });
+    outputDir = join(tempDir, `claude-${UID}`, 'proj', 'uuid1', 'tasks');
+    await mkdir(outputDir, { recursive: true });
+  });
+
+  afterEach(async () => {
+    await rm(tempDir, { recursive: true, force: true });
+  });
+
+  function outputPathFor(taskId: string): string {
+    return join(outputDir, `${taskId}.output`);
+  }
+
+  async function writeTranscript(lines: string[]): Promise<void> {
+    await writeFile(sessionFile, `${lines.join('\n')}\n`);
+  }
+
+  async function appendTranscript(lines: string[]): Promise<void> {
+    await appendFile(sessionFile, `${lines.join('\n')}\n`);
+  }
+
+  it('emits one event with the task running and its tail', async () => {
+    await writeFile(outputPathFor('task_a'), 'line-1');
+    await writeTranscript([
+      launchLine({
+        toolUseId: 'toolu_a',
+        taskId: 'task_a',
+        outputPath: outputPathFor('task_a'),
+        resultText: 'running',
+        at: '2026-12-10T00:00:00.000Z',
+      }),
+    ]);
+
+    const emit = vi.fn();
+    const poller = await startBackgroundTaskPolling(sessionFile, emit, { roots: [tempDir], uid: UID });
+    await poller.refresh();
+
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit).toHaveBeenCalledWith({
+      kind: 'backgroundTasks',
+      tasks: [{ toolUseId: 'toolu_a', taskId: 'task_a', status: 'running', tail: 'line-1', outputBytes: 6, truncated: false }],
+    });
+
+    poller.stop();
+  });
+
+  it('emits only the changed task when its output grows, and nothing when unchanged', async () => {
+    await writeFile(outputPathFor('task_b'), 'line-1');
+    await writeTranscript([
+      launchLine({
+        toolUseId: 'toolu_b',
+        taskId: 'task_b',
+        outputPath: outputPathFor('task_b'),
+        resultText: 'running',
+        at: '2026-12-10T00:00:00.000Z',
+      }),
+    ]);
+
+    const emit = vi.fn();
+    const poller = await startBackgroundTaskPolling(sessionFile, emit, { roots: [tempDir], uid: UID });
+    await poller.refresh();
+    expect(emit).toHaveBeenCalledTimes(1);
+
+    await writeFile(outputPathFor('task_b'), 'line-1\nline-2');
+    await poller.refresh();
+    expect(emit).toHaveBeenCalledTimes(2);
+    expect(emit).toHaveBeenLastCalledWith({
+      kind: 'backgroundTasks',
+      tasks: [
+        { toolUseId: 'toolu_b', taskId: 'task_b', status: 'running', tail: 'line-1\nline-2', outputBytes: 13, truncated: false },
+      ],
+    });
+
+    await poller.refresh();
+    expect(emit).toHaveBeenCalledTimes(2);
+
+    poller.stop();
+  });
+
+  it('applies a notification (final status, exit code, final tail) and stops re-reading after', async () => {
+    await writeFile(outputPathFor('task_c'), 'line-1');
+    await writeTranscript([
+      launchLine({
+        toolUseId: 'toolu_c',
+        taskId: 'task_c',
+        outputPath: outputPathFor('task_c'),
+        resultText: 'running',
+        at: '2026-12-10T00:00:00.000Z',
+      }),
+    ]);
+
+    const emit = vi.fn();
+    const poller = await startBackgroundTaskPolling(sessionFile, emit, { roots: [tempDir], uid: UID });
+    await poller.refresh();
+    expect(emit).toHaveBeenCalledTimes(1);
+
+    await appendTranscript([
+      notificationLine({
+        taskId: 'task_c',
+        toolUseId: 'toolu_c',
+        status: 'failed',
+        summary: 'Background command "x" failed with exit code 1',
+        at: '2026-12-10T00:05:00.000Z',
+      }),
+    ]);
+    await poller.refresh();
+    expect(emit).toHaveBeenCalledTimes(2);
+    expect(emit).toHaveBeenLastCalledWith({
+      kind: 'backgroundTasks',
+      tasks: [
+        { toolUseId: 'toolu_c', taskId: 'task_c', status: 'failed', exitCode: 1, tail: 'line-1', outputBytes: 6, truncated: false },
+      ],
+    });
+
+    await writeFile(outputPathFor('task_c'), 'line-1\nline-2-after-final');
+    await poller.refresh();
+    expect(emit).toHaveBeenCalledTimes(2);
+
+    poller.stop();
+  });
+
+  it('reads unknown for a task idle past 30 minutes, and outside-session for a refused path', async () => {
+    const launchAt = '2020-01-01T00:00:00.000Z';
+    await writeFile(outputPathFor('task_idle'), 'line-1');
+    await writeTranscript([
+      launchLine({
+        toolUseId: 'toolu_idle',
+        taskId: 'task_idle',
+        outputPath: outputPathFor('task_idle'),
+        resultText: 'running',
+        at: launchAt,
+      }),
+      launchLine({
+        toolUseId: 'toolu_bad',
+        taskId: 'task_bad',
+        outputPath: '/etc/passwd',
+        resultText: 'running',
+        at: launchAt,
+      }),
+    ]);
+
+    const emit = vi.fn();
+    const poller = await startBackgroundTaskPolling(sessionFile, emit, {
+      roots: [tempDir],
+      uid: UID,
+      now: () => Date.now() + 31 * 60_000,
+    });
+    await poller.refresh();
+
+    const event = emit.mock.calls[0]![0] as { tasks: Array<{ toolUseId: string }> };
+    const byId = new Map(event.tasks.map((task) => [task.toolUseId, task]));
+    expect(byId.get('toolu_idle')).toMatchObject({ status: 'unknown' });
+    expect(byId.get('toolu_bad')).toMatchObject({ unavailable: 'outside-session', tail: '', outputBytes: 0 });
+
+    poller.stop();
+  });
+
+  it('re-sends every tracked task, unchanged ones included, after the transcript shrinks', async () => {
+    await writeFile(outputPathFor('task_x'), 'x');
+    await writeFile(outputPathFor('task_y'), 'y');
+    await writeTranscript([
+      launchLine({
+        toolUseId: 'toolu_x',
+        taskId: 'task_x',
+        outputPath: outputPathFor('task_x'),
+        resultText: 'running',
+        at: '2026-12-10T00:00:00.000Z',
+      }),
+      launchLine({
+        toolUseId: 'toolu_y',
+        taskId: 'task_y',
+        outputPath: outputPathFor('task_y'),
+        resultText: 'running',
+        at: '2026-12-10T00:00:01.000Z',
+      }),
+    ]);
+
+    const emit = vi.fn();
+    const poller = await startBackgroundTaskPolling(sessionFile, emit, { roots: [tempDir], uid: UID });
+    await poller.refresh();
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect((emit.mock.calls[0]![0] as { tasks: unknown[] }).tasks).toHaveLength(2);
+
+    await writeTranscript([
+      launchLine({
+        toolUseId: 'toolu_x',
+        taskId: 'task_x',
+        outputPath: outputPathFor('task_x'),
+        resultText: 'running',
+        at: '2026-12-10T00:00:00.000Z',
+      }),
+    ]);
+    await poller.refresh();
+
+    expect(emit).toHaveBeenCalledTimes(2);
+    expect(emit).toHaveBeenLastCalledWith({
+      kind: 'backgroundTasks',
+      tasks: [{ toolUseId: 'toolu_x', taskId: 'task_x', status: 'running', tail: 'x', outputBytes: 1, truncated: false }],
+    });
+
+    poller.stop();
+  });
+
+  it('resolves before its first scan finishes reading a blocked session file', async () => {
+    const fifoPath = join(tempDir, 'blocking-session.jsonl');
+    execFileSync('mkfifo', [fifoPath]);
+
+    const emit = vi.fn();
+    const startPromise = startBackgroundTaskPolling(fifoPath, emit, { roots: [tempDir], uid: UID });
+
+    const outcome = await Promise.race([
+      startPromise.then((): 'resolved' => 'resolved'),
+      new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 300)),
+    ]);
+    expect(outcome).toBe('resolved');
+
+    const poller = await startPromise;
+    try {
+      const writer = await open(fifoPath, 'w');
+      await writer.close();
+    } finally {
+      poller.stop();
+    }
+  });
+
+  it("stop() clears its interval", async () => {
+    vi.useFakeTimers();
+    try {
+      const before = vi.getTimerCount();
+      const poller = await startBackgroundTaskPolling(sessionFile, vi.fn(), { roots: [tempDir], uid: UID });
+      await poller.refresh();
+      expect(vi.getTimerCount()).toBe(before + 1);
+      poller.stop();
+      expect(vi.getTimerCount()).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -1,14 +1,19 @@
 /**
  * PAN-6386: scans a Claude Code session transcript for background Bash task
- * launch records and their later `<task-notification>` records.
+ * launch records and their later `<task-notification>` records, and polls their
+ * output files for display in the conversation stream.
  */
 import { open } from 'node:fs/promises';
 import { StringDecoder } from 'node:string_decoder';
+import type { BackgroundTaskOutput, ConversationEvent } from '@overdeck/contracts';
 
-import { resolveTaskOutputPath, type TaskOutputPathOptions } from './task-output-path.js';
+import { openTaskOutput, resolveTaskOutputPath, type TaskOutputPathOptions } from './task-output-path.js';
+import { readTaskOutputTail } from './task-output-tail.js';
 
 export const BACKGROUND_TASK_SCAN_BYTES = 8 * 1024 * 1024;
 export const BACKGROUND_TASK_MAX_TRACKED = 20;
+export const BACKGROUND_TASK_IDLE_MS = 30 * 60_000;
+export const BACKGROUND_TASK_POLL_MS = 2_000;
 
 const SCAN_CHUNK_BYTES = 1024 * 1024;
 const TASK_NOTIFICATION_OPEN = '<task-notification>';
@@ -216,5 +221,143 @@ export function createBackgroundTaskScanner(
       await handle.close();
     }
     return { tasks: [...tasks.values()], reset };
+  };
+}
+
+interface TailCacheEntry {
+  tail: string;
+  truncated: boolean;
+  /** -1 until the output file has been opened once. */
+  size: number;
+  mtimeMs: number;
+  /** The task reached a final status and its last tail read has already happened. */
+  finalRead: boolean;
+}
+
+const EMPTY_CACHE_ENTRY: TailCacheEntry = { tail: '', truncated: false, size: -1, mtimeMs: -1, finalRead: false };
+
+function isFinalStatus(status: ScannedBackgroundTask['status']): status is 'completed' | 'failed' | 'killed' {
+  return status === 'completed' || status === 'failed' || status === 'killed';
+}
+
+/** Reads (or reuses) a task's output tail and builds its wire representation. */
+async function buildBackgroundTaskOutput(
+  task: ScannedBackgroundTask,
+  prev: TailCacheEntry | undefined,
+  now: () => number,
+): Promise<{ output: BackgroundTaskOutput; cacheEntry: TailCacheEntry }> {
+  let cacheEntry = prev ?? EMPTY_CACHE_ENTRY;
+  let unavailable: 'outside-session' | 'missing' | undefined;
+  const final = isFinalStatus(task.status);
+
+  if (task.output === null) {
+    unavailable = 'outside-session';
+    cacheEntry = { ...cacheEntry, tail: '', truncated: false, size: 0 };
+  } else if (final && cacheEntry.finalRead) {
+    // Already read its last tail; never reopen a finished task's file again.
+  } else {
+    const opened = await openTaskOutput(task.output.path, task.output.root);
+    if (opened.kind === 'unavailable') {
+      unavailable = opened.reason;
+      cacheEntry = { ...cacheEntry, tail: '', truncated: false, size: 0 };
+    } else {
+      try {
+        const unchanged = opened.size === cacheEntry.size && opened.mtimeMs === cacheEntry.mtimeMs;
+        const { tail, truncated } = unchanged ? cacheEntry : await readTaskOutputTail(opened.handle, opened.size);
+        cacheEntry = { ...cacheEntry, tail, truncated, size: opened.size, mtimeMs: opened.mtimeMs };
+      } finally {
+        await opened.handle.close();
+      }
+    }
+    if (final) cacheEntry = { ...cacheEntry, finalRead: true };
+  }
+
+  let status: BackgroundTaskOutput['status'];
+  if (task.status === 'unknown-status') {
+    status = 'unknown';
+  } else if (task.status === 'running') {
+    const lastActivity = Math.max(task.launchedAt, cacheEntry.mtimeMs >= 0 ? cacheEntry.mtimeMs : task.launchedAt);
+    status = now() - lastActivity > BACKGROUND_TASK_IDLE_MS ? 'unknown' : 'running';
+  } else {
+    status = task.status;
+  }
+
+  const output: BackgroundTaskOutput = {
+    toolUseId: task.toolUseId,
+    taskId: task.taskId,
+    status,
+    tail: cacheEntry.tail,
+    outputBytes: Math.max(cacheEntry.size, 0),
+    truncated: cacheEntry.truncated,
+    ...(task.exitCode !== undefined ? { exitCode: task.exitCode } : {}),
+    ...(unavailable ? { unavailable } : {}),
+  };
+  return { output, cacheEntry };
+}
+
+export interface BackgroundTaskPoller {
+  refresh: () => Promise<void>;
+  stop: () => void;
+}
+
+/**
+ * Polls a session transcript every `BACKGROUND_TASK_POLL_MS` for background Bash
+ * tasks and their output tails, emitting `backgroundTasks` events for tasks whose
+ * wire value changed. Starts its first refresh without awaiting it, so output-file
+ * I/O never delays the caller.
+ */
+export async function startBackgroundTaskPolling(
+  sessionFile: string,
+  emit: (event: ConversationEvent) => void,
+  opts?: TaskOutputPathOptions & { now?: () => number; scanBytes?: number },
+): Promise<BackgroundTaskPoller> {
+  const now = opts?.now ?? Date.now;
+  const scan = createBackgroundTaskScanner(sessionFile, opts);
+  let stopped = false;
+  let tailCache = new Map<string, TailCacheEntry>();
+  const lastEmitted = new Map<string, string>();
+  let refreshChain = Promise.resolve();
+
+  const refresh = (): Promise<void> => {
+    refreshChain = refreshChain.then(async () => {
+      if (stopped) return;
+      const { tasks, reset } = await scan();
+      if (stopped) return;
+      if (reset) {
+        tailCache = new Map();
+        lastEmitted.clear();
+      }
+
+      const changed: BackgroundTaskOutput[] = [];
+      const nextTailCache = new Map<string, TailCacheEntry>();
+      for (const task of tasks) {
+        const { output, cacheEntry } = await buildBackgroundTaskOutput(task, tailCache.get(task.toolUseId), now);
+        nextTailCache.set(task.toolUseId, cacheEntry);
+        const serialized = JSON.stringify(output);
+        if (serialized !== lastEmitted.get(task.toolUseId)) {
+          changed.push(output);
+        }
+        lastEmitted.set(task.toolUseId, serialized);
+      }
+      tailCache = nextTailCache;
+      for (const toolUseId of [...lastEmitted.keys()]) {
+        if (!tasks.some((task) => task.toolUseId === toolUseId)) lastEmitted.delete(toolUseId);
+      }
+
+      if (changed.length > 0) emit({ kind: 'backgroundTasks', tasks: changed });
+    }).catch((error) => {
+      console.warn(`[conversation-background-tasks] Failed to refresh ${sessionFile}:`, error);
+    });
+    return refreshChain;
+  };
+
+  void refresh();
+  const interval = setInterval(() => void refresh(), BACKGROUND_TASK_POLL_MS);
+  return {
+    refresh,
+    stop: () => {
+      stopped = true;
+      clearInterval(interval);
+    },
   };
 }
