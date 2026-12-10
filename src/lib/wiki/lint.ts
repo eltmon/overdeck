@@ -1,8 +1,9 @@
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { extractLinks, resolveWikiHref } from './format.js';
 import { syncNav } from './nav.js';
+import { secretPatternsIn } from './redact.js';
 import { scanWiki } from './scan.js';
 
 export type WikiFindingCode =
@@ -28,6 +29,8 @@ export interface WikiFinding {
 }
 
 const URL_SCHEME_RE = /^[A-Za-z][A-Za-z0-9+.-]*:/;
+const NOTE_CLAIM_LINE_RE = /^\s*[-*]\s+/;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 async function pathExists(absPath: string): Promise<boolean> {
   try {
@@ -38,6 +41,35 @@ async function pathExists(absPath: string): Promise<boolean> {
   }
 }
 
+async function listMarkdownFiles(rootDir: string, subDir = ''): Promise<string[]> {
+  const files: string[] = [];
+
+  async function walk(relDir: string): Promise<void> {
+    const absDir = relDir === '' ? rootDir : join(rootDir, relDir);
+    let entries;
+    try {
+      entries = await readdir(absDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    const subdirs: string[] = [];
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) continue;
+      const relPath = relDir === '' ? entry.name : `${relDir}/${entry.name}`;
+      if (entry.isDirectory()) {
+        if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+        subdirs.push(relPath);
+      } else if (entry.isFile() && entry.name.endsWith('.md')) {
+        files.push(relPath);
+      }
+    }
+    for (const sub of subdirs) await walk(sub);
+  }
+
+  await walk(subDir);
+  return files;
+}
+
 function sortFindings(findings: WikiFinding[]): WikiFinding[] {
   return [...findings].sort(
     (a, b) => a.path.localeCompare(b.path) || (a.line ?? 0) - (b.line ?? 0) || a.code.localeCompare(b.code),
@@ -45,19 +77,23 @@ function sortFindings(findings: WikiFinding[]): WikiFinding[] {
 }
 
 /**
- * Deterministic structural findings for a wiki: broken links, orphans,
- * reading-path problems, stale footers and the index/reading-path link
- * (D5, FR-4). WI-4b adds the content-rule codes to the same function.
+ * Deterministic findings for a wiki: structure (broken links, orphans,
+ * reading-path problems, stale footers, the index/reading-path link) and
+ * content (sources, note citations, stale pages, suspected secrets).
+ * D5, FR-4, FR-6.
  */
 export async function lintWiki(rootDir: string, opts?: { staleDays?: number; now?: Date }): Promise<WikiFinding[]> {
-  void opts;
+  const staleDays = opts?.staleDays ?? 90;
+  const now = opts?.now ?? new Date();
+
   const scan = await scanWiki(rootDir);
   const findings: WikiFinding[] = [];
 
   const indexText = await readFile(join(rootDir, 'index.md'), 'utf8');
   const pageTexts = await Promise.all(
-    scan.pages.map(async (p) => ({ from: p.path, text: await readFile(join(rootDir, p.path), 'utf8') })),
+    scan.pages.map(async (p) => ({ path: p.path, text: await readFile(join(rootDir, p.path), 'utf8') })),
   );
+  const pageTextByPath = new Map(pageTexts.map(({ path, text }) => [path, text]));
 
   const linkSources: { from: string; text: string }[] = [{ from: 'index.md', text: indexText }];
   let tocText = '';
@@ -65,8 +101,9 @@ export async function lintWiki(rootDir: string, opts?: { staleDays?: number; now
     tocText = await readFile(join(rootDir, scan.toc.path), 'utf8');
     linkSources.push({ from: scan.toc.path, text: tocText });
   }
-  linkSources.push(...pageTexts);
+  linkSources.push(...pageTexts.map(({ path, text }) => ({ from: path, text })));
 
+  // broken-link
   for (const source of linkSources) {
     for (const { href, line } of extractLinks(source.text)) {
       if (href === '' || URL_SCHEME_RE.test(href) || href.startsWith('/') || href.startsWith('#')) continue;
@@ -78,6 +115,7 @@ export async function lintWiki(rootDir: string, opts?: { staleDays?: number; now
     }
   }
 
+  // orphan-page
   const inbound = new Set(scan.links.map((l) => l.to));
   for (const page of scan.pages) {
     if (!inbound.has(page.path)) {
@@ -87,6 +125,68 @@ export async function lintWiki(rootDir: string, opts?: { staleDays?: number; now
         path: page.path,
         message: `Orphan page: no inbound link to ${page.path}`,
       });
+    }
+  }
+
+  // page-without-source (karpathy kind only)
+  if (scan.kind === 'karpathy') {
+    for (const page of scan.pages) {
+      if (page.frontMatter.sources.length > 0) continue;
+      const hasRawLink = scan.links.some((l) => l.from === page.path && l.to.startsWith('raw/'));
+      if (hasRawLink) continue;
+      const text = pageTextByPath.get(page.path) ?? '';
+      if (text.includes('(src:')) continue;
+      findings.push({
+        code: 'page-without-source',
+        severity: 'warning',
+        path: page.path,
+        message: `Page has no source: ${page.path}`,
+      });
+    }
+  }
+
+  // note-claim-without-source
+  const noteFiles = await listMarkdownFiles(rootDir, 'raw/notes');
+  for (const file of noteFiles) {
+    const text = await readFile(join(rootDir, file), 'utf8');
+    const lines = text.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (NOTE_CLAIM_LINE_RE.test(line) && !line.includes('(src:')) {
+        findings.push({
+          code: 'note-claim-without-source',
+          severity: 'warning',
+          path: file,
+          line: i + 1,
+          message: 'Claim has no source: missing (src: <file>, <date>)',
+        });
+      }
+    }
+  }
+
+  // stale-page
+  const staleThresholdMs = staleDays * MS_PER_DAY;
+  for (const page of scan.pages) {
+    const updated = page.frontMatter.updated;
+    if (!updated) continue;
+    const updatedDate = new Date(updated);
+    if (Number.isNaN(updatedDate.getTime())) continue;
+    if (now.getTime() - updatedDate.getTime() > staleThresholdMs) {
+      findings.push({
+        code: 'stale-page',
+        severity: 'warning',
+        path: page.path,
+        message: `Page not updated in over ${staleDays} days`,
+      });
+    }
+  }
+
+  // secret-suspected
+  const allMdFiles = await listMarkdownFiles(rootDir, '');
+  for (const file of allMdFiles) {
+    const text = await readFile(join(rootDir, file), 'utf8');
+    for (const pattern of secretPatternsIn(text)) {
+      findings.push({ code: 'secret-suspected', severity: 'error', path: file, message: `Suspected secret: ${pattern}` });
     }
   }
 

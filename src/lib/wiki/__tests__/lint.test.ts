@@ -195,4 +195,71 @@ describe('lintWiki', () => {
 
     expect(findings).toContainEqual(expect.objectContaining({ code: 'index-toc-link', severity: 'error', path: 'index.md' }));
   });
+
+  it('reports page-without-source', async () => {
+    await write('index.md', '# Index\n\n**Start here:** [the reading path](wiki/toc.md).\n');
+    await write('log.md', '# Log\n');
+    await write('wiki/toc.md', ['# Reading path', '', '## Part One', '', '1. [Page](page.md) — a page', ''].join('\n'));
+    await write('wiki/page.md', '# Page\n');
+    await syncNav(dir);
+
+    const findings = await lintWiki(dir);
+
+    expect(findings).toContainEqual(
+      expect.objectContaining({ code: 'page-without-source', severity: 'warning', path: 'wiki/page.md' }),
+    );
+  });
+
+  it('reports note-claim-without-source', async () => {
+    await write('index.md', '# Index\n\n**Start here:** [the reading path](wiki/toc.md).\n');
+    await write('log.md', '# Log\n');
+    await write('wiki/toc.md', ['# Reading path', '', '## Part One', '', '1. [Page](page.md) — a page', ''].join('\n'));
+    await write('wiki/page.md', `${PAGE_FRONT_MATTER}# Page\n`);
+    await write('raw/notes/x.md', '- claim without a source\n');
+    await syncNav(dir);
+
+    const findings = await lintWiki(dir);
+
+    expect(findings).toContainEqual(
+      expect.objectContaining({ code: 'note-claim-without-source', severity: 'warning', path: 'raw/notes/x.md', line: 1 }),
+    );
+  });
+
+  it('stale-page respects the staleDays option', async () => {
+    const now = new Date('2026-03-01T00:00:00Z');
+    const updated = new Date(now.getTime() - 40 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+    await write('index.md', '# Index\n\n**Start here:** [the reading path](wiki/toc.md).\n');
+    await write('log.md', '# Log\n');
+    await write('wiki/toc.md', ['# Reading path', '', '## Part One', '', '1. [Page](page.md) — a page', ''].join('\n'));
+    await write('wiki/page.md', ['---', `updated: ${updated}`, 'sources:', '  - raw/source.md', '---', '# Page', ''].join('\n'));
+    await write('raw/source.md', '# Source\n');
+    await syncNav(dir);
+
+    const defaultFindings = await lintWiki(dir, { now });
+    expect(defaultFindings.some((f) => f.code === 'stale-page')).toBe(false);
+
+    const strictFindings = await lintWiki(dir, { now, staleDays: 30 });
+    expect(strictFindings).toContainEqual(
+      expect.objectContaining({ code: 'stale-page', severity: 'warning', path: 'wiki/page.md' }),
+    );
+  });
+
+  it('reports secret-suspected naming the pattern and never the value', async () => {
+    const fakeKey = ['sk', 'ant', 'k'.repeat(24)].join('-');
+
+    await write('index.md', '# Index\n\n**Start here:** [the reading path](wiki/toc.md).\n');
+    await write('log.md', '# Log\n');
+    await write('wiki/toc.md', ['# Reading path', '', '## Part One', '', '1. [Page](page.md) — a page', ''].join('\n'));
+    await write('wiki/page.md', `${PAGE_FRONT_MATTER}# Page\n`);
+    await write('raw/notes/x.md', `- a note mentioning a key ${fakeKey} (src: somewhere, 2026-01-01)\n`);
+    await syncNav(dir);
+
+    const findings = await lintWiki(dir);
+
+    const found = findings.find((f) => f.code === 'secret-suspected' && f.path === 'raw/notes/x.md');
+    expect(found).toBeDefined();
+    expect(found?.message).toContain('api-key');
+    expect(found?.message).not.toContain(fakeKey);
+  });
 });
