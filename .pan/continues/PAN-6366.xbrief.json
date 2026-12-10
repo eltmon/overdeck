@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6366",
   "created": "2026-12-10T02:40:24.603Z",
-  "updated": "2026-12-10T02:43:15.832Z",
+  "updated": "2026-12-10T02:43:20.132Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "snippets-text.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T02:43:15.832Z"
+    },
+    "ui-connect-dialog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6366",
+      "claimedAt": "2026-12-10T02:43:20.132Z"
     }
   }
 }
