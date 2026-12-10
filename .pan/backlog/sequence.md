@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T14:35:49Z · model: claude-opus-5-5 · open: 801_
+_Last sequenced: 2026-12-10T15:07:43Z · model: claude-opus-5-5 · open: 811_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -155,7 +155,10 @@ _Last sequenced: 2026-12-10T14:35:49Z · model: claude-opus-5-5 · open: 801_
 | 58 | PAN-4392 | XS | high | ok |  |  | pan task done accepts an Item: trailer from another issue's merged commit (history-wide grep); gate passes with no evidence |
 | 59 | PAN-3500 | S | critical | ok |  |  | A review sub-role edited seven tracked files after writing its report and the changes were auto-committed into the feature history. |
 | 60 | PAN-3313 | S | critical | ok |  |  | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
+| 61 | PAN-6393 | L | high | ok | ✓ |  | Epic: make pickup honour hard dependencies and conflict zones, then rework Backlog/Home. Children #6394-6398 filed with PRD. |
 | 62 | PAN-4391 | S | high | ok |  |  | pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN |
+| 63 | PAN-6394 | L | high | ok |  |  | Sequence schema v2: conflict zones, edges as the one dependency form, no informs, cycle refusal, 1..N ranks; sequencer prompt. |
+| 64 | PAN-6395 | L | high | ok |  | PAN-6394 | Pickup (selectStartable, pan backlog next, Flywheel, autonomous gate) refuses issues with open hard deps or a busy conflict zone. |
 | 66 | PAN-2706 | M | high | needs-refinement |  |  | Ghost test sessions absorb every test dispatch |
 | 67 | PAN-5228 | S | high | ok |  |  | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
 | 68 | PAN-5661 | S | high | ok |  |  | Issue panel says 'Nothing needs you yet' while the Flywheel holds the issue as needs-you; read needsYouIssueIds in StatusNarrative. |
@@ -191,6 +194,7 @@ _Last sequenced: 2026-12-10T14:35:49Z · model: claude-opus-5-5 · open: 801_
 | 90 | PAN-5263 | M | high | ok |  |  | Pipeline membership sees zero open overdeck issues: the App token lacks issues permission and the gh fallback never runs. |
 | 91 | PAN-5909 | XS | high | ok |  |  | Re-review refusal hint omits the dirty polyrepo member; drop a test-only export. PAN-5881 merged, so unblocked. |
 | 91 | PAN-6102 | S | high | ok |  |  | Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests. |
+| 92 | PAN-6401 | S | medium | ok |  |  | ModelPicker followProviderDefault reverts a harness-labeled model row (Antigravity) to the provider default harness (Pi). |
 | 93 | PAN-3043 | S | critical | needs-refinement |  |  | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
 | 94 | PAN-1824 | S | high | ok |  |  | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
 | 95 | PAN-2932 | S | high | ok |  | PAN-2337 | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
@@ -226,6 +230,9 @@ _Last sequenced: 2026-12-10T14:35:49Z · model: claude-opus-5-5 · open: 801_
 | 128 | PAN-3579 | M | high | ok |  |  | Workspace page Pull/Run/Open and palette activate send no CSRF token, so they 403 now; ~20 more bare-header mutations at risk. |
 | 131 | PAN-4453 | XS | high | ok |  |  | runtimes/codex.ts uses homedir() not OVERDECK_HOME; isolated homes write thread ids into the real ~/.overdeck |
 | 132 | PAN-2106 | S | high | ok |  |  | pan strike workspace setup leaves broken partial workspace + false 'spawned' success (git-lock race) |
+| 133 | PAN-6398 | M | medium | ok |  | PAN-6394, PAN-6395 | Add to order book on an epic builds the book from its sub-tree in build order, conflict zones chained, with a preview first. |
+| 134 | PAN-6396 | L | medium | ok |  | PAN-6395 | Backlog page redesign (mockup first): pipeline-first rows with one pickup reason each, focus graph, in-place dependency edits. |
+| 135 | PAN-6397 | M | medium | ok |  | PAN-6396 | Project Home shows the shared backlog view under the pipeline, sortable and clickable; reuses the PAN-6396 component. |
 | 136 | PAN-2680 | M | high | ok |  |  | pan close: Docker teardown silently skips a running stack in multi-repo projects (MYN), aborting close-out |
 | 137 | PAN-4419 | S | high | ok |  | PAN-4418 | pan vault resume cannot spawn claude on native Windows (ENOENT, needs shell/.cmd resolution); --no-launch works |
 | 138 | PAN-3734 | S | high | ok |  |  | Completed swarm slot reuse can start a new item from a stale polyrepo branch — silent wrong-parent work. |
@@ -326,7 +333,6 @@ _Last sequenced: 2026-12-10T14:35:49Z · model: claude-opus-5-5 · open: 801_
 | 240 | PAN-3218 | S | high | ok |  |  | No release-drift signal: an install-breaking fix sat merged and unpublished for ~9 hours with nothing surfacing it. |
 | 241 | PAN-3210 | XS | high | ok |  |  | Close-out teardown scopes by compose project while the guard scopes by working_dir, so an unprefixed dead init container blocks it. |
 | 241 | PAN-5848 | XL | medium | ok | ✓ |  | Epic: Resources page overhaul. Layout approved (PAN-5857); linked machines: local page plus strip, no switcher. Container only. |
-| 242 | PAN-6393 | L | medium | needs-refinement | ✓ |  | Epic: write the sequencing model (hard deps vs conflict zones), make pickup honour it, rework Backlog/Home. No children or PRD filed yet. |
 | 244 | PAN-3108 | XS | high | ok |  |  | dashboard.log reached 867MB with no rotation — disk cost and un-greppable incident logs exactly when they're needed. |
 | 245 | PAN-3094 | XS | high | ok |  |  | pan done's merge fallback still force-pushes a fast-forwardable branch, so a rejected push leaves completion half-done. |
 | 246 | PAN-3012 | M | high | ok |  |  | Archiving preserves the pointer, not the data: harnesses delete session JSONL on their own schedule and the conversation is unrecoverable. |
@@ -615,7 +621,10 @@ _Last sequenced: 2026-12-10T14:35:49Z · model: claude-opus-5-5 · open: 801_
 | 592 | PAN-6390 | L | medium | ok |  |  | New /wiki skill (init, ingest, compile, lint, query) for Karpathy-style wikis with a required reading-order TOC and Previous/Next footers. |
 | 593 | PAN-1750 | M | medium | ok |  |  | UAT assembly/conflict agent |
 | 594 | PAN-1748 | M | medium | ok |  |  | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
+| 595 | PAN-6400 | L | medium | ok |  |  | Ingest claude.ai artifacts and their diagrams into wikis/OKF bundles: scripted extraction, provenance manifest, staleness lint. |
 | 596 | PAN-1685 | XS | medium | ok |  |  | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
+| 597 | PAN-6403 | L | medium | ok |  | PAN-6388, PAN-6390 | npx @overdeck/okf <path> serves a read-only standalone wiki/OKF viewer; reuses WikiView (#6388) and src/lib/wiki (#6390). |
+| 598 | PAN-6404 | L | low | ok |  | PAN-6387 | Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts. |
 | 599 | PAN-1657 | M | medium | ok |  |  | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
 | 600 | PAN-1656 | M | medium | ok |  |  | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
 | 601 | PAN-1655 | M | medium | ok |  |  | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
@@ -623,6 +632,7 @@ _Last sequenced: 2026-12-10T14:35:49Z · model: claude-opus-5-5 · open: 801_
 | 603 | PAN-1653 | XS | medium | ok |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
 | 604 | PAN-5309 | S | low | ok |  |  | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
 | 605 | PAN-5308 | S | low | ok |  |  | CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging. |
+| 606 | PAN-6405 | S | low | needs-refinement |  | PAN-6388 | Extract button in the wiki browse tab running /okf extract; open questions: which conversation, where output goes, cost estimate. |
 | 609 | PAN-1545 | XS | medium | ok |  |  | New Terminal button |
 | 610 | PAN-1542 | XS | medium | ok |  |  | Spawn-refusal modal: render the three-button workflow on dirty-workspace 409 |
 | 613 | PAN-1485 | S | medium | needs-refinement |  |  | Remaining scope after #4655 auto-settle: day-10 archive + favorite clearing; close-or-keep is an operator call. |
@@ -1136,10 +1146,10 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T14:35:49Z",
+  "generatedAt": "2026-12-10T15:07:43Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 801,
+  "openCount": 811,
   "nodes": [
     {
       "issue": "PAN-6382",
@@ -3097,6 +3107,20 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "auto"
     },
     {
+      "issue": "PAN-6393",
+      "rank": 61,
+      "size": "L",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Epic: make pickup honour hard dependencies and conflict zones, then rework Backlog/Home. Children #6394-6398 filed with PRD.",
+      "rationale": "Children PAN-6394 to PAN-6398 and a PRD are now filed, so the epic is no longer needs-refinement; it is lifted to high because no pickup code reads dependencies today, so the Flywheel can start an issue before its prerequisite lands.",
+      "gate": "auto",
+      "planning": "auto",
+      "isEpic": true
+    },
+    {
       "issue": "PAN-4391",
       "rank": 62,
       "size": "S",
@@ -3106,6 +3130,34 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN",
       "rationale": "New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6394",
+      "rank": 63,
+      "size": "L",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Sequence schema v2: conflict zones, edges as the one dependency form, no informs, cycle refusal, 1..N ranks; sequencer prompt.",
+      "rationale": "First child of the lifted PAN-6393 epic and the base every other child needs; it also fixes the tied-rank bug PAN-3498.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6395",
+      "rank": 64,
+      "size": "L",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6394"
+      ],
+      "why": "Pickup (selectStartable, pan backlog next, Flywheel, autonomous gate) refuses issues with open hard deps or a busy conflict zone.",
+      "rationale": "Second child of PAN-6393 and the one that changes pipeline behaviour: it makes the Flywheel honour dependencies; it waits on the schema in PAN-6394.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3566,6 +3618,19 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "auto"
     },
     {
+      "issue": "PAN-6401",
+      "rank": 92,
+      "size": "S",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "ModelPicker followProviderDefault reverts a harness-labeled model row (Antigravity) to the provider default harness (Pi).",
+      "rationale": "New small bug with the cause and fix already identified; it silently launches conversations on the wrong harness, so it ranks above routine features.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3043",
       "rank": 93,
       "size": "S",
@@ -4015,6 +4080,52 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "pan strike workspace setup leaves broken partial workspace + false 'spawned' success (git-lock race)",
       "rationale": "pan strike workspace setup leaves a broken partial workspace + false spawned success on a git-lock race.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6398",
+      "rank": 133,
+      "size": "M",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6394",
+        "PAN-6395"
+      ],
+      "why": "Add to order book on an epic builds the book from its sub-tree in build order, conflict zones chained, with a preview first.",
+      "rationale": "Child of PAN-6393 that needs both the v2 schema (PAN-6394) and the pickup verdict (PAN-6395); useful operator tooling, ranked after them.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6396",
+      "rank": 134,
+      "size": "L",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6395"
+      ],
+      "why": "Backlog page redesign (mockup first): pipeline-first rows with one pickup reason each, focus graph, in-place dependency edits.",
+      "rationale": "Child of PAN-6393 that renders the pickup verdict from PAN-6395; it needs an approved mockup before code, so it sits after the logic children.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6397",
+      "rank": 135,
+      "size": "M",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6396"
+      ],
+      "why": "Project Home shows the shared backlog view under the pipeline, sortable and clickable; reuses the PAN-6396 component.",
+      "rationale": "Last child of PAN-6393; it reuses the component PAN-6396 builds and must not run in parallel with it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5283,20 +5394,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "Epic: Resources page overhaul. Layout approved (PAN-5857); linked machines: local page plus strip, no switcher. Container only.",
       "rationale": "Epic container ranked by its children; rank unchanged. New child PAN-5897 (Capacity section) was split out of PAN-5840; the bug children PAN-5842/5843/5844 have merged.",
-      "gate": "auto",
-      "planning": "auto",
-      "isEpic": true
-    },
-    {
-      "issue": "PAN-6393",
-      "rank": 242,
-      "size": "L",
-      "importance": "medium",
-      "score": 52,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Epic: write the sequencing model (hard deps vs conflict zones), make pickup honour it, rework Backlog/Home. No children or PRD filed yet.",
-      "rationale": "New epic with no child issues filed and a placeholder PRD link, so it is ranked by expected child impact on pickup order and marked needs-refinement until children exist.",
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
@@ -8927,6 +9024,19 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "auto"
     },
     {
+      "issue": "PAN-6400",
+      "rank": 595,
+      "size": "L",
+      "importance": "medium",
+      "score": 38,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Ingest claude.ai artifacts and their diagrams into wikis/OKF bundles: scripted extraction, provenance manifest, staleness lint.",
+      "rationale": "New knowledge-tooling feature with a detailed proposal from a manual pilot; off the shipping path, so placed beside the wiki work PAN-6388/PAN-6390.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1685",
       "rank": 596,
       "size": "XS",
@@ -8937,6 +9047,37 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "why": "Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit",
       "gate": "auto",
       "planning": "interactive"
+    },
+    {
+      "issue": "PAN-6403",
+      "rank": 597,
+      "size": "L",
+      "importance": "medium",
+      "score": 36,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6388",
+        "PAN-6390"
+      ],
+      "why": "npx @overdeck/okf <path> serves a read-only standalone wiki/OKF viewer; reuses WikiView (#6388) and src/lib/wiki (#6390).",
+      "rationale": "New follow-on feature that states hard dependencies on PAN-6388 and PAN-6390, so it ranks just after both.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6404",
+      "rank": 598,
+      "size": "L",
+      "importance": "low",
+      "score": 32,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6387"
+      ],
+      "why": "Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts.",
+      "rationale": "Deferred remainder of the pop-out feature PAN-6387, which it builds on; lower value than the first phase, so ranked just after it.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-1657",
@@ -9019,6 +9160,21 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "condition": "ok",
       "dependsOn": [],
       "why": "CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6405",
+      "rank": 606,
+      "size": "S",
+      "importance": "low",
+      "score": 28,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6388"
+      ],
+      "why": "Extract button in the wiki browse tab running /okf extract; open questions: which conversation, where output goes, cost estimate.",
+      "rationale": "Follow-up to PAN-6388 whose body lists unanswered design questions, so it is needs-refinement and ranked after the wiki browse view.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11329,6 +11485,13 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "confidence": 0.4
     },
     {
+      "from": "PAN-1999",
+      "to": "PAN-6397",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.5
+    },
+    {
       "from": "PAN-2079",
       "to": "PAN-2080",
       "type": "unblocks",
@@ -12568,6 +12731,34 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "confidence": 0.9
     },
     {
+      "from": "PAN-6387",
+      "to": "PAN-6404",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.85
+    },
+    {
+      "from": "PAN-6388",
+      "to": "PAN-6400",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6388",
+      "to": "PAN-6403",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6388",
+      "to": "PAN-6405",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.85
+    },
+    {
       "from": "PAN-6389",
       "to": "PAN-6388",
       "type": "informs",
@@ -12580,6 +12771,104 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-6390",
+      "to": "PAN-6400",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-6390",
+      "to": "PAN-6403",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6393",
+      "to": "PAN-6394",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6393",
+      "to": "PAN-6395",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6393",
+      "to": "PAN-6396",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6393",
+      "to": "PAN-6397",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6393",
+      "to": "PAN-6398",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6394",
+      "to": "PAN-3498",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6394",
+      "to": "PAN-6395",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6394",
+      "to": "PAN-6398",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6395",
+      "to": "PAN-6396",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6395",
+      "to": "PAN-6398",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6396",
+      "to": "PAN-6397",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6400",
+      "to": "PAN-6403",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",
