@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6388",
   "created": "2026-12-10T20:26:39.344Z",
-  "updated": "2026-12-10T20:50:14.717Z",
+  "updated": "2026-12-10T20:50:15.822Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -136,6 +136,11 @@
     "wiki-source.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T20:50:14.717Z"
+    },
+    "markdown-frontmatter-hidden": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T20:50:15.822Z"
     }
   }
 }
