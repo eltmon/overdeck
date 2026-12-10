@@ -1,11 +1,10 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T15:35:40Z · model: claude-opus-5-5 · open: 811_
+_Last sequenced: 2026-12-10T15:39:14Z · model: claude-opus-5-5 · open: 810_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6382 | S | medium | ok |  |  | Document viewers inherit ChatMarkdown's 50k-char chat guard, so 212 large PRDs show as raw text; lift the limit for PrdViewer/MarkdownTab. |
 | 1 | PAN-6385 | S | medium | ok |  |  | pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names. |
 | 1 | PAN-6386 | M | high | ok |  |  | Backgrounded Bash cards show nothing for minutes during long gates; tail backgroundOutputPath live and stop agents piping gates to tail. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -203,6 +202,7 @@ _Last sequenced: 2026-12-10T15:35:40Z · model: claude-opus-5-5 · open: 811_
 | 97 | PAN-6026 | S | medium | ok |  |  | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
 | 97 | PAN-6158 | S | medium | ok |  |  | Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130. |
 | 98 | PAN-6293 | XS | medium | ok |  |  | Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
+| 98 | PAN-6384 | XS | medium | ok |  |  | Follow-up to merged PAN-6382: measure PRD document-variant open latency (NFR-1) in a browser; lower the limit if 5 s is missed. |
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
 | 102 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
 | 103 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
@@ -299,7 +299,6 @@ _Last sequenced: 2026-12-10T15:35:40Z · model: claude-opus-5-5 · open: 811_
 | 208 | PAN-5897 | M | medium | ok |  |  | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
 | 209 | PAN-6180 | S | medium | ok |  |  | 3 CodeRabbit findings on merged PAN-6168 PR #6179; 1 Major: Home composer card can misplace slash and mention menus. |
 | 210 | PAN-6376 | S | medium | ok |  |  | Bots page and Connect a bot show 'Grok through the xAI API' as a run-now option; both blockers (PAN-6367, PAN-6365) merged. |
-| 211 | PAN-6384 | XS | medium | ok |  | PAN-6382 | Follow-up to PAN-6382: measure PRD document-variant open latency (NFR-1) on a dashboard that resolves projects; lower limit if 5 s missed. |
 | 213 | PAN-3508 | S | high | ok |  |  | pan reload deletes the generation the global pan link points at, so the CLI vanishes mid-deploy for anyone invoking from elsewhere. |
 | 214 | PAN-3303 | S | high | ok |  |  | An empty registered-projects 200 is treated as authoritative, latching Command Deck at 'Unknown project' until a manual page reload. |
 | 215 | PAN-4364 | S | medium | ok |  |  | GPT-6 catalog: gpt-6-sol misclassed frontier and OpenAI tierModels still remap to GPT-5.6; prerequisites have closed |
@@ -819,10 +818,6 @@ _Last sequenced: 2026-12-10T15:35:40Z · model: claude-opus-5-5 · open: 811_
 
 ## Rationale detail
 
-### PAN-6382 (rank 1)
-
-New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is a contained frontend fix with clear acceptance criteria that makes about a fifth of all PRDs readable in the PRD tab.
-
 ### PAN-6385 (rank 1)
 
 New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.
@@ -1139,6 +1134,10 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
 
+### PAN-5969 (rank 19)
+
+New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1146,24 +1145,11 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T15:35:40Z",
+  "generatedAt": "2026-12-10T15:39:14Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 811,
+  "openCount": 810,
   "nodes": [
-    {
-      "issue": "PAN-6382",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 55,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Document viewers inherit ChatMarkdown's 50k-char chat guard, so 212 large PRDs show as raw text; lift the limit for PrdViewer/MarkdownTab.",
-      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is a contained frontend fix with clear acceptance criteria that makes about a fifth of all PRDs readable in the PRD tab.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-6385",
       "rank": 1,
@@ -3737,6 +3723,19 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "auto"
     },
     {
+      "issue": "PAN-6384",
+      "rank": 98,
+      "size": "XS",
+      "importance": "medium",
+      "score": 44,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Follow-up to merged PAN-6382: measure PRD document-variant open latency (NFR-1) in a browser; lower the limit if 5 s is missed.",
+      "rationale": "Its only dependency, PAN-6382, merged and closed on 2026-12-10, so this XS browser check is now unblocked and moves up beside similar verification tasks.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2957",
       "rank": 100,
       "size": "XS",
@@ -4964,21 +4963,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "Bots page and Connect a bot show 'Grok through the xAI API' as a run-now option; both blockers (PAN-6367, PAN-6365) merged.",
       "rationale": "Rank raised from 217 to 210 because its last blocker, PAN-6365, merged in PR #6378, so it is now startable.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6384",
-      "rank": 211,
-      "size": "XS",
-      "importance": "medium",
-      "score": 44,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6382"
-      ],
-      "why": "Follow-up to PAN-6382: measure PRD document-variant open latency (NFR-1) on a dashboard that resolves projects; lower limit if 5 s missed.",
-      "rationale": "New issue; a small verification checkpoint that can only run after PAN-6382 merges, so it sits just behind that work in the medium tier.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12722,13 +12706,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6382",
-      "to": "PAN-6384",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
     },
     {
       "from": "PAN-6387",
