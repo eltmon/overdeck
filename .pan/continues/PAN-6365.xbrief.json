@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6365",
   "created": "2026-12-10T02:32:56.928Z",
-  "updated": "2026-12-10T02:36:40.393Z",
+  "updated": "2026-12-10T02:37:19.438Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -40,6 +40,26 @@
       "claimedBy": "agent-pan-6365",
       "claimedAt": "2026-12-10T02:35:03.240Z",
       "doneAt": "2026-12-10T02:36:40.393Z"
+    },
+    "wi2-send-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:37:19.438Z"
+    },
+    "wi2-send-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:37:19.438Z"
+    },
+    "wi2-send-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:37:19.438Z"
+    },
+    "wi2-send-dialog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:37:19.438Z"
+    },
+    "wi2-send-dialog.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:37:19.438Z"
     }
   }
 }
