@@ -1,0 +1,329 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-10T20:30:28Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6414: pan show --health calls a planning issue's not-yet-started work agent DEAD and writes health.json for it",
+    "updated": "2026-12-10T20:40:03.865Z"
+  },
+  "plan": {
+    "id": "pan-6414",
+    "title": "pan show --health calls a planning issue's not-yet-started work agent DEAD and writes health.json for it",
+    "status": "proposed",
+    "uid": "d144c9ad-a504-4291-aac6-4731dc11e77b",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-10T20:30:28Z",
+    "updated": "2026-12-10T20:40:03.865Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6414",
+        "label": "PAN-6414",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6414.md",
+        "label": "PRD draft (.pan/drafts/pan-6414.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "cli",
+      "health",
+      "pan-show",
+      "liveness",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "`pan show <id> --health` always pings `agent-<id>`, even when no work agent exists (src/cli/commands/show.ts:273). `pingAgent` in src/lib/health.ts classifies the missing session as `dead`, increments consecutiveFailures, and calls saveAgentHealth, which runs mkdirSync and writes ~/.overdeck/agents/agent-<id>/health.json. A planning issue therefore reads DEAD while planning-<id> is healthy, and a phantom health.json (status dead, consecutiveFailures 1) is left in the folder the real work agent will later use. Dashboard health routes and recoverAgent read that file.",
+      "Proposal": "Two independent slices plus docs. (1) src/lib/health.ts: pingAgentBody reads the agent record (getAgentState or getAgentRuntimeStateSync) first. A stateless agent starts from a fresh default record and ignores any phantom health.json. If it is not alive, it returns a new status `absent` and persists nothing. If it is alive, it is classified but still not persisted. A record with status 'starting' whose session is confirmed missing (spawn saves the record before the pane exists) is a 'warning' (launch pending) that never counts a failure. Other agents with a record behave exactly as before. (2) src/cli/commands/show.ts: the --health branch delegates to healthCommand('ping') only when agent-<id> has a record. Otherwise it reports planning-<id> through isAlive + describeLiveness (probed only when the planner has a record) as one line, such as `no work agent record — planning-pan-6388 is running` or `no work agent record and no planning agent record`. With --json it prints one JSON document. (3) Docs: cli/pipeline-commands.mdx, the pan-show and pan-flywheel skills, docs/TERMINAL-BACKENDS.md, and changelog.d/pan-6414.md.",
+      "NonGoals": "- No cleanup or migration of phantom agent-<id>/health.json folders already on disk\n- No change to saveAgentHealth, handleStuckAgentBody, or the unreachable healthCommand actions check/status/recover/daemon\n- No clearing of a stale health.json when a work agent spawns\n- No edit to the stale 'pingAgent asks tmux directly' comment in show.ts's default path\n- No change to the default (no-flag) pan show summary, the dashboard health routes, or src/lib/cloister/health.ts\n- Never call pingAgent for the planning agent from show.ts\n- Never report `running` from an indeterminate liveness verdict\n- No bare-numeric-ID resolution for planning-only issues: resolveBareNumericId resolves only through agent-*/state.json, so the new behaviour needs a fully qualified issue ID\n- No time bound on 'starting' records inside pingAgent; the deacon's dead-agent settle owns failed launches\n- Never claim 'not started' or 'yet' from a missing record"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Gate on the agent record (state.json or runtime snapshot), not on whether the agent folder exists",
+        "rationale": "This bug already created phantom agent-<id>/ folders, so folder existence is not evidence of an agent. The default pan show path uses the same predicate (hasAgent)."
+      },
+      {
+        "summary": "Add a new AgentHealth status 'absent' rather than reusing 'dead' or 'stopped'",
+        "rationale": "'dead' is the false alarm being removed, and 'stopped' claims an intentional stop of an agent that never ran. Only src/lib/health.ts and src/cli/commands/show.ts consume this union, so the change stays contained."
+      },
+      {
+        "summary": "show.ts short-circuits on its own record check instead of consuming 'absent'",
+        "rationale": "This keeps the two code slices independent, so they can run in parallel, and stops show.ts from pinging the work agent at all."
+      },
+      {
+        "summary": "The no-work-agent line reports the planning agent's liveness via isAlive + describeLiveness, and probes only when the planner has a record",
+        "rationale": "isAlive is the one sanctioned liveness oracle. Display paths need positive evidence (concerns.md PAN-6316 note), so 'running' requires alive: true and indeterminate reads 'status unknown'."
+      },
+      {
+        "summary": "--json for the no-work-agent case prints { issueId, agentId, health: null, planning, summary }",
+        "rationale": "This is one parseable document that mirrors the default pan show --json (health: null when there is no agent) and adds the planning verdict the issue asks for."
+      },
+      {
+        "summary": "Existing phantom health.json files are left on disk",
+        "rationale": "The fixed pingAgent ignores them for stateless agents, and runHealthCheck classifies their folders absent. Deleting files under agents/ has its own guard (lint:agent-dir-removal) and is out of scope."
+      },
+      {
+        "summary": "The no-work-agent line uses the neutral prefix 'no work agent record' (and 'no work agent record and no planning agent record' when neither exists)",
+        "rationale": "Plan critic: agent removal deletes state.json, so a missing record does not prove an issue never started; the line must not claim 'not started' or 'yet'."
+      },
+      {
+        "summary": "A 'starting' record with a confirmed-dead liveness verdict is classified 'warning' (launch pending) without counting a failure",
+        "rationale": "Plan critic: spawnClaimedAgent saves state.json with status 'starting' before launchAgentPane, so the pre-launch window would otherwise read DEAD and persist it. dead-agent-settle.ts already settles launches that never come up to 'stopped'."
+      }
+    ],
+    "items": [
+      {
+        "id": "health-absent-no-persist",
+        "title": "pingAgent reports a stateless agent as absent, never writes health.json for it, and treats a starting record with no session as launch pending",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T20:30:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6414",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/health.ts",
+            "tests/lib/health-runtime-state.test.ts",
+            "tests/lib/health-absent-agent.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run tests/lib/health-runtime-state.test.ts tests/lib/health-absent-agent.test.ts tests/lib/health-herdr-heartbeat.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "all tests in the three health test files pass, including the new PAN-6414 cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-9",
+            "NFR-2"
+          ],
+          "acJustification": "Six criteria: the five original stateless-agent behaviours plus the launch-pending case the plan critic required (critique finding 'A record exists before the work session'). Each is a separate observable classification outcome with its own test."
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-1 in src/lib/health.ts. (1) Add 'absent' to the AgentHealth.status union (line 39). (2) Extract a defaultAgentHealth(agentId) helper from getAgentHealth. (3) In pingAgentBody, read state = getAgentState(agentId) and runtime = getAgentRuntimeStateSync(agentId) first. Set hasRecord = state !== null || runtime !== null and health = hasRecord ? getAgentHealth(agentId) : defaultAgentHealth(agentId). Set lastPing and compute alive = await isAgentAlive(agentId). If !hasRecord && alive !== true, set status 'absent' and reason 'No agent state: never started, or already cleaned up', log one '[health] <id> classified as absent' line, and return without saving. (3b) Insert a branch directly before `} else if (!alive) {`: `} else if (!alive && state?.status === 'starting') { health.status = 'warning'; health.reason = 'Launch pending: the agent is starting and has no session yet'; }`. It leaves consecutiveFailures untouched, because spawnClaimedAgent saves a starting record before launchAgentPane runs and the deacon's dead-agent settle owns failed launches. (4) Replace the final saveAgentHealth(health) in pingAgentBody with `if (hasRecord) saveAgentHealth(health);`. (5) Add `absent: '\\u2796'` to statusIcons in formatHealthStatus. (6) Add `case 'absent':` beside `case 'stopped':` in the runHealthCheckBody switch. Tests: add three PAN-6414 cases to tests/lib/health-runtime-state.test.ts, reusing its existing mocks: stateless no-session → absent with no mkdir/write; phantom health.json ignored (with isAlive mocked to no-session, because the file's beforeEach default alive:true would reset the counter anyway); the first case also asserts formatHealthStatus(health) contains 'ABSENT'; stateless alive → healthy, not persisted; starting record + no-session → warning with reason /launch pending/i and consecutiveFailures 0. Create tests/lib/health-absent-agent.test.ts with a real temp OVERDECK_HOME, modelled on tests/lib/health-herdr-heartbeat.test.ts (vi.resetModules, then dynamic import, with isAlive mocked to no-session), asserting that agents/agent-pan-6414-absent-test does not exist after pingAgent. Leave saveAgentHealth and handleStuckAgentBody unchanged."
+        },
+        "items": [
+          {
+            "id": "health-absent-no-persist.ac1",
+            "title": "Given no state record, no runtime record and an isAlive verdict of no-session, when pingAgent runs, then it returns status 'absent' with consecutiveFailures 0, and mkdirSync and writeFileSync are never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-absent-no-persist.ac2",
+            "title": "Given a temporary OVERDECK_HOME with no agent folder, when pingAgent('agent-pan-6414-absent-test') runs on the real filesystem, then agents/agent-pan-6414-absent-test does not exist afterwards (tests/lib/health-absent-agent.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-absent-no-persist.ac3",
+            "title": "Given a phantom health.json holding consecutiveFailures 2, no agent record and an isAlive verdict of no-session, when pingAgent runs, then it returns status 'absent' with consecutiveFailures 0 and writes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-absent-no-persist.ac4",
+            "title": "Given an agent with a state record, when pingAgent runs, then it still persists health.json: the existing '#4109 … counter carried across pings' test passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-absent-no-persist.ac6",
+            "title": "Given a state record with status 'starting' and an isAlive verdict of no-session, when pingAgent runs, then it returns status 'warning' with a reason matching /launch pending/i and consecutiveFailures 0, never 'dead'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-absent-no-persist.ac5",
+            "title": "Given a stateless absent ping, formatHealthStatus renders a line containing 'ABSENT' (asserted in the first new PAN-6414 test), and the runHealthCheckBody switch has a case 'absent' that never calls handleStuckAgent and never increments dead or stuck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "show-health-no-work-agent",
+        "title": "pan show --health reports the planning agent when no work agent record exists",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T20:30:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6414",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/show.ts",
+            "tests/cli/commands/show.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run tests/cli/commands/show.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "all tests in tests/cli/commands/show.test.ts pass, including the new PAN-6414 cases",
+            "lint-slash-commands reports the generated manifest matches the CLI registry"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-2 in src/cli/commands/show.ts. (1) Add exported pure describeNoWorkAgent(planningAgentId, planning | null) next to describeLiveness. It returns 'no work agent record and no planning agent record' for null (a neutral line: a missing record means never started or already cleaned up), 'no work agent record — <id> is running' for alive, '… was stopped' for stopped, '… is not running (<detail>)' for dead, and '… status unknown (<detail>)' for unknown. (2) Add async printNoWorkAgentHealth(issueId, agentId, planningAgentId, json). It reads getAgentState and getAgentRuntimeStateSync for the planner. Only when the planner has a record, it calls isAlive(planningAgentId) (catching to runtime-indeterminate) and maps the result through describeLiveness. Then it prints either describeNoWorkAgent's line or, with json, exactly one JSON document { issueId, agentId, health: null, planning: { agentId, status, detail } | null, summary }. (3) Replace line 273 `if (health) return healthCommand('ping', issueId, { json });` with a branch: if getAgentState(agentId) || getAgentRuntimeStateSync(agentId), delegate to healthCommand('ping', issueId, { json }) as before; otherwise return printNoWorkAgentHealth(issueId, agentId, `planning-${normalizedId}`, json). Add no new imports; the needed ones are already imported and mocked in the test. Never call pingAgent for the planning agent. Tests: add the four PAN-6414 cases from PRD WI-2 to the 'flag delegation' describe in tests/cli/commands/show.test.ts."
+        },
+        "items": [
+          {
+            "id": "show-health-no-work-agent.ac1",
+            "title": "Given only planning-pan-6388 has a state record and isAlive answers alive, when showCommand('PAN-6388', { health: true }) runs, then it prints 'no work agent record — planning-pan-6388 is running', no output line matches /dead/i, healthCommand and pingAgent are not called, and isAlive is never called with 'agent-pan-6388'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-health-no-work-agent.ac2",
+            "title": "Given no agent records at all, when showCommand runs with health: true, then it prints 'no work agent record and no planning agent record' and calls none of isAlive, healthCommand or pingAgent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-health-no-work-agent.ac3",
+            "title": "Given a planning record and an isAlive verdict of runtime-indeterminate, when showCommand runs with health: true, then it prints 'status unknown (liveness probe did not answer)' and never 'is running'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-health-no-work-agent.ac4",
+            "title": "Given no work-agent record, when showCommand runs with health and json, then it emits one console.log whose JSON has health null, planning.agentId 'planning-pan-6388', planning.status 'alive' and summary 'no work agent record — planning-pan-6388 is running'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-health-no-work-agent.ac5",
+            "title": "Given agent-<id> has a state record, when showCommand runs with health: true, then it delegates to healthCommand('ping', issueId, { json }): the existing '--health: delegates exclusively to healthCommand' test passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-show-health",
+        "title": "Document the no-work-agent health line and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T20:30:28Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6414",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "cli/pipeline-commands.mdx",
+            "sync-sources/skills/pan-show/SKILL.md",
+            "sync-sources/skills/pan-flywheel/SKILL.md",
+            "docs/TERMINAL-BACKENDS.md",
+            "changelog.d/pan-6414.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'no work agent record' cli/pipeline-commands.mdx sync-sources/skills/pan-show/SKILL.md sync-sources/skills/pan-flywheel/SKILL.md docs/TERMINAL-BACKENDS.md changelog.d/pan-6414.md"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "grep prints at least one match in each of the five files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-3 with the exact text given there. (1) cli/pipeline-commands.mdx, the `--health` row of the pan show options table: say that an issue with no work agent record prints one line about its planning agent (example 'no work agent record — planning-pan-1148 is running') and writes nothing. (2) sync-sources/skills/pan-show/SKILL.md, the 'What It Does' section: add the sentence about --health on an issue with no work agent. (3) sync-sources/skills/pan-flywheel/SKILL.md, stall table row 'Agent dead or idle': append '(`no work agent record — …` is not a death: the issue is still planning, or was never started)'. The commit touching this file MUST carry a `Prompt-Change:` trailer, because scripts/check-prompt-change-trailer.sh covers it. (4) docs/TERMINAL-BACKENDS.md, the paragraph anchored on '`pan show --health ping|check` (`lib/health.ts`) reports an unanswered probe': append the sentence that pingAgent reports an agent with no record as `absent` and writes no health.json, and that pan show --health with no work-agent record prints `no work agent record — …` about the planning agent instead of pinging (PAN-6414); the literal phrase 'no work agent record' must appear so the grep verify command matches. (5) Create changelog.d/pan-6414.md with the '#### Fixed' bullet from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-show-health.ac1",
+            "title": "cli/pipeline-commands.mdx's --health row states that an issue with no work agent record prints 'no work agent record — planning-pan-1148 is running' and writes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-show-health.ac2",
+            "title": "sync-sources/skills/pan-show/SKILL.md and the pan-flywheel 'Agent dead or idle' row each contains 'no work agent record', and the commit touching pan-flywheel/SKILL.md carries a Prompt-Change: trailer so scripts/check-prompt-change-trailer.sh passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-show-health.ac3",
+            "title": "docs/TERMINAL-BACKENDS.md contains the sentence that pingAgent reports an agent with no record as 'absent' and writes no health.json, and that pan show --health with no work-agent record prints 'no work agent record — …' (PAN-6414)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-show-health.ac4",
+            "title": "changelog.d/pan-6414.md exists with a single '#### Fixed' bullet linking #6414, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "sizeJustification": "A 10-file bugfix: two code files (src/lib/health.ts, src/cli/commands/show.ts) with their three test files, plus five doc files. The subsystem count of 8 comes only from where the docs live (cli/, docs/, changelog.d/, two sync-sources/skills/ folders), which the PRD documentation rule requires the same change to update. Splitting the docs into a sibling issue would ship the behaviour change undocumented.",
+      "canonicalFilename": "2026-12-10-PAN-6414-pan-show-health-calls-a-planning-issue-s-not-yet-started-work-agent-dead-and-writes-health-json-for-it.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
