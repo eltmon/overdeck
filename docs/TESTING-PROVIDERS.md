@@ -135,6 +135,7 @@ or edit `~/.pi/agent/auth.json` manually.
 | OpenRouter | `api_keys.openrouter` or `OPENROUTER_API_KEY` | `OPENROUTER_API_KEY` |
 | Nous | `api_keys.nous` or `NOUS_API_KEY` | `NOUS_API_KEY` |
 | DashScope | `api_keys.dashscope` or `DASHSCOPE_API_KEY` | `DASHSCOPE_API_KEY` |
+| xAI | `api_keys.xai` or `XAI_API_KEY` | `XAI_API_KEY` |
 | Google | `api_keys.google` or `GOOGLE_API_KEY` | `GEMINI_API_KEY` |
 | QuantumLlama | `api_keys.quantumllama` or `QUANTUMLLAMA_API_KEY` | `QUANTUMLLAMA_API_KEY` |
 
