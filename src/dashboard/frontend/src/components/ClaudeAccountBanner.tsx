@@ -78,12 +78,14 @@ export function strandedSessionHref(session: StrandedSession): string {
   return (target && decisionSubjectPath(target)) ?? TAB_PATHS.agents;
 }
 
-function openStrandedSession(event: MouseEvent<HTMLAnchorElement>, session: StrandedSession): void {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+/** Returns true when it navigated in-app (a modifier click lets the browser open a new tab instead). */
+function openStrandedSession(event: MouseEvent<HTMLAnchorElement>, session: StrandedSession): boolean {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false;
   event.preventDefault();
   const target = strandedSessionTarget(session);
   if (target) navigateToDecisionSubject(target);
   else openPath(TAB_PATHS.agents);
+  return true;
 }
 
 function moveResultMessage(result: MoveStrandedResult): string {
@@ -170,7 +172,7 @@ function StrandedSessionList({ sessions, moving, onMoveAll, onMoveOne, onNavigat
               <span className="min-w-0 flex-1">
                 <a
                   href={strandedSessionHref(session)}
-                  onClick={(event) => { openStrandedSession(event, session); onNavigate(); }}
+                  onClick={(event) => { if (openStrandedSession(event, session)) onNavigate(); }}
                   className="underline decoration-dotted underline-offset-2 hover:decoration-solid"
                 >
                   {sessionRowLabel(session)}
@@ -220,6 +222,14 @@ export function ClaudeAccountBanner({ variant }: { variant: 'pill' | 'section' }
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [open]);
+
+  // Closes the popover itself when the last session moves while it is open,
+  // instead of leaving `open` stale until the next Escape or outside click.
+  const [prevSessionCount, setPrevSessionCount] = useState(sessions.length);
+  if (sessions.length !== prevSessionCount) {
+    setPrevSessionCount(sessions.length);
+    if (sessions.length === 0 && open) setOpen(false);
+  }
 
   if (sessions.length === 0) return null;
   const count = sessions.length;

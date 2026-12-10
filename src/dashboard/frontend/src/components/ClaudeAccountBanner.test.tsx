@@ -336,6 +336,32 @@ describe('ClaudeAccountBanner pill (PAN-6362)', () => {
     expect(container.querySelector('[data-component="claude-account-banner"]')).toBeNull();
     expect(screen.queryByText('Show sessions')).toBeNull();
   });
+
+  it('closes itself when the last session moves while the popover is open, so it does not reopen stale on the next poll', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => status([session()]) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ...EMPTY_RESULT, moved: ['agent-pan-1'] }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => status([]) })
+      .mockResolvedValueOnce({ ok: true, json: async () => status([session()]) });
+    vi.stubGlobal('fetch', fetchMock);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    renderBanner('pill', queryClient);
+    await openChip();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Move now' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByTestId('claude-account-chip')).toBeNull();
+
+    // Simulates the next 15 s poll bringing a session back, without waiting
+    // for the real interval.
+    await queryClient.invalidateQueries({ queryKey: ['claude-account-stranded'] });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+    const chip = await screen.findByTestId('claude-account-chip');
+    expect(chip).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });
 
 describe('ClaudeAccountBanner section (PAN-6362)', () => {
