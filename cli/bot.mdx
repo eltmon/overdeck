@@ -1,0 +1,139 @@
+---
+title: "pan bot: send tasks to your connected bots"
+sidebarTitle: pan bot
+description: Send a task with files to a connected bot and read its report
+---
+
+# `pan bot`
+
+A bot task is a job Overdeck hands to one of your connected bots, such as Grok Bot, with up
+to 4 files; the bot does the work and sends back a report. `pan bot` sends a task, lists
+tasks, and shows one task with its full report. Every subcommand calls the dashboard, so it
+must be running (`pan up`). See [Bot tasks](/configuration/mcp#bot-tasks) for how bots
+connect and how tasks work.
+
+## tell
+
+```bash
+pan bot tell <bot> "<task>" [--file <path>]... [--expires <hours>] [--from <conversation-or-agent>]
+```
+
+| Flag | Effect |
+| --- | --- |
+| `--file <path>` | Attach a file. Repeat it for up to 4 files. |
+| `--expires <hours>` | Hours until the task expires, a whole number from 1 to 168. The default is 168 (7 days). |
+| `--from <conversation-or-agent>` | The conversation name or agent id that gets the report. The default is described below. |
+
+`<bot>` is matched in this order, and the first rule that matches decides: the exact client
+id (`odc_…`), then the name the client registered, then its product name (Grok Bot registers
+as `Cursor`, so `pan bot tell "Grok Bot" …` finds it). When more than one bot matches, the
+command prints `ambiguous-bot` and the connected bots; when none matches, it prints
+`unknown-bot` and the same list:
+
+```
+more than one connected bot matches; pass one clientId (ambiguous-bot)
+Connected bots:
+  odc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  Cursor (Grok Bot)  level message  last used 2026-12-08T00:00:00.000Z
+  odc_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb  Cursor  level read  last used never
+Pass a client id as <bot> to pick one.
+```
+
+Pass one of the listed client ids as `<bot>` and send again.
+
+**Files.** Relative `--file` paths are resolved against your current directory before the
+task is sent. The dashboard checks every file: at most 4 files, each a regular file of at
+most 1 GiB, and never a file inside the Overdeck home (`~/.overdeck`). The CLI sends with
+the operator's credential, so files are not limited to an agent's working directory, unlike
+the `send_bot_task` MCP tool. An isolated agent cannot send a bot task; the dashboard refuses
+it with `isolated-fenced`.
+
+**Who gets the report.** Without `--from`, the sender is the first of these that is set:
+
+1. `$OVERDECK_AGENT_ID`, in an agent's shell.
+2. `$OVERDECK_CONVERSATION`, in a conversation's shell. Its value is the session, `conv-<name>`;
+   the CLI reads it as the conversation `<name>`.
+3. Otherwise the operator. An operator's task gets no report message; read the report with
+   `pan bot task <id>`.
+
+An explicit `--from` is sent as you typed it. If the sender taken from a variable names no
+conversation or agent, the command fails with `unknown-sender` and names the variable; it
+never falls back to the operator, because the report would then go nowhere. To send as the
+operator from such a shell, clear both variables:
+
+```bash
+env -u OVERDECK_AGENT_ID -u OVERDECK_CONVERSATION pan bot tell "Grok Bot" "Post the launch video"
+```
+
+On success it prints the task id and who gets the report:
+
+```
+Sent bot task bt_0123456789abcdef to Grok Bot; status queued.
+Its report will arrive as a message to video-chat.
+```
+
+## tasks
+
+```bash
+pan bot tasks [--bot <bot>] [--json]
+```
+
+| Flag | Effect |
+| --- | --- |
+| `--bot <bot>` | Only tasks for this bot. A client id (`odc_…`) is matched exactly by the dashboard. Any other value is matched, ignoring case, against the name in the `BOT` column, over the newest 200 tasks the dashboard returns. |
+| `--json` | Print the tasks as JSON. |
+
+Lists tasks, newest first, with the columns `ID STATUS BOT SENDER AGE REPORT`. `STATUS` is
+`queued`, `claimed`, `done`, `failed` or `expired`. `AGE` is the time since the task was sent,
+in the largest whole unit: seconds (`59s`), minutes (`1m`), hours up to 47 (`47h`), then days
+(`2d`). `REPORT` is `-` before the bot reports, `failed: <reason>` for a failed task, or the
+first line of the report followed by its link count, such as `Posted. (2 links)`; it is cut
+to 60 characters. With no tasks it prints `No bot tasks.`
+
+## task
+
+```bash
+pan bot task <id> [--json]
+```
+
+| Flag | Effect |
+| --- | --- |
+| `--json` | Print the task as JSON. |
+
+Shows one task with its full report:
+
+```
+Task:      bt_0123456789abcdef
+Status:    done
+Bot:       Grok Bot (odc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)
+Sender:    conversation video-chat
+Created:   2026-12-09T12:00:00.000Z
+Expires:   2026-12-16T12:00:00.000Z
+Claimed:   2026-12-09T12:05:00.000Z
+Reported:  2026-12-09T12:30:00.000Z
+Delivery:  delivered
+Files:
+  0. video.mp4 (1048576 bytes)
+Text:
+  Post the launch video and report the links.
+Report:
+  Posted to X and YouTube.
+Links:
+  - https://x.com/example/status/1
+  - https://youtu.be/example
+```
+
+`Claimed` and `Reported` are `-` until they happen, and the `Report` block appears only after
+the bot reports. A failed task also prints `Reason:` with the bot's reason. An unknown id
+prints `no such bot task (unknown-task)`.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Success, including an empty task list. |
+| `1` | The dashboard refused the request (the reason and its code are printed), a flag value was invalid, or the dashboard is not running. |
+
+## Get help
+
+Still stuck? Ask on the [Overdeck Discord](https://discord.gg/ZpHE2ZTv5P) or file a
+[GitHub Issue](https://github.com/eltmon/overdeck/issues).
