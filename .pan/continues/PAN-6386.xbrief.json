@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6386",
   "created": "2026-12-10T14:25:09.624Z",
-  "updated": "2026-12-10T14:54:40.679Z",
+  "updated": "2026-12-10T14:54:49.327Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "output-tail-reader.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T14:54:40.678Z"
+    },
+    "task-scanner": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6386",
+      "claimedAt": "2026-12-10T14:54:49.327Z"
     }
   }
 }
