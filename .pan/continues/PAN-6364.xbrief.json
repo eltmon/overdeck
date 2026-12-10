@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6364",
   "created": "2026-12-10T02:45:18.181Z",
-  "updated": "2026-12-10T02:47:13.438Z",
+  "updated": "2026-12-10T02:48:48.637Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,9 +56,26 @@
       "doneAt": "2026-12-10T02:47:11.951Z"
     },
     "wi3-bot-task": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6364",
-      "claimedAt": "2026-12-10T02:47:13.438Z"
+      "claimedAt": "2026-12-10T02:47:13.438Z",
+      "doneAt": "2026-12-10T02:48:48.637Z"
+    },
+    "wi3-bot-task.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:48:48.637Z"
+    },
+    "wi3-bot-task.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:48:48.637Z"
+    },
+    "wi3-bot-task.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:48:48.637Z"
+    },
+    "wi3-bot-task.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:48:48.637Z"
     }
   }
 }
