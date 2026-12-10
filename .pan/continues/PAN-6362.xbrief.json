@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6362",
   "created": "2026-12-10T00:04:07.580Z",
-  "updated": "2026-12-10T00:37:49.666Z",
+  "updated": "2026-12-10T00:37:54.403Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "docs-architecture.ac3": {
       "status": "completed",
       "doneAt": "2026-12-10T00:37:49.666Z"
+    },
+    "docs-user": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6362",
+      "claimedAt": "2026-12-10T00:37:54.403Z"
     }
   }
 }
