@@ -39,6 +39,7 @@ import { APPROVE_TOOLS } from './tools-approve.js';
 import { BROWSER_TOOLS } from './tools-browser.js';
 import { BROWSER_OBSERVE_TOOLS } from './tools-browser-observe.js';
 import { BROWSER_EXTENSION_TOOLS } from './tools-browser-extensions.js';
+import { BOT_TASK_TOOLS } from './tools-bot-tasks.js';
 import { DELEGATE_TOOLS } from './tools-delegate.js';
 import { LANE_TOOLS } from './tools-lanes.js';
 import { ORDER_TOOLS } from './tools-orders.js';
@@ -60,17 +61,19 @@ const MCP_SERVER_VERSION = '0.0.0';
 export const MCP_DEFAULT_SCOPES = ['read:state', 'read:conversations', 'operate'] as const;
 
 /** Every tool, in tools/list order. Exported so tests compare against it. */
-export const ALL_TOOLS: readonly OverdeckTool[] = [...READ_TOOLS, ...WRITE_TOOLS, ...SCHEDULE_TOOLS, ...PR_LINK_TOOLS, ...APPROVE_TOOLS, ...SELF_TOOLS, ...PR_WATCH_TOOLS, ...DELEGATE_TOOLS, ...LANE_TOOLS, ...ORDER_TOOLS, ...SKILL_PACK_TOOLS, ...BROWSER_TOOLS, ...BROWSER_OBSERVE_TOOLS, ...BROWSER_EXTENSION_TOOLS];
+export const ALL_TOOLS: readonly OverdeckTool[] = [...READ_TOOLS, ...WRITE_TOOLS, ...BOT_TASK_TOOLS, ...SCHEDULE_TOOLS, ...PR_LINK_TOOLS, ...APPROVE_TOOLS, ...SELF_TOOLS, ...PR_WATCH_TOOLS, ...DELEGATE_TOOLS, ...LANE_TOOLS, ...ORDER_TOOLS, ...SKILL_PACK_TOOLS, ...BROWSER_TOOLS, ...BROWSER_OBSERVE_TOOLS, ...BROWSER_EXTENSION_TOOLS];
 
 /**
  * The tools a caller may list and call: its scopes cover the tool's scope, agent-only tools need
- * an agent token (PAN-4927 D-14), and a tool marked `fencedForIsolated` is dropped for an isolated
- * caller (PAN-6304) because every route it calls always answers 403 for one.
+ * an agent token (PAN-4927 D-14), bot-only tools need a bot caller (PAN-6363 D-11), and a tool
+ * marked `fencedForIsolated` is dropped for an isolated caller (PAN-6304) because every route it
+ * calls always answers 403 for one.
  */
-export function visibleTools(ctx: Pick<McpToolContext, 'scopes' | 'isAgent' | 'isolated'>, tools: readonly OverdeckTool[] = ALL_TOOLS): OverdeckTool[] {
-  return tools.filter(
-    (tool) => scopeSatisfies(ctx.scopes, tool.scope) && (tool.audience === 'any' || ctx.isAgent) && !(tool.fencedForIsolated && ctx.isolated),
-  );
+export function visibleTools(ctx: Pick<McpToolContext, 'scopes' | 'isAgent' | 'isolated' | 'isBot'>, tools: readonly OverdeckTool[] = ALL_TOOLS): OverdeckTool[] {
+  return tools.filter((tool) => {
+    const audienceOk = tool.audience === 'any' || (tool.audience === 'agent' ? ctx.isAgent : ctx.isBot === true);
+    return scopeSatisfies(ctx.scopes, tool.scope) && audienceOk && !(tool.fencedForIsolated && ctx.isolated);
+  });
 }
 
 export function createOverdeckMcpServer(

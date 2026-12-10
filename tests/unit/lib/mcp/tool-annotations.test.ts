@@ -12,6 +12,7 @@ import { toolHints } from '../../../../src/lib/mcp/tool.js';
 import { APPROVE_TOOLS } from '../../../../src/lib/mcp/tools-approve.js';
 import { BROWSER_TOOLS } from '../../../../src/lib/mcp/tools-browser.js';
 import { BROWSER_OBSERVE_TOOLS } from '../../../../src/lib/mcp/tools-browser-observe.js';
+import { BOT_TASK_TOOLS } from '../../../../src/lib/mcp/tools-bot-tasks.js';
 import { DELEGATE_TOOLS } from '../../../../src/lib/mcp/tools-delegate.js';
 import { LANE_TOOLS } from '../../../../src/lib/mcp/tools-lanes.js';
 import { ORDER_TOOLS } from '../../../../src/lib/mcp/tools-orders.js';
@@ -93,6 +94,11 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   preview_skill_pack: { method: 'POST', path: '/api/skills/packs/preview' },
   add_skill_pack: { method: 'POST', path: '/api/skills/packs' },
   set_skill_pack: { method: 'PUT', path: '/api/skills/overrides' },
+  // PAN-6363: bot task tools.
+  send_bot_task: { method: 'POST', path: '/api/bot-tasks' },
+  list_bot_tasks: { method: 'GET', path: '/api/bot-tasks/inbox' },
+  claim_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/claim' },
+  report_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/report' },
 };
 
 describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
@@ -104,6 +110,10 @@ describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
       expect(tool.audience, tool.name).toBe('agent');
     }
     expect(SELF_TOOLS.length).toBeGreaterThan(0);
+    // PAN-6363 D-11: the sender tool is for agents, the inbox tools for bots.
+    expect(Object.fromEntries(BOT_TASK_TOOLS.map((tool) => [tool.name, tool.audience]))).toEqual({
+      send_bot_task: 'agent', list_bot_tasks: 'bot', claim_bot_task: 'bot', report_bot_task: 'bot',
+    });
   });
 
   it('each single-route tool\'s scope equals the route-scope table entry for its route', () => {
@@ -251,13 +261,19 @@ const EXPECTED_TITLES: Record<string, string> = {
   browser_pdf: 'Save page as PDF',
   browser_download: 'Download file from page',
   browser_record: 'Record browser tab',
+  // PAN-6363: bot task tools.
+  send_bot_task: 'Send task to bot',
+  list_bot_tasks: 'List my Overdeck tasks',
+  claim_bot_task: 'Claim an Overdeck task',
+  report_bot_task: 'Report an Overdeck task',
 };
 
 describe('tools/list titles and hints (PAN-6237)', () => {
   const ALL_SCOPES = ['read:state', 'read:conversations', 'tell', 'operate', 'approve'];
 
   async function listAll() {
-    const client = await connectClient(fakeApi({}), ALL_SCOPES, true);
+    // An agent and a bot context at once, so every audience is listed.
+    const client = await connectClient(fakeApi({}), ALL_SCOPES, true, undefined, false, true);
     return (await client.listTools()).tools;
   }
 
@@ -278,6 +294,13 @@ describe('tools/list titles and hints (PAN-6237)', () => {
       expect(listed.annotations?.readOnlyHint, listed.name).toBe(tool!.scope.startsWith('read:'));
       expect(listed.annotations?.destructiveHint, listed.name).toBe(!listed.annotations?.readOnlyHint);
     }
+  });
+
+  it('marks claim_bot_task and report_bot_task as writes and list_bot_tasks as read-only (PAN-6363 D-10)', async () => {
+    const tools = await listAll();
+    expect(tools.find((t) => t.name === 'list_bot_tasks')?.annotations).toMatchObject({ readOnlyHint: true });
+    expect(tools.find((t) => t.name === 'claim_bot_task')?.annotations).toMatchObject({ readOnlyHint: false });
+    expect(tools.find((t) => t.name === 'report_bot_task')?.annotations).toMatchObject({ readOnlyHint: false });
   });
 
   it('emits a set title both top-level and in annotations.title', async () => {
@@ -317,6 +340,7 @@ describe('tools/list titles and hints (PAN-6237)', () => {
     ['LANE_TOOLS', LANE_TOOLS],
     ['BROWSER_TOOLS', BROWSER_TOOLS],
     ['BROWSER_OBSERVE_TOOLS', BROWSER_OBSERVE_TOOLS],
+    ['BOT_TASK_TOOLS', BOT_TASK_TOOLS],
   ] as const)('every tool in %s has its PRD-table title', async (_group, group) => {
     const listed = new Map((await listAll()).map((t) => [t.name, t]));
     expect(group.length).toBeGreaterThan(0);
