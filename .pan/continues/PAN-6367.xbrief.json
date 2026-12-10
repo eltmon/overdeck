@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6367",
   "created": "2026-12-10T02:56:28.250Z",
-  "updated": "2026-12-10T03:11:32.734Z",
+  "updated": "2026-12-10T03:17:52.151Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -66,9 +66,26 @@
       "doneAt": "2026-12-10T03:11:31.117Z"
     },
     "settings-xai-key-save": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6367",
-      "claimedAt": "2026-12-10T03:11:32.734Z"
+      "claimedAt": "2026-12-10T03:11:32.734Z",
+      "doneAt": "2026-12-10T03:17:52.151Z"
+    },
+    "settings-xai-key-save.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T03:17:52.151Z"
+    },
+    "settings-xai-key-save.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T03:17:52.151Z"
+    },
+    "settings-xai-key-save.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T03:17:52.151Z"
+    },
+    "settings-xai-key-save.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T03:17:52.151Z"
     }
   }
 }
