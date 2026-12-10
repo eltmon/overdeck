@@ -528,7 +528,7 @@ await groups.register('worker');
 await groups.register('lane');
 await groups.register('flywheel');
 await groups.register('merge');
-await groups.register('artifacts');
+await groups.register('artifacts'); await groups.register('bot');
 
 // Shorthand: pan status = pan status
 program
