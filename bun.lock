@@ -205,6 +205,18 @@
         "vitest": "^4.1.11",
       },
     },
+    "packages/okf": {
+      "name": "@overdeck/okf",
+      "version": "0.94.3",
+      "bin": {
+        "overdeck-okf": "./bin/overdeck-okf.mjs",
+      },
+      "devDependencies": {
+        "@types/node": "^20.19.43",
+        "tsdown": "^0.21.10",
+        "typescript": "catalog:",
+      },
+    },
     "packages/pi-extension": {
       "name": "@overdeck/pi-extension",
       "version": "0.0.1",
@@ -1043,6 +1055,8 @@
     "@overdeck/mobile": ["@overdeck/mobile@workspace:apps/mobile"],
 
     "@overdeck/ohmypi-extension": ["@overdeck/ohmypi-extension@workspace:packages/ohmypi-extension"],
+
+    "@overdeck/okf": ["@overdeck/okf@workspace:packages/okf"],
 
     "@overdeck/pi-extension": ["@overdeck/pi-extension@workspace:packages/pi-extension"],
 
