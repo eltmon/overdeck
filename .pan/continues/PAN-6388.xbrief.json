@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6388",
   "created": "2026-12-10T20:26:39.344Z",
-  "updated": "2026-12-10T20:36:20.479Z",
+  "updated": "2026-12-10T20:36:25.124Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "wiki-contracts.ac2": {
       "status": "completed",
       "doneAt": "2026-12-10T20:36:20.478Z"
+    },
+    "wiki-rpc-handlers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T20:36:25.124Z"
     }
   }
 }
