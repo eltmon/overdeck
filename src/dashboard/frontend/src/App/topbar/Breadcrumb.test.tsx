@@ -95,4 +95,67 @@ describe('Breadcrumb (PAN-5292 WI-E8)', () => {
     renderCrumb(<Breadcrumb activeTab="command-deck" selectedProjectKey="__no-project__" />);
     expect(screen.getByTestId('topbar-crumb')).toHaveClass('max-sm:hidden');
   });
+
+  // ── PAN-6385: crumb follows the active conversation's project ──────────────
+  describe('conversation-pane project (PAN-6385)', () => {
+    function renderCrumbWithConversations(
+      ui: React.ReactElement,
+      conversations: Array<{ name: string; cwd: string; projectKey: string | null }> | null,
+      opts: { projectsReject?: boolean } = {},
+    ) {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+      if (opts.projectsReject) {
+        queryClient.setQueryData(['registered-projects'], undefined);
+      } else {
+        queryClient.setQueryData(['registered-projects'], PROJECTS);
+      }
+      queryClient.setQueryData(['workspace-registry'], []);
+      if (conversations) queryClient.setQueryData(['conversations'], conversations);
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).includes('/api/registered-projects')) {
+          return opts.projectsReject ? new Response(null, { status: 500 }) : Response.json(PROJECTS);
+        }
+        if (String(input).includes('/api/conversations')) return Response.json(conversations ?? []);
+        return Response.json({});
+      }));
+      return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+    }
+
+    it('reads the moved conversation\'s project on the No-project deck', () => {
+      usePanesStore.getState().addPane('__no-project__', { paneType: 'agent', label: 'New conversation', conversationId: 'c-moved' });
+      renderCrumbWithConversations(
+        <Breadcrumb activeTab="command-deck" selectedProjectKey="__no-project__" />,
+        [{ name: 'c-moved', cwd: '/p', projectKey: 'od-registry' }],
+      );
+      expect(screen.getByTestId('topbar-crumb')).toHaveTextContent('overdeck/New conversation');
+    });
+
+    it('reads "No project" for an agent pane whose conversation has no project', () => {
+      usePanesStore.getState().addPane('od-registry', { paneType: 'agent', label: 'Fort 3D', conversationId: 'c-unscoped' });
+      renderCrumbWithConversations(
+        <Breadcrumb activeTab="command-deck" selectedProjectKey="od-registry" />,
+        [{ name: 'c-unscoped', cwd: '/tmp/x', projectKey: null }],
+      );
+      expect(screen.getByTestId('topbar-crumb')).toHaveTextContent('No project/Fort 3D');
+    });
+
+    it('falls back to the deck label for an agent pane whose conversation is not in the list', () => {
+      usePanesStore.getState().addPane('od-registry', { paneType: 'agent', label: 'Fort 3D', conversationId: 'c-unknown' });
+      renderCrumbWithConversations(
+        <Breadcrumb activeTab="command-deck" selectedProjectKey="od-registry" />,
+        [],
+      );
+      expect(screen.getByTestId('topbar-crumb')).toHaveTextContent('overdeck/Fort 3D');
+    });
+
+    it('falls back to "No project" when registered projects fail to load', () => {
+      usePanesStore.getState().addPane('__no-project__', { paneType: 'agent', label: 'New conversation', conversationId: 'c-moved' });
+      renderCrumbWithConversations(
+        <Breadcrumb activeTab="command-deck" selectedProjectKey="__no-project__" />,
+        [{ name: 'c-moved', cwd: '/p', projectKey: 'od-registry' }],
+        { projectsReject: true },
+      );
+      expect(screen.getByTestId('topbar-crumb')).toHaveTextContent('No project/New conversation');
+    });
+  });
 });
