@@ -18479,7 +18479,9 @@ const WikiRef = Struct({
 	basePath: String$1,
 	kind: WikiKind,
 	/** A short name for menus and tab labels: the wiki folder's name, or the project name for a root-level wiki. */
-	label: String$1
+	label: String$1,
+	/** True for the project's configured OKF bundle (knowledge_repo or .okf.yml); the Extract button needs it (PAN-6405). */
+	bundle: optional(Boolean$1)
 });
 const WikiRootsInput = Struct({ rootId: ExplorerRootId });
 const WikiRootsResult = Struct({ wikis: ArraySchema(WikiRef) });

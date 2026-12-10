@@ -16,8 +16,12 @@ export function openWikiPane(deckKey: string, wiki: WikiRef, wikiPath?: string):
     wikiRootId: wiki.rootId,
     wikiBasePath: wiki.basePath,
     wikiKind: wiki.kind,
+    wikiBundle: wiki.bundle === true,
     ...(wikiPath ? { wikiPath } : {}),
   })
+  // addPane only focuses an existing tab for the same wiki, so a tab opened
+  // before this flag existed (or whose bundle status changed) must be refreshed.
+  store.updatePane(deckKey, paneId, { wikiBundle: wiki.bundle === true })
   // addPane focused an existing tab for the same wiki: move it to the requested page.
   if (wikiPath) store.updatePane(deckKey, paneId, { wikiPath, wikiFragment: undefined, wikiNonce: ++nonceSeq })
   return paneId

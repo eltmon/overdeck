@@ -134,7 +134,7 @@ function failureText(error: unknown, target: SendTarget): string {
   return `Couldn't send the notes: ${error instanceof Error ? error.message : String(error)}. ${KEPT}`;
 }
 
-function hasHeldMessage(conversationName: string): boolean {
+export function hasHeldMessage(conversationName: string): boolean {
   return useComposerStore.getState().byConversation[conversationName]?.optimistic.some((message) => message.deliveryState === 'held') ?? false;
 }
 

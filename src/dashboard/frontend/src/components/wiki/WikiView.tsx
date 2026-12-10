@@ -4,7 +4,7 @@
 // navigation to its host; it imports nothing from the Stage or the pane
 // store (NFR-5), so another host can reuse it.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 
@@ -41,11 +41,13 @@ export interface WikiViewProps {
   onOpenSource?: (path: string) => void
   /** Open the full viewer; absent hides the link. */
   onOpenFullViewer?: () => void
+  /** Extra toolbar controls, rendered to the left of Edit this page (PAN-6405); absent in the standalone viewer. */
+  toolbarExtra?: ReactNode
 }
 
 const MARKDOWN_FILE = /\.(md|mdx|markdown)$/i
 const NO_FRONT_MATTER = { tags: [], sources: [] }
-const TOOL_BUTTON =
+export const TOOL_BUTTON =
   'inline-flex h-7 items-center gap-1 rounded-md border border-border px-2 text-[12px] text-foreground hover:bg-muted disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent'
 const LINK_BUTTON = 'text-left text-[13px] text-primary hover:underline'
 
@@ -66,6 +68,7 @@ export function WikiView({
   editTitle,
   onOpenSource,
   onOpenFullViewer,
+  toolbarExtra,
 }: WikiViewProps) {
   const queryClient = useQueryClient()
   const indexQuery = useQuery({ queryKey: ['wiki-index', source.key], queryFn: () => source.index() })
@@ -177,6 +180,7 @@ export function WikiView({
               </span>
             ))}
           </div>
+          {toolbarExtra}
           {onEdit ? (
             <button type="button" className={TOOL_BUTTON} title={editTitle} onClick={() => onEdit(currentPath)}>
               Edit this page

@@ -24,6 +24,7 @@ import { HomeNeedsYou } from './HomePane/HomeNeedsYou'
 import { RecentChanges } from './HomePane/RecentChanges'
 import { BrowserHomeCard } from './HomePane/BrowserHomeCard'
 import { KnowledgeHomeCard } from './HomePane/KnowledgeHomeCard'
+import { openWikiPane } from '../wiki/openWikiPane'
 import { StartIssueDialog } from './HomePane/StartIssueDialog'
 import { useProjectChanges, useProjectSpend } from './HomePane/useHomeData'
 import type { StageApi } from './types'
@@ -245,13 +246,7 @@ export function ProjectHome({
         {projectKey && (
           <KnowledgeHomeCard
             projectKey={projectKey}
-            onBrowse={(wiki) => api.openPane({
-              paneType: 'wiki',
-              label: wiki.label,
-              wikiRootId: wiki.rootId,
-              wikiBasePath: wiki.basePath,
-              wikiKind: wiki.kind,
-            })}
+            onBrowse={(wiki) => openWikiPane(api.deckKey, wiki)}
           />
         )}
 

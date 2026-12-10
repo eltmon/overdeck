@@ -42,10 +42,13 @@ export async function listWikis(root: ExplorerRoot): Promise<WikiRef[]> {
   if (isInsidePath(root.absPath, bundle)) {
     const basePath = relative(root.absPath, bundle).split(sep).join('/');
     const existing = wikis.find((w) => w.basePath === basePath);
-    if (existing) return wikis.map((w) => (w === existing ? { ...w, kind: 'okf' as const } : w));
-    return [...wikis, { rootId: root.id, basePath, kind: 'okf', label: labelOf(root, basePath) }];
+    if (existing) return wikis.map((w) => (w === existing ? { ...w, kind: 'okf' as const, bundle: true } : w));
+    return [...wikis, { rootId: root.id, basePath, kind: 'okf', label: labelOf(root, basePath), bundle: true }];
   }
-  return [...wikis, { rootId: `knowledge:${root.projectKey}`, basePath: '', kind: 'okf', label: basename(bundle) }];
+  return [
+    ...wikis,
+    { rootId: `knowledge:${root.projectKey}`, basePath: '', kind: 'okf', label: basename(bundle), bundle: true },
+  ];
 }
 
 export const wikiRpcHandlers = {

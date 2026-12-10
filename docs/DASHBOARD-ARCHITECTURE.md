@@ -4125,6 +4125,19 @@ otherwise the root is `ROOT_NOT_FOUND`. Neither method has an
 the explorer methods, so the view does not depend on the Stage or the pane
 store.
 
+**Wiki Extract (PAN-6405).** `pan.wikiRoots` sets `bundle: true` on the
+project's configured OKF bundle, and the `wiki` pane spec carries it as
+`wikiBundle` (refreshed by `openWikiPane` on every open, because panes
+persist). `WikiView` takes extra toolbar controls through `toolbarExtra`,
+which `WikiPane` fills with `WikiExtractControl` only for a bundle tab in a
+deck with `conversationBeside`; the control sends `/okf extract "<title>"`
+through the conversation send door, or creates a conversation with
+`postNewConversation` (`components/frame/deck/postNewConversation.ts`), which
+POSTs `/api/conversations` without opening the conversation, and opens it
+with `openConversationBeside`. `useCreateConversation.create` uses the same
+helper and then opens the conversation; `planNewConversation` reports what
+`postNewConversation` would send.
+
 Errors are `PanRpcError`s whose `code` is one of `EXPLORER_ERROR_CODES`:
 `ROOT_NOT_FOUND`, `PATH_OUTSIDE_ROOT`, `PATH_IN_GIT_DIR`, `NOT_FOUND`,
 `ALREADY_EXISTS`, `DISK_CONFLICT`, `EDIT_WORKSPACE_REQUIRED`, `FILE_TOO_LARGE`,

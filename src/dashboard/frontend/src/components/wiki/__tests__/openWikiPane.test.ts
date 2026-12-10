@@ -9,6 +9,7 @@ const wikiPanes = () => selectPanesForWorkspace(WS)(usePanesStore.getState()).fi
 
 const docs: WikiRef = { rootId: 'project:p', basePath: 'docs/wiki', kind: 'karpathy', label: 'wiki' }
 const bundle: WikiRef = { rootId: 'project:p', basePath: 'knowledge', kind: 'okf', label: 'knowledge' }
+const bundleRef: WikiRef = { ...bundle, bundle: true }
 
 beforeEach(() => {
   localStorage.clear()
@@ -48,6 +49,24 @@ describe('openWikiPane', () => {
     const b = openWikiPane(WS, bundle)
     expect(a).not.toBe(b)
     expect(wikiPanes().map((p) => p.wikiBasePath)).toEqual(['docs/wiki', 'knowledge'])
+  })
+
+  it('a bundle wiki opens a tab with wikiBundle', () => {
+    openWikiPane(WS, bundleRef)
+    expect(wikiPanes()[0].wikiBundle).toBe(true)
+  })
+
+  it('a plain wiki opens a tab whose wikiBundle is false', () => {
+    openWikiPane(WS, docs)
+    expect(wikiPanes()[0].wikiBundle).toBe(false)
+  })
+
+  it('reopening a stored bundle tab that lacks the flag sets wikiBundle', () => {
+    openWikiPane(WS, bundle)
+    expect(wikiPanes()[0].wikiBundle).toBe(false)
+    openWikiPane(WS, bundleRef)
+    expect(wikiPanes()).toHaveLength(1)
+    expect(wikiPanes()[0].wikiBundle).toBe(true)
   })
 })
 

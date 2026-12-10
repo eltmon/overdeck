@@ -99,6 +99,8 @@ export interface WorkspacePane {
   wikiRootId?: string
   wikiBasePath?: string
   wikiKind?: 'karpathy' | 'okf'
+  // true when the wiki is the project's configured OKF bundle (PAN-6405)
+  wikiBundle?: boolean
   wikiPath?: string
   // heading to scroll to; the nonce re-triggers the same heading
   wikiFragment?: string
