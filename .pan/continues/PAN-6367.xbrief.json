@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6367",
   "created": "2026-12-10T02:56:28.250Z",
-  "updated": "2026-12-10T03:19:12.627Z",
+  "updated": "2026-12-10T03:20:11.735Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,9 +102,18 @@
       "doneAt": "2026-12-10T03:19:06.146Z"
     },
     "probe-xai-models-endpoint": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6367",
-      "claimedAt": "2026-12-10T03:19:12.627Z"
+      "claimedAt": "2026-12-10T03:19:12.627Z",
+      "doneAt": "2026-12-10T03:20:11.735Z"
+    },
+    "probe-xai-models-endpoint.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T03:20:11.735Z"
+    },
+    "probe-xai-models-endpoint.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T03:20:11.735Z"
     }
   }
 }
