@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6414",
   "created": "2026-12-10T20:41:45.174Z",
-  "updated": "2026-12-10T20:51:54.895Z",
+  "updated": "2026-12-10T20:52:00.519Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -38,6 +38,11 @@
     "health-absent-no-persist.ac6": {
       "status": "completed",
       "doneAt": "2026-12-10T20:51:54.894Z"
+    },
+    "show-health-no-work-agent": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6414",
+      "claimedAt": "2026-12-10T20:52:00.519Z"
     }
   }
 }
