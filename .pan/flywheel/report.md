@@ -43,3 +43,19 @@ Shipped (merged, deployed, closed): PAN-6304 (hide MCP tools isolated agents can
 Stopped idle at 10:30 UTC: no released backlog (auto_pickup_backlog is off), nothing in flight.
 
 Waiting on the operator: the overdeck.ai sign-in consent choice (#6314 is coded as the confirm page, held unmerged); the Connect and account Worker deploys (`wrangler deploy`, account migrations first).
+
+## Since the last update (2026-12-09, through tick 683)
+
+Shipped, deployed and closed:
+- PAN-6352 (#6354): an account switch is detected, and the sessions still on the old Claude account are listed with a move action.
+- PAN-6356 (#6368): a Needs-you card shows the passage of its tick message that names the item, and "show message" scrolls to it and highlights it.
+- PAN-6359 (#6369): each stranded-session row links to its session.
+- PAN-6360 (#6371, supervised handoff, TENET-10): a stranded session moves only when it is used: composer send, agent message, pipeline resume, or an "another account" refusal.
+- PAN-6362 (#6374): the full-width account banner became an app-bar chip, with the list in a popover.
+- PAN-6372 (#6373): the operator-interventions route tests failed on main every run, and the flaky-test list hid it. The test mock is fixed, and the file is out of quarantine.
+- PAN-6231 closed after the audit agent's "Close it". The DoD overrides are recorded because its fixes shipped as separate PRs.
+- PAN-3290: its empty leftover workspace was removed; the issue stays open and unstarted.
+
+Learnings in state.md: a deploy restart that lands at the same moment as a planning→work handoff killed the PAN-6356 spawn; a plain `pan start` recovered it. A `pan tell` reply arrives in the other conversation's transcript, so read that transcript every tick while waiting.
+
+Stopped idle: nothing in flight, nothing released, and auto-pickup is off.
