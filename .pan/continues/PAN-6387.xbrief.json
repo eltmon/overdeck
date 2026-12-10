@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6387",
   "created": "2026-12-10T18:16:34.554Z",
-  "updated": "2026-12-10T18:31:26.774Z",
+  "updated": "2026-12-10T18:31:30.688Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -186,6 +186,11 @@
     "pane-window-inbox.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T18:31:26.774Z"
+    },
+    "pane-window-host": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:31:30.688Z"
     }
   }
 }
