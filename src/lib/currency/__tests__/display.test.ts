@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ExchangeRateSnapshot } from '@overdeck/contracts';
 
 import { invalidateDisplayConfig } from '../display-config.js';
@@ -31,6 +31,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   if (previousHome === undefined) delete process.env.OVERDECK_HOME;
   else process.env.OVERDECK_HOME = previousHome;
   rmSync(home, { recursive: true, force: true });
@@ -41,6 +42,8 @@ describe('loadDisplayCurrency / formatDisplayCost', () => {
   it('formats through a fresh cached EUR rate (AC1)', () => {
     writeFileSync(configPath(), 'display:\n  currency: EUR\n  locale: de-DE\n');
     const now = new Date('2026-12-04T12:00:00.000Z');
+    // formatDisplayCost reads the wall clock; pin it so the cached rate stays fresh.
+    vi.useFakeTimers({ toFake: ['Date'], now });
     writeCache({ base: 'USD', date: '2026-12-03', fetchedAt: '2026-12-03T06:00:00.000Z', rates: { EUR: 0.92362 } });
 
     expect(formatDisplayCost(12.4)).toBe('11,45 €');
