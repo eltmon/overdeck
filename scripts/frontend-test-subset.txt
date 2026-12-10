@@ -805,6 +805,7 @@ src/components/wiki/__tests__/WikiView.test.tsx
 src/components/wiki/__tests__/openWikiPane.test.ts
 src/components/wiki/__tests__/wikiModel.test.ts
 src/components/wiki/__tests__/wikiSource.test.ts
+src/components/wiki/standalone/__tests__/StandaloneWikiApp.test.tsx
 src/components/wiki/standalone/__tests__/httpWikiSource.test.ts
 src/components/wiki/standalone/__tests__/viewerDocHost.test.ts
 src/components/wiki/standalone/__tests__/viewerLocation.test.ts
