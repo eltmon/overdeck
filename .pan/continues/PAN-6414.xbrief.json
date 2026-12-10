@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6414",
   "created": "2026-12-10T20:41:45.174Z",
-  "updated": "2026-12-10T20:56:54.214Z",
+  "updated": "2026-12-10T20:56:58.844Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -64,6 +64,11 @@
     "show-health-no-work-agent.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T20:56:54.213Z"
+    },
+    "docs-show-health": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6414",
+      "claimedAt": "2026-12-10T20:56:58.844Z"
     }
   }
 }
