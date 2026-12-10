@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6365",
   "created": "2026-12-10T02:32:56.928Z",
-  "updated": "2026-12-10T02:43:46.552Z",
+  "updated": "2026-12-10T02:43:47.919Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "wi5-playwright-uat.ac3": {
       "status": "completed",
       "doneAt": "2026-12-10T02:43:46.552Z"
+    },
+    "wi6-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6365",
+      "claimedAt": "2026-12-10T02:43:47.919Z"
     }
   }
 }
