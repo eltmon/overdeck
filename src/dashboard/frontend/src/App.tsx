@@ -80,6 +80,7 @@ import { OpenPathHost } from './components/open/OpenPathHost';
 import { ConversationLinkOpenerProvider } from './components/chat/ConversationLinkOpener';
 import { useUiMode } from './lib/simple/uiMode';
 import { AppLiveStoreHost, countRunningAgents } from './App/AppLiveStoreHost';
+import { PaneWindowInbox } from './components/Stage/paneWindows/PaneWindowInbox';
 
 export {
   buildConversationUrl,
@@ -856,6 +857,7 @@ export default function App() {
 
       <div className="min-h-0 flex flex-1 overflow-hidden">
         <DeckNavigationProvider value={deckNavigation}>
+        <PaneWindowInbox />
         <LeftColumn
           activeTab={activeTab}
           selectedProject={selectedProjectKey}

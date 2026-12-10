@@ -327,6 +327,7 @@ src/components/Stage/cockpit/IssueMissionControl.test.tsx
 src/components/Stage/cockpit/StatusNarrative.render.test.tsx
 src/components/Stage/cockpit/StatusNarrative.test.ts
 src/components/Stage/launcherFocusStore.test.ts
+src/components/Stage/paneWindows/__tests__/PaneWindowInbox.test.tsx
 src/components/Stage/paneWindows/__tests__/link.test.ts
 src/components/Stage/paneWindows/__tests__/messages.test.ts
 src/components/Stage/paneWindows/__tests__/openPaneWindow.test.ts
