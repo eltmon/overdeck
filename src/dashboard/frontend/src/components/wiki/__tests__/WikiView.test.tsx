@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WikiSource } from '../wikiSource'
+import { StageDeckProvider, type StageDeckContextValue } from '../../Stage/StageDeckContext'
 
 vi.mock('../../chat/docLinkTargets', () => ({
   useDocLinkTarget: () => 'file',
@@ -40,6 +41,7 @@ const TEXTS: Record<string, string> = {
   'wiki/b.md': '# Beta body\n\n## Usage\n\nHow to use it.\n',
   'wiki/c.md': '# Gamma body\n\n[Beta](b.md)\n',
   'wiki/toc.md': '# Reading path\n',
+  'wiki/attach.md': '# Attachments\n\nRead the [report](../assets/report.pdf).\n',
 }
 
 const INDEX: WikiIndexResult = {
@@ -99,6 +101,8 @@ interface Overrides {
   history?: { canBack: boolean; canForward: boolean; onBack(): void; onForward(): void }
   onEdit?: (path: string) => void
   onOpenFullViewer?: () => void
+  onOpenFile?: (path: string) => void
+  deck?: StageDeckContextValue
 }
 
 function renderView(overrides: Overrides = {}) {
@@ -107,7 +111,7 @@ function renderView(overrides: Overrides = {}) {
   const onOpenSource = vi.fn()
   const history = overrides.history ?? { canBack: false, canForward: false, onBack: vi.fn(), onForward: vi.fn() }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
+  const view = (
     <QueryClientProvider client={client}>
       <WikiView
         source={source}
@@ -118,10 +122,12 @@ function renderView(overrides: Overrides = {}) {
         history={history}
         onEdit={overrides.onEdit}
         onOpenSource={onOpenSource}
+        onOpenFile={overrides.onOpenFile}
         onOpenFullViewer={overrides.onOpenFullViewer}
       />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  render(overrides.deck ? <StageDeckProvider value={overrides.deck}>{view}</StageDeckProvider> : view)
   return { source, onNavigate, onOpenSource, history }
 }
 
@@ -171,6 +177,33 @@ describe('WikiView', () => {
     fireEvent.click(await screen.findByRole('link', { name: 'the source' }))
     expect(onOpenSource).toHaveBeenCalledWith('raw/src.md')
     expect(onNavigate).not.toHaveBeenCalled()
+  })
+
+  it('a link to a non-page file calls onOpenFile with its wiki path', async () => {
+    const onOpenFile = vi.fn()
+    const { onNavigate, onOpenSource } = renderView({ path: 'wiki/attach.md', onOpenFile })
+    fireEvent.click(await screen.findByRole('link', { name: 'report' }))
+    expect(onOpenFile).toHaveBeenCalledWith('assets/report.pdf')
+    expect(onNavigate).not.toHaveBeenCalled()
+    expect(onOpenSource).not.toHaveBeenCalled()
+  })
+
+  // WikiView always provides a link navigator, so the link renders live (PAN-6389);
+  // with no onOpenFile the navigator declines it and the Stage deck opens it.
+  it('with no onOpenFile such a link is left to the default', async () => {
+    const openBeside = vi.fn()
+    const deck: StageDeckContextValue = {
+      deckKey: 'p',
+      openOrFocusEditorPane: vi.fn(),
+      openOrFocusAgentPane: vi.fn(),
+      openBeside,
+      openDock: vi.fn(),
+    }
+    const { onNavigate, onOpenSource } = renderView({ path: 'wiki/attach.md', deck })
+    fireEvent.click(await screen.findByRole('link', { name: 'report' }))
+    expect(onNavigate).not.toHaveBeenCalled()
+    expect(onOpenSource).not.toHaveBeenCalled()
+    expect(openBeside).toHaveBeenCalledWith({ rootId: 'project:p', path: 'knowledge/assets/report.pdf', preview: true })
   })
 
   it('Previous and Next follow reading path order', async () => {

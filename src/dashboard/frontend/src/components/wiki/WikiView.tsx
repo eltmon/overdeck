@@ -39,6 +39,8 @@ export interface WikiViewProps {
   editTitle?: string
   /** Open a file under raw/ beside the view; absent leaves such links to the default. */
   onOpenSource?: (path: string) => void
+  /** Open a file of the wiki that is not a page (an attachment, or a link with a line number); absent leaves such links to the default. */
+  onOpenFile?: (path: string) => void
   /** Open the full viewer; absent hides the link. */
   onOpenFullViewer?: () => void
 }
@@ -65,6 +67,7 @@ export function WikiView({
   onEdit,
   editTitle,
   onOpenSource,
+  onOpenFile,
   onOpenFullViewer,
 }: WikiViewProps) {
   const queryClient = useQueryClient()
@@ -119,7 +122,8 @@ export function WikiView({
     )
   }
 
-  // D6: a page of the wiki navigates in place; a raw/ source opens beside.
+  // D6: a page of the wiki navigates in place; a raw/ source opens beside;
+  // any other file of the wiki goes to onOpenFile when the host gives one.
   const linkNavigator: DocLinkNavigator = {
     openFile: (target) => {
       const location = source.docLocation('')
@@ -135,7 +139,9 @@ export function WikiView({
         onNavigate(wikiPath, target.fragment)
         return true
       }
-      return false
+      if (!onOpenFile) return false
+      onOpenFile(wikiPath)
+      return true
     },
   }
 
