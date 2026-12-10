@@ -1037,3 +1037,9 @@ Filed today, not yet started: PAN-6111..6117 (CI/verification speed), PAN-6119, 
 
 Order lives in `.pan/drafts/pan-6387-6390-strategy.md`. Start each only after its prerequisites have MERGED: 6389 + 6390 first; 6387 after 6389; 6400 after 6390; 6388 after 6387 + 6390 + 6400; 6403 after 6388. PAN-6403 touches `.github/workflows/release.yml`: the agent isolates that commit; the Flywheel pushes it over SSH (gh OAuth lacks `workflow` scope). After it merges, the first `@overdeck/okf` npm publish needs the operator's one-time sign-in (docs/RELEASING.md).
 - 2026-12-10 update: PAN-6405 (after 6388) and PAN-6404 (after 6387 + 6388 + 6405) joined the set; order book `2026-12-10-wiki-and-viewer-pan-6387-set` holds every prerequisite. 6403 and 6405 may run together (small WikiView.tsx conflict for the second to merge). Do not hold PAN-6404's merge for its live desktop check (AC-11). Operator authorised starting all of them without another go-ahead.
+- 2026-12-10 release plan (operator-authorised via conv-20261210-b037; no further approval needed):
+  - Release 1 = `pan release stable --version 0.95.0` once PAN-6403 is merged and main CI is green on that commit (PAN-6405 rides along if merged). Steps: `ls changelog.d`, `pan release check`, `pan release stable --version 0.95.0`, `git push origin main`, `git push origin v0.95.0`, watch release.yml, then the pan-release clean-install check for @overdeck/core@0.95.0.
+  - Release 2 = the next stable once PAN-6404 and the rest of the set merge.
+  - PAN-6403's release.yml commit must be on main before release 1. If it is refused for the `workflow` scope, push it over SSH.
+  - Tell conv-20261210-b037 when: PAN-6403 merges; the v0.95.0 tag is pushed, with the release.yml result; any workflow-scope refusal happens. The @overdeck/okf first publish (placeholder + Trusted Publisher) is theirs.
+  - Done = `npm view` shows 0.95.0 for @overdeck/core and @overdeck/okf.
