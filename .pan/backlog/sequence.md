@@ -1,12 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T20:58:13Z · model: claude-opus-5-5 · open: 807_
+_Last sequenced: 2026-12-10T22:17:55Z · model: claude-opus-5-5 · open: 807_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6385 | S | medium | ok |  |  | pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names. |
-| 1 | PAN-6414 | S | high | ok |  |  | pan show --health pings a not-yet-started work agent, reports DEAD and writes health.json while planning runs fine. |
+| 1 | PAN-6414 | S | high | ok |  |  | Merged (#6415), verifying on main: pan show --health no longer calls a not-yet-started work agent DEAD or writes health.json. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -612,14 +612,14 @@ _Last sequenced: 2026-12-10T20:58:13Z · model: claude-opus-5-5 · open: 807_
 | 587 | PAN-4409 | M | medium | ok |  |  | Overdeck integration on OKF v0.2.0 (injector trust tiers, new verbs); blocked on external eltmon/okf#9 |
 | 588 | PAN-4410 | M | medium | ok |  | PAN-4409 | Migrate eltmon/overdeck-knowledge to OKF v0.2 and refresh stale concepts; last link in the OKF chain |
 | 589 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
-| 589 | PAN-6388 | L | medium | ok |  |  | Detect Karpathy-style wikis and OKF bundles and browse them as a site (links, history, backlinks, search) instead of per-file previews. |
+| 589 | PAN-6388 | L | medium | ok |  |  | Merged (#6416), verifying on main: browse wikis and OKF bundles as a site. Unblocks in-pipeline PAN-6403 and PAN-6405. |
 | 590 | PAN-4878 | XS | low | ok |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
 | 591 | PAN-1754 | M | medium | ok |  |  | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
 | 593 | PAN-1750 | M | medium | ok |  |  | UAT assembly/conflict agent |
 | 594 | PAN-1748 | M | medium | ok |  |  | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
 | 596 | PAN-1685 | XS | medium | ok |  |  | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
-| 597 | PAN-6403 | L | medium | ok |  | PAN-6388 | npx @overdeck/okf <path> serves a read-only standalone wiki/OKF viewer; reuses WikiView (#6388) and src/lib/wiki (#6390). |
-| 598 | PAN-6405 | S | low | ok |  | PAN-6388 | Extract button in the wiki browse tab running /okf extract into a chosen conversation; PRD now settles the open questions. |
+| 597 | PAN-6403 | L | medium | ok |  |  | npx @overdeck/okf <path> serves a read-only standalone wiki/OKF viewer; reuses WikiView (#6388) and src/lib/wiki (#6390). |
+| 598 | PAN-6405 | S | low | ok |  |  | Extract button in the wiki browse tab running /okf extract into a chosen conversation; PRD now settles the open questions. |
 | 599 | PAN-1657 | M | medium | ok |  |  | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
 | 599 | PAN-6404 | L | low | ok |  | PAN-6388, PAN-6405 | Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts. |
 | 600 | PAN-1656 | M | medium | ok |  |  | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
@@ -821,7 +821,7 @@ New in-pipeline issue with a live workspace and no prior rank, so it is pinned a
 
 ### PAN-6414 (rank 1)
 
-New in-pipeline substrate-improvement bug with a pinned root cause (show.ts and health.ts) and named tests; pinned at rank 1 as in-pipeline, high importance because a false DEAD verdict misleads the Flywheel and recovery paths.
+Rank unchanged (in-pipeline, pinned): the fix merged and is verifying on main.
 
 ### PAN-5566 (rank 7)
 
@@ -1142,7 +1142,7 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T20:58:13Z",
+  "generatedAt": "2026-12-10T22:17:55Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 807,
@@ -1168,8 +1168,8 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "score": 62,
       "condition": "ok",
       "dependsOn": [],
-      "why": "pan show --health pings a not-yet-started work agent, reports DEAD and writes health.json while planning runs fine.",
-      "rationale": "New in-pipeline substrate-improvement bug with a pinned root cause (show.ts and health.ts) and named tests; pinned at rank 1 as in-pipeline, high importance because a false DEAD verdict misleads the Flywheel and recovery paths.",
+      "why": "Merged (#6415), verifying on main: pan show --health no longer calls a not-yet-started work agent DEAD or writes health.json.",
+      "rationale": "Rank unchanged (in-pipeline, pinned): the fix merged and is verifying on main.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -8911,8 +8911,8 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "score": 44,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Detect Karpathy-style wikis and OKF bundles and browse them as a site (links, history, backlinks, search) instead of per-file previews.",
-      "rationale": "New self-contained feature with a clear proposal; ranked beside the OKF v0.2 integration work it builds on, below substrate and pipeline fixes.",
+      "why": "Merged (#6416), verifying on main: browse wikis and OKF bundles as a site. Unblocks in-pipeline PAN-6403 and PAN-6405.",
+      "rationale": "Rank unchanged: the PR merged and the issue is verifying on main, so it needs no pickup; its merge clears the dependency for PAN-6403 and PAN-6405.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -8984,9 +8984,7 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "importance": "medium",
       "score": 36,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6388"
-      ],
+      "dependsOn": [],
       "why": "npx @overdeck/okf <path> serves a read-only standalone wiki/OKF viewer; reuses WikiView (#6388) and src/lib/wiki (#6390).",
       "rationale": "Rank unchanged: the body now names PAN-6388 as its only dependency (PAN-6390 has merged), so it still sits right after the wiki browse view.",
       "gate": "auto",
@@ -8999,9 +8997,7 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "importance": "low",
       "score": 30,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6388"
-      ],
+      "dependsOn": [],
       "why": "Extract button in the wiki browse tab running /okf extract into a chosen conversation; PRD now settles the open questions.",
       "rationale": "The new PRD answers the open design questions, so it is now ok; ranked just ahead of PAN-6404, which imports its postNewConversation helper.",
       "gate": "auto",
