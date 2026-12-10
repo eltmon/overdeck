@@ -86,17 +86,32 @@ function nonEmpty(text: string | undefined): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
-/** The nearest h1–h6 among the earlier siblings of `el`. */
+/** The text of the last non-empty h1–h6 that is `el` or inside it, in document order. */
+function lastHeadingIn(el: HtmlElement): string | undefined {
+  let last: string | undefined;
+  const consider = (node: HtmlElement): void => {
+    if (!HEADING.test(node.tagName)) return;
+    const text = nonEmpty(textOf(node));
+    if (text !== undefined) last = text;
+  };
+  consider(el);
+  walk(el, consider);
+  return last;
+}
+
+/**
+ * The nearest h1–h6 among the earlier siblings of `el`, including a heading
+ * inside an earlier sibling (such as a card's `<div class="head"><h2>`).
+ */
 function precedingHeading(el: HtmlElement): string | undefined {
   const parent = el.parentNode;
   if (parent === null) return undefined;
   const siblings = parent.childNodes as HtmlNode[];
   for (let i = siblings.indexOf(el) - 1; i >= 0; i--) {
     const sibling = siblings[i];
-    if (isElement(sibling) && HEADING.test(sibling.tagName)) {
-      const text = nonEmpty(textOf(sibling));
-      if (text !== undefined) return text;
-    }
+    if (!isElement(sibling)) continue;
+    const heading = lastHeadingIn(sibling);
+    if (heading !== undefined) return heading;
   }
   return undefined;
 }
@@ -109,6 +124,11 @@ function precedingHeading(el: HtmlElement): string | undefined {
  * else `fallback`.
  */
 export function elementTitle(el: HtmlElement, ancestors: HtmlElement[], fallback: string): string {
+  return pageTitleOf(el, ancestors) ?? fallback;
+}
+
+/** The title the page gives the element (elementTitle's rule without the fallback), or null. */
+export function pageTitleOf(el: HtmlElement, ancestors: HtmlElement[]): string | null {
   for (const child of el.childNodes as HtmlNode[]) {
     if (isElement(child) && child.tagName === 'title') {
       const text = nonEmpty(textOf(child));
@@ -134,5 +154,5 @@ export function elementTitle(el: HtmlElement, ancestors: HtmlElement[], fallback
     const heading = precedingHeading(node);
     if (heading !== undefined) return heading;
   }
-  return fallback;
+  return null;
 }

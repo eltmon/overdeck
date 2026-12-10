@@ -2,7 +2,7 @@
  * Keep Mermaid diagram text as a `.mmd` source (PAN-6400, WI-4, D5). The
  * dashboard renders the text; nothing is drawn here.
  */
-import { attr, elementTitle, hasClass, type HtmlElement, type HtmlNode, rawText, walk } from './html.js';
+import { attr, hasClass, type HtmlElement, type HtmlNode, pageTitleOf, rawText, walk } from './html.js';
 import type { ExtractedDiagram, ExtractedElement } from './types.js';
 
 function isMermaidElement(el: HtmlElement): boolean {
@@ -34,8 +34,15 @@ export function extractMermaidElement(el: HtmlElement, ancestors: HtmlElement[],
   if (rendered) return null;
   const content = mermaidText(el);
   if (content.trim() === '') return null;
+  const pageTitle = pageTitleOf(el, ancestors);
   return {
-    diagram: { method: 'source', ext: 'mmd', title: elementTitle(el, ancestors, `Mermaid ${n}`), content },
+    diagram: {
+      method: 'source',
+      ext: 'mmd',
+      title: pageTitle ?? `Mermaid ${n}`,
+      ...(pageTitle === null ? { fallbackTitle: true } : {}),
+      content,
+    },
   };
 }
 

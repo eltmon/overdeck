@@ -278,6 +278,19 @@ describe('pan wiki artifact', () => {
     expect(await readdir(join(dir, 'raw/artifacts'))).toEqual(['demo@v1']);
   });
 
+  it('snapshot --from-url refuses a redirect to http:', async () => {
+    await writeCleanWiki();
+    const redirected = new Response(PAGE_HTML, { status: 200 });
+    Object.defineProperty(redirected, 'url', { value: 'http://example.com/demo' });
+    vi.stubGlobal('fetch', vi.fn(async () => redirected));
+
+    await run('artifact', 'snapshot', 'demo', dir, ...SNAPSHOT_ARGS, '--from-url', 'https://example.com/demo');
+
+    expect(process.exitCode).toBe(1);
+    expect(errors.at(-1)).toContain('redirected to a non-https URL');
+    expect(await readdir(join(dir, 'raw'))).not.toContain('artifacts');
+  });
+
   it('extract prints unsupported elements', async () => {
     await writeCleanWiki();
     await write('page.html', PAGE_HTML);

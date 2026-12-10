@@ -75,7 +75,12 @@ describe('extractCharts', () => {
       '<figure role="img"><div class="track"><i class="seg" style="flex:1"></i><i class="seg" style="flex:2"></i></div></figure>',
     );
     const data = diagrams[0].data as BarChartData;
-    expect(data.title).toBe('Chart 1');
+    expect(diagrams[0].title).toBe('Chart 1');
+    expect(diagrams[0].fallbackTitle).toBe(true);
+    expect(data.title).toBe('');
+    expect(diagrams[0].content).toContain('<title>Chart</title>');
+    expect(diagrams[0].content).not.toContain('Chart 1');
+    expect(diagrams[0].content).not.toContain('font-weight="bold"');
     expect(data.rows[0].label).toBe('Row 1');
     expect(data.rows[0].segments.map((s) => s.value)).toEqual([33.33, 66.67]);
   });

@@ -22,6 +22,7 @@ export interface BarRow {
 }
 
 export interface BarChartData {
+  /** The chart's own title; '' when the page gives it none (the drawing then shows no heading). */
   title: string;
   unit: 'percent';
   rows: BarRow[];
@@ -69,7 +70,8 @@ function segmentSize(style: Map<string, string>): { percent: number } | { flex: 
   return null;
 }
 
-function chartTitle(figure: HtmlElement, n: number): string {
+/** The figure's aria-label, else its figcaption text, else null (the caller falls back to 'Chart <n>'). */
+function chartTitle(figure: HtmlElement): string | null {
   const label = nonEmpty(attr(figure, 'aria-label'));
   if (label !== undefined) return label;
   for (const child of elementChildren(figure)) {
@@ -78,7 +80,7 @@ function chartTitle(figure: HtmlElement, n: number): string {
       if (text !== undefined) return text;
     }
   }
-  return `Chart ${n}`;
+  return null;
 }
 
 function rowLabel(track: HtmlElement, n: number): string {
@@ -138,10 +140,12 @@ export function renderBarChartSvg(data: BarChartData): string {
   const height = TOP + data.rows.length * (ROW_HEIGHT + ROW_GAP);
   const parts: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}" font-family="system-ui, sans-serif">`,
-    `<title>${escapeXml(data.title)}</title>`,
+    `<title>${escapeXml(data.title || 'Chart')}</title>`,
     `<rect width="100%" height="100%" fill="#ffffff"/>`,
-    `<text x="8" y="17" font-size="14" font-weight="bold" fill="#111111">${escapeXml(data.title)}</text>`,
   ];
+  if (data.title) {
+    parts.push(`<text x="8" y="17" font-size="14" font-weight="bold" fill="#111111">${escapeXml(data.title)}</text>`);
+  }
   for (const [i, row] of data.rows.entries()) {
     const y = TOP + i * (ROW_HEIGHT + ROW_GAP);
     const mid = y + ROW_HEIGHT / 2;
@@ -176,7 +180,8 @@ export function extractChartElement(
 ): ExtractedElement {
   if (el.tagName !== 'figure' || attr(el, 'role') !== 'img') return null;
   if (ancestors.some((a) => a.tagName === 'figure' && attr(a, 'role') === 'img')) return null;
-  const title = chartTitle(el, n);
+  const pageTitle = chartTitle(el);
+  const title = pageTitle ?? `Chart ${n}`;
   const rows = readRows(el, vars);
   if (typeof rows === 'string') {
     // A figure that only wraps an inline svg is the svg extractor's diagram, not an unsupported chart.
@@ -187,8 +192,19 @@ export function extractChartElement(
     if (holdsSvg && rows === 'figure is not a track-and-segment chart') return null;
     return { unsupported: { kind: 'figure', reason: rows, hint: `figure ${n}: "${title}"` } };
   }
-  const data: BarChartData = { title, unit: 'percent', rows };
-  return { diagram: { method: 'rebuilt', ext: 'svg', title, content: renderBarChartSvg(data), data } };
+  // A fallback title ('Chart <n>') names the manifest entry only; the drawing and
+  // its data carry no positional text, so their hash does not depend on position.
+  const data: BarChartData = { title: pageTitle ?? '', unit: 'percent', rows };
+  return {
+    diagram: {
+      method: 'rebuilt',
+      ext: 'svg',
+      title,
+      ...(pageTitle === null ? { fallbackTitle: true } : {}),
+      content: renderBarChartSvg(data),
+      data,
+    },
+  };
 }
 
 /** Every supported bar chart of the page, in document order. */

@@ -132,9 +132,10 @@ export async function extractArtifact(rootDir: string, ref: ArtifactRef): Promis
       match[i] = entry;
     }
   });
-  // Pass B: same method and title.
+  // Pass B: same method and title. A positional fallback title ('Diagram <n>')
+  // says nothing about which picture it is, so it never matches here.
   found.forEach((f, i) => {
-    if (match[i] !== undefined) return;
+    if (match[i] !== undefined || f.diagram.fallbackTitle === true) return;
     const entry = previous.find((e) => !taken.has(e) && e.method === f.diagram.method && e.title === f.diagram.title);
     if (entry !== undefined) {
       taken.add(entry);

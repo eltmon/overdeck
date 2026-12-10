@@ -44,10 +44,15 @@ function maskInlineCode(line: string): string {
   return line.replace(/(`+)[^`]*?\1/g, (span) => ' '.repeat(span.length));
 }
 
+/** A line without the '\r' a CRLF page leaves at its end. */
+function bare(line: string | undefined): string | undefined {
+  return line?.endsWith('\r') ? line.slice(0, -1) : line;
+}
+
 function readCaption(lines: string[], index: number): Pick<Embedding, 'caption' | 'captionLine' | 'captionVersion'> {
-  const text = lines[index];
+  const text = bare(lines[index]);
   const m = text === undefined ? null : CAPTION_RE.exec(text);
-  if (m === null) return { caption: null, captionLine: null, captionVersion: null };
+  if (text === undefined || m === null) return { caption: null, captionLine: null, captionVersion: null };
   return { caption: text, captionLine: index + 1, captionVersion: m[1] };
 }
 
@@ -57,7 +62,7 @@ function pageEmbeddings(page: string, text: string, assetsPrefix: string, fileOf
   let inFence = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const marker = inFence ? null : DIAGRAM_MARKER_RE.exec(line);
+    const marker = inFence ? null : DIAGRAM_MARKER_RE.exec(bare(line) ?? '');
     if (marker !== null && MERMAID_OPEN_RE.test(lines[i + 1] ?? '')) {
       let close = i + 2;
       while (close < lines.length && !FENCE_RE.test(lines[close])) close++;
@@ -174,7 +179,9 @@ export async function syncManifestPages(rootDir: string): Promise<{ pagesChanged
   for (const [page, pageEdits] of edits) {
     const path = join(rootDir, page);
     const lines = (await readFile(path, 'utf8')).split('\n');
-    for (const [lineNo, text] of pageEdits) lines[lineNo - 1] = text;
+    for (const [lineNo, text] of pageEdits) {
+      lines[lineNo - 1] = lines[lineNo - 1].endsWith('\r') ? `${text}\r` : text;
+    }
     await writeFile(path, lines.join('\n'), 'utf8');
   }
 

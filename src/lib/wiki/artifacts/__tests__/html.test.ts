@@ -60,6 +60,9 @@ describe('html helpers', () => {
     hit = find('<h2>Far</h2><section><h3>Near</h3><div><svg></svg></div></section>', isSvg);
     expect(elementTitle(hit.el, hit.ancestors, 'Diagram 1')).toBe('Near');
 
+    hit = find('<header><h1>Report</h1></header><section class="card"><div class="head"><h2>Card one</h2></div><svg></svg></section>', isSvg);
+    expect(elementTitle(hit.el, hit.ancestors, 'Diagram 1')).toBe('Card one');
+
     hit = find('<div><svg></svg></div><h2>After</h2>', isSvg);
     expect(elementTitle(hit.el, hit.ancestors, 'Diagram 3')).toBe('Diagram 3');
   });

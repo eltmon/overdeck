@@ -135,6 +135,22 @@ describe('syncManifestPages', () => {
     expect(await syncManifestPages(dir)).toEqual({ pagesChanged: [], captionsChanged: [] });
   });
 
+  it('reads and rewrites captions on a CRLF page, keeping its line endings', async () => {
+    await writeManifest(dir, {
+      version: 1,
+      diagrams: [entry('demo-01', { source_version: 'v2', pages: ['wiki/page.md'] })],
+    });
+    await write('wiki/page.md', ['# Page', '![one](assets/diagrams/demo/demo-01.svg)', caption('v1'), ''].join('\r\n'));
+
+    const [found] = await findEmbeddings(dir);
+    expect(found).toMatchObject({ caption: caption('v1'), captionVersion: 'v1', captionLine: 3 });
+
+    expect(await syncManifestPages(dir)).toEqual({ pagesChanged: [], captionsChanged: ['demo-01'] });
+    expect(await readFile(join(dir, 'wiki/page.md'), 'utf8')).toBe(
+      ['# Page', '![one](assets/diagrams/demo/demo-01.svg)', caption('v2'), ''].join('\r\n'),
+    );
+  });
+
   it('syncManifestPages rewrites only the version token of a caption whose entry moved to a new version', async () => {
     await writeManifest(dir, {
       version: 1,

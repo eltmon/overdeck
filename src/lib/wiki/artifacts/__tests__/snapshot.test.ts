@@ -131,3 +131,18 @@ describe('parseArtifactRef', () => {
     expect(snapshotDir({ slug: 'abc', version: 'v2' })).toBe('raw/artifacts/abc@v2');
   });
 });
+
+describe('snapshotArtifact writes atomically', () => {
+  it('leaves no temporary folder behind and nothing but the snapshot', async () => {
+    await snapshotArtifact(dir, input('<p>one</p>'));
+    expect(await readdir(join(dir, 'raw/artifacts'))).toEqual(['demo@v1']);
+  });
+
+  it('a failed write leaves no snapshot folder, so a retry succeeds', async () => {
+    // A kind with no content file name makes the first write fail inside the temporary folder.
+    await expect(snapshotArtifact(dir, { ...input('<p>one</p>'), kind: 'bogus' as 'html' })).rejects.toThrow();
+    expect(await readdir(join(dir, 'raw/artifacts'))).toEqual([]);
+
+    await expect(snapshotArtifact(dir, input('<p>one</p>'))).resolves.toEqual({ dir: 'raw/artifacts/demo@v1', created: true });
+  });
+});

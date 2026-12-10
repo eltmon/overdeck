@@ -59,6 +59,13 @@ export interface ExtractedDiagram {
   method: DiagramMethod;
   ext: 'svg' | 'mmd';
   title: string;
+  /**
+   * True when `title` is the positional fallback ('Diagram <n>', 'Chart <n>',
+   * 'Mermaid <n>'). Such a title never goes into `content`, so the content
+   * hash does not change when a diagram is inserted earlier in the page, and
+   * the extraction run never matches on it (review of PAN-6400, D8).
+   */
+  fallbackTitle?: boolean;
   content: string;
   data?: unknown;
 }

@@ -82,6 +82,10 @@ async function readSnapshotContent(options: SnapshotOptions): Promise<Buffer | n
     return null;
   }
   const response = await fetch(parsed, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  if (response.url !== '' && new URL(response.url).protocol !== 'https:') {
+    console.error(`GET ${url} was redirected to a non-https URL: ${response.url}`);
+    return null;
+  }
   if (!response.ok) {
     console.error(`GET ${url} failed: ${response.status} ${response.statusText}`.trim());
     return null;

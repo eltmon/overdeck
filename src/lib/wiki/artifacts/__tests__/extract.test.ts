@@ -214,6 +214,45 @@ describe('extractArtifact', () => {
     expect(now[`${PREFIX}-01`].title).toBe('First');
   });
 
+  describe('untitled diagrams keep their ids when one is inserted before them', () => {
+    const bare = (fill: string) => `<svg width="200" height="100"><rect width="50" height="50" fill="${fill}"/></svg>`;
+    const card = (heading: string, fill: string) =>
+      `<section class="card"><div class="wrap"><div class="body">${bare(fill)}</div></div><div class="foot">${heading}</div></section>`;
+    const chart = (a: number) =>
+      `<figure role="img"><div class="track"><i class="seg" style="width: ${a}%"></i><i class="seg" style="width: ${100 - a}%"></i></div></figure>`;
+
+    const layouts: [string, (parts: string[]) => string][] = [
+      ['bare svgs', (parts) => page(parts.map((fill) => bare(fill)))],
+      ['svgs in cards with no heading of their own', (parts) => page([`<header><p>Report</p></header>`, ...parts.map((fill, i) => card(`note ${i}`, fill))])],
+      ['untitled charts', (parts) => page(parts.map((a) => chart(Number(a))))],
+    ];
+
+    for (const [name, build] of layouts) {
+      it(name, async () => {
+        const isChart = name === 'untitled charts';
+        const v1 = isChart ? ['10', '20'] : ['#ff0000', '#0000ff'];
+        const v2 = isChart ? ['30', '10', '20'] : ['#00ff00', '#ff0000', '#0000ff'];
+        await snap('v1', build(v1));
+        const first = await extractArtifact(dir, { slug: SLUG, version: 'v1' });
+        expect(first.written).toEqual([`${PREFIX}-01`, `${PREFIX}-02`]);
+        const before = await entries();
+
+        await snap('v2', build(v2));
+        const result = await extractArtifact(dir, { slug: SLUG, version: 'v2' });
+
+        expect(result.unchanged).toEqual([`${PREFIX}-01`, `${PREFIX}-02`]);
+        expect(result.written).toEqual([`${PREFIX}-03`]);
+        expect(result.needsReview).toEqual([`${PREFIX}-03`]);
+        expect(result.superseded).toEqual([]);
+        const after = await entries();
+        for (const id of [`${PREFIX}-01`, `${PREFIX}-02`]) {
+          expect(after[id].content_hash).toBe(before[id].content_hash);
+          expect(after[id].title).toBe(before[id].title);
+        }
+      });
+    }
+  });
+
   it('a screenshot entry of the same artifact stays current and untouched', async () => {
     await snap('v1', V1);
     await extractArtifact(dir, { slug: SLUG, version: 'v1' });

@@ -3,7 +3,7 @@
  * `raw/artifacts/<slug>@<version>/` holds the content file and `meta.yaml`,
  * and is never modified after it is written. node:fs/promises only.
  */
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
@@ -19,6 +19,13 @@ const CONTENT_FILE: Record<ArtifactMeta['kind'], string> = {
   text: 'content.txt',
   other: 'content.bin',
 };
+
+async function pathExists(path: string): Promise<boolean> {
+  return stat(path).then(
+    () => true,
+    () => false,
+  );
+}
 
 /** A slug or version becomes part of a folder name; '.' and '..' alone are refused too. */
 function isSafePart(part: string): boolean {
@@ -62,21 +69,19 @@ export async function snapshotArtifact(
     throw new Error('Content still holds the tool wrapper <untrusted-document-…>; write only the document inside it');
   }
 
+  const artifactsDir = join(rootDir, 'raw/artifacts');
   const absDir = join(rootDir, dir);
-  const contentPath = join(absDir, CONTENT_FILE[input.kind]);
-  await mkdir(join(rootDir, 'raw/artifacts'), { recursive: true });
-  try {
-    await mkdir(absDir);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-    const stored = await readFile(contentPath).catch(() => null);
-    if (stored !== null && stored.equals(input.content)) {
-      return { dir, created: false };
-    }
+  const contentName = CONTENT_FILE[input.kind];
+  const existing = async (): Promise<{ dir: string; created: boolean }> => {
+    const stored = await readFile(join(absDir, contentName)).catch(() => null);
+    if (stored !== null && stored.equals(input.content)) return { dir, created: false };
     throw new Error(
       `Snapshot ${input.slug}@${input.version} already exists with different content; snapshots are immutable`,
     );
-  }
+  };
+
+  await mkdir(artifactsDir, { recursive: true });
+  if (await pathExists(absDir)) return existing();
 
   const meta: ArtifactMeta = {
     slug: input.slug,
@@ -88,8 +93,26 @@ export async function snapshotArtifact(
     fetched_at: (input.now ?? new Date()).toISOString(),
     fetched_by: input.fetched_by,
   };
-  await writeFile(contentPath, input.content);
-  await writeFile(join(absDir, 'meta.yaml'), stringifyYaml(meta), 'utf8');
+  // Write into a hidden temporary folder and rename it into place, so an
+  // interrupted write never leaves a half-written snapshot that every retry
+  // would then refuse as immutable.
+  const tmpDir = await mkdtemp(join(artifactsDir, `.tmp-${input.slug}@${input.version}-`));
+  try {
+    await writeFile(join(tmpDir, contentName), input.content);
+    await writeFile(join(tmpDir, 'meta.yaml'), stringifyYaml(meta), 'utf8');
+    try {
+      await rename(tmpDir, absDir);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== 'EEXIST' && code !== 'ENOTEMPTY') throw err;
+      // Another writer finished the same snapshot first.
+      await rm(tmpDir, { recursive: true, force: true });
+      return existing();
+    }
+  } catch (err) {
+    await rm(tmpDir, { recursive: true, force: true });
+    throw err;
+  }
   return { dir, created: true };
 }
 

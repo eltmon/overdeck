@@ -5,7 +5,7 @@
  * markup written as well-formed XML so the file loads through <img>.
  */
 import { resolveCssVars } from './css-vars.js';
-import { attr, elementTitle, type HtmlElement, type HtmlNode, type HtmlTextNode, isElement, walk } from './html.js';
+import { attr, type HtmlElement, type HtmlNode, type HtmlTextNode, isElement, pageTitleOf, walk } from './html.js';
 import type { ExtractedDiagram, ExtractedElement, Unsupported } from './types.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -129,7 +129,9 @@ function serializeRoot(el: HtmlElement, title: string, viewBox: string | undefin
 /**
  * One candidate <svg>: null when it is nested in another svg, an icon or
  * hidden; an unsupported report when it has no size; else the cleaned copy.
- * `n` is the 1-based diagram number for the fallback title.
+ * `n` is the 1-based diagram number for the fallback title. A fallback
+ * title ('Diagram <n>') names the manifest entry only: the file's <title>
+ * then says 'Diagram', so the file, and its hash, do not depend on position.
  */
 export function extractSvgElement(
   el: HtmlElement,
@@ -149,7 +151,8 @@ export function extractSvgElement(
   if (width !== undefined && height !== undefined && width <= ICON_MAX && height <= ICON_MAX) return null;
   if (widthAttr === undefined && heightAttr === undefined && viewBox === undefined && countDescendants(el) < 3) return null;
 
-  const title = elementTitle(el, ancestors, `Diagram ${n}`);
+  const pageTitle = pageTitleOf(el, ancestors);
+  const title = pageTitle ?? `Diagram ${n}`;
   let addedViewBox: string | undefined;
   if (viewBox === undefined) {
     if (width === undefined || height === undefined) {
@@ -163,7 +166,8 @@ export function extractSvgElement(
       method: 'copied',
       ext: 'svg',
       title,
-      content: `${serializeRoot(el, title, addedViewBox, vars)}\n`,
+      ...(pageTitle === null ? { fallbackTitle: true } : {}),
+      content: `${serializeRoot(el, pageTitle ?? 'Diagram', addedViewBox, vars)}\n`,
     },
   };
 }

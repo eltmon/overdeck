@@ -61,6 +61,16 @@ describe('extractSvgs', () => {
     );
   });
 
+  it('a fallback title names the entry but never enters the file', () => {
+    const { diagrams } = run('<svg width="200" height="100"><circle r="5"/></svg><svg width="200" height="100"><circle r="5"/></svg>');
+    expect(diagrams.map((d) => [d.title, d.fallbackTitle])).toEqual([
+      ['Diagram 1', true],
+      ['Diagram 2', true],
+    ]);
+    expect(diagrams[0].content).toContain('<title>Diagram</title>');
+    expect(diagrams[1].content).toBe(diagrams[0].content);
+  });
+
   it('keeps an existing viewBox and defaults the background to white', () => {
     const { diagrams } = run('<svg viewBox="0 0 10 10" width="100%"><circle r="5"/></svg>');
     expect(diagrams[0].content).toContain('viewBox="0 0 10 10"');
