@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6400",
   "created": "2026-12-10T18:24:07.823Z",
-  "updated": "2026-12-10T18:49:44.012Z",
+  "updated": "2026-12-10T18:51:02.189Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -288,9 +288,22 @@
       "doneAt": "2026-12-10T18:49:21.323Z"
     },
     "mermaid-render-extract": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6400",
-      "claimedAt": "2026-12-10T18:49:44.012Z"
+      "claimedAt": "2026-12-10T18:49:44.012Z",
+      "doneAt": "2026-12-10T18:51:02.188Z"
+    },
+    "mermaid-render-extract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:51:02.188Z"
+    },
+    "mermaid-render-extract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:51:02.188Z"
+    },
+    "mermaid-render-extract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:51:02.188Z"
     }
   }
 }
