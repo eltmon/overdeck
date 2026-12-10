@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T02:27:49Z · model: claude-opus-5-5 · open: 801_
+_Last sequenced: 2026-12-10T02:58:22Z · model: claude-opus-5-5 · open: 803_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -299,6 +299,8 @@ _Last sequenced: 2026-12-10T02:27:49Z · model: claude-opus-5-5 · open: 801_
 | 216 | PAN-3196 | S | high | ok |  |  | Root-owned container residue makes close-out die on EACCES after passing every DoD row; same family as PAN-3570. |
 | 216 | PAN-6367 | M | medium | ok |  |  | xAI key in Settings so pan worker run and delegate_task can run Grok via the xAI API; needs its own planning pass. |
 | 217 | PAN-3186 | XS | high | ok |  |  | One configured non-git member (auricle/infra) blanks pipeline membership for the whole project the resolver claims it can answer. |
+| 217 | PAN-6376 | S | medium | ok |  | PAN-6367, PAN-6365 | Bots page and Connect a bot show 'Grok through the xAI API' as a run-now option; blocked by PAN-6367 and PAN-6365. |
+| 218 | PAN-6377 | S | medium | ok |  | PAN-6366 | Live bot-task checks (scheduled runs, large file fetch, Grok Bot posts a video) run on the operator's screen after PAN-6366. |
 | 219 | PAN-5517 | M | medium | ok |  |  | Tiered Execution settings save supervisor, call-out and replay options nothing acts on; PlanCard toggle hits a route deleted in PAN-3917. |
 | 220 | PAN-3179 | M | high | ok |  |  | A UAT promote is complete at merge time with no production-reach check, so members read shipped while prod serves the old build. |
 | 221 | PAN-3130 | S | high | ok |  |  | Identifier-joined write paths have no containment assertion, so a crafted issue or agent id could redirect a canonical write. |
@@ -1136,10 +1138,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T02:27:49Z",
+  "generatedAt": "2026-12-10T02:58:22Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 801,
+  "openCount": 803,
   "nodes": [
     {
       "issue": "PAN-6357",
@@ -4945,6 +4947,37 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "condition": "ok",
       "dependsOn": [],
       "why": "One configured non-git member (auricle/infra) blanks pipeline membership for the whole project the resolver claims it can answer.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6376",
+      "rank": 217,
+      "size": "S",
+      "importance": "medium",
+      "score": 48,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6367",
+        "PAN-6365"
+      ],
+      "why": "Bots page and Connect a bot show 'Grok through the xAI API' as a run-now option; blocked by PAN-6367 and PAN-6365.",
+      "rationale": "New sibling of PAN-6367 with clear AC and stated constraints; it needs its own planning pass and both blockers to land, so it sits just below PAN-6367.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6377",
+      "rank": 218,
+      "size": "S",
+      "importance": "medium",
+      "score": 44,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6366"
+      ],
+      "why": "Live bot-task checks (scheduled runs, large file fetch, Grok Bot posts a video) run on the operator's screen after PAN-6366.",
+      "rationale": "New follow-up of PAN-6366 that holds the live vendor checks its work agent could not run; the lead conversation runs them on the operator's screen, so it is not routine Flywheel work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12595,6 +12628,27 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
     {
       "from": "PAN-6363",
       "to": "PAN-6366",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6365",
+      "to": "PAN-6376",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6366",
+      "to": "PAN-6377",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6367",
+      "to": "PAN-6376",
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
