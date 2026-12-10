@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6387",
   "created": "2026-12-10T18:16:34.554Z",
-  "updated": "2026-12-10T18:38:43.085Z",
+  "updated": "2026-12-10T18:38:48.180Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -300,6 +300,11 @@
     "conversation-menu-label.ac2": {
       "status": "completed",
       "doneAt": "2026-12-10T18:38:43.085Z"
+    },
+    "stage-wiring": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:38:48.180Z"
     }
   }
 }
