@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
-import { Maximize2, X } from 'lucide-react'
+import { ExternalLink, Maximize2, X } from 'lucide-react'
 import type { WorkspacePane } from '../../lib/panesStore'
 import type { PaneLayout, SplitPath } from '../../lib/paneLayout'
 import styles from './stage.module.css'
@@ -33,6 +33,10 @@ export interface PaneLayoutViewProps {
   onDropConversation?: (targetPaneId: string, name: string, zone: DropZone) => void
   /** PAN-5343 H-D9: rendered before each split header's label (the All deck's project marks). */
   renderHeaderPrefix?: (pane: WorkspacePane) => ReactNode
+  /** PAN-6387: open this pane in its own OS window. */
+  onPopOut?: (paneId: string) => void
+  /** PAN-6387: whether a pane can open in its own window; the button shows only when true. */
+  canPopOut?: (pane: WorkspacePane) => boolean
 }
 
 /** Pick the drop zone from the pointer position within a region. */
@@ -71,7 +75,7 @@ function zoneStyle(zone: DropZone): React.CSSProperties {
  * is being dragged, each leaf shows edge drop zones for split-by-drag.
  */
 export function PaneLayoutView(props: PaneLayoutViewProps) {
-  const { node, path, panesById, renderPaneContent, focusedPaneId, showHeaders, draggingPaneId, onFocus, onCloseLeaf, onRatioChange, onDropTab, onMakeOnly, draggingConversation, onDropConversation, renderHeaderPrefix } = props
+  const { node, path, panesById, renderPaneContent, focusedPaneId, showHeaders, draggingPaneId, onFocus, onCloseLeaf, onRatioChange, onDropTab, onMakeOnly, draggingConversation, onDropConversation, renderHeaderPrefix, onPopOut, canPopOut } = props
   const containerRef = useRef<HTMLDivElement>(null)
   const [hoverZone, setHoverZone] = useState<DropZone | null>(null)
 
@@ -116,6 +120,17 @@ export function PaneLayoutView(props: PaneLayoutViewProps) {
           <div className={`${styles.splitHeader} ${focused ? styles.splitHeaderFocused : ''}`}>
             {pane && renderHeaderPrefix?.(pane)}
             <span className={styles.splitHeaderLabel}>{pane?.label ?? 'Pane'}</span>
+            {onPopOut && pane && canPopOut?.(pane) && (
+              <button
+                type="button"
+                className={styles.splitHeaderClose}
+                onClick={(e) => { e.stopPropagation(); onPopOut(paneId) }}
+                title="Open in new window"
+                aria-label="Open in new window"
+              >
+                <ExternalLink size={13} />
+              </button>
+            )}
             {onMakeOnly && (
               <button
                 type="button"
@@ -138,7 +153,7 @@ export function PaneLayoutView(props: PaneLayoutViewProps) {
             </button>
           </div>
         )}
-        <div className={styles.pane} style={{ position: 'relative' }}>
+        <div className={styles.pane} style={{ position: 'relative' }} data-pane-id={paneId}>
           {pane ? renderPaneContent(pane) : null}
           {(draggingPaneId || draggingConversation) && (
             <div

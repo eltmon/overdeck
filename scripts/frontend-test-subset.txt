@@ -317,6 +317,7 @@ src/components/Stage/__tests__/PaneLayoutView.drop.test.tsx
 src/components/Stage/__tests__/PaneLayoutView.focus.test.tsx
 src/components/Stage/__tests__/explorer-migration.test.tsx
 src/components/Stage/__tests__/PaneLayoutView.only.test.tsx
+src/components/Stage/__tests__/PaneLayoutView.popout.test.tsx
 src/components/Stage/__tests__/revealPane.test.tsx
 src/components/Stage/__tests__/Stage.allProjects.test.tsx
 src/components/Stage/__tests__/stageDockMenu.test.tsx
