@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6382",
   "created": "2026-12-10T12:26:32.668Z",
-  "updated": "2026-12-10T13:38:53.911Z",
+  "updated": "2026-12-10T13:39:45.524Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -68,6 +68,11 @@
     },
     "prd-body-document.ac4": {
       "status": "cancelled"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6382",
+      "claimedAt": "2026-12-10T13:39:45.524Z"
     }
   }
 }
