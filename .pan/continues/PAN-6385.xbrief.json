@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6385",
   "created": "2026-12-10T14:04:42.987Z",
-  "updated": "2026-12-10T14:51:45.501Z",
+  "updated": "2026-12-10T14:58:37.295Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -90,9 +90,22 @@
       "doneAt": "2026-12-10T14:51:40.671Z"
     },
     "header-project-chip": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6385",
-      "claimedAt": "2026-12-10T14:51:45.500Z"
+      "claimedAt": "2026-12-10T14:51:45.500Z",
+      "doneAt": "2026-12-10T14:58:37.294Z"
+    },
+    "header-project-chip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:58:37.294Z"
+    },
+    "header-project-chip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:58:37.294Z"
+    },
+    "header-project-chip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T14:58:37.294Z"
     }
   }
 }
