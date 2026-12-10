@@ -212,13 +212,14 @@ mkdir -p .tmp/smoke && bash scripts/bare-host-smoke.sh --tarball ".tmp/smoke/$(n
 
 ## Publishing to npm
 
-Three packages publish together, all public under the `@overdeck` scope:
+Four packages publish together, all public under the `@overdeck` scope:
 
 | Package | What it is |
 | --- | --- |
 | `@overdeck/core` | The engine + the `overdeck` / `pan` CLI command |
 | `@overdeck/contracts` | Shared types/contracts (bundled into `core`'s `dist`) |
 | `@overdeck/desktop` | The Electron Command Deck app (`npx @overdeck/desktop`) |
+| `@overdeck/okf` | The standalone wiki and OKF viewer (`npx @overdeck/okf <path>`) |
 
 The end-user launch command is **`npx @overdeck/core`** (or `npm i -g @overdeck/core` → `overdeck up`; `pan up` is the alias).
 
@@ -240,13 +241,16 @@ Trusted Publishing can only be configured for a package that **already exists** 
    npm publish                               # @overdeck/core
    ( cd packages/contracts && npm publish )  # @overdeck/contracts
    ( cd apps/desktop && npm publish )        # @overdeck/desktop
+   ( cd packages/okf && npm publish )         # @overdeck/okf (after `npm run build`)
    ```
-   `publishConfig.access=public` is set on all three, so no `--access` flag is needed. Order doesn't matter — there are no runtime cross-deps between them.
+   `publishConfig.access=public` is set on all four, so no `--access` flag is needed. Order doesn't matter — there are no runtime cross-deps between them.
 4. **Configure Trusted Publishing** for each — npmjs.com → package → Settings → Trusted Publisher → GitHub Actions:
    - Organization/user: `eltmon`
    - Repository: `overdeck`
    - Workflow filename: `release.yml`
 5. **Push the tag** to produce the binaries + GitHub Release: `git push origin vX.Y.Z`. CI sees the versions already on npm, skips the publishes, and still builds the desktop binaries + GitHub Release.
+
+`@overdeck/okf` was added after the first bootstrap (PAN-6403). Until it has been bootstrap-published once and has its Trusted Publisher, the release workflow's last step prints a warning and skips it; the other three packages publish as usual.
 
 After step 4 the bootstrap is never repeated — all future releases use the steady-state flow above.
 
