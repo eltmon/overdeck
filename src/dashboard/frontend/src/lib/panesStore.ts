@@ -34,6 +34,7 @@ export type PaneType =
   | 'browser'
   | 'editor'
   | 'code'
+  | 'wiki'
 
 export interface WorkspacePane {
   paneId: PaneId
@@ -94,6 +95,14 @@ export interface WorkspacePane {
   explorerView?: 'edit' | 'preview'
   // code pane: the heading slug the Preview scrolls to; explorerRevealNonce re-triggers it (PAN-6389)
   explorerRevealSlug?: string
+  // wiki pane (PAN-6388): the wiki's explorer root, its folder inside that root, the page shown
+  wikiRootId?: string
+  wikiBasePath?: string
+  wikiKind?: 'karpathy' | 'okf'
+  wikiPath?: string
+  // heading to scroll to; the nonce re-triggers the same heading
+  wikiFragment?: string
+  wikiNonce?: number
 }
 
 /** Fields a caller supplies when opening a pane; paneId/createdAt are generated. */
@@ -391,6 +400,7 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
     // conversation or an issue key on that owner (PAN-6038 D-11); floating ones
     // are exempt — several are legitimate.
     // Explorer panes key on their root, code panes on (root, path) (PAN-5186).
+    // Wiki panes key on (root, base path): one tab per wiki (PAN-6388 D4).
     const SINGLETON_TYPES: PaneType[] = ['commits', 'plan', 'docs']
     const existingPanes = get().panesByWorkspace[workspaceId] ?? []
     const dup = existingPanes.find(
@@ -400,6 +410,8 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
         (SINGLETON_TYPES.includes(spec.paneType) && p.paneType === spec.paneType && p.issueId === spec.issueId) ||
         (spec.paneType === 'browser' && p.paneType === 'browser' && !spec.browserPinnedTab && !p.browserPinnedTab &&
           sameOwnedBrowser(spec.browserOwner, p.browserOwner)) ||
+        (spec.paneType === 'wiki' && p.paneType === 'wiki' && !!spec.wikiRootId &&
+          p.wikiRootId === spec.wikiRootId && (p.wikiBasePath ?? '') === (spec.wikiBasePath ?? '')) ||
         (spec.paneType === 'files' && p.paneType === 'files' && !!spec.explorerRootId && p.explorerRootId === spec.explorerRootId) ||
         (spec.paneType === 'code' && p.paneType === 'code' && !!spec.explorerRootId && !!spec.explorerPath &&
           p.explorerRootId === spec.explorerRootId && p.explorerPath === spec.explorerPath),
