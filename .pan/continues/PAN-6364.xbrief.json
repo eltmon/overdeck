@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6364",
   "created": "2026-12-10T02:45:18.181Z",
-  "updated": "2026-12-10T02:48:49.939Z",
+  "updated": "2026-12-10T02:49:59.756Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,9 +78,18 @@
       "doneAt": "2026-12-10T02:48:48.637Z"
     },
     "wi4-docs-cli-bot": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6364",
-      "claimedAt": "2026-12-10T02:48:49.939Z"
+      "claimedAt": "2026-12-10T02:48:49.939Z",
+      "doneAt": "2026-12-10T02:49:59.755Z"
+    },
+    "wi4-docs-cli-bot.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:49:59.755Z"
+    },
+    "wi4-docs-cli-bot.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:49:59.755Z"
     }
   }
 }
