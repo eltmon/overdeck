@@ -60,6 +60,9 @@ const KNOWN_CALL_SITES = new Set([
   // PAN-6352: the account-switch move resumes a stopped stranded agent with no message (FR-9).
   'dashboard/server/services/claude-account-sessions.ts|resumeAgent: async (agentId) => (await import(\'../../../lib/agents/resume.js\')).resumeAgent(agentId),',
   'dashboard/server/services/claude-account-sessions.ts|const resumed = await deps.resumeAgent(row.key);',
+  // PAN-6360 D-3: the continue note to a conversation moved after a refusal; a failed
+  // delivery is logged, and the refused turn's message is already in the resumed history.
+  'dashboard/server/services/claude-account-sessions.ts|const delivery = await deliverAgentMessage(conv.tmuxSession, message, \'claude-account-refusal-redrive\', resolveConversationDeliveryMethod(conv));',
   // PAN-5856: the continue message after the usage-limit menu is answered; success only
   // when delivered, and only a refusal before typing is retried (never a possible duplicate).
   'dashboard/server/services/usage-limit-hold.ts|const outcome = await messageAgent(agentId, text, \'usage-limit-resume\');',
@@ -173,6 +176,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 // PAN-4268: the selector check reads a real pane; these fixtures have none.
+// PAN-6360: the account-move seam reads real files; nothing in these scenarios is stranded.
+vi.mock('../../../../src/lib/claude-account-use.js', () => ({
+  ensureOnCurrentClaudeAccount: async () => ({ outcome: 'not-stranded' }),
+}));
+
 vi.mock('../../../../src/lib/agents/input-target.js', () => ({
   ensureMainInputTarget: vi.fn(async () => ({ ok: true, check: 'no-selector' })),
 }));

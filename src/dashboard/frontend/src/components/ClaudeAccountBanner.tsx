@@ -55,8 +55,9 @@ function sessionRowLabel(session: StrandedSession): string {
 }
 
 function sessionRowStatus(session: StrandedSession): string | null {
-  if (session.busy) return 'busy — moves when idle';
   if (session.lastError) return `failed: ${session.lastError}`;
+  if (session.queued) return 'busy — moves when idle';
+  if (session.busy) return 'busy';
   return null;
 }
 
@@ -92,8 +93,20 @@ function moveResultMessage(result: MoveStrandedResult): string {
   return parts.length > 0 ? `Account move: ${parts.join(', ')}.` : 'No sessions needed to move.';
 }
 
+/**
+ * PAN-6360: the banner is passive. Each session moves the next time it is
+ * used (a composer send, a `pan tell`, a resume, or a refusal). "Move now"
+ * moves one row and "Move all now" is a secondary action.
+ */
+function bannerText(count: number): string {
+  return count === 1
+    ? '1 session is on the old account. It moves the next time it is used.'
+    : `${count} sessions are on the old account. Each moves the next time it is used.`;
+}
+
 export function ClaudeAccountBanner() {
-  const [moving, setMoving] = useState(false);
+  /** `'all'`, one row's key, or null when no move is running. */
+  const [moving, setMoving] = useState<string | null>(null);
 
   const { data: status, refetch } = useQuery({
     queryKey: ['claude-account-stranded'],
@@ -108,12 +121,14 @@ export function ClaudeAccountBanner() {
   const sessions = status?.sessions ?? [];
   if (sessions.length === 0) return null;
 
-  const moveAll = async () => {
+  const move = async (key: string | null) => {
     // No try/finally: the React Compiler cannot lower a TryStatement with a
     // finally clause, so moving/refetch run unconditionally after try/catch instead.
-    setMoving(true);
+    setMoving(key ?? 'all');
     try {
-      const res = await fetch('/api/plan-usage/accounts/move-stranded', { method: 'POST' });
+      const res = await fetch('/api/plan-usage/accounts/move-stranded', key === null
+        ? { method: 'POST' }
+        : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keys: [key] }) });
       const body = await res.json().catch(() => ({})) as Partial<MoveStrandedResult> & { error?: string };
       if (res.status === 409) {
         toast.error(body.error ?? 'A move is already running');
@@ -125,7 +140,7 @@ export function ClaudeAccountBanner() {
     } catch {
       toast.error('Could not move stranded sessions');
     }
-    setMoving(false);
+    setMoving(null);
     await refetch();
   };
 
@@ -136,15 +151,15 @@ export function ClaudeAccountBanner() {
       <div className="px-4 py-3 flex items-center gap-3 flex-wrap">
         <AlertTriangle className="w-5 h-5 text-warning-foreground shrink-0" />
         <p className="text-sm font-medium text-warning-foreground flex-1 min-w-0">
-          You switched Claude accounts. {count} session{count === 1 ? ' is' : 's are'} still on the old account.
+          {bannerText(count)}
         </p>
         <button
-          onClick={() => void moveAll()}
-          disabled={moving}
-          className="px-3 py-1.5 text-sm font-medium rounded-sm bg-warning/8 border border-warning/32 text-warning-foreground hover:bg-warning/16 shrink-0 disabled:opacity-50 flex items-center gap-1.5"
+          onClick={() => void move(null)}
+          disabled={moving !== null}
+          className="px-1 py-1.5 text-xs text-warning-foreground opacity-80 underline underline-offset-2 hover:opacity-100 shrink-0 disabled:opacity-50 flex items-center gap-1.5"
         >
-          {moving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-          {moving ? 'Moving…' : 'Move all to this account'}
+          {moving === 'all' && <Loader2 className="w-3 h-3 animate-spin" />}
+          {moving === 'all' ? 'Moving…' : 'Move all now'}
         </button>
       </div>
       <details className="px-4 pb-3 text-sm text-warning-foreground">
@@ -162,6 +177,13 @@ export function ClaudeAccountBanner() {
                   {sessionRowLabel(session)}
                 </a>
                 {rowStatus && <span className="opacity-80"> — {rowStatus}</span>}
+                <button
+                  onClick={() => void move(session.key)}
+                  disabled={moving !== null}
+                  className="ml-2 text-xs underline underline-offset-2 opacity-80 hover:opacity-100 disabled:opacity-50"
+                >
+                  {moving === session.key ? 'Moving…' : 'Move now'}
+                </button>
               </li>
             );
           })}

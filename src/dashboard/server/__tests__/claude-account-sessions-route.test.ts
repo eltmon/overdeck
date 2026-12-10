@@ -5,6 +5,7 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MoveStrandedResult, StrandedSessionsStatus } from '../services/claude-account-sessions.js';
+import type { StrandedUseOutcome } from '../../../lib/claude-account-use.js';
 
 const service = vi.hoisted(() => {
   class MoveAlreadyRunningErrorStub extends Error {
@@ -16,6 +17,7 @@ const service = vi.hoisted(() => {
   return {
     listStrandedSessions: vi.fn<() => Promise<StrandedSessionsStatus>>(),
     moveStrandedSessions: vi.fn<() => Promise<MoveStrandedResult>>(),
+    moveStrandedSessionForUse: vi.fn<(key: string, trigger: string) => Promise<StrandedUseOutcome>>(),
     MoveAlreadyRunningError: MoveAlreadyRunningErrorStub,
   };
 });
@@ -68,6 +70,7 @@ async function post(path: string, body?: unknown): Promise<{ status: number; bod
 beforeEach(() => {
   service.listStrandedSessions.mockResolvedValue(STATUS);
   service.moveStrandedSessions.mockResolvedValue({ moved: ['agent-pan-1'], busy: [], gone: [], failed: [] });
+  service.moveStrandedSessionForUse.mockResolvedValue({ outcome: 'moved' });
 });
 
 afterEach(() => {
@@ -132,5 +135,38 @@ describe('POST /api/plan-usage/accounts/move-stranded (ac2)', () => {
     const result = await post('/api/plan-usage/accounts/move-stranded', { keys: ['agent-pan-1'] });
     expect(result.status).toBe(409);
     expect(result.body).toEqual({ error: 'A move is already running' });
+  });
+});
+
+describe('POST /api/plan-usage/accounts/move-for-use (PAN-6360 FR-8)', () => {
+  it('answers the use mover\'s outcome for one key and trigger', async () => {
+    service.moveStrandedSessionForUse.mockResolvedValue({ outcome: 'failed', error: 'boom' });
+
+    const result = await post('/api/plan-usage/accounts/move-for-use', { key: 'agent-pan-1', trigger: 'message' });
+
+    expect(result).toEqual({ status: 200, body: { outcome: 'failed', error: 'boom' } });
+    expect(service.moveStrandedSessionForUse).toHaveBeenCalledWith('agent-pan-1', 'message');
+  });
+
+  it('refuses a request without a trusted Origin or the internal token with 403', async () => {
+    validateOrigin.mockImplementation(() => ({ ok: false, error: 'Origin not allowed' }));
+
+    const result = await post('/api/plan-usage/accounts/move-for-use', { key: 'agent-pan-1', trigger: 'message' });
+
+    expect(result.status).toBe(403);
+    expect(service.moveStrandedSessionForUse).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [undefined],
+    [{ key: '', trigger: 'message' }],
+    [{ key: 'agent-pan-1' }],
+    [{ key: 'agent-pan-1', trigger: 'all' }],
+    [['agent-pan-1']],
+  ])('answers 400 for a bad body %j', async (body) => {
+    const result = await post('/api/plan-usage/accounts/move-for-use', body);
+
+    expect(result.status).toBe(400);
+    expect(service.moveStrandedSessionForUse).not.toHaveBeenCalled();
   });
 });

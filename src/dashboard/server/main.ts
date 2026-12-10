@@ -298,6 +298,7 @@ if (!isPeerDashboard) {
   startLiveActivityService();
 }
 if (!isPeerDashboard) (await import('./services/stack-reclaim-service.js')).startStackReclaimService(); // PAN-5623
+if (!isPeerDashboard) (await import('./services/claude-account-sessions.js')).startClaudeAccountUseTriggers(); // PAN-6360
 
 // Enable demand-driven agent output capture. The poller starts only while an
 // RPC or public SSE subscriber has expressed output interest.

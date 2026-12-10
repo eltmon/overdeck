@@ -54,7 +54,7 @@ describe('ClaudeAccountBanner (ac1)', () => {
 });
 
 describe('ClaudeAccountBanner (ac2)', () => {
-  it("renders the count message and a 'Move all to this account' button for two stranded sessions", async () => {
+  it("renders the passive count message and a secondary 'Move all now' button for two stranded sessions", async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
       json: async () => status([session({ key: 'a' }), session({ key: 'b', label: 'PAN-2', issueId: 'PAN-2' })]),
@@ -62,8 +62,8 @@ describe('ClaudeAccountBanner (ac2)', () => {
 
     renderBanner();
 
-    expect(await screen.findByText('You switched Claude accounts. 2 sessions are still on the old account.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Move all to this account' })).toBeInTheDocument();
+    expect(await screen.findByText('2 sessions are on the old account. Each moves the next time it is used.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Move all now' })).toBeInTheDocument();
   });
 
   it('uses singular phrasing for one stranded session', async () => {
@@ -71,7 +71,7 @@ describe('ClaudeAccountBanner (ac2)', () => {
 
     renderBanner();
 
-    expect(await screen.findByText('You switched Claude accounts. 1 session is still on the old account.')).toBeInTheDocument();
+    expect(await screen.findByText('1 session is on the old account. It moves the next time it is used.')).toBeInTheDocument();
   });
 });
 
@@ -85,7 +85,7 @@ describe('ClaudeAccountBanner (ac3)', () => {
 
     renderBanner();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Move all to this account' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Move all now' }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/plan-usage/accounts/move-stranded', { method: 'POST' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
@@ -107,14 +107,63 @@ describe('ClaudeAccountBanner (ac4)', () => {
     expect(await screen.findByText(/failed: boom/)).toBeInTheDocument();
   });
 
-  it("renders a busy row as 'busy — moves when idle'", async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([session({ busy: true })]) }));
+  it("renders a queued busy row as 'busy — moves when idle'", async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([session({ busy: true, queued: true })]) }));
 
     renderBanner();
 
     fireEvent.click(await screen.findByText('Show sessions'));
 
     expect(await screen.findByText(/busy — moves when idle/)).toBeInTheDocument();
+  });
+});
+
+describe('ClaudeAccountBanner (PAN-6360 per-row Move now)', () => {
+  it('a row\'s Move now POSTs only that key, then refetches', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => status([session({ key: 'a' }), session({ key: 'b', label: 'PAN-2', issueId: 'PAN-2' })]) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ...EMPTY_RESULT, moved: ['b'] }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => status([session({ key: 'a' })]) });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderBanner();
+
+    fireEvent.click(await screen.findByText('Show sessions'));
+    const buttons = await screen.findAllByRole('button', { name: 'Move now' });
+    expect(buttons).toHaveLength(2);
+    fireEvent.click(buttons[1]!);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/plan-usage/accounts/move-stranded', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ keys: ['b'] }),
+    }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+  });
+
+  it("renders a busy row that is not queued as plain 'busy'", async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([session({ busy: true })]) }));
+
+    renderBanner();
+
+    fireEvent.click(await screen.findByText('Show sessions'));
+
+    expect(await screen.findByText(/— busy$/)).toBeInTheDocument();
+  });
+
+  it('Move now sits beside the row link and never navigates (PAN-6359 + PAN-6360)', async () => {
+    window.history.pushState({}, '', '/');
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => status([session()]) })
+      .mockResolvedValue({ ok: true, status: 200, json: async () => EMPTY_RESULT }));
+
+    renderBanner();
+    fireEvent.click(await screen.findByText('Show sessions'));
+    const moveNow = screen.getByRole('button', { name: 'Move now' });
+
+    expect(moveNow.closest('a')).toBeNull();
+    fireEvent.click(moveNow);
+    expect(window.location.pathname).toBe('/');
   });
 });
 

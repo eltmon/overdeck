@@ -22,6 +22,11 @@ const mocks = vi.hoisted(() => ({
   captureSidechainOffsets: vi.fn(),
   probeSidechainsSince: vi.fn(),
   ensureMainInputTarget: vi.fn(),
+  ensureOnCurrentClaudeAccount: vi.fn(),
+}));
+
+vi.mock('../../../../src/lib/claude-account-use.js', () => ({
+  ensureOnCurrentClaudeAccount: mocks.ensureOnCurrentClaudeAccount,
 }));
 
 vi.mock('../../../../src/lib/agents/input-target.js', () => ({
@@ -184,6 +189,7 @@ describe('messageAgent', () => {
     mocks.hasAgentRuntimeInSubtree.mockResolvedValue(true);
     mocks.getConversationByName.mockReturnValue(null);
     mocks.ensureMainInputTarget.mockResolvedValue({ ok: true, check: 'no-selector' });
+    mocks.ensureOnCurrentClaudeAccount.mockResolvedValue({ outcome: 'not-stranded' });
   });
 
   afterEach(() => {
@@ -824,6 +830,59 @@ describe('messageAgent', () => {
       expect(mocks.ensureMainInputTarget).not.toHaveBeenCalled();
       expect(mocks.deliverAgentMessage).toHaveBeenCalledTimes(1);
       expect(outcome).not.toHaveProperty('inputTarget');
+    });
+  });
+  describe('PAN-6360 trigger 2 (agent-message delivery)', () => {
+    const before = {
+      id: 'agent-pan-2262',
+      issueId: 'PAN-2262',
+      status: 'running',
+      workspace: '/repo',
+      harness: 'claude-code',
+      sessionId: 'session-2262',
+      deliveryMethod: 'supervisor',
+    };
+
+    it('moves a live stranded agent first, then delivers to it with the state the move rewrote', async () => {
+      const order: string[] = [];
+      // The resume moved the agent off the supervisor transport.
+      mocks.getAgentState.mockReturnValueOnce(before).mockReturnValue({ ...before, deliveryMethod: 'tmux' });
+      mocks.ensureOnCurrentClaudeAccount.mockImplementation(async () => {
+        order.push('move');
+        return { outcome: 'moved' };
+      });
+      mocks.deliverAgentMessage.mockImplementation(async () => {
+        order.push('deliver');
+        return { ok: true };
+      });
+
+      await expect(messageAgent('agent-pan-2262', 'review feedback', 'pan-tell', { dedupKey: 'k-1' })).resolves.toMatchObject({ delivered: true });
+
+      expect(mocks.ensureOnCurrentClaudeAccount).toHaveBeenCalledWith('agent-pan-2262', 'message');
+      expect(order).toEqual(['move', 'deliver']);
+      expect(mocks.deliverAgentMessage).toHaveBeenCalledWith('agent-pan-2262', 'review feedback', 'messageAgent:pan-tell', 'tmux', { dedupKey: 'k-1' });
+    });
+
+    it('a failed move delivers nothing and keeps the message in mail', async () => {
+      mocks.getAgentState.mockReturnValue(before);
+      mocks.ensureOnCurrentClaudeAccount.mockResolvedValue({ outcome: 'failed', error: 'Resume failed' });
+
+      await expect(messageAgent('agent-pan-2262', 'review feedback', 'pan-tell')).resolves.toEqual({
+        delivered: false,
+        queuedToMail: true,
+        reason: 'Could not move agent-pan-2262 to the current Claude account: Resume failed',
+      });
+
+      expect(mocks.deliverAgentMessage).not.toHaveBeenCalled();
+      expect(readdirSync('/tmp/agent-pan-2262/mail').length).toBe(1);
+    });
+
+    it('never checks a paused agent (it is queued, not restarted)', async () => {
+      mocks.getAgentState.mockReturnValue({ ...before, paused: true });
+
+      await messageAgent('agent-pan-2262', 'review feedback', 'pan-tell');
+
+      expect(mocks.ensureOnCurrentClaudeAccount).not.toHaveBeenCalled();
     });
   });
 });

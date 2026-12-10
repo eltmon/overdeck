@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   closeAgentPaneDetailed: vi.fn(),
   launchAgentPane: vi.fn(),
   deliverAgentMessage: vi.fn(),
+  ensureOnCurrentClaudeAccount: vi.fn(),
   resolveModel: vi.fn(),
   ensureAutoApproveHookReady: vi.fn(async () => undefined),
   appended: [] as Record<string, unknown>[],
@@ -50,6 +51,10 @@ vi.mock('../../../../../src/lib/terminal-backends/launch.js', () => ({
 
 vi.mock('../../../../../src/lib/agents/delivery.js', () => ({
   deliverAgentMessage: mocks.deliverAgentMessage,
+}));
+
+vi.mock('../../../../../src/lib/claude-account-use.js', () => ({
+  ensureOnCurrentClaudeAccount: mocks.ensureOnCurrentClaudeAccount,
 }));
 
 vi.mock('../../../../../src/lib/remote/remote-agents.js', () => ({
@@ -153,6 +158,7 @@ let prevOverdeckHome: string | undefined;
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  mocks.ensureOnCurrentClaudeAccount.mockResolvedValue({ outcome: 'not-stranded' });
   mocks.appended.length = 0;
   mocks.launcherConfigs.length = 0;
   mocks.projectPath = await mkdtemp(join(tmpdir(), 'pan-3960-planning-routes-'));
@@ -313,6 +319,29 @@ describe('POST /api/planning/:issueId/message (M1)', () => {
     expect(mocks.deliverAgentMessage).toHaveBeenCalledWith(PLANNER, 'use option B', 'planning user message');
     expect(mocks.closeAgentPane).not.toHaveBeenCalled();
     expect(mocks.launchAgentPane).not.toHaveBeenCalled();
+  });
+
+  it('PAN-6360: moves a live planner still on the old Claude account before delivering', async () => {
+    mocks.isAlive.mockResolvedValue({ alive: true, paneAlive: true });
+    const order: string[] = [];
+    mocks.ensureOnCurrentClaudeAccount.mockImplementation(async () => { order.push('move'); return { outcome: 'moved' }; });
+    mocks.deliverAgentMessage.mockImplementation(async () => { order.push('deliver'); return { ok: true, path: 'herdr' }; });
+
+    const response = await call('POST', `/api/planning/${ISSUE}/message`, { message: 'use option B' });
+
+    expect(response.status).toBe(200);
+    expect(mocks.ensureOnCurrentClaudeAccount).toHaveBeenCalledWith(PLANNER, 'composer');
+    expect(order).toEqual(['move', 'deliver']);
+  });
+
+  it('PAN-6360: a failed planner move answers 502 and delivers nothing', async () => {
+    mocks.isAlive.mockResolvedValue({ alive: true, paneAlive: true });
+    mocks.ensureOnCurrentClaudeAccount.mockResolvedValue({ outcome: 'failed', error: 'Resume failed' });
+
+    const response = await call('POST', `/api/planning/${ISSUE}/message`, { message: 'use option B' });
+
+    expect(response.status).toBe(502);
+    expect(mocks.deliverAgentMessage).not.toHaveBeenCalled();
   });
 
   it('treats an indeterminate probe as live — never relaunches over a possibly-live planner', async () => {

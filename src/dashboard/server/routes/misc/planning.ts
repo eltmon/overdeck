@@ -34,6 +34,7 @@ import {
   readJsonBody,
 } from './shared.js';
 import { writeLauncherScriptAtomic } from '../../../../lib/agents/launcher-write.js';
+import { ensureOnCurrentClaudeAccount } from '../../../../lib/claude-account-use.js';
 
 const PLANNING_FINISHED_STATUSES = new Set(['proposed', 'approved', 'pending', 'running', 'completed', 'blocked']);
 
@@ -240,6 +241,11 @@ const postPlanningMessageRoute = HttpRouter.add(
         const paneAlive = isRemote ? false : await plannerIsLive(sessionName);
 
         if (paneAlive) {
+          // PAN-6360 trigger 1: a planner still on the old Claude account moves first; a failed move delivers nothing.
+          const accountMove = await ensureOnCurrentClaudeAccount(sessionName, 'composer');
+          if (accountMove.outcome === 'failed') {
+            return jsonResponse({ error: `Not delivered: moving the planner to the current Claude account failed: ${accountMove.error}` }, { status: 502 });
+          }
           const delivery = await deliverAgentMessage(sessionName, message, 'planning user message');
           if (!delivery.ok) {
             throw new Error(delivery.failure ?? `delivery via ${delivery.path} failed`);

@@ -15,9 +15,15 @@ import {
   recordStrandedMoveFailure,
   resetClaudeAccountSessionsForTests,
   setStrandedMoveDepsForTests,
+  moveStrandedSessionForUse,
+  REFUSAL_REDRIVE_MESSAGE,
+  runRefusalTick,
+  startClaudeAccountUseTriggers,
   type MoveDeps,
   type StrandedDeps,
+  type UseMoveDeps,
 } from '../claude-account-sessions.js';
+import { ensureOnCurrentClaudeAccount } from '../../../../lib/claude-account-use.js';
 
 // PAN-6352 WI-5: stranded Claude Code sessions still on an old sign-in, plus failed-move rows.
 
@@ -682,7 +688,7 @@ describe('move queue (ac2): 30-minute expiry', () => {
         expect.objectContaining({
           key: workAgent.id,
           reason: 'move-failed',
-          lastError: 'Still busy after 30 minutes; click Move all again',
+          lastError: 'Still busy after 30 minutes; click Move now to retry',
         }),
       ]);
     } finally {
@@ -761,5 +767,261 @@ describe('move queue (ac5): the persisted file has no account identity, mode 060
 
     const mode = statSync(claudeAccountMovesFile()).mode & 0o777;
     expect(mode).toBe(0o600);
+  });
+});
+
+// ─── PAN-6360: move a stranded session when it is next used ─────────────────
+
+const REFUSED_NOW: TranscriptAccountEvidence = { owner: null, refusedAt: '2026-12-09T19:00:00.000Z' };
+
+function useStubDeps(
+  base: Partial<StrandedDeps>,
+  overrides: Partial<UseMoveDeps> = {},
+): { deps: Partial<UseMoveDeps>; log: MoveCallLog & { composerWaits: string[]; redrives: { key: string; message: string }[] } } {
+  const { deps: moveDeps, log: moveLog } = moveStubDeps(base);
+  const log = Object.assign(moveLog, { composerWaits: [] as string[], redrives: [] as { key: string; message: string }[] });
+  const deps: Partial<UseMoveDeps> = {
+    ...moveDeps,
+    waitForConversationComposer: async (key) => {
+      log.composerWaits.push(key);
+      return true;
+    },
+    deliverToConversation: async (c, message) => {
+      log.redrives.push({ key: c.tmuxSession, message });
+      return true;
+    },
+    ...overrides,
+  };
+  return { deps, log };
+}
+
+describe('moveStrandedSessionForUse (PAN-6360 D-2)', () => {
+  it('answers not-stranded for an unlisted key and moves nothing', async () => {
+    const workAgent = agent('agent-pan-1', 'work');
+    const base = stubDeps([workAgent], [], [workAgent.id], [], { turnBoundary: new Set([workAgent.id]) });
+    const { deps, log } = useStubDeps(base);
+
+    expect(await moveStrandedSessionForUse(workAgent.id, 'message', deps)).toEqual({ outcome: 'not-stranded' });
+    expect(log.stopAgent).toHaveLength(0);
+  });
+
+  it('never interrupts a busy row (FR-5)', async () => {
+    const workAgent = agent('agent-pan-1', 'work');
+    const base = stubDeps([workAgent], [], [workAgent.id], [], { stamps: new Map([[workAgent.id, OLD_ACCOUNT]]) });
+    const { deps, log } = useStubDeps(base);
+
+    expect(await moveStrandedSessionForUse(workAgent.id, 'message', deps)).toEqual({ outcome: 'busy' });
+    expect(log.stopAgent).toHaveLength(0);
+  });
+
+  it('moves only that key, through stop and resume', async () => {
+    const a = agent('agent-pan-1', 'work');
+    const b = agent('agent-pan-2', 'work');
+    const stamps = new Map([[a.id, OLD_ACCOUNT], [b.id, OLD_ACCOUNT]]);
+    const base = stubDeps([a, b], [], [a.id, b.id], [], { stamps, turnBoundary: new Set([a.id, b.id]) });
+    const { deps, log } = useStubDeps(base);
+
+    expect(await moveStrandedSessionForUse(a.id, 'message', deps)).toEqual({ outcome: 'moved' });
+    expect(log.stopAgent.map((c) => c.agentId)).toEqual([a.id]);
+    expect(log.resumeAgent).toEqual([a.id]);
+  });
+
+  it('reports a failed move with its error and records it on the banner row (FR-6)', async () => {
+    const workAgent = agent('agent-pan-1', 'work');
+    const base = stubDeps([workAgent], [], [workAgent.id], [], { stamps: new Map([[workAgent.id, OLD_ACCOUNT]]), turnBoundary: new Set([workAgent.id]) });
+    const { deps } = useStubDeps(base, { resumeAgent: async () => ({ success: false, error: 'no session id' }) });
+
+    expect(await moveStrandedSessionForUse(workAgent.id, 'message', deps)).toEqual({ outcome: 'failed', error: 'no session id' });
+    const listed = await listStrandedSessions(base, { fresh: true });
+    expect(listed.sessions).toEqual([expect.objectContaining({ key: workAgent.id, lastError: 'no session id' })]);
+  });
+
+  it('a moved conversation whose composer does not appear fails without a banner failure (FR-4a)', async () => {
+    const conversation = conv('conv-stranded-1');
+    const base = stubDeps([], [conversation], [], [conversation.tmuxSession], {
+      stamps: new Map([[conversation.tmuxSession, OLD_ACCOUNT]]),
+      turnBoundary: new Set([conversation.tmuxSession]),
+    });
+    const { deps, log } = useStubDeps(base, { waitForConversationComposer: async () => false });
+
+    const outcome = await moveStrandedSessionForUse(conversation.tmuxSession, 'composer', deps);
+
+    expect(outcome).toEqual({ outcome: 'failed', error: expect.stringContaining('composer did not appear') });
+    expect(log.restartConversationSession).toHaveLength(1);
+    // The move itself succeeded: the session moved, so it is no longer listed.
+    const listed = await listStrandedSessions(stubDeps([], [conversation], [], [conversation.tmuxSession]), { fresh: true });
+    expect(listed.sessions).toEqual([]);
+  });
+
+  it('a moved runner is only stopped, so the caller does not deliver to it', async () => {
+    const runner = agent('sequencer-runner', 'sequencer');
+    const base = stubDeps([runner], [], [runner.id], [], { stamps: new Map([[runner.id, OLD_ACCOUNT]]), turnBoundary: new Set([runner.id]) });
+    const { deps, log } = useStubDeps(base);
+
+    expect(await moveStrandedSessionForUse(runner.id, 'message', deps)).toEqual({ outcome: 'failed', error: expect.stringContaining('next run') });
+    expect(log.resumeAgent).toEqual([]);
+  });
+
+  it('waits for a running move, then moves its own key', async () => {
+    const a = agent('agent-pan-1', 'work');
+    const b = agent('agent-pan-2', 'work');
+    const stamps = new Map([[a.id, OLD_ACCOUNT], [b.id, OLD_ACCOUNT]]);
+    const base = stubDeps([a, b], [], [a.id, b.id], [], { stamps, turnBoundary: new Set([a.id, b.id]) });
+    let releaseA: () => void = () => {};
+    const aBlocked = new Promise<void>((resolve) => { releaseA = resolve; });
+    const { deps, log } = useStubDeps(base, {
+      resumeAgent: async (id) => {
+        log.resumeAgent.push(id);
+        if (id === a.id) await aBlocked;
+        return { success: true };
+      },
+    });
+
+    const first = moveStrandedSessions([a.id], deps);
+    await vi.waitFor(() => expect(log.resumeAgent).toEqual([a.id]));
+    const second = moveStrandedSessionForUse(b.id, 'message', deps);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(log.stopAgent.map((c) => c.agentId)).toEqual([a.id]); // b waits for a
+
+    releaseA();
+    await first;
+    expect(await second).toEqual({ outcome: 'moved' });
+    expect(log.resumeAgent).toEqual([a.id, b.id]);
+  });
+
+  it('gives up after 30 s behind a running move and lets the delivery go ahead (NFR-2)', async () => {
+    const a = agent('agent-pan-1', 'work');
+    const b = agent('agent-pan-2', 'work');
+    const stamps = new Map([[a.id, OLD_ACCOUNT], [b.id, OLD_ACCOUNT]]);
+    const base = stubDeps([a, b], [], [a.id, b.id], [], { stamps, turnBoundary: new Set([a.id, b.id]) });
+    let releaseA: () => void = () => {};
+    const aBlocked = new Promise<void>((resolve) => { releaseA = resolve; });
+    const { deps, log } = useStubDeps(base, {
+      resumeAgent: async (id) => {
+        log.resumeAgent.push(id);
+        if (id === a.id) await aBlocked;
+        return { success: true };
+      },
+    });
+    await listStrandedSessions(base, { fresh: true }); // settle the one-time persisted-file load before fake timers
+
+    vi.useFakeTimers();
+    try {
+      const first = moveStrandedSessions([a.id], deps);
+      await vi.waitFor(() => expect(log.resumeAgent).toEqual([a.id]));
+      const second = moveStrandedSessionForUse(b.id, 'message', deps);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await second).toEqual({ outcome: 'skipped' });
+      expect(log.stopAgent.map((c) => c.agentId)).toEqual([a.id]);
+      releaseA();
+      await first;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('refusal watcher (PAN-6360 FR-4)', () => {
+  function refusedConversationSetup(overrides: Partial<UseMoveDeps> = {}) {
+    const conversation = conv('conv-refused-1');
+    const base = stubDeps([], [conversation], [], [conversation.tmuxSession], {
+      stamps: new Map([[conversation.tmuxSession, OLD_ACCOUNT]]),
+      evidence: new Map([[conversation.tmuxSession, REFUSED_NOW]]),
+    });
+    return { conversation, base, ...useStubDeps(base, overrides) };
+  }
+
+  it('the 15 s tick moves a refused conversation, then delivers the re-drive note', async () => {
+    const { conversation, base, deps, log } = refusedConversationSetup();
+    await listStrandedSessions(base, { fresh: true }); // settle the one-time persisted-file load before fake timers
+    setStrandedMoveDepsForTests(deps);
+
+    vi.useFakeTimers();
+    try {
+      startClaudeAccountUseTriggers();
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(log.restartConversationSession).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(1);
+      await vi.waitFor(() => expect(log.redrives).toHaveLength(1));
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(log.restartConversationSession.map((c) => c.tmuxSession)).toEqual([conversation.tmuxSession]);
+    expect(log.composerWaits).toEqual([conversation.tmuxSession]);
+    expect(log.redrives).toEqual([{ key: conversation.tmuxSession, message: REFUSAL_REDRIVE_MESSAGE }]);
+  });
+
+  it('a refused agent is moved and re-driven only by resumeAgent', async () => {
+    const workAgent = agent('agent-pan-1', 'work');
+    const base = stubDeps([workAgent], [], [workAgent.id], [], {
+      stamps: new Map([[workAgent.id, OLD_ACCOUNT]]),
+      evidence: new Map([[workAgent.id, REFUSED_NOW]]),
+    });
+    const { deps, log } = useStubDeps(base);
+
+    await runRefusalTick(deps);
+
+    expect(log.resumeAgent).toEqual([workAgent.id]);
+    expect(log.redrives).toEqual([]);
+  });
+
+  it('skips a refused row that already has a failure (no retry loop)', async () => {
+    const { conversation, deps, log } = refusedConversationSetup();
+    recordStrandedMoveFailure(conversation.tmuxSession, { kind: 'conversation', label: 'x', issueId: null, error: 'boom' });
+
+    await runRefusalTick(deps);
+
+    expect(log.restartConversationSession).toHaveLength(0);
+  });
+
+  it('a session refused again within 30 minutes becomes a failure instead of moving again', async () => {
+    const { conversation, base, deps, log } = refusedConversationSetup();
+    await listStrandedSessions(base, { fresh: true });
+
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(NOW);
+      await runRefusalTick(deps); // moves; the stubs still report a refusal after it
+      await vi.advanceTimersByTimeAsync(15_000);
+      await runRefusalTick(deps);
+      expect(log.restartConversationSession).toHaveLength(1);
+      const listed = await listStrandedSessions(base, { fresh: true });
+      expect(listed.sessions).toEqual([expect.objectContaining({
+        key: conversation.tmuxSession,
+        lastError: 'Refused again after an automatic move; click Move now to retry',
+      })]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('after 30 minutes a new refusal is moved automatically again', async () => {
+    const { base, deps, log } = refusedConversationSetup();
+    await listStrandedSessions(base, { fresh: true });
+
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(NOW);
+      await runRefusalTick(deps);
+      vi.setSystemTime(NOW + 30 * 60 * 1000 + 1);
+      await runRefusalTick(deps);
+      expect(log.restartConversationSession).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('ensureOnCurrentClaudeAccount with the registered mover (PAN-6360 D-1)', () => {
+  it('routes through the dashboard mover once startClaudeAccountUseTriggers registered it', async () => {
+    const workAgent = agent('agent-pan-1', 'work');
+    const base = stubDeps([workAgent], [], [workAgent.id], [], { stamps: new Map([[workAgent.id, OLD_ACCOUNT]]), turnBoundary: new Set([workAgent.id]) });
+    const { deps, log } = useStubDeps(base);
+    setStrandedMoveDepsForTests(deps);
+    startClaudeAccountUseTriggers();
+
+    expect(await ensureOnCurrentClaudeAccount(workAgent.id, 'message')).toEqual({ outcome: 'moved' });
+    expect(log.resumeAgent).toEqual([workAgent.id]);
   });
 });
