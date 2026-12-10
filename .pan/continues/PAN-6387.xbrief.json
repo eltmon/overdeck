@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6387",
   "created": "2026-12-10T18:16:34.554Z",
-  "updated": "2026-12-10T18:37:47.238Z",
+  "updated": "2026-12-10T18:37:48.280Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -264,6 +264,11 @@
     "tab-menu-item.ac3": {
       "status": "completed",
       "doneAt": "2026-12-10T18:37:47.237Z"
+    },
+    "split-header-button": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:37:48.280Z"
     }
   }
 }
