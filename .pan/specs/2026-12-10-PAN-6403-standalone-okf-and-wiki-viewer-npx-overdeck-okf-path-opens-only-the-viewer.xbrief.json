@@ -4,17 +4,17 @@
     "created": "2026-12-10T22:30:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6403: Standalone OKF and wiki viewer: npx @overdeck/okf <path> opens only the viewer",
-    "updated": "2026-12-10T22:07:51.717Z"
+    "updated": "2026-12-10T22:08:40.594Z"
   },
   "plan": {
     "id": "pan-6403",
     "title": "Standalone OKF and wiki viewer: npx @overdeck/okf <path> opens only the viewer",
-    "status": "proposed",
+    "status": "running",
     "uid": "6b9a102e-c1bf-4cb8-8131-6cc2aad73bf7",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-10T22:30:00Z",
-    "updated": "2026-12-10T22:07:51.717Z",
+    "updated": "2026-12-10T22:08:40.594Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6403",
@@ -1539,5 +1539,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
