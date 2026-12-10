@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6364",
   "created": "2026-12-10T02:45:18.181Z",
-  "updated": "2026-12-10T02:50:01.015Z",
+  "updated": "2026-12-10T02:50:37.046Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,9 +92,18 @@
       "doneAt": "2026-12-10T02:49:59.755Z"
     },
     "wi5-docs-mcp-changelog": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6364",
-      "claimedAt": "2026-12-10T02:50:01.014Z"
+      "claimedAt": "2026-12-10T02:50:01.014Z",
+      "doneAt": "2026-12-10T02:50:37.045Z"
+    },
+    "wi5-docs-mcp-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:50:37.045Z"
+    },
+    "wi5-docs-mcp-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:50:37.045Z"
     }
   }
 }
