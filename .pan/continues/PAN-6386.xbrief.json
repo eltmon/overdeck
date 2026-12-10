@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6386",
   "created": "2026-12-10T14:25:09.624Z",
-  "updated": "2026-12-10T15:32:49.562Z",
+  "updated": "2026-12-10T15:32:57.446Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -152,6 +152,11 @@
     "stream-wire.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T15:32:49.561Z"
+    },
+    "frontend-cache": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6386",
+      "claimedAt": "2026-12-10T15:32:57.446Z"
     }
   }
 }
