@@ -1,7 +1,7 @@
 {
   "id": "2026-12-10-wiki-and-viewer-pan-6387-set",
   "name": "Wiki and viewer (PAN-6387 set)",
-  "status": "draft",
+  "status": "ready",
   "settings": {
     "laneAConcurrency": 2,
     "posture": "open"
@@ -51,5 +51,5 @@
     }
   ],
   "createdAt": "2026-12-10T18:39:50.723Z",
-  "updatedAt": "2026-12-10T18:41:40.569Z"
+  "updatedAt": "2026-12-10T18:42:05.967Z"
 }
