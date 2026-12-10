@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6390",
   "created": "2026-12-10T15:23:06.902Z",
-  "updated": "2026-12-10T16:20:07.476Z",
+  "updated": "2026-12-10T16:20:16.358Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -144,6 +144,11 @@
     "wiki-lint-structure.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T16:20:07.475Z"
+    },
+    "wiki-lint-content": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6390",
+      "claimedAt": "2026-12-10T16:20:16.357Z"
     }
   }
 }
