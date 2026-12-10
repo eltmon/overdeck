@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6367",
   "created": "2026-12-10T02:56:28.250Z",
-  "updated": "2026-12-10T03:19:06.147Z",
+  "updated": "2026-12-10T03:19:12.627Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "launcher-unset-xai-key.ac2": {
       "status": "completed",
       "doneAt": "2026-12-10T03:19:06.146Z"
+    },
+    "probe-xai-models-endpoint": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6367",
+      "claimedAt": "2026-12-10T03:19:12.627Z"
     }
   }
 }
