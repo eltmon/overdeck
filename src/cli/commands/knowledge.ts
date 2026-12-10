@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import chalk from 'chalk';
 import ora from 'ora';
@@ -15,6 +16,7 @@ import {
   type StartOpenKnowledgeServerResult,
 } from '../../lib/installers/open-knowledge.js';
 import { resolveKnowledgeBundleRoot } from '../../lib/memory/injection.js';
+import { panCliBundlePath } from '../../lib/pan-cli-shim.js';
 import { resolveProjectFromIssueSync } from '../../lib/projects.js';
 import type { RoleEffort } from '../../lib/config-yaml.js';
 
@@ -28,6 +30,8 @@ export interface KnowledgeOptions {
 export interface KnowledgeOpenOptions {
   install?: boolean;
   browser?: boolean;
+  native?: boolean;
+  port?: string;
 }
 
 export interface KnowledgeOpenDependencies {
@@ -38,6 +42,9 @@ export interface KnowledgeOpenDependencies {
   prompt?: (question: string) => Promise<string>;
   isTTY?: () => boolean;
   openBrowser?: (url: string) => Promise<void>;
+  startNative?: (options: { rootDir: string; webDir: string; port?: number }) => Promise<{ url: string; close(): Promise<void> }>;
+  webDir?: () => string;
+  waitForExit?: () => Promise<void>;
 }
 
 function normalizeIssueId(issueId: string): string {
@@ -150,6 +157,10 @@ export async function knowledgeOpenCommand(
   if (!bundlePath) {
     throw new Error('No OKF bundle is configured for this project. Run `/okf init` first, then retry `pan knowledge open`.');
   }
+  if (options.native) {
+    await openNativeViewer(bundlePath, options, dependencies);
+    return;
+  }
 
   const ensure = dependencies.ensure ?? ensureOpenKnowledge;
   const start = dependencies.start ?? startReadOnlyOpenKnowledgeServer;
@@ -186,6 +197,48 @@ export async function knowledgeOpenCommand(
   } catch (error: unknown) {
     console.warn(`Could not open the browser automatically: ${errorMessage(error)}`);
   }
+}
+
+/** PAN-6403: the built viewer page ships in dist/okf-viewer, next to dist/cli. */
+function coreViewerWebDir(): string {
+  return join(dirname(panCliBundlePath()), '..', 'okf-viewer');
+}
+
+function waitForSignal(): Promise<void> {
+  return new Promise((resolve) => {
+    process.once('SIGINT', () => resolve());
+    process.once('SIGTERM', () => resolve());
+  });
+}
+
+async function openNativeViewer(
+  bundlePath: string,
+  options: KnowledgeOpenOptions,
+  dependencies: KnowledgeOpenDependencies,
+): Promise<void> {
+  const port = options.port === undefined ? undefined : Number(options.port);
+  if (port !== undefined && (!Number.isInteger(port) || port < 0 || port > 65535)) {
+    throw new Error(`Invalid --port: ${options.port}`);
+  }
+  const start =
+    dependencies.startNative ??
+    (async (startOptions) => (await import('../../lib/wiki/viewer/index.js')).startWikiViewer(startOptions));
+  const viewer = await start({
+    rootDir: bundlePath,
+    webDir: dependencies.webDir?.() ?? coreViewerWebDir(),
+    ...(port !== undefined ? { port } : {}),
+  });
+  console.log(`Knowledge viewer: ${viewer.url}`);
+  console.log('Press Ctrl-C to stop.');
+  if (options.browser !== false) {
+    try {
+      await (dependencies.openBrowser ?? openViewerInBrowser)(viewer.url);
+    } catch (error: unknown) {
+      console.warn(`Could not open the browser automatically: ${errorMessage(error)}`);
+    }
+  }
+  await (dependencies.waitForExit ?? waitForSignal)();
+  await viewer.close();
 }
 
 async function promptForKnowledgeSetup(question: string): Promise<string> {
@@ -228,6 +281,8 @@ export function configureKnowledgeCommand(program: Command): Command {
     .description('Open the project OKF bundle in the local knowledge viewer')
     .option('--no-install', 'Do not install @inkeep/open-knowledge when the ok binary is missing')
     .option('--no-browser', 'Start or reuse the viewer without opening a browser')
+    .option('--native', "Use Overdeck's own read-only viewer: no install, no Node.js 24; runs until Ctrl-C")
+    .option('--port <port>', 'Port for --native (default 4650, or a free port when that is in use)')
     .action((options: KnowledgeOpenOptions) => knowledgeOpenCommand(options));
 
   return command;

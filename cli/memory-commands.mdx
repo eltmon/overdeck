@@ -205,6 +205,7 @@ local viewer.
 pan knowledge PAN-1148
 pan knowledge PAN-1148 --focus "swarm recovery"
 pan knowledge open
+pan knowledge open --native
 ```
 
 | Option | What it does |
@@ -216,7 +217,7 @@ pan knowledge open
 
 | Command | What it does | Options |
 | --- | --- | --- |
-| `pan knowledge open` | Opens the project OKF bundle in the local knowledge viewer | `--no-install` (skips installing `@inkeep/open-knowledge` when the `ok` binary is missing), `--no-browser` (starts or reuses the viewer without opening a browser) |
+| `pan knowledge open` | Opens the project OKF bundle in the local knowledge viewer | `--no-install` (skips installing `@inkeep/open-knowledge` when the `ok` binary is missing), `--no-browser` (starts or reuses the viewer without opening a browser), `--native` (uses Overdeck's own read-only viewer instead: no install; runs until Ctrl-C), `--port <port>` (port for `--native`) |
 
 See [Knowledge](/configuration/knowledge).
 
