@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6388",
   "created": "2026-12-10T20:26:39.344Z",
-  "updated": "2026-12-10T21:04:05.758Z",
+  "updated": "2026-12-10T21:04:12.935Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -259,6 +259,11 @@
     "files-menu-browse.ac3": {
       "status": "completed",
       "doneAt": "2026-12-10T21:04:05.758Z"
+    },
+    "knowledge-card": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T21:04:12.934Z"
     }
   }
 }
