@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T17:43:51Z · model: claude-opus-5-5 · open: 810_
+_Last sequenced: 2026-12-10T18:14:07Z · model: claude-opus-5-5 · open: 809_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6385 | S | medium | ok |  |  | pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names. |
-| 1 | PAN-6386 | M | high | ok |  |  | Merged via PR #6407 and closed out; backgrounded Bash cards now tail live output. Awaiting verification on main, not pickable. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -614,14 +613,14 @@ _Last sequenced: 2026-12-10T17:43:51Z · model: claude-opus-5-5 · open: 810_
 | 589 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
 | 589 | PAN-6388 | L | medium | ok |  |  | Detect Karpathy-style wikis and OKF bundles and browse them as a site (links, history, backlinks, search) instead of per-file previews. |
 | 590 | PAN-4878 | XS | low | ok |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
-| 590 | PAN-6387 | M | medium | ok |  |  | Add Open in new window to dashboard tabs (file, Browser, conversation), reusing the detachable-terminal path; state stays live. |
+| 590 | PAN-6387 | M | medium | ok |  | PAN-6389 | Add Open in new window to dashboard tabs (file, Browser, conversation), reusing the detachable-terminal path; state stays live. |
 | 591 | PAN-1754 | M | medium | ok |  |  | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
 | 592 | PAN-6390 | L | medium | ok |  |  | New /wiki skill (init, ingest, compile, lint, query) for Karpathy-style wikis with a required reading-order TOC and Previous/Next footers. |
 | 593 | PAN-1750 | M | medium | ok |  |  | UAT assembly/conflict agent |
 | 594 | PAN-1748 | M | medium | ok |  |  | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
 | 595 | PAN-6400 | L | medium | ok |  |  | Ingest claude.ai artifacts and their diagrams into wikis/OKF bundles: scripted extraction, provenance manifest, staleness lint. |
 | 596 | PAN-1685 | XS | medium | ok |  |  | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
-| 597 | PAN-6403 | L | medium | ok |  | PAN-6388, PAN-6390 | npx @overdeck/okf <path> serves a read-only standalone wiki/OKF viewer; reuses WikiView (#6388) and src/lib/wiki (#6390). |
+| 597 | PAN-6403 | L | medium | ok |  | PAN-6388 | npx @overdeck/okf <path> serves a read-only standalone wiki/OKF viewer; reuses WikiView (#6388) and src/lib/wiki (#6390). |
 | 598 | PAN-6404 | L | low | ok |  | PAN-6387 | Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts. |
 | 599 | PAN-1657 | M | medium | ok |  |  | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
 | 600 | PAN-1656 | M | medium | ok |  |  | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
@@ -821,10 +820,6 @@ _Last sequenced: 2026-12-10T17:43:51Z · model: claude-opus-5-5 · open: 810_
 ### PAN-6385 (rank 1)
 
 New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.
-
-### PAN-6386 (rank 1)
-
-Rank unchanged: the issue left the pipeline because PR #6407 merged and close-out ran, so it keeps its pinned rank until the manifest drops it and needs no pickup.
 
 ### PAN-5566 (rank 7)
 
@@ -1138,6 +1133,10 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 
 New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
 
+### PAN-5971 (rank 19)
+
+New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1145,10 +1144,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T17:43:51Z",
+  "generatedAt": "2026-12-10T18:14:07Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 810,
+  "openCount": 809,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -1160,19 +1159,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names.",
       "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6386",
-      "rank": 1,
-      "size": "M",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged via PR #6407 and closed out; backgrounded Bash cards now tail live output. Awaiting verification on main, not pickable.",
-      "rationale": "Rank unchanged: the issue left the pipeline because PR #6407 merged and close-out ran, so it keeps its pinned rank until the manifest drops it and needs no pickup.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -8939,7 +8925,9 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "importance": "medium",
       "score": 42,
       "condition": "ok",
-      "dependsOn": [],
+      "dependsOn": [
+        "PAN-6389"
+      ],
       "why": "Add Open in new window to dashboard tabs (file, Browser, conversation), reusing the detachable-terminal path; state stays live.",
       "rationale": "New self-contained UI feature with clear acceptance criteria and prior art to reuse; useful but not on the shipping path, so mid-tier.",
       "gate": "auto",
@@ -9027,11 +9015,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "score": 36,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6388",
-        "PAN-6390"
+        "PAN-6388"
       ],
       "why": "npx @overdeck/okf <path> serves a read-only standalone wiki/OKF viewer; reuses WikiView (#6388) and src/lib/wiki (#6390).",
-      "rationale": "New follow-on feature that states hard dependencies on PAN-6388 and PAN-6390, so it ranks just after both.",
+      "rationale": "Rank unchanged: the body now names PAN-6388 as its only dependency (PAN-6390 has merged), so it still sits right after the wiki browse view.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12744,6 +12731,13 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
     },
     {
       "from": "PAN-6389",
+      "to": "PAN-6387",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6389",
       "to": "PAN-6388",
       "type": "informs",
       "source": "github-ref",
@@ -12766,9 +12760,9 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
     {
       "from": "PAN-6390",
       "to": "PAN-6403",
-      "type": "unblocks",
+      "type": "informs",
       "source": "github-ref",
-      "confidence": 0.95
+      "confidence": 0.7
     },
     {
       "from": "PAN-6393",
