@@ -19,6 +19,7 @@ const TYPECHECK_LANES = [
   'npm run typecheck:contracts',
   'npm run typecheck:anywhere-channel',
   'npm run typecheck:mobile',
+  'npm run typecheck:okf',
 ];
 
 describe('admitted chains (PAN-5617)', () => {
