@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6387",
   "created": "2026-12-10T18:16:34.554Z",
-  "updated": "2026-12-10T19:01:59.764Z",
+  "updated": "2026-12-10T19:20:37.941Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-10T19:20Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-10T19:20:37.941Z"
+    }
+  ],
   "items": {
     "render-pane-extract": {
       "status": "completed",
@@ -365,5 +371,14 @@
       "status": "completed",
       "doneAt": "2026-12-10T19:01:59.763Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-10T19:20:37Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6387 (PR #6412)\n\nCodeRabbit posted 10 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4877852772 · concepts.mdx:16 [Minor]: Qualify which tabs support the window action.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852772\n- Thread 4877852790 · features/mission-control.mdx:68 [Minor]: Limit the detached-tab return instructions to pane windows.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852790\n- Thread 4877852804 · src/dashboard/frontend/src/App/StandalonePaneRoute.tsx:206 [Minor]: Wait for ownership before rendering the pane.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852804\n- Thread 4877852819 · src/dashboard/frontend/src/App/StandalonePaneRoute.tsx:223 [Minor]: Forward folder opens to the dashboard.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852819\n- Thread 4877852834 · src/dashboard/frontend/src/components/explorer/code/preview-scroll.ts:9 [Minor]: Accept zero as a pending scroll ratio.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852834\n- Thread 4877852900 · src/dashboard/frontend/src/components/Stage/index.tsx:551 [Minor]: Reveal forwarded conversations in the split layout.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852900\n- Thread 4877852914 · src/dashboard/frontend/src/components/Stage/paneWindows/openPaneWindow.ts:31 [Major]: Protect edits made while the pane window loads.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852914\n- Thread 4877852923 · src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowInbox.tsx:63 [Minor]: Notify an already-mounted Preview when its scroll position returns.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852923\n- Thread 4877852933 · src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowInbox.tsx:74 [Minor]: Update the split layout before revealing the forwarded pane.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852933\n- Thread 4877852943 · src/dashboard/frontend/src/components/Stage/usePaneWindowHost.ts:91 [Minor]: Do not navigate an already detached pane again.\n  https://github.com/eltmon/overdeck/pull/6412#discussion_r4877852943\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6412/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6387 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6412 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
 }
