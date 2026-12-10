@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6403",
+  "created": "2026-12-10T22:08:52.475Z",
+  "updated": "2026-12-10T22:08:52.476Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "download-headers-move": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6403",
+      "claimedAt": "2026-12-10T22:08:52.475Z"
+    }
+  }
+}
