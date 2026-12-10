@@ -812,6 +812,7 @@ src/lib/__tests__/deckLayoutStore.test.ts
 src/lib/__tests__/deliveredToast.test.ts
 src/lib/__tests__/diffReviewNotes.test.ts
 src/lib/__tests__/displayCurrency.test.ts
+src/lib/__tests__/docHistory.test.ts
 src/lib/__tests__/explorer-drag-paths.test.ts
 src/lib/__tests__/flywheelNeedsYou.test.ts
 src/lib/__tests__/flywheelNeedsYouLinks.test.ts
