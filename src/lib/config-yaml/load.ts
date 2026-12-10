@@ -299,6 +299,10 @@ function applyEnvironmentFallbacks(config: NormalizedConfig, explicitlyDisabled:
     config.apiKeys.dashscope = process.env.DASHSCOPE_API_KEY;
     if (!explicitlyDisabled.has('dashscope')) config.enabledProviders.add('dashscope');
   }
+  if (process.env.XAI_API_KEY && !config.apiKeys.xai) {
+    config.apiKeys.xai = process.env.XAI_API_KEY;
+    if (!explicitlyDisabled.has('xai')) config.enabledProviders.add('xai');
+  }
   if (process.env.LINEAR_API_KEY && !config.trackerKeys.linear) config.trackerKeys.linear = process.env.LINEAR_API_KEY;
   if (process.env.GITHUB_TOKEN && !config.trackerKeys.github) config.trackerKeys.github = process.env.GITHUB_TOKEN;
   if (process.env.GITLAB_TOKEN && !config.trackerKeys.gitlab) config.trackerKeys.gitlab = process.env.GITLAB_TOKEN;
