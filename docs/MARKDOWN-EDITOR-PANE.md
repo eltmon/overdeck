@@ -299,6 +299,25 @@ Preview, the editor pane Preview, and the diff window and dock Preview. The
 Docs pane and the cockpit dig tabs pass no `docLocation`, so HTML in them
 still shows as text.
 
+## Large documents (PAN-6382)
+
+`ChatMarkdown` accepts `variant?: 'chat' | 'document'` (default `'chat'`).
+`MarkdownTab` and `PrdBody` (the Plan tab's PRD view and the `PrdViewer`
+dialog) pass `variant="document"`. Chat text over 50,000 characters
+(`LARGE_MESSAGE_CHARS`, PAN-1866) renders as plain text behind a "Large
+message (N KB)" note instead of running the markdown parser and Shiki — a
+document instead renders as markdown up to 500,000 characters
+(`LARGE_DOCUMENT_CHARS`), and only above that shows "Large document (N KB)"
+plain text with a "Show full document" button. Both guard sites — the
+render short-circuit in `ChatMarkdownBody` and the conversation-reference
+skip in `ChatMarkdownWithConversationRefs` — read the effective limit
+through the module-private `largeTextLimit(variant)` helper, so a document
+never skips conversation-reference resolution below its own, higher limit.
+
+Every `MarkdownTab` caller inherits the document limit: the cockpit PRD/STATE
+dig tabs, the code pane Preview, the editor pane Preview, the Docs pane, and
+the diff window and dock Preview.
+
 ## The open-target preference and the fallback matrix
 
 `src/dashboard/frontend/src/editorPreferences.ts` adds:
