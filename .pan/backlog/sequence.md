@@ -1,13 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T01:45:27Z · model: claude-opus-5-5 · open: 803_
+_Last sequenced: 2026-12-10T02:27:49Z · model: claude-opus-5-5 · open: 801_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6357 | S | medium | ok |  |  | Dashboard sends no $pageview, so PostHog stock dashboards read 0; send a URL-free manual pageview carrying only the closed tab name. |
 | 1 | PAN-6358 | S | low | ok |  |  | Pack rows at project and issue level use the LevelSwitch like skill rows; merged, verifying on main. |
-| 1 | PAN-6362 | S | medium | ok |  |  | Account-switch notice becomes an app-bar exception chip with a popover; drop the full-width banner. Builds on PAN-6359 row links. |
 | 1 | PAN-6363 | L | medium | ok |  |  | Bot inbox: Overdeck sends tasks (with expiring file links) to a connected hosted bot and gets its report back; in pipeline. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
@@ -99,7 +98,6 @@ _Last sequenced: 2026-12-10T01:45:27Z · model: claude-opus-5-5 · open: 803_
 | 20 | PAN-6016 | S | high | ok |  |  | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
 | 20 | PAN-6088 | M | high | ok |  |  | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
 | 20 | PAN-6210 | S | high | ok |  |  | 8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores. |
-| 20 | PAN-6231 | L | high | ok |  |  | Second security audit: re-check PAN-5687 fixes for bypasses and audit changes since 2026-11-29, incl. agent isolation (#5754). |
 | 20 | PAN-6258 | XS | high | ok |  |  | Lane stop checks provenance on one name but acts on the conv-stripped name, so lane conv-foo could stop lane foo; low severity. |
 | 20 | PAN-6285 | S | high | ok |  |  | Fork PR named feature/<issue> drives the review pipeline and can become the stored PR; require head.repo equal the project repo. |
 | 20 | PAN-6286 | S | high | ok |  |  | Agent message routes default sender to operator, bypassing the worker-pane guard and closing pan ask; derive sender from token. |
@@ -819,10 +817,6 @@ New in-pipeline issue with no prior rank, so it is pinned at rank 1; it makes st
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is the unfiled follow-up to PAN-5245 and is already merged and verifying on main.
 
-### PAN-6362 (rank 1)
-
-New in-pipeline issue with no prior rank, so it is pinned at rank 1; it removes a full-width banner the operator finds annoying and depends on PAN-6359 row links, which are also in the pipeline.
-
 ### PAN-6363 (rank 1)
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is the parent of the bot-task siblings PAN-6364, PAN-6365 and PAN-6366, which all wait on its store, routes and MCP tools.
@@ -1131,6 +1125,10 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
 
+### PAN-5969 (rank 19)
+
+New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1138,10 +1136,10 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T01:45:27Z",
+  "generatedAt": "2026-12-10T02:27:49Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 803,
+  "openCount": 801,
   "nodes": [
     {
       "issue": "PAN-6357",
@@ -1166,19 +1164,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "Pack rows at project and issue level use the LevelSwitch like skill rows; merged, verifying on main.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is the unfiled follow-up to PAN-5245 and is already merged and verifying on main.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6362",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 52,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Account-switch notice becomes an app-bar exception chip with a popover; drop the full-width banner. Builds on PAN-6359 row links.",
-      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; it removes a full-width banner the operator finds annoying and depends on PAN-6359 row links, which are also in the pipeline.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2364,19 +2349,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores.",
       "rationale": "New follow-up to the just-merged PAN-6196 isolation docs and Settings section. Three Major findings are real defects (a settings save that can drop sibling config values, a UI that reports merged values the launcher does not use, and a docs claim that does not hold for Codex), so it ranks with the other isolation hardening items rather than with routine CodeRabbit tails.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6231",
-      "rank": 20,
-      "size": "L",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Second security audit: re-check PAN-5687 fixes for bypasses and audit changes since 2026-11-29, incl. agent isolation (#5754).",
-      "rationale": "New substrate-labelled security audit; the label sets a high floor and the isolation and desktop changes since the first audit are fresh attack surface, so it ranks in the high band beside other follow-ups.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12570,132 +12542,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.75
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6255",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6256",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6257",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6258",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6282",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6283",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6284",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6285",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6286",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6287",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6288",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6301",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6302",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6303",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6332",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6333",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6334",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6231",
-      "to": "PAN-6335",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
     },
     {
       "from": "PAN-6237",
