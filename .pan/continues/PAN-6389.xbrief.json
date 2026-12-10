@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6389",
   "created": "2026-12-10T15:20:03.622Z",
-  "updated": "2026-12-10T16:39:44.989Z",
+  "updated": "2026-12-10T17:01:49.668Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -208,6 +208,10 @@
     "docs-changelog.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T16:39:44.989Z"
+    },
+    "codepane-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T17:01:49.668Z"
     }
   }
 }
