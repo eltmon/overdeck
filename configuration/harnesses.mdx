@@ -250,6 +250,8 @@ shows a banner listing them, and **Move all to this account** restarts each
 one on the new account with its history (the same transcript); the backlog
 sequencer runner is stopped and starts fresh on its next run. A busy session
 moves once it is idle, and a session that fails stays listed with its error.
+Each session in the list is a link: click it to open that conversation, or
+the issue the agent works on, before you move it.
 
 Overdeck launches Claude Code with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`, so
 a resumed session never stops on Claude Code's "belongs to another account"

@@ -1,0 +1,366 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-09T23:03:04Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6359: Account-switch banner: make each stranded session row a link to that session",
+    "updated": "2026-12-09T23:11:57.572Z"
+  },
+  "plan": {
+    "id": "pan-6359",
+    "title": "Account-switch banner: make each stranded session row a link to that session",
+    "status": "running",
+    "uid": "c17736d1-52ee-4911-b686-a705c33d488d",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-09T23:03:04Z",
+    "updated": "2026-12-09T23:11:57.572Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6359",
+        "label": "PAN-6359",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6359.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "claude-account",
+      "banner",
+      "navigation"
+    ],
+    "narratives": {
+      "Problem": "The PAN-6352 account-switch banner (src/dashboard/frontend/src/components/ClaudeAccountBanner.tsx) lists every session still on the old Claude account as plain text. The operator cannot open a row to check the session before it moves. The server row (StrandedSession in src/dashboard/server/services/claude-account-sessions.ts) carries only `key` (a tmux session name or an agent id), so the frontend cannot build a /conv/<id> link.",
+      "Proposal": "The service adds `conversationId: number | null` and `agentId: string | null` to every row (live and move-failed, resolved at read time from the key; the persisted move file is unchanged), and reports the sequencer runner with `issueId: null` because its state issueId is its own agent id. The banner wraps each row label in an <a>: a conversation opens /conv/<conversationId>, an agent with an issue opens /issues/<issueId>, an issue-less agent opens its own conversation (/conv/<conversationId>), and a row with no target opens /agents. Paths come from decisionSubjectPath and clicks go through navigateToDecisionSubject (the URL door), because the banner renders in AppChrome outside DeckNavigationProvider where useDeckNavigation() throws. Docs: docs/DASHBOARD-ARCHITECTURE.md Banner bullet, configuration/harnesses.mdx 'Switching Claude accounts', changelog.d/pan-6359.md.",
+      "NonGoals": "- No per-agent dashboard route and no Agents-page selection read from the URL.\n- No change to stranded detection, moveStrandedSessions, the 15 s retry queue, or the persisted ~/.overdeck/claude-account-moves.json shape (StrandedFailureEntry and StrandedQueueEntry gain no fields).\n- No new HTTP route and no change to POST /api/plan-usage/accounts/move-stranded.\n- No call to useDeckNavigation() from the banner and no new path-building helper in src/dashboard/frontend/src/lib/.\n- No de-duplication of the runner when it is listed both as a conversation row and as an agent row.\n- No linked-machine (@<env>/<name>) conversation links; the stranded list is local only.\n- No change to the visible row text other than the runner suffix losing its repeated pseudo issue id; the busy/failed note stays outside the link.\n- No styling redesign of the banner beyond a link underline."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Navigate with decisionSubjectPath/navigateToDecisionSubject (lib/navigateToDecision.ts) instead of the deckNavigation helper the issue names.",
+        "rationale": "ClaudeAccountBanner renders inside AppChrome, which App.tsx renders before <DeckNavigationProvider> opens (App.tsx line 853), so useDeckNavigation() would throw. ConversationRow.tsx only builds raw `/conv/${id}` strings. navigateToDecisionSubject is the existing shared URL door that ShutdownBanner (also in AppChrome) and RecentNotifications already use, so no second route builder is created."
+      },
+      {
+        "summary": "An agent row with no issue links to its own conversation pane (/conv/<conversationId>) when one exists, else to /agents.",
+        "rationale": "No per-agent route exists (canOpenLiveEntry in LiveAgentRow.tsx confirms an issue-less agent has no open target). The Agents directory already treats a pane whose id equals a conversation's tmux session as that conversation (agent-directory.ts line 601, e.g. sequencer-runner). /agents keeps the acceptance criterion 'every row is a link' true for the residual case."
+      },
+      {
+        "summary": "Report the sequencer runner's stranded row with issueId null.",
+        "rationale": "spawnRun(SEQUENCER_AGENT_ID, 'sequencer', …) stores issueId 'sequencer-runner', which is not an issue; linking it to /issues/sequencer-runner would be a dead link. The runner's suffix drops the repeated pseudo id; all real-issue and conversation suffixes stay unchanged."
+      },
+      {
+        "summary": "Agent rows link to the plain issue view /issues/<issueId>, not the agent's terminal tab.",
+        "rationale": "The issue's acceptance says 'An agent row opens its issue view'; decisionSubjectPath without view:'terminal' returns exactly /issues/<issueId>."
+      },
+      {
+        "summary": "Also add a sentence to configuration/harnesses.mdx and a changelog.d/pan-6359.md entry, beyond the issue's DASHBOARD-ARCHITECTURE.md line.",
+        "rationale": "The 'Switching Claude accounts' user doc describes this banner, and CLAUDE.md requires a changelog.d entry for any user-facing change."
+      }
+    ],
+    "items": [
+      {
+        "id": "svc-live-row-ids",
+        "title": "Live stranded rows carry conversationId and agentId; the runner has no issueId",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T23:03:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6359",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/claude-account-sessions.ts",
+            "src/dashboard/server/services/__tests__/claude-account-sessions.test.ts",
+            "src/dashboard/server/__tests__/claude-account-sessions-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/claude-account-sessions.test.ts src/dashboard/server/__tests__/claude-account-sessions-route.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "claude-account-sessions.test.ts, claude-account-sessions-route.test.ts and delivery-no-loss-audit.test.ts report 0 failed tests, including the three new 'link ids (PAN-6359)' live-row tests",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4",
+            "NFR-6",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 (.pan/drafts/PAN-6359.md). In src/dashboard/server/services/claude-account-sessions.ts add `readonly conversationId: number | null` and `readonly agentId: string | null` to StrandedSession right after issueId. Add `conversationIdLookup(deps)` (lazy Map tmuxSession→id built once from sessionOwners(deps.listConversations()), exact key match) and `rowIssueId(kind, issueId)` (null for kind 'runner'). In computeStrandedSessions create the lookup once and pass it to strandedAgentRows. Agent rows: kind = kindForAgent(...), issueId = rowIssueId(kind, agent.issueId ?? null), agentId = agent.id, conversationId = issueId === null ? lookup(agent.id) : null; label unchanged. Conversation rows: conversationId = conv.id, agentId = null. So the file compiles at the end of this item, also give the row moveFailedRows pushes interim values: issueId = rowIssueId(entry.kind, entry.issueId), conversationId = null, agentId = entry.kind === 'conversation' ? null : key (svc-failed-row-ids replaces conversationId with the lookup). Do not touch moveStrandedSessions or the two lines delivery-no-loss-audit anchors on. Give the test conv() factory an id, add the three live-row tests named in the PRD (runner fixture conversation uses status 'ended' so it is not listed as a conversation row), and add conversationId/agentId to the route test's STATUS fixture."
+        },
+        "items": [
+          {
+            "id": "svc-live-row-ids.ac1",
+            "title": "Given a live stranded conversation with id 42, listStrandedSessions returns its row with conversationId 42 and agentId null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "svc-live-row-ids.ac2",
+            "title": "Given a live stranded work agent agent-pan-1, listStrandedSessions returns its row with agentId 'agent-pan-1', its issueId, and conversationId null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "svc-live-row-ids.ac3",
+            "title": "Given a live stranded sequencer runner owning conversation id 7, listStrandedSessions returns the runner row with issueId null, agentId 'sequencer-runner' and conversationId 7; with no such conversation it returns conversationId null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "svc-live-row-ids.ac4",
+            "title": "delivery-no-loss-audit.test.ts passes and the moveStrandedSessions function body shows no changed lines in the diff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "svc-failed-row-ids",
+        "title": "Move-failed stranded rows resolve conversationId and agentId from their key",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T23:03:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6359",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/claude-account-sessions.ts",
+            "src/dashboard/server/services/__tests__/claude-account-sessions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/claude-account-sessions.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "claude-account-sessions.test.ts reports 0 failed tests, including the three new move-failed id tests and the unchanged 'signed out' test",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Change moveFailedRows(listedKeys) to moveFailedRows(listedKeys, conversationIdFor) and pass the per-scan lookup from both call sites in computeStrandedSessions, including the signed-out early return (create the lookup before it). Replace the interim conversationId: null that svc-live-row-ids left in moveFailedRows. For each failure entry: issueId = rowIssueId(entry.kind, entry.issueId); conversationId = (entry.kind === 'conversation' || issueId === null) ? conversationIdFor(key) : null; agentId = entry.kind === 'conversation' ? null : key. The lookup must stay lazy so a scan with only issue-bearing agent entries never calls deps.listConversations(). Leave StrandedFailureEntry, StrandedQueueEntry, persistClaudeAccountMoves and loadPersistedClaudeAccountMoves unchanged. Add the three move-failed tests named in the PRD."
+        },
+        "items": [
+          {
+            "id": "svc-failed-row-ids.ac1",
+            "title": "Given a recorded failure for conversation key conv-gone whose conversation row has id 99, listStrandedSessions returns a move-failed row with conversationId 99 and agentId null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "svc-failed-row-ids.ac2",
+            "title": "Given a persisted runner failure entry carrying issueId 'sequencer-runner', listStrandedSessions returns the row with issueId null, agentId 'sequencer-runner' and its conversation's id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "svc-failed-row-ids.ac3",
+            "title": "The existing signed-out test passes with no listConversations stub, and the StrandedFailureEntry and StrandedQueueEntry interfaces show no changed lines in the diff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "banner-row-links",
+        "title": "Banner renders each stranded row label as a link to its session",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T23:03:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6359",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/ClaudeAccountBanner.tsx",
+            "src/dashboard/frontend/src/components/ClaudeAccountBanner.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/ClaudeAccountBanner.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ClaudeAccountBanner.test.tsx reports 0 failed tests, including the five new 'row links (PAN-6359)' tests and the existing ac4 busy/failed tests",
+            "reactCompilerCoverage.ts --check exits 0 with no new baseline row",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Add conversationId: number | null and agentId: string | null to the banner's local StrandedSession type. Add exported pure helpers strandedSessionTarget(session) and strandedSessionHref(session) that implement the PRD FR-7 table using decisionSubjectPath from '../lib/navigateToDecision' with TAB_PATHS.agents ('../App/routes') as the fallback, plus openStrandedSession(event, session) which ignores modified or non-left clicks and otherwise calls preventDefault then navigateToDecisionSubject(target) or openPath(TAB_PATHS.agents) from './home/advanced/homeLinks'. Wrap only sessionRowLabel(session) in <a href={strandedSessionHref(session)}> with a dotted underline; keep the busy/failed <span> outside the link. Do not call useDeckNavigation() and do not use try/finally. Update the session() test factory and add the five tests named in the PRD, resetting window.location to '/' after each."
+        },
+        "items": [
+          {
+            "id": "banner-row-links.ac1",
+            "title": "Given a conversation row with conversationId 42, the expanded list renders a link named 'Chat A · conversation · PAN-9' whose href is /conv/42",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "banner-row-links.ac2",
+            "title": "Given a work agent row with issueId PAN-1, the list renders a link named 'PAN-1 · work · PAN-1' whose href is /issues/PAN-1, and a plain click changes window.location.pathname to /issues/PAN-1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "banner-row-links.ac3",
+            "title": "Given an issue-less runner row with conversationId 7 the link href is /conv/7, and given a row with neither issueId nor conversationId the link falls back to /agents",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "banner-row-links.ac4",
+            "title": "A busy row still renders 'busy — moves when idle' and a failed row still renders 'failed: boom' outside the link element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "banner-row-links.ac5",
+            "title": "Given an isolated Playwright profile with GET /api/plan-usage/accounts/stranded stubbed by route interception to return a conversation row (conversationId 42) and an agent row (issueId PAN-1), expanding 'Show sessions' renders both labels as links, and clicking the agent link routes the URL to /issues/PAN-1 and opens that issue; no real Claude account switch is attempted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-clickable-rows",
+        "title": "Document the clickable banner rows in the architecture doc, the harness page and the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-09T23:03:04Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6359",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "configuration/harnesses.mdx",
+            "changelog.d/pan-6359.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'PAN-6359' docs/DASHBOARD-ARCHITECTURE.md",
+            "grep -n 'Each session in the list is a link' configuration/harnesses.mdx"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0",
+            "grep finds the PAN-6359 sentence in the Banner bullet of '### Claude account switch (PAN-6352)'",
+            "grep finds the new sentence in '#### Switching Claude accounts'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4 with the exact sentences given there. Append the PAN-6359 link-rule sentences to the **Banner.** bullet of '### Claude account switch (PAN-6352)' in docs/DASHBOARD-ARCHITECTURE.md (the four link targets, the server-filled conversationId/agentId including move-failed rows, the unchanged persisted file, and why navigateToDecisionSubject is used). Add 'Each session in the list is a link: click it to open that conversation, or the issue the agent works on, before you move it.' to '#### Switching Claude accounts' in configuration/harnesses.mdx after the sentence ending 'stays listed with its error.'. Create changelog.d/pan-6359.md with the '#### Improved' bullet from the PRD. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-clickable-rows.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md Banner bullet contains the PAN-6359 sentence naming /conv/<conversationId>, /issues/<issueId>, the runner's own conversation and the /agents fallback",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-clickable-rows.ac2",
+            "title": "configuration/harnesses.mdx 'Switching Claude accounts' contains 'Each session in the list is a link', and changelog.d/pan-6359.md contains an '#### Improved' bullet linking issue #6359",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-clickable-rows.ac3",
+            "title": "npm run lint:docs exits 0 with the new changelog.d file present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "svc-live-row-ids",
+        "to": "svc-failed-row-ids",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-09-PAN-6359-account-switch-banner-make-each-stranded-session-row-a-link-to-that-session.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

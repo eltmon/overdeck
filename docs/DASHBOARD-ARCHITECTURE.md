@@ -3131,7 +3131,15 @@ with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` (`claudeLaunchEnv` in
   any session is listed, shows "You switched Claude accounts. N session(s)
   are still on the old account." with a **Move all to this account**
   button and a disclosure of each session's kind, issue id, and busy/error
-  state.
+  state. Each listed row is a link (PAN-6359): a conversation opens
+  `/conv/<conversationId>`, an agent opens its issue view
+  `/issues/<issueId>`, an agent with no issue (the sequencer runner) opens
+  its own conversation, and a row with no target opens `/agents`. The
+  server fills `conversationId` and `agentId` on every row, including
+  move-failed rows, which resolve them from the key at read time; the
+  persisted move file is unchanged. Links go through
+  `decisionSubjectPath`/`navigateToDecisionSubject`, because `AppChrome`
+  renders outside `DeckNavigationProvider`.
 
 ## Usage page (PAN-6056)
 
