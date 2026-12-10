@@ -557,6 +557,7 @@ src/components/explorer/code/__tests__/code-drafts.test.ts
 src/components/explorer/code/__tests__/external-change.test.ts
 src/components/explorer/code/__tests__/monaco-language.test.ts
 src/components/explorer/code/__tests__/preview-navigation.test.ts
+src/components/explorer/code/__tests__/preview-scroll.test.ts
 src/components/explorer/code/__tests__/save-queue.test.ts
 src/components/explorer/code/__tests__/self-write-registry.test.ts
 src/components/explorer/code/__tests__/useChangedLineMarks.test.tsx
