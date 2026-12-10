@@ -32,6 +32,10 @@ import { ChangedLineMarks } from './useChangedLineMarks'
 import { registerCodeEditor, takeViewState } from './view-state-registry'
 import { isRootNotFound, StaleCodeTab } from './StaleCodeTab'
 import { readDisk, useExternalChange } from './useExternalChange'
+import { findHeadingBySlug } from '../../../lib/remarkHeadingSlugs'
+import { DocLinkNavigatorProvider, type DocLinkNavigator } from '../../chat/docLinkNavigation'
+import { selectCanStep, useDocHistoryStore } from '../../../lib/docHistory'
+import { navigatePreviewInPlace, stepPreviewHistory } from './preview-navigation'
 
 type LoadState =
   | { status: 'loading' }
@@ -73,13 +77,15 @@ function CodePaneForFile({
   const key = draftKey(rootId, path)
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
   const [wordWrap, setWordWrap] = useState<'on' | 'off'>('on')
-  // The pane spec holds the view (PAN-6389 D1); local state covers a pane that is not in the store.
-  const [localView, setLocalView] = useState<CodePaneView | null>(null)
+  // The pane spec holds the view (PAN-6389 D1); local state covers a pane that is not in the
+  // store and gives the UI an immediate flip while a store-backed pane's write lands in an
+  // effect, so setView (passed to switchDiff) keeps the identity of the plain useState setter.
+  const [localView, setView] = useState<CodePaneView | null>(null)
   const chosenView = pane.explorerView ?? localView
-  const setView = (next: CodePaneView) => {
-    setLocalView(next)
-    usePanesStore.getState().updatePane(workspaceId, pane.paneId, { explorerView: next })
-  }
+  useEffect(() => {
+    if (localView === null) return
+    usePanesStore.getState().updatePane(workspaceId, pane.paneId, { explorerView: localView })
+  }, [localView, workspaceId, pane.paneId])
   // The diff in the body: the Changes view (HEAD) or the banner's Compare (disk).
   const [diff, setDiff] = useState<'head' | 'disk' | null>(null)
   // The cursor carried between the plain editor and the diff's modified side.
@@ -141,6 +147,18 @@ function CodePaneForFile({
     editor.revealLineInCenter(revealLine)
     editor.focus()
   }, [editor, revealLine, revealColumn, revealNonce])
+
+  // PAN-6389 D8: scroll the Preview to the heading a link named, once per nonce.
+  const previewRef = useRef<HTMLDivElement | null>(null)
+  const revealSlug = pane.explorerRevealSlug
+  const scrolledNonce = useRef<number | undefined | null>(null)
+  const loadStatus = load.status
+  useEffect(() => {
+    const container = previewRef.current
+    if (!container || revealSlug === undefined || scrolledNonce.current === revealNonce) return
+    scrolledNonce.current = revealNonce
+    findHeadingBySlug(container, revealSlug)?.scrollIntoView({ block: 'start' })
+  }, [revealSlug, revealNonce, loadStatus, chosenView])
 
   // PAN-5290 C-D12: a root switch carried this file's cursor, scroll and focus
   // from the pane that showed it on the old root; restore them once, then
@@ -285,6 +303,18 @@ function CodePaneForFile({
   // PAN-5337: the Preview tab's document-relative links resolve against this.
   const docLocation = useMemo(() => ({ rootId, path }), [rootId, path])
 
+  // PAN-6389 D4: Markdown links in this pane's Preview navigate the tab in place.
+  const selfRef = { deckKey: workspaceId, paneId: pane.paneId, rootId, path }
+  const linkNavigator: DocLinkNavigator = { openFile: (target) => navigatePreviewInPlace(selfRef, target) }
+  const canBack = useDocHistoryStore(selectCanStep(pane.paneId, 'back'))
+  const canForward = useDocHistoryStore(selectCanStep(pane.paneId, 'forward'))
+  const history = {
+    canBack,
+    canForward,
+    onBack: () => stepPreviewHistory(selfRef, 'back'),
+    onForward: () => stepPreviewHistory(selfRef, 'forward'),
+  }
+
   if (load.status === 'stale' || statusStale) {
     return <StaleCodeTab rootId={rootId} path={path} deckKey={workspaceId} paneId={pane.paneId} />
   }
@@ -325,6 +355,7 @@ function CodePaneForFile({
         onToggleChanges={toggleChanges}
         preview={preview}
         onKeepOpen={keepOpen}
+        history={history}
       />
       <ExternalChangeBanner
         state={externalState}
@@ -363,8 +394,10 @@ function CodePaneForFile({
           </Suspense>
         </div>
       ) : showPreview ? (
-        <div className="min-h-0 flex-1 overflow-auto" data-testid="code-pane-markdown">
-          <MarkdownTab body={text ?? result.text ?? ''} docLocation={docLocation} />
+        <div ref={previewRef} className="min-h-0 flex-1 overflow-auto" data-testid="code-pane-markdown">
+          <DocLinkNavigatorProvider value={linkNavigator}>
+            <MarkdownTab body={text ?? result.text ?? ''} docLocation={docLocation} />
+          </DocLinkNavigatorProvider>
         </div>
       ) : (
         <div className="min-h-0 flex-1">
