@@ -42,7 +42,7 @@ describe('FlywheelNeedsYouCards (PAN-5283 FR-8)', () => {
     );
     expect(screen.getByTestId('flywheel-needs-you-link')).toHaveAttribute('href', 'https://fly.io/x');
     fireEvent.click(screen.getByTestId('flywheel-needs-you-jump'));
-    expect(onNeedsYouClick).toHaveBeenCalledWith('m35');
+    expect(onNeedsYouClick).toHaveBeenCalledWith('m35', 'Approve the Fly image');
     expect(screen.queryByTestId('flywheel-needs-you-start')).toBeNull();
     expect(screen.queryByTestId('flywheel-needs-you-open')).toBeNull();
     expect(screen.queryByTestId('flywheel-needs-you-waiver')).toBeNull();
@@ -121,7 +121,7 @@ describe('FlywheelNeedsYouCards (PAN-5283 FR-8)', () => {
     expect(onNavigateIssue).toHaveBeenCalledWith('PAN-5095');
     expect(onNeedsYouClick).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('flywheel-needs-you-item'));
-    expect(onNeedsYouClick).toHaveBeenCalledWith('m3');
+    expect(onNeedsYouClick).toHaveBeenCalledWith('m3', 'Merge eltmon/overdeck#5127 for PAN-5095');
   });
 
   it('renders nothing when there is nothing to ask', () => {

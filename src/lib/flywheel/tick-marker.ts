@@ -12,7 +12,7 @@
  * so free text may contain spaces and `=`.
  */
 
-import { needsYouItemKey, splitNeedsYouItems, type FlywheelNeedsYouItem, type TickMarker, type TickMarkerPhase } from '@overdeck/contracts';
+import { needsYouItemKey, parseNeedsYouTarget, splitNeedsYouItems, type FlywheelNeedsYouItem, type TickMarker, type TickMarkerPhase } from '@overdeck/contracts';
 
 export type { TickMarker, TickMarkerPhase };
 
@@ -134,7 +134,7 @@ export function resolveNeedsYouItems(messages: readonly TickMarkerMessage[]): Fl
     if (open.size === 0) break;
   }
   return (items ?? []).map(({ text, first }) => {
-    const context = needsYouContext(first.text);
+    const context = needsYouContext(first.text, text);
     return {
       text,
       firstRaisedTick: first.tick,
@@ -148,13 +148,221 @@ export function resolveNeedsYouItems(messages: readonly TickMarkerMessage[]): Fl
 /** Longest "why" excerpt a Needs-you card shows (PAN-5283 D18). */
 export const NEEDS_YOU_CONTEXT_MAX = 280;
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// CodeRabbit (PAN-6356): `\b` is ASCII-only, so it fails around a word with a
+// Unicode letter (e.g. "café" before a space never gets a trailing \b). Item
+// words can contain any Unicode letter/number, so match them with boundaries
+// defined the same way their tokens were extracted.
+function wordBoundaryPattern(word: string): string {
+  return `(?<![\\p{L}\\p{N}])${escapeRegex(word)}(?![\\p{L}\\p{N}])`;
+}
+
+const FENCE_RE = /^\s*(`{3,}|~{3,})/;
+const TABLE_SEPARATOR_RE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+const TABLE_ROW_RE = /^\s*\|/;
+const HEADING_RE = /^\s{0,3}#{1,6}\s+/;
+const LIST_ITEM_RE = /^\s*(?:[-*+]|\d+[.)])\s+/;
+const QUOTE_RE = /^\s*>\s?/;
+
 /**
- * The prose of the message that raised a needs-you item (PAN-5283 D18):
- * every line holding a tick marker removed, whitespace collapsed, and the
- * last {@link NEEDS_YOU_CONTEXT_MAX} characters kept behind a leading `…`.
- * Null when nothing but the tick line was written.
+ * Splits a tick message's prose into blocks — one paragraph, list item (with
+ * its continuation lines), heading, or table row — for the needs-you block
+ * rule (PAN-6356 FR-2, D10). Fenced code and the tick marker line are
+ * dropped; table separator rows are dropped. Leading `>` quote markers, list
+ * markers and heading `#`s are stripped from their block's text.
  */
-export function needsYouContext(messageText: string): string | null {
+export function needsYouBlocks(messageText: string): string[] {
+  const blocks: string[] = [];
+  let current: string | null = null;
+  let inFence = false;
+  let fenceChar: string | null = null;
+  let fenceLen = 0;
+
+  const flush = (): void => {
+    if (current !== null) {
+      const cleaned = current.replace(/\s+/g, ' ').trim();
+      if (cleaned) blocks.push(cleaned);
+      current = null;
+    }
+  };
+
+  for (const rawLine of messageText.split('\n')) {
+    if (rawLine.includes(TICK_MARKER_PREFIX)) continue;
+    const fenceMatch = FENCE_RE.exec(rawLine);
+    if (fenceMatch) {
+      const marker = fenceMatch[1]!;
+      if (!inFence) {
+        flush();
+        inFence = true;
+        fenceChar = marker[0]!;
+        fenceLen = marker.length;
+      } else if (marker[0] === fenceChar && marker.length >= fenceLen) {
+        // CodeRabbit (PAN-6356): close only with a fence of the same
+        // character and at least the opening length — a shorter or
+        // mismatched fence-like line inside is still code content.
+        inFence = false;
+        fenceChar = null;
+        fenceLen = 0;
+      }
+      continue;
+    }
+    if (inFence) continue;
+    if (rawLine.trim() === '') {
+      flush();
+      continue;
+    }
+    if (TABLE_SEPARATOR_RE.test(rawLine)) {
+      flush();
+      continue;
+    }
+    if (TABLE_ROW_RE.test(rawLine)) {
+      flush();
+      const stripped = rawLine.trim().replace(/^\|/, '').replace(/\|$/, '');
+      const cleaned = stripped.replace(/\s+/g, ' ').trim();
+      if (cleaned) blocks.push(cleaned);
+      continue;
+    }
+
+    let line = rawLine;
+    const quoteMatch = QUOTE_RE.exec(line);
+    if (quoteMatch) line = line.slice(quoteMatch[0].length);
+
+    if (HEADING_RE.test(line)) {
+      flush();
+      const stripped = line.replace(HEADING_RE, '');
+      const cleaned = stripped.replace(/\s+/g, ' ').trim();
+      if (cleaned) blocks.push(cleaned);
+      continue;
+    }
+
+    const listMatch = LIST_ITEM_RE.exec(line);
+    if (listMatch) {
+      flush();
+      current = line.slice(listMatch[0].length);
+      continue;
+    }
+
+    current = current === null ? line : `${current} ${line}`;
+  }
+  flush();
+  return blocks;
+}
+
+const STOPWORDS: ReadonlySet<string> = new Set([
+  'that', 'this', 'with', 'from', 'have', 'will', 'should', 'would', 'could', 'about', 'there', 'their',
+  'then', 'than', 'when', 'what', 'which', 'into', 'they', 'them', 'were', 'been', 'also', 'only', 'still',
+  'just', 'does', 'done', 'your', 'after', 'before', 'because', 'while', 'where', 'some', 'more', 'most',
+  'each', 'other', 'over', 'under',
+]);
+
+function itemWordsOf(label: string): Set<string> {
+  const words = new Set<string>();
+  for (const match of label.toLowerCase().matchAll(/[\p{L}\p{N}]+/gu)) {
+    const word = match[0];
+    if (word.length >= 4 && !STOPWORDS.has(word)) words.add(word);
+  }
+  return words;
+}
+
+function idsOf(label: string): string[] {
+  const ids = new Set<string>();
+  for (const match of label.matchAll(/\b[A-Z]{2,}-\d+\b/g)) ids.add(match[0]);
+  return [...ids];
+}
+
+interface BlockScore {
+  index: number;
+  idCount: number;
+  idAnchor: number;
+  wordCount: number;
+  wordAnchor: number;
+}
+
+function scoreBlock(index: number, block: string, ids: readonly string[], words: ReadonlySet<string>): BlockScore {
+  let idCount = 0;
+  let idAnchor = -1;
+  for (const id of ids) {
+    const match = new RegExp(`\\b${escapeRegex(id)}\\b`, 'i').exec(block);
+    if (match) {
+      idCount += 1;
+      if (idAnchor === -1 || match.index < idAnchor) idAnchor = match.index;
+    }
+  }
+  let wordCount = 0;
+  let wordAnchor = -1;
+  for (const word of words) {
+    const match = new RegExp(wordBoundaryPattern(word), 'iu').exec(block);
+    if (match) {
+      wordCount += 1;
+      if (wordAnchor === -1 || match.index < wordAnchor) wordAnchor = match.index;
+    }
+  }
+  return { index, idCount, idAnchor, wordCount, wordAnchor };
+}
+
+/**
+ * The needs-you block rule (PAN-6356 FR-2, D4, D5): which block of a tick
+ * message is the item's passage. Returns the block's index and the anchor
+ * position (D6) to trim around, or null when no block qualifies.
+ *
+ * Mirrored in src/dashboard/frontend/src/lib/needsYouPassage.ts — keep both
+ * in step (PAN-6356).
+ */
+export function pickNeedsYouBlock(blocks: readonly string[], itemText: string): { index: number; anchor: number } | null {
+  const label = parseNeedsYouTarget(itemText).label;
+  const ids = idsOf(label);
+  const words = itemWordsOf(label);
+  const scored = blocks.map((block, index) => scoreBlock(index, block, ids, words));
+
+  if (ids.length > 0) {
+    const named = scored.filter((c) => c.idCount > 0);
+    if (named.length > 0) {
+      const maxIds = Math.max(...named.map((c) => c.idCount));
+      const top = named.filter((c) => c.idCount === maxIds);
+      const maxWords = Math.max(...top.map((c) => c.wordCount));
+      const winner = top.find((c) => c.wordCount === maxWords)!;
+      return { index: winner.index, anchor: winner.idAnchor };
+    }
+  }
+
+  if (words.size > 0) {
+    const minShared = Math.min(2, words.size);
+    const eligible = scored.filter((c) => c.wordCount >= minShared);
+    if (eligible.length > 0) {
+      const maxWords = Math.max(...eligible.map((c) => c.wordCount));
+      const winner = eligible.find((c) => c.wordCount === maxWords)!;
+      return { index: winner.index, anchor: winner.wordAnchor };
+    }
+  }
+
+  return null;
+}
+
+function trimAround(block: string, anchor: number): string {
+  if (block.length <= NEEDS_YOU_CONTEXT_MAX) return block;
+  const start = Math.max(0, Math.min(anchor - 40, block.length - NEEDS_YOU_CONTEXT_MAX));
+  const slice = block.slice(start, start + NEEDS_YOU_CONTEXT_MAX).trim();
+  return (start > 0 ? '…' : '') + slice + (start + NEEDS_YOU_CONTEXT_MAX < block.length ? '…' : '');
+}
+
+/**
+ * The "why" excerpt a Needs-you card shows (PAN-5283 D18, PAN-6356 FR-1).
+ * When `itemText` is given, the block rule ({@link pickNeedsYouBlock}) picks
+ * the message block that is the item's own passage, trimmed around its match
+ * (D6). Otherwise — or when no block qualifies — falls back to the original
+ * behaviour: every line holding a tick marker removed, whitespace collapsed,
+ * and the last {@link NEEDS_YOU_CONTEXT_MAX} characters kept behind a
+ * leading `…`. Null when nothing but the tick line was written.
+ */
+export function needsYouContext(messageText: string, itemText?: string): string | null {
+  if (itemText) {
+    const blocks = needsYouBlocks(messageText);
+    const pick = pickNeedsYouBlock(blocks, itemText);
+    if (pick) return trimAround(blocks[pick.index]!, pick.anchor);
+  }
   const prose = messageText
     .split('\n')
     .filter((line) => !line.includes(TICK_MARKER_PREFIX))
