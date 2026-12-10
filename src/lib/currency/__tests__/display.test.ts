@@ -40,16 +40,20 @@ afterEach(() => {
 describe('loadDisplayCurrency / formatDisplayCost', () => {
   it('formats through a fresh cached EUR rate (AC1)', () => {
     writeFileSync(configPath(), 'display:\n  currency: EUR\n  locale: de-DE\n');
-    const now = new Date('2026-12-04T12:00:00.000Z');
-    writeCache({ base: 'USD', date: '2026-12-03', fetchedAt: '2026-12-03T06:00:00.000Z', rates: { EUR: 0.92362 } });
+    // formatDisplayCost has no way to inject `now` -- it always resolves
+    // against the real clock -- so the cache's fetchedAt must stay within
+    // RATE_MAX_AGE_MS (7 days) of whenever this test actually runs, not a
+    // date hardcoded at write time (that expired and broke CI, PAN-6382).
+    const fetchedAt = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    writeCache({ base: 'USD', date: fetchedAt.slice(0, 10), fetchedAt, rates: { EUR: 0.92362 } });
 
     expect(formatDisplayCost(12.4)).toBe('11,45 €');
 
-    const resolved = loadDisplayCurrency(now);
+    const resolved = loadDisplayCurrency(new Date());
     expect(resolved.fallbackReason).toBeNull();
     expect(resolved.configuredLocale).toBe('de-DE');
     expect(resolved.localeInvalid).toBe(false);
-    expect(resolved.fetchedAt).toBe('2026-12-03T06:00:00.000Z');
+    expect(resolved.fetchedAt).toBe(fetchedAt);
   });
 
   it('falls back to USD with the code label when there is no cache (AC2)', () => {
