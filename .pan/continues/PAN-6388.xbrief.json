@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6388",
   "created": "2026-12-10T20:26:39.344Z",
-  "updated": "2026-12-10T21:05:39.184Z",
+  "updated": "2026-12-10T21:05:40.634Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -302,6 +302,11 @@
     "docs-user.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T21:05:39.184Z"
+    },
+    "docs-architecture": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T21:05:40.634Z"
     }
   }
 }
