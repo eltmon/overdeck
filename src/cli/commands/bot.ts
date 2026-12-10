@@ -42,4 +42,11 @@ export function registerBotCommands(program: Command): void {
     .option('--from <conversation-or-agent>', 'Who gets the report (default: $OVERDECK_AGENT_ID, then $OVERDECK_CONVERSATION, else the operator)')
     .action((name: string, task: string, options: BotTellOptions) =>
       runWith(async (deps) => (await import('./bot-tell.js')).runBotTell(deps, name, task, options)));
+  bot
+    .command('tasks')
+    .description('List bot tasks with status, bot, sender, age and report summary')
+    .option('--bot <bot>', 'Only tasks for this bot: a client id (odc_…) or the name in the BOT column')
+    .option('--json', 'Print the tasks as JSON')
+    .action((options: { bot?: string; json?: boolean }) =>
+      runWith(async (deps) => (await import('./bot-tasks.js')).runBotTasks(deps, options)));
 }
