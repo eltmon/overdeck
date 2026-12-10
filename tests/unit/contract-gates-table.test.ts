@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { matchContractGates, parseContractGateTable } from '../../src/lib/work/contract-gates.js';
+import { describe, expect, it, vi } from 'vitest';
+import type { QualityGateResult } from '../../src/lib/cloister/validation.js';
+import { matchContractGates, parseContractGateTable, runContractGateCheck } from '../../src/lib/work/contract-gates.js';
 
 const repoRoot = join(import.meta.dirname, '..', '..');
 const tablePath = join(repoRoot, 'scripts', 'contract-gates.json');
@@ -122,5 +123,40 @@ describe('scripts/contract-gates.json', () => {
     );
     expect(row?.hint).toContain('Run npm run build:scripts and commit sync-sources/hooks/*');
     expect(row?.hint).toContain('run bun install and commit bun.lock');
+  });
+
+  it('refuses pan done with the hook-bundles hint when an inlined contracts file changes (PAN-6419)', async () => {
+    const runGates = vi.fn(async (gates: Record<string, { command: string }>) => {
+      expect(Object.keys(gates)).toEqual(['hook-bundles']);
+      expect(gates['hook-bundles'].command).toContain('bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs');
+      const result: QualityGateResult = {
+        name: 'hook-bundles',
+        passed: false,
+        required: false,
+        output: "✖ sync-sources/hooks/record-cost-event.js is stale — run 'npm run build:scripts' and commit the result (PAN-5879).",
+        durationMs: 1,
+      };
+      return [result];
+    });
+
+    const failures = await runContractGateCheck(
+      [{ repoKey: 'overdeck', dir: repoRoot, targetBranch: 'main' }],
+      'PAN-6419',
+      {
+        changedFiles: async () => ['packages/contracts/src/types.ts'],
+        runGates: runGates as never,
+        killGateGroups: () => 0,
+        exit: ((code: number) => { throw new Error(`exit ${code}`); }) as never,
+        warn: () => {},
+        log: () => {},
+      },
+    );
+
+    expect(runGates).toHaveBeenCalledTimes(1);
+    const text = failures.join('\n');
+    expect(text).toContain('Contract gate failed: hook-bundles');
+    expect(text).toContain('Triggered by: packages/contracts/src/types.ts');
+    expect(text).toContain('Fix: Run npm run build:scripts and commit sync-sources/hooks/*');
+    expect(text).toContain('record-cost-event.js is stale');
   });
 });
