@@ -1,12 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T05:40:44Z · model: claude-opus-5-5 · open: 798_
+_Last sequenced: 2026-12-10T12:21:23Z · model: claude-opus-5-5 · open: 799_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6357 | S | medium | ok |  |  | Dashboard sends no $pageview, so PostHog stock dashboards read 0; send a URL-free manual pageview carrying only the closed tab name. |
 | 1 | PAN-6358 | S | low | ok |  |  | Pack rows at project and issue level use the LevelSwitch like skill rows; merged, verifying on main. |
+| 1 | PAN-6382 | S | medium | ok |  |  | Document viewers inherit ChatMarkdown's 50k-char chat guard, so 212 large PRDs show as raw text; lift the limit for PrdViewer/MarkdownTab. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -814,6 +815,10 @@ New in-pipeline issue with no prior rank, so it is pinned at rank 1; it makes st
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is the unfiled follow-up to PAN-5245 and is already merged and verifying on main.
 
+### PAN-6382 (rank 1)
+
+New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is a contained frontend fix with clear acceptance criteria that makes about a fifth of all PRDs readable in the PRD tab.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1122,10 +1127,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 
 New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
 
-### PAN-5971 (rank 19)
-
-New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1133,10 +1134,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T05:40:44Z",
+  "generatedAt": "2026-12-10T12:21:23Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 798,
+  "openCount": 799,
   "nodes": [
     {
       "issue": "PAN-6357",
@@ -1161,6 +1162,19 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "dependsOn": [],
       "why": "Pack rows at project and issue level use the LevelSwitch like skill rows; merged, verifying on main.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is the unfiled follow-up to PAN-5245 and is already merged and verifying on main.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6382",
+      "rank": 1,
+      "size": "S",
+      "importance": "medium",
+      "score": 55,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Document viewers inherit ChatMarkdown's 50k-char chat guard, so 212 large PRDs show as raw text; lift the limit for PrdViewer/MarkdownTab.",
+      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is a contained frontend fix with clear acceptance criteria that makes about a fifth of all PRDs readable in the PRD tab.",
       "gate": "auto",
       "planning": "auto"
     },
