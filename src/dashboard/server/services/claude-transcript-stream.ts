@@ -2,6 +2,7 @@ import { Effect, Queue, Stream } from 'effect';
 import { stat } from 'node:fs/promises';
 import type { ConversationEvent, ConversationResume, PanRpcError } from '@overdeck/contracts';
 import { contextUsageFromParseResult, gateSnapshotEmission, watchConversation } from './conversation-service.js';
+import { startBackgroundTaskPolling } from './conversation/background-tasks.js';
 import { startSubagentListPolling } from './conversation/subagents.js';
 import { projectWorkLog } from './conversation/wire-projection.js';
 import { selectInitialWindow, selectResumeDelta, transcriptIdOf } from './conversation/window.js';
@@ -76,6 +77,8 @@ export function streamClaudeTranscript(
           () => pendingSubagentToolUseIds,
           offer,
         );
+        // PAN-6386: background Bash output tails for the main transcript only.
+        const backgroundPoller = agentId ? null : await startBackgroundTaskPolling(sessionFile, offer);
         const handle = watchConversation(sessionFile, async (result) => {
           const fileWasReset = result.byteOffset < currentByteOffset;
           const gate = gateSnapshotEmission(fileWasReset, result.messages.length, highWaterCount);
@@ -97,11 +100,13 @@ export function streamClaudeTranscript(
             // A reset may have replaced the file, so its transcript id is read again.
             const windowed = selectInitialWindow(result, await transcriptIdAt(sessionFile));
             offer({ kind: 'messages', ...windowed, ...metadata, snapshot: true, ...(fileWasReset ? { reset: true } : {}) });
+            void backgroundPoller?.refresh();
             return;
           }
           offer({ kind: 'messages', messages: result.messages, workLog: projectWorkLog(result.workLog), ...metadata, snapshot: false });
+          void backgroundPoller?.refresh();
         }, { byteOffset: initial.byteOffset, priorState });
-        return { stop() { handle.stop(); subagentPoller?.stop(); } };
+        return { stop() { handle.stop(); subagentPoller?.stop(); backgroundPoller?.stop(); } };
       }),
       (handle) => Effect.sync(() => handle.stop()),
     ),
