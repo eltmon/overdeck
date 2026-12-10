@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6364",
   "created": "2026-12-10T02:45:18.181Z",
-  "updated": "2026-12-10T02:45:18.182Z",
+  "updated": "2026-12-10T02:45:22.833Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,6 +32,11 @@
     "wi1-bot-tell.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T02:45:18.181Z"
+    },
+    "wi2-bot-tasks": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6364",
+      "claimedAt": "2026-12-10T02:45:22.833Z"
     }
   }
 }
