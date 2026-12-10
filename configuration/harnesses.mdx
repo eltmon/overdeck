@@ -260,9 +260,10 @@ Overdeck never interrupts a busy session to move it. Its next turn is refused,
 and then it moves. The backlog sequencer runner is stopped and starts fresh on
 its next run. The dashboard shows a banner with the count, "Each moves the
 next time it is used". Each row has a **Move now** button, and **Move all now**
-moves every listed session at once. A failed move stays listed with its error,
-and the message that triggered it is not lost: the composer offers Resend, and
-`pan tell` keeps the text in the agent's mail.
+moves every listed session at once. Each session in the list is a link: click
+it to open that conversation, or the issue the agent works on. A failed move
+stays listed with its error, and the message that triggered it is not lost:
+the composer offers Resend, and `pan tell` keeps the text in the agent's mail.
 
 Overdeck launches Claude Code with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`, so
 a resumed session never stops on Claude Code's "belongs to another account"

@@ -35,6 +35,10 @@ export interface StrandedSession {
   readonly kind: StrandedKind;
   readonly label: string;
   readonly issueId: string | null;
+  /** The conversation row id `/conv/<id>` opens: set for a conversation row, and for an agent row with no issue that owns a conversation pane (the runner). Else null. */
+  readonly conversationId: number | null;
+  /** The agent id for an agent row; null for a conversation row. */
+  readonly agentId: string | null;
   readonly reason: StrandedReason;
   readonly busy: boolean;
   readonly lastError: string | null;
@@ -206,6 +210,7 @@ async function strandedAgentRows(
   deps: StrandedDeps,
   signIn: ClaudeSignInIdentity,
   liveNames: ReadonlySet<string>,
+  conversationIdFor: (key: string) => number | null,
 ): Promise<StrandedSession[]> {
   const sequencerAgentId = await deps.sequencerAgentId();
   const agents = await deps.listAgents({ skip: (name) => !liveNames.has(name) });
@@ -219,11 +224,15 @@ async function strandedAgentRows(
     const evidence = path ? await deps.readTranscriptEvidence(path) : null;
     const reason = reasonFor(signIn, stamp, evidence);
     if (!reason) continue;
+    const kind = kindForAgent(agent, sequencerAgentId);
+    const issueId = rowIssueId(kind, agent.issueId ?? null);
     rows.push({
       key: agent.id,
-      kind: kindForAgent(agent, sequencerAgentId),
+      kind,
       label: agent.issueId ?? agent.id,
-      issueId: agent.issueId ?? null,
+      issueId,
+      conversationId: issueId === null ? conversationIdFor(agent.id) : null,
+      agentId: agent.id,
       reason,
       busy: reason === 'refused' ? false : !deps.isAtTurnBoundary(agent.id),
       lastError: strandedFailures.get(agent.id)?.error ?? null,
@@ -261,6 +270,8 @@ async function strandedConversationRows(
       kind: 'conversation',
       label: conv.title ?? conv.name,
       issueId: conv.issueId,
+      conversationId: conv.id,
+      agentId: null,
       reason,
       busy: reason === 'refused' ? false : !deps.isAtTurnBoundary(conv.tmuxSession),
       lastError: strandedFailures.get(conv.tmuxSession)?.error ?? null,
@@ -269,6 +280,20 @@ async function strandedConversationRows(
     });
   }
   return rows;
+}
+
+/** tmuxSession → session-owner conversation id, built at most once per scan (NFR-6). */
+function conversationIdLookup(deps: StrandedDeps): (key: string) => number | null {
+  let byKey: Map<string, number> | null = null;
+  return (key) => {
+    byKey ??= new Map(sessionOwners(deps.listConversations()).map((conv) => [conv.tmuxSession, conv.id]));
+    return byKey.get(key) ?? null;
+  };
+}
+
+/** The runner's state issueId is its own agent id, not an issue (D-3). */
+function rowIssueId(kind: StrandedKind, issueId: string | null): string | null {
+  return kind === 'runner' ? null : issueId;
 }
 
 /** Whether a failed key's agent or conversation row still exists at all (regardless of liveness). */
@@ -293,15 +318,19 @@ function reconcileStaleFailures(liveNames: ReadonlySet<string>, listedKeys: Read
 }
 
 /** Failure-map rows for keys not already live-listed (a pane the operator closed, or one still mid-move). */
-function moveFailedRows(listedKeys: ReadonlySet<string>): StrandedSession[] {
+function moveFailedRows(listedKeys: ReadonlySet<string>, conversationIdFor: (key: string) => number | null): StrandedSession[] {
   const rows: StrandedSession[] = [];
   for (const [key, entry] of strandedFailures) {
     if (listedKeys.has(key)) continue;
+    const isConversation = entry.kind === 'conversation';
+    const issueId = rowIssueId(entry.kind, entry.issueId);
     rows.push({
       key,
       kind: entry.kind,
       label: entry.label,
-      issueId: entry.issueId,
+      issueId,
+      conversationId: isConversation || issueId === null ? conversationIdFor(key) : null,
+      agentId: isConversation ? null : key,
       reason: 'move-failed',
       busy: false,
       lastError: entry.error,
@@ -314,10 +343,11 @@ function moveFailedRows(listedKeys: ReadonlySet<string>): StrandedSession[] {
 
 async function computeStrandedSessions(overrides: Partial<StrandedDeps>): Promise<StrandedSessionsStatus> {
   const deps: StrandedDeps = { ...defaultDeps, ...overrides };
+  const conversationIdFor = conversationIdLookup(deps);
   const checkedAt = new Date(deps.now()).toISOString();
   const signIn = await deps.readSignIn();
   if (!signIn) {
-    return { signedIn: false, sessions: moveFailedRows(new Set()), checkedAt, discoveryAvailable: true };
+    return { signedIn: false, sessions: moveFailedRows(new Set(), conversationIdFor), checkedAt, discoveryAvailable: true };
   }
 
   const [panes, convNames] = await Promise.all([deps.listLivePanes(), deps.listLiveConversationNames()]);
@@ -327,13 +357,13 @@ async function computeStrandedSessions(overrides: Partial<StrandedDeps>): Promis
   for (const name of convNames ?? []) liveNames.add(name);
 
   const [agentRows, conversationRows] = await Promise.all([
-    strandedAgentRows(deps, signIn, liveNames),
+    strandedAgentRows(deps, signIn, liveNames, conversationIdFor),
     strandedConversationRows(deps, signIn, liveNames),
   ]);
   const sessions = [...conversationRows, ...agentRows];
   const listedKeys = new Set(sessions.map((row) => row.key));
   reconcileStaleFailures(liveNames, listedKeys, deps);
-  sessions.push(...moveFailedRows(listedKeys));
+  sessions.push(...moveFailedRows(listedKeys, conversationIdFor));
 
   return { signedIn: true, sessions, checkedAt, discoveryAvailable };
 }

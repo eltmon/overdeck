@@ -1,0 +1,97 @@
+{
+  "version": "1",
+  "issueId": "PAN-6359",
+  "created": "2026-12-09T23:12:21.851Z",
+  "updated": "2026-12-09T23:37:43.505Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "svc-live-row-ids": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6359",
+      "claimedAt": "2026-12-09T23:12:21.851Z",
+      "doneAt": "2026-12-09T23:22:42.476Z"
+    },
+    "svc-live-row-ids.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:22:42.476Z"
+    },
+    "svc-live-row-ids.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:22:42.476Z"
+    },
+    "svc-live-row-ids.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:22:42.476Z"
+    },
+    "svc-live-row-ids.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:22:42.476Z"
+    },
+    "svc-failed-row-ids": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6359",
+      "claimedAt": "2026-12-09T23:22:54.599Z",
+      "doneAt": "2026-12-09T23:29:15.008Z"
+    },
+    "svc-failed-row-ids.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:29:15.008Z"
+    },
+    "svc-failed-row-ids.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:29:15.008Z"
+    },
+    "svc-failed-row-ids.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:29:15.008Z"
+    },
+    "banner-row-links": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6359",
+      "claimedAt": "2026-12-09T23:29:20.571Z",
+      "doneAt": "2026-12-09T23:35:54.607Z"
+    },
+    "banner-row-links.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:35:54.607Z"
+    },
+    "banner-row-links.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:35:54.607Z"
+    },
+    "banner-row-links.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:35:54.607Z"
+    },
+    "banner-row-links.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:35:54.607Z"
+    },
+    "banner-row-links.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:35:54.607Z"
+    },
+    "docs-clickable-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6359",
+      "claimedAt": "2026-12-09T23:36:02.421Z",
+      "doneAt": "2026-12-09T23:37:43.505Z"
+    },
+    "docs-clickable-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:37:43.505Z"
+    },
+    "docs-clickable-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:37:43.505Z"
+    },
+    "docs-clickable-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:37:43.505Z"
+    }
+  }
+}

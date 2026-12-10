@@ -14,6 +14,8 @@ function session(over: Partial<StrandedSession> = {}): StrandedSession {
     kind: 'work',
     label: 'PAN-1',
     issueId: 'PAN-1',
+    conversationId: null,
+    agentId: 'agent-pan-1',
     reason: 'launched-on-old-account',
     busy: false,
     lastError: null,
@@ -147,5 +149,86 @@ describe('ClaudeAccountBanner (PAN-6360 per-row Move now)', () => {
     fireEvent.click(await screen.findByText('Show sessions'));
 
     expect(await screen.findByText(/— busy$/)).toBeInTheDocument();
+  });
+
+  it('Move now sits beside the row link and never navigates (PAN-6359 + PAN-6360)', async () => {
+    window.history.pushState({}, '', '/');
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => status([session()]) })
+      .mockResolvedValue({ ok: true, status: 200, json: async () => EMPTY_RESULT }));
+
+    renderBanner();
+    fireEvent.click(await screen.findByText('Show sessions'));
+    const moveNow = screen.getByRole('button', { name: 'Move now' });
+
+    expect(moveNow.closest('a')).toBeNull();
+    fireEvent.click(moveNow);
+    expect(window.location.pathname).toBe('/');
+  });
+});
+
+describe('ClaudeAccountBanner: row links (PAN-6359)', () => {
+  afterEach(() => {
+    window.history.pushState({}, '', '/');
+  });
+
+  it('renders a conversation row as a link to /conv/<id>', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => status([
+        session({ key: 'conv-a', kind: 'conversation', label: 'Chat A', issueId: 'PAN-9', agentId: null, conversationId: 42 }),
+      ]),
+    }));
+
+    renderBanner();
+    fireEvent.click(await screen.findByText('Show sessions'));
+
+    expect(screen.getByRole('link', { name: 'Chat A · conversation · PAN-9' })).toHaveAttribute('href', '/conv/42');
+  });
+
+  it('renders an agent row as a link to its issue view', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([session()]) }));
+
+    renderBanner();
+    fireEvent.click(await screen.findByText('Show sessions'));
+
+    expect(screen.getByRole('link', { name: 'PAN-1 · work · PAN-1' })).toHaveAttribute('href', '/issues/PAN-1');
+  });
+
+  it('renders an issue-less runner as a link to its own conversation', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => status([
+        session({ key: 'sequencer-runner', kind: 'runner', label: 'sequencer-runner', issueId: null, agentId: 'sequencer-runner', conversationId: 7 }),
+      ]),
+    }));
+
+    renderBanner();
+    fireEvent.click(await screen.findByText('Show sessions'));
+
+    expect(screen.getByRole('link', { name: 'sequencer-runner · runner' })).toHaveAttribute('href', '/conv/7');
+  });
+
+  it('falls back to /agents when a row has no target', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => status([session({ issueId: null, conversationId: null })]),
+    }));
+
+    renderBanner();
+    fireEvent.click(await screen.findByText('Show sessions'));
+
+    expect(screen.getByRole('link', { name: 'PAN-1 · work' })).toHaveAttribute('href', '/agents');
+  });
+
+  it('a plain click navigates in-app', async () => {
+    window.history.pushState({}, '', '/');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([session()]) }));
+
+    renderBanner();
+    fireEvent.click(await screen.findByText('Show sessions'));
+    fireEvent.click(screen.getByRole('link', { name: 'PAN-1 · work · PAN-1' }));
+
+    expect(window.location.pathname).toBe('/issues/PAN-1');
   });
 });

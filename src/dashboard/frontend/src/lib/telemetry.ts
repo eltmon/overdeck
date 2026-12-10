@@ -2,6 +2,7 @@ import posthog, { type CaptureResult, type Properties } from 'posthog-js';
 import type {
   TelemetryClient,
   TelemetryCountBucket,
+  TelemetryDashboardTab,
   TelemetryEventName,
   TelemetryInstallKind,
   TelemetryPropertiesFor,
@@ -67,6 +68,8 @@ let currentTelemetryClient: TelemetryClient | null = null;
 /** PAN-5100: a captureException before init queues here, flushed on the first "on" answer. */
 export const PENDING_EXCEPTION_LIMIT = 5;
 const pendingExceptions: Array<{ error: unknown; context: TelemetryExceptionContext }> = [];
+/** PAN-6357: the latest pageview asked for before consent is known; sent once on the first "on" answer. */
+let pendingPageviewTab: TelemetryDashboardTab | null = null;
 
 /** The client passed to the active init, or null before init. */
 export function telemetryClient(): TelemetryClient | null {
@@ -116,6 +119,9 @@ function sanitizeBrowserProperties(properties: Properties | undefined): Properti
 export function sanitizePostHogEvent(event: CaptureResult | null): CaptureResult | null {
   if (!event) return null;
   const properties = sanitizeBrowserProperties(event.properties) ?? {};
+  // PAN-6357: the SDK sets title to document.title, which can carry an issue
+  // ID, project name or conversation ID via the document's <title>.
+  if (event.event === '$pageview') delete properties.title;
   if (event.event === '$exception') {
     for (const key of Object.keys(properties)) {
       if (key.startsWith('$exception_') && key !== '$exception_level') delete properties[key];
@@ -181,6 +187,21 @@ function flushPendingExceptions(): void {
   }
 }
 
+function sendPageview(tab: TelemetryDashboardTab): void {
+  try {
+    posthog.capture('$pageview', { tab });
+  } catch {
+    // Telemetry must never throw.
+  }
+}
+
+/** PAN-6357: sends the queued first-load pageview, if any, then empties the slot. */
+function flushPendingPageview(): void {
+  const tab = pendingPageviewTab;
+  pendingPageviewTab = null;
+  if (tab) sendPageview(tab);
+}
+
 /**
  * PAN-5100: initializes PostHog from a config and client context (desktop
  * `/api/settings` or the phone's `GET /api/telemetry/client-config`). Never
@@ -196,6 +217,7 @@ export function initTelemetryFromConfig(config: TelemetryInitConfig, context: Te
     if ((config.effectiveEnabled ?? config.enabled) === false) {
       consent = 'off';
       pendingExceptions.length = 0;
+      pendingPageviewTab = null;
       return false;
     }
     if (context.posthogKey === '') return false;
@@ -206,6 +228,7 @@ export function initTelemetryFromConfig(config: TelemetryInitConfig, context: Te
       if (loadedIdentity && !identitiesMatch(loadedIdentity, identity)) {
         posthog.opt_out_capturing();
         consent = 'off';
+        pendingPageviewTab = null;
         return false;
       }
       posthog.opt_in_capturing({ captureEventName: false });
@@ -213,6 +236,7 @@ export function initTelemetryFromConfig(config: TelemetryInitConfig, context: Te
       currentTelemetryClient = context.client;
       consent = 'on';
       flushPendingExceptions();
+      flushPendingPageview();
       return true;
     }
 
@@ -252,6 +276,7 @@ export function initTelemetryFromConfig(config: TelemetryInitConfig, context: Te
     currentTelemetryClient = context.client;
     consent = 'on';
     flushPendingExceptions();
+    flushPendingPageview();
     return true;
   } catch {
     return false;
@@ -269,6 +294,7 @@ export function disableTelemetry(): void {
   }
   consent = 'off';
   pendingExceptions.length = 0;
+  pendingPageviewTab = null;
 }
 
 export async function initTelemetry(): Promise<void> {
@@ -298,6 +324,21 @@ export function capture<Event extends TelemetryEventName>(
   } catch {
     // Telemetry must never throw.
   }
+}
+
+/**
+ * PAN-6357: a manual PostHog `$pageview` carrying only the closed tab name.
+ * The automatic pageview stays off (capture_pageview: false) because it
+ * carries the real URL; before_send still strips URL, path, referrer and
+ * title. Before consent is known the latest tab waits in one slot.
+ */
+export function capturePageview(tab: TelemetryDashboardTab): void {
+  if (import.meta.env.MODE === 'test') return;
+  if (consent === 'on') {
+    sendPageview(tab);
+    return;
+  }
+  if (consent === 'unknown') pendingPageviewTab = tab;
 }
 
 export function sanitizeTelemetryException(

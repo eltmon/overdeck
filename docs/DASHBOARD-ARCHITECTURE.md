@@ -3159,7 +3159,15 @@ with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` (`claudeLaunchEnv` in
   any session is listed, shows "N sessions are on the old account. Each
   moves the next time it is used." with a secondary **Move all now** button
   and a disclosure of each session's kind, issue id, busy/error state, and a
-  per-row **Move now**.
+  per-row **Move now** (PAN-6360). Each listed row is a link (PAN-6359): a
+  conversation opens `/conv/<conversationId>`, an agent opens its issue view
+  `/issues/<issueId>`, an agent with no issue (the sequencer runner) opens
+  its own conversation, and a row with no target opens `/agents`. The
+  server fills `conversationId` and `agentId` on every row, including
+  move-failed rows, which resolve them from the key at read time; the
+  persisted move file is unchanged. Links go through
+  `decisionSubjectPath`/`navigateToDecisionSubject`, because `AppChrome`
+  renders outside `DeckNavigationProvider`.
 
 ## Usage page (PAN-6056)
 

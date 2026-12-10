@@ -1,14 +1,19 @@
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { decisionSubjectPath, navigateToDecisionSubject, type DecisionSubjectTarget } from '../lib/navigateToDecision';
+import { openPath } from './home/advanced/homeLinks';
+import { TAB_PATHS } from '../App/routes';
 
 /**
  * ClaudeAccountBanner (PAN-6352) — shown while any live Claude Code pane is
  * still on the sign-in Overdeck launched it under, after a later `/login`
  * switched to another account. GET /api/plan-usage/accounts/stranded is the
  * same detection the Move action re-reads before acting; this just surfaces
- * it so the operator does not have to grep transcripts to find it.
+ * it so the operator does not have to grep transcripts to find it. PAN-6359:
+ * each listed row links to its conversation, its issue, or the agent's own
+ * conversation.
  */
 
 export type StrandedKind = 'conversation' | 'work' | 'plan' | 'review' | 'test' | 'uat' | 'runner' | 'agent';
@@ -19,6 +24,8 @@ export interface StrandedSession {
   kind: StrandedKind;
   label: string;
   issueId: string | null;
+  conversationId: number | null;
+  agentId: string | null;
   reason: StrandedReason;
   busy: boolean;
   lastError: string | null;
@@ -54,6 +61,28 @@ function sessionRowStatus(session: StrandedSession): string | null {
   return null;
 }
 
+/** Where a row opens (PAN-6359): its conversation, its agent's issue, or the agent's own conversation pane. Null: the Agents page. */
+export function strandedSessionTarget(session: StrandedSession): DecisionSubjectTarget | null {
+  if (session.kind === 'conversation') {
+    return session.conversationId !== null ? { id: String(session.conversationId), source: 'conversation' } : null;
+  }
+  if (session.issueId) return { id: session.agentId ?? session.key, source: 'agent', issueId: session.issueId };
+  if (session.conversationId !== null) return { id: String(session.conversationId), source: 'conversation' };
+  return null;
+}
+
+export function strandedSessionHref(session: StrandedSession): string {
+  const target = strandedSessionTarget(session);
+  return (target && decisionSubjectPath(target)) ?? TAB_PATHS.agents;
+}
+
+function openStrandedSession(event: MouseEvent<HTMLAnchorElement>, session: StrandedSession): void {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  const target = strandedSessionTarget(session);
+  if (target) navigateToDecisionSubject(target);
+  else openPath(TAB_PATHS.agents);
+}
 
 function moveResultMessage(result: MoveStrandedResult): string {
   const parts: string[] = [];
@@ -140,7 +169,13 @@ export function ClaudeAccountBanner() {
             const rowStatus = sessionRowStatus(session);
             return (
               <li key={session.key}>
-                {sessionRowLabel(session)}
+                <a
+                  href={strandedSessionHref(session)}
+                  onClick={(event) => openStrandedSession(event, session)}
+                  className="underline decoration-dotted underline-offset-2 hover:decoration-solid"
+                >
+                  {sessionRowLabel(session)}
+                </a>
                 {rowStatus && <span className="opacity-80"> — {rowStatus}</span>}
                 <button
                   onClick={() => void move(session.key)}

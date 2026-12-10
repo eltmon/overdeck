@@ -726,6 +726,8 @@ export const TELEMETRY_PROPERTY_DOMAINS = {
     "workspace-new",
     "project-new",
     "workspace",
+    "loop",
+    "bots",
   ],
   decision_subject: ["agent", "conversation"],
   duration_bucket: ["under_100ms", "100ms-999ms", "1s-9s", "10s+"],
