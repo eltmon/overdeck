@@ -1,6 +1,7 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
 
+import { useImageLightboxStore } from '../ImageLightbox'
 import { MarkdownDocImage, MarkdownDocSource, type DocAssetLocation } from '../MarkdownDocAssets'
 
 const docLocation: DocAssetLocation = { rootId: 'project:overdeck', path: 'README.md' }
@@ -28,6 +29,49 @@ describe('MarkdownDocImage', () => {
 
     render(<MarkdownDocImage docLocation={docLocation} src="/api/x" alt="Absolute" />)
     expect(screen.getByRole('img', { name: 'Absolute' })).not.toHaveAttribute('src')
+  })
+})
+
+describe('MarkdownDocImage click to enlarge (PAN-6400)', () => {
+  afterEach(() => {
+    useImageLightboxStore.getState().close()
+  })
+
+  it('a click on a located image opens the lightbox with its url and alt', () => {
+    render(<MarkdownDocImage docLocation={docLocation} src="assets/diagrams/demo/demo-01.svg" alt="A box and an arrow" />)
+    const img = screen.getByRole('img', { name: 'A box and an arrow' })
+    expect(img).toHaveAttribute('title', 'Click to enlarge')
+    expect(img.className.split(' ')).toContain('cursor-zoom-in')
+
+    fireEvent.click(img)
+
+    expect(useImageLightboxStore.getState().image).toEqual({
+      src: '/api/explorer/download?root=project%3Aoverdeck&path=assets%2Fdiagrams%2Fdemo%2Fdemo-01.svg&inline=1',
+      alt: 'A box and an arrow',
+    })
+  })
+
+  it('an image inside a link does not open the lightbox', () => {
+    render(
+      <a href="#target" onClick={(e) => e.preventDefault()}>
+        <MarkdownDocImage docLocation={docLocation} src="https://img.shields.io/badge/x.svg" alt="Badge" />
+      </a>,
+    )
+
+    fireEvent.click(screen.getByRole('img', { name: 'Badge' }))
+
+    expect(useImageLightboxStore.getState().image).toBeNull()
+  })
+
+  it('an image with no resolvable url has no click handler', () => {
+    render(<MarkdownDocImage docLocation={docLocation} src="../outside.png" alt="Outside" />)
+    const img = screen.getByRole('img', { name: 'Outside' })
+    expect(img).not.toHaveAttribute('title')
+    expect(img.className.split(' ')).not.toContain('cursor-zoom-in')
+
+    fireEvent.click(img)
+
+    expect(useImageLightboxStore.getState().image).toBeNull()
   })
 })
 
