@@ -156,7 +156,7 @@ function maskInlineCode(line: string): string {
   return result;
 }
 
-const INLINE_LINK_RE = /!?\[[^\]]*\]\(([^\s)]+)\)/g;
+const INLINE_LINK_RE = /!?\[[^\]]*\]\(([^\s)]+)(?:\s+"[^"]*")?\)/g;
 
 /**
  * Every inline Markdown link and image outside fenced code blocks, inline code spans,
@@ -188,33 +188,43 @@ export function extractLinks(text: string): { href: string; line: number }[] {
 }
 
 /**
- * Remove the last NAV_BEGIN…NAV_END block and the blank lines directly before it.
+ * Remove the last NAV_BEGIN…NAV_END block and the blank lines directly before it,
+ * keeping any content that follows the block. Markers inside a fenced code block
+ * (for example a documented example of the footer) are ignored, like `parseToc`
+ * and `extractLinks` already ignore fenced content.
  */
 export function stripNavBlock(text: string): string {
   const lines = text.split('\n');
 
-  let beginLine = -1;
-  for (let i = lines.length - 1; i >= 0; i--) {
-    if (lines[i].trim() === NAV_BEGIN) {
-      beginLine = i;
-      break;
+  let inFence = false;
+  let pendingBegin = -1;
+  let lastBegin = -1;
+  let lastEnd = -1;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (isFenceToggle(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+
+    const trimmed = line.trim();
+    if (trimmed === NAV_BEGIN) {
+      pendingBegin = i;
+    } else if (trimmed === NAV_END && pendingBegin !== -1) {
+      lastBegin = pendingBegin;
+      lastEnd = i;
+      pendingBegin = -1;
     }
   }
-  if (beginLine === -1) return text;
 
-  let endLine = -1;
-  for (let i = beginLine; i < lines.length; i++) {
-    if (lines[i].trim() === NAV_END) {
-      endLine = i;
-      break;
-    }
-  }
-  if (endLine === -1) return text;
+  if (lastBegin === -1 || lastEnd === -1) return text;
 
-  let cutStart = beginLine;
+  let cutStart = lastBegin;
   while (cutStart > 0 && lines[cutStart - 1].trim() === '') cutStart--;
 
-  const kept = lines.slice(0, cutStart).join('\n');
+  const kept = [...lines.slice(0, cutStart), ...lines.slice(lastEnd + 1)].join('\n');
   return kept.replace(/\n*$/, '') + '\n';
 }
 
@@ -240,11 +250,13 @@ export function renderNavBlock(input: {
 
 /**
  * Replace a page's navigation footer: strip the old one, then one blank line, then
- * `block`, then exactly one trailing newline.
+ * `block`, then exactly one trailing newline. Normalizes `stripNavBlock`'s trailing
+ * newlines first, so this is idempotent regardless of how many newlines the input
+ * page ended with (zero, one, or several).
  */
 export function replaceNavBlock(text: string, block: string): string {
-  const stripped = stripNavBlock(text);
-  return `${stripped}\n${block}\n`;
+  const stripped = stripNavBlock(text).replace(/\n*$/, '');
+  return `${stripped}\n\n${block}\n`;
 }
 
 /**

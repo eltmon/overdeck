@@ -134,6 +134,33 @@ describe('extractLinks', () => {
     expect(links[0].line).toBe(3);
     expect(links[1].line).toBe(3);
   });
+
+  it('extractLinks finds a link with a title', () => {
+    const text = 'See [Intro](intro.md "The intro page") for more.';
+    expect(extractLinks(text)).toEqual([{ href: 'intro.md', line: 1 }]);
+  });
+
+  it('extractLinks still finds links after the navigation footer', () => {
+    const text = [
+      '# Page',
+      '',
+      '[Before](before.md)',
+      '',
+      NAV_BEGIN,
+      '---',
+      '[Contents](toc.md)',
+      NAV_END,
+      '',
+      '## More content',
+      '',
+      '[After](after.md)',
+      '',
+    ].join('\n');
+
+    const links = extractLinks(text);
+
+    expect(links.map((l) => l.href)).toEqual(['before.md', 'after.md']);
+  });
 });
 
 describe('stripNavBlock', () => {
@@ -157,6 +184,51 @@ describe('stripNavBlock', () => {
     const text = '# Page\n\nContent.\n';
     expect(stripNavBlock(text)).toBe(text);
   });
+
+  it('stripNavBlock keeps content appended after the footer', () => {
+    const text = [
+      '# Page',
+      '',
+      'Content.',
+      '',
+      NAV_BEGIN,
+      '---',
+      '[Contents](toc.md)',
+      NAV_END,
+      '',
+      '## More content',
+      '',
+      'Important paragraph.',
+      '',
+    ].join('\n');
+
+    const stripped = stripNavBlock(text);
+
+    expect(stripped).toContain('Important paragraph.');
+    expect(stripped).not.toContain(NAV_BEGIN);
+  });
+
+  it('stripNavBlock ignores a footer example inside a fenced code block', () => {
+    const text = [
+      '# Page documenting the format',
+      '',
+      'Example footer:',
+      '',
+      '```',
+      NAV_BEGIN,
+      '---',
+      'Previous: [A](a.md) | [Contents](toc.md) | Next: [B](b.md)',
+      NAV_END,
+      '```',
+      '',
+      '## More content',
+      '',
+      'Important paragraph.',
+      '',
+    ].join('\n');
+
+    expect(stripNavBlock(text)).toBe(text);
+  });
 });
 
 describe('renderNavBlock', () => {
@@ -172,10 +244,9 @@ describe('renderNavBlock', () => {
 });
 
 describe('replaceNavBlock', () => {
-  it('replaceNavBlock is idempotent', () => {
-    const text = '# Page\n\nContent.\n';
-    const block = renderNavBlock({ contents: 'toc.md', next: { title: 'Next', href: 'next.md' } });
+  const block = renderNavBlock({ contents: 'toc.md', next: { title: 'Next', href: 'next.md' } });
 
+  function assertIdempotent(text: string): void {
     const once = replaceNavBlock(text, block);
     const twice = replaceNavBlock(once, block);
 
@@ -183,6 +254,22 @@ describe('replaceNavBlock', () => {
     expect(once.match(/<!-- NAV:BEGIN -->/g)).toHaveLength(1);
     expect(once.endsWith('\n')).toBe(true);
     expect(once.endsWith('\n\n')).toBe(false);
+  }
+
+  it('replaceNavBlock is idempotent for a page with exactly one trailing newline', () => {
+    assertIdempotent('# Page\n\nContent.\n');
+  });
+
+  it('replaceNavBlock is idempotent for a page with no trailing newline', () => {
+    assertIdempotent('# Page\n\nContent.');
+  });
+
+  it('replaceNavBlock is idempotent for a page with several trailing newlines', () => {
+    assertIdempotent('# Page\n\nContent.\n\n\n');
+  });
+
+  it('replaceNavBlock is idempotent for an empty page', () => {
+    assertIdempotent('');
   });
 });
 

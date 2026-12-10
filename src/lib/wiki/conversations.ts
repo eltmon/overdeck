@@ -268,8 +268,9 @@ export async function condenseSession(file: string): Promise<string> {
 
     const asstText = assistantText(entry);
     if (asstText !== null) {
-      const capped = asstText.length > ASSISTANT_TEXT_CAP ? `${asstText.slice(0, ASSISTANT_TEXT_CAP)} […]` : asstText;
-      sections.push(`## Assistant — ${timestamp ?? ''}\n\n${redactInChunks(capped)}`);
+      const redacted = redactInChunks(asstText);
+      const capped = redacted.length > ASSISTANT_TEXT_CAP ? `${redacted.slice(0, ASSISTANT_TEXT_CAP)} […]` : redacted;
+      sections.push(`## Assistant — ${timestamp ?? ''}\n\n${capped}`);
     }
   }
 
@@ -318,7 +319,8 @@ export async function ingestConversations(rootDir: string, opts: IngestOptions):
     }
     if (opts.dryRun) continue;
 
-    const date = candidate.lastTimestamp !== null ? candidate.lastTimestamp.slice(0, 10) : 'undated';
+    const datePrefix = candidate.lastTimestamp?.slice(0, 10) ?? '';
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(datePrefix) ? datePrefix : 'undated';
     const relPath = `raw/conversations/${date}-${candidate.sessionId.slice(0, 8)}.md`;
     const outPath = join(rootDir, relPath);
     await mkdir(dirname(outPath), { recursive: true });

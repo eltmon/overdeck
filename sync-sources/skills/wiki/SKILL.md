@@ -51,7 +51,7 @@ A page may open with YAML front matter: `title`, `type`, `area`, `tags`, `update
 - **Never write a secret.** Not a key, token, password or private URL, anywhere under `raw/` or `wiki/`. Write `[redacted]` instead.
 - **Never edit a transcript.** `~/.claude/projects/**/*.jsonl` files are read-only, always.
 - **Never hand-edit between `<!-- NAV:BEGIN -->` and `<!-- NAV:END -->`.** Run `pan wiki nav`.
-- **Never edit a file under `raw/`** except to add a new one. `raw/` is immutable source material.
+- **Never edit a file under `raw/`** except to add a new one, or to redact a value a `secret-suspected` finding named (below). `raw/` is otherwise immutable source material.
 - **Append to `log.md`, never rewrite it.** Every ingest, compile or query that changes the wiki gets one dated entry.
 - **`pan wiki lint` must pass (exit 0) before you say you are done** with `/wiki compile` or `/wiki ingest`.
 
@@ -97,7 +97,7 @@ Run `pan wiki lint [dir] [--json] [--stale-days <n>]`. List the findings grouped
 | `broken-link` | Fix or remove the link. |
 | `orphan-page` | Link it from `index.md`, the reading path, or another page — or remove it. |
 | `index-toc-link` | Make `index.md`'s first link point to `wiki/toc.md`. |
-| `page-without-source`, `note-claim-without-source` | Add a `sources` entry or a `(src: <file>, <date>)` citation. |
+| `page-without-source`, `note-claim-without-source` | Add a `sources` entry or a `(src: <file>, <date>)` citation. A claim genuinely marked `(unsourced)` (see `references/extraction-brief.md`) is expected to trigger this warning — it is advisory, not an error, and does not block `lint` from exiting 0. |
 | `stale-page` | Review the page; update it or its `updated` front matter date. |
 | `secret-suspected` | Replace the matched value with `[redacted]` in that file and tell the user which file and pattern. |
 

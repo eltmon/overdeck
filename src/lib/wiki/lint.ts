@@ -31,6 +31,24 @@ export interface WikiFinding {
 const URL_SCHEME_RE = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 const NOTE_CLAIM_LINE_RE = /^\s*[-*]\s+/;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const READ_CONCURRENCY = 16;
+
+async function mapConcurrent<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let cursor = 0;
+
+  async function worker(): Promise<void> {
+    for (;;) {
+      const i = cursor++;
+      if (i >= items.length) return;
+      results[i] = await fn(items[i]);
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(limit, items.length) }, () => worker());
+  await Promise.all(workers);
+  return results;
+}
 
 async function pathExists(absPath: string): Promise<boolean> {
   try {
@@ -90,9 +108,10 @@ export async function lintWiki(rootDir: string, opts?: { staleDays?: number; now
   const findings: WikiFinding[] = [];
 
   const indexText = await readFile(join(rootDir, 'index.md'), 'utf8');
-  const pageTexts = await Promise.all(
-    scan.pages.map(async (p) => ({ path: p.path, text: await readFile(join(rootDir, p.path), 'utf8') })),
-  );
+  const pageTexts = await mapConcurrent(scan.pages, READ_CONCURRENCY, async (p) => ({
+    path: p.path,
+    text: await readFile(join(rootDir, p.path), 'utf8'),
+  }));
   const pageTextByPath = new Map(pageTexts.map(({ path, text }) => [path, text]));
 
   const linkSources: { from: string; text: string }[] = [{ from: 'index.md', text: indexText }];

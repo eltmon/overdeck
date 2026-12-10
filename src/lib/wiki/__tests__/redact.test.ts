@@ -82,4 +82,19 @@ describe('secretPatternsIn', () => {
     expect(patterns).toContain('api-key');
     expect(JSON.stringify(patterns)).not.toContain(fakeKey);
   });
+
+  it('secretPatternsIn still catches a token split by a whitespace-free hard cut', () => {
+    // A whitespace-free line over REDACTION_CHUNK_CHARS is hard-cut at exactly the
+    // limit (D8), which can land inside a token. secretPatternsIn must scan the
+    // whole text, not per chunk, so it still catches it (the review's NFR-7 gap).
+    const fakeToken = ['gh', 'p_', 'A'.repeat(36)].join('');
+    const line = `${'x'.repeat(31_990)}"${fakeToken}"${'y'.repeat(8_000)}`;
+
+    const chunks = splitForRedaction(line);
+    expect(chunks.some((c) => c.includes(fakeToken))).toBe(false);
+
+    const patterns = secretPatternsIn(line);
+    expect(patterns).toContain('token');
+    expect(JSON.stringify(patterns)).not.toContain(fakeToken);
+  });
 });

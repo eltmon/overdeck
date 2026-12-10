@@ -170,6 +170,21 @@ describe('condenseSession', () => {
     expect(condensed).toContain('Here is what I found.');
     expect(condensed).not.toContain('TOOL-OUTPUT-MARKER');
   });
+
+  it('redacts assistant text before capping its length', async () => {
+    // Capping first could cut a token in half, below its pattern's minimum
+    // length, leaving a raw partial token in the output unredacted.
+    const fakeToken = ['gh', 'p_', 'A'.repeat(36)].join('');
+    const longText = `${'z'.repeat(3_990)}${fakeToken}${'z'.repeat(100)}`;
+    const file = await writeSession('proj', 'session-cap', [
+      { type: 'assistant', timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'text', text: longText }] } },
+    ]);
+
+    const condensed = await condenseSession(file);
+
+    expect(condensed).not.toContain(fakeToken.slice(0, 10));
+    expect(condensed).not.toContain(fakeToken);
+  });
 });
 
 describe('ingestConversations', () => {
@@ -205,6 +220,17 @@ describe('ingestConversations', () => {
     expect(result.refused).toHaveLength(1);
     expect(result.refused[0].pattern).toBe('api-key');
     expect(result.written).toEqual([]);
+  });
+
+  it('falls back to undated for a session with an invalid timestamp instead of trusting it in the path', async () => {
+    await writeSession('proj', 'session-bad-ts', [
+      { type: 'user', timestamp: '../../../evil', origin: { kind: 'human' }, message: { content: 'topic message' } },
+    ]);
+
+    const result = await ingestConversations(wikiDir, { topic: 'topic', projectsRoot });
+
+    expect(result.written).toHaveLength(1);
+    expect(result.written[0]).toMatch(/^raw\/conversations\/undated-/);
   });
 
   it('dryRun writes nothing', async () => {

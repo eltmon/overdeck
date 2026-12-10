@@ -79,18 +79,18 @@ export function redactInChunks(text: string): string {
 }
 
 /**
- * findSecretMatches over each chunk; returns the pattern names found, in order,
- * de-duplicated. Never returns matched text.
+ * findSecretMatches over the whole text (never chunked: a credential split by a
+ * chunk boundary must still be found, so this is the real backstop for ingest's
+ * post-redaction check and for lint's secret-suspected rule). Returns the
+ * pattern names found, in order, de-duplicated. Never returns matched text.
  */
 export function secretPatternsIn(text: string): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
-  for (const chunk of splitForRedaction(text)) {
-    for (const match of findSecretMatches(chunk)) {
-      if (!seen.has(match.pattern)) {
-        seen.add(match.pattern);
-        result.push(match.pattern);
-      }
+  for (const match of findSecretMatches(text)) {
+    if (!seen.has(match.pattern)) {
+      seen.add(match.pattern);
+      result.push(match.pattern);
     }
   }
   return result;

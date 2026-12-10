@@ -160,4 +160,40 @@ describe('pan wiki', () => {
     const conversationEntries = await readdir(join(dir, 'raw', 'conversations')).catch(() => null);
     expect(conversationEntries).toBeNull();
   });
+
+  it('init rejects an invalid --schema instead of silently writing CLAUDE.md', async () => {
+    await run('init', dir, '--schema', 'agents.md');
+
+    expect(process.exitCode).toBe(1);
+    expect(errors[0]).toContain('Invalid --schema');
+    const claudeMd = await readFile(join(dir, 'CLAUDE.md'), 'utf8').catch(() => null);
+    expect(claudeMd).toBeNull();
+  });
+
+  it('lint rejects an invalid --stale-days instead of silently disabling the rule', async () => {
+    await writeCleanWiki();
+
+    await run('lint', dir, '--stale-days', 'abc');
+
+    expect(process.exitCode).toBe(1);
+    expect(errors[0]).toContain('Invalid --stale-days');
+  });
+
+  it('ingest-conversations rejects an invalid --limit instead of writing nothing silently', async () => {
+    await writeCleanWiki();
+
+    await run('ingest-conversations', 'topic', dir, '--projects-root', projectsRoot, '--limit', 'abc');
+
+    expect(process.exitCode).toBe(1);
+    expect(errors[0]).toContain('Invalid --limit');
+  });
+
+  it('ingest-conversations rejects an invalid --since instead of dropping every session', async () => {
+    await writeCleanWiki();
+
+    await run('ingest-conversations', 'topic', dir, '--projects-root', projectsRoot, '--since', 'not-a-date');
+
+    expect(process.exitCode).toBe(1);
+    expect(errors[0]).toContain('Invalid --since');
+  });
 });
