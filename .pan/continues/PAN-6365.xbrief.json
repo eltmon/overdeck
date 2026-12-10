@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6365",
   "created": "2026-12-10T02:32:56.928Z",
-  "updated": "2026-12-10T02:34:56.686Z",
+  "updated": "2026-12-10T02:35:03.241Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "wi1-client-model.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T02:34:56.686Z"
+    },
+    "wi2-send-dialog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6365",
+      "claimedAt": "2026-12-10T02:35:03.240Z"
     }
   }
 }
