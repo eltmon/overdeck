@@ -77,15 +77,13 @@ function CodePaneForFile({
   const key = draftKey(rootId, path)
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
   const [wordWrap, setWordWrap] = useState<'on' | 'off'>('on')
-  // The pane spec holds the view (PAN-6389 D1); local state covers a pane that is not in the
-  // store and gives the UI an immediate flip while a store-backed pane's write lands in an
-  // effect, so setView (passed to switchDiff) keeps the identity of the plain useState setter.
-  const [localView, setView] = useState<CodePaneView | null>(null)
+  // The pane spec holds the view (PAN-6389 D1); local state covers a pane that is not in the store.
+  const [localView, setLocalView] = useState<CodePaneView | null>(null)
   const chosenView = pane.explorerView ?? localView
-  useEffect(() => {
-    if (localView === null) return
-    usePanesStore.getState().updatePane(workspaceId, pane.paneId, { explorerView: localView })
-  }, [localView, workspaceId, pane.paneId])
+  const setView = (next: CodePaneView) => {
+    setLocalView(next)
+    usePanesStore.getState().updatePane(workspaceId, pane.paneId, { explorerView: next })
+  }
   // The diff in the body: the Changes view (HEAD) or the banner's Compare (disk).
   const [diff, setDiff] = useState<'head' | 'disk' | null>(null)
   // The cursor carried between the plain editor and the diff's modified side.
@@ -202,10 +200,11 @@ function CodePaneForFile({
         diffRegistration.current = null
       }
       if (!diff && next) setEditor(null)
-      setView('edit')
+      setLocalView('edit')
+      usePanesStore.getState().updatePane(workspaceId, pane.paneId, { explorerView: 'edit' })
       setDiff(next)
     },
-    [diff, editor],
+    [diff, editor, workspaceId, pane.paneId],
   )
   const toggleChanges = useCallback(() => switchDiff(diff === 'head' ? null : 'head'), [diff, switchDiff])
   const onDiffMount = useCallback(

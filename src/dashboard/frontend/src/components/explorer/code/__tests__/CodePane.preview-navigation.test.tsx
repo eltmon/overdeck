@@ -2,7 +2,7 @@
  * CodePane Preview in-place navigation (PAN-6389, WI-6).
  */
 
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { ExplorerListDirResult, ExplorerReadFileResult } from '@overdeck/contracts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StageDeckContextValue } from '../../../Stage/StageDeckContext'
@@ -183,5 +183,28 @@ describe('CodePane Preview in-place navigation', () => {
     await screen.findByTestId('code-pane-history')
     expect(screen.getByRole('button', { name: 'Back' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Forward' })).toBeDisabled()
+  })
+
+  it('a click to Edit wins over a stale pane.explorerView set by another tab', async () => {
+    mocks.readFile.mockResolvedValue(textRead({ text: '# Title' }))
+    const deck = deckValue()
+
+    render(
+      <StageDeckProvider value={deck}>
+        <StorePane />
+      </StageDeckProvider>,
+    )
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Preview' }))
+    await screen.findByTestId('code-pane-markdown')
+    fireEvent.click(screen.getByRole('tab', { name: 'Edit' }))
+    await screen.findByTestId('monaco')
+
+    const id = usePanesStore.getState().panesByWorkspace[WS]!.find((p) => p.paneType === 'code')!.paneId
+    act(() => usePanesStore.getState().updatePane(WS, id, { explorerView: 'preview' }))
+    await screen.findByTestId('code-pane-markdown')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Edit' }))
+    expect(await screen.findByTestId('monaco')).toBeTruthy()
   })
 })
