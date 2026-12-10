@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T19:01:35Z · model: claude-opus-5-5 · open: 808_
+_Last sequenced: 2026-12-10T19:31:50Z · model: claude-opus-5-5 · open: 808_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -620,15 +620,15 @@ _Last sequenced: 2026-12-10T19:01:35Z · model: claude-opus-5-5 · open: 808_
 | 595 | PAN-6400 | L | medium | ok |  |  | Ingest claude.ai artifacts and their diagrams into wikis/OKF bundles: scripted extraction, provenance manifest, staleness lint. |
 | 596 | PAN-1685 | XS | medium | ok |  |  | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
 | 597 | PAN-6403 | L | medium | ok |  | PAN-6388 | npx @overdeck/okf <path> serves a read-only standalone wiki/OKF viewer; reuses WikiView (#6388) and src/lib/wiki (#6390). |
-| 598 | PAN-6404 | L | low | ok |  | PAN-6387 | Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts. |
+| 598 | PAN-6405 | S | low | ok |  | PAN-6388 | Extract button in the wiki browse tab running /okf extract into a chosen conversation; PRD now settles the open questions. |
 | 599 | PAN-1657 | M | medium | ok |  |  | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
+| 599 | PAN-6404 | L | low | ok |  | PAN-6387, PAN-6388, PAN-6405 | Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts. |
 | 600 | PAN-1656 | M | medium | ok |  |  | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
 | 601 | PAN-1655 | M | medium | ok |  |  | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
 | 602 | PAN-1654 | XS | medium | ok |  |  | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
 | 603 | PAN-1653 | XS | medium | ok |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
 | 604 | PAN-5309 | S | low | ok |  |  | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
 | 605 | PAN-5308 | S | low | ok |  |  | CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging. |
-| 606 | PAN-6405 | S | low | needs-refinement |  | PAN-6388 | Extract button in the wiki browse tab running /okf extract; open questions: which conversation, where output goes, cost estimate. |
 | 609 | PAN-1545 | XS | medium | ok |  |  | New Terminal button |
 | 610 | PAN-1542 | XS | medium | ok |  |  | Spawn-refusal modal: render the three-button workflow on dirty-workspace 409 |
 | 613 | PAN-1485 | S | medium | needs-refinement |  |  | Remaining scope after #4655 auto-settle: day-10 archive + favorite clearing; close-or-keep is an operator call. |
@@ -1143,7 +1143,7 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T19:01:35Z",
+  "generatedAt": "2026-12-10T19:31:50Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 808,
@@ -9007,17 +9007,17 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "planning": "auto"
     },
     {
-      "issue": "PAN-6404",
+      "issue": "PAN-6405",
       "rank": 598,
-      "size": "L",
+      "size": "S",
       "importance": "low",
-      "score": 32,
+      "score": 30,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6387"
+        "PAN-6388"
       ],
-      "why": "Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts.",
-      "rationale": "Deferred remainder of the pop-out feature PAN-6387, which it builds on; lower value than the first phase, so ranked just after it.",
+      "why": "Extract button in the wiki browse tab running /okf extract into a chosen conversation; PRD now settles the open questions.",
+      "rationale": "The new PRD answers the open design questions, so it is now ok; ranked just ahead of PAN-6404, which imports its postNewConversation helper.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -9030,6 +9030,23 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "condition": "ok",
       "dependsOn": [],
       "why": "feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6404",
+      "rank": 599,
+      "size": "L",
+      "importance": "low",
+      "score": 32,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6387",
+        "PAN-6388",
+        "PAN-6405"
+      ],
+      "why": "Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts.",
+      "rationale": "Body now names PAN-6388 and PAN-6405 as prerequisites alongside PAN-6387, so it ranks just after PAN-6405.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -9102,21 +9119,6 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "condition": "ok",
       "dependsOn": [],
       "why": "CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6405",
-      "rank": 606,
-      "size": "S",
-      "importance": "low",
-      "score": 28,
-      "condition": "needs-refinement",
-      "dependsOn": [
-        "PAN-6388"
-      ],
-      "why": "Extract button in the wiki browse tab running /okf extract; open questions: which conversation, where output goes, cost estimate.",
-      "rationale": "Follow-up to PAN-6388 whose body lists unanswered design questions, so it is needs-refinement and ranked after the wiki browse view.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12689,8 +12691,8 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "from": "PAN-6387",
       "to": "PAN-6404",
       "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.85
+      "source": "github-ref",
+      "confidence": 0.95
     },
     {
       "from": "PAN-6388",
@@ -12708,10 +12710,17 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
     },
     {
       "from": "PAN-6388",
+      "to": "PAN-6404",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6388",
       "to": "PAN-6405",
       "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.85
+      "source": "github-ref",
+      "confidence": 0.95
     },
     {
       "from": "PAN-6393",
@@ -12796,6 +12805,13 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6405",
+      "to": "PAN-6404",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
     },
     {
       "from": "PAN-6411",
