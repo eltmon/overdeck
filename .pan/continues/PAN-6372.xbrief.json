@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6372",
   "created": "2026-12-10T00:28:49.667Z",
-  "updated": "2026-12-10T00:30:51.105Z",
+  "updated": "2026-12-10T00:31:10.602Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "mock-resolve-credential.ac3": {
       "status": "completed",
       "doneAt": "2026-12-10T00:30:51.105Z"
+    },
+    "unquarantine-operator-interventions": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6372",
+      "claimedAt": "2026-12-10T00:31:10.602Z"
     }
   }
 }
