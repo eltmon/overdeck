@@ -18,11 +18,36 @@ export interface CodePaneTarget {
   column?: number
   /** Open in the root's reusable preview pane (a single click in the tree). */
   preview?: boolean
+  /** The view to open in; absent keeps the pane's default (PAN-6389). */
+  view?: 'edit' | 'preview'
+  /** A heading slug the Preview scrolls to (PAN-6389). Ignored when `line` is set. */
+  fragment?: string
 }
 
 // Module counter: each reveal gets a strictly larger nonce, so the code pane
 // re-runs its reveal even when the same line is opened twice.
 let revealSeq = 0
+
+/** The reveal fields for a target: a line wins over a fragment; neither means no change. */
+function revealPatch(target: { line?: number; column?: number; fragment?: string }): Partial<WorkspacePane> {
+  if (target.line !== undefined) {
+    return {
+      explorerRevealLine: target.line,
+      explorerRevealColumn: target.column ?? 1,
+      explorerRevealSlug: undefined,
+      explorerRevealNonce: ++revealSeq,
+    }
+  }
+  if (target.fragment) {
+    return {
+      explorerRevealSlug: target.fragment,
+      explorerRevealLine: undefined,
+      explorerRevealColumn: undefined,
+      explorerRevealNonce: ++revealSeq,
+    }
+  }
+  return {}
+}
 
 /** The tab label for a code pane: the basename of the path ('' → the path). */
 export function codePaneLabel(path: string): string {
@@ -41,20 +66,16 @@ export function codePaneLabel(path: string): string {
 export function openCodePane(deckKey: string, target: CodePaneTarget): PaneId {
   const store = usePanesStore.getState()
   const preview = target.preview === true
-  const patch: Partial<WorkspacePane> =
-    target.line !== undefined
-      ? {
-          explorerRevealLine: target.line,
-          explorerRevealColumn: target.column ?? 1,
-          explorerRevealNonce: ++revealSeq,
-        }
-      : {}
+  const patch = revealPatch(target)
   const panes = store.panesByWorkspace[deckKey] ?? []
   const existing = panes.find(
     (p) => p.paneType === 'code' && p.explorerRootId === target.rootId && p.explorerPath === target.path,
   )
   if (existing) {
-    const pin: Partial<WorkspacePane> = !preview && existing.explorerPreview ? { explorerPreview: false } : {}
+    const pin: Partial<WorkspacePane> = {
+      ...(!preview && existing.explorerPreview ? { explorerPreview: false } : {}),
+      ...(target.view ? { explorerView: target.view } : {}),
+    }
     if (Object.keys(patch).length > 0 || Object.keys(pin).length > 0) {
       store.updatePane(deckKey, existing.paneId, { ...patch, ...pin })
     }
@@ -69,6 +90,7 @@ export function openCodePane(deckKey: string, target: CodePaneTarget): PaneId {
       store.updatePane(deckKey, previewPane.paneId, {
         explorerPath: target.path,
         label: codePaneLabel(target.path),
+        explorerView: target.view,
         ...patch,
       })
       store.setActivePane(deckKey, previewPane.paneId)
@@ -81,6 +103,27 @@ export function openCodePane(deckKey: string, target: CodePaneTarget): PaneId {
     explorerRootId: target.rootId,
     explorerPath: target.path,
     explorerPreview: preview,
+    explorerView: target.view,
     ...patch,
+  })
+}
+
+/**
+ * Point an existing code pane at another file of its root (PAN-6389 in-place navigation).
+ * Clears any stale line reveal; a fragment sets the heading reveal.
+ */
+export function retargetCodePane(
+  deckKey: string,
+  paneId: PaneId,
+  target: { path: string; view?: 'edit' | 'preview'; fragment?: string },
+): void {
+  usePanesStore.getState().updatePane(deckKey, paneId, {
+    explorerPath: target.path,
+    label: codePaneLabel(target.path),
+    explorerView: target.view,
+    explorerRevealLine: undefined,
+    explorerRevealColumn: undefined,
+    explorerRevealSlug: undefined,
+    ...revealPatch({ fragment: target.fragment }),
   })
 }

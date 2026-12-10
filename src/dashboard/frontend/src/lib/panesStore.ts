@@ -90,6 +90,10 @@ export interface WorkspacePane {
   explorerRevealLine?: number
   explorerRevealColumn?: number
   explorerRevealNonce?: number
+  // code pane: the view shown; absent = the file's default (PAN-6389)
+  explorerView?: 'edit' | 'preview'
+  // code pane: the heading slug the Preview scrolls to; explorerRevealNonce re-triggers it (PAN-6389)
+  explorerRevealSlug?: string
 }
 
 /** Fields a caller supplies when opening a pane; paneId/createdAt are generated. */

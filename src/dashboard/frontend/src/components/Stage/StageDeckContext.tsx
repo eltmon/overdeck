@@ -11,6 +11,8 @@ export interface OpenBesideInput {
   path: string
   line?: number
   preview?: boolean
+  view?: 'edit' | 'preview'
+  fragment?: string
   besidePaneId?: string
 }
 

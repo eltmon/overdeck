@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { selectActivePaneId, selectPanesForWorkspace, usePanesStore } from '../../../lib/panesStore'
-import { openCodePane } from '../openCodePane'
+import { openCodePane, retargetCodePane } from '../openCodePane'
 
 const WS = 'PAN-5187'
 
@@ -61,5 +61,43 @@ describe('openCodePane preview', () => {
     openCodePane(WS, { rootId: 'issue:PAN-1', path: 'src/a.ts', preview: true })
     openCodePane(WS, { rootId: 'issue:PAN-1', path: 'src/b.ts', line: 12, column: 3, preview: true })
     expect(codePanes()[0]).toMatchObject({ explorerPath: 'src/b.ts', explorerRevealLine: 12, explorerRevealColumn: 3 })
+  })
+
+  it('a new pane carries the requested view', () => {
+    openCodePane(WS, { rootId: 'project:p', path: 'a.md', preview: true, view: 'preview' })
+    expect(codePanes()[0]).toMatchObject({ explorerView: 'preview' })
+  })
+
+  it('a preview retarget with no view clears the view', () => {
+    openCodePane(WS, { rootId: 'project:p', path: 'a.md', preview: true, view: 'preview' })
+    openCodePane(WS, { rootId: 'project:p', path: 'b.md', preview: true })
+    expect(codePanes()[0]).toMatchObject({ explorerPath: 'b.md', explorerView: undefined })
+  })
+
+  it('focusing an existing pane without a view leaves its view alone', () => {
+    openCodePane(WS, { rootId: 'project:p', path: 'a.md', view: 'preview' })
+    openCodePane(WS, { rootId: 'project:p', path: 'a.md' })
+    expect(codePanes()[0]).toMatchObject({ explorerView: 'preview' })
+  })
+
+  it('a fragment sets the slug reveal and clears the line reveal', () => {
+    const id = openCodePane(WS, { rootId: 'project:p', path: 'a.md', line: 3 })
+    const nonceAfterLine = codePanes().find((p) => p.paneId === id)!.explorerRevealNonce!
+    openCodePane(WS, { rootId: 'project:p', path: 'a.md', fragment: 'roles' })
+    const pane = codePanes().find((p) => p.paneId === id)!
+    expect(pane.explorerRevealSlug).toBe('roles')
+    expect(pane.explorerRevealLine).toBeUndefined()
+    expect(pane.explorerRevealNonce!).toBeGreaterThan(nonceAfterLine)
+  })
+
+  it('retargetCodePane changes path, label and view', () => {
+    const id = openCodePane(WS, { rootId: 'project:p', path: 'a.md' })
+    retargetCodePane(WS, id, { path: 'cross/b.md', view: 'preview', fragment: 'x' })
+    expect(codePanes().find((p) => p.paneId === id)).toMatchObject({
+      explorerPath: 'cross/b.md',
+      label: 'b.md',
+      explorerView: 'preview',
+      explorerRevealSlug: 'x',
+    })
   })
 })
