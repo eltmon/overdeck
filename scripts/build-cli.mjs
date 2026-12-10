@@ -9,6 +9,8 @@ const promptsDir = join(distDir, 'prompts');
 const cliPromptsDir = join(distDir, 'cli', 'prompts');
 const preservedRoot = join(projectRoot, '.tmp', `overdeck-dashboard-${process.pid}-${Date.now()}`);
 const preservedDashboardDir = join(preservedRoot, 'dashboard');
+const okfViewerDir = join(distDir, 'okf-viewer');
+const preservedOkfViewerDir = join(preservedRoot, 'okf-viewer');
 const cliBuildHeapFlag = '--max-old-space-size=12288';
 
 const nodeOptionsForCliBuild = (nodeOptions = '') => (
@@ -40,6 +42,19 @@ const restoreDashboard = () => {
     rmSync(dashboardDir, { recursive: true, force: true });
   }
   moveDirSync(preservedDashboardDir, dashboardDir);
+};
+
+// PAN-6403: the wiki viewer page is built after the CLI, like the dashboard.
+const restoreOkfViewer = () => {
+  if (!existsSync(preservedOkfViewerDir)) {
+    return;
+  }
+
+  mkdirSync(distDir, { recursive: true });
+  if (existsSync(okfViewerDir)) {
+    rmSync(okfViewerDir, { recursive: true, force: true });
+  }
+  moveDirSync(preservedOkfViewerDir, okfViewerDir);
 };
 
 const copyMatching = (srcDir, dstDir, predicate) => {
@@ -146,6 +161,10 @@ try {
     mkdirSync(preservedRoot, { recursive: true });
     moveDirSync(dashboardDir, preservedDashboardDir);
   }
+  if (existsSync(okfViewerDir)) {
+    mkdirSync(preservedRoot, { recursive: true });
+    moveDirSync(okfViewerDir, preservedOkfViewerDir);
+  }
 
   const build = spawnSync('tsdown', {
     cwd: projectRoot,
@@ -155,10 +174,12 @@ try {
   });
   if (build.status !== 0) {
     restoreDashboard();
+    restoreOkfViewer();
     process.exit(build.status ?? 1);
   }
 
   restoreDashboard();
+  restoreOkfViewer();
 
   copyCloisterPrompts();
   copyCavemanAssets();

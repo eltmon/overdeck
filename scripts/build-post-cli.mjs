@@ -20,6 +20,8 @@ import { spawn } from 'node:child_process';
 const tasks = [
   'build:dashboard:frontend',
   'build:dashboard:server:bundle',
+  // PAN-6403: the standalone wiki viewer page (dist/okf-viewer).
+  'build:okf-viewer',
 ];
 if (process.env.SKIP_DOCS_INDEX !== '1') {
   tasks.unshift('build:docs-index');
