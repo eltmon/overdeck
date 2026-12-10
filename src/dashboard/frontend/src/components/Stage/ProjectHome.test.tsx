@@ -31,6 +31,8 @@ vi.mock('../CommandDeck/ProjectSettingsDisclosure', () => ({
   ProjectSettingsSection: ({ projectKey }: { projectKey: string }) => <div data-testid="project-settings-section" data-project={projectKey} />,
 }))
 vi.mock('../CommandDeck/ProjectDeployChip', () => ({ ProjectDeployChip: () => null }))
+// PAN-6388: the Knowledge card calls the WS transport; this file mocks fetch only.
+vi.mock('./HomePane/KnowledgeHomeCard', () => ({ KnowledgeHomeCard: () => null }))
 vi.mock('../CommandDeck/ProjectTree/ProjectIdentityChip', () => ({ ProjectIdentityChip: () => null }))
 vi.mock('../merge-train/train/MergeTrain', () => ({ MergeTrain: () => <div data-testid="merge-train" /> }))
 
