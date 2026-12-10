@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6403",
   "created": "2026-12-10T22:08:52.475Z",
-  "updated": "2026-12-10T22:25:11.465Z",
+  "updated": "2026-12-10T22:25:12.675Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -190,6 +190,11 @@
     "standalone-source.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T22:25:11.465Z"
+    },
+    "standalone-location": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6403",
+      "claimedAt": "2026-12-10T22:25:12.674Z"
     }
   }
 }
