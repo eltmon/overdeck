@@ -6,6 +6,7 @@ import {
   selectActivePaneId,
   selectActivePane,
   flushPanesPersistence,
+  readStoredPane,
   type WorkspacePane,
 } from './panesStore'
 
@@ -204,6 +205,30 @@ describe('localStorage persistence (ac3)', () => {
     localStorage.setItem(`pan-active-pane:${WS}`, 'ghost')
     usePanesStore.getState().ensureHome(WS)
     expect(activeId()).toBe('h')
+  })
+})
+
+describe('readStoredPane (PAN-6387)', () => {
+  it('readStoredPane returns a stored pane and null for a missing one', () => {
+    localStorage.setItem(
+      'pan-panes:proj',
+      JSON.stringify([
+        { paneId: 'h', paneType: 'home', label: 'Home', createdAt: 1, isPermanent: true },
+        { paneId: 'p1', paneType: 'code', label: 'a.md', createdAt: 2, explorerPath: 'a.md' },
+      ]),
+    )
+    expect(readStoredPane('proj', 'p1')).toMatchObject({ paneId: 'p1', paneType: 'code', explorerPath: 'a.md' })
+    expect(readStoredPane('proj', 'nope')).toBeNull()
+    expect(readStoredPane('missing-deck', 'p1')).toBeNull()
+  })
+
+  it('leaves the deck out of the store', () => {
+    localStorage.setItem(
+      'pan-panes:proj',
+      JSON.stringify([{ paneId: 'p1', paneType: 'code', label: 'a.md', createdAt: 2 }]),
+    )
+    readStoredPane('proj', 'p1')
+    expect('proj' in usePanesStore.getState().panesByWorkspace).toBe(false)
   })
 })
 

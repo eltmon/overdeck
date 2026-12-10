@@ -192,6 +192,11 @@ function readStoredPanes(workspaceId: WorkspaceId): WorkspacePane[] | null {
   return parsed.filter(isValidPane)
 }
 
+/** One stored pane of a deck, read straight from localStorage without loading the deck (PAN-6387). */
+export function readStoredPane(workspaceId: WorkspaceId, paneId: PaneId): WorkspacePane | null {
+  return readStoredPanes(workspaceId)?.find((p) => p.paneId === paneId) ?? null
+}
+
 function readActive(workspaceId: WorkspaceId): PaneId | null {
   try {
     return localStorage.getItem(activeKey(workspaceId))
