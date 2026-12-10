@@ -76,6 +76,7 @@ import { selfLanesRouteLayer } from './routes/self-lanes.js'
 import { selfWorkersRouteLayer } from './routes/self-workers.js'
 import { selfWorkflowRouteLayer } from './routes/self-workflow.js'
 import { selfRequestsRouteLayer } from './routes/self-requests.js'
+import { botTasksRouteLayer } from './routes/bot-tasks.js'
 import { selfPullRequestsRouteLayer } from './routes/self-pull-requests.js'
 import { selfMemoryRouteLayer } from './routes/self-memory.js'
 import { agentRequestsRouteLayer } from './routes/agent-requests.js'
@@ -123,6 +124,7 @@ import { pushRouteLayer } from './routes/push.js'
 import { tailscaleRouteLayer } from './routes/tailscale.js'
 import { accessTokensRouteLayer } from './routes/access-tokens.js'
 import { mcpRouteLayer } from './routes/mcp.js'
+import { botTaskFileRouteLayer } from './routes/bot-task-file.js'
 import { mcpOAuthRouteLayer } from './routes/mcp-oauth.js'
 import { mcpOAuthAdminRouteLayer } from './routes/mcp-oauth-admin.js'
 import { mcpPublicRouteLayer } from './routes/mcp-public.js';
@@ -498,6 +500,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   selfLanesRouteLayer,
   selfWorkflowRouteLayer,
   selfRequestsRouteLayer,
+  botTasksRouteLayer,
   selfPullRequestsRouteLayer,
   selfMemoryRouteLayer,
   agentRequestsRouteLayer,
@@ -651,6 +654,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   tailscaleRouteLayer,
   accessTokensRouteLayer,
   mcpRouteLayer,
+  botTaskFileRouteLayer,
   mcpOAuthRouteLayer,
   mcpOAuthAdminRouteLayer,
   mcpPublicRouteLayer,

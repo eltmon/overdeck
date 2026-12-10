@@ -1,0 +1,242 @@
+{
+  "version": "1",
+  "issueId": "PAN-6363",
+  "created": "2026-12-09T23:51:10.947Z",
+  "updated": "2026-12-10T01:20:34.164Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-10T01:20Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-10T01:20:34.163Z"
+    }
+  ],
+  "items": {
+    "wi1-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6363",
+      "claimedAt": "2026-12-09T23:51:10.946Z",
+      "doneAt": "2026-12-09T23:51:48.256Z"
+    },
+    "wi1-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:51:48.256Z"
+    },
+    "wi1-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:51:48.256Z"
+    },
+    "wi1-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:51:48.256Z"
+    },
+    "wi1-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:51:48.256Z"
+    },
+    "wi1-store.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:51:48.256Z"
+    },
+    "wi2-files": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6363",
+      "claimedAt": "2026-12-09T23:55:03.615Z",
+      "doneAt": "2026-12-09T23:55:49.401Z"
+    },
+    "wi2-files.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:55:49.401Z"
+    },
+    "wi2-files.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:55:49.401Z"
+    },
+    "wi2-files.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:55:49.401Z"
+    },
+    "wi2-files.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:55:49.401Z"
+    },
+    "wi2-files.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:55:49.401Z"
+    },
+    "wi3-envelope": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6363",
+      "claimedAt": "2026-12-09T23:55:54.917Z",
+      "doneAt": "2026-12-09T23:58:23.756Z"
+    },
+    "wi3-envelope.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:58:23.756Z"
+    },
+    "wi3-envelope.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:58:23.756Z"
+    },
+    "wi3-envelope.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-09T23:58:23.756Z"
+    },
+    "wi4a-sender-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6363",
+      "claimedAt": "2026-12-10T00:09:57.070Z",
+      "doneAt": "2026-12-10T00:10:27.114Z"
+    },
+    "wi4a-sender-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:10:27.114Z"
+    },
+    "wi4a-sender-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:10:27.114Z"
+    },
+    "wi4a-sender-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:10:27.114Z"
+    },
+    "wi4a-sender-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:10:27.114Z"
+    },
+    "wi4a-sender-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:10:27.114Z"
+    },
+    "wi4a-sender-routes.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:10:27.114Z"
+    },
+    "wi4b-bot-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6363",
+      "claimedAt": "2026-12-10T00:19:57.606Z",
+      "doneAt": "2026-12-10T00:20:34.868Z"
+    },
+    "wi4b-bot-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:20:34.868Z"
+    },
+    "wi4b-bot-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:20:34.868Z"
+    },
+    "wi4b-bot-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:20:34.868Z"
+    },
+    "wi4b-bot-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:20:34.868Z"
+    },
+    "wi4b-bot-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:20:34.868Z"
+    },
+    "wi5-download": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6363",
+      "claimedAt": "2026-12-10T00:28:44.553Z",
+      "doneAt": "2026-12-10T00:29:26.759Z"
+    },
+    "wi5-download.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:29:26.759Z"
+    },
+    "wi5-download.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:29:26.759Z"
+    },
+    "wi5-download.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:29:26.759Z"
+    },
+    "wi5-download.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:29:26.759Z"
+    },
+    "wi6-tools": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6363",
+      "claimedAt": "2026-12-10T00:36:34.474Z",
+      "doneAt": "2026-12-10T00:37:09.821Z"
+    },
+    "wi6-tools.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:37:09.821Z"
+    },
+    "wi6-tools.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:37:09.821Z"
+    },
+    "wi6-tools.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:37:09.821Z"
+    },
+    "wi6-tools.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:37:09.821Z"
+    },
+    "wi7-e2e": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6363",
+      "claimedAt": "2026-12-10T00:39:45.118Z",
+      "doneAt": "2026-12-10T00:40:18.149Z"
+    },
+    "wi7-e2e.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:40:18.149Z"
+    },
+    "wi7-e2e.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:40:18.149Z"
+    },
+    "wi7-e2e.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:40:18.149Z"
+    },
+    "wi7-e2e.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:40:18.149Z"
+    },
+    "wi8-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6363",
+      "claimedAt": "2026-12-10T00:41:53.463Z",
+      "doneAt": "2026-12-10T00:42:35.111Z"
+    },
+    "wi8-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:42:35.111Z"
+    },
+    "wi8-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:42:35.111Z"
+    },
+    "wi8-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:42:35.111Z"
+    },
+    "wi8-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:42:35.111Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-10T01:20:34Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6363\n\n# Review — PAN-6363\n## Verdict: CHANGES REQUESTED — a failed file snapshot logs the sender's file path, breaking the issue's no-file-names-in-logs constraint (NFR-1)\n\n## Context\n- Run ID: agent-pan-6363-review-04a2309b\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6363/.pan/review/agent-pan-6363-review-04a2309b/context.json\n- Branch / workspace: feature/pan-6363 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6363\n- PR: https://github.com/eltmon/overdeck/pull/6375 (head 04a2309ba19)\n- HEAD reviewed: 04a2309ba198c23f975055d6389ab3ac27a3a1df\n- Base / prior cycle SHA: main (merge base); no prior review cycle for this issue\n\n## Blocking Findings\n\n### [requirements] A failed snapshot copy writes the sender's file path to the dashboard log — `src/dashboard/server/services/bot-tasks.ts:668`\n- Severity: ⊗ MUST NOT\n- Classification / requirement scope: implementation defect; in_pr_scope. Violates NFR-1 (\"No log line or activity entry contains task text, report text, file names, file bytes, tokens or URLs\") and the issue's must-not constraint \"No task text, report text, file names, file bytes, tokens or URLs in any log line or activity entry\". `configuration/mcp.mdx` (\"Logging\") now also promises the log never records file names.\n- Trigger and changed-code connection: `service.send` awaits `snapshotFiles(id, files, home)` with no catch. `copyFile` fails on a file that `resolveSendFile` accepted, for example `EACCES` (a file `stat` can read but `copyFile` cannot open), `ENOSPC`, or a file removed between the check and the copy. The error escapes `send`; `routes/bot-tasks.ts` wraps the call in `Effect.promise` inside `httpHandler`, whose unhandled-error branch runs `console.error(... Cause.pretty(cause))`. Node's message for this error is `<CODE>: ..., copyfile '<source path>' -> '<snapshot path>'`.\n- Expected / observed / impact: expected a refusal with no file name in any log line; observed the full source path in the dashboard log and in the 500 body. The author handled the same concern for `GET /mcp/bot-file` (its own catch that logs only the error name) but not for send.\n- Evidence: runtime reproduction with an isolated probe (`/home/eltmon/.overdeck/tmp/claude-1000/s/100626528569/scratchpad/nfr1probe/probe.test.ts`, run with its own Vitest config, no tracked files touched): `createBotTaskService` with a `resolveFile` fake that returns a missing `realPath`, called through `httpHandler(Effect.promise(() => svc.send(...)))`. Result: HTTP 500, and the captured `console.error` was `[httpHandler] Unhandled error on unknown: Error: ENOENT: no such file or directory, copyfile '/tmp/nfr1-probe-…/PRIVATE-launch-video.mp4' -> '…/bot-tasks/bt_…/0'`. A second probe confirmed `EACCES` messages carry the same path. Limitation: the probe drives the service plus `httpHandler` directly rather than a full HTTP server; `routes/bot-tasks.ts` uses exactly that composition.\n- Fix: in `send`, wrap `snapshotFiles` in a try/catch that answers 500 `{ error: 'could not copy a file', code: 'snapshot-failed' }` (or 507 for `ENOSPC`) and logs at most the task id and the errno `code`. Add a route-test case with a `resolveFile` fake returning a missing `realPath` that asserts the status and that no `console.error` call contains the file name.\n\n## Non-blocking Findings\n\n### [correctness] Held agent deliveries are re-sent every minute, even when the message already landed or was mailed — `src/dashboard/server/services/bot-tasks.ts:512`\n- Severity: ~ SHOULD\n- Classification / requirement scope: specification defect (the code follows the PRD exactly); in_pr_scope.\n- Requirement quoted: PRD D-14, \"`agent` sender: ... any other outcome (`inputTargetRefusal`, `queuedToMail`, `landedInSubagent`, a gate reason) ⇒ `held` (retried by the sweep)\".\n- Trigger and changed-code connection: `deliver()` calls `deps.messageAgent(senderId, message, 'bot-task:report')` with no dedup key and marks every `delivered: false` outcome `held`. `runSweep()` retries every held row whose last attempt is 60 s old, for 24 h, on every service call (inbox, claim, report, list, get, send, download).\n- Expected / observed / impact: in `src/lib/agents/messaging.ts`, several `delivered: false` outcomes already wrote the message somewhere: a paused or gated agent gets a new `queued` mail file each time (no dedup key, line ~336); `landedInSubagent` injected the text into a subagent, and the door's own comment says \"a retry would route into the same subagent again, so this is queued for manual delivery, not redelivered\" (line ~779); an unconfirmed Claude Code turn (\"message was injected but no turn appeared in transcript\") also injected the text. Each retry repeats that, so a sending agent can get the same bot report injected or mailed up to once a minute for 24 hours while bots keep calling the service.\n- Evidence: static trace of `deliver` → `messageAgent` outcomes and `listHeldDeliveries`; not reproduced live. Frequency depends on how often bots call the service and how often the unconfirmed or subagent path occurs.\n- Fix: correct D-14 and the code together. Pass a stable `dedupKey` (for example `bot-task:<taskId>`) through the `messageAgent` dep, or treat outcomes with `queuedToMail: true`, `landedInSubagent` or an injected-but-unconfirmed turn as terminal (record a new `queued` or `delivered` state) and retry only `inputTargetRefusal` and outright refusals.\n\n### [performance] One shared sweep makes every bot call and download wait on slow agent deliveries — `src/dashboard/server/services/bot-tasks.ts:553`\n- Severity: ~ SHOULD\n- Classification / requirement scope: specification consequence (PRD D-13 runs the sweep at every entry point); in_pr_scope.\n- Trigger: `sweep()` is shared and awaited by `inbox`, `claim`, `report`, `send`, `list`, `get` and `openDownload`. `runSweep` awaits `deliver()` for expired tasks and held retries. For a stopped agent sender, `messageAgent` auto-resumes the agent and waits for its ready signal and the transcript confirmation window, which can take tens of seconds.\n- Impact: while that runs, a bot's `list_bot_tasks`/`claim_bot_task` call and a `GET /mcp/bot-file` download stall behind it; a hosted bot's MCP tool call may time out. Bounded: it happens only when a held or expiring agent delivery is due.\n- Evidence: static trace; no measurement.\n- Fix: start the delivery half of the sweep without awaiting it on read paths (expiry marking stays synchronous), or let `openDownload` and `inbox` await only `expireDue`.\n\n### [correctness] Concurrent sends can pass the 4 GiB and 200-task checks together — `src/dashboard/server/services/bot-tasks.ts:644`\n- Severity: ? MAY\n- Classification: unconfirmed hypothesis / hardening.\n- `countLiveForBot` and `liveSnapshotBytes` are read before the awaited file checks and copies, and the insert happens later, so two parallel sends can both pass. The overshoot is bounded by the number of concurrent sends (each at most 4 GiB of files). Establishing impact would need parallel large sends; re-checking inside the insert transaction would close it.\n\n### [security] Note on the D-5 confinement boundary — no change requested\n- A conversation's cwd may be the home directory, so `send_bot_task` from such a conversation can attach files like `~/.ssh/*` (only the Overdeck home is refused). This matches D-5 and the documented threat model (trusted local agents already have shell access; isolated agents are fenced from `POST /api/bot-tasks`). Recorded for the operator, not as a defect.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| src/dashboard/server/route-auth-policy.ts | reviewed: `GET /mcp/bot-file` public row, reason accurate |\n| src/dashboard/server/route-scopes.ts | reviewed: six rows, inbox before `/:id`, claim/report `tell` |\n| src/dashboard/server/routes/bot-tasks.ts | reviewed: auth helpers, credential from request only, `no-store` |\n| src/dashboard/server/routes/bot-task-file.ts | reviewed: token regex, optional bearer compare, range parsing, header set, own error path without URL, HEAD refused |\n| src/dashboard/server/routes/mcp.ts | reviewed: `isBot` from `credential.oauthClientId` |\n| src/dashboard/server/services/bot-tasks.ts | reviewed in full (findings above). Sender wiring traced to the real doors: a conversation token's `agentId` is the bare conversation name (`conversation-runtime.ts` mints it from `tokenRow.name`); `selfCallerFromCredential` resolves it with `getConversationByName`; the trigger door's `pendingInputKinds` (`getConversationRead` → `resolveConversationKey`) and `sendMessage` (`handleConversationMessage` → `getConversationByName`) take the same name; root `from` stores the same bare name; `readScopeOf` filters on the same `credential.agentId`; a missing cwd or workspace is refused by `selfCallerFromCredential`. |\n| src/dashboard/server/isolated-agent-fence.ts | reviewed: `POST /api/bot-tasks` fenced |\n| src/dashboard/server/public-mcp-funnel.ts | reviewed: `file:<ip>` 60/min key; audit uses query-stripped surface |\n| src/dashboard/server/server.ts | reviewed: both layers registered |\n| src/lib/bot-tasks/envelope.ts | reviewed: fixed prose first, nonce markers, sanitized text/links/reason, bot name reduced |\n| src/lib/bot-tasks/files.ts | reviewed: realpath confinement, Overdeck-home refusal for every sender, 0700/0600 snapshot, cleanup on failure, task-id regex before path use, safe file names |\n| src/lib/overdeck/bot-task-records.ts | reviewed: conditional claim/report updates in transactions, hash clearing on end, held-retry query, live sums |\n| src/lib/mcp/public-mcp.ts | reviewed: tenth surface; gateway binding applies only to `POST /mcp`, so loopback proxies for gateway sign-ins still work |\n| src/lib/mcp/server.ts, src/lib/mcp/tool.ts | reviewed: `bot` audience requires `isBot === true` |\n| src/lib/mcp/tools-bot-tasks.ts | reviewed: four tools, scopes and audiences per D-10/D-11 |\n| packages/contracts/src/telemetry.ts | reviewed: routes, area, tool names sorted |\n| configuration/mcp.mdx | read in full for the new rows and the \"## Bot tasks\" section; matches the code (resolution order, sender rules, limits table, link rules, held retry, expiry notice, shared-address note). Its \"Logging\" paragraph is contradicted by the blocking finding. |\n| configuration/remote-access.mdx, docs/DASHBOARD-AUTH.md, docs/MCP-RELAY.md, docs/TELEMETRY.md, changelog.d/pan-6363.md | reviewed diffs: \"ten\" surfaces, `GET /mcp/bot-file` and its rate limit listed, telemetry values added, changelog entry in the README format |\n| test files (route, file route, store, files, envelope, tools, visibility, annotations, approve, harness, public-mcp, funnel, fence, link-fence, gate public/relay, no-loss matrix, delivery audit, relay loopback) | test titles mapped to ACs; assertions read for ACs 18, 19, 23, 24, 28 and 33–36; small diffs read for link-fence (linked machines refused on the three bot-task POSTs), tools-approve (family order), harness (`isBot` pass-through); all run (see Verification) |\n| .pan/continues/PAN-6363.xbrief.json, .pan/drafts/PAN-6363.md, .pan/specs/…xbrief.json | not applicable: planning artifacts; PRD read as the requirement source |\n\n### Dimensions\n- Correctness: state machine (claim/reclaim/ended, report without claim, lazy expiry), hash clearing, link re-minting, delivery states, route ordering and credential derivation traced. One spec-driven duplicate-delivery advisory.\n- Security: no global middleware or the request gate logs `request.url` (checked `server.ts`, `remote-request-gate.ts`, `public-mcp-funnel.ts`), so the download token stays out of logs. Bot identity comes only from the credential; other bots get 404; links are 32-byte random tokens stored as SHA-256; downloads refuse unclaimed, expired, ended and other-client requests with the same 404; the public surface is an exact path with the token in the query; the audit and the route's own error path never hold the token; `Content-Disposition` uses a sanitized name; report text is enveloped with nonce markers. No reachable vulnerability found under the documented threat model.\n- Performance: synchronous SQLite door follows the existing pattern (NFR-2 allows it); file I/O is async; downloads stream. Shared-sweep stall advisory above.\n- Requirements/UX: no UI in scope (PAN-6365); non-goals respected (no changes under `services/`, `integrations/`, frontend or CLI).\n\n### Acceptance criteria\n| # | AC (short) | Status | Evidence |\n| --- | --- | --- | --- |\n| 1 | other client's claim → unknown, stays queued | met | bot-task-records.test.ts \"refuses a claim by another client\" |\n| 2 | reclaim → reclaimed; done → ended | met | bot-task-records.test.ts \"claims, re-claims…\" |\n| 3 | report nulls token hashes | met | bot-task-records.test.ts \"ends a task on report…\" |\n| 4 | expireDue only due live rows | met | bot-task-records.test.ts \"expires only due…\" |\n| 5 | liveSnapshotBytes live only | met | bot-task-records.test.ts \"sums snapshot bytes…\" |\n| 6 | symlink escape → file-outside-workspace | met | files.test.ts \"(ac1)\" |\n| 7 | not-a-file / file-not-found / file-forbidden (root and agent) | met | files.test.ts \"(ac2)\" |\n| 8 | snapshot 0600/0700, cleanup on failure | met | files.test.ts \"(ac3)\" ×2 |\n| 9 | token 43 chars, SHA-256 hex | met | files.test.ts \"(ac4)\" |\n| 10 | content types | met | files.test.ts \"(ac5)\" |\n| 11 | envelope never starts with `/` | met | envelope.test.ts \"(ac1)\" |\n| 12 | forged end marker stays inside | met | envelope.test.ts \"(ac2)\" |\n| 13 | control chars → U+FFFD; reason inside markers | met | envelope.test.ts \"(ac3)\" |\n| 14 | conversation send to \"Grok Bot\" 201 + snapshot | met | bot-tasks.test.ts \"(ac1)\" |\n| 15 | OAuth sender 403; outside cwd 400; fence | met | bot-tasks.test.ts \"(ac2)\"; isolated-agent-fence.test.ts |\n| 16 | two \"Cursor\" sign-ins → 409 ambiguous-bot | met | bot-tasks.test.ts \"(ac3)\" |\n| 17 | agent sees own tasks only; other → 404 | met | bot-tasks.test.ts \"(ac4)\" |\n| 18 | no activity entry holds task text or file name | met | bot-tasks.test.ts \"(ac5)\" and the final NFR-1 case (activity entries only; NFR-1's log-line half fails on the snapshot error path, see the blocking finding) |\n| 19 | 5th file, >1 GiB, 507, 429, 409 no-public-address | met | bot-tasks.test.ts \"(ac6)\" |\n| 20 | inbox per client with claimedAt/notice; agent → not-a-bot | met | bot-tasks.test.ts inbox \"(ac1)\" |\n| 21 | double claim, old token dead, B → 404 | met | bot-tasks.test.ts \"(ac2)\" |\n| 22 | one envelope with both links, delivered | met | bot-tasks.test.ts \"(ac3)\" |\n| 23 | held then delivered once after 61 s | met | bot-tasks.test.ts \"(ac4)\" (injected clock) |\n| 24 | agent caller label, held on refusal, second report 409 | met | bot-tasks.test.ts \"(ac5)\" |\n| 25 | publicMcpSurface query stripping | met | public-mcp.test.ts |\n| 26 | 200 exact bytes, headers, 206 range | met | bot-task-file.test.ts \"(ac2)\" |\n| 27 | 404 for every refusal incl. other bearer | met | bot-task-file.test.ts \"(ac3)\" |\n| 28 | audit surface without token; ten surfaces | met | public-mcp-funnel.test.ts; remote-request-gate-*.test.ts |\n| 29 | bot context sees list/claim/report, not send | met | visibility.test.ts |\n| 30 | read-only bot sees list only; isolated agent no send | met | visibility.test.ts |\n| 31 | readOnlyHint per tool | met | tool-annotations.test.ts |\n| 32 | tool → route/body mapping; missing taskId error | met | tools-bot-tasks.test.ts |\n| 33–36 | relay loopback: list, claim URL, download bytes, report envelope, B refused, expiry 404 | met | bot-tasks-loopback.test.ts (single end-to-end case) |\n| 37 | mcp.mdx \"## Bot tasks\" with limits and link shape | met | configuration/mcp.mdx lines 1017–1072 |\n| 38 | Tools table rows with scopes | met | configuration/mcp.mdx lines 136, 264–266 |\n| 39 | DASHBOARD-AUTH.md and MCP-RELAY.md list GET /mcp/bot-file | met | grep counts 2 and 1 |\n| 40 | changelog entry | met | changelog.d/pan-6363.md |\n\n## Verification\n- Focused tests (20 files, 264 tests) at HEAD 04a2309ba19: `npx vitest run` over the store, files, envelope, route, file-route, public-mcp, tools, visibility, annotations, mcp-domains, relay loopback, funnel, fence, both gate tests, route-scopes, no-loss matrix, telemetry client route, delivery audit and telemetry-docs tests: all passed (7.7 s). The new tests sit under the default Vitest include, so the normal CI test command runs them.\n- `npm run lint:effect-diagnostics` at this HEAD: \"Effect diagnostics guard passed (227 known findings; none new)\".\n- `overdeck/test` verification gate: passed (typecheck + lint; tests deferred to CI).\n- CI on the PR head (`gh pr checks 6375`, re-read before signaling): test-shard 1/4–4/4, build (22), lint and every lint group, clean install + server smoke, integrations, flake lane, prompt trailer, mobile and bare-host-macos passed; test-e2e and bare-host-linux were still pending.\n- Isolated NFR-1 probe (scratchpad, own Vitest config): reproduced the blocking finding (500 and the source path in `console.error`).\n- Not run: full `npm test` (by rule), live Funnel/relay download by a hosted bot (PAN-6366 checkpoint).\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6363/.pan/review/agent-pan-6363-review-04a2309b/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6363 -m \"Fixed review issues\"`"
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 /**
- * PAN-5492 W-4: the gate admits an overdeck.ai relay request only to the nine Public MCP
+ * PAN-5492 W-4: the gate admits an overdeck.ai relay request only to the ten Public MCP
  * surfaces, and only while mcp.public.enabled, mcp.public.relay.enabled and a valid relay
  * hostname all hold. A relay visitor controls every header, so the Funnel header and
  * x-forwarded-for change nothing.
@@ -94,7 +94,7 @@ afterEach(async () => {
 describe('remote request gate: Public MCP through the relay (PAN-5492)', () => {
   it('admits every Public MCP surface while all three switches hold', async () => {
     await setConfig({ publicEnabled: true, relayEnabled: true, hostname: HOST });
-    expect(SURFACES).toHaveLength(9);
+    expect(SURFACES).toHaveLength(10);
     for (const [method, path] of SURFACES) expect(await relay(method, path), `${method} ${path}`).toBe(200);
   });
 

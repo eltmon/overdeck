@@ -91,8 +91,8 @@ token (see [Agent isolation](/configuration/agent-isolation)) does not see the
 tools whose routes always refuse it: `search_conversations`,
 `list_pending_input`, `start_conversation`, `start_worker`, `start_issue`, the
 six order-book write tools and `preview_skill_pack`, `add_skill_pack` and
-`set_skill_pack`. It starts workers and lanes with `delegate_task` and
-`lane_start`.
+`set_skill_pack`, and `send_bot_task`. It starts workers and lanes with
+`delegate_task` and `lane_start`.
 
 The order-book tools write the same files the Order books page writes. Like
 the page, they do not commit them; commit `.pan/orders/` yourself or use
@@ -133,6 +133,7 @@ it explicitly when you work on a different project's books.
 | `lane_stop` | Stops one lane, here or on the machine it runs on. | `operate` (agent tokens only) |
 | `lane_wait` | Waits up to 50 s for the next report of any lane you launched, or of `run`. Answers `done` with the report and a cursor, or `running`; pass the cursor as `after` for the next report. Stopped lanes that never reported come back as `warnings`. | `read:state` (agent tokens only) |
 | `lane_report` | Files this lane's report (`report`, optional `status`, `verdict`, `defects`). Lane conversations only. | `tell` (agent tokens only) |
+| `send_bot_task` | Hands a job to one of the operator's connected bots, with up to 4 files from the agent's working directory; the bot's report arrives later as a message ([Bot tasks](#bot-tasks)). `bot`, `text`, optional `files`, `expiresInHours`. | `tell` (agent tokens only) |
 
 A worker or lane wait returns within 50 s; call its `next` again instead of polling.
 
@@ -251,6 +252,18 @@ on this machine; past either limit, `watch_pull_request` answers an error
 instead of a new watch. A watch works whether or not its pull request is
 linked to any conversation, and a stopped agent's watches are removed when
 its token is revoked.
+
+### Bot task tools
+
+A connected bot (an MCP client signed in with OAuth) sees these three tools,
+and no other caller does. They work on the tasks Overdeck sent to that bot
+only; see [Bot tasks](#bot-tasks).
+
+| Tool | What it does | Scope the token needs |
+| --- | --- | --- |
+| `list_bot_tasks` | Lists the tasks this Overdeck sent you that are still open, oldest first, each with its text, files, `claimedAt` and a notice. | `read:state` (bots only; "Read only" is enough) |
+| `claim_bot_task` | Claims one task (`taskId`) and answers a download link per file. A later claim answers new links. | `tell` (bots only; needs "Can message") |
+| `report_bot_task` | Ends one task with `status` `done` (optional `text` and `links`) or `failed` (`reason`), and sends the result to whoever sent it. | `tell` (bots only; needs "Can message") |
 
 ## Over HTTP
 
@@ -494,7 +507,7 @@ overdeck.ai relay on 2026-12-06; other apps have not been verified live
 ([#5602](https://github.com/eltmon/overdeck/issues/5602)).
 
 **What is reachable.** While the switch is on, a Funnel request reaches only
-these nine surfaces, matched on the exact path, plus the trigger route
+these ten surfaces, matched on the exact path, plus the trigger route
 `POST /hooks/*`, which Funnel reaches whether or not Public MCP is on (see
 [Triggers](/configuration/triggers)). Every other path gets 404:
 
@@ -507,6 +520,8 @@ these nine surfaces, matched on the exact path, plus the trigger route
 - `GET /oauth/mcp/authorize/status`
 - `POST /oauth/mcp/token`
 - `POST /oauth/mcp/revoke`
+- `GET /mcp/bot-file`, a bot task's file link; its token is in the query
+  ([Bot tasks](#bot-tasks))
 
 **Only OAuth sign-ins work.** Over Funnel, a `pan token create` token, a Copy
 MCP URL token or an agent token gets 403 `public MCP accepts only OAuth
@@ -519,6 +534,7 @@ first request:
 | --- | --- |
 | `POST /mcp` with an OAuth sign-in | 60 per minute per access token |
 | `GET /oauth/mcp/authorize/status` (the sign-in page's status checks) | 60 per minute per address |
+| `GET /mcp/bot-file` (bot task file downloads) | 60 per minute per address |
 | Every other public surface | 20 per minute per address |
 
 Over a limit, the answer is 429 `{ "error": "rate_limited" }` with a
@@ -552,7 +568,7 @@ See
 for what each reason means. The sign-in page checks its status every 2 seconds,
 so a sign-in that waits for you writes one entry each time.
 
-**Turning it off** makes Funnel requests to these nine surfaces get 404 again;
+**Turning it off** makes Funnel requests to these ten surfaces get 404 again;
 `POST /hooks/*` keeps working for triggers. It does not end any
 sign-in: approved apps keep working on the tailnet and this machine. End a
 sign-in under **Settings → Access Tokens → Sign-ins** or with
@@ -615,7 +631,7 @@ and renews it itself, with the TLS-ALPN-01 challenge through the relay. The key
 never leaves `~/.overdeck/mcp-relay/`. After a failed attempt the machine waits
 1 hour before the next one, doubling the wait each time up to 24 hours.
 
-**What is reachable** is the same as over Funnel: the nine surfaces listed under
+**What is reachable** is the same as over Funnel: the ten surfaces listed under
 [Public MCP for hosted bots](#public-mcp-for-hosted-bots), OAuth sign-ins only,
 with the same limits and the same audit entries. Every other path gets 404 over
 the relay, `POST /hooks/*` included.
@@ -997,6 +1013,89 @@ connector ([PAN-5242](https://github.com/eltmon/overdeck/issues/5242)). See
 [Connect a bot](/configuration/bots) for each platform's setup and
 [Run the Overdeck connector](/configuration/bots#run-the-overdeck-connector)
 for the connector. Every `pan mcp` command is in [`pan mcp`](/cli/mcp).
+
+## Bot tasks
+
+A bot task is a job Overdeck hands to one of your connected bots and gets the
+result back from. A conversation that finishes a video can ask your Grok Bot
+to post it and report the links, for example. It works over every public
+address: Tailscale Funnel, the relay add-on and the shared address.
+
+**Sending.** An agent or conversation calls `send_bot_task` with `bot`,
+`text`, and optional `files` and `expiresInHours`. Sending from the CLI
+([PAN-6364](https://github.com/eltmon/overdeck/issues/6364)) and from the Bots
+page ([PAN-6365](https://github.com/eltmon/overdeck/issues/6365)) comes later.
+The report arrives as a message in the conversation or agent that sent the
+task.
+
+**Which bot.** A bot here is an OAuth client with an active sign-in on this
+machine. `bot` is matched in this order, and the first rule that matches
+decides: the exact client id (`odc_…`), then the name the client registered,
+then its product name (Grok Bot registers as `Cursor`). When more than one
+bot matches, the answer is `ambiguous-bot` with every candidate; when none
+does, it is `unknown-bot` with the same list. Pick a `clientId` and send
+again. A bot that signs in again is a new bot: the shared address registers a
+new client for every sign-in, so its old tasks stay with the old client and
+end by expiry.
+
+**Who may send.** An agent token sends for its own agent or conversation. The
+operator sends with a root credential, and may name a conversation or agent
+as the sender with `from`. Every other credential, a bot's own token
+included, is refused with `sender-not-allowed`. An isolated agent cannot send
+a bot task, because a bot task carries data out of the machine.
+
+**Files and limits.** Each file must be a regular file. An agent's file must
+be inside its working directory, and no file may be inside the Overdeck home
+(`~/.overdeck`), which holds tokens. Overdeck copies each file when you send,
+so the bot gets what was checked even if the workspace is removed later.
+
+| Limit | Value |
+| --- | --- |
+| Files per task | 4 |
+| Size of each file | 1 GiB |
+| Files of all open tasks together | 4 GiB (`storage-full` past it) |
+| Open tasks per bot | 200 (`inbox-full` past it) |
+| Task text | 1 to 32,000 characters |
+| Expiry | `expiresInHours` 1 to 168; default 168 (7 days) |
+| Report | text up to 32,000 characters, up to 20 http or https links; a failure reason 1 to 2,000 characters |
+
+Files need a public address; with none, a send with files answers
+`no-public-address`.
+
+**Receiving.** The bot calls `list_bot_tasks` (the "Read only" level is
+enough), then `claim_bot_task` and `report_bot_task`, which need the "Can
+message" level because a report puts text into your conversation. A task that
+is already claimed is being worked on by another chat of the same bot: the
+bot should not redo it unless `claimedAt` is more than 2 hours old.
+
+**File links.** A claim answers one link per file:
+`https://<machine address>/mcp/bot-file?t=<token>`. The address is this
+machine's own relay address while the relay tunnel is online, else the Funnel
+address. The token is random and only its hash is stored. Each claim makes new
+links and the older ones stop working; reporting or expiry ends them all. A
+link works only while its task is claimed and unexpired, and a request that
+carries another bot's token is refused. Every refusal answers the same 404.
+Downloads support a single `Range: bytes=a-b` and are limited to 60 a minute
+per address.
+
+**Results.** When the bot reports, the sender gets one message: a fixed first
+line, then the bot's report between two marker lines with a random nonce, so
+the report cannot pose as Overdeck. A conversation that waits on an operator
+answer gets the message later: Overdeck holds it and tries again at least a
+minute apart, for up to 24 hours. An agent that cannot take the message now
+gets the same retries, unless the message already reached its mail (or a
+subagent); then it is recorded as `queued` and not sent again. When a task expires without a report, the
+sender gets `Bot task <id> to <bot> expired without a report.` Tasks the
+operator sent deliver nothing.
+
+**The shared address.** A bot signed in through `mcp.overdeck.ai` still
+downloads from this machine's own relay address, so overdeck.ai never sees
+file bytes.
+
+**Logging.** The activity log records task ids, the bot, the sender, the
+status, the file count and the total size. It never records the task text,
+the report, file names, link tokens or URLs. A file that cannot be copied when
+you send answers `snapshot-failed`, and the log keeps only the error code.
 
 ## Fleet reach
 

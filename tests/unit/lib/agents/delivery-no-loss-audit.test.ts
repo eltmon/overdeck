@@ -52,6 +52,8 @@ const KNOWN_CALL_SITES = new Set([
   'dashboard/server/routes/workspaces.ts|await messageAgent(agentId, message);',
   'dashboard/server/routes/workspaces/merge-strike.ts|assertDelivered(agentId, await messageAgent(agentId, rebaseMsg));',
   'dashboard/server/services/agent-spawner.ts|await messageAgent(agentId, msg);',
+  // PAN-6363: bot task report/expiry delivered to the sending agent; any outcome but delivered is held and retried.
+  'dashboard/server/services/bot-tasks.ts|const outcome = await deps.messageAgent(task.senderId, message, BOT_TASK_REPORT_CALLER);',
   // PAN-5342: Resume all on the shutdown offer resumes each agent the drain
   // stopped; a refused or failed resume stays listed as failed in the offer.
   // PAN-5803: agents offered after a backend or unclean restart resume with cause system.

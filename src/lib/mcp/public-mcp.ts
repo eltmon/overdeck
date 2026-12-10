@@ -8,6 +8,10 @@
  * PAN-5492 W-1: the cache holds the whole `mcp.public` block, relay switch and hostname
  * included, and `isPublicIngressOpen` is the one admission rule for Funnel and relay.
  *
+ * PAN-6363: the tenth surface, `GET /mcp/bot-file`, serves a bot task's file link. Its
+ * path is fixed and the capability token rides in the query, which `publicMcpSurface`
+ * strips, so the exact-surface rule holds; it needs no new Funnel mount (`/mcp` covers it).
+ *
  * This is the read side; the write door is `public-mcp-write.ts`. It must not import
  * `settings-api.ts`, because the request gate imports it.
  */
@@ -37,6 +41,8 @@ export const PUBLIC_MCP_SURFACES: ReadonlySet<string> = new Set([
   'GET /oauth/mcp/authorize/status',
   'POST /oauth/mcp/token',
   'POST /oauth/mcp/revoke',
+  // PAN-6363 FR-6: a bot task's file link; the capability token rides in the query.
+  'GET /mcp/bot-file',
 ]);
 
 /** `METHOD rawPath` when it is exactly a public surface (D-4: no decoding, no normalization), else null. */

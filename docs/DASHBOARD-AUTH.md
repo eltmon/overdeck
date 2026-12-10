@@ -1139,10 +1139,10 @@ reach any route at all:
    **404**. `publicIngressOf` (`src/dashboard/server/public-ingress.ts`) reads
    the relay socket tag first, then the Funnel header.
    - A Tailscale Funnel request may reach only `POST /hooks/*` and, while
-     `mcp.public.enabled` is on, the nine public MCP surfaces in
+     `mcp.public.enabled` is on, the ten public MCP surfaces in
      `PUBLIC_MCP_SURFACES` (see "Webhook triggers and Tailscale Funnel").
    - An overdeck.ai relay request (a socket tagged by the MCP relay ingress,
-     PAN-5492) reaches only the nine public MCP surfaces, and only while
+     PAN-5492) reaches only the ten public MCP surfaces, and only while
      `mcp.public.enabled`, `mcp.public.relay.enabled` and a valid
      `mcp.public.relay.hostname` all hold (`isPublicIngressOpen('relay')`).
      `POST /hooks/*` is **404** over the relay. Its upgrades never reach the
@@ -1208,7 +1208,7 @@ unknown id and a wrong secret get the same `404`. The management routes
 (`/api/triggers`, `routes/triggers.ts`) stay behind the gate at the default
 `admin` scope.
 
-**A Funnel request reaches only `POST /hooks/*`** (plus the nine public MCP
+**A Funnel request reaches only `POST /hooks/*`** (plus the ten public MCP
 surfaces while `mcp.public.enabled` is on; see "Public MCP (PAN-4947)" below).
 Tailscale Funnel proxies
 public traffic to `127.0.0.1`, so with the default `require_token_mint: false` a
@@ -1223,7 +1223,7 @@ uses `hasFunnelHeader`. Then:
 
 - the remote request gate answers **404** `{ "error": "not found" }` to a Funnel
   request for any method or (normalized) path other than `POST /hooks/*` and,
-  while Public MCP is on, the nine public MCP surfaces (exact raw path), before
+  while Public MCP is on, the ten public MCP surfaces (exact raw path), before
   any credential check, and `isTrustedLocalCaller` is never true for one;
 - the session mint (`rejectUnauthorizedDashboardSessionMintRequest`) never
   treats a Funnel request as a trusted peer;
@@ -1234,9 +1234,10 @@ The gate keys on the Funnel marker, never on `X-Forwarded-*`, because Traefik
 and Tailscale Serve add those for legitimate local and tailnet visitors too.
 
 **Public MCP (PAN-4947).** With `mcp.public.enabled` on, rule 0 also admits the
-nine `METHOD path` pairs in `PUBLIC_MCP_SURFACES` (`src/lib/mcp/public-mcp.ts`):
-`POST /mcp`, the three `/.well-known` OAuth documents and the five
-`/oauth/mcp/*` endpoints. The match is on the raw path before `?` or `#`, with
+ten `METHOD path` pairs in `PUBLIC_MCP_SURFACES` (`src/lib/mcp/public-mcp.ts`):
+`POST /mcp`, the three `/.well-known` OAuth documents, the five
+`/oauth/mcp/*` endpoints and `GET /mcp/bot-file`, a bot task's file link
+(PAN-6363; its token rides in the query and is the whole authorization). The match is on the raw path before `?` or `#`, with
 no decoding or normalization, so `/mcp/`, `//mcp`, `/api/../mcp` and `/%6Dcp`
 stay 404. The switch is read from the operator's global `config.yaml` only
 (`isPublicMcpEnabled()`, cached, fails closed); `stripProjectSecurity` drops
@@ -1247,8 +1248,8 @@ stay 404. The switch is read from the operator's global `config.yaml` only
   Funnel `POST /mcp` whose token has no `oauthClientId`;
 - `public-mcp-funnel.ts`, a second global middleware, rate-limits each admitted
   request (60 per minute per OAuth token on `/mcp`, 60 per minute per
-  `x-forwarded-for` address for the authorize status poll, 20 per minute per
-  address otherwise; **429** with `Retry-After`) and writes one best-effort
+  `x-forwarded-for` address for the authorize status poll, 60 per minute per
+  address for `GET /mcp/bot-file`, 20 per minute per address otherwise; **429** with `Retry-After`) and writes one best-effort
   activity entry per request (`emitActivityEntry` drops a failed write) with the
   OAuth client id and never a token; an authorize `client_id` that is not
   `odc_` plus 32 hex characters is logged as null. It re-checks the
