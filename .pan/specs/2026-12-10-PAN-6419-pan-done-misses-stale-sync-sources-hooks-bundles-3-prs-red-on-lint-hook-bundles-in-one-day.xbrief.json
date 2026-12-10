@@ -4,17 +4,17 @@
     "created": "2026-12-10T23:35:26Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6419: pan done misses stale sync-sources/hooks bundles: 3 PRs red on lint:hook-bundles in one day",
-    "updated": "2026-12-10T23:44:24.379Z"
+    "updated": "2026-12-10T23:45:19.772Z"
   },
   "plan": {
     "id": "pan-6419",
     "title": "pan done misses stale sync-sources/hooks bundles: 3 PRs red on lint:hook-bundles in one day",
-    "status": "proposed",
+    "status": "running",
     "uid": "93461ac9-6bc0-42f3-a491-35a408e35f0f",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-10T23:35:26Z",
-    "updated": "2026-12-10T23:44:24.379Z",
+    "updated": "2026-12-10T23:45:19.772Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6419",
@@ -426,5 +426,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
