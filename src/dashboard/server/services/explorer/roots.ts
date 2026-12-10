@@ -5,27 +5,31 @@
  *   - `project:<key>`  the project's primary checkout, read-only;
  *   - `issue:<ID>`     the issue's feature workspace, writable;
  *   - `workspace:<id>` a scratch edit workspace, writable, accepted only
- *     under the D-A4 rule (see resolveWorkspaceRoot).
+ *     under the D-A4 rule (see resolveWorkspaceRoot);
+ *   - `knowledge:<key>` the project's OKF bundle when it lies outside the project, read-only (PAN-6388).
  * Any failure to resolve is ROOT_NOT_FOUND.
  */
 import { realpath, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Effect } from 'effect';
 import { parseIssueId } from '../../../../lib/issue-id.js';
+import { resolveKnowledgeBundleRoot } from '../../../../lib/memory/injection.js';
 import { defaultBranchForRepo } from '../../../../lib/project-repos.js';
 import { listProjectsAsync, resolveProjectFromIssue } from '../../../../lib/projects.js';
+import { isWikiRoot } from '../../../../lib/wiki/scan.js';
 import { getWorkspaceById } from '../../../../lib/workspaces/resolver.js';
 import { getWorkspacePathForIssue } from '../../workspace-paths.js';
 import { isInsidePath } from '../file-at-path.js';
 import { explorerError } from './errors.js';
 
 export interface ExplorerRoot {
-  kind: 'project' | 'issue' | 'workspace';
-  /** Canonical root id: project:<key> | issue:<UPPER-ID> | workspace:<id>. */
+  kind: 'project' | 'issue' | 'workspace' | 'knowledge';
+  /** Canonical root id: project:<key> | issue:<UPPER-ID> | workspace:<id> | knowledge:<key>. */
   id: string;
   /** realpath of the root directory. */
   absPath: string;
-  /** false only for project roots. */
+  /** false for project and knowledge roots. */
   writable: boolean;
   projectKey: string;
   issueId?: string;
@@ -54,6 +58,38 @@ async function resolveProjectRoot(key: string): Promise<ExplorerRoot> {
   return {
     kind: 'project',
     id: `project:${key}`,
+    absPath,
+    writable: false,
+    projectKey: key,
+    defaultBranch: defaultBranchForRepo(project.config, absPath),
+  };
+}
+
+/**
+ * PAN-6388 D14: the real path of a project's OKF bundle, when it is a wiki root
+ * (index.md + log.md) inside the operator's real home directory; otherwise null.
+ * The knowledge root and pan.wikiRoots both use it, so they always agree.
+ */
+export async function resolveProjectBundle(key: string): Promise<string | null> {
+  const project = await findProject(key);
+  if (!project) return null;
+  const bundle = await resolveKnowledgeBundleRoot({ projectPath: project.config.path });
+  if (!bundle) return null;
+  const absPath = await realpath(bundle).catch(() => null);
+  if (!absPath || !(await stat(absPath)).isDirectory()) return null;
+  if (!isInsidePath(await realpath(homedir()), absPath)) return null;
+  return (await isWikiRoot(absPath)) ? absPath : null;
+}
+
+/** PAN-6388 D2: a project's OKF bundle as a read-only root. */
+async function resolveKnowledgeRoot(key: string): Promise<ExplorerRoot> {
+  const project = await findProject(key);
+  if (!project) notFound(`unknown project ${key}`);
+  const absPath = await resolveProjectBundle(key);
+  if (!absPath) notFound(`project ${key} has no knowledge bundle with index.md and log.md inside the home directory`);
+  return {
+    kind: 'knowledge',
+    id: `knowledge:${key}`,
     absPath,
     writable: false,
     projectKey: key,
@@ -125,6 +161,8 @@ export async function resolveExplorerRoot(rootId: string): Promise<ExplorerRoot>
         return await resolveIssueRoot(rest);
       case 'workspace':
         return await resolveWorkspaceRoot(rest);
+      case 'knowledge':
+        return await resolveKnowledgeRoot(rest);
       default:
         return notFound(`unknown root kind ${JSON.stringify(prefix)}`);
     }
