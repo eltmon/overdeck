@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6400",
   "created": "2026-12-10T18:24:07.823Z",
-  "updated": "2026-12-10T18:51:30.301Z",
+  "updated": "2026-12-10T18:53:46.405Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -306,9 +306,30 @@
       "doneAt": "2026-12-10T18:51:02.188Z"
     },
     "mermaid-fence": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6400",
-      "claimedAt": "2026-12-10T18:51:30.300Z"
+      "claimedAt": "2026-12-10T18:51:30.300Z",
+      "doneAt": "2026-12-10T18:53:46.404Z"
+    },
+    "mermaid-fence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:53:46.404Z"
+    },
+    "mermaid-fence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:53:46.404Z"
+    },
+    "mermaid-fence.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:53:46.404Z"
+    },
+    "mermaid-fence.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:53:46.404Z"
+    },
+    "mermaid-fence.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:53:46.404Z"
     }
   }
 }
