@@ -89,6 +89,7 @@ const PROVIDERS: { id: Provider; name: string; placeholder: string }[] = [
   { id: 'nous', name: 'Nous Portal', placeholder: 'ns-...' },
   { id: 'meta', name: 'Meta (Muse)', placeholder: '' },
   { id: 'dashscope', name: 'Alibaba DashScope', placeholder: 'sk-...' },
+  { id: 'xai', name: 'xAI API (Grok)', placeholder: 'xai-...' },
 ];
 
 function harnessLabel(harness: Harness): string {

@@ -255,7 +255,7 @@ describe('provider-not-enabled is scoped to providers the operator can enable', 
     expect(warnings.map((w) => w.code)).toEqual(['provider-not-enabled']);
   });
 
-  it.each(['xai', 'groq', 'cerebras', 'mistral', 'quantumllama'])(
+  it.each(['groq', 'cerebras', 'mistral', 'quantumllama'])(
     'stays silent for %s, which has no enable control',
     (provider) => {
       expect(CONFIGURABLE_PROVIDER_SET.has(provider)).toBe(false);

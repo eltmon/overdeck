@@ -1,4 +1,4 @@
-import { Cpu, Sparkles } from 'lucide-react';
+import { Cpu, Sparkles, Zap } from 'lucide-react';
 import type { ComponentType, SVGProps } from 'react';
 import type { Harness, Provider } from '../../Settings/types';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
@@ -137,6 +137,7 @@ export const PROVIDER_BRANDS: Record<Provider, BrandDef> = {
   mimo: { id: 'mimo', label: 'MiMo', color: '#14b8a6', Icon: XiaomiIcon },
   nous: { id: 'nous', label: 'Nous Portal', color: '#8b5cf6', Icon: NousResearchIcon },
   dashscope: { id: 'dashscope', label: 'Alibaba DashScope', color: '#f97316', Icon: AlibabaCloudIcon },
+  xai: { id: 'xai', label: 'xAI API', color: '#475569', Icon: Zap },
   openrouter: { id: 'openrouter', label: 'OpenRouter', color: '#8b5cf6', Icon: OpenRouterIcon },
 };
 

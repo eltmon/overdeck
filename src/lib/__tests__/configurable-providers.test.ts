@@ -18,7 +18,7 @@ describe('CONFIGURABLE_PROVIDERS', () => {
   // variables only. No config.yaml key and no merge branch can put them in
   // enabledProviders, so a "not enabled in Settings › Providers" warning about
   // them can never be cleared.
-  it.each(['xai', 'groq', 'cerebras', 'mistral', 'quantumllama'])(
+  it.each(['groq', 'cerebras', 'mistral', 'quantumllama'])(
     'excludes %s, which has no enable control',
     (provider) => {
       expect(provider in PROVIDERS).toBe(true);

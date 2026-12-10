@@ -17,7 +17,7 @@ import type { NormalizedOllamaConfig, YamlOllamaConfig } from './ollama.js';
 export type { SubscriptionPlan, AuthMode };
 
 /** Keys `api_keys` (YAML) and `apiKeys` (normalized) may hold. */
-export type ApiKeyName = 'openai' | 'voyage' | 'google' | 'minimax' | 'zai' | 'kimi' | 'mimo' | 'openrouter' | 'nous' | 'dashscope' | 'quantumllama' | 'typesafe';
+export type ApiKeyName = 'openai' | 'voyage' | 'google' | 'minimax' | 'zai' | 'kimi' | 'mimo' | 'openrouter' | 'nous' | 'dashscope' | 'xai' | 'quantumllama' | 'typesafe';
 
 /**
  * Provider configuration (enable/disable + API keys)
