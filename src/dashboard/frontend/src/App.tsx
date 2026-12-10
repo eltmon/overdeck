@@ -70,6 +70,7 @@ import {
   StandaloneFlywheelPopoutRoute,
   StandaloneTerminalRoute,
 } from './App/StandaloneRoutes';
+import { StandalonePaneRoute } from './App/StandalonePaneRoute';
 import { AppRoutes, type PendingConversationTarget } from './App/AppRoutes';
 import { useAppShortcuts } from './App/hooks/useAppShortcuts';
 import { ShortcutsSheet } from './lib/shortcuts/ShortcutsSheet';
@@ -149,6 +150,7 @@ export default function App() {
   if (terminalPath === '/popout/diff') {
     return <StandaloneDiffPopoutRoute />;
   }
+  if (terminalPath === '/popout/pane') return <StandalonePaneRoute />;
 
   // PAN-6051: /m/browser is the phone browser (D-3).
   if (
