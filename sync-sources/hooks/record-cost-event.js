@@ -18301,7 +18301,7 @@ const UiCommand = Union([Struct({
 })]);
 //#endregion
 //#region ../../packages/contracts/src/explorer.ts
-/** "project:<key>", "issue:<id>" or "workspace:<id>". */
+/** "project:<key>", "issue:<id>" or "workspace:<id>", or "knowledge:<projectKey>" (a read-only OKF bundle, PAN-6388). */
 const ExplorerRootId = String$1;
 const ExplorerEntry = Struct({
 	name: String$1,
@@ -18472,6 +18472,61 @@ const ExplorerBeginEditResult = Struct({
 	created: Boolean$1
 });
 //#endregion
+//#region ../../packages/contracts/src/wiki.ts
+const WikiKind = Literals(["karpathy", "okf"]);
+const WikiRef = Struct({
+	rootId: ExplorerRootId,
+	basePath: String$1,
+	kind: WikiKind,
+	/** A short name for menus and tab labels: the wiki folder's name, or the project name for a root-level wiki. */
+	label: String$1
+});
+const WikiRootsInput = Struct({ rootId: ExplorerRootId });
+const WikiRootsResult = Struct({ wikis: ArraySchema(WikiRef) });
+const WikiPage = Struct({
+	path: String$1,
+	title: String$1,
+	frontMatter: Struct({
+		title: optional(String$1),
+		type: optional(String$1),
+		area: optional(String$1),
+		tags: ArraySchema(String$1),
+		updated: optional(String$1),
+		sources: ArraySchema(String$1),
+		description: optional(String$1)
+	})
+});
+const WikiLink = Struct({
+	from: String$1,
+	to: String$1,
+	line: Number$1
+});
+const WikiToc = Struct({
+	path: String$1,
+	parts: ArraySchema(Struct({
+		title: String$1,
+		intro: String$1,
+		entries: ArraySchema(Struct({
+			number: Number$1,
+			title: String$1,
+			path: String$1,
+			description: String$1,
+			line: Number$1
+		}))
+	}))
+});
+const WikiIndexInput = Struct({
+	rootId: ExplorerRootId,
+	basePath: String$1
+});
+const WikiIndexResult = Struct({
+	kind: WikiKind,
+	home: String$1,
+	pages: ArraySchema(WikiPage),
+	links: ArraySchema(WikiLink),
+	toc: NullOr(WikiToc)
+});
+//#endregion
 //#region ../../packages/contracts/src/rpc.ts
 const WS_METHODS = {
 	scanConversations: "pan.scanConversations",
@@ -18512,6 +18567,8 @@ const WS_METHODS = {
 	explorerSearchContent: "pan.explorerSearchContent",
 	explorerWatch: "pan.explorerWatch",
 	explorerBeginEdit: "pan.explorerBeginEdit",
+	wikiRoots: "pan.wikiRoots",
+	wikiIndex: "pan.wikiIndex",
 	terminalOpen: "pan.terminalOpen",
 	terminalWrite: "pan.terminalWrite",
 	terminalResize: "pan.terminalResize",
@@ -18969,6 +19026,18 @@ const ExplorerBeginEditRpc = make$1(WS_METHODS.explorerBeginEdit, {
 	success: ExplorerBeginEditResult,
 	error: PanRpcError
 });
+/** Wiki browse (PAN-6388): the wikis an explorer root holds. */
+const WikiRootsRpc = make$1(WS_METHODS.wikiRoots, {
+	payload: WikiRootsInput,
+	success: WikiRootsResult,
+	error: PanRpcError
+});
+/** Wiki browse (PAN-6388): the scan of one wiki. Page text is read with pan.explorerReadFile. */
+const WikiIndexRpc = make$1(WS_METHODS.wikiIndex, {
+	payload: WikiIndexInput,
+	success: WikiIndexResult,
+	error: PanRpcError
+});
 /**
 * 10c. Resolve whether a file path candidate exists on disk (PAN-1457).
 *
@@ -19147,7 +19216,7 @@ const ConversationCostTotals = Struct({
 	totalTokensIn: Number$1,
 	totalTokensOut: Number$1
 });
-make(SubscribeDomainEventsRpc, SubscribeUiCommandsRpc, SubscribeIssueEventsRpc, SubscribeTerminalRpc, SubscribeAgentOutputRpc, GetSnapshotRpc, ReplayEventsRpc, ReadWorkspaceFileRpc, ReadFileAtPathRpc, WriteFileAtPathRpc, ResolveFilePathExistsRpc, ExplorerListDirRpc, ExplorerReadFileRpc, ExplorerWriteFileRpc, ExplorerCreateRpc, ExplorerRenameRpc, ExplorerCopyRpc, ExplorerDeleteRpc, ExplorerRestoreRpc, ExplorerGitStatusRpc, ExplorerGitStageRpc, ExplorerSearchFilesRpc, ExplorerSearchContentRpc, ExplorerWatchRpc, ExplorerBeginEditRpc, TerminalOpenRpc, TerminalWriteRpc, TerminalResizeRpc, TerminalCloseRpc, StartPlanningRpc, StartAgentRpc, DeepWipeRpc, SendTerminalInputRpc, ResizeTerminalRpc, SubscribeConversationMessagesRpc, SubscribeProjectSessionTreeRpc, ShellOpenInEditorRpc, GetAvailableEditorsRpc, ShellOpenInBrowserRpc, GetAvailableBrowsersRpc, make$1(WS_METHODS.scanConversations, {
+make(SubscribeDomainEventsRpc, SubscribeUiCommandsRpc, SubscribeIssueEventsRpc, SubscribeTerminalRpc, SubscribeAgentOutputRpc, GetSnapshotRpc, ReplayEventsRpc, ReadWorkspaceFileRpc, ReadFileAtPathRpc, WriteFileAtPathRpc, ResolveFilePathExistsRpc, ExplorerListDirRpc, ExplorerReadFileRpc, ExplorerWriteFileRpc, ExplorerCreateRpc, ExplorerRenameRpc, ExplorerCopyRpc, ExplorerDeleteRpc, ExplorerRestoreRpc, ExplorerGitStatusRpc, ExplorerGitStageRpc, ExplorerSearchFilesRpc, ExplorerSearchContentRpc, ExplorerWatchRpc, ExplorerBeginEditRpc, WikiRootsRpc, WikiIndexRpc, TerminalOpenRpc, TerminalWriteRpc, TerminalResizeRpc, TerminalCloseRpc, StartPlanningRpc, StartAgentRpc, DeepWipeRpc, SendTerminalInputRpc, ResizeTerminalRpc, SubscribeConversationMessagesRpc, SubscribeProjectSessionTreeRpc, ShellOpenInEditorRpc, GetAvailableEditorsRpc, ShellOpenInBrowserRpc, GetAvailableBrowsersRpc, make$1(WS_METHODS.scanConversations, {
 	payload: Struct({
 		mode: Literals([
 			"targeted",
