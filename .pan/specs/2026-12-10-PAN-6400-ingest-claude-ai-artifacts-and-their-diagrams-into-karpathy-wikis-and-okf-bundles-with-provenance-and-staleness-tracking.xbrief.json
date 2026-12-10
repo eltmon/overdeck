@@ -4,17 +4,17 @@
     "created": "2026-12-10T18:20:09Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6400: Ingest claude.ai artifacts and their diagrams into Karpathy wikis and OKF bundles, with provenance and staleness tracking",
-    "updated": "2026-12-10T18:22:49.886Z"
+    "updated": "2026-12-10T18:23:46.612Z"
   },
   "plan": {
     "id": "pan-6400",
     "title": "Ingest claude.ai artifacts and their diagrams into Karpathy wikis and OKF bundles, with provenance and staleness tracking",
-    "status": "proposed",
+    "status": "running",
     "uid": "df6f8d5c-ef79-4eb6-b88c-76bd7f7ea09e",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-10T18:20:09Z",
-    "updated": "2026-12-10T18:22:49.886Z",
+    "updated": "2026-12-10T18:23:46.612Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6400",
@@ -1474,5 +1474,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
