@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6405",
   "created": "2026-12-10T22:11:40.603Z",
-  "updated": "2026-12-10T22:17:44.990Z",
+  "updated": "2026-12-10T22:21:50.819Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,22 @@
       "doneAt": "2026-12-10T22:17:37.268Z"
     },
     "wiki-ref-bundle-flag": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6405",
-      "claimedAt": "2026-12-10T22:17:44.990Z"
+      "claimedAt": "2026-12-10T22:17:44.990Z",
+      "doneAt": "2026-12-10T22:21:50.818Z"
+    },
+    "wiki-ref-bundle-flag.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:21:50.818Z"
+    },
+    "wiki-ref-bundle-flag.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:21:50.818Z"
+    },
+    "wiki-ref-bundle-flag.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:21:50.818Z"
     }
   }
 }
