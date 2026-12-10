@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6388",
   "created": "2026-12-10T20:26:39.344Z",
-  "updated": "2026-12-10T20:40:45.988Z",
+  "updated": "2026-12-10T20:40:54.181Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "wiki-rpc-handlers.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T20:40:45.988Z"
+    },
+    "wiki-model": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T20:40:54.181Z"
     }
   }
 }
