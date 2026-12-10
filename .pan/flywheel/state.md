@@ -1032,3 +1032,7 @@ Filed today, not yet started: PAN-6111..6117 (CI/verification speed), PAN-6119, 
 - Agents cannot push code to main (pre-push main-push guard); even a one-line test fix goes through a PR.
 - After `pan sync-main` moves an approved PR's head, the merge door refuses (`not approved at PR HEAD`) even though the merge-train board shows the car `ready`. Run `pan review request <id>` right after the sync, not after the checks finish.
 - `pan sync-main` auto-commits a dirty tree first: the work agent's own uncommitted copy of the same test fix conflicted with main. Revert it in the workspace, then re-sync.
+
+## 2026-12-10 — start gates for the wiki/viewer set (PAN-6387..6390, 6400, 6403)
+
+Order lives in `.pan/drafts/pan-6387-6390-strategy.md`. Start each only after its prerequisites have MERGED: 6389 + 6390 first; 6387 after 6389; 6400 after 6390; 6388 after 6387 + 6390 + 6400; 6403 after 6388. PAN-6403 touches `.github/workflows/release.yml`: the agent isolates that commit; the Flywheel pushes it over SSH (gh OAuth lacks `workflow` scope). After it merges, the first `@overdeck/okf` npm publish needs the operator's one-time sign-in (docs/RELEASING.md).
