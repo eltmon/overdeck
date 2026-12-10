@@ -1,20 +1,63 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { assistantText, operatorText, rankSessions, topicTerms } from '../conversations.js';
+const redactMock = vi.hoisted(() => ({ redactInChunks: vi.fn() }));
+vi.mock('../redact.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../redact.js')>();
+  redactMock.redactInChunks.mockImplementation(actual.redactInChunks);
+  return { ...actual, redactInChunks: redactMock.redactInChunks };
+});
+
+import { findSecretMatches } from '../../secret-redaction.js';
+import {
+  assistantText,
+  condenseSession,
+  ingestConversations,
+  operatorText,
+  rankSessions,
+  topicTerms,
+} from '../conversations.js';
 
 let projectsRoot: string;
+let wikiDir: string;
 
 beforeEach(async () => {
   projectsRoot = await mkdtemp(join(tmpdir(), 'wiki-conv-'));
+  wikiDir = await mkdtemp(join(tmpdir(), 'wiki-conv-root-'));
+  await writeFile(join(wikiDir, 'index.md'), '# Index\n', 'utf8');
+  await writeFile(join(wikiDir, 'log.md'), '# Log\n', 'utf8');
+
+  const actual = await vi.importActual<typeof import('../redact.js')>('../redact.js');
+  redactMock.redactInChunks.mockImplementation(actual.redactInChunks);
 });
 
 afterEach(async () => {
   await rm(projectsRoot, { recursive: true, force: true });
+  await rm(wikiDir, { recursive: true, force: true });
 });
+
+async function allMdFilesUnder(root: string, sub: string): Promise<string[]> {
+  const dir = join(root, sub);
+  const out: string[] = [];
+  async function walk(d: string): Promise<void> {
+    let entries;
+    try {
+      entries = await readdir(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const p = join(d, entry.name);
+      if (entry.isDirectory()) await walk(p);
+      else if (entry.isFile() && entry.name.endsWith('.md')) out.push(p);
+    }
+  }
+  await walk(dir);
+  return out;
+}
 
 async function writeSession(projectName: string, sessionId: string, entries: unknown[]): Promise<string> {
   const dir = join(projectsRoot, projectName);
@@ -110,5 +153,84 @@ describe('rankSessions', () => {
 
     const sinceResults = await rankSessions({ topic: 'topic', projectsRoot, since: '2026-01-15' });
     expect(sinceResults.map((r) => r.sessionId)).toEqual(['high-score-new', 'low-score']);
+  });
+});
+
+describe('condenseSession', () => {
+  it('contains operator and assistant prose and no tool output', async () => {
+    const file = await writeSession('proj', 'session-c', [
+      { type: 'user', timestamp: '2026-01-01T00:00:00Z', origin: { kind: 'human' }, message: { content: 'Please look into the topic.' } },
+      { type: 'user', timestamp: '2026-01-01T00:01:00Z', message: { content: [{ type: 'tool_result', content: 'TOOL-OUTPUT-MARKER' }] } },
+      { type: 'assistant', timestamp: '2026-01-01T00:02:00Z', message: { content: [{ type: 'text', text: 'Here is what I found.' }] } },
+    ]);
+
+    const condensed = await condenseSession(file);
+
+    expect(condensed).toContain('Please look into the topic.');
+    expect(condensed).toContain('Here is what I found.');
+    expect(condensed).not.toContain('TOOL-OUTPUT-MARKER');
+  });
+});
+
+describe('ingestConversations', () => {
+  it('ingest redacts a seeded key', async () => {
+    const fakeKey = ['sk', 'ant', 'k'.repeat(24)].join('-');
+    await writeSession('proj', 'session-key', [
+      { type: 'user', timestamp: '2026-01-01T00:00:00Z', origin: { kind: 'human' }, message: { content: `topic here is a key ${fakeKey}` } },
+    ]);
+
+    const result = await ingestConversations(wikiDir, { topic: 'topic', projectsRoot });
+
+    expect(result.written).toHaveLength(1);
+    const text = await readFile(join(wikiDir, result.written[0]), 'utf8');
+    expect(text).not.toContain(fakeKey);
+
+    const files = [...(await allMdFilesUnder(wikiDir, 'raw')), ...(await allMdFilesUnder(wikiDir, 'wiki'))];
+    for (const file of files) {
+      const content = await readFile(file, 'utf8');
+      expect(findSecretMatches(content)).toEqual([]);
+    }
+  });
+
+  it('ingest refuses a session that still matches after redaction', async () => {
+    const fakeKey = ['sk', 'ant', 'k'.repeat(24)].join('-');
+    await writeSession('proj', 'session-refuse', [
+      { type: 'user', timestamp: '2026-01-01T00:00:00Z', origin: { kind: 'human' }, message: { content: `topic key ${fakeKey}` } },
+    ]);
+
+    redactMock.redactInChunks.mockImplementation((t: string) => t);
+
+    const result = await ingestConversations(wikiDir, { topic: 'topic', projectsRoot });
+
+    expect(result.refused).toHaveLength(1);
+    expect(result.refused[0].pattern).toBe('api-key');
+    expect(result.written).toEqual([]);
+  });
+
+  it('dryRun writes nothing', async () => {
+    await writeSession('proj', 'session-dry', [
+      { type: 'user', timestamp: '2026-01-01T00:00:00Z', origin: { kind: 'human' }, message: { content: 'topic message' } },
+    ]);
+
+    const result = await ingestConversations(wikiDir, { topic: 'topic', projectsRoot, dryRun: true });
+
+    expect(result.written).toEqual([]);
+    const rawEntries = await readdir(join(wikiDir, 'raw')).catch(() => null);
+    expect(rawEntries).toBeNull();
+  });
+
+  it('ingest never modifies a transcript', async () => {
+    const file = await writeSession('proj', 'session-untouched', [
+      { type: 'user', timestamp: '2026-01-01T00:00:00Z', origin: { kind: 'human' }, message: { content: 'topic message' } },
+    ]);
+    const before = await readFile(file);
+    const statBefore = await stat(file);
+
+    await ingestConversations(wikiDir, { topic: 'topic', projectsRoot });
+
+    const after = await readFile(file);
+    const statAfter = await stat(file);
+    expect(after.equals(before)).toBe(true);
+    expect(statAfter.mtimeMs).toBe(statBefore.mtimeMs);
   });
 });
