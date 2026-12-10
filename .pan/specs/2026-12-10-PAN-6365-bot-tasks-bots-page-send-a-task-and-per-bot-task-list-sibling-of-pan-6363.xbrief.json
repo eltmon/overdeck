@@ -1,0 +1,569 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-10T02:29:44Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6365: Bot tasks: Bots page Send a task and per-bot task list (sibling of PAN-6363)",
+    "updated": "2026-12-10T02:31:36.085Z"
+  },
+  "plan": {
+    "id": "pan-6365",
+    "title": "Bot tasks: Bots page Send a task and per-bot task list (sibling of PAN-6363)",
+    "status": "proposed",
+    "uid": "4c854b1a-7f0c-4d9d-abff-b6ed0b831f96",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-10T02:29:44Z",
+    "updated": "2026-12-10T02:31:36.085Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6365",
+        "label": "PAN-6365",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6363",
+        "label": "PAN-6363 (parent, merged)",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6365.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "bots",
+      "bot-tasks",
+      "frontend",
+      "dashboard",
+      "mcp"
+    ],
+    "narratives": {
+      "Problem": "PAN-6363 shipped bot tasks (POST /api/bot-tasks, GET /api/bot-tasks?bot=<clientId>), but the operator cannot send a task from the dashboard or see what a bot was asked and answered. A task the operator sends has delivery state 'none', so without a task list its report is invisible.",
+      "Proposal": "Frontend only, on the Bots page (src/dashboard/frontend/src/components/bots/). In BotRow's ManagePanel, one task target per OAuth client id gets 'Send a task' (a Modal with task text, typed full file paths, and an Expires after select; it posts bot: <clientId> and shows server refusals as '<error> (<code>)') and 'Tasks' (a list polled every 5 s while open, showing status badge, text, sender, age, file count, expiry, and the bot's report text, links and failure reason as plain text). A committed isolated Playwright spec proves send -> Queued -> report through POST /mcp -> Done. Docs in configuration/bots.mdx, configuration/mcp.mdx, docs/ANYWHERE-ARCHITECTURE.md and changelog.d/pan-6365.md. Full detail: .pan/drafts/PAN-6365.md.",
+      "NonGoals": "- No file picker and no new file-listing route; files are typed full paths.\n- No server, store, route-scope, telemetry, no-loss or contract change: nothing under src/dashboard/server/, src/lib/ or packages/ changes.\n- No task controls for connector bots (Hermes, OpenClaw, Grok Build through the connector).\n- No task controls in Settings -> Anywhere (BotsPanel.tsx).\n- No sending as a conversation or agent (`from`) from the page; the page always sends as the operator.\n- No cancel or delete of a task.\n- No delivery state shown in the list.\n- No client-side re-implementation of server limits (file count, size, public address, storage); the server refuses and the page shows its text.\n- No change to who may send or list bot tasks."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Files are typed full paths (one per line), not a file picker.",
+        "rationale": "A browser file input never yields a path and /api/fs/list-dirs lists directories only; a picker needs a new home-wide file-listing route with scope, no-loss, telemetry and docs rows. The issue says files are sent as paths."
+      },
+      {
+        "summary": "Task controls live in the ManagePanel, one set per OAuth client id (the most recently used family).",
+        "rationale": "Bot tasks address client ids; several families can share one; the server's candidatesFrom picks the most recently used family the same way. ManagePanel already lists each sign-in by name."
+      },
+      {
+        "summary": "Headless sign-ins (xAI API row, pan mcp oauth issue) get the controls too.",
+        "rationale": "They are OAuth clients whose tokens carry oauthClientId, so they can list, claim and report tasks."
+      },
+      {
+        "summary": "Expiry is a select of 1 hour, 6 hours, 1 day, 3 days, 7 days; default 7 days.",
+        "rationale": "All values are inside the server's 1-168 integer range, so the control can never produce bad-expiry; default matches the server default."
+      },
+      {
+        "summary": "Only one client-side check: each file line is a full path.",
+        "rationale": "The issue asks for server limits and refusals verbatim; a relative path would resolve against the server process cwd, a confusing footgun the server cannot detect."
+      },
+      {
+        "summary": "The list polls every 5 s only while open.",
+        "rationale": "Every GET /api/bot-tasks runs the server sweep; 5 s matches every other Bots page query."
+      },
+      {
+        "summary": "Browser UAT is a committed Playwright spec on the isolated dashboard fixture, added to test:playwright.",
+        "rationale": "The issue requires UAT in an isolated Playwright profile; startIsolatedDashboard gives a throwaway home and port, and CI runs test:playwright."
+      }
+    ],
+    "items": [
+      {
+        "id": "wi1-client-model",
+        "title": "Add botTasksApi.ts client and botTaskModel.ts pure model",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T02:29:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6365",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "wi2-send-dialog",
+            "wi3-task-list",
+            "wi4-wire-controls"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/botTasksApi.ts",
+            "src/dashboard/frontend/src/components/bots/botTaskModel.ts",
+            "src/dashboard/frontend/src/components/bots/__tests__/botTasksApi.test.ts",
+            "src/dashboard/frontend/src/components/bots/__tests__/botTaskModel.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/bots/__tests__/botTasksApi.test.ts src/components/bots/__tests__/botTaskModel.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "botTasksApi.test.ts and botTaskModel.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Create botTasksApi.ts (BotTaskRow mirroring senderView, botTasksQueryKey(clientId) = ['bot-tasks', clientId], local readResult, refusalText, loadBotTasks GET /api/bot-tasks?bot=<encoded clientId> throwing the refusal text, sendBotTask POST /api/bot-tasks with dashboardMutationJsonHeaders and no files key when empty) and botTaskModel.ts (EXPIRY_CHOICES 1/6/24/72/168, DEFAULT_EXPIRY_HOURS 168, taskTargetFamilies, parseFilePaths with message 'Line <n> is not a full path. Start it with /.', botDisplayName, STATUS_BADGE, safeLinkHref) exactly as PRD WI-1 specifies, with the listed tests."
+        },
+        "items": [
+          {
+            "id": "wi1-client-model.ac1",
+            "title": "Given two sign-in families of one clientId, when taskTargetFamilies runs, then it returns only the familyId with the later lastUsedAt ?? createdAt, and it never returns a connector",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-client-model.ac2",
+            "title": "Given files text '/a\\nvideo.mp4', when parseFilePaths runs, then it returns { ok: false, error: 'Line 2 is not a full path. Start it with /.' }; given '/a\\n\\n  /b  ' it returns paths ['/a', '/b']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-client-model.ac3",
+            "title": "Given a 400 body { error: 'file 2 was refused', code: 'file-forbidden' }, refusalText returns 'file 2 was refused (file-forbidden)'; given status 500 with a null body it returns 'Request failed (500)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-client-model.ac4",
+            "title": "sendBotTask with files [] posts a JSON body without a files key; loadBotTasks('odc_x') requests /api/bot-tasks?bot=odc_x and rejects with the refusal text on a 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-client-model.ac5",
+            "title": "safeLinkHref returns null for 'javascript:alert(1)' and for 'not a url' and returns the URL for 'https://youtu.be/x'; botDisplayName('Cursor') returns 'Grok Bot'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi2-send-dialog",
+        "title": "Add the Send a task dialog (BotTaskDialog.tsx)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T02:29:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6365",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/BotTaskDialog.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/BotTaskDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/bots/__tests__/BotTaskDialog.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "BotTaskDialog.test.tsx passes",
+            "reactCompilerCoverage --check exits 0 with the baseline unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Create BotTaskDialog.tsx on the shared Modal per PRD WI-2 and decisions D-4..D-10: title 'Send a task to <botDisplayName>', Task textarea (required, maxLength 32000), Files textarea with the D-5 hints, Expires after select from EXPIRY_CHOICES (default 168), Cancel and Send. Submit runs parseFilePaths, then sendBotTask({ bot: signIn.clientId, text, files, expiresInHours }); 201 calls onSent(task); any other answer shows refusalText in a role=alert in the Modal's pinned slot and keeps the input; a throw shows 'Could not reach the dashboard'. No try/finally, no useMemo/useCallback."
+        },
+        "items": [
+          {
+            "id": "wi2-send-dialog.ac1",
+            "title": "Given clientName 'Cursor', the dialog renders the title 'Send a task to Grok Bot', and Send is disabled while the Task field is empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-send-dialog.ac2",
+            "title": "When the operator submits Task 'Post this', Files '/home/u/v.mp4' and Expires after '1 day', then sendBotTask is called with { bot: <clientId>, text: 'Post this', files: ['/home/u/v.mp4'], expiresInHours: 24 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-send-dialog.ac3",
+            "title": "When Files holds a relative path on line 2, then the dialog renders 'Line 2 is not a full path. Start it with /.' and sendBotTask is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-send-dialog.ac4",
+            "title": "Given a 409 { error: 'files need a public address: turn on the relay add-on or Tailscale Funnel', code: 'no-public-address' } answer, the dialog renders exactly that error followed by ' (no-public-address)' in a role=alert and preserves the Task text; given a 201 it calls onSent with the task",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-send-dialog.ac5",
+            "title": "Given facts with no public address, the dialog renders 'Files need a public address for this machine. A task without files does not.'; given a sign-in with level 'read' it renders the Read conversations hint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi3-task-list",
+        "title": "Add the per-bot task list (BotTaskList.tsx)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T02:29:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6365",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/BotTaskList.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/BotTaskList.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/bots/__tests__/BotTaskList.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "BotTaskList.test.tsx passes",
+            "reactCompilerCoverage --check exits 0 with the baseline unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Create BotTaskList.tsx per PRD WI-3 and D-11..D-13: useQuery(botTasksQueryKey(clientId), loadBotTasks, refetchInterval 5000, retry false); states 'Loading tasks…', error in role=alert, 'No tasks sent to this bot yet.'; rows li[data-testid=bot-task-row][data-status] with STATUS_BADGE badge (local BADGE_CLASS copy of BotRow's neutral/done/bad strings; do not import BotRow), text clamped to two lines, meta 'from <sender.label> · <age>' plus file count and 'expires …' while live, and report text (plain, whitespace-pre-wrap), links (anchors rel=\"noreferrer noopener\" target=\"_blank\" only when safeLinkHref is non-null, else text) and 'Failed: <reason>'."
+        },
+        "items": [
+          {
+            "id": "wi3-task-list.ac1",
+            "title": "Given an empty list, the component renders 'No tasks sent to this bot yet.'; given a rejected load, it renders the error message in a role=alert",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-task-list.ac2",
+            "title": "Given a queued task sent by the operator, the component renders a row with data-status='queued', badge text 'Queued', 'from the operator' and 'expires in'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-task-list.ac3",
+            "title": "Given a done task with report links ['https://youtu.be/x', 'javascript:alert(1)'], the component renders an anchor to https://youtu.be/x with rel='noreferrer noopener' and target='_blank', and renders 'javascript:alert(1)' as text with no anchor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-task-list.ac4",
+            "title": "Given a failed task with reason 'upload refused', the component renders 'Failed: upload refused'; loadBotTasks is called with the clientId prop",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi4-wire-controls",
+        "title": "Wire Send a task and Tasks into the ManagePanel (BotTaskControls.tsx, BotRow.tsx)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T02:29:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6365",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/BotTaskControls.tsx",
+            "src/dashboard/frontend/src/components/bots/BotRow.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/BotRow.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/bots/__tests__/BotRow.test.tsx src/components/bots/__tests__/BotsPage.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "BotRow.test.tsx and BotsPage.test.tsx pass",
+            "reactCompilerCoverage --check exits 0 with the baseline unchanged",
+            "typecheck and lint complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-6",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Create BotTaskControls.tsx per PRD WI-4 (Send a task button with aria-label 'Send a task to <name>', Tasks toggle with aria-expanded and aria-controls=useId(); onSent closes the dialog, opens the list, invalidates botTasksQueryKey(clientId) and announces 'Task sent to <name>.'). Edit BotRow.tsx: ManagePanel gains facts, computes taskTargetFamilies(connections), wraps each item's existing name/Disconnect line in a flex div and renders <BotTaskControls> under it for !forbidden sign-in targets; the call site passes facts; add one header-comment sentence naming PAN-6365. Extend BotRow.test.tsx with the PRD WI-4 cases."
+        },
+        "items": [
+          {
+            "id": "wi4-wire-controls.ac1",
+            "title": "Given a connected row whose Manage panel lists one connector, the panel renders no 'Send a task' button; given two sign-in families with the same clientId, it renders exactly one 'Send a task to ChatGPT' button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-wire-controls.ac2",
+            "title": "Given forbidden: true, the Manage panel renders no 'Send a task' or 'Tasks' button and loadBotTasks is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-wire-controls.ac3",
+            "title": "When the operator fills Task and clicks Send, sendBotTask is called with bot: 'client-1'; on 201 the dialog closes, the task list renders, and the page announcement equals 'Task sent to ChatGPT.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-wire-controls.ac4",
+            "title": "Given the list first returns a queued task and after invalidateQueries returns it done with report text and a link, the row renders 'Queued' then 'Done' with the report text and the link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-wire-controls.ac5",
+            "title": "Given the finished branch, git diff --name-only origin/main returns no path under src/dashboard/server/, src/lib/ or packages/, and wc -l BotRow.tsx returns under 560",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi5-playwright-uat",
+        "title": "Add the isolated Playwright UAT spec pan-6365-bot-tasks.spec.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:29:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6365",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6365-bot-tasks.spec.ts",
+            "src/dashboard/frontend/package.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6365-bot-tasks.spec.ts"
+          ],
+          "expected_outputs": [
+            "the build completes",
+            "1 passed for pan-6365-bot-tasks.spec.ts, and test-results/pan-6365/queued.png and done.png exist"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Write tests/pan-6365-bot-tasks.spec.ts per PRD WI-5 on startIsolatedDashboard(): read <home>/internal-token; POST /api/mcp-oauth/issue { name: 'UAT bot', level: 'message' }; open /bots in the spec's own context; Manage xAI API; Send a task to UAT bot with 'Post the demo video' and no files; expect data-status='queued' within 10 s and screenshot; get the task id from GET /api/bot-tasks?bot=<clientId>; POST /mcp tools/call report_bot_task with the bot bearer, status done, text 'Posted to YouTube.', links ['https://youtu.be/uat-demo']; expect data-status='done' with the text and the link (rel='noreferrer noopener') within 10 s and screenshot; stop the dashboard. Append the spec to test:playwright in src/dashboard/frontend/package.json. Implementation checkpoint: if the /mcp tool call is refused, fall back to POST /api/bot-tasks/<id>/report with the same bearer and body and say why in the header comment. Never use port 3011."
+        },
+        "items": [
+          {
+            "id": "wi5-playwright-uat.ac1",
+            "title": "Given an isolated dashboard and a headless 'UAT bot' sign-in, when the spec sends a task from the Bots page, then a row with data-status='queued' and text 'Queued' appears within 10 s and test-results/pan-6365/queued.png is written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-playwright-uat.ac2",
+            "title": "When the bot reports the task done through POST /mcp report_bot_task (or the documented REST fallback), then the same row renders data-status='done', 'Posted to YouTube.' and an anchor to https://youtu.be/uat-demo, and done.png is written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-playwright-uat.ac3",
+            "title": "Given src/dashboard/frontend/package.json, its test:playwright script includes tests/pan-6365-bot-tasks.spec.ts, and grep -n 3011 on the spec returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi6-docs",
+        "title": "Document Send a task and the task list; add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:29:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6365",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/bots.mdx",
+            "configuration/mcp.mdx",
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            "changelog.d/pan-6365.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n '### Send a task to a bot' configuration/bots.mdx",
+            "grep -n 'BotTaskControls' docs/ANYWHERE-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "the bots.mdx heading and the ANYWHERE-ARCHITECTURE.md mention are found"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-6: add '### Send a task to a bot' to configuration/bots.mdx under '## The Bots page' (after the paragraph ending 'The same requests also appear in Needs you.'); in configuration/mcp.mdx '## Bot tasks' replace the 'Bots page … comes later' part with a link to /configuration/bots#send-a-task-to-a-bot, keeping the CLI wording main has; add a bullet for the five new bots modules to docs/ANYWHERE-ARCHITECTURE.md '## The Bots page (PAN-6218)'; create changelog.d/pan-6365.md with one '#### New' bullet ending ([#6365](https://github.com/eltmon/overdeck/issues/6365))."
+        },
+        "items": [
+          {
+            "id": "wi6-docs.ac1",
+            "title": "configuration/bots.mdx contains the heading '### Send a task to a bot' and states the 4-file and 1 GiB limits, the 1 hour to 7 days expiry with 7 days default, the five statuses, and that a Bots page task's report appears only in the list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-docs.ac2",
+            "title": "Given configuration/mcp.mdx's Bot tasks Sending paragraph, grep returns no 'comes later' for the Bots page, and the paragraph renders a link to /configuration/bots#send-a-task-to-a-bot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-docs.ac3",
+            "title": "docs/ANYWHERE-ARCHITECTURE.md's Bots page section names BotTaskControls.tsx and the routes POST /api/bot-tasks and GET /api/bot-tasks?bot=<clientId>, and still states the page adds no route",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-docs.ac4",
+            "title": "changelog.d/pan-6365.md exists with a '#### New' heading and one bullet linking #6365, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi1-client-model",
+        "to": "wi2-send-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "wi1-client-model",
+        "to": "wi3-task-list",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-send-dialog",
+        "to": "wi4-wire-controls",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-task-list",
+        "to": "wi4-wire-controls",
+        "type": "blocks"
+      },
+      {
+        "from": "wi4-wire-controls",
+        "to": "wi5-playwright-uat",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-10-PAN-6365-bot-tasks-bots-page-send-a-task-and-per-bot-task-list-sibling-of-pan-6363.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
