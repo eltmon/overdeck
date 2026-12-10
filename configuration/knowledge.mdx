@@ -37,6 +37,8 @@ pan knowledge open
 /okf open
 ```
 
+`pan knowledge open --native` opens the same bundle in Overdeck's own read-only viewer instead: no `@inkeep/open-knowledge` install and no Node.js 24. It runs in the foreground until Ctrl-C, and `--port <port>` sets its port. Use the OpenKnowledge viewer when you want its editor and graph.
+
 The first explicit open may install `@inkeep/open-knowledge` globally. Overdeck does not install it during `pan install`, dashboard startup, or any other unattended path. Repeated opens inspect OpenKnowledge's project lock and reuse the verified live URL instead of printing an unproven port.
 
 | Option | Effect |
@@ -80,6 +82,30 @@ There are three ways in:
 The tab starts on `index.md`. Its sidebar lists the reading path (`wiki/toc.md` or `toc.md`) in parts, or, with no reading path, the pages grouped by folder. A link to another page of the wiki opens it in the same tab, and **Back** and **Forward** walk the tab's history; a link into `raw/` opens that source beside the tab. Each page starts with a header built from its front matter: the title, badges for `type`, `area` and each tag, the `updated` date and a collapsed **Sources** list. When the wiki has a reading path, the page ends with **Previous** and **Next** in reading order instead of the generated navigation footer. **Backlinks** lists the pages that link to the current one. The search box finds text in the wiki's Markdown files when you press Enter; it needs the wiki to be inside a git repository. The page and the sidebar refresh when a file of the wiki changes on disk.
 
 The tab is read-only. **Edit this page** opens the page in a code tab beside it; edits to a project's wiki then follow the usual [edit workspace](/features/file-explorer#edit-workspaces) flow. An OKF bundle outside the project opens read-only there too: change a bundle with `/okf author`. For an OKF bundle the toolbar also links to the **Full viewer**, the Knowledge page below, which stays the place for the bundle's editor and graph.
+
+## Read a bundle without Overdeck
+
+Anyone can read a bundle or a Markdown wiki with one command, without the dashboard, a project or an account:
+
+```bash
+npx @overdeck/okf <path>
+```
+
+The command starts a small server, prints its address and opens it in your browser. You get the same view as the dashboard's wiki tab: the home page, the reading-path sidebar, the front matter header, **Previous** and **Next**, backlinks, search and diagrams. A link to another page opens it in place, the browser's Back, Forward and Reload work, and a link to any other file of the wiki opens that file in a new tab. Press Ctrl-C to stop it.
+
+`path` can be any of these; with no `path` the command uses the current folder:
+
+- a wiki folder: a folder with `index.md` and `log.md`, which every OKF bundle and Karpathy wiki has;
+- a page inside a wiki: the viewer opens on that page;
+- a `.okf.yml` file, or a project folder that holds one: the viewer opens the bundle its `bundle:` line names;
+- a folder with exactly one wiki up to three levels below it.
+
+| Option | Effect |
+| --- | --- |
+| `--port <n>` | Listen on this port. The default is 4650, or a free port when 4650 is in use. |
+| `--no-open` | Print the address without opening a browser. |
+
+The viewer is local and read-only. It listens on `127.0.0.1` only, serves the files of the wiki and nothing outside it (no dot folder such as `.git`), and writes no file. The page makes no network request beyond its own server, so remote images are not loaded: they show their alt text. It needs Node.js 22 or newer and nothing else; the package has no dependencies. There is no file watcher: the page picks up changed files when the browser window regains focus. Search is a plain text match over the wiki's Markdown files.
 
 ## Dashboard Knowledge page
 
