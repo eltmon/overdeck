@@ -320,6 +320,7 @@ src/components/Stage/__tests__/PaneLayoutView.only.test.tsx
 src/components/Stage/__tests__/PaneLayoutView.popout.test.tsx
 src/components/Stage/__tests__/revealPane.test.tsx
 src/components/Stage/__tests__/Stage.allProjects.test.tsx
+src/components/Stage/__tests__/Stage.paneWindows.test.tsx
 src/components/Stage/__tests__/stageDockMenu.test.tsx
 src/components/Stage/__tests__/PaneTabMenu.scroll.test.tsx
 src/components/Stage/__tests__/PaneTabMenu.window.test.tsx
