@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6365",
   "created": "2026-12-10T02:32:56.928Z",
-  "updated": "2026-12-10T02:44:57.466Z",
+  "updated": "2026-12-10T03:18:19.613Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-10T03:18Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-10T03:18:19.613Z"
+    }
+  ],
   "items": {
     "wi1-client-model": {
       "status": "completed",
@@ -149,5 +155,14 @@
       "status": "completed",
       "doneAt": "2026-12-10T02:44:57.466Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-10T03:18:19Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6365 (PR #6378)\n\nCodeRabbit posted 3 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4866991175 · src/dashboard/frontend/src/components/bots/BotRow.tsx:403 [Minor]: Preserve task state when the selected family changes.\n  https://github.com/eltmon/overdeck/pull/6378#discussion_r4866991175\n- Thread 4866991181 · src/dashboard/frontend/src/components/bots/BotTaskDialog.tsx:60 [Minor]: Prevent an earlier send from closing a new dialog.\n  https://github.com/eltmon/overdeck/pull/6378#discussion_r4866991181\n- Thread 4866991190 · src/dashboard/frontend/src/components/bots/BotTaskDialog.tsx:90 [Minor]: Associate the path error with the Files input.\n  https://github.com/eltmon/overdeck/pull/6378#discussion_r4866991190\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6378/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6365 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6378 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
 }
