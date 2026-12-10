@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6386",
   "created": "2026-12-10T14:25:09.624Z",
-  "updated": "2026-12-10T16:03:47.001Z",
+  "updated": "2026-12-10T16:03:57.589Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -204,6 +204,11 @@
     "frontend-card.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T16:03:47.001Z"
+    },
+    "work-guidance": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6386",
+      "claimedAt": "2026-12-10T16:03:57.589Z"
     }
   }
 }
