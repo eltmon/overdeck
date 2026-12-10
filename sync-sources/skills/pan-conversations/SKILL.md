@@ -68,9 +68,11 @@ pan conversations enrich [ids...] [--tier <n>] [--deep] [--full] [--upgrade] [--
   and `--similar <id>` need embeddings generated first via `embed`. `--format ids`
   is useful for piping session IDs into another command.
 - **`list`** is `search` without the free-text query — structured filters only.
-- **`show <id>`** resolves `<id>` as a **conversation** id first (the same
-  `/conv/<N>` namespace the dashboard uses), falling back to the
-  `discovered_sessions` scan-order index if no conversation matches.
+- **`show <id>`** resolves `<id>` as a full conversation name first (for
+  example `20261208-3568`), then — when it is all digits — a **conversation**
+  id (the same `/conv/<N>` namespace the dashboard uses), falling back to the
+  `discovered_sessions` scan-order index if no conversation matches. Any other
+  input exits 1 with `No conversation found named "<id>".`
 - **`jsonl <conv-id>`** prints the on-disk transcript path for a conversation id,
   or reports `expired` (path derivable but file missing) / `unknown` (no
   `claude_session_id` recorded) — use `--json` to read the `status` field

@@ -101,7 +101,7 @@ export function registerConversationsCommands(program: Command): void {
   // ── show ────────────────────────────────────────────────────────────────────
   conversations
     .command('show <id>')
-    .description('Show detailed information for a session by ID')
+    .description('Show details for a conversation by id or full name (falls back to a discovered-session id)')
     .option('--json', 'Output as JSON')
     .action((id: string, opts: { json?: boolean }) => showAction(id, opts));
 
