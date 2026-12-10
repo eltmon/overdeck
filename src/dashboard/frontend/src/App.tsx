@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { Toaster, toast } from 'sonner';
-import { capture } from './lib/telemetry';
+import { capture, capturePageview } from './lib/telemetry';
 import { useVisualViewportVars } from './lib/visualViewport';
 import { fetchWithTimeout } from './lib/apiFetch';
 import { dashboardMutationJsonHeaders } from './lib/wsTransport';
@@ -427,14 +427,19 @@ export default function App() {
     const denyExperimental = experimentalFeaturesKnown && !experimentalFeaturesEnabled;
     const nextTab = denyExperimental && isExperimentalTab(tab) ? 'home' : tab;
     setActiveTabState(nextTab);
-    // PAN-6143, PAN-6218: 'loop' and 'bots' are not in the telemetry contract's dashboard_tab
-    // list, and neither issue changes packages/; their views go uncounted.
-    if (nextTab !== 'loop' && nextTab !== 'bots') capture('dashboard_tab_viewed', { tab: nextTab });
+    capture('dashboard_tab_viewed', { tab: nextTab });
+    capturePageview(nextTab);
     const path = TAB_PATHS[nextTab];
     if (window.location.pathname !== path) {
       window.history.pushState({ tab: nextTab }, '', path);
     }
   }, [experimentalFeaturesEnabled, experimentalFeaturesKnown]);
+
+  // PAN-6357: setActiveTab does not run on first load; count the initial tab once.
+  const initialTabRef = useRef(activeTab);
+  useEffect(() => {
+    capturePageview(initialTabRef.current);
+  }, []);
 
   useEffect(() => {
     if (!experimentalFeaturesKnown) return;
