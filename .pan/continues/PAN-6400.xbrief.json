@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6400",
   "created": "2026-12-10T18:24:07.823Z",
-  "updated": "2026-12-10T18:46:17.486Z",
+  "updated": "2026-12-10T18:48:05.418Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -244,9 +244,26 @@
       "doneAt": "2026-12-10T18:45:54.706Z"
     },
     "cli-verbs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6400",
-      "claimedAt": "2026-12-10T18:46:17.486Z"
+      "claimedAt": "2026-12-10T18:46:17.486Z",
+      "doneAt": "2026-12-10T18:48:05.417Z"
+    },
+    "cli-verbs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:48:05.417Z"
+    },
+    "cli-verbs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:48:05.417Z"
+    },
+    "cli-verbs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:48:05.417Z"
+    },
+    "cli-verbs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T18:48:05.417Z"
     }
   }
 }
