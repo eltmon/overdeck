@@ -2768,7 +2768,14 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    In the All projects deck it reads "All projects / <pane label>", "All
    projects / N conversations side by side" with two or more leaves, and just
    "All projects" with no active pane. Every other route shows
-   `TAB_TITLES[activeTab]` alone.
+   `TAB_TITLES[activeTab]` alone. PAN-6385: on a project deck or the No-project
+   deck, when the active pane is an agent pane whose conversation is in
+   `['conversations']`, the first segment is that conversation's effective
+   project name (`resolveEffectiveProjectKey`, from `projectsData.ts`) or "No
+   project" instead of the deck label, so the crumb agrees with the header's
+   project chip and changes when the conversation is moved. It falls back to
+   the deck label when the conversation or the registered projects are not
+   resolvable yet. The All projects crumb is unchanged.
 2. **Search box.** It opens the command palette (scope `all`), the same as
    `Ctrl K` / `⌘K`; `/` still opens the search modal. Its text is
    `PALETTE_SEARCH_PLACEHOLDER` and its keycap is `paletteKeycap()`, both in

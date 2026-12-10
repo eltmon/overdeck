@@ -72,7 +72,12 @@ pan conversations enrich [ids...] [--tier <n>] [--deep] [--full] [--upgrade] [--
   example `20261208-3568`), then — when it is all digits — a **conversation**
   id (the same `/conv/<N>` namespace the dashboard uses), falling back to the
   `discovered_sessions` scan-order index if no conversation matches. Any other
-  input exits 1 with `No conversation found named "<id>".`
+  input exits 1 with `No conversation found named "<id>".` For a resolved
+  conversation it also prints a `Project` line (`<name> (<key>) ·
+  assigned|from folder`, plus `folder outside project (<path>)` when it
+  applies, or `—` with no effective project) and `--json` adds
+  `conversation.projectKey` (the stored override) and `conversation.project`
+  (the same shape, or `null`).
 - **`jsonl <conv-id>`** prints the on-disk transcript path for a conversation id,
   or reports `expired` (path derivable but file missing) / `unknown` (no
   `claude_session_id` recorded) — use `--json` to read the `status` field
@@ -149,4 +154,8 @@ pan conversations enrich [ids...] [--tier <n>] [--deep] [--full] [--upgrade] [--
   `enrich` prompts for confirmation unless `--yes` is passed. `--tier 3`
   (`--deep`) and `--full` are the expensive, most-thorough options.
 - **`current`** is deterministic — it reads the current process's own recorded
-  session identity, it does not scan or guess.
+  session identity, it does not scan or guess. It also prints a `Project` line
+  (`<name> (<key>) · assigned|from folder`, plus
+  `folder outside project (<path>)` when it applies, or `—` with no effective
+  project) and `--json` adds a top-level `project` field (the same shape, or
+  `null`).
