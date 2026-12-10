@@ -128,7 +128,12 @@ describe('ChatMarkdown relative links (PAN-5337)', () => {
     expect(document.querySelector('a[href="fort3d.md"]')).toBeNull();
 
     fireEvent.click(link);
-    expect(deck.openBeside).toHaveBeenCalledWith({ rootId: 'project:p', path: 'docs/fort3d.md', preview: true });
+    expect(deck.openBeside).toHaveBeenCalledWith({
+      rootId: 'project:p',
+      path: 'docs/fort3d.md',
+      preview: true,
+      view: 'preview',
+    });
 
     // The :12 suffix survives react-markdown's urlTransform hop into the real href.
     const linkWithLine = screen.getByRole('link', { name: 'At' });
