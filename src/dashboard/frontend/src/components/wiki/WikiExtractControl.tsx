@@ -1,10 +1,10 @@
 // The wiki Extract button (PAN-6405, WI-4): sends "/okf extract" for the
-// page shown, to the conversation beside the tab or (once
-// extract-control-new-conversation lands) to a new conversation opened
-// beside it. Renders nothing outside a project's configured OKF bundle.
+// page shown, to the conversation beside the tab or to a new conversation
+// opened beside it. Renders nothing outside a project's configured OKF
+// bundle.
 
 import { useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import type { Conversation } from '../CommandDeck/ConversationList'
 import { fetchRegisteredProjects } from '../CommandDeck/UnknownProjectState'
@@ -13,6 +13,9 @@ import { enqueueConversationSend } from '../../lib/composerSendQueue'
 import { sendConversationMessage } from '../../lib/composerSend'
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu'
 import { useHomeSkillStates } from '../home/useHomeSkillStates'
+import { useConfirm } from '../DialogProvider'
+import { openConversationBeside } from '../Stage/openConversationInDeck'
+import { planNewConversation, postNewConversation, type NewConversationPlan } from '../frame/deck/postNewConversation'
 import { extractMessage, projectKeyOfWikiRoot } from './extractMessage'
 import type { WikiSource } from './wikiSource'
 import { TOOL_BUTTON } from './WikiView'
@@ -27,15 +30,22 @@ export interface WikiExtractControlProps {
 
 const NOT_EXTRACTABLE_TITLE = 'Open a page of the bundle to extract its topic.'
 const SKILL_OFF_TITLE = 'The okf skill is off for this project. Turn it on in Skills.'
+const FALLBACK_TITLE =
+  'The default model is out of usage, so the harness is not known. Use a conversation beside this tab, or try after the reset.'
+const NO_SKILL_HARNESS_TITLE =
+  'The default harness cannot run skills. Choose Claude Code or Codex as the default, or use a conversation beside this tab.'
 
 function samePath(a: string, b: string): boolean {
   return a.replace(/\/$/, '') === b.replace(/\/$/, '')
 }
 
-export function WikiExtractControl({ source, rootId, wikiPath, conversationBeside }: WikiExtractControlProps) {
+export function WikiExtractControl({ source, rootId, wikiPath, deckKey, conversationBeside }: WikiExtractControlProps) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [plan, setPlan] = useState<NewConversationPlan | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const queryClient = useQueryClient()
+  const confirm = useConfirm()
 
   const projectKey = projectKeyOfWikiRoot(rootId)
   const indexQuery = useQuery({ queryKey: ['wiki-index', source.key], queryFn: () => source.index() })
@@ -64,8 +74,23 @@ export function WikiExtractControl({ source, rootId, wikiPath, conversationBesid
 
   const disabledReason = okfOff ? SKILL_OFF_TITLE : indexQuery.isPending || !extractable ? NOT_EXTRACTABLE_TITLE : undefined
 
+  const newConvDisabledReason = plan?.fallbackFrom
+    ? FALLBACK_TITLE
+    : plan && extractMessage(title, plan.harness) === null
+      ? NO_SKILL_HARNESS_TITLE
+      : undefined
+
   function close() {
     setOpen(false)
+  }
+
+  function toggleMenu() {
+    if (open) {
+      close()
+      return
+    }
+    setPlan(planNewConversation(queryClient, { projectKey: projectKey ?? undefined }))
+    setOpen(true)
   }
 
   function handleSendTo(target: Conversation) {
@@ -85,6 +110,27 @@ export function WikiExtractControl({ source, rootId, wikiPath, conversationBesid
       .finally(() => setBusy(false))
   }
 
+  function handleNewConversation() {
+    if (!plan) return
+    const message = extractMessage(title, plan.harness)
+    if (message === null) return
+    void confirm({
+      title: 'Run Extract in a new conversation?',
+      message: `Starts a conversation on ${plan.model} in ${projectKey} and sends:\n\n${message}\n\nIt uses your plan like any other conversation.`,
+      confirmLabel: 'Start',
+    }).then((ok) => {
+      if (!ok) return
+      setBusy(true)
+      return postNewConversation(queryClient, { projectKey: projectKey ?? undefined, message })
+        .then((conv) => {
+          openConversationBeside(deckKey, conv.name, conv.title ?? `Extract: ${title}`)
+          void queryClient.invalidateQueries({ queryKey: ['conversations'] })
+        })
+        .catch((error: unknown) => toast.error(error instanceof Error ? error.message : String(error)))
+        .finally(() => setBusy(false))
+    })
+  }
+
   return (
     <span className="relative">
       <button
@@ -96,7 +142,7 @@ export function WikiExtractControl({ source, rootId, wikiPath, conversationBesid
         disabled={disabledReason !== undefined}
         title={disabledReason}
         className={TOOL_BUTTON}
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggleMenu}
       >
         Extract
       </button>
@@ -116,6 +162,17 @@ export function WikiExtractControl({ source, rootId, wikiPath, conversationBesid
                 {`Send to "${sendTarget.title ?? sendTarget.name}"`}
               </MenuItemButton>
             ) : null}
+            <MenuItemButton
+              data-testid="wiki-extract-new"
+              disabled={busy || newConvDisabledReason !== undefined}
+              title={newConvDisabledReason}
+              onClick={() => {
+                close()
+                handleNewConversation()
+              }}
+            >
+              New conversation beside
+            </MenuItemButton>
           </MenuSurface>
         </>
       ) : null}
