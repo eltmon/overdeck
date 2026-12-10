@@ -285,3 +285,26 @@ describe('ClaudeAccountBanner pill (PAN-6362)', () => {
     expect(screen.queryByText('Show sessions')).toBeNull();
   });
 });
+
+describe('ClaudeAccountBanner section (PAN-6362)', () => {
+  it('renders nothing while no session is stranded', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([]) }));
+
+    renderBanner('section');
+
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
+    expect(screen.queryByTestId('claude-account-section')).toBeNull();
+  });
+
+  it('lists the rows as links with the move actions, always expanded', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([session()]) }));
+
+    renderBanner('section');
+
+    const region = await screen.findByRole('region', { name: 'Old Claude account' });
+    expect(within(region).getByRole('link', { name: 'PAN-1 · work · PAN-1' })).toHaveAttribute('href', '/issues/PAN-1');
+    expect(within(region).getByRole('button', { name: 'Move now' })).toBeInTheDocument();
+    expect(within(region).getByRole('button', { name: 'Move all to this account' })).toBeInTheDocument();
+    expect(screen.queryByTestId('claude-account-chip')).toBeNull();
+  });
+});

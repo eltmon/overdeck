@@ -214,7 +214,15 @@ export function ClaudeAccountBanner({ variant }: { variant: 'pill' | 'section' }
     <StrandedSessionList sessions={sessions} moving={moving} onMoveAll={() => void moveAll()} onMoveOne={(key) => void moveOne(key)} onNavigate={onNavigate} />
   );
 
-  if (variant === 'section') return null; // WI-2
+  if (variant === 'section') {
+    return (
+      <section aria-label="Old Claude account" data-testid="claude-account-section" className="mt-3 border-t border-border pt-3">
+        <div className="eyebrow mb-2">Old Claude account</div>
+        {list(() => {})}
+      </section>
+    );
+  }
+
   return (
     <div className="relative" ref={wrapperRef}>
       <button

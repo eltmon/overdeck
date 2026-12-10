@@ -227,6 +227,7 @@ export function AppChrome({
             <GitHubQuotaSection />
             <HealthSection title="Auto-resume"><DeaconPauseToggle /></HealthSection>
             <StoppedAgentsBanner variant="section" />
+            <ClaudeAccountBanner variant="section" />
             <HealthSection title="System controls">
               <CloisterStatusBar onOpenSettings={onOpenSettings} />
               <ShutdownSystemControl />
