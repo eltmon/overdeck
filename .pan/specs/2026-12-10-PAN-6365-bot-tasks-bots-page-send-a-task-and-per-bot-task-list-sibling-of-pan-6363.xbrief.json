@@ -4,17 +4,17 @@
     "created": "2026-12-10T02:29:44Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6365: Bot tasks: Bots page Send a task and per-bot task list (sibling of PAN-6363)",
-    "updated": "2026-12-10T02:31:36.085Z"
+    "updated": "2026-12-10T02:32:42.070Z"
   },
   "plan": {
     "id": "pan-6365",
     "title": "Bot tasks: Bots page Send a task and per-bot task list (sibling of PAN-6363)",
-    "status": "proposed",
+    "status": "running",
     "uid": "4c854b1a-7f0c-4d9d-abff-b6ed0b831f96",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-10T02:29:44Z",
-    "updated": "2026-12-10T02:31:36.085Z",
+    "updated": "2026-12-10T02:32:42.070Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6365",
@@ -565,5 +565,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
