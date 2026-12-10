@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6367",
   "created": "2026-12-10T02:56:28.250Z",
-  "updated": "2026-12-10T03:22:04.729Z",
+  "updated": "2026-12-10T03:23:14.773Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -130,9 +130,22 @@
       "doneAt": "2026-12-10T03:21:59.063Z"
     },
     "xai-worker-launch-proof": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6367",
-      "claimedAt": "2026-12-10T03:22:04.729Z"
+      "claimedAt": "2026-12-10T03:22:04.729Z",
+      "doneAt": "2026-12-10T03:23:14.772Z"
+    },
+    "xai-worker-launch-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T03:23:14.772Z"
+    },
+    "xai-worker-launch-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T03:23:14.772Z"
+    },
+    "xai-worker-launch-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T03:23:14.772Z"
     }
   }
 }
