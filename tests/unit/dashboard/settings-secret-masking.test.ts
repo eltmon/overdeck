@@ -47,6 +47,8 @@ vi.mock('fs/promises', async (importOriginal) => {
       throw error;
     }),
     writeFile: writeFileMock,
+    // PAN-6367: the save chmods config.yaml to 0600; the file here is in memory.
+    chmod: vi.fn(async () => undefined),
   };
 });
 vi.mock('../../../src/dashboard/server/services/settings-saved.js', () => ({ applySavedSettings: vi.fn(async () => undefined) }));
