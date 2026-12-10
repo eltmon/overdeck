@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T15:07:43Z · model: claude-opus-5-5 · open: 811_
+_Last sequenced: 2026-12-10T15:35:40Z · model: claude-opus-5-5 · open: 811_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -487,7 +487,7 @@ _Last sequenced: 2026-12-10T15:07:43Z · model: claude-opus-5-5 · open: 811_
 | 447 | PAN-5562 | M | medium | ok |  |  | pan cost today/week/month/report read dead per-day files and print $0; budgets never accrue; Costs page Event Count wrong. |
 | 447 | PAN-5576 | S | medium | ok |  |  | Moonshine, the default dictation provider, has no sidecar on npm installs; pan install builds only in a source checkout. |
 | 448 | PAN-5264 | M | medium | ok |  |  | Attribute the app-rest GitHub caller (1,422 untraced App REST calls/hour), then cut the largest path. |
-| 449 | PAN-5340 | S | medium | ok |  |  | A Preview link to another Markdown file should open it in Preview, not Edit. Follows PAN-5337. |
+| 449 | PAN-5340 | S | medium | needs-refinement |  |  | Superseded by in-pipeline PAN-6389 (same Preview-link-opens-in-Edit bug); close as duplicate when PAN-6389 merges. |
 | 450 | PAN-5440 | L | medium | ok |  |  | React Compiler burn-down for all remaining components: 78 skips in 42 files, 288 memo sites. Largest group; do last. |
 | 451 | PAN-5557 | S | medium | ok |  |  | pan up on Linux treats the overdeck CLI in ~/.local/bin as the desktop app, prints a false launch and skips its own startup path. |
 | 452 | PAN-3616 | S | medium | ok |  |  | Planned deploy restarts show the alarm-toned Reconnecting banner; use the lifecycle signal for calm 'updating' copy. |
@@ -1146,7 +1146,7 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T15:07:43Z",
+  "generatedAt": "2026-12-10T15:35:40Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 811,
@@ -7345,11 +7345,11 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "rank": 449,
       "size": "S",
       "importance": "medium",
-      "score": 50,
-      "condition": "ok",
+      "score": 30,
+      "condition": "needs-refinement",
       "dependsOn": [],
-      "why": "A Preview link to another Markdown file should open it in Preview, not Edit. Follows PAN-5337.",
-      "rationale": "Rank kept; its only dependency PAN-5337 closed, so the dependsOn entry is removed and it is now unblocked.",
+      "why": "Superseded by in-pipeline PAN-6389 (same Preview-link-opens-in-Edit bug); close as duplicate when PAN-6389 merges.",
+      "rationale": "Rank kept, but marked needs-refinement and scored lower because PAN-6389, now in the pipeline, states it supersedes this issue; picking it up would duplicate that work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12757,6 +12757,13 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.85
+    },
+    {
+      "from": "PAN-6389",
+      "to": "PAN-5340",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
     },
     {
       "from": "PAN-6389",
