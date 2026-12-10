@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6367",
   "created": "2026-12-10T02:56:28.250Z",
-  "updated": "2026-12-10T03:31:29.239Z",
+  "updated": "2026-12-10T03:31:30.591Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -200,6 +200,11 @@
     "settings-xai-provider-row.ac3": {
       "status": "completed",
       "doneAt": "2026-12-10T03:31:29.238Z"
+    },
+    "docs-grok-xai-api": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6367",
+      "claimedAt": "2026-12-10T03:31:30.591Z"
     }
   }
 }
