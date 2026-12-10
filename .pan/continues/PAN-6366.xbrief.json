@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6366",
   "created": "2026-12-10T02:40:24.603Z",
-  "updated": "2026-12-10T02:51:42.392Z",
+  "updated": "2026-12-10T02:51:43.547Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -198,6 +198,11 @@
     "docs-mcp.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T02:51:42.391Z"
+    },
+    "docs-bots": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6366",
+      "claimedAt": "2026-12-10T02:51:43.547Z"
     }
   }
 }
