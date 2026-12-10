@@ -118,6 +118,12 @@ async function doProbe(
   apiKey: string,
   model: string,
 ): Promise<ProbeResult> {
+  if (provider.name === 'xai') {
+    // PAN-6367: Grok 4.x reasons before answering, so a one-token prompt can outlast the
+    // probe timeout; listing models proves network and auth for free.
+    return probeModelsEndpoint(provider, apiKey);
+  }
+
   // Nous Portal and DashScope route through the local OpenAI-compatible proxy
   // sidecar at 127.0.0.1:12436. Without this, the probe runs before the proxy
   // is booted on the first spawn after every dashboard restart and surfaces a

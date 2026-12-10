@@ -106,3 +106,47 @@ describe('provider health Nous probe path (PAN-1168)', () => {
     );
   });
 });
+
+describe('provider health xAI probe path (PAN-6367)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    invalidateProbeCache('xai');
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    invalidateProbeCache('xai');
+    vi.useRealTimers();
+  });
+
+  it('probes xAI with GET /v1/models and no local proxy', async () => {
+    const fetchMock = vi.fn(async () => new Response('{"data":[]}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(probeProvider(PROVIDERS.xai, 'xai-test', 'grok-4.7')).resolves.toEqual({ ok: true });
+
+    expect(proxyMocks.ensureOpenAICompatibleProxyRunning).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.x.ai/v1/models',
+      expect.objectContaining({
+        method: 'GET',
+        headers: expect.objectContaining({ Authorization: 'Bearer xai-test' }),
+      }),
+    );
+  });
+
+  it('classifies an xAI 401 as an auth failure without posting a message', async () => {
+    const fetchMock = vi.fn(async () => new Response('{"error":{"message":"bad key"}}', { status: 401 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(probeProvider(PROVIDERS.xai, 'xai-bad', 'grok-4.7')).resolves.toMatchObject({
+      ok: false,
+      kind: 'auth',
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith('https://api.x.ai/v1/models', expect.objectContaining({ method: 'GET' }));
+    expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining('/messages'), expect.anything());
+  });
+});
