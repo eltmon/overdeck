@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { describe, expect, it } from 'vitest';
 
-import { CONFIGURABLE_PROVIDERS, CONFIGURABLE_PROVIDER_SET } from '../configurable-providers.js';
+import { CONFIGURABLE_PROVIDERS, CONFIGURABLE_PROVIDER_SET, KEY_ONLY_PROVIDERS } from '../configurable-providers.js';
 import { PROVIDERS } from '../providers.js';
 
 const readSource = (relative: string): string =>
@@ -18,7 +18,7 @@ describe('CONFIGURABLE_PROVIDERS', () => {
   // variables only. No config.yaml key and no merge branch can put them in
   // enabledProviders, so a "not enabled in Settings › Providers" warning about
   // them can never be cleared.
-  it.each(['xai', 'groq', 'cerebras', 'mistral', 'quantumllama'])(
+  it.each(['groq', 'cerebras', 'mistral', 'quantumllama'])(
     'excludes %s, which has no enable control',
     (provider) => {
       expect(provider in PROVIDERS).toBe(true);
@@ -38,9 +38,12 @@ describe('CONFIGURABLE_PROVIDERS', () => {
   it('matches every provider the config merge can enable', () => {
     // Each configurable provider must have a branch in merge.ts that can add it
     // to enabledProviders — otherwise the toggle exists but does nothing.
+    // Key-only providers are enabled by one loop over KEY_ONLY_PROVIDERS (PAN-6367).
     const merge = readSource('../config-yaml/merge.ts');
+    const looped = new Set<string>(merge.includes('of KEY_ONLY_PROVIDERS') ? KEY_ONLY_PROVIDERS : []);
     const unmergeable = CONFIGURABLE_PROVIDERS.filter(
-      (provider) => !merge.includes(`enabledProviders.add('${provider}')`) && !merge.includes(`'${provider}'`),
+      (provider) =>
+        !looped.has(provider) && !merge.includes(`enabledProviders.add('${provider}')`) && !merge.includes(`'${provider}'`),
     );
     expect(unmergeable, `no merge branch enables: ${unmergeable.join(', ')}`).toEqual([]);
   });

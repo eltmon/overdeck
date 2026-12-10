@@ -4,9 +4,8 @@
  * `models.providers` in config.yaml and Settings › Providers both accept
  * exactly these ids. `PROVIDERS` in `src/lib/providers.ts` is a larger set —
  * it also carries providers reachable only through environment variables
- * (xai, groq, cerebras, mistral, quantumllama), which have no YAML key, no
- * merge branch that can put them in `enabledProviders`, and no Settings
- * toggle.
+ * (groq, cerebras, mistral, quantumllama), which have no YAML key, no merge
+ * branch and no Settings toggle.
  *
  * The fitness checker's `provider-not-enabled` warning must be scoped to this
  * set. Pointing an operator at "Settings › Providers" for a provider with no
@@ -27,6 +26,7 @@ export const CONFIGURABLE_PROVIDERS = [
   'openrouter',
   'nous',
   'dashscope',
+  'xai',
   'meta',
   'opencode',
   'opencode-go',
@@ -36,3 +36,9 @@ export const CONFIGURABLE_PROVIDERS = [
 export type ConfigurableProvider = (typeof CONFIGURABLE_PROVIDERS)[number];
 
 export const CONFIGURABLE_PROVIDER_SET: ReadonlySet<string> = new Set(CONFIGURABLE_PROVIDERS);
+
+/**
+ * PAN-6367: configurable providers whose `models.providers.<id>` entry carries only
+ * enabled, harness and api_key (no auth, no plan). config-yaml/merge.ts reads them in one loop.
+ */
+export const KEY_ONLY_PROVIDERS = ['minimax', 'zai', 'kimi', 'openrouter', 'mimo', 'nous', 'dashscope', 'xai'] as const satisfies readonly ConfigurableProvider[];

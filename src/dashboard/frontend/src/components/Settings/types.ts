@@ -31,6 +31,7 @@ export interface ProvidersConfig {
   openrouter: boolean;
   nous: boolean;
   dashscope: boolean;
+  xai?: boolean;
   opencode?: boolean;
   "opencode-go"?: boolean;
   grok?: boolean;
@@ -71,6 +72,7 @@ export interface ApiKeysConfig {
   openrouter?: string;
   nous?: string;
   dashscope?: string;
+  xai?: string;
   /** PAN-4369: TypeSafe console key or OpenCode Zen key for the optional Jev client. */
   typesafe?: string;
 }

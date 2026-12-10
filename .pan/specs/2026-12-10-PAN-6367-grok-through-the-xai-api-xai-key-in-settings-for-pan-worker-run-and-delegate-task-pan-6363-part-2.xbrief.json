@@ -1,0 +1,894 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-10T02:40:25Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6367: Grok through the xAI API: xAI key in Settings for pan worker run and delegate_task (PAN-6363 Part 2)",
+    "updated": "2026-12-10T02:53:14.363Z"
+  },
+  "plan": {
+    "id": "pan-6367",
+    "title": "Grok through the xAI API: xAI key in Settings for pan worker run and delegate_task (PAN-6363 Part 2)",
+    "status": "running",
+    "uid": "23fabd39-467e-4758-809c-de054cbdc46e",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-10T02:40:25Z",
+    "updated": "2026-12-10T02:53:14.363Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6367",
+        "label": "PAN-6367",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6363",
+        "label": "PAN-6363 (parent)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6376",
+        "label": "PAN-6376 (sibling: Bots page entry)",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6367.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "xai",
+      "grok",
+      "providers",
+      "settings",
+      "pi",
+      "workers",
+      "secrets"
+    ],
+    "narratives": {
+      "Problem": "No xAI key can reach a spawned agent today. getProviderEnvForModel reads config.apiKeys from config-yaml, and config-yaml has no xai key in its schema, merge or environment fallback, so pan worker run --model grok-4.7 fails with 'No API key configured for xAI (Grok)'. Settings → Providers has no xAI API row, settings-api.ts neither loads nor saves an xai key, and the Settings save writes config.yaml with the default (world-readable) file mode. The pre-spawn probe posts an Anthropic-messages request to a reasoning model, and launchers do not unset an inherited XAI_API_KEY.",
+      "Proposal": "Make xai a key-only configurable provider: first fold the identical per-provider blocks in config-yaml/merge.ts and the two key maps in schema.ts (both files are at their line caps), then add xai to CONFIGURABLE_PROVIDERS, the key-only list, the ApiKeyName union and the XAI_API_KEY environment fallback. Load and save api_keys.xai through settings-api.ts and write config.yaml with mode 0600. Add XAI_API_KEY to the launcher unset list, probe xai with GET /v1/models, provision grok-4.3 for pi, add an xai case to the Settings Test route and an 'xAI API (Grok)' row (harness choice pi only) in Settings → Providers. Prove the route end to end on a clean OVERDECK_HOME with the real save and config load, prove a Grok Build agent never sees XAI_API_KEY, and document the route in configuration/harnesses.mdx.",
+      "NonGoals": "- The Bots page and Connect a bot 'Grok through the xAI API' entry (moved to PAN-6376); this issue must not edit BotsPage.tsx, BotRow.tsx, botSnippets.ts or ConnectBotDialog.tsx.\n- Any change to the Grok Build (grok) provider, the grok harness or the four grok/* model ids.\n- Any change to bot tasks (PAN-6363 family) or Grok Bot.\n- Offering harnesses other than pi for xai in Settings, or verifying claude-code/ohmypi/codex against api.x.ai.\n- Listing xai models in the conversation or agent model pickers (settings-model-catalog.ts).\n- Changing POST /api/settings/validate-api-key.\n- Removing or changing the legacy src/lib/settings.ts settings.json loader.\n- Changing how provider keys appear in agent launcher scripts.\n- A new secret store, Session Vault use, or OS keychain.\n- New HTTP routes, MCP tools or CLI flags.\n- Raising any row in scripts/file-size-allowlist.txt."
+    },
+    "autoDecisions": [
+      {
+        "summary": "'Overdeck's secret store' means the existing provider-key path: api_keys.xai in $OVERDECK_HOME/config.yaml, masked by GET /api/settings, $VAR references kept, environment-only keys never written.",
+        "rationale": "Every other provider key in Settings uses this path (settings-api.ts, PAN-5695/5738/5746); the Session Vault in src/lib/vault syncs conversation state and holds no provider keys."
+      },
+      {
+        "summary": "The Settings save writes config.yaml with mode 0600 and chmods an existing file to 0600.",
+        "rationale": "settings-api.ts line 818 writes with no mode, so a clean home gets a world-readable key file; the store only counts as secret with this fix."
+      },
+      {
+        "summary": "Default Grok model for docs, tests and examples is grok-4.7.",
+        "rationale": "It is the only frontier-class xai id in model-capability-class.ts and is already XAI_DEFAULT_MODEL in botSnippets.ts."
+      },
+      {
+        "summary": "Fold the seven identical key-only provider blocks and the legacy key blocks in config-yaml/merge.ts, and the two key maps in schema.ts, in a separate behavior-preserving item before adding xai.",
+        "rationale": "merge.ts (1045/1045) and schema.ts (1114/1114) have no line headroom and agents may not raise allowlist rows; a fold is the smallest extraction and existing tests pin its behavior."
+      },
+      {
+        "summary": "Settings offers only the pi harness for xai.",
+        "rationale": "pi is the built-in default and the only harness verified against xAI here; other choices would write unverified configs."
+      },
+      {
+        "summary": "Probe xai and test its key with GET https://api.x.ai/v1/models instead of a prompt.",
+        "rationale": "Grok 4.x reasons before answering; provider-health.ts already routes nous and dashscope to the models endpoint for the same timeout reason, and listing models spends no tokens."
+      },
+      {
+        "summary": "The xai key works whether or not the xAI toggle is on, and entering a key does not auto-enable the provider.",
+        "rationale": "Matches every key-only provider: the legacy api_keys merge sets the key regardless of the toggle, and handleApiKeyChange never touches the toggle."
+      },
+      {
+        "summary": "Move issue goal 3 (Bots page and Connect a bot entry) to the new sibling issue PAN-6376, blocked by PAN-6367 and PAN-6365.",
+        "rationale": "It is frontend-only with no acceptance bullet, it edits BotsPage.tsx which PAN-6365 (in progress) also edits, it belongs next to PAN-6365's 'Send a task' UI, and including it puts the plan at 28 files, over the 25-file plan lint."
+      },
+      {
+        "summary": "The live run with a real xAI key is a post-merge checkpoint for the lead conversation or operator, not a work-agent gate.",
+        "rationale": "CI and work agents have no xAI key and must not ask the operator for one; WI-7's test proves every link from the Settings save to the pi launcher export."
+      },
+      {
+        "summary": "Add grok-4.3 to pi provisioning for the xai provider.",
+        "rationale": "Installed pi 1.9.0 ships grok-4.3 (so nothing is written there), but an older pi without it would fuzzy-match another provider's model; the provisioning reads the installed catalog first, so the row is safe."
+      }
+    ],
+    "items": [
+      {
+        "id": "fold-config-key-blocks",
+        "title": "Fold the key-only provider blocks in config-yaml merge.ts and schema.ts (no behavior change)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T02:40:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6367",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "xai-configurable-provider",
+            "settings-xai-key-save",
+            "xai-worker-launch-proof"
+          ],
+          "files_scope": [
+            "src/lib/configurable-providers.ts",
+            "src/lib/config-yaml/schema.ts",
+            "src/lib/config-yaml/merge.ts",
+            "src/lib/__tests__/configurable-providers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/config-yaml.test.ts src/lib/config-yaml/__tests__ src/lib/__tests__/configurable-providers.test.ts",
+            "bash scripts/lint-file-size.sh",
+            "bash scripts/lint-source-introspection.sh",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tests/lib/config-yaml.test.ts, src/lib/config-yaml/__tests__ and configurable-providers.test.ts pass; no config-yaml test file is edited",
+            "file-size guard passed",
+            "source-introspection guard passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Add KEY_ONLY_PROVIDERS = ['minimax','zai','kimi','openrouter','mimo','nous','dashscope'] (satisfies readonly ConfigurableProvider[]) to src/lib/configurable-providers.ts. In schema.ts add `export type ApiKeyName = 'openai' | 'voyage' | 'google' | 'minimax' | 'zai' | 'kimi' | 'mimo' | 'openrouter' | 'nous' | 'dashscope' | 'quantumllama' | 'typesafe';` and replace the YAML api_keys block (search '/** Legacy API keys (for backward compatibility) */') and the normalized apiKeys block (search '/** API keys by provider */') with Partial<Record<ApiKeyName, string>>. In merge.ts replace the seven blocks from '// MiniMax' to the end of '// Alibaba DashScope' with one loop over KEY_ONLY_PROVIDERS (normalizeProviderConfig, applyProviderHarness, enable + resolveEnvVar(api_key), else explicitlyDisabled.add when providers[provider] !== undefined), and replace the openai, google and key-only legacy blocks inside `if (config.api_keys) {` with one loop over ['openai','google', ...KEY_ONLY_PROVIDERS] that sets result.apiKeys[provider] = resolveEnvVar(key) and enables unless explicitlyDisabled; keep voyage and typesafe as they are. Exact before/after code is in the PRD. The 'matches every provider the config merge can enable' case in src/lib/__tests__/configurable-providers.test.ts greps merge.ts for each provider id; after the fold the key-only ids are no longer literals there, so change that case to also accept providers in KEY_ONLY_PROVIDERS when merge.ts contains 'of KEY_ONLY_PROVIDERS' (import KEY_ONLY_PROVIDERS; add no new readFile/readFileSync call with a .ts literal, or scripts/lint-source-introspection.sh fails). No other test file changes in this item."
+        },
+        "items": [
+          {
+            "id": "fold-config-key-blocks.ac1",
+            "title": "Given the fold is applied, when `npx vitest run tests/lib/config-yaml.test.ts src/lib/config-yaml/__tests__` runs with no file under those paths edited, then every test passes (dashscope providers block, legacy dashscope key with the toggle off, harness normalization).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fold-config-key-blocks.ac2",
+            "title": "`wc -l` reports src/lib/config-yaml/merge.ts below 1045 lines and src/lib/config-yaml/schema.ts below 1114 lines, and `bash scripts/lint-file-size.sh` exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fold-config-key-blocks.ac3",
+            "title": "The diff of merge.ts contains exactly one `for (const provider of KEY_ONLY_PROVIDERS)` loop in the models.providers branch and the per-provider `// MiniMax` … `// Alibaba DashScope` blocks are removed; xai does not appear in this item's diff.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fold-config-key-blocks.ac4",
+            "title": "src/lib/__tests__/configurable-providers.test.ts passes with its merge-branch case accepting KEY_ONLY_PROVIDERS through the loop, and `bash scripts/lint-source-introspection.sh` exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "xai-configurable-provider",
+        "title": "Make xai a configurable provider: config-yaml types, Settings types, brand and Settings row",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T02:40:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6367",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "xai-env-key-fallback",
+            "settings-xai-key-save",
+            "xai-worker-launch-proof",
+            "settings-test-xai-key",
+            "settings-xai-provider-row"
+          ],
+          "files_scope": [
+            "src/lib/configurable-providers.ts",
+            "src/lib/config-yaml/schema.ts",
+            "src/dashboard/frontend/src/components/Settings/types.ts",
+            "src/dashboard/frontend/src/components/shared/branding/index.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ProviderManagementSection.tsx",
+            "src/lib/config-yaml/__tests__/xai-api-key.test.ts",
+            "src/lib/__tests__/configurable-providers.test.ts",
+            "src/lib/agents/__tests__/tier-fitness.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/config-yaml/__tests__/xai-api-key.test.ts tests/lib/config-yaml.test.ts src/lib/__tests__/configurable-providers.test.ts src/lib/agents/__tests__/tier-fitness.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "xai-api-key.test.ts, config-yaml.test.ts, configurable-providers.test.ts and tier-fitness.test.ts pass",
+            "typecheck completes without errors (frontend Provider union includes xai)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add 'xai' to CONFIGURABLE_PROVIDERS and KEY_ONLY_PROVIDERS (after 'dashscope') and rewrite the header comment so xai is no longer called environment-only. Add 'xai' to ApiKeyName in schema.ts (the WI-1 merge loops then read models.providers.xai and api_keys.xai). Frontend types.ts: ProvidersConfig gets `xai?: boolean;`, ApiKeysConfig gets `xai?: string;`. branding/index.tsx: import Zap from lucide-react and add `xai: { id: 'xai', label: 'xAI API', color: '#475569', Icon: Zap }` to PROVIDER_BRANDS (no xAI logo artwork). ProviderManagementSection.tsx: add `{ id: 'xai', name: 'xAI API (Grok)', placeholder: 'xai-...' },` to PROVIDERS after the dashscope row (configurable-providers.test.ts 'is exactly the set Settings › Providers renders a control for' requires the row in the same commit). Remove 'xai' from the 'excludes %s, which has no enable control' it.each in src/lib/__tests__/configurable-providers.test.ts and from the 'stays silent for %s' it.each in src/lib/agents/__tests__/tier-fitness.test.ts (groq, cerebras, mistral, quantumllama stay). Write src/lib/config-yaml/__tests__/xai-api-key.test.ts with the four mergeConfigs cases in the PRD."
+        },
+        "items": [
+          {
+            "id": "xai-configurable-provider.ac1",
+            "title": "Given models.providers.xai = { enabled: true, api_key: 'xai-test-key' }, when mergeConfigs runs, then enabledProviders has 'xai' and apiKeys.xai returns 'xai-test-key'; with { enabled: true, harness: 'pi' } providerHarnesses.xai returns 'pi'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xai-configurable-provider.ac2",
+            "title": "Given models.providers.xai: false and api_keys.xai: 'xai-test-key', when mergeConfigs runs, then apiKeys.xai is 'xai-test-key' and enabledProviders does not have 'xai'; a '$PAN6367_XAI' reference resolves from the environment.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xai-configurable-provider.ac3",
+            "title": "configurable-providers.test.ts passes with xai in CONFIGURABLE_PROVIDERS and an 'xAI API (Grok)' row in ProviderManagementSection PROVIDERS; tier-fitness.test.ts passes with xai removed from the silent list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xai-configurable-provider.ac4",
+            "title": "`npm run typecheck` exits 0, and PROVIDER_BRANDS in branding/index.tsx contains an xai entry labeled 'xAI API'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "xai-env-key-fallback",
+        "title": "Read XAI_API_KEY from the environment as the xai key fallback",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:40:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6367",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/load.ts",
+            "src/lib/config-yaml/__tests__/xai-api-key.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/config-yaml/__tests__/xai-api-key.test.ts"
+          ],
+          "expected_outputs": [
+            "xai-api-key.test.ts passes including the environment fallback case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. In load.ts applyEnvironmentFallbacks, after the DashScope fallback (search `process.env.DASHSCOPE_API_KEY && !config.apiKeys.dashscope`), add: if process.env.XAI_API_KEY and config.apiKeys.xai is unset, set config.apiKeys.xai and enable 'xai' unless explicitlyDisabled. Add the environment case to xai-api-key.test.ts using a fresh temp OVERDECK_HOME without config.yaml (vi.hoisted pattern from src/lib/__tests__/settings-api-display.test.ts lines 8-20, or rmSync of the hoisted home's config.yaml) with vi.stubEnv('XAI_API_KEY', 'xai-env-key') and clearConfigCache()."
+        },
+        "items": [
+          {
+            "id": "xai-env-key-fallback.ac1",
+            "title": "Given no config.yaml and XAI_API_KEY=xai-env-key in the environment, when loadConfigSync runs after clearConfigCache, then config.apiKeys.xai returns 'xai-env-key' and enabledProviders has 'xai'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xai-env-key-fallback.ac2",
+            "title": "Given config.yaml holds api_keys.xai: 'xai-file-key' and XAI_API_KEY=xai-env-key, loadConfigSync returns apiKeys.xai 'xai-file-key' (the file wins).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-xai-key-save",
+        "title": "Load and save the xAI key through settings-api.ts and write config.yaml with mode 0600",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T02:40:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6367",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "xai-worker-launch-proof",
+            "grok-harness-isolation-proof"
+          ],
+          "files_scope": [
+            "src/lib/settings-api.ts",
+            "src/lib/__tests__/settings-api.test.ts",
+            "src/lib/agents/__tests__/xai-api-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/xai-api-route.test.ts src/lib/__tests__/settings-api.test.ts",
+            "bash scripts/lint-file-size.sh",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "xai-api-route.test.ts (save, mode, mask cases) and settings-api.test.ts pass",
+            "file-size guard passed (settings-api.ts at or below 1508 lines)",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In settings-api.ts: add 'xai' to MODEL_PROVIDERS; add `xai?: boolean` to ApiSettingsConfig.models.providers and `xai?: string` to ApiSettingsConfig.api_keys; add `xai: config.enabledProviders.has('xai')` to the loadSettingsApi providers map; add `xai: providerConfigForSave('xai', settings.models.providers.xai ?? false, settings, currentConfig)` to the save providers map and `xai: settings.api_keys.xai` to the save api_keys map; add 'xai' to the updateProviderApiKey provider union. Replace `await writeFile(configPath, doc.toString({ lineWidth: 120 }), 'utf-8');` with a write using `{ encoding: 'utf-8', mode: 0o600 }` followed by `await chmod(configPath, 0o600);` (import chmod from fs/promises). Add `xai: 'pi'` to the provider_default_harnesses toEqual in src/lib/__tests__/settings-api.test.ts ('exposes built-in provider harness defaults'). Create src/lib/agents/__tests__/xai-api-route.test.ts with a fresh temp OVERDECK_HOME set in vi.hoisted before any import (pattern: src/lib/__tests__/settings-api-display.test.ts lines 8-20, but write no config.yaml), XAI_API_KEY deleted from process.env, and the save/mode/mask cases; do not mock config-yaml or settings-api."
+        },
+        "items": [
+          {
+            "id": "settings-xai-key-save.ac1",
+            "title": "Given a clean OVERDECK_HOME, when the real updateProviderApiKey('xai', 'xai-test-0123456789') runs, then loadSettingsApi().api_keys.xai returns that key and config.yaml contains it under api_keys.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-xai-key-save.ac2",
+            "title": "After that save, statSync(config.yaml).mode & 0o777 equals 0o600; given a pre-existing config.yaml at mode 0o644, a second save leaves it at 0o600.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-xai-key-save.ac3",
+            "title": "maskSettingsSecrets(loadSettingsApi(), rawSecretReferences()) returns an api_keys.xai value that contains none of the saved key text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-xai-key-save.ac4",
+            "title": "loadSettingsApi().models.provider_default_harnesses returns xai: 'pi', and src/lib/__tests__/settings-api.test.ts passes with that entry added.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "launcher-unset-xai-key",
+        "title": "Unset an inherited XAI_API_KEY in every agent launcher",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:40:25Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6367",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/provider-env.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n \"'XAI_API_KEY'\" src/lib/agents/provider-env.ts",
+            "npx vitest run tests/lib/agents-auth-routing.test.ts"
+          ],
+          "expected_outputs": [
+            "grep prints one line inside PROVIDER_ENV_KEYS",
+            "tests/lib/agents-auth-routing.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add 'XAI_API_KEY', to PROVIDER_ENV_KEYS in src/lib/agents/provider-env.ts after 'DASHSCOPE_API_KEY',. getProviderExportsForModel then emits `unset XAI_API_KEY` before every launcher's exports and buildSpawnEnvForModel strips an inherited value."
+        },
+        "items": [
+          {
+            "id": "launcher-unset-xai-key.ac1",
+            "title": "getProviderExportsForModel('claude-sonnet-5-5') returns text containing the line `unset XAI_API_KEY` (asserted in xai-worker-launch-proof).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launcher-unset-xai-key.ac2",
+            "title": "Given process.env.XAI_API_KEY is set, buildSpawnEnvForModel('claude-sonnet-5-5') returns an env without XAI_API_KEY (asserted in xai-worker-launch-proof); `npx vitest run tests/lib/agents-auth-routing.test.ts` passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "probe-xai-models-endpoint",
+        "title": "Probe xai models with GET /v1/models before a spawn",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:40:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6367",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/provider-health.ts",
+            "src/lib/__tests__/provider-health.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/provider-health.test.ts"
+          ],
+          "expected_outputs": [
+            "src/lib/__tests__/provider-health.test.ts passes including the xai GET /v1/models cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In doProbe, directly before the nous/dashscope branch, add `if (provider.name === 'xai') return probeModelsEndpoint(provider, apiKey);` with the PRD's comment (no local proxy start). Add tests with a stubbed fetch and invalidateProbeCache('xai') between cases."
+        },
+        "items": [
+          {
+            "id": "probe-xai-models-endpoint.ac1",
+            "title": "Given fetch answers 200, probeProvider(PROVIDERS.xai, 'xai-test', 'grok-4.7') returns { ok: true } and fetch was called once with https://api.x.ai/v1/models, method GET and Authorization 'Bearer xai-test'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "probe-xai-models-endpoint.ac2",
+            "title": "Given fetch answers 401, probeProvider for xai returns ok: false with kind 'auth', and no request goes to a /messages URL.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pi-provision-grok-43",
+        "title": "Provision grok-4.3 for the pi xai provider",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-10T02:40:25Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6367",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/pi-models.ts",
+            "src/lib/__tests__/pi-models.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/pi-models.test.ts"
+          ],
+          "expected_outputs": [
+            "src/lib/__tests__/pi-models.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In provisionPlan case 'xai' add { id: 'grok-4.3', name: 'Grok 4.3' } after grok-4.7. Update pi-models.test.ts line 33 expectation to ['grok-build-0.1', 'grok-4.7', 'grok-4.3'] and add a grok-4.3 case."
+        },
+        "items": [
+          {
+            "id": "pi-provision-grok-43.ac1",
+            "title": "Given an unknown pi catalog (catalogDir: null), provisionPiProviderForModel('grok-build-0.1') writes xai model ids ['grok-build-0.1', 'grok-4.7', 'grok-4.3'] to models.json.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pi-provision-grok-43.ac2",
+            "title": "Given a catalog that ships grok-4.3 and grok-4.7, provisioning writes only grok-build-0.1; provisionPiProviderForModel('grok-4.3') with an unknown catalog writes a grok-4.3 entry with contextWindow 1000000.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "xai-worker-launch-proof",
+        "title": "End-to-end test: a Settings-saved xAI key reaches a pi Grok worker launcher on a clean OVERDECK_HOME",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T02:40:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6367",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/__tests__/xai-api-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/xai-api-route.test.ts"
+          ],
+          "expected_outputs": [
+            "xai-api-route.test.ts passes including the launch cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Add launch cases to src/lib/agents/__tests__/xai-api-route.test.ts (created by settings-xai-key-save). The file mocks only provider-health.js (validateProviderHealth resolves) and harness-binary.js (resolveHarnessBinary resolves '/usr/bin/pi', other exports from importOriginal). Clean home: the file's hoisted temp OVERDECK_HOME with config.yaml removed in beforeEach, process.env.XAI_API_KEY deleted, clearConfigCache(). Save the key with the real updateProviderApiKey('xai', \"xai-e2e-'quote\"), then assert resolveHarness({ model: 'grok-4.7' }) === 'pi', getProviderExportsForModel('grok-4.7', 'pi') contains `unset XAI_API_KEY` before `export XAI_API_KEY='xai-e2e-'\\''quote'`, piFamilyProviderForModel('grok-4.7', 'pi') === 'xai', and getProviderExportsForModel('claude-sonnet-5-5') has no export XAI_API_KEY. Do not mock loadConfigSync. Also assert that with process.env.XAI_API_KEY set, buildSpawnEnvForModel('claude-sonnet-5-5') returns an env without XAI_API_KEY."
+        },
+        "items": [
+          {
+            "id": "xai-worker-launch-proof.ac1",
+            "title": "Given only a key saved through the real updateProviderApiKey on a clean OVERDECK_HOME, resolveHarness({ model: 'grok-4.7' }) returns 'pi' and piFamilyProviderForModel('grok-4.7', 'pi') returns 'xai'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xai-worker-launch-proof.ac2",
+            "title": "getProviderExportsForModel('grok-4.7', 'pi') returns text where `unset XAI_API_KEY` precedes `export XAI_API_KEY='xai-e2e-'\\''quote'` (the saved key, shell-escaped).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xai-worker-launch-proof.ac3",
+            "title": "getProviderExportsForModel('claude-sonnet-5-5') contains `unset XAI_API_KEY` and no `export XAI_API_KEY` line, and buildSpawnEnvForModel('claude-sonnet-5-5') with XAI_API_KEY in process.env returns no XAI_API_KEY; the test file does not mock loadConfigSync or config-yaml.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "grok-harness-isolation-proof",
+        "title": "Test that a Grok Build agent never receives XAI_API_KEY when the key is saved in Settings",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T02:40:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6367",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/__tests__/xai-api-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/xai-api-route.test.ts src/lib/acp/__tests__/grok.test.ts"
+          ],
+          "expected_outputs": [
+            "xai-api-route.test.ts passes including the Grok Build isolation cases",
+            "src/lib/acp/__tests__/grok.test.ts passes unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Add cases to src/lib/agents/__tests__/xai-api-route.test.ts: after the real updateProviderApiKey('xai', 'xai-settings-key') on the clean home, process.env.XAI_API_KEY is still undefined (a Settings save never puts the key into the dashboard environment the Grok ACP host inherits) and buildGrokAcpSpawnInput(null, '/tmp/x').env has no XAI_API_KEY; then with vi.stubEnv('XAI_API_KEY', 'xai-env-key') the spawn env still has no XAI_API_KEY; and getHarnessBehavior('grok').launchCommandKind === 'acp-host' (spawn-prep then builds no provider env or exports, spawn-prep.ts lines 717 and 728). src/lib/acp/grok.ts and grok.test.ts do not change."
+        },
+        "items": [
+          {
+            "id": "grok-harness-isolation-proof.ac1",
+            "title": "Given an xAI key saved through the real Settings save, process.env.XAI_API_KEY stays undefined and buildGrokAcpSpawnInput(null, cwd).env contains no XAI_API_KEY property.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-harness-isolation-proof.ac2",
+            "title": "Given XAI_API_KEY is also set in process.env, buildGrokAcpSpawnInput(null, cwd).env still contains no XAI_API_KEY property.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-harness-isolation-proof.ac3",
+            "title": "getHarnessBehavior('grok').launchCommandKind returns 'acp-host', and the diff leaves src/lib/acp/grok.ts unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-test-xai-key",
+        "title": "Add an xai case to POST /api/settings/test-api-key that lists models",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:40:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6367",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/settings.ts",
+            "tests/unit/dashboard/settings-secret-masking.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/settings-secret-masking.test.ts",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "tests/unit/dashboard/settings-secret-masking.test.ts passes including the xai cases",
+            "file-size guard passed (routes/settings.ts at or below 1104 lines)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-9",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. In postTestApiKeyRoute add `case 'xai':` before `default:` that fetches `${PROVIDERS.xai.baseUrl}/models` with Authorization Bearer <stored key>, sets success = !model || ids.includes(model), response `${ids.length} models listed`, error 'Model not found: <model>' on a missing model, 'Invalid API key' on 401/403, else 'HTTP <status>: …'; network errors as 'Network error: …'. No new route. Add masking-test cases seeding api_keys.xai with a CANARY value."
+        },
+        "items": [
+          {
+            "id": "settings-test-xai-key.ac1",
+            "title": "Given api_keys.xai holds a CANARY key, GET /api/settings returns api_keys.xai masked with no CANARY text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-test-xai-key.ac2",
+            "title": "When POST /api/settings/test-api-key { provider: 'xai', apiKey: <mask> } runs with fetch answering { data: [{ id: 'grok-4.7' }] }, then fetch receives https://api.x.ai/v1/models with 'Bearer <stored key>' and the body returns success: true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-test-xai-key.ac3",
+            "title": "With model: 'grok-9' the route returns success: false and error 'Model not found: grok-9'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-xai-provider-row",
+        "title": "Limit the xAI API row's harness choice to pi and test the Settings → Providers xAI row",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T02:40:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6367",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/ProviderManagementSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/ProviderManagementSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/sections/__tests__/ProviderManagementSection.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ProviderManagementSection.test.tsx passes including the xAI API row describe block",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. In ProviderManagementSection.tsx harnessOptionsFor add `if (provider === 'xai') return ['pi'];` after the grok line (the PROVIDERS row itself lands in xai-configurable-provider). Add a describe block 'ProviderManagementSection xAI API row (PAN-6367)' to the existing test file (already in scripts/frontend-test-subset.txt) covering the row text, the 'No key' badge, typing into provider-xai-api-key, and the harness options."
+        },
+        "items": [
+          {
+            "id": "settings-xai-provider-row.ac1",
+            "title": "Given formData.models.providers = { anthropic: true, xai: false } and no xai key, the section renders the text 'xAI API (Grok)' and the badge 'No key' for that row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-xai-provider-row.ac2",
+            "title": "When the user expands 'xAI API (Grok)' and types into the input with id provider-xai-api-key, onSettingsChange is called with api_keys.xai equal to the typed text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-xai-provider-row.ac3",
+            "title": "When the xAI row is expanded, its default-harness select renders a Pi option and renders no Claude Code, Codex or oh-my-pi option.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-grok-xai-api",
+        "title": "Document Grok through the xAI API in harnesses.mdx, TESTING-PROVIDERS.md and the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:40:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6367",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/harnesses.mdx",
+            "docs/TESTING-PROVIDERS.md",
+            "changelog.d/pan-6367.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n '### Grok through the xAI API' configuration/harnesses.mdx",
+            "grep -n 'api_keys.xai' docs/TESTING-PROVIDERS.md"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "grep prints the new heading line",
+            "grep prints the new provider table row"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. Add a '### Grok through the xAI API' section after '### Grok Build CLI' in configuration/harnesses.mdx: key in Settings → Providers → xAI API (Grok), stored in ~/.overdeck/config.yaml (api_keys.xai, mode 0600) or XAI_API_KEY; run with `pan worker run --issue <id> --model grok-4.7 --prompt \"<brief>\"` or delegate_task with model grok-4.7; models grok-4.7, grok-4.3, grok-build-0.1 on pi; Grok the model with pi's tools and the pan CLI (no MCP on pi); no grok.com connections (X, YouTube, Discord), posting through those uses bot tasks (link /configuration/mcp#bot-tasks); a grok harness agent never receives XAI_API_KEY. Link the Grok Build CLI 'bare grok-4.7' sentence to the new section. Add the xAI row to the pi env table in docs/TESTING-PROVIDERS.md. Write changelog.d/pan-6367.md (#### New) as in the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-grok-xai-api.ac1",
+            "title": "configuration/harnesses.mdx contains a '### Grok through the xAI API' section that names `pan worker run`, `delegate_task`, `grok-4.7`, grok.com, X, YouTube, Discord and bot tasks, and states that a grok harness agent never receives XAI_API_KEY.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-grok-xai-api.ac2",
+            "title": "docs/TESTING-PROVIDERS.md's pi env table renders a row with `api_keys.xai` or `XAI_API_KEY` mapping to `XAI_API_KEY`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-grok-xai-api.ac3",
+            "title": "changelog.d/pan-6367.md exists with a '#### New' bullet linking #6367, and `npm run lint:docs` exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "fold-config-key-blocks",
+        "to": "xai-configurable-provider",
+        "type": "blocks"
+      },
+      {
+        "from": "xai-configurable-provider",
+        "to": "xai-env-key-fallback",
+        "type": "blocks"
+      },
+      {
+        "from": "xai-configurable-provider",
+        "to": "settings-xai-key-save",
+        "type": "blocks"
+      },
+      {
+        "from": "xai-configurable-provider",
+        "to": "settings-test-xai-key",
+        "type": "blocks"
+      },
+      {
+        "from": "xai-configurable-provider",
+        "to": "settings-xai-provider-row",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-xai-key-save",
+        "to": "xai-worker-launch-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "launcher-unset-xai-key",
+        "to": "xai-worker-launch-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-xai-key-save",
+        "to": "grok-harness-isolation-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "xai-worker-launch-proof",
+        "to": "grok-harness-isolation-proof",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-10-PAN-6367-grok-through-the-xai-api-xai-key-in-settings-for-pan-worker-run-and-delegate-task-pan-6363-part-2.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
