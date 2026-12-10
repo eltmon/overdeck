@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T18:14:07Z · model: claude-opus-5-5 · open: 809_
+_Last sequenced: 2026-12-10T18:31:38Z · model: claude-opus-5-5 · open: 810_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -293,6 +293,7 @@ _Last sequenced: 2026-12-10T18:14:07Z · model: claude-opus-5-5 · open: 809_
 | 205 | PAN-6274 | M | medium | ok |  |  | 18 Minor CodeRabbit findings on merged PAN-6239 Skills panel (PR #6273): issue-scope writes, ownership check, stale skill state. |
 | 205 | PAN-6277 | S | medium | ok |  |  | 10 Minor CodeRabbit findings on merged PAN-6049 DevTools dock (PR #6275): Design Mode key capture, stale caches, Inspect expiry. |
 | 205 | PAN-6355 | S | medium | ok |  |  | 4 minor CodeRabbit findings on the account-switch banner: a failed liveness or sign-in read can clear failures or drop queued moves. |
+| 205 | PAN-6411 | M | medium | ok |  |  | 17 CodeRabbit findings (6 Major) on merged PAN-6390 wiki skill: secret redaction gaps across chunks and raw/ copies, scaffold overwrite. |
 | 206 | PAN-4365 | S | medium | ok |  |  | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
 | 207 | PAN-5922 | M | medium | ok |  |  | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
 | 208 | PAN-5897 | M | medium | ok |  |  | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
@@ -1144,10 +1145,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T18:14:07Z",
+  "generatedAt": "2026-12-10T18:31:38Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 809,
+  "openCount": 810,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -4885,6 +4886,19 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "dependsOn": [],
       "why": "4 minor CodeRabbit findings on the account-switch banner: a failed liveness or sign-in read can clear failures or drop queued moves.",
       "rationale": "PAN-6352 merged and closed, so its dependency is gone; rank held at 205 at the top of the fresh medium CodeRabbit follow-ups, since a failed scan read as empty can still clear the banner.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6411",
+      "rank": 205,
+      "size": "M",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "17 CodeRabbit findings (6 Major) on merged PAN-6390 wiki skill: secret redaction gaps across chunks and raw/ copies, scaffold overwrite.",
+      "rationale": "New follow-up filed after PAN-6390 merged; the Major redaction findings matter before PAN-6400 ingests more sources, so it joins the mid-tier follow-up band.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12765,6 +12779,13 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "confidence": 0.7
     },
     {
+      "from": "PAN-6390",
+      "to": "PAN-6411",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
       "from": "PAN-6393",
       "to": "PAN-6394",
       "type": "contains",
@@ -12847,6 +12868,13 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6411",
+      "to": "PAN-6400",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-750",
