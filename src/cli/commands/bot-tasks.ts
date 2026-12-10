@@ -2,7 +2,8 @@
  * `pan bot tasks` (PAN-6364 WI-2): lists bot tasks from `GET /api/bot-tasks`
  * as a table or as JSON. `--bot` with a client id (`odc_…`) is the server's
  * exact filter; any other value matches the BOT column name over the rows the
- * route returns (its newest 200). See cli/bot.mdx.
+ * route returns (its newest 200). `pan bot task <id>` (WI-3) shows one task
+ * with its full report. See cli/bot.mdx.
  */
 import { BOT_CLIENT_ID, type BotCliDeps, type BotTaskRow, callBot } from './bot-shared.js';
 
@@ -56,5 +57,49 @@ export async function runBotTasks(deps: BotCliDeps, options: { bot?: string; jso
   const line = (cells: string[]) => cells.map((c, i) => c.padEnd(widths[i]!)).join('  ').trimEnd();
   deps.stdout(line(header));
   for (const row of rows) deps.stdout(line(row));
+  return 0;
+}
+
+function field(label: string, value: string): string {
+  return `${`${label}:`.padEnd(11)}${value}`;
+}
+
+/** `pan bot task <id>` (WI-3): one task with its full report, or the task as JSON. */
+export async function runBotTask(deps: BotCliDeps, id: string, options: { json?: boolean }): Promise<number> {
+  const response = await callBot(deps, `/api/bot-tasks/${encodeURIComponent(id)}`, { method: 'GET' });
+  if (response === 1) return 1;
+  const { task } = await response.json() as { task: BotTaskRow };
+  if (options.json) {
+    deps.stdout(JSON.stringify(task, null, 2));
+    return 0;
+  }
+  deps.stdout(field('Task', task.id));
+  deps.stdout(field('Status', task.status));
+  deps.stdout(field('Bot', `${task.bot.name} (${task.bot.clientId})`));
+  deps.stdout(field('Sender', task.sender.kind === 'operator' ? 'operator' : `${task.sender.kind} ${task.sender.label}`));
+  deps.stdout(field('Created', task.createdAt));
+  deps.stdout(field('Expires', task.expiresAt));
+  deps.stdout(field('Claimed', task.claimedAt ?? '-'));
+  deps.stdout(field('Reported', task.reportedAt ?? '-'));
+  deps.stdout(field('Delivery', task.delivery.error ? `${task.delivery.state} (${task.delivery.error})` : task.delivery.state));
+  if (task.files.length === 0) {
+    deps.stdout(field('Files', 'none'));
+  } else {
+    deps.stdout('Files:');
+    for (const file of task.files) deps.stdout(`  ${file.index}. ${file.name} (${file.bytes} bytes)`);
+  }
+  deps.stdout('Text:');
+  for (const line of task.text.split('\n')) deps.stdout(`  ${line}`);
+  const { report } = task;
+  if (report !== null) {
+    deps.stdout('Report:');
+    if (report.text) for (const line of report.text.split('\n')) deps.stdout(`  ${line}`);
+    else deps.stdout('  (no text)');
+    if (report.links.length > 0) {
+      deps.stdout('Links:');
+      for (const link of report.links) deps.stdout(`  - ${link}`);
+    }
+    if (report.reason) deps.stdout(field('Reason', report.reason));
+  }
   return 0;
 }

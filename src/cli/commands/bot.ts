@@ -49,4 +49,10 @@ export function registerBotCommands(program: Command): void {
     .option('--json', 'Print the tasks as JSON')
     .action((options: { bot?: string; json?: boolean }) =>
       runWith(async (deps) => (await import('./bot-tasks.js')).runBotTasks(deps, options)));
+  bot
+    .command('task <id>')
+    .description('Show one bot task with its full report')
+    .option('--json', 'Print the task as JSON')
+    .action((id: string, options: { json?: boolean }) =>
+      runWith(async (deps) => (await import('./bot-tasks.js')).runBotTask(deps, id, options)));
 }
