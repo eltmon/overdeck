@@ -1025,3 +1025,10 @@ Filed today, not yet started: PAN-6111..6117 (CI/verification speed), PAN-6119, 
 - 2026-12-09 PAN-6356: the work agent died at launch. Planning finalized at 22:47:34 UTC and spawned `pan start --local`, but the dashboard restarted for the PAN-6352 deploy at 22:47:33-39. The launcher pinned a session, then no transcript appeared, and Herdr had no pane. Hypothesis: a deploy restart that lands at the same moment as a planning→work handoff kills the in-flight spawn. A plain `pan start` recovered it. If it happens again, file it as a class: reload should wait for in-flight spawns, or the handoff should retry.
 
 - 2026-12-09 PAN-6231: the audit agent replied "Close it" at 22:56 UTC, but I didn't see it for about 3 hours. A reply to a `pan tell` question comes back in the other conversation's own transcript, not in this one. When I'm waiting on a reply, read the other conversation's transcript tail every tick. An audit issue whose fixes shipped as separate PRs needs the `--accept-review/tests/verification/merged/post-merge` overrides on `pan close`.
+
+## 2026-12-10 — merging main into an approved PR re-opens review (PAN-6382, #6391)
+
+- A test fixture date expired on main (`src/lib/currency/__tests__/display.test.ts`, rate cached 2026-12-03, freshness 7 days) and failed every CI run from 2026-12-10. Fixed by pinning `Date` with fake timers (#6392). Dated fixtures + wall-clock code = time bomb; pin the clock.
+- Agents cannot push code to main (pre-push main-push guard); even a one-line test fix goes through a PR.
+- After `pan sync-main` moves an approved PR's head, the merge door refuses (`not approved at PR HEAD`) even though the merge-train board shows the car `ready`. Run `pan review request <id>` right after the sync, not after the checks finish.
+- `pan sync-main` auto-commits a dirty tree first: the work agent's own uncommitted copy of the same test fix conflicted with main. Revert it in the workspace, then re-sync.
