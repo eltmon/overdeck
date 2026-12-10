@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6385",
   "created": "2026-12-10T14:04:42.987Z",
-  "updated": "2026-12-10T14:49:19.895Z",
+  "updated": "2026-12-10T14:49:24.321Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "cli-show-project-line.ac3": {
       "status": "completed",
       "doneAt": "2026-12-10T14:49:19.895Z"
+    },
+    "cli-current-project-line": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6385",
+      "claimedAt": "2026-12-10T14:49:24.321Z"
     }
   }
 }
