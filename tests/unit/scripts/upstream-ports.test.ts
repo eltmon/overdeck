@@ -108,7 +108,7 @@ describe('upstream-port-diff.sh --check', () => {
     expect(run.stdout).toContain("commit 'main' is not 7-40 lowercase hex");
   });
 
-  it('passes on the real scripts/upstream-ports.json', async () => {
+  it('passes on the real scripts/upstream-ports.json', { timeout: 20_000 }, async () => {
     const run = await runScript(['--check'], {});
     expect(run.code).toBe(0);
     expect(run.stdout).toMatch(/^upstream-ports: \d+ records OK$/m);

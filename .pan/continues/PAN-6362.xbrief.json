@@ -1,0 +1,142 @@
+{
+  "version": "1",
+  "issueId": "PAN-6362",
+  "created": "2026-12-10T00:04:07.580Z",
+  "updated": "2026-12-10T01:09:21.925Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-10T01:08Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-10T01:08:16.319Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-10T01:09Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-10T01:09:21.925Z"
+    }
+  ],
+  "items": {
+    "notice-pill": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6362",
+      "claimedAt": "2026-12-10T00:04:07.580Z",
+      "doneAt": "2026-12-10T00:13:02.353Z"
+    },
+    "notice-pill.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:13:02.353Z"
+    },
+    "notice-pill.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:13:02.353Z"
+    },
+    "notice-pill.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:13:02.353Z"
+    },
+    "notice-pill.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:13:02.353Z"
+    },
+    "notice-pill.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:13:02.353Z"
+    },
+    "notice-section": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6362",
+      "claimedAt": "2026-12-10T00:13:20.391Z",
+      "doneAt": "2026-12-10T00:19:42.488Z"
+    },
+    "notice-section.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:19:42.488Z"
+    },
+    "notice-section.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:19:42.488Z"
+    },
+    "notice-section.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:19:42.488Z"
+    },
+    "appchrome-mounts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6362",
+      "claimedAt": "2026-12-10T00:19:53.462Z",
+      "doneAt": "2026-12-10T00:36:08.242Z"
+    },
+    "appchrome-mounts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:36:08.242Z"
+    },
+    "appchrome-mounts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:36:08.242Z"
+    },
+    "appchrome-mounts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:36:08.242Z"
+    },
+    "appchrome-mounts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:36:08.242Z"
+    },
+    "appchrome-mounts.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:36:08.242Z"
+    },
+    "docs-architecture": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6362",
+      "claimedAt": "2026-12-10T00:36:14.233Z",
+      "doneAt": "2026-12-10T00:37:49.666Z"
+    },
+    "docs-architecture.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:37:49.666Z"
+    },
+    "docs-architecture.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:37:49.666Z"
+    },
+    "docs-architecture.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:37:49.666Z"
+    },
+    "docs-user": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6362",
+      "claimedAt": "2026-12-10T00:37:54.403Z",
+      "doneAt": "2026-12-10T00:39:03.707Z"
+    },
+    "docs-user.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:39:03.707Z"
+    },
+    "docs-user.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:39:03.707Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-10T01:08:16Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6362\n\nPull request: https://github.com/eltmon/overdeck/pull/6374 (head `4e14faa0`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/148803795448/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/48444253139/job/148803795448  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/scripts/upstream-ports.test.ts\u001b[2m > \u001b[22mupstream-port-diff.sh --check\u001b[2m > \u001b[22mpasses on the real scripts/upstream-ports.json\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/scripts/upstream-ports.test.ts\u001b[2m > \u001b[22mupstream-port-diff.sh --check\u001b[2m > \u001b[22mpasses on the real scripts/upstream-ports.json\n\u001b[31m\u001b[1mError\u001b[22m: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/scripts/upstream-ports.test.ts:\u001b[2m111:3\u001b[22m\u001b[39m\n    \u001b[90m109|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m110|\u001b[39m\n    \u001b[90m111|\u001b[39m   \u001b[34mit\u001b[39m(\u001b[32m'passes on the real scripts/upstream-ports.json'\u001b[39m\u001b[33m,\u001b[39m \u001b[35masync\u001b[39m () \u001b[33m=>\u001b[39m {\n    \u001b[90m   |\u001b[39m   \u001b[31m^\u001b[39m\n    \u001b[90m112|\u001b[39m     \u001b[35mconst\u001b[39m run \u001b[33m=\u001b[39m \u001b[35mawait\u001b[39m \u001b[34mrunScript\u001b[39m([\u001b[32m'--check'\u001b[39m]\u001b[33m,\u001b[39m {})\u001b[33m;\u001b[39m\n    \u001b[90m113|\u001b[39m     \u001b[34mexpect\u001b[39m(run\u001b[33m.\u001b[39mcode)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[34m0\u001b[39m)\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m907 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (909)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-10T01:09:21Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6362\n\n# Review — PAN-6362\n## Verdict: CHANGES REQUESTED — merge with main dropped the opening sentence of \"Switching Claude accounts\" in configuration/harnesses.mdx\n\n## Context\n- Run ID: agent-pan-6362-review-4e14faa0\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6362/.pan/review/agent-pan-6362-review-4e14faa0/context.json\n- Branch / workspace: feature/pan-6362 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6362\n- PR: https://github.com/eltmon/overdeck/pull/6374\n- HEAD reviewed: 4e14faa0b8557b122d306e1c95578efd9d21fa95\n- Base / prior cycle SHA: merge base f8af908f4df (origin/main); no prior review cycle\n\n## Blocking Findings\n\n### [requirements] Merge resolution deleted the first sentence of \"Switching Claude accounts\" — `configuration/harnesses.mdx:247`\n- Severity: ! (user-facing published doc regression introduced by this PR, in the docs-user work item)\n- Classification / requirement scope: implementation defect; in_pr_scope (docs-user, FR-1/FR-3/FR-7). It also breaks the non-goal \"No change to PAN-6359 link targets or to PAN-6360 use triggers or wording\": the deleted line is PAN-6360 wording that main (`0815845dc6d`) carries.\n- Trigger and changed-code connection: merge commit `fc0b80b31ac` (\"Merge remote-tracking branch 'origin/main' into feature/pan-6362\") resolved the conflict with PAN-6360's rewrite of this section. Both parents had line 247 `A \\`/login\\` to another account stops every running Claude Code session at its` (verified with `git show 55c5c413cf8:configuration/harnesses.mdx` and `git show 0815845dc6d:configuration/harnesses.mdx`); the merge result does not.\n- Expected / observed / impact: expected the section to open with \"A `/login` to another account stops every running Claude Code session at its next turn with …\". Observed: the paragraph under `#### Switching Claude accounts` now starts mid-sentence with `next turn with \"This session belongs to another account\".` The published Mintlify page loses the explanation of what strands a session, and the paragraph reads as broken. `git diff origin/main...HEAD -- configuration/harnesses.mdx` shows it as a `-` line with no replacement.\n- Evidence: static diff and per-commit `git show` greps above. `npm run lint:docs` passes, so no gate catches it.\n- Fix: restore the line `A \\`/login\\` to another account stops every running Claude Code session at its` directly above `next turn with \"This session belongs to another account\". Overdeck moves each` in configuration/harnesses.mdx. No other change needed.\n\n## Non-blocking Findings\n\n1. **? Stale `open` state when the list empties while the popover is open** — `ClaudeAccountBanner.tsx` (`ClaudeAccountBanner`, early `return null` after the effect). If the last session moves while the popover is open (for example via Move all), the component returns null but `open` stays `true`. The document listeners stay attached, and because the wrapper unmounted, `wrapperRef.current` is null, so the next pointerdown anywhere or an Escape clears `open`. The popover reappears already open only if sessions strand again with no dashboard click or Escape in between. Optional fix: clear `open` when `sessions.length` reaches 0.\n2. **? Per-instance `moving` state** — the chip and the health section each call `useStrandedSessions()`, so a move started in one does not disable the other's buttons. The server answers 409 to a concurrent move-stranded, so the worst case is an error toast. Optional: hoist `moving` into the query cache or a shared store.\n3. **? `onNavigate()` runs on modifier-clicks** — `onClick={(event) => { openStrandedSession(event, session); onNavigate(); }}` closes the chip popover on Ctrl/Cmd-click even though `openStrandedSession` returns early and the browser opens a new tab. Nit.\n4. **? `aria-controls=\"claude-account-popover\"`** names an id that exists only while open. Common pattern, harmless; nit.\n5. **Test note** — the \"shows the chip only while sessions are stranded\" test proves the empty case by asserting exactly one chip across two renders (the first render's chip). It works, but a separate `it` with its own render would state AC1's empty branch more directly. AC4's \"then refetches\" is proven by the existing PAN-6360 test \"a row's Move now POSTs only that key, then refetches\", not by the new PAN-6362 test.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| src/dashboard/frontend/src/components/ClaudeAccountBanner.tsx | Reviewed: hook extraction keeps the single `['claude-account-stranded']` query (15 s, shared key, no new polling); hooks run before the early return; pill/section render; popover close rules; move POST bodies unchanged (`{ keys: [key] }` with JSON header, `Move all` → `{ method: 'POST' }`). Advisories 1–4. |\n| src/dashboard/frontend/src/App/AppChrome.tsx | Reviewed: system-notices mount removed; pill mounted right after `StoppedAgentsBanner variant=\"pill\"`; section right after `StoppedAgentsBanner variant=\"section\"` inside `SystemHealthPill` children (rendered only while the health popover is open). |\n| src/dashboard/frontend/src/App/AppChrome.test.tsx | Reviewed: mock moved from the null-mock list to a variant-aware mock; six-chip order, not-in-notices-row and health-section assertions. |\n| src/dashboard/frontend/src/components/ClaudeAccountBanner.test.tsx | Reviewed: existing tests re-pointed to `openChip()`; new pill/section suites. Note 5. |\n| configuration/harnesses.mdx | Reviewed: blocking finding (dropped sentence); new chip/health-dot text is accurate. |\n| docs/DASHBOARD-ARCHITECTURE.md | Reviewed: exception-chips item, health-dot item, phone-width paragraph, health-dot close rule, Chip (PAN-6362) bullet all accurate against the code. The close rule claim holds: `SystemHealthPill` closes on any in-popover click that changes `pathname+search` (lines ~397–402), which covers the section's row links whose `onNavigate` is a no-op. |\n| changelog.d/pan-6362.md | Reviewed: `#### Improved` entry with the issue link. |\n| .pan/drafts/PAN-6362.md, .pan/specs/…xbrief.json, .pan/continues/PAN-6362.xbrief.json | Not applicable to runtime: planning artifacts; spot-checked for AC/non-goal content used above. |\n\n### Dimensions\n- **Correctness:** traced query sharing, hook order, popover lifecycle, health-popover close path, navigation helper (`openStrandedSession` → `navigateToDecisionSubject`/`openPath`). One minor state defect (advisory 1).\n- **Security:** frontend-only; no new trust boundary, no HTML injection (labels rendered as text), endpoints and bodies unchanged. Non-goal \"src/dashboard/server/** untouched\" confirmed (`git diff --stat origin/main...HEAD -- src/dashboard/server` empty). No findings.\n- **Performance:** both renderings share one React Query key, so they share one 15 s poll; the section mounts only while the health popover is open. Document listeners attach only while the pill popover is open. No findings.\n- **Requirements/UX:** see AC matrix. Non-goals honored: no rename, no dismiss/snooze, no health-dot count/colour change, StoppedAgentsBanner untouched, no new polling.\n\n### AC matrix\n| # | AC | Status | Evidence |\n| --- | --- | --- | --- |\n| 1 | Chip \"Old account · 2\", aria-expanded=false; none when empty | Met | pill test \"shows the chip only while sessions are stranded\"; ac1 test |\n| 2 | Dialog \"Sessions on the old Claude account\", links /conv/42 and /issues/PAN-1, Move now per row, Move all, no Show sessions | Met | \"opens a popover that lists every row as a link\"; \"renders no full-width banner\" |\n| 3 | Closes on Escape, outside pointerdown, row-link click | Met | \"closes the popover on Escape, outside pointerdown and a row-link click\" |\n| 4 | Move now POST body/header and refetch; Move all `{ method: 'POST' }` | Met | \"Move now posts the row's key\"; PAN-6360 refetch test; ac3 Move all test |\n| 5 | Forbidden-class grep empty; compiler coverage; pill mount placement; typecheck | Met | grep exit 1 (no output); `reactCompilerCoverage.ts --check` OK; AppChrome.tsx lines ~217–221; `npm run typecheck` exit 0 |\n| 6 | Section renders nothing when empty | Met | section test \"renders nothing while no session is stranded\" |\n| 7 | Section region \"Old Claude account\" with link, Move now, Move all, no chip | Met | section test \"lists the rows as links …\" |\n| 8 | Section mount after StoppedAgentsBanner section inside SystemHealthPill | Met | AppChrome.tsx diff; typecheck exit 0 |\n| 9 | Six chips order test | Met | AppChrome.test.tsx, passing |\n| 10 | Pill inside exception chips, none in system-notices row, section inside health dot | Met | AppChrome.test.tsx new/extended tests, passing |\n| 11 | `grep -c \"<ClaudeAccountBanner\"` = 2, both with variant | Met | grep printed 2; both pass `variant` (prop is required by the type) |\n| 12 | Browser UAT 1280 px | Unverified (browser) | not run in review. Static support: pill mounted inside `topbar-exception-chips`; system-notices mount removed. |\n| 13 | Browser UAT 390 px and empty stub | Unverified (browser) | not run in review. Static support: `topbar-exception-chips` carries `max-sm:hidden`; the section is a `SystemHealthPill` child rendered under its `open && !compact` popover gate; both variants return null on an empty list (unit tests). |\n| 14 | DASHBOARD-ARCHITECTURE grep for both variants | Met | docs diff |\n| 15 | Chip (PAN-6362) bullet, no Banner bullet | Met | docs diff |\n| 16 | Phone-width and close-rule text | Met | docs diff |\n| 17 | harnesses.mdx contains chip + phone sentence, not \"shows a banner listing them\" | Met as written | `grep` finds \"Old account · N\" and the health-dot phone sentence; but the same edit dropped the section's opening sentence (blocking finding) |\n| 18 | changelog entry + `npm run lint:docs` | Met | file present; lint:docs exit 0 |\n\n## Verification\n- `npx vitest run src/components/ClaudeAccountBanner.test.tsx src/App/AppChrome.test.tsx` (frontend): 2 files, 33 tests passed. An unrelated `ECONNREFUSED 127.0.0.1:3000` log line printed; it did not fail any test.\n- `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check`: \"React Compiler coverage OK: 152 file(s) at or below baseline\", exit 0.\n- `npm run typecheck`: exit 0.\n- `npm run lint:effect-diagnostics`: \"Effect diagnostics guard passed (227 known findings; none new)\".\n- `npm run lint:docs`: passed.\n- Forbidden-class grep on ClaudeAccountBanner.tsx: no output.\n- CI on PR #6374 for this HEAD: test shards, build, lint groups and e2e were all **pending** at review time — unverified, not green. Full suite not run locally per role rules.\n- Browser UAT (AC 12–13): not run; left to the UAT role.\n\n## Scope Note\nAC 12 and AC 13 (browser UAT at 1280 px and 390 px, plus the empty-stub case) have no recorded browser evidence from anyone on this branch. The UAT role should run them after the doc fix.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6362/.pan/review/agent-pan-6362-review-4e14faa0/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6362 -m \"Fixed review issues\"`"
+    }
+  ]
+}

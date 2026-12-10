@@ -24,6 +24,9 @@ vi.mock('../components/DeaconPauseToggle', () => ({
 vi.mock('../components/StoppedAgentsBanner', () => ({
   StoppedAgentsBanner: ({ variant }: { variant?: string }) => <span data-testid={`mock-stopped-${variant}`} />,
 }));
+vi.mock('../components/ClaudeAccountBanner', () => ({
+  ClaudeAccountBanner: ({ variant }: { variant: string }) => <span data-testid={`mock-claude-account-${variant}`} />,
+}));
 vi.mock('../components/LowCostModePill', () => ({ LowCostModePill: marker('mock-low-cost') }));
 vi.mock('../components/StaleBuildChip', () => ({ StaleBuildChip: marker('mock-stale-build') }));
 vi.mock('../components/conversation-search-indexing/ConversationSearchIndexingIndicator', () => ({ ConversationSearchIndexingIndicator: marker('mock-indexing') }));
@@ -54,7 +57,6 @@ for (const [path, name] of [
   ['../components/GitHubRateLimitBanner', 'GitHubRateLimitBanner'],
   ['../components/SetupChecklistBanner', 'SetupChecklistBanner'],
   ['../components/ClaudeCodeUpgradeBanner', 'ClaudeCodeUpgradeBanner'],
-  ['../components/ClaudeAccountBanner', 'ClaudeAccountBanner'],
   ['../components/SyncRequiredBanner', 'SyncRequiredBanner'],
 ] as const) {
   vi.doMock(path, () => ({ [name]: () => null }));
@@ -122,15 +124,21 @@ describe('AppChrome top bar (PAN-5292)', () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  it('renders the five exception chips between Needs you and the health dot', () => {
+  it('renders the six exception chips between Needs you and the health dot', () => {
     renderChrome();
-    const [needsYou, deacon, stopped, lowCost, stale, indexing, dot] = domOrder(
-      'mock-needs-you', 'mock-deacon-chip', 'mock-stopped-pill', 'mock-low-cost', 'mock-stale-build', 'mock-indexing', 'mock-health-dot',
+    const [needsYou, deacon, stopped, claudeAccount, lowCost, stale, indexing, dot] = domOrder(
+      'mock-needs-you', 'mock-deacon-chip', 'mock-stopped-pill', 'mock-claude-account-pill', 'mock-low-cost', 'mock-stale-build', 'mock-indexing', 'mock-health-dot',
     );
-    expect([needsYou, deacon, stopped, lowCost, stale, indexing, dot]).toEqual(
-      [needsYou, deacon, stopped, lowCost, stale, indexing, dot].slice().sort((a, b) => a! - b!),
+    expect([needsYou, deacon, stopped, claudeAccount, lowCost, stale, indexing, dot]).toEqual(
+      [needsYou, deacon, stopped, claudeAccount, lowCost, stale, indexing, dot].slice().sort((a, b) => a! - b!),
     );
     expect(deacon).toBeGreaterThan(needsYou!);
+  });
+
+  it('puts the old-account chip inside the exception chips, not in the system-notices row', () => {
+    renderChrome();
+    expect(within(screen.getByTestId('topbar-exception-chips')).getByTestId('mock-claude-account-pill')).toBeInTheDocument();
+    expect(document.querySelector('[data-component="system-notices-row"]')!.querySelector('[data-testid^="mock-claude-account"]')).toBeNull();
   });
 
   it('shows none of the retired bar items', () => {
@@ -199,12 +207,13 @@ describe('AppChrome top bar (PAN-5292)', () => {
     expect(within(search).getByText(paletteKeycap())).toHaveClass('max-sm:hidden');
   });
 
-  it('hosts the quota, auto-resume, stopped-agents and system-controls sections in the health dot', () => {
+  it('hosts the quota, auto-resume, stopped-agents, old-account and system-controls sections in the health dot', () => {
     renderChrome();
     const dot = screen.getByTestId('mock-health-dot');
     expect(within(dot).getByTestId('mock-quota-section')).toBeInTheDocument();
     expect(within(within(dot).getByRole('region', { name: 'Auto-resume' })).getByTestId('mock-auto-resume')).toBeInTheDocument();
     expect(within(dot).getByTestId('mock-stopped-section')).toBeInTheDocument();
+    expect(within(dot).getByTestId('mock-claude-account-section')).toBeInTheDocument();
     const controls = within(dot).getByRole('region', { name: 'System controls' });
     expect(within(controls).getByTestId('mock-cloister')).toBeInTheDocument();
     expect(within(controls).getByTestId('mock-shutdown-control')).toBeInTheDocument();

@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -13,7 +13,9 @@ import { TAB_PATHS } from '../App/routes';
  * same detection the Move action re-reads before acting; this just surfaces
  * it so the operator does not have to grep transcripts to find it. PAN-6359:
  * each listed row links to its conversation, its issue, or the agent's own
- * conversation.
+ * conversation. PAN-6362: renders as the app bar's `Old account · N`
+ * exception chip (`variant="pill"`) and as a section of the health popover
+ * (`variant="section"`); both share `StrandedSessionList`.
  */
 
 export type StrandedKind = 'conversation' | 'work' | 'plan' | 'review' | 'test' | 'uat' | 'runner' | 'agent';
@@ -76,12 +78,14 @@ export function strandedSessionHref(session: StrandedSession): string {
   return (target && decisionSubjectPath(target)) ?? TAB_PATHS.agents;
 }
 
-function openStrandedSession(event: MouseEvent<HTMLAnchorElement>, session: StrandedSession): void {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+/** Returns true when it navigated in-app (a modifier click lets the browser open a new tab instead). */
+function openStrandedSession(event: MouseEvent<HTMLAnchorElement>, session: StrandedSession): boolean {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false;
   event.preventDefault();
   const target = strandedSessionTarget(session);
   if (target) navigateToDecisionSubject(target);
   else openPath(TAB_PATHS.agents);
+  return true;
 }
 
 function moveResultMessage(result: MoveStrandedResult): string {
@@ -104,7 +108,7 @@ function bannerText(count: number): string {
     : `${count} sessions are on the old account. Each moves the next time it is used.`;
 }
 
-export function ClaudeAccountBanner() {
+function useStrandedSessions() {
   /** `'all'`, one row's key, or null when no move is running. */
   const [moving, setMoving] = useState<string | null>(null);
 
@@ -119,7 +123,6 @@ export function ClaudeAccountBanner() {
   });
 
   const sessions = status?.sessions ?? [];
-  if (sessions.length === 0) return null;
 
   const move = async (key: string | null) => {
     // No try/finally: the React Compiler cannot lower a TryStatement with a
@@ -144,51 +147,131 @@ export function ClaudeAccountBanner() {
     await refetch();
   };
 
-  const count = sessions.length;
+  return { sessions, moving, moveAll: () => move(null), moveOne: (key: string) => move(key) };
+}
 
+function StrandedSessionList({ sessions, moving, onMoveAll, onMoveOne, onNavigate }: {
+  sessions: StrandedSession[];
+  moving: string | null;
+  onMoveAll: () => void;
+  onMoveOne: (key: string) => void;
+  onNavigate: () => void;
+}) {
+  const count = sessions.length;
   return (
-    <div className="bg-warning/8 border-b border-warning/32 shrink-0" data-component="claude-account-banner">
-      <div className="px-4 py-3 flex items-center gap-3 flex-wrap">
-        <AlertTriangle className="w-5 h-5 text-warning-foreground shrink-0" />
-        <p className="text-sm font-medium text-warning-foreground flex-1 min-w-0">
-          {bannerText(count)}
-        </p>
-        <button
-          onClick={() => void move(null)}
-          disabled={moving !== null}
-          className="px-1 py-1.5 text-xs text-warning-foreground opacity-80 underline underline-offset-2 hover:opacity-100 shrink-0 disabled:opacity-50 flex items-center gap-1.5"
-        >
-          {moving === 'all' && <Loader2 className="w-3 h-3 animate-spin" />}
-          {moving === 'all' ? 'Moving…' : 'Move all now'}
-        </button>
-      </div>
-      <details className="px-4 pb-3 text-sm text-warning-foreground">
-        <summary className="cursor-pointer opacity-80 hover:opacity-100 pl-8">Show sessions</summary>
-        <ul className="pl-8 pt-2 flex flex-col gap-1">
-          {sessions.map((session) => {
-            const rowStatus = sessionRowStatus(session);
-            return (
-              <li key={session.key}>
+    <>
+      <p className="mb-2 flex items-start gap-1.5 text-xs font-medium text-warning-foreground">
+        <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>{bannerText(count)}</span>
+      </p>
+      <ul className="mb-3 flex max-h-64 flex-col gap-1 overflow-y-auto text-xs">
+        {sessions.map((session) => {
+          const rowStatus = sessionRowStatus(session);
+          return (
+            <li key={session.key} className="flex items-baseline gap-2">
+              <span className="min-w-0 flex-1">
                 <a
                   href={strandedSessionHref(session)}
-                  onClick={(event) => openStrandedSession(event, session)}
+                  onClick={(event) => { if (openStrandedSession(event, session)) onNavigate(); }}
                   className="underline decoration-dotted underline-offset-2 hover:decoration-solid"
                 >
                   {sessionRowLabel(session)}
                 </a>
-                {rowStatus && <span className="opacity-80"> — {rowStatus}</span>}
-                <button
-                  onClick={() => void move(session.key)}
-                  disabled={moving !== null}
-                  className="ml-2 text-xs underline underline-offset-2 opacity-80 hover:opacity-100 disabled:opacity-50"
-                >
-                  {moving === session.key ? 'Moving…' : 'Move now'}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </details>
+                {rowStatus && <span className="text-muted-foreground"> — {rowStatus}</span>}
+              </span>
+              <button
+                type="button"
+                onClick={() => onMoveOne(session.key)}
+                disabled={moving !== null}
+                className="shrink-0 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
+              >
+                {moving === session.key ? 'Moving…' : 'Move now'}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <button
+        type="button"
+        onClick={onMoveAll}
+        disabled={moving !== null}
+        className="flex w-full items-center justify-center gap-1.5 rounded-md border badge-bg-warning badge-border-warning px-2 py-1.5 text-xs font-medium text-warning-foreground transition-colors hover:border-warning disabled:opacity-50"
+      >
+        {moving === 'all' && <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />}
+        {moving === 'all' ? 'Moving…' : 'Move all now'}
+      </button>
+    </>
+  );
+}
+
+export function ClaudeAccountBanner({ variant }: { variant: 'pill' | 'section' }) {
+  const { sessions, moving, moveAll, moveOne } = useStrandedSessions();
+  const [open, setOpen] = useState(false);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!wrapperRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  // Closes the popover itself when the last session moves while it is open,
+  // instead of leaving `open` stale until the next Escape or outside click.
+  const [prevSessionCount, setPrevSessionCount] = useState(sessions.length);
+  if (sessions.length !== prevSessionCount) {
+    setPrevSessionCount(sessions.length);
+    if (sessions.length === 0 && open) setOpen(false);
+  }
+
+  if (sessions.length === 0) return null;
+  const count = sessions.length;
+  const list = (onNavigate: () => void) => (
+    <StrandedSessionList sessions={sessions} moving={moving} onMoveAll={() => void moveAll()} onMoveOne={(key) => void moveOne(key)} onNavigate={onNavigate} />
+  );
+
+  if (variant === 'section') {
+    return (
+      <section aria-label="Old Claude account" data-testid="claude-account-section" className="mt-3 border-t border-border pt-3">
+        <div className="eyebrow mb-2">Old Claude account</div>
+        {list(() => {})}
+      </section>
+    );
+  }
+
+  return (
+    <div className="relative" ref={wrapperRef}>
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-controls="claude-account-popover"
+        title={`${count} session${count === 1 ? ' is' : 's are'} still on the old Claude account. Click to see them.`}
+        className="inline-flex items-center gap-1.5 rounded-md border badge-bg-warning badge-border-warning px-2.5 py-1 text-xs font-medium text-warning-foreground transition-colors hover:border-warning"
+        data-testid="claude-account-chip"
+      >
+        <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+        Old account · {count}
+      </button>
+      {open && (
+        <div
+          id="claude-account-popover"
+          role="dialog"
+          aria-label="Sessions on the old Claude account"
+          data-testid="claude-account-popover"
+          className="absolute right-0 top-full z-50 mt-1.5 w-[min(24rem,calc(100vw-1rem))] rounded-lg border border-border bg-card p-3 shadow-xl"
+        >
+          {list(() => setOpen(false))}
+        </div>
+      )}
     </div>
   );
 }

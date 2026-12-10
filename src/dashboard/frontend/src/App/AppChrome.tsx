@@ -102,9 +102,6 @@ export function AppChrome({
         {/* Claude Code launch binary is older than a configured model's minimum (PAN-4359) */}
         <ClaudeCodeUpgradeBanner />
 
-        {/* PAN-6352: a later /login left live Claude Code panes on the old account. */}
-        <ClaudeAccountBanner />
-
         {/* Package/context inputs changed since the last pan sync. */}
         <SyncRequiredBanner />
 
@@ -220,6 +217,8 @@ export function AppChrome({
           <div data-testid="topbar-exception-chips" className="flex items-center gap-1.5 max-sm:hidden">
             <DeaconFrozenChip />
             <StoppedAgentsBanner variant="pill" />
+            {/* PAN-6362: sessions still on the old Claude account after a /login (PAN-6352). */}
+            <ClaudeAccountBanner variant="pill" />
             <LowCostModePill onOpenSettings={onOpenSettings} />
             <StaleBuildChip />
             <ConversationSearchIndexingIndicator onOpenSettings={onOpenSettings} />
@@ -228,6 +227,7 @@ export function AppChrome({
             <GitHubQuotaSection />
             <HealthSection title="Auto-resume"><DeaconPauseToggle /></HealthSection>
             <StoppedAgentsBanner variant="section" />
+            <ClaudeAccountBanner variant="section" />
             <HealthSection title="System controls">
               <CloisterStatusBar onOpenSettings={onOpenSettings} />
               <ShutdownSystemControl />
