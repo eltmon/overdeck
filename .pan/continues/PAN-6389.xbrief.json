@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6389",
   "created": "2026-12-10T15:20:03.622Z",
-  "updated": "2026-12-10T15:58:12.579Z",
+  "updated": "2026-12-10T15:58:19.718Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "preview-navigation.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T15:58:12.579Z"
+    },
+    "header-history": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6389",
+      "claimedAt": "2026-12-10T15:58:19.718Z"
     }
   }
 }
