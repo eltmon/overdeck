@@ -1,0 +1,446 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-10T02:28:25Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6364: Bot tasks: pan bot tell / tasks / task CLI (sibling of PAN-6363)",
+    "updated": "2026-12-10T02:38:24.908Z"
+  },
+  "plan": {
+    "id": "pan-6364",
+    "title": "Bot tasks: pan bot tell / tasks / task CLI (sibling of PAN-6363)",
+    "status": "running",
+    "uid": "8b95e29f-6ed4-4d16-a6e5-426f3cc6ab78",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-10T02:28:25Z",
+    "updated": "2026-12-10T02:38:24.908Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6364",
+        "label": "PAN-6364",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6363",
+        "label": "PAN-6363 (parent, merged)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "cli",
+      "bot-tasks",
+      "mcp",
+      "docs"
+    ],
+    "metadata": {
+      "prd": ".pan/drafts/PAN-6364.md",
+      "sizeJustification": "14 files total. The 8 'subsystems' are the CLI verb modules plus their registration (src/cli, src/cli/commands), the generated slash-command manifest that the slash-command-manifest contract gate requires in the same change (packages/contracts), the CLI unit tests (tests/unit/cli), and four single-file doc locations (cli/bot.mdx, docs.json, configuration/mcp.mdx, changelog.d/pan-6364.md). The issue's own acceptance requires the manifest regeneration and the cli/bot.mdx page listed in docs.json together with the CLI, and PAN-6363 already split the server, Bots page, skills and xAI work into siblings, so there is no further independently shippable slice.",
+      "canonicalFilename": "2026-12-10-PAN-6364-bot-tasks-pan-bot-tell-tasks-task-cli-sibling-of-pan-6363.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "PAN-6363 lets agents send a bot task through the MCP tool send_bot_task, but neither the operator nor a shell-driven agent can send a task with a file, list tasks, or read a report from a terminal. configuration/mcp.mdx still says sending from the CLI comes later.",
+      "Proposal": "Add a lazy `pan bot` command group (src/cli/commands/bot.ts registration, bot-shared.ts deps and refusal printer, bot-tell.ts, bot-tasks.ts) over the merged /api/bot-tasks routes, modeled on the deps-injected runners of src/cli/commands/mcp-oauth.ts. `tell` makes --file paths absolute against the CLI's cwd, defaults `from` to $OVERDECK_AGENT_ID then $OVERDECK_CONVERSATION (never in an isolated context), omits unset body keys, and prints the candidate list on ambiguous-bot/unknown-bot. `tasks` prints a table (ID STATUS BOT SENDER AGE REPORT) and matches a non-client-id --bot value against the BOT column name client-side. `task` prints one task with its full report. Regenerate the slash-command manifest and add cli/bot.mdx, its docs.json and overview entries, the configuration/mcp.mdx sentence and changelog.d/pan-6364.md. Exact formats are in the PRD .pan/drafts/PAN-6364.md.",
+      "NonGoals": "- No server, route, route-scope, MCP tool, telemetry or frontend change; `pan bot` runs are recorded as the `other` CLI verb.\n- No forwarding of pan bot verbs through POST /api/self/cli for isolated agents (bot tasks are deliberately fenced as an outbound data channel).\n- No client-side file checks beyond making paths absolute; size, count and confinement stay the server's rules.\n- No --status filter on `tasks`, no --json on `tell`, no `bots` alias, no command that lists connected bots.\n- No silent fallback to the operator when an env-derived `from` names no conversation or agent.\n- src/cli/index.ts must not grow: its diff against origin/main is one changed line; no allowlist raise.\n- No Bots page work (PAN-6365), skills or integration READMEs (PAN-6366), or linked-machine bot tasks."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Register `bot` as a lazy command group after `artifacts`, with the register call appended to index.ts line 531.",
+        "rationale": "command-groups.ts is the established pattern for new verb groups (PAN-4195), and putting the call on the existing line keeps the over-ceiling index.ts from growing, as lines 491 and 506 already do."
+      },
+      {
+        "summary": "Resolve every --file path against the CLI's cwd before sending.",
+        "rationale": "src/lib/bot-tasks/files.ts line 66 resolves root-rule paths with resolve(path) in the dashboard's own cwd, so a relative path would answer file-not-found."
+      },
+      {
+        "summary": "Default --from to $OVERDECK_AGENT_ID, then $OVERDECK_CONVERSATION, stripping a leading conv- from an env-derived value; omit it in an isolated agent context; an env-derived unknown-sender fails with a hint rather than falling back to the operator.",
+        "rationale": "The issue specifies the order; conversations export their session (row.tmux_session ?? conv-<name>), not their name, and lanes/report.ts, dev-servers/attribution.ts and lanes/launch.ts already strip conv- the same way; the server refuses `from` from an agent token; a silent operator fallback would deliver the report to nobody. An operator can clear the variables with env -u."
+      },
+      {
+        "summary": "`tasks --bot`: an odc_ client id is sent as ?bot=; any other value is matched client-side against the row's bot.name (case-insensitive) over the newest 200 rows.",
+        "rationale": "The route filters by exact client id only, so passing a name through would silently print an empty list; bot.name holds the product name (e.g. Grok Bot) and survives re-sign-in."
+      },
+      {
+        "summary": "--expires is checked locally only for being a whole number and sent as an integer; the 1-168 range is the server's.",
+        "rationale": "parseSendInput rejects a string expiresInHours, and the issue says the rules are the server's."
+      },
+      {
+        "summary": "No flags beyond the issue's list, no slash-command curation row (falls back to the CLI category like mcp, triggers and token), no telemetry or skill change.",
+        "rationale": "Surgical scope; generate-slash-commands.mjs defaults uncategorized verbs to CLI, resolveTelemetryCliVerb maps unknown argv[2] to other, and lint-skills only checks existing pan-* skills."
+      },
+      {
+        "summary": "Split the work into three chained CLI items (tell, tasks, task) and two independent doc items.",
+        "rationale": "The CLI items share bot.ts, bot-tasks.ts and the generated manifest (real shared mutation); the PRD pins command syntax and output, so docs can run in parallel."
+      }
+    ],
+    "items": [
+      {
+        "id": "wi1-bot-tell",
+        "title": "Add the `pan bot` command group, its shared helpers, and `pan bot tell`",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T02:28:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6364",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "wi2-bot-tasks",
+            "wi3-bot-task"
+          ],
+          "files_scope": [
+            "src/cli/commands/bot.ts",
+            "src/cli/commands/bot-shared.ts",
+            "src/cli/commands/bot-tell.ts",
+            "src/cli/command-groups.ts",
+            "src/cli/index.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "tests/unit/cli/bot-tell.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/bot-tell.test.ts tests/unit/cli/command-groups.test.ts",
+            "node scripts/generate-slash-commands.mjs --from-source && bash scripts/lint-slash-commands.sh --from-source",
+            "git diff --numstat origin/main -- src/cli/index.ts",
+            "npm run lint:file-size",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "bot-tell.test.ts and command-groups.test.ts pass",
+            "lint-slash-commands --from-source exits 0 with no manifest diff",
+            "git diff --numstat prints '1\t1\tsrc/cli/index.ts' (one changed line, no growth)",
+            "lint:file-size exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-7",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-1 exactly. Create src/cli/commands/bot-shared.ts (BotCliDeps {callDashboard, stdout, stderr, env, cwd, now}, BotCandidate, BotTaskRow, NOT_RUNNING, BOT_CLIENT_ID, callBot(deps, path, init, onRefusal?) and printRefusal with the exact lines in the PRD), src/cli/commands/bot-tell.ts (runBotTell: D-6 --expires check, D-3 path.resolve(deps.cwd, file), D-4 from default via isIsolatedAgentContext with a leading conv- stripped from env-derived values (conversations export their session conv-<name>, not their name), D-7 body omitting unset keys, D-5 unknown-sender hint, the two exact success lines) and src/cli/commands/bot.ts (runWith + registerBotCommands with the `tell <bot> <task>` subcommand; static imports are types only, the runner is loaded with await import). Add the `bot` group after `artifacts` in src/cli/command-groups.ts and change index.ts line 531 to `await groups.register('artifacts'); await groups.register('bot');`. Regenerate packages/contracts/src/composer-commands.generated.ts with node scripts/generate-slash-commands.mjs --from-source. Write tests/unit/cli/bot-tell.test.ts with the eight PRD cases, including the contract case through the real createBotTaskService (setup copied from the service() helper in src/dashboard/server/routes/__tests__/bot-tasks.test.ts)."
+        },
+        "items": [
+          {
+            "id": "wi1-bot-tell.ac1",
+            "title": "Given a cwd of /work/space, when runBotTell runs with --file ./video.mp4, then the POST body carries files: ['/work/space/video.mp4'], and without --file/--expires/--from in an empty env the body has exactly the keys bot and text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-bot-tell.ac2",
+            "title": "Given env OVERDECK_AGENT_ID=agent-pan-1 and OVERDECK_CONVERSATION=conv-a, the body sends from 'agent-pan-1'; given only OVERDECK_CONVERSATION=conv-video-chat it sends from 'video-chat'; an explicit --from conv-x sends 'conv-x'; with OVERDECK_AGENT_TOKEN_FILE set it sends no from key; an env-derived 404 unknown-sender prints the hint naming $OVERDECK_AGENT_ID and returns 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-bot-tell.ac3",
+            "title": "A 409 ambiguous-bot answer with two candidates prints '<error> (ambiguous-bot)', 'Connected bots:', one line per candidate (showing 'Cursor (Grok Bot)') and 'Pass a client id as <bot> to pick one.' on stderr and exits 1; --expires abc exits 1 with no dashboard call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-bot-tell.ac4",
+            "title": "Given env OVERDECK_CONVERSATION=conv-video-chat, the contract test sends `pan bot tell \"Grok Bot\" \"post this\" --file ./video.mp4 --expires 24` (body JSON round-tripped) through the real createBotTaskService as a root credential: it creates a queued task from conversation video-chat, prints 'Sent bot task bt_<16 hex> to Grok Bot; status queued.' and 'Its report will arrive as a message to video-chat.', returns 0, and the snapshot file exists under <OVERDECK_HOME>/bot-tasks/<id>/0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-bot-tell.ac5",
+            "title": "command-groups.test.ts returns green with the new bot group (names ['bot']); `git diff --numstat origin/main -- src/cli/index.ts` prints one added and one removed line; `bash scripts/lint-slash-commands.sh --from-source` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi2-bot-tasks",
+        "title": "Add `pan bot tasks` with the task table and --bot/--json",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:28:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6364",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/bot-tasks.ts",
+            "src/cli/commands/bot.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "tests/unit/cli/bot-tasks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/bot-tasks.test.ts",
+            "node scripts/generate-slash-commands.mjs --from-source && bash scripts/lint-slash-commands.sh --from-source",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "bot-tasks.test.ts passes",
+            "lint-slash-commands --from-source exits 0 with no manifest diff",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-2 exactly. Create src/cli/commands/bot-tasks.ts with ageText(createdAt, now), reportSummary(task) and runBotTasks(deps, { bot?, json? }): an odc_ client id (BOT_CLIENT_ID) is sent as ?bot=<id>; any other --bot value fetches /api/bot-tasks and keeps rows whose bot.name equals it case-insensitively; --json prints JSON.stringify(tasks, null, 2); empty prints 'No bot tasks.' or 'No bot tasks for <bot>.'; otherwise a padEnd table with header ID STATUS BOT SENDER AGE REPORT built like runTokenList in src/cli/commands/token.ts, no chalk. Register the `tasks` subcommand in src/cli/commands/bot.ts (options --bot <bot>, --json; runner loaded with await import). Regenerate the slash manifest. Write tests/unit/cli/bot-tasks.test.ts with the five PRD WI-2 cases using an injected now."
+        },
+        "items": [
+          {
+            "id": "wi2-bot-tasks.ac1",
+            "title": "ageText returns '59s' at 59 s, '1m' at 61 s, '2h' at 2 h, '47h' at 47 h and '2d' at 49 h; reportSummary returns '-' for a null report, 'failed: quota' for a failed task, 'Posted. (2 links)' for a done report 'Posted.\\nmore' with 2 links, and truncates a 100-character line to 60 characters ending in '…'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-bot-tasks.ac2",
+            "title": "--bot odc_<32 hex> requests /api/bot-tasks?bot=odc_…; --bot \"grok bot\" requests /api/bot-tasks with no query and prints only rows whose bot.name is 'Grok Bot'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-bot-tasks.ac3",
+            "title": "A two-row answer prints a header line starting with 'ID' and containing 'STATUS  BOT', then two rows; --json prints output that JSON.parse returns equal to the rows; an empty answer prints 'No bot tasks.' and exits 0; a 403 sender-not-allowed answer prints '<error> (sender-not-allowed)' and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-bot-tasks.ac4",
+            "title": "After regeneration the slash-command manifest contains an entry with path ['bot','tasks'] and options --bot and --json, and `bash scripts/lint-slash-commands.sh --from-source` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi3-bot-task",
+        "title": "Add `pan bot task <id>` showing one task with its full report",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:28:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6364",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/bot-tasks.ts",
+            "src/cli/commands/bot.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "tests/unit/cli/bot-tasks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/bot-tasks.test.ts",
+            "node scripts/generate-slash-commands.mjs --from-source && bash scripts/lint-slash-commands.sh --from-source",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "bot-tasks.test.ts passes including the runBotTask cases",
+            "lint-slash-commands --from-source exits 0 with no manifest diff",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-3 exactly. Add runBotTask(deps, id, { json? }) to src/cli/commands/bot-tasks.ts: GET /api/bot-tasks/${encodeURIComponent(id)} through callBot; --json prints JSON.stringify(task, null, 2); otherwise print the labeled block from the PRD with field(label, value) = `${label}:`.padEnd(11) + value (Task, Status, Bot 'name (clientId)', Sender 'operator' or '<kind> <label>', Created, Expires, Claimed/Reported '-' when null, Delivery 'state' or 'state (error)', Files 'none' or one '  <index>. <name> (<bytes> bytes)' line each, Text: indented lines, then Report:/Links:/Reason: only when present). Register the `task <id>` subcommand with --json in src/cli/commands/bot.ts. Regenerate the slash manifest. Add the four PRD WI-3 cases to tests/unit/cli/bot-tasks.test.ts."
+        },
+        "items": [
+          {
+            "id": "wi3-bot-task.ac1",
+            "title": "Given a done task with two files, a two-line report and one link, runBotTask prints exactly the PRD's labeled lines (the test compares the full stdout array) and returns 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-bot-task.ac2",
+            "title": "An operator sender prints 'Sender:    operator'; a queued task prints 'Claimed:   -' and 'Reported:  -' and no 'Report:' line; a failed task prints 'Reason:    <reason>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-bot-task.ac3",
+            "title": "A 404 { error: 'no such bot task', code: 'unknown-task' } answer prints 'no such bot task (unknown-task)' and returns 1; the id bt_x/y is requested as /api/bot-tasks/bt_x%2Fy; --json prints the task object",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-bot-task.ac4",
+            "title": "`bash scripts/lint-slash-commands.sh --from-source` exits 0 after the manifest regeneration and the manifest contains an entry with path ['bot','task']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi4-docs-cli-bot",
+        "title": "Add the CLI reference page cli/bot.mdx and list it in docs.json and cli/overview.mdx",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T02:28:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6364",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "cli/bot.mdx",
+            "docs.json",
+            "cli/overview.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n '\"cli/bot\"' docs.json",
+            "grep -n '(/cli/bot)' cli/overview.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "docs.json lists \"cli/bot\" right after \"cli/mcp\" in the Anywhere CLI group",
+            "cli/overview.mdx links /cli/bot after the pan mcp line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-4. Write cli/bot.mdx in the style of cli/triggers.mdx with frontmatter title 'pan bot: send tasks to your connected bots', sidebarTitle 'pan bot', and sections: intro linking /configuration/mcp#bot-tasks; `## tell` (usage, flag table, bot matching and the candidate list, relative --file paths resolved against the current directory, server file rules, the note that CLI sends use the operator's credential so files are not limited to an agent's working directory, isolated agents refused, the --from default (a conv-<name> session value is read as the conversation <name>) and the env -u OVERDECK_AGENT_ID -u OVERDECK_CONVERSATION line to send as the operator, the two success output lines); `## tasks` (usage, --bot semantics including the newest-200 limit for names, --json, columns, AGE units, REPORT rule); `## task` (usage, --json, example output block); `## Exit codes`. Insert \"cli/bot\", after \"cli/mcp\", in docs.json. Add '- [pan bot](/cli/bot) - Send tasks to your connected bots and read their reports' after '- [pan mcp](/cli/mcp)' in cli/overview.mdx."
+        },
+        "items": [
+          {
+            "id": "wi4-docs-cli-bot.ac1",
+            "title": "cli/bot.mdx exists and `grep -c '^## \\(tell\\|tasks\\|task\\|Exit codes\\)$' cli/bot.mdx` returns 4; it states that relative --file paths resolve against the current directory and shows the env -u line for sending as the operator",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-docs-cli-bot.ac2",
+            "title": "docs.json lists \"cli/bot\" on the line after \"cli/mcp\" and cli/overview.mdx contains '[pan bot](/cli/bot)'; `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi5-docs-mcp-changelog",
+        "title": "Update the configuration/mcp.mdx sending sentence and add changelog.d/pan-6364.md",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-10T02:28:25Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6364",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/mcp.mdx",
+            "changelog.d/pan-6364.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'pan bot tell' configuration/mcp.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "configuration/mcp.mdx mentions pan bot tell in the Bot tasks Sending paragraph"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-5. Replace the 'Sending.' paragraph of '## Bot tasks' in configuration/mcp.mdx (lines 1024-1029) with the PRD's after-text: it names pan bot tell, pan bot tasks and pan bot task with a link to /cli/bot, and keeps only the Bots page (PAN-6365) as coming later. Create changelog.d/pan-6364.md with the PRD's '#### New' bullet (format in changelog.d/README.md)."
+        },
+        "items": [
+          {
+            "id": "wi5-docs-mcp-changelog.ac1",
+            "title": "The Bot tasks 'Sending.' paragraph in configuration/mcp.mdx contains `pan bot tell` and the link [pan bot](/cli/bot), and no longer contains the PAN-6364 'comes later' link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-docs-mcp-changelog.ac2",
+            "title": "changelog.d/pan-6364.md exists with one '#### New' heading and a bullet naming pan bot tell, pan bot tasks and pan bot task; `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi1-bot-tell",
+        "to": "wi2-bot-tasks",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-bot-tasks",
+        "to": "wi3-bot-task",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
