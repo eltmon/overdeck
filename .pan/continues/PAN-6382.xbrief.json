@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6382",
   "created": "2026-12-10T12:26:32.668Z",
-  "updated": "2026-12-10T13:38:50.695Z",
+  "updated": "2026-12-10T13:38:53.911Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -64,6 +64,9 @@
       "doneAt": "2026-12-10T13:37:29.443Z"
     },
     "prd-body-document.ac3": {
+      "status": "cancelled"
+    },
+    "prd-body-document.ac4": {
       "status": "cancelled"
     }
   }
