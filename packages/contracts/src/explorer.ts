@@ -7,7 +7,7 @@ import { Schema } from "effect"
 
 // ─── Shared ───────────────────────────────────────────────────────────────────
 
-/** "project:<key>", "issue:<id>" or "workspace:<id>". */
+/** "project:<key>", "issue:<id>" or "workspace:<id>", or "knowledge:<projectKey>" (a read-only OKF bundle, PAN-6388). */
 export const ExplorerRootId = Schema.String
 export type ExplorerRootId = typeof ExplorerRootId.Type
 
