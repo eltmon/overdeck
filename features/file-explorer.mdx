@@ -98,6 +98,8 @@ In Preview, a relative link opens the linked file in a preview tab, the same as 
 
 HTML in a previewed file renders as HTML after it is sanitised, the way GitHub shows it: a centred logo, `<details>` and `<summary>`, `<kbd>`, `<br>`, `<sub>` and `<sup>`, and images with a set width. Scripts, event handlers such as `onerror`, `style` attributes and `<style>` blocks, frames, and `javascript:` links are removed first. A relative image path, in Markdown or in an `<img>` or `<picture>` tag, loads the file from the previewed file's folder; an image path that leaves the project or starts with `/` shows no image. A `<picture>` with light and dark variants follows your browser's color scheme. A tag the preview does not support, such as `<Note>` in an MDX file or `<issue>` written outside backticks, is removed and its text is kept. HTML renders this way only when the preview knows the file's folder: in a newly added file shown from its patch, the standalone diff window, the Docs pane, the issue cockpit's PRD tab and chat messages, HTML still shows as text.
 
+A previewed markdown file, and the PRD in an issue's Plan tab and cockpit PRD tab, renders as formatted markdown up to 500,000 characters. A larger file shows as plain text with a Show full document button, so the dashboard stays responsive.
+
 A file that starts with YAML front matter shows it as a short list of keys and values above the content, with `title` and `description` first. Front matter is recognized only when the first line is `---`, a later `---` closes it, and at least one `key: value` line sits between them; a `---` anywhere else is still a horizontal rule. MDX `import` lines still show as text; MDX component tags are removed and their text is kept.
 
 ## When a file changes on disk
