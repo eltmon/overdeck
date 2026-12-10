@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6400",
   "created": "2026-12-10T18:24:07.823Z",
-  "updated": "2026-12-10T18:53:46.405Z",
+  "updated": "2026-12-10T18:53:51.117Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -330,6 +330,11 @@
     "mermaid-fence.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T18:53:46.404Z"
+    },
+    "image-lightbox-click": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6400",
+      "claimedAt": "2026-12-10T18:53:51.117Z"
     }
   }
 }
