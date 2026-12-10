@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6363",
   "created": "2026-12-09T23:51:10.947Z",
-  "updated": "2026-12-10T00:19:57.606Z",
+  "updated": "2026-12-10T00:20:34.869Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,9 +110,30 @@
       "doneAt": "2026-12-10T00:10:27.114Z"
     },
     "wi4b-bot-routes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6363",
-      "claimedAt": "2026-12-10T00:19:57.606Z"
+      "claimedAt": "2026-12-10T00:19:57.606Z",
+      "doneAt": "2026-12-10T00:20:34.868Z"
+    },
+    "wi4b-bot-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:20:34.868Z"
+    },
+    "wi4b-bot-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:20:34.868Z"
+    },
+    "wi4b-bot-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:20:34.868Z"
+    },
+    "wi4b-bot-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:20:34.868Z"
+    },
+    "wi4b-bot-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T00:20:34.868Z"
     }
   }
 }
