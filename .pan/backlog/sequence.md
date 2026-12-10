@@ -1,17 +1,14 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T00:52:13Z · model: claude-opus-5-5 · open: 807_
+_Last sequenced: 2026-12-10T01:45:27Z · model: claude-opus-5-5 · open: 803_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6356 | M | medium | ok |  |  | Needs-you card excerpt shows the message tail, not the item; show message lacks an anchor. Pick the matching passage, highlight on jump. |
 | 1 | PAN-6357 | S | medium | ok |  |  | Dashboard sends no $pageview, so PostHog stock dashboards read 0; send a URL-free manual pageview carrying only the closed tab name. |
 | 1 | PAN-6358 | S | low | ok |  |  | Pack rows at project and issue level use the LevelSwitch like skill rows; merged, verifying on main. |
-| 1 | PAN-6359 | S | medium | ok |  |  | Account-switch banner rows become links to the conversation or issue view, so the operator can check a session before it moves. |
-| 1 | PAN-6362 | S | medium | ok |  | PAN-6359 | Account-switch notice becomes an app-bar exception chip with a popover; drop the full-width banner. Builds on PAN-6359 row links. |
+| 1 | PAN-6362 | S | medium | ok |  |  | Account-switch notice becomes an app-bar exception chip with a popover; drop the full-width banner. Builds on PAN-6359 row links. |
 | 1 | PAN-6363 | L | medium | ok |  |  | Bot inbox: Overdeck sends tasks (with expiring file links) to a connected hosted bot and gets its report back; in pipeline. |
-| 1 | PAN-6372 | XS | high | ok |  |  | operator-interventions route tests fail on main: mock lacks resolveRequestCredential; quarantine hides it. Fix mock, unquarantine. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -179,7 +176,6 @@ _Last sequenced: 2026-12-10T00:52:13Z · model: claude-opus-5-5 · open: 807_
 | 79 | PAN-5808 | M | high | ok |  |  | Follow-ups to the merged #5696 tracker-text trust fix: Linear/Jira author mapping, discussion sync, App identity, titles, docs. |
 | 80 | PAN-3314 | M | critical | ok |  |  | One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now. |
 | 81 | PAN-5996 | M | high | ok |  |  | Isolated agents still read the operator gh token; mint a repo-scoped push credential per agent, then deny the gh config dir. |
-| 81 | PAN-6360 | L | high | ok |  |  | Move a stranded old-account session only when it is next used (message, delivery, resume, refusal); banner goes passive. TENET-10. |
 | 82 | PAN-5636 | S | medium | ok |  |  | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
 | 82 | PAN-5997 | M | medium | ok |  |  | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
 | 82 | PAN-6159 | M | medium | ok |  |  | Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog. |
@@ -815,10 +811,6 @@ _Last sequenced: 2026-12-10T00:52:13Z · model: claude-opus-5-5 · open: 807_
 
 ## Rationale detail
 
-### PAN-6356 (rank 1)
-
-New in-pipeline issue with no prior rank, so it is pinned at rank 1; the operator could not find what a Flywheel Needs-you card was asking, and the body names the root cause in needsYouContext() and gives a concrete passage-selection and highlight fix with tests.
-
 ### PAN-6357 (rank 1)
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; it makes stock PostHog active-user charts usable without breaking the no-URL telemetry promise.
@@ -827,10 +819,6 @@ New in-pipeline issue with no prior rank, so it is pinned at rank 1; it makes st
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is the unfiled follow-up to PAN-5245 and is already merged and verifying on main.
 
-### PAN-6359 (rank 1)
-
-New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is a small, well-specified change and it unblocks the chip rework in PAN-6362.
-
 ### PAN-6362 (rank 1)
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; it removes a full-width banner the operator finds annoying and depends on PAN-6359 row links, which are also in the pipeline.
@@ -838,10 +826,6 @@ New in-pipeline issue with no prior rank, so it is pinned at rank 1; it removes 
 ### PAN-6363 (rank 1)
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is the parent of the bot-task siblings PAN-6364, PAN-6365 and PAN-6366, which all wait on its store, routes and MCP tools.
-
-### PAN-6372 (rank 1)
-
-New in-pipeline issue with no prior rank, so it is pinned at rank 1; it restores test coverage that the flaky quarantine hid after PAN-6231 added resolveRequestCredential, and the body gives an exact mock fix and unquarantine step.
 
 ### PAN-5566 (rank 7)
 
@@ -1135,6 +1119,18 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
 
 PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice is unblocked; rank held at 18 behind the critical substrate bugs.
 
+### PAN-6243 (rank 18)
+
+PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside PAN-6242; rank held at 18 behind the critical substrate bugs.
+
+### PAN-6244 (rank 18)
+
+PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PAN-6237 (tool titles and hints), so rank stays at 18.
+
+### PAN-4544 (rank 19)
+
+Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1142,24 +1138,11 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T00:52:13Z",
+  "generatedAt": "2026-12-10T01:45:27Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 807,
+  "openCount": 803,
   "nodes": [
-    {
-      "issue": "PAN-6356",
-      "rank": 1,
-      "size": "M",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Needs-you card excerpt shows the message tail, not the item; show message lacks an anchor. Pick the matching passage, highlight on jump.",
-      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; the operator could not find what a Flywheel Needs-you card was asking, and the body names the root cause in needsYouContext() and gives a concrete passage-selection and highlight fix with tests.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-6357",
       "rank": 1,
@@ -1187,28 +1170,13 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "planning": "auto"
     },
     {
-      "issue": "PAN-6359",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 54,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Account-switch banner rows become links to the conversation or issue view, so the operator can check a session before it moves.",
-      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is a small, well-specified change and it unblocks the chip rework in PAN-6362.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6362",
       "rank": 1,
       "size": "S",
       "importance": "medium",
       "score": 52,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6359"
-      ],
+      "dependsOn": [],
       "why": "Account-switch notice becomes an app-bar exception chip with a popover; drop the full-width banner. Builds on PAN-6359 row links.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; it removes a full-width banner the operator finds annoying and depends on PAN-6359 row links, which are also in the pipeline.",
       "gate": "auto",
@@ -1224,19 +1192,6 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "dependsOn": [],
       "why": "Bot inbox: Overdeck sends tasks (with expiring file links) to a connected hosted bot and gets its report back; in pipeline.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; it is the parent of the bot-task siblings PAN-6364, PAN-6365 and PAN-6366, which all wait on its store, routes and MCP tools.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6372",
-      "rank": 1,
-      "size": "XS",
-      "importance": "high",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "operator-interventions route tests fail on main: mock lacks resolveRequestCredential; quarantine hides it. Fix mock, unquarantine.",
-      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; it restores test coverage that the flaky quarantine hid after PAN-6231 added resolveRequestCredential, and the body gives an exact mock fix and unquarantine step.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3413,19 +3368,6 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "dependsOn": [],
       "why": "Isolated agents still read the operator gh token; mint a repo-scoped push credential per agent, then deny the gh config dir.",
       "rationale": "New security follow-up to PAN-5754 agent isolation: closes the largest residual risk listed in agent-isolation.mdx. Follows PAN-5754 landing.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6360",
-      "rank": 81,
-      "size": "L",
-      "importance": "high",
-      "score": 64,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Move a stranded old-account session only when it is next used (message, delivery, resume, refusal); banner goes passive. TENET-10.",
-      "rationale": "New issue from operator direction after a Move-all restarted 28 sessions at once; it touches message delivery and resume paths (TENET-10, supervised handoff), so it ranks with the high-importance substrate follow-ups around 81 rather than in the critical tier.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6435,7 +6377,7 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "condition": "needs-refinement",
       "dependsOn": [],
       "why": "Tracking log for bot-connection snags; its own fixes moved to PAN-6236 and PAN-6230, so nothing is left to implement here.",
-      "rationale": "Rank held: the log's two own fixes now live in PAN-6236 and PAN-6230, so it stays needs-refinement as a tracking record, not workable alone.",
+      "rationale": "Rank unchanged: the new comment adds one more snag (agent browser tabs lost on restart) but this remains a tracking log with no work of its own.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12791,27 +12733,6 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "confidence": 0.5
     },
     {
-      "from": "PAN-6355",
-      "to": "PAN-6360",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6359",
-      "to": "PAN-6362",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6360",
-      "to": "PAN-6362",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
       "from": "PAN-6363",
       "to": "PAN-6364",
       "type": "unblocks",
@@ -12831,13 +12752,6 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-6372",
-      "to": "PAN-2421",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.7
     },
     {
       "from": "PAN-750",
