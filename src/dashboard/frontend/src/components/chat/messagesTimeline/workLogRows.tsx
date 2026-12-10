@@ -5,7 +5,7 @@ import type { SubagentSummary, WorkLogEntry } from '../chat-types';
 import { ChatMarkdown } from '../ChatMarkdown';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 import { BackgroundTaskLiveTail, BackgroundTaskOutputBlock, backgroundTaskStatusText, useBackgroundTask } from './backgroundTaskOutput';
-import { MAX_VISIBLE_WORK_LOG_ENTRIES } from './helpers';
+import { formatResultSize, MAX_VISIBLE_WORK_LOG_ENTRIES } from './helpers';
 import { useToolBody } from './toolBodyLoader';
 
 interface WorkLogGroupProps {
@@ -304,10 +304,6 @@ function ToolUseExpanded({
       <pre><code>{JSON.stringify(input, null, 2)}</code></pre>
     </div>
   );
-}
-
-export function formatResultSize(bytes: number): string {
-  return bytes < 1024 ? `${bytes} B` : `${Math.round(bytes / 1024)} KB`;
 }
 
 function SimpleWorkEntryRow({ entry, cwd, issueId, subagentByToolUseId, onOpenSubagent }: {

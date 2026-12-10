@@ -4,6 +4,10 @@ export const MAX_VISIBLE_WORK_LOG_ENTRIES = 6;
 export const ALWAYS_UNVIRTUALIZED_TAIL_ROWS = 8;
 export const AUTO_SCROLL_THRESHOLD_PX = 64;
 
+export function formatResultSize(bytes: number): string {
+  return bytes < 1024 ? `${bytes} B` : `${Math.round(bytes / 1024)} KB`;
+}
+
 export function stringifyToolInput(input: Record<string, unknown> | undefined): string {
   if (!input) return '';
   try {

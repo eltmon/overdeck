@@ -100,7 +100,13 @@ export function streamClaudeTranscript(
             // A reset may have replaced the file, so its transcript id is read again.
             const windowed = selectInitialWindow(result, await transcriptIdAt(sessionFile));
             offer({ kind: 'messages', ...windowed, ...metadata, snapshot: true, ...(fileWasReset ? { reset: true } : {}) });
-            void backgroundPoller?.refresh();
+            // A reset clears the frontend's tasks. The poller's own periodic scan
+            // can independently reach the same reset first and resend tasks before
+            // this snapshot does, so a plain refresh() here can find everything
+            // already matching what it last sent and send nothing to restore them
+            // (PAN-6386 review). forceReplay() resends every currently tracked task
+            // regardless.
+            void (fileWasReset ? backgroundPoller?.forceReplay() : backgroundPoller?.refresh());
             return;
           }
           offer({ kind: 'messages', messages: result.messages, workLog: projectWorkLog(result.workLog), ...metadata, snapshot: false });

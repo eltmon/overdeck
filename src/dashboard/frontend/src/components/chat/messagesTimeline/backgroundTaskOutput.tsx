@@ -7,7 +7,7 @@
 import { createContext, useContext } from 'react';
 import type { BackgroundTaskOutput } from '../chat-types';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
-import { formatResultSize } from './workLogRows';
+import { formatResultSize } from './helpers';
 
 export const BackgroundTasksContext = createContext<readonly BackgroundTaskOutput[] | undefined>(undefined);
 
@@ -21,15 +21,22 @@ export function useBackgroundTask(toolUseId: string | null): BackgroundTaskOutpu
 const MUTED = 'var(--muted-foreground)';
 const DESTRUCTIVE = 'var(--destructive)';
 
+const OUTSIDE_SESSION_TEXT = "This output file is outside the session's task directory, so it is not shown.";
+const MISSING_TEXT = 'The output file no longer exists.';
+
 /** D11/D12: the header's status text and its color. Running is never green. */
 export function backgroundTaskStatusText(task: BackgroundTaskOutput): { text: string; color: string } {
   switch (task.status) {
     case 'running':
       return { text: 'running in background', color: MUTED };
     case 'completed':
-      return task.exitCode !== undefined && task.exitCode !== 0
+      // The scanner sets `completed` from the <status> tag and the exit code
+      // separately from the summary text; a summary with no "exit code N"
+      // leaves exitCode absent, and "exit 0" would be invented, not reported.
+      if (task.exitCode === undefined) return { text: 'completed', color: MUTED };
+      return task.exitCode !== 0
         ? { text: `exit ${task.exitCode}`, color: DESTRUCTIVE }
-        : { text: `exit ${task.exitCode ?? 0}`, color: MUTED };
+        : { text: 'exit 0', color: MUTED };
     case 'failed':
       return { text: task.exitCode !== undefined ? `failed · exit ${task.exitCode}` : 'failed', color: DESTRUCTIVE };
     case 'killed':
@@ -44,7 +51,18 @@ const LIVE_TAIL_LINES = 4;
 
 /** The collapsed, fixed-height box shown while a background task runs. */
 export function BackgroundTaskLiveTail({ task }: { task: BackgroundTaskOutput }) {
-  const boxStyle = { height: `calc(${LIVE_TAIL_LINES} * 1.4em)`, overflow: 'hidden' as const };
+  // `.workLogResult` sets `white-space: pre-wrap`, which combined with a fixed
+  // height and `overflow: hidden` could wrap a long selected line down past the
+  // visible box, clipping the later (more recent) lines it exists to show.
+  // `pre` disables wrapping here; the expanded block keeps wrapping.
+  const boxStyle = { height: `calc(${LIVE_TAIL_LINES} * 1.4em)`, overflow: 'hidden' as const, whiteSpace: 'pre' as const };
+  if (task.unavailable) {
+    return (
+      <div data-testid="background-task-live-tail" className={styles.workLogResult} style={{ ...boxStyle, color: MUTED }}>
+        {task.unavailable === 'outside-session' ? OUTSIDE_SESSION_TEXT : MISSING_TEXT}
+      </div>
+    );
+  }
   if (task.outputBytes === 0) {
     return (
       <div data-testid="background-task-live-tail" className={styles.workLogResult} style={{ ...boxStyle, color: MUTED }}>
@@ -65,14 +83,14 @@ export function BackgroundTaskOutputBlock({ task }: { task: BackgroundTaskOutput
   if (task.unavailable === 'outside-session') {
     return (
       <div data-testid="background-task-output" className={styles.workLogResult}>
-        This output file is outside the session's task directory, so it is not shown.
+        {OUTSIDE_SESSION_TEXT}
       </div>
     );
   }
   if (task.unavailable === 'missing') {
     return (
       <div data-testid="background-task-output" className={styles.workLogResult}>
-        The output file no longer exists.
+        {MISSING_TEXT}
       </div>
     );
   }

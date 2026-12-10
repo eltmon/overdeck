@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   /** PAN-6386: the mocked background-task poller, reconfigured per test. */
   backgroundPollerStart: vi.fn(async (_sessionFile: string, _emit: (event: ConversationEvent) => void) => ({
     refresh: vi.fn(async () => undefined),
+    forceReplay: vi.fn(async () => undefined),
     stop: vi.fn(),
   })),
 }));
@@ -99,6 +100,7 @@ beforeEach(() => {
   mocks.backgroundPollerStart.mockClear();
   mocks.backgroundPollerStart.mockImplementation(async (_sessionFile: string, _emit: (event: ConversationEvent) => void) => ({
     refresh: vi.fn(async () => undefined),
+    forceReplay: vi.fn(async () => undefined),
     stop: vi.fn(),
   }));
 });
@@ -206,6 +208,9 @@ describe('background task polling (PAN-6386)', () => {
         // so it lands right after the caller's own `offer(...)` call.
         emit(backgroundEvent);
       }),
+      forceReplay: vi.fn(async () => {
+        emit(backgroundEvent);
+      }),
       stop: vi.fn(),
     }));
     mocks.initialParse.mockResolvedValue(parse(10));
@@ -220,9 +225,28 @@ describe('background task polling (PAN-6386)', () => {
     expect(afterRefresh).toEqual(backgroundEvent);
   });
 
+  it("calls the poller's forceReplay, not refresh, after a watcher-driven reset snapshot", async () => {
+    const refresh = vi.fn(async () => undefined);
+    const forceReplay = vi.fn(async () => undefined);
+    mocks.backgroundPollerStart.mockImplementation(async () => ({ refresh, forceReplay, stop: vi.fn() }));
+    mocks.initialParse.mockResolvedValue(parse(10, 5000));
+    mocks.watchResults = [parse(400, 100)];
+
+    await Effect.runPromise(
+      streamClaudeTranscript(sessionFile, 'conv', null, undefined).pipe(Stream.take(2), Stream.runCollect),
+    );
+
+    expect(forceReplay).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it('stops the background-task poller when the stream stops', async () => {
     const stop = vi.fn();
-    mocks.backgroundPollerStart.mockImplementation(async () => ({ refresh: vi.fn(async () => undefined), stop }));
+    mocks.backgroundPollerStart.mockImplementation(async () => ({
+      refresh: vi.fn(async () => undefined),
+      forceReplay: vi.fn(async () => undefined),
+      stop,
+    }));
     mocks.initialParse.mockResolvedValue(parse(10));
 
     await Effect.runPromise(
@@ -238,7 +262,7 @@ describe('background task polling (PAN-6386)', () => {
     };
     mocks.backgroundPollerStart.mockImplementation(async (_sessionFile: string, emit: (event: ConversationEvent) => void) => {
       emit(backgroundEvent);
-      return { refresh: vi.fn(async () => undefined), stop: vi.fn() };
+      return { refresh: vi.fn(async () => undefined), forceReplay: vi.fn(async () => undefined), stop: vi.fn() };
     });
     mocks.initialParse.mockResolvedValue(parse(10));
 

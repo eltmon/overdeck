@@ -156,6 +156,25 @@ describe('createBackgroundTaskScanner', () => {
     ]);
   });
 
+  it('takes the completion exit code from the last match, not one quoted in the command text', async () => {
+    const lines = [
+      launchLine({ toolUseId: 'toolu_5', taskId: 'task_5', resultText: 'running', at: '2026-12-10T00:00:00.000Z' }),
+      notificationLine({
+        taskId: 'task_5',
+        toolUseId: 'toolu_5',
+        status: 'completed',
+        summary: 'Background command "echo exit code 99" completed (exit code 0)',
+        at: '2026-12-10T00:05:00.000Z',
+      }),
+    ];
+    await writeFile(sessionFile, `${lines.join('\n')}\n`);
+
+    const scan = createBackgroundTaskScanner(sessionFile);
+    const { tasks } = await scan();
+
+    expect(tasks[0]).toMatchObject({ status: 'completed', exitCode: 0 });
+  });
+
   it('matches a notification carrying only a <task-id>, and a duplicate notification changes nothing', async () => {
     const lines = [
       launchLine({ toolUseId: 'toolu_x', taskId: 'task_x', resultText: 'running', at: '2026-12-10T00:00:00.000Z' }),
@@ -410,6 +429,46 @@ describe('startBackgroundTaskPolling', () => {
     const byId = new Map(event.tasks.map((task) => [task.toolUseId, task]));
     expect(byId.get('toolu_idle')).toMatchObject({ status: 'unknown' });
     expect(byId.get('toolu_bad')).toMatchObject({ unavailable: 'outside-session', tail: '', outputBytes: 0 });
+
+    poller.stop();
+  });
+
+  it("keeps reporting a completed task's missing output file after its one allowed final read", async () => {
+    // No file written at outputPathFor('task_missing'): the output is missing
+    // from the first refresh on.
+    await writeTranscript([
+      launchLine({
+        toolUseId: 'toolu_missing',
+        taskId: 'task_missing',
+        outputPath: outputPathFor('task_missing'),
+        resultText: 'running',
+        at: '2026-12-10T00:00:00.000Z',
+      }),
+    ]);
+    await appendTranscript([
+      notificationLine({
+        taskId: 'task_missing',
+        toolUseId: 'toolu_missing',
+        status: 'completed',
+        summary: 'Background command "x" completed (exit code 0)',
+        at: '2026-12-10T00:05:00.000Z',
+      }),
+    ]);
+
+    const emit = vi.fn();
+    const poller = await startBackgroundTaskPolling(sessionFile, emit, { roots: [tempDir], uid: UID });
+    await poller.refresh();
+    expect(emit).toHaveBeenLastCalledWith({
+      kind: 'backgroundTasks',
+      tasks: [
+        { toolUseId: 'toolu_missing', taskId: 'task_missing', status: 'completed', exitCode: 0, tail: '', outputBytes: 0, truncated: false, unavailable: 'missing' },
+      ],
+    });
+
+    // A second refresh takes the "already read its final tail" shortcut and
+    // must not drop the unavailable reason it cached on the first read.
+    await poller.refresh();
+    expect(emit).toHaveBeenCalledTimes(1);
 
     poller.stop();
   });

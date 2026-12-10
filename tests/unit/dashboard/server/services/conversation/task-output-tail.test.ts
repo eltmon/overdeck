@@ -84,6 +84,17 @@ describe('readTaskOutputTail', () => {
     expect(Buffer.byteLength(result.tail, 'utf8')).toBeLessThanOrEqual(TASK_OUTPUT_TAIL_BYTES);
   });
 
+  it('keeps a suffix when the one newline in the window is its last byte', async () => {
+    // A single line longer than 16 KiB terminated by a trailing newline that
+    // lands exactly at the end of the read window: the only newline found has
+    // nothing after it, so dropping "the partial first line" would otherwise
+    // leave an empty tail even though the line itself is complete output.
+    const result = await tailOf(`${'x'.repeat(20 * 1024)}\n`);
+    expect(result.truncated).toBe(true);
+    expect(result.tail.length).toBeGreaterThan(0);
+    expect(Buffer.byteLength(result.tail, 'utf8')).toBeLessThanOrEqual(TASK_OUTPUT_TAIL_BYTES);
+  });
+
   it('decodes a 20 KiB single line of é characters without a U+FFFD replacement character', async () => {
     const result = await tailOf('é'.repeat(10 * 1024));
     expect(result.tail.length).toBeGreaterThan(0);

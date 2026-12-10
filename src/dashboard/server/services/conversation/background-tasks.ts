@@ -21,7 +21,7 @@ const TASK_ID_TAG = /<task-id>([^<]*)<\/task-id>/;
 const TOOL_USE_ID_TAG = /<tool-use-id>([^<]*)<\/tool-use-id>/;
 const STATUS_TAG = /<status>([^<]*)<\/status>/;
 const SUMMARY_TAG = /<summary>([^<]*)<\/summary>/;
-const EXIT_CODE = /exit code (\d+)/;
+const EXIT_CODE = /exit code (\d+)/g;
 
 export interface ScannedBackgroundTask {
   toolUseId: string;
@@ -160,7 +160,9 @@ export function createBackgroundTaskScanner(
       note.status === 'completed' || note.status === 'failed' || note.status === 'killed'
         ? note.status
         : 'unknown-status';
-    const exitCode = note.summary ? EXIT_CODE.exec(note.summary)?.[1] : undefined;
+    // The quoted command can itself contain the text "exit code N"; take the
+    // last match, which is always the completion clause's own code.
+    const exitCode = note.summary ? [...note.summary.matchAll(EXIT_CODE)].at(-1)?.[1] : undefined;
     task.exitCode = exitCode !== undefined ? Number(exitCode) : undefined;
   }
 
@@ -232,6 +234,9 @@ interface TailCacheEntry {
   mtimeMs: number;
   /** The task reached a final status and its last tail read has already happened. */
   finalRead: boolean;
+  /** Carried across calls so a task whose one allowed final read found the file
+   * unavailable keeps reporting why, instead of reading as an empty success. */
+  unavailable?: 'outside-session' | 'missing';
 }
 
 const EMPTY_CACHE_ENTRY: TailCacheEntry = { tail: '', truncated: false, size: -1, mtimeMs: -1, finalRead: false };
@@ -247,24 +252,22 @@ async function buildBackgroundTaskOutput(
   now: () => number,
 ): Promise<{ output: BackgroundTaskOutput; cacheEntry: TailCacheEntry }> {
   let cacheEntry = prev ?? EMPTY_CACHE_ENTRY;
-  let unavailable: 'outside-session' | 'missing' | undefined;
   const final = isFinalStatus(task.status);
 
   if (task.output === null) {
-    unavailable = 'outside-session';
-    cacheEntry = { ...cacheEntry, tail: '', truncated: false, size: 0 };
+    cacheEntry = { ...cacheEntry, tail: '', truncated: false, size: 0, unavailable: 'outside-session' };
   } else if (final && cacheEntry.finalRead) {
-    // Already read its last tail; never reopen a finished task's file again.
+    // Already read its last (and only allowed) tail; reuse its cached result,
+    // unavailable reason included, rather than reopening a finished task's file.
   } else {
     const opened = await openTaskOutput(task.output.path, task.output.root);
     if (opened.kind === 'unavailable') {
-      unavailable = opened.reason;
-      cacheEntry = { ...cacheEntry, tail: '', truncated: false, size: 0 };
+      cacheEntry = { ...cacheEntry, tail: '', truncated: false, size: 0, unavailable: opened.reason };
     } else {
       try {
         const unchanged = opened.size === cacheEntry.size && opened.mtimeMs === cacheEntry.mtimeMs;
         const { tail, truncated } = unchanged ? cacheEntry : await readTaskOutputTail(opened.handle, opened.size);
-        cacheEntry = { ...cacheEntry, tail, truncated, size: opened.size, mtimeMs: opened.mtimeMs };
+        cacheEntry = { ...cacheEntry, tail, truncated, size: opened.size, mtimeMs: opened.mtimeMs, unavailable: undefined };
       } finally {
         await opened.handle.close();
       }
@@ -290,13 +293,20 @@ async function buildBackgroundTaskOutput(
     outputBytes: Math.max(cacheEntry.size, 0),
     truncated: cacheEntry.truncated,
     ...(task.exitCode !== undefined ? { exitCode: task.exitCode } : {}),
-    ...(unavailable ? { unavailable } : {}),
+    ...(cacheEntry.unavailable ? { unavailable: cacheEntry.unavailable } : {}),
   };
   return { output, cacheEntry };
 }
 
 export interface BackgroundTaskPoller {
   refresh: () => Promise<void>;
+  /** Forces the next refresh to resend every currently tracked task, even one
+   * whose wire value has not changed. Use right after a watcher-driven reset
+   * snapshot: the poller's own periodic scan can independently reach the same
+   * reset first and resend tasks before that snapshot does, so by the time the
+   * snapshot clears the frontend's cache, a plain `refresh()` finds everything
+   * unchanged (matching `lastEmitted`) and sends nothing to restore it. */
+  forceReplay: () => Promise<void>;
   stop: () => void;
 }
 
@@ -318,31 +328,33 @@ export async function startBackgroundTaskPolling(
   const lastEmitted = new Map<string, string>();
   let refreshChain = Promise.resolve();
 
-  const refresh = (): Promise<void> => {
+  const runRefresh = (forceResend: boolean): Promise<void> => {
     refreshChain = refreshChain.then(async () => {
       if (stopped) return;
       const { tasks, reset } = await scan();
       if (stopped) return;
-      if (reset) {
-        tailCache = new Map();
-        lastEmitted.clear();
-      }
+      if (reset) tailCache = new Map();
 
       const changed: BackgroundTaskOutput[] = [];
       const nextTailCache = new Map<string, TailCacheEntry>();
+      // Staged, not committed to `lastEmitted` yet: a task thrown midway through
+      // this batch (an unexpected openTaskOutput error, say) must not leave an
+      // earlier task in this same batch recorded as sent when `emit` below
+      // never ran for it — that would make it look unchanged next refresh and
+      // never get resent.
+      const pendingEmitted = new Map<string, string>();
       for (const task of tasks) {
         const { output, cacheEntry } = await buildBackgroundTaskOutput(task, tailCache.get(task.toolUseId), now);
         nextTailCache.set(task.toolUseId, cacheEntry);
         const serialized = JSON.stringify(output);
-        if (serialized !== lastEmitted.get(task.toolUseId)) {
+        if (reset || forceResend || serialized !== lastEmitted.get(task.toolUseId)) {
           changed.push(output);
         }
-        lastEmitted.set(task.toolUseId, serialized);
+        pendingEmitted.set(task.toolUseId, serialized);
       }
       tailCache = nextTailCache;
-      for (const toolUseId of [...lastEmitted.keys()]) {
-        if (!tasks.some((task) => task.toolUseId === toolUseId)) lastEmitted.delete(toolUseId);
-      }
+      lastEmitted.clear();
+      for (const [toolUseId, serialized] of pendingEmitted) lastEmitted.set(toolUseId, serialized);
 
       if (changed.length > 0) emit({ kind: 'backgroundTasks', tasks: changed });
     }).catch((error) => {
@@ -350,11 +362,14 @@ export async function startBackgroundTaskPolling(
     });
     return refreshChain;
   };
+  const refresh = (): Promise<void> => runRefresh(false);
+  const forceReplay = (): Promise<void> => runRefresh(true);
 
   void refresh();
   const interval = setInterval(() => void refresh(), BACKGROUND_TASK_POLL_MS);
   return {
     refresh,
+    forceReplay,
     stop: () => {
       stopped = true;
       clearInterval(interval);

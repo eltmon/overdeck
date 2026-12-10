@@ -61,18 +61,26 @@ export async function readTaskOutputTail(
 
   const start = Math.max(0, size - TASK_OUTPUT_READ_BYTES);
   const length = size - start;
-  const buffer = Buffer.alloc(length);
-  await handle.read(buffer, 0, length, start);
+  const allocated = Buffer.alloc(length);
+  // The file can shrink between `stat` and this read (it is being actively
+  // written); using the full allocated length regardless would read zero-filled
+  // NUL bytes past what the read actually returned.
+  const { bytesRead } = await handle.read(allocated, 0, length, start);
+  const buffer = allocated.subarray(0, bytesRead);
 
   let windowed: Buffer = buffer;
   let windowTruncated = false;
   if (start > 0) {
     windowTruncated = true;
     const newlineIndex = buffer.indexOf(0x0a);
-    windowed =
-      newlineIndex === -1
-        ? dropLeadingContinuationBytes(buffer.subarray(Math.max(0, buffer.length - TASK_OUTPUT_TAIL_BYTES)))
-        : buffer.subarray(newlineIndex + 1);
+    const afterNewline = newlineIndex === -1 ? buffer.subarray(buffer.length) : buffer.subarray(newlineIndex + 1);
+    // No newline in the window, or the one newline found is the window's last
+    // byte (e.g. one very long line ending exactly at the read boundary):
+    // either way there is nothing after it to show, so fall back to the last
+    // TASK_OUTPUT_TAIL_BYTES bytes instead of an empty tail.
+    windowed = afterNewline.length > 0
+      ? afterNewline
+      : dropLeadingContinuationBytes(buffer.subarray(Math.max(0, buffer.length - TASK_OUTPUT_TAIL_BYTES)));
   }
 
   const cleaned = cleanTaskOutput(windowed.toString('utf8'));
