@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6405",
   "created": "2026-12-10T22:11:40.603Z",
-  "updated": "2026-12-10T22:50:47.277Z",
+  "updated": "2026-12-10T22:55:53.472Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -156,9 +156,14 @@
       "doneAt": "2026-12-10T22:50:40.873Z"
     },
     "wiki-pane-extract-wiring": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6405",
-      "claimedAt": "2026-12-10T22:50:47.277Z"
+      "claimedAt": "2026-12-10T22:50:47.277Z",
+      "doneAt": "2026-12-10T22:55:53.471Z"
+    },
+    "wiki-pane-extract-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:55:53.471Z"
     }
   }
 }
