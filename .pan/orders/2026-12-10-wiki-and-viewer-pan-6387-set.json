@@ -6,7 +6,44 @@
     "laneAConcurrency": 1,
     "posture": "open"
   },
-  "items": [],
+  "items": [
+    {
+      "issue": "PAN-6387",
+      "lane": "A",
+      "order": 1,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-10T18:40:17.461Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6400",
+      "lane": "A",
+      "order": 2,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-10T18:40:17.461Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6388",
+      "lane": "A",
+      "order": 3,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-10T18:40:17.461Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6403",
+      "lane": "A",
+      "order": 4,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-10T18:40:17.461Z",
+      "addedBy": "conv-flywheel"
+    }
+  ],
   "createdAt": "2026-12-10T18:39:50.723Z",
-  "updatedAt": "2026-12-10T18:39:50.723Z"
+  "updatedAt": "2026-12-10T18:40:17.461Z"
 }
