@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6388",
   "created": "2026-12-10T20:26:39.344Z",
-  "updated": "2026-12-10T20:59:30.374Z",
+  "updated": "2026-12-10T20:59:34.931Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -242,6 +242,11 @@
     "wiki-pane.ac5": {
       "status": "completed",
       "doneAt": "2026-12-10T20:59:30.374Z"
+    },
+    "files-menu-browse": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6388",
+      "claimedAt": "2026-12-10T20:59:34.931Z"
     }
   }
 }
