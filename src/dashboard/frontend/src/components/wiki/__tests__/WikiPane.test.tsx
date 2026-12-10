@@ -9,6 +9,7 @@ import type { WikiViewProps } from '../WikiView'
 const fakeSource = { key: 'fake' }
 
 vi.mock('../wikiSource', () => ({ explorerWikiSource: vi.fn(() => fakeSource) }))
+vi.mock('../WikiExtractControl', () => ({ WikiExtractControl: () => <div data-testid="fake-wiki-extract" /> }))
 vi.mock('../WikiView', () => ({
   WikiView: (props: WikiViewProps) => (
     <div data-testid="fake-wiki-view" data-path={props.path ?? ''} data-kind={props.kind}>
@@ -21,6 +22,7 @@ vi.mock('../WikiView', () => ({
       ) : null}
       <button type="button" onClick={() => props.onOpenSource?.('raw/notes/a.md')}>source</button>
       <button type="button" onClick={() => props.onOpenFullViewer?.()}>full</button>
+      {props.toolbarExtra}
     </div>
   ),
 }))
@@ -48,7 +50,11 @@ function Harness({ paneId, workspaceId }: { paneId: string; workspaceId: string 
 }
 
 function renderPane(deck: StageDeckContextValue = deckValue(), workspaceId = WS) {
-  const paneId = openWikiPane(workspaceId, WIKI)
+  return renderPaneFor(WIKI, deck, workspaceId)
+}
+
+function renderPaneFor(wiki: WikiRef, deck: StageDeckContextValue = deckValue(), workspaceId = WS) {
+  const paneId = openWikiPane(workspaceId, wiki)
   render(
     <StageDeckProvider value={deck}>
       <Harness paneId={paneId} workspaceId={workspaceId} />
@@ -144,5 +150,22 @@ describe('WikiPane', () => {
     expect(open).not.toHaveBeenCalled()
     open.mockRestore()
     window.history.pushState({}, '', '/')
+  })
+
+  it('passes the Extract control for a bundle wiki with a deck that has conversationBeside', () => {
+    const bundleWiki: WikiRef = { ...WIKI, bundle: true }
+    renderPaneFor(bundleWiki, { ...deckValue(), conversationBeside: () => null })
+    expect(screen.getByTestId('fake-wiki-extract')).toBeInTheDocument()
+  })
+
+  it('passes none for a plain wiki', () => {
+    renderPaneFor(WIKI, { ...deckValue(), conversationBeside: () => null })
+    expect(screen.queryByTestId('fake-wiki-extract')).toBeNull()
+  })
+
+  it('passes none when the deck has no conversationBeside', () => {
+    const bundleWiki: WikiRef = { ...WIKI, bundle: true }
+    renderPaneFor(bundleWiki, deckValue())
+    expect(screen.queryByTestId('fake-wiki-extract')).toBeNull()
   })
 })
