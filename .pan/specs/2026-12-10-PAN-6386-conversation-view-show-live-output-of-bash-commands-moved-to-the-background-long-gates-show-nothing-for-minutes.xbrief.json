@@ -4,17 +4,17 @@
     "created": "2026-12-10T14:03:30Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6386: Conversation view: show live output of Bash commands moved to the background (long gates show nothing for minutes)",
-    "updated": "2026-12-10T14:23:09.430Z"
+    "updated": "2026-12-10T14:24:44.637Z"
   },
   "plan": {
     "id": "pan-6386",
     "title": "Conversation view: show live output of Bash commands moved to the background (long gates show nothing for minutes)",
-    "status": "proposed",
+    "status": "running",
     "uid": "4f1823e3-9fdd-4fc4-9fca-e72d90c8688f",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-10T14:03:30Z",
-    "updated": "2026-12-10T14:23:09.430Z",
+    "updated": "2026-12-10T14:24:44.637Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6386",
@@ -929,5 +929,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
