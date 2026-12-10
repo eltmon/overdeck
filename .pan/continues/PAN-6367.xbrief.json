@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6367",
   "created": "2026-12-10T02:56:28.250Z",
-  "updated": "2026-12-10T03:23:16.102Z",
+  "updated": "2026-12-10T03:27:29.158Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -148,9 +148,22 @@
       "doneAt": "2026-12-10T03:23:14.772Z"
     },
     "grok-harness-isolation-proof": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6367",
-      "claimedAt": "2026-12-10T03:23:16.102Z"
+      "claimedAt": "2026-12-10T03:23:16.102Z",
+      "doneAt": "2026-12-10T03:27:29.157Z"
+    },
+    "grok-harness-isolation-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T03:27:29.157Z"
+    },
+    "grok-harness-isolation-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T03:27:29.157Z"
+    },
+    "grok-harness-isolation-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T03:27:29.157Z"
     }
   }
 }
