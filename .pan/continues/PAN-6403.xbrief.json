@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6403",
   "created": "2026-12-10T22:08:52.475Z",
-  "updated": "2026-12-10T22:13:51.586Z",
+  "updated": "2026-12-10T22:13:56.984Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,6 +102,11 @@
     "viewer-search.ac3": {
       "status": "completed",
       "doneAt": "2026-12-10T22:13:51.586Z"
+    },
+    "viewer-server": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6403",
+      "claimedAt": "2026-12-10T22:13:56.984Z"
     }
   }
 }
