@@ -2812,7 +2812,10 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    resume), **N stopped** (`StoppedAgentsBanner variant="pill"`), **Low-cost
    mode** (`LowCostModePill`, while cheap mode is on), **Build behind main**
    (`StaleBuildChip`, while the server build misses build-input commits on
-   origin/main; its title names `pan reload`), and **Indexing N/M**
+   origin/main; its title names `pan reload`), **Old account · N**
+   (`ClaudeAccountBanner variant="pill"`, PAN-6362, while sessions are still
+   on the old Claude account; click for a popover that lists each session as
+   a link with **Move now** and **Move all**), and **Indexing N/M**
    (`ConversationSearchIndexingIndicator`, while conversation search is
    indexing; hover for a summary, click for details and a link to Settings).
 7. **Health dot** (`components/SystemHealthPill.tsx`): a 9 px dot whose color
@@ -2822,12 +2825,15 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    the System-health section, then the sections AppChrome passes as children:
    GitHub quota (`GitHubQuotaSection`), Auto-resume (`DeaconPauseToggle`),
    Stopped agents (`StoppedAgentsBanner variant="section"`, only when some
-   exist) and System controls (`CloisterStatusBar`).
+   exist), Old Claude account (`ClaudeAccountBanner variant="section"`, only
+   while sessions are listed; the same list as the chip's popover) and System
+   controls (`CloisterStatusBar`).
 8. **Theme toggle.**
 
 **Phone width (PAN-5585).** Below 640 px (`max-sm:`) the wordmark, the crumb,
 the search box's placeholder text and keycap, and the exception chips
-are hidden. The Agents, Needs-you and Resume triggers keep their accessible
+are hidden. The old-account notice stays reachable there: its section in the
+health popover shows at every width. The Agents, Needs-you and Resume triggers keep their accessible
 name/text content (the Agents trigger's accessible name stays
 `"N agents working"`) but show only a dot and a number. The System-health
 popover anchors to the bar instead of overflowing the viewport: its wrapper
@@ -2842,8 +2848,9 @@ Home's status line reads the same two selectors for its "need you" and
 store selector: each count lives in its own leaf component.
 
 **Health-dot close rule.** The popover closes on Escape, a second click on the
-dot, a click inside it that changes the URL (a stopped-agent row, Cloister's
-Settings), and a pointer-down outside the dot's wrapper. A pointer-down is
+dot, a click inside it that changes the URL (a stopped-agent row, an
+old-account session row, Cloister's Settings), and a pointer-down outside the
+dot's wrapper. A pointer-down is
 ignored while any `[role="alertdialog"]` is mounted, and when its target is
 inside a `[role="dialog"]` or `[role="alertdialog"]` outside the wrapper, which
 covers Cloister's portaled restart popover and its restart-config modal.
@@ -3127,17 +3134,19 @@ with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` (`claudeLaunchEnv` in
   absent from `ROUTE_SCOPES` — and need a trusted Origin or the internal
   token; a concurrent move answers 409. Neither depends on the plan-usage
   service above.
-- **Banner.** `ClaudeAccountBanner.tsx` polls the GET every 15 s and, while
-  any session is listed, shows "You switched Claude accounts. N session(s)
-  are still on the old account." with a **Move all to this account**
-  button and a disclosure of each session's kind, issue id, and busy/error
-  state. Each listed row is a link (PAN-6359): a conversation opens
-  `/conv/<conversationId>`, an agent opens its issue view
-  `/issues/<issueId>`, an agent with no issue (the sequencer runner) opens
-  its own conversation, and a row with no target opens `/agents`. The
-  server fills `conversationId` and `agentId` on every row, including
-  move-failed rows, which resolve them from the key at read time; the
-  persisted move file is unchanged. Links go through
+- **Chip (PAN-6362).** `ClaudeAccountBanner.tsx` polls the GET every 15 s and,
+  while any session is listed, renders the app bar's **Old account · N**
+  exception chip; its popover holds the sentence, **Move all**, and one row
+  per session (the PAN-6359 link, the busy/failed note, **Move now** posting
+  `{ keys: [key] }`). The same list renders as the **Old Claude account**
+  section of the health popover, so phones (where the chips are hidden)
+  still see it. There is no full-width banner. Each listed row is a link
+  (PAN-6359): a conversation opens `/conv/<conversationId>`, an agent opens
+  its issue view `/issues/<issueId>`, an agent with no issue (the sequencer
+  runner) opens its own conversation, and a row with no target opens
+  `/agents`. The server fills `conversationId` and `agentId` on every row,
+  including move-failed rows, which resolve them from the key at read time;
+  the persisted move file is unchanged. Links go through
   `decisionSubjectPath`/`navigateToDecisionSubject`, because `AppChrome`
   renders outside `DeckNavigationProvider`.
 
