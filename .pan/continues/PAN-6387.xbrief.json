@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6387",
   "created": "2026-12-10T18:16:34.554Z",
-  "updated": "2026-12-10T18:17:51.808Z",
+  "updated": "2026-12-10T18:18:01.756Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "render-pane-extract.ac3": {
       "status": "completed",
       "doneAt": "2026-12-10T18:17:51.808Z"
+    },
+    "preview-scroll": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6387",
+      "claimedAt": "2026-12-10T18:18:01.755Z"
     }
   }
 }
