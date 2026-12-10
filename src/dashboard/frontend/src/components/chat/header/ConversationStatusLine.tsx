@@ -107,6 +107,18 @@ export function ConversationStatusLine({ conversation, status, changes = null, p
           )}
         </>
       )}
+      {project?.folderOutsideProject && (
+        <>
+          <Sep />
+          <span
+            className="text-muted-foreground"
+            data-testid="conversation-folder-outside-project"
+            title={`The folder ${cwd} is outside ${project.name} (${project.path}). The agent does not load that project's instruction files, such as CLAUDE.md.`}
+          >
+            folder outside project
+          </span>
+        </>
+      )}
       <ConversationBranchMeta conversation={conversation} />
       {parts.map((part, index) => (
         <span key={index} className="contents"><Sep />{part}</span>

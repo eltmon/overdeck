@@ -148,4 +148,38 @@ describe('ConversationStatusLine', () => {
     render(<ConversationStatusLine conversation={CONVERSATION} status={STATUS} native={false} />);
     expect(screen.queryByTestId('conversation-project')).toBeNull();
   });
+
+  // ── PAN-6385: folder outside project hint ───────────────────────────────────
+  it('renders "folder outside project" after the folder, with both paths in its tooltip', () => {
+    const { container } = render(
+      <ConversationStatusLine
+        conversation={CONVERSATION}
+        status={STATUS}
+        native={false}
+        project={{ key: 'eds', name: 'EdsResearch', path: '/home/eltmon/Projects/eds', folderOutsideProject: true }}
+      />,
+    );
+    const text = container.textContent ?? '';
+    expect(text.indexOf('~/Projects/dfai')).toBeLessThan(text.indexOf('folder outside project'));
+    const hint = screen.getByTestId('conversation-folder-outside-project');
+    const title = hint.getAttribute('title') ?? '';
+    expect(title).toContain('/home/eltmon/Projects/dfai');
+    expect(title).toContain('/home/eltmon/Projects/eds');
+  });
+
+  it('renders no folder-outside-project element when folderOutsideProject is false or there is no project', () => {
+    render(
+      <ConversationStatusLine
+        conversation={CONVERSATION}
+        status={STATUS}
+        native={false}
+        project={{ key: 'eds', name: 'EdsResearch', path: '/home/eltmon/Projects/eds', folderOutsideProject: false }}
+      />,
+    );
+    expect(screen.queryByTestId('conversation-folder-outside-project')).toBeNull();
+
+    cleanup();
+    render(<ConversationStatusLine conversation={CONVERSATION} status={STATUS} native={false} project={null} />);
+    expect(screen.queryByTestId('conversation-folder-outside-project')).toBeNull();
+  });
 });
