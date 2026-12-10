@@ -329,6 +329,7 @@ src/components/Stage/cockpit/StatusNarrative.test.ts
 src/components/Stage/launcherFocusStore.test.ts
 src/components/Stage/paneWindows/__tests__/link.test.ts
 src/components/Stage/paneWindows/__tests__/messages.test.ts
+src/components/Stage/paneWindows/__tests__/poppable.test.ts
 src/components/Stage/BrowserFloatingPlayer.test.tsx
 src/components/Stage/HomePane/BrowserHomeCard.test.tsx
 src/components/Stage/panes/EditorPane.test.tsx
