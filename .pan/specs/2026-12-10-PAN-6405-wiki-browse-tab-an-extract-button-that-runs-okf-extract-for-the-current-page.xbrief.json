@@ -1,0 +1,804 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-10T22:05:28Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6405: Wiki browse tab: an Extract button that runs /okf extract for the current page",
+    "updated": "2026-12-10T22:10:29.176Z"
+  },
+  "plan": {
+    "id": "pan-6405",
+    "title": "Wiki browse tab: an Extract button that runs /okf extract for the current page",
+    "status": "proposed",
+    "uid": "f24a9c9e-08ad-4b2f-9bed-46dbc47d091a",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-10T22:05:28Z",
+    "updated": "2026-12-10T22:10:29.176Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6405",
+        "label": "PAN-6405",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6405/.pan/drafts/pan-6405.md",
+        "label": "PRD draft (.pan/drafts/pan-6405.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "wiki",
+      "okf",
+      "conversations",
+      "frontend"
+    ],
+    "narratives": {
+      "Problem": "PAN-6388's wiki tab was asked to have an Extract button that runs /okf extract for the page being read. It was left out because it starts an agent run from a read-only view and three questions were open: which conversation runs it, where the result goes, and what the user is told about cost.",
+      "Proposal": "On the project's configured OKF bundle only (a new optional WikiRef.bundle flag from pan.wikiRoots, carried in the pane spec as wikiBundle), the wiki tab's toolbar gets an Extract button through a new WikiView toolbarExtra slot. Its menu offers Send to the conversation beside the tab (only when that conversation runs Claude Code or Codex in the project folder) and New conversation beside (asks first, naming the model and project). Both send '/okf extract \"<page title>\"' in the harness's skill-mention form; the cited context arrives as that conversation's reply, and the wiki tab stays on screen with the URL unchanged. A new postNewConversation helper creates a conversation without opening it; useCreateConversation.create is refactored onto it, and PAN-6404 imports it.",
+      "NonGoals": "- Running the okf search on the dashboard server, or showing concept text inside the wiki tab\n- A dollar cost estimate before running Extract\n- Extract in a pane window (deck without conversationBeside) or in the standalone viewer\n- A --budget control, or any query other than the page title\n- Extract on a wiki that is not the project's configured bundle, or on the bundle's home page or reading-path page\n- Writing the result into the wiki or into a composer draft\n- Any new server route, or any change to ConversationPanel, the composer, or conversation live-control files\n- Any change to useCreateConversation.create's behaviour (selection, tab opening, openInDeck) beyond calling postNewConversation\n- Asserting on the model's answer in tests or UAT"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Adopted the PRD's answers D1-D11 (user-chosen conversation via a two-entry menu, result is the conversation's reply, confirm without a dollar estimate, configured bundle only, no server change)",
+        "rationale": "The issue body restates these as the PRD's answers to its open questions; auto mode takes documented recommendations."
+      },
+      {
+        "summary": "Extract is disabled on the bundle's home page, its reading-path page and on paths not in index.pages",
+        "rationale": "titleOf returns the placeholders 'Index' and 'Reading path' there; querying them returns noise, and the bundle label is not a topic."
+      },
+      {
+        "summary": "openWikiPane writes wikiBundle on every open, and ProjectHome's Browse goes through openWikiPane",
+        "rationale": "Panes persist to localStorage and addPane only focuses an existing tab; without the refresh a stored bundle tab never shows Extract (FR-2 would be false for it)."
+      },
+      {
+        "summary": "The okf skill counts as on unless /api/skills/overrides reports it with enabled:false",
+        "rationale": "Matches the PRD's 'failed request counts as enabled'; a missing entry leaves the decision to the conversation, which reports a missing skill itself."
+      },
+      {
+        "summary": "WikiExtractControl reuses WikiView's TOOL_BUTTON class through an export rather than a new style file",
+        "rationale": "Keeps one source for the toolbar button class without adding a file; WikiView imports nothing from the control, so there is no cycle."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-10-PAN-6405-wiki-browse-tab-an-extract-button-that-runs-okf-extract-for-the-current-page.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "post-new-conversation",
+        "title": "Extract postNewConversation and planNewConversation from useCreateConversation.create",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:05:28Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6405",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/deck/postNewConversation.ts",
+            "src/dashboard/frontend/src/components/frame/deck/useCreateConversation.ts",
+            "src/dashboard/frontend/src/components/frame/deck/__tests__/postNewConversation.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/frame/deck/__tests__/postNewConversation.test.ts src/components/frame/deck/__tests__/useCreateConversation.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "postNewConversation.test.ts and useCreateConversation.test.tsx report all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "extract-control-new-conversation"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6405.md WI-1 (steps 1-3). Create components/frame/deck/postNewConversation.ts holding planNewConversation(queryClient, request) and postNewConversation(queryClient, request), moving useCreateConversation.ts lines 60-95 (from `const { model: defaultModel, harness: defaultHarness, effort } = useNewConversationDefaults.getState();` to `const conv = await res.json() as Conversation;`) unchanged in behaviour. create() then calls `await postNewConversation(queryClient, { projectKey, harnessOverride, message, extras })`; everything after (selection, openConversationTab/openConversationBeside, openInDeck, onCreated, invalidation, catch) stays. Update the file header comment as WI-1 step 3 says. Remove only imports the linter reports unused (toast stays). Take the fallbackFrom type from resolveNewConversationModel's return type (lib/fallbackModel.ts). No new useMemo/useCallback/memo. Write the four named tests in postNewConversation.test.ts (vi.stubGlobal fetch, real QueryClient). PAN-6404 imports this helper: keep the exported names and signatures exactly as in the PRD's 'Interfaces this issue adds'."
+        },
+        "items": [
+          {
+            "id": "post-new-conversation.ac1",
+            "title": "Given the default model's plan is not used up, when planNewConversation is called with a projectKey and message '  hi  ', then it returns a payload containing model, harness, effort, projectKey and message 'hi', and fetch is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "post-new-conversation.ac2",
+            "title": "Given the default's plan is used up and a fallback model is configured, when planNewConversation is called, then it returns harness undefined, a payload with no harness key, and a defined fallbackFrom",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "post-new-conversation.ac3",
+            "title": "When postNewConversation is called, it sends POST /api/conversations with the planned payload and resolves to the parsed Conversation; when the response is not OK it rejects with the server's error text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "post-new-conversation.ac4",
+            "title": "useCreateConversation.ts contains no `fetch('/api/conversations'` call, its header comment says create goes through postNewConversation, and useCreateConversation.test.tsx passes with no edits to that test file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wiki-ref-bundle-flag",
+        "title": "Mark the project's configured OKF bundle with bundle: true in pan.wikiRoots",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:05:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6405",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/wiki.ts",
+            "src/dashboard/server/ws-rpc-wiki.ts",
+            "src/dashboard/server/__tests__/ws-rpc-wiki.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/ws-rpc-wiki.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ws-rpc-wiki.test.ts reports all tests passed, including the new append-branch case",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6405.md WI-2 steps 1-2 and the server tests. Add `bundle: Schema.optional(Schema.Boolean)` after `label` in WikiRef (packages/contracts/src/wiki.ts) with the PRD's doc comment. In listWikis (ws-rpc-wiki.ts) set bundle: true on the entry in each of the three bundle branches (relabelled existing entry, appended in-tree entry, knowledge:<projectKey> entry) and on no other entry. Tests: add bundle: true to the two existing bundle cases (lines 96 and 105), add the new case `appends the project's in-tree bundle when the scan did not find it` (resolveProjectBundle → join(projectPath,'deep','a','b','kb')), and assert no bundle field in `lists a wiki folder inside the root…`. Optional schema field: no NO_LOSS_MATRIX row changes."
+        },
+        "items": [
+          {
+            "id": "wiki-ref-bundle-flag.ac1",
+            "title": "Given a project root whose configured bundle is an in-tree wiki the scan found, listWikis returns that entry with kind okf and bundle: true, and the other wiki entry has no bundle field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-ref-bundle-flag.ac2",
+            "title": "Given an in-tree bundle path the scan did not find, listWikis appends { rootId: 'project:p', basePath: 'deep/a/b/kb', kind: 'okf', label: 'kb', bundle: true }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-ref-bundle-flag.ac3",
+            "title": "Given an out-of-tree bundle, listWikis returns the knowledge:p entry with bundle: true, and for an issue root no returned entry has a bundle field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wiki-pane-bundle-carry",
+        "title": "Carry the bundle flag into the wiki pane spec as wikiBundle on every open",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:05:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6405",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/panesStore.ts",
+            "src/dashboard/frontend/src/components/wiki/openWikiPane.ts",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/wiki/__tests__/openWikiPane.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/wiki/__tests__/openWikiPane.test.ts src/components/Stage/ProjectHome.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "openWikiPane.test.ts and ProjectHome.test.tsx report all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6405.md WI-2 steps 3-5 and openWikiPane tests. Add `wikiBundle?: boolean` to the wiki pane fields in lib/panesStore.ts (search `wikiKind?: 'karpathy' | 'okf'`). In openWikiPane add `wikiBundle: wiki.bundle === true` to the addPane spec, then call `store.updatePane(deckKey, paneId, { wikiBundle: wiki.bundle === true })` right after addPane (panes persist to localStorage and addPane only focuses an existing tab, so a stored tab must be refreshed). In ProjectHome.tsx replace the KnowledgeHomeCard onBrowse inline api.openPane({ paneType: 'wiki', … }) with openWikiPane(api.deckKey, wiki). Add the three openWikiPane tests named in the PRD."
+        },
+        "items": [
+          {
+            "id": "wiki-pane-bundle-carry.ac1",
+            "title": "When openWikiPane opens a WikiRef with bundle: true the new wiki pane has wikiBundle true, and for a WikiRef without bundle the pane's wikiBundle is false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-pane-bundle-carry.ac2",
+            "title": "Given a stored wiki pane for the same root and base path with no wikiBundle, when openWikiPane is called with bundle: true, then the deck still has one wiki pane and that pane's wikiBundle is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-pane-bundle-carry.ac3",
+            "title": "ProjectHome.tsx contains no `paneType: 'wiki'` literal and KnowledgeHomeCard's onBrowse calls openWikiPane(api.deckKey, wiki)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "extract-message",
+        "title": "Add extractMessage and projectKeyOfWikiRoot helpers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:05:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6405",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/wiki/extractMessage.ts",
+            "src/dashboard/frontend/src/components/wiki/__tests__/extractMessage.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/wiki/__tests__/extractMessage.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "extractMessage.test.ts reports all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6405.md WI-3. Create components/wiki/extractMessage.ts with the exact code in the PRD (getHarnessBehavior from @overdeck/contracts, skillMentionInsert from ../chat/composerTriggers, `.trimEnd()`, JSON.stringify of the title; a missing harness is treated as 'claude-code'). Write the six tests named in WI-3."
+        },
+        "items": [
+          {
+            "id": "extract-message.ac1",
+            "title": "extractMessage('Title', 'claude-code') returns '/okf extract \"Title\"', and extractMessage('Title', null) and extractMessage('Title', undefined) return the same string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-message.ac2",
+            "title": "extractMessage('A \"b\"', 'codex') returns the string $okf extract \"A \\\"b\\\"\" (the title JSON-escaped, so each inner double quote is preceded by one backslash)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-message.ac3",
+            "title": "extractMessage('Title', 'pi') returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-message.ac4",
+            "title": "projectKeyOfWikiRoot returns 'k' for 'project:k' and 'knowledge:k', and returns null for 'workspace:x' and 'issue:PAN-1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wikiview-toolbar-slot",
+        "title": "Add the toolbarExtra slot to WikiView and export TOOL_BUTTON",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:05:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6405",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/wiki/WikiView.tsx",
+            "src/dashboard/frontend/src/components/wiki/__tests__/WikiView.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/wiki/__tests__/WikiView.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "WikiView.test.tsx reports all tests passed, including the new toolbarExtra case",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6405.md WI-4 step 2. Add `toolbarExtra?: ReactNode` as the last member of WikiViewProps with the PRD's doc comment, destructure it, and render {toolbarExtra} inside data-testid='wiki-toolbar' between the wiki-breadcrumb div and the `{onEdit ? (` block. Change `const TOOL_BUTTON =` to `export const TOOL_BUTTON =`. Nothing else changes. Add the test `renders toolbarExtra in the toolbar`."
+        },
+        "items": [
+          {
+            "id": "wikiview-toolbar-slot.ac1",
+            "title": "When WikiView receives toolbarExtra, it renders that node inside data-testid='wiki-toolbar', after the breadcrumb and before the Edit this page button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wikiview-toolbar-slot.ac2",
+            "title": "When toolbarExtra is absent, WikiView renders the toolbar as before: the existing WikiView.test.tsx cases pass with no edits to them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wikiview-toolbar-slot.ac3",
+            "title": "WikiView.tsx exports TOOL_BUTTON and contains no import from components/Stage/, lib/panesStore or components/explorer/explorer-rpc",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "extract-control-send-to",
+        "title": "Add WikiExtractControl with its menu, disabled states and Send to",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:05:28Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6405",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/wiki/WikiExtractControl.tsx",
+            "src/dashboard/frontend/src/components/wiki/__tests__/WikiExtractControl.test.tsx",
+            "src/dashboard/frontend/src/lib/noteDelivery.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/wiki/__tests__/WikiExtractControl.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "WikiExtractControl.test.tsx reports all tests passed",
+            "typecheck completes without errors",
+            "lint:manual-memo exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "extract-control-new-conversation",
+            "wiki-pane-extract-wiring"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6405.md WI-4 steps 1 and 3, without the New conversation entry (added by extract-control-new-conversation). Export hasHeldMessage from lib/noteDelivery.ts (line 137, no other change). Create components/wiki/WikiExtractControl.tsx with props { source, rootId, wikiPath, deckKey, conversationBeside }: render nothing when projectKeyOfWikiRoot(rootId) is null; read the index with queryKey ['wiki-index', source.key]; take the title from index.pages and disable on home/reading-path/unknown paths (D6); skill state from useHomeSkillStates(projectKey, true), disabled only on explicit enabled:false; project path from ['registered-projects'] / fetchRegisteredProjects; Send to target per D5 (harness has a skill mention and cwd equals the project path after removing one trailing '/'). Menu copies IssuesFilterMenu.tsx's anchored MenuOverlay/MenuSurface/MenuItemButton pattern; button uses TOOL_BUTTON from ./WikiView. Send to: refuse with toast.error when hasHeldMessage; else enqueueConversationSend(name, () => sendConversationMessage(name, message, undefined, undefined, undefined, { clientMessageId: crypto.randomUUID() })) then toast naming the conversation; rejection → toast.error. busy state set in handlers, reset in the promise chain (no try/finally in the component body, no setState in an effect, no ref.current during render, no useMemo/useCallback/memo). Load the pan-style-guide skill first. Write the WI-4 tests that do not involve New conversation. Until extract-control-new-conversation lands, the menu is empty when there is no Send to target; that is acceptable because nothing renders the control until wiki-pane-extract-wiring."
+        },
+        "items": [
+          {
+            "id": "extract-control-send-to.ac1",
+            "title": "Given a project: or knowledge: root the control renders a button data-testid='wiki-extract', and given a workspace: root it renders nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-control-send-to.ac2",
+            "title": "Given a conversation beside whose cwd equals the project path on claude-code, the menu shows Send to with that conversation's title; for a conversation in another folder or on harness pi the menu has no Send to entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-control-send-to.ac3",
+            "title": "When Send to is chosen, enqueueConversationSend and sendConversationMessage are called with that conversation's name and '/okf extract \"<page title>\"' ('$okf extract \"<page title>\"' for a codex conversation) and a toast names the conversation; when hasHeldMessage returns true nothing is sent and an error toast says it holds an unsent message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-control-send-to.ac4",
+            "title": "When the okf skill state is enabled:false the button is disabled with title 'The okf skill is off for this project. Turn it on in Skills.', and on the home page and the reading-path page the button is disabled with title 'Open a page of the bundle to extract its topic.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-control-send-to.ac5",
+            "title": "lib/noteDelivery.ts exports hasHeldMessage, and its diff contains only the added export keyword on that function",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "extract-control-new-conversation",
+        "title": "Add New conversation beside to the Extract menu, with a confirm",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:05:28Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6405",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/wiki/WikiExtractControl.tsx",
+            "src/dashboard/frontend/src/components/wiki/__tests__/WikiExtractControl.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/wiki/__tests__/WikiExtractControl.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "WikiExtractControl.test.tsx reports all tests passed, including the New conversation cases",
+            "typecheck completes without errors",
+            "lint:manual-memo exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6405.md WI-4 step 3, the New conversation parts. In the handler that opens the menu, compute plan = planNewConversation(queryClient, { projectKey }) and keep it in state (never during render). Entry 'New conversation beside' (data-testid='wiki-extract-new') is always present; disabled with the PRD's exact reason texts when plan.fallbackFrom is set or extractMessage(title, plan.harness) is null. Handler: useConfirm() with title 'Run Extract in a new conversation?', the PRD message naming plan.model and projectKey, confirmLabel 'Start'; on confirm postNewConversation(queryClient, { projectKey, message }), then openConversationBeside(deckKey, conv.name, conv.title ?? `Extract: ${title}`), then invalidate ['conversations']; rejection → toast.error(error.message). Never call openInDeck, openConversationTab or useCommandDeckSelection. No model, harness or effort literal (NFR-2). Write the four New conversation tests named in WI-4."
+        },
+        "items": [
+          {
+            "id": "extract-control-new-conversation.ac1",
+            "title": "When New conversation beside is confirmed, the POST /api/conversations body contains projectKey equal to the wiki's project key and message '/okf extract \"<page title>\"', openConversationBeside is called with the tab's deckKey and the new conversation's name, and window.location.pathname does not change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-control-new-conversation.ac2",
+            "title": "When the confirm dialog is cancelled, no POST /api/conversations is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-control-new-conversation.ac3",
+            "title": "When the confirm dialog opens, its message contains the planned model id and the project key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-control-new-conversation.ac4",
+            "title": "When the default harness is pi, New conversation beside is disabled with a title starting 'The default harness cannot run skills.', and when the plan-usage fallback applies it is disabled with a title starting 'The default model is out of usage'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wiki-pane-extract-wiring",
+        "title": "Pass WikiExtractControl from WikiPane for bundle tabs in a deck with conversationBeside",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:05:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6405",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/wiki/WikiPane.tsx",
+            "src/dashboard/frontend/src/components/wiki/__tests__/WikiPane.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/wiki/__tests__/WikiPane.test.tsx",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "WikiPane.test.tsx reports all tests passed, including the three toolbarExtra cases",
+            "typecheck completes without errors",
+            "lint exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6405.md WI-4 step 4 and AC-7 (UAT). In WikiPane.tsx pass toolbarExtra={<WikiExtractControl source={source} rootId={pane.wikiRootId} wikiPath={pane.wikiPath} deckKey={ctx.workspaceId} conversationBeside={deck.conversationBeside(pane.paneId)} />} only when pane.wikiBundle === true, pane.wikiKind === 'okf' and deck?.conversationBeside is defined; otherwise pass nothing. Add the three WikiPane tests named in WI-4 (the mocked WikiView exposes whether toolbarExtra is set). The UAT ACs below are checked by the test role in an isolated Playwright profile against the branch build with the network log recorded, using the AC-7 fixture: a scratch git repo under the operator's home directory registered with `pan project add`, with `.okf.yml` whose `bundle:` names a sibling folder (also under the home directory) holding index.md with `<!-- OKF:INDEX:BEGIN -->`, log.md and concepts/retry-policy.md titled `Retry policy`, plus a repo `wiki/` made with `pan wiki init`; the dashboard default conversation harness must be Claude Code or Codex. Do not assert on the timeline text or on the model's answer. In WikiPane.test.tsx mock ../WikiExtractControl (the existing ../WikiView mock factory has no TOOL_BUTTON export, see hazard H10)."
+        },
+        "items": [
+          {
+            "id": "wiki-pane-extract-wiring.ac1",
+            "title": "Given a wiki pane with wikiBundle true and wikiKind okf in a deck that has conversationBeside, WikiPane passes toolbarExtra; for a plain wiki, or a deck without conversationBeside (a pane window), it passes no toolbarExtra",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-pane-extract-wiring.ac2",
+            "title": "UAT (isolated Playwright profile, branch build): Project home → Knowledge → Browse on the bundle → the Retry policy page shows an Extract button in the toolbar, and Browse as wiki on the repo's own wiki/ shows no Extract button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-pane-extract-wiring.ac3",
+            "title": "UAT: Extract → New conversation beside → confirm opens a conversation in a split beside the wiki tab, the wiki tab still shows Retry policy, the URL path is unchanged, and the recorded POST /api/conversations body has projectKey equal to the project's key and message '/okf extract \"Retry policy\"' ('$okf extract \"Retry policy\"' with a Codex default)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wiki-pane-extract-wiring.ac4",
+            "title": "UAT: Extract again shows Send to for that conversation; choosing it shows a toast naming the conversation and the network log records POST /api/conversations/<name>/message whose body contains the same text; the wiki tab opened in its own window (tab menu → Open in new window) renders no Extract button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "register-frontend-tests",
+        "title": "Register the three new frontend test files in the CI test subset",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:05:28Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6405",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'postNewConversation.test.ts\\|WikiExtractControl.test.tsx\\|extractMessage.test.ts' scripts/frontend-test-subset.txt"
+          ],
+          "expected_outputs": [
+            "grep prints three lines, one per new test path"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6405.md WI-6. Add `src/components/frame/deck/__tests__/postNewConversation.test.ts` after `src/components/frame/deck/__tests__/newConversationDefaults.test.tsx`; `src/components/wiki/__tests__/WikiExtractControl.test.tsx` immediately before `src/components/wiki/__tests__/WikiPageHeader.test.tsx`; `src/components/wiki/__tests__/extractMessage.test.ts` between `src/components/wiki/__tests__/WikiView.test.tsx` and `src/components/wiki/__tests__/openWikiPane.test.ts` (the file sorts case-sensitively). One item owns this file so the parallel test-writing items do not conflict on it."
+        },
+        "items": [
+          {
+            "id": "register-frontend-tests.ac1",
+            "title": "scripts/frontend-test-subset.txt contains postNewConversation.test.ts directly after newConversationDefaults.test.tsx, WikiExtractControl.test.tsx directly before WikiPageHeader.test.tsx, and extractMessage.test.ts between WikiView.test.tsx and openWikiPane.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "register-frontend-tests.ac2",
+            "title": "Each of the three added paths resolves to an existing file under src/dashboard/frontend/ (test -f returns 0 for each)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Document Extract in knowledge.mdx and DASHBOARD-ARCHITECTURE.md and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T22:05:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6405",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/knowledge.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6405.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'Extract\\.\\*\\*' configuration/knowledge.mdx",
+            "grep -n 'Wiki Extract (PAN-6405)' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "each grep prints one matching line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6405.md WI-5 steps 1, 2, 4, 5 (step 3 moved to post-new-conversation). In configuration/knowledge.mdx, section `## Browse a wiki or bundle in the dashboard`, add the `**Extract.**` paragraph with the content WI-5 step 1 lists. In docs/DASHBOARD-ARCHITECTURE.md append the `**Wiki Extract (PAN-6405).**` paragraph right after the paragraph that starts `**Wiki browse (PAN-6388).**` (line 4106) with the content WI-5 step 2 lists. Create changelog.d/pan-6405.md with the exact text in WI-5 step 4. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "configuration/knowledge.mdx contains a paragraph starting **Extract.** in the section 'Browse a wiki or bundle in the dashboard' that names both menu entries, says the answer arrives as that conversation's reply, says a new conversation asks first, and says the button is off when the okf skill is off for the project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a paragraph starting **Wiki Extract (PAN-6405).** that names bundle and wikiBundle, toolbarExtra, WikiExtractControl and postNewConversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "changelog.d/pan-6405.md exists with one '#### New' heading and a bullet that links https://github.com/eltmon/overdeck/issues/6405, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "post-new-conversation",
+        "to": "extract-control-new-conversation",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-ref-bundle-flag",
+        "to": "wiki-pane-bundle-carry",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-message",
+        "to": "extract-control-send-to",
+        "type": "blocks"
+      },
+      {
+        "from": "wikiview-toolbar-slot",
+        "to": "extract-control-send-to",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-control-send-to",
+        "to": "extract-control-new-conversation",
+        "type": "blocks"
+      },
+      {
+        "from": "wiki-pane-bundle-carry",
+        "to": "wiki-pane-extract-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-control-send-to",
+        "to": "wiki-pane-extract-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-control-new-conversation",
+        "to": "wiki-pane-extract-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "post-new-conversation",
+        "to": "register-frontend-tests",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-message",
+        "to": "register-frontend-tests",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-control-send-to",
+        "to": "register-frontend-tests",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
