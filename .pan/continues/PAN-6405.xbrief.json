@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6405",
   "created": "2026-12-10T22:11:40.603Z",
-  "updated": "2026-12-10T22:29:49.021Z",
+  "updated": "2026-12-10T22:29:58.853Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "wikiview-toolbar-slot.ac3": {
       "status": "completed",
       "doneAt": "2026-12-10T22:29:49.021Z"
+    },
+    "wiki-pane-bundle-carry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6405",
+      "claimedAt": "2026-12-10T22:29:58.853Z"
     }
   }
 }
