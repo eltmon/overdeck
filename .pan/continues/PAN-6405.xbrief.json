@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6405",
   "created": "2026-12-10T22:11:40.603Z",
-  "updated": "2026-12-10T22:29:58.853Z",
+  "updated": "2026-12-10T22:34:09.863Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -90,9 +90,22 @@
       "doneAt": "2026-12-10T22:29:49.021Z"
     },
     "wiki-pane-bundle-carry": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6405",
-      "claimedAt": "2026-12-10T22:29:58.853Z"
+      "claimedAt": "2026-12-10T22:29:58.853Z",
+      "doneAt": "2026-12-10T22:34:09.863Z"
+    },
+    "wiki-pane-bundle-carry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:34:09.863Z"
+    },
+    "wiki-pane-bundle-carry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:34:09.863Z"
+    },
+    "wiki-pane-bundle-carry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T22:34:09.863Z"
     }
   }
 }
