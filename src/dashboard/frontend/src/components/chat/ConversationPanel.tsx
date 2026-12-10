@@ -60,6 +60,7 @@ import { isWithinSpawnWindow, useSessionStartedConversation } from './sessionSta
 import styles from '../CommandDeck/styles/command-deck.module.css';
 import { useConversationUsageLimitEntry } from '../../lib/useUsageLimitHoldEntry';
 import { UsageLimitConversationContext } from './UsageLimitActions';
+import { BackgroundTasksContext } from './messagesTimeline/backgroundTaskOutput';
 
 // PAN-1635: a turn that has shown no transcript progress for this long is
 // stalled, not working. Covers a slow compaction + response (a Claude-native
@@ -877,6 +878,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
         </div>
       ) : (
         <ToolBodyLoaderContext.Provider value={toolBodyLoader}>
+        <BackgroundTasksContext.Provider value={data?.backgroundTasks}>
         <UsageLimitConversationContext.Provider value={conversation}>
         <MessagesTimeline
           messages={messages}
@@ -918,6 +920,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           onLoadOlderUntil={olderHistory.loadOlderUntil}
         />
         </UsageLimitConversationContext.Provider>
+        </BackgroundTasksContext.Provider>
         </ToolBodyLoaderContext.Provider>
       )}
       <EditFromHereHost conversationName={conversation.name} />

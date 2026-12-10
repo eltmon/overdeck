@@ -517,6 +517,8 @@ door that does not exist; a real record read door would be a separate change.
   reorder) is windowed too, and explicit resets replace history after
   truncation/replacement; metadata snapshots clear removed plans or compact boundaries.
   Selection lives in `services/conversation/window.ts` and keeps full rows server-side.
+  The Claude stream also emits `backgroundTasks` events for the main transcript's background
+  Bash commands; see [docs/CONVERSATION-BACKGROUND-TASKS.md](CONVERSATION-BACKGROUND-TASKS.md).
   - **Bounded transcript memory (PAN-5211).** One Codex rollout once held about 1.2 GB of
     tool output (base64 screenshots) in the dashboard heap. Parsing is now bounded both in
     what it reads and in what it keeps:

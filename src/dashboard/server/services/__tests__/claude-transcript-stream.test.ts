@@ -17,6 +17,12 @@ const mocks = vi.hoisted(() => ({
   initialParse: vi.fn(),
   /** Results the fake watcher hands the stream right after it starts. */
   watchResults: [] as unknown[],
+  /** PAN-6386: the mocked background-task poller, reconfigured per test. */
+  backgroundPollerStart: vi.fn(async (_sessionFile: string, _emit: (event: ConversationEvent) => void) => ({
+    refresh: vi.fn(async () => undefined),
+    forceReplay: vi.fn(async () => undefined),
+    stop: vi.fn(),
+  })),
 }));
 
 vi.mock('../shared-transcript-parser.js', () => ({
@@ -25,6 +31,9 @@ vi.mock('../shared-transcript-parser.js', () => ({
 }));
 vi.mock('../conversation/subagents.js', () => ({
   startSubagentListPolling: vi.fn(async () => ({ refresh: vi.fn(async () => undefined), stop: vi.fn() })),
+}));
+vi.mock('../conversation/background-tasks.js', () => ({
+  startBackgroundTaskPolling: mocks.backgroundPollerStart,
 }));
 vi.mock('../conversation-service.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../conversation-service.js')>()),
@@ -88,6 +97,12 @@ function rowCount(event: MessagesEvent): number {
 
 beforeEach(() => {
   mocks.watchResults = [];
+  mocks.backgroundPollerStart.mockClear();
+  mocks.backgroundPollerStart.mockImplementation(async (_sessionFile: string, _emit: (event: ConversationEvent) => void) => ({
+    refresh: vi.fn(async () => undefined),
+    forceReplay: vi.fn(async () => undefined),
+    stop: vi.fn(),
+  }));
 });
 
 afterAll(() => {
@@ -163,5 +178,98 @@ describe('streamClaudeTranscript (PAN-4558)', () => {
     const first = [...events][0] as MessagesEvent;
     expect(first.snapshot).toBe(true);
     expect(first.reset).toBeUndefined();
+  });
+});
+
+describe('background task polling (PAN-6386)', () => {
+  it('starts the background-task poller once for a main transcript (no agentId)', async () => {
+    mocks.initialParse.mockResolvedValue(parse(10));
+    await firstEvents(1);
+    expect(mocks.backgroundPollerStart).toHaveBeenCalledTimes(1);
+    expect(mocks.backgroundPollerStart.mock.calls[0]![0]).toBe(sessionFile);
+  });
+
+  it('does not start the background-task poller for a subagent stream (agentId set)', async () => {
+    mocks.initialParse.mockResolvedValue(parse(10));
+    await Effect.runPromise(
+      streamClaudeTranscript(sessionFile, 'conv', null, 'subagent-1').pipe(Stream.take(1), Stream.runCollect),
+    );
+    expect(mocks.backgroundPollerStart).not.toHaveBeenCalled();
+  });
+
+  it("calls the poller's refresh after offering the watcher's delta or reset snapshot", async () => {
+    const backgroundEvent: ConversationEvent = {
+      kind: 'backgroundTasks',
+      tasks: [{ toolUseId: 'toolu_order', taskId: 'task_order', status: 'running', tail: 'x', outputBytes: 1, truncated: false }],
+    };
+    mocks.backgroundPollerStart.mockImplementation(async (_sessionFile: string, emit: (event: ConversationEvent) => void) => ({
+      refresh: vi.fn(async () => {
+        // No prior await: runs synchronously up to this point when invoked,
+        // so it lands right after the caller's own `offer(...)` call.
+        emit(backgroundEvent);
+      }),
+      forceReplay: vi.fn(async () => {
+        emit(backgroundEvent);
+      }),
+      stop: vi.fn(),
+    }));
+    mocks.initialParse.mockResolvedValue(parse(10));
+    mocks.watchResults = [parse(0, 2000, [{ id: 't11', createdAt: at(11), label: 'Bash', tone: 'tool', result: 'x', sequence: 11 }])];
+
+    const events = await Effect.runPromise(
+      streamClaudeTranscript(sessionFile, 'conv', null, undefined).pipe(Stream.take(3), Stream.runCollect),
+    );
+    const [initialSnapshot, delta, afterRefresh] = [...events] as ConversationEvent[];
+    expect(initialSnapshot!.kind).toBe('messages');
+    expect(delta!.kind).toBe('messages');
+    expect(afterRefresh).toEqual(backgroundEvent);
+  });
+
+  it("calls the poller's forceReplay, not refresh, after a watcher-driven reset snapshot", async () => {
+    const refresh = vi.fn(async () => undefined);
+    const forceReplay = vi.fn(async () => undefined);
+    mocks.backgroundPollerStart.mockImplementation(async () => ({ refresh, forceReplay, stop: vi.fn() }));
+    mocks.initialParse.mockResolvedValue(parse(10, 5000));
+    mocks.watchResults = [parse(400, 100)];
+
+    await Effect.runPromise(
+      streamClaudeTranscript(sessionFile, 'conv', null, undefined).pipe(Stream.take(2), Stream.runCollect),
+    );
+
+    expect(forceReplay).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it('stops the background-task poller when the stream stops', async () => {
+    const stop = vi.fn();
+    mocks.backgroundPollerStart.mockImplementation(async () => ({
+      refresh: vi.fn(async () => undefined),
+      forceReplay: vi.fn(async () => undefined),
+      stop,
+    }));
+    mocks.initialParse.mockResolvedValue(parse(10));
+
+    await Effect.runPromise(
+      streamClaudeTranscript(sessionFile, 'conv', null, undefined).pipe(Stream.take(1), Stream.runCollect),
+    );
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("surfaces a backgroundTasks event the mocked poller emits through its emit argument, unchanged", async () => {
+    const backgroundEvent: ConversationEvent = {
+      kind: 'backgroundTasks',
+      tasks: [{ toolUseId: 'toolu_echo', taskId: 'task_echo', status: 'completed', exitCode: 0, tail: 'hello', outputBytes: 5, truncated: false }],
+    };
+    mocks.backgroundPollerStart.mockImplementation(async (_sessionFile: string, emit: (event: ConversationEvent) => void) => {
+      emit(backgroundEvent);
+      return { refresh: vi.fn(async () => undefined), forceReplay: vi.fn(async () => undefined), stop: vi.fn() };
+    });
+    mocks.initialParse.mockResolvedValue(parse(10));
+
+    const events = await Effect.runPromise(
+      streamClaudeTranscript(sessionFile, 'conv', null, undefined).pipe(Stream.take(2), Stream.runCollect),
+    );
+    const [, echoed] = [...events] as ConversationEvent[];
+    expect(echoed).toEqual(backgroundEvent);
   });
 });

@@ -405,6 +405,7 @@ src/components/bots/__tests__/botTasksApi.test.ts
 src/components/bots/__tests__/botsFlowStore.test.ts
 src/components/chat/SubagentRail.test.tsx
 src/components/chat/TranscriptPullRequestLink.test.tsx
+src/components/chat/__tests__/backgroundTasksEvent.test.ts
 src/components/chat/__tests__/ChatMarkdown.conversation-links.test.tsx
 src/components/chat/__tests__/ChatMarkdown.doc-html.test.tsx
 src/components/chat/__tests__/ChatMarkdown.issue-links.test.tsx
@@ -491,6 +492,7 @@ src/components/chat/header/__tests__/ConversationStatusLine.test.tsx
 src/components/chat/header/__tests__/OpenFolderMenuItems.test.tsx
 src/components/chat/header/__tests__/headerChanges.test.tsx
 src/components/chat/header/__tests__/headerBrowserButton.test.tsx
+src/components/chat/messagesTimeline/__tests__/backgroundTaskOutput.test.tsx
 src/components/chat/messagesTimeline/__tests__/CommandResultRow.test.tsx
 src/components/chat/messagesTimeline/__tests__/TurnChangesCard.test.tsx
 src/components/chat/messagesTimeline/__tests__/UserMessageAttachments.test.tsx
