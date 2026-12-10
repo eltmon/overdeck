@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6403",
   "created": "2026-12-10T22:08:52.475Z",
-  "updated": "2026-12-10T22:34:02.437Z",
+  "updated": "2026-12-10T22:34:06.860Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -282,6 +282,11 @@
     "okf-viewer-page.ac4": {
       "status": "completed",
       "doneAt": "2026-12-10T22:34:02.437Z"
+    },
+    "okf-publish-build": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6403",
+      "claimedAt": "2026-12-10T22:34:06.860Z"
     }
   }
 }
