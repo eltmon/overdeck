@@ -9,6 +9,7 @@ import type { WorkspacePane } from '../../../lib/panesStore'
 import type { RootContext } from '../../explorer/rootForConversation'
 import { installWorkDockFetchMock } from '../../../test-utils/strictFetchMock'
 import { clearDocLinkTargetCache } from '../../chat/docLinkTargets'
+import { isPaneDirty } from '../paneWindows/dirtyPanes'
 
 // PAN-5289: the Stage mounts the work dock, which loads the project and workspace registries.
 let workDockFetch: ReturnType<typeof installWorkDockFetchMock>
@@ -141,6 +142,26 @@ describe('EditorPane', () => {
     })
     await waitFor(() => expect(screen.queryByTestId('editor-pane-dirty')).not.toBeInTheDocument())
     expect(toastMock.success).toHaveBeenCalledWith('Saved')
+  })
+
+  it('typing marks the pane dirty for the pane-window opener; saving clears it', async () => {
+    wsTransportMock.readFileAtPath.mockResolvedValue({ text: 'original', lang: 'markdown', mtimeMs: 100, totalLines: 1, writable: true })
+    wsTransportMock.writeFileAtPath.mockResolvedValue({ mtimeMs: 200 })
+
+    const { unmount } = render(<EditorPane pane={pane()} ctx={ctx} />)
+    await waitFor(() => expect(screen.getByTestId('editor-pane-textarea')).toHaveValue('original'))
+    expect(isPaneDirty('e1')).toBe(false)
+
+    fireEvent.change(screen.getByTestId('editor-pane-textarea'), { target: { value: 'edited' } })
+    expect(isPaneDirty('e1')).toBe(true)
+
+    fireEvent.click(screen.getByTestId('editor-pane-save'))
+    await waitFor(() => expect(isPaneDirty('e1')).toBe(false))
+
+    fireEvent.change(screen.getByTestId('editor-pane-textarea'), { target: { value: 'edited again' } })
+    expect(isPaneDirty('e1')).toBe(true)
+    unmount()
+    expect(isPaneDirty('e1')).toBe(false)
   })
 
   it('saves on Ctrl/Cmd+S while the textarea is focused', async () => {
