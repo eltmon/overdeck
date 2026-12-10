@@ -256,6 +256,25 @@ export const SubagentSummary = Schema.Struct({
 })
 export type SubagentSummary = typeof SubagentSummary.Type
 
+/** PAN-6386: a Bash command Claude Code moved to the background, with its output tail. */
+export const BackgroundTaskOutput = Schema.Struct({
+  /** The Bash `tool_use.id`; equals the work-log entry id. */
+  toolUseId: Schema.String,
+  /** Claude Code's background task id, e.g. `bew3zbuio`. */
+  taskId: Schema.String,
+  status: Schema.Literals(['running', 'completed', 'failed', 'killed', 'unknown']),
+  exitCode: Schema.optional(Schema.Number),
+  /** Last lines of the output file: ANSI removed, carriage returns applied, ≤ 40 lines, ≤ 4096 bytes. */
+  tail: Schema.String,
+  /** Output file size in bytes. 0 while a buffering pipe holds the output. */
+  outputBytes: Schema.Number,
+  /** Output exists before the first line of `tail`. */
+  truncated: Schema.Boolean,
+  /** Why no output was read: the transcript path failed the path rule, or the file is gone. */
+  unavailable: Schema.optional(Schema.Literals(['outside-session', 'missing'])),
+})
+export type BackgroundTaskOutput = typeof BackgroundTaskOutput.Type
+
 /** PAN-4558: where a windowed response or page sits in the whole transcript. */
 export const ConversationWindow = Schema.Struct({
   /** Encoded timeline key of the oldest contiguous entry; pass as `before=` for the next older page. */
@@ -325,6 +344,11 @@ export const ConversationEvent = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('subagents'),
     subagents: Schema.Array(SubagentSummary),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal('backgroundTasks'),
+    /** Upserts keyed by `toolUseId`; the first event after subscribe carries every tracked task. */
+    tasks: Schema.Array(BackgroundTaskOutput),
   }),
 ])
 export type ConversationEvent = typeof ConversationEvent.Type

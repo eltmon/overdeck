@@ -134,6 +134,25 @@ the card shows the same files and counts, and **Review** and the rows open the
 there, so **Show in files** is not shown, and the row's beside and reveal
 actions are greyed out.
 
+### Commands running in the background
+
+Claude Code moves a shell command to the background when it asks to run that
+way, when it takes longer than 120 seconds, or when you move it by hand. While
+it runs, the collapsed Bash card shows a small box with its last four output
+lines, and updates live as the command writes more. The header shows one of:
+**running in background**, **exit N**, **failed · exit N**, **stopped**, or
+**no completion notice** (the command never sent a finished notice).
+Expanding the card shows the last 40 lines.
+
+If the box says **No output yet**, the agent likely piped the command through
+`tail` or another command that buffers its own output, which prints nothing
+until the piped-in command ends; the live box stays empty for the whole run
+even though the command is working.
+
+This live view is for the conversation you are watching. An ended
+conversation and a Shared Sessions viewer show the command and its final
+result, but not this live output box.
+
 ### File paths in replies
 
 A file path in a reply, or in a tool's output (for example "The file

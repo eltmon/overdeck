@@ -146,6 +146,24 @@ export interface SubagentSummary {
   humanInputs?: SubagentHumanInput[];
 }
 
+/** PAN-6386: a Bash command Claude Code moved to the background, with its output tail. */
+export interface BackgroundTaskOutput {
+  /** The Bash `tool_use.id`; equals the work-log entry id. */
+  toolUseId: string;
+  /** Claude Code's background task id, e.g. `bew3zbuio`. */
+  taskId: string;
+  status: 'running' | 'completed' | 'failed' | 'killed' | 'unknown';
+  exitCode?: number;
+  /** Last lines of the output file: ANSI removed, carriage returns applied, ≤ 40 lines, ≤ 4096 bytes. */
+  tail: string;
+  /** Output file size in bytes. 0 while a buffering pipe holds the output. */
+  outputBytes: number;
+  /** Output exists before the first line of `tail`. */
+  truncated: boolean;
+  /** Why no output was read: the transcript path failed the path rule, or the file is gone. */
+  unavailable?: 'outside-session' | 'missing';
+}
+
 export interface ProposedPlan {
   id: string;
   plan: string;
@@ -187,7 +205,8 @@ export interface ContextUsage {
 export type ConversationEvent =
   | { kind: 'messages'; messages: ChatMessage[]; workLog: WorkLogEntry[]; streaming: boolean; snapshot?: boolean; reset?: boolean; metadataSnapshot?: boolean; totalCost?: number; proposedPlan?: ProposedPlan; compactBoundaries?: CompactBoundary[]; contextUsage?: ContextUsage | null; window?: ConversationWindow }
   | { kind: 'discovering' }
-  | { kind: 'subagents'; subagents: SubagentSummary[] };
+  | { kind: 'subagents'; subagents: SubagentSummary[] }
+  | { kind: 'backgroundTasks'; tasks: BackgroundTaskOutput[] };
 
 // ─── Turn Diff Types ─────────────────────────────────────────────────────────
 // Mirror T3Code's types from apps/web/src/types.ts

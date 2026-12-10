@@ -18640,6 +18640,29 @@ const SubagentSummary = Struct({
 	/** Recent human-origin sidechain inputs, most useful when a message routed into this subagent instead of the main conversation (PAN-4247). */
 	humanInputs: optional(ArraySchema(SubagentHumanInput))
 });
+/** PAN-6386: a Bash command Claude Code moved to the background, with its output tail. */
+const BackgroundTaskOutput = Struct({
+	/** The Bash `tool_use.id`; equals the work-log entry id. */
+	toolUseId: String$1,
+	/** Claude Code's background task id, e.g. `bew3zbuio`. */
+	taskId: String$1,
+	status: Literals([
+		"running",
+		"completed",
+		"failed",
+		"killed",
+		"unknown"
+	]),
+	exitCode: optional(Number$1),
+	/** Last lines of the output file: ANSI removed, carriage returns applied, ≤ 40 lines, ≤ 4096 bytes. */
+	tail: String$1,
+	/** Output file size in bytes. 0 while a buffering pipe holds the output. */
+	outputBytes: Number$1,
+	/** Output exists before the first line of `tail`. */
+	truncated: Boolean$1,
+	/** Why no output was read: the transcript path failed the path rule, or the file is gone. */
+	unavailable: optional(Literals(["outside-session", "missing"]))
+});
 /** PAN-4558: where a windowed response or page sits in the whole transcript. */
 const ConversationWindow = Struct({
 	/** Encoded timeline key of the oldest contiguous entry; pass as `before=` for the next older page. */
@@ -18700,6 +18723,11 @@ const ConversationEvent = Union([
 	Struct({
 		kind: Literal("subagents"),
 		subagents: ArraySchema(SubagentSummary)
+	}),
+	Struct({
+		kind: Literal("backgroundTasks"),
+		/** Upserts keyed by `toolUseId`; the first event after subscribe carries every tracked task. */
+		tasks: ArraySchema(BackgroundTaskOutput)
 	})
 ]);
 const SessionTreeDelta = Struct({

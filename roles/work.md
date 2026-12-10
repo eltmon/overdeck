@@ -101,6 +101,10 @@ mechanically rejects agent code pushes to main.
 
 `pan done` opens the PR and triggers the review pipeline. Stay on standby — review or UAT feedback arrives via `pan tell` and auto-resumes the session.
 
+## Long commands: keep their output visible
+
+Run a long command, such as a quality gate (`npm run lint`, `npm run typecheck`), with its full output: never pipe it into `tail` (for example `npm run lint 2>&1 | tail -150`). `tail` prints nothing until its input ends, so the command's background output file stays empty, and the operator's conversation view shows nothing for the whole run. Run it with `run_in_background: true`, end your turn, and when the notification arrives, read the end of the output file it names (Read with an offset, or `tail -n 150 <output file>`).
+
 ## Waiting on background work
 
 To wait for a background task or a Monitor you started, end your turn — its notification wakes you. Do not poll, `sleep`, or call `AskUserQuestion` to idle. `AskUserQuestion` is only for real operator decisions; every call reaches the operator as a modal. Report status as plain text.
