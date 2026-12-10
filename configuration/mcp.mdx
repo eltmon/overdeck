@@ -1022,9 +1022,12 @@ to post it and report the links, for example. It works over every public
 address: Tailscale Funnel, the relay add-on and the shared address.
 
 **Sending.** An agent or conversation calls `send_bot_task` with `bot`,
-`text`, and optional `files` and `expiresInHours`. Sending from the CLI
-([PAN-6364](https://github.com/eltmon/overdeck/issues/6364)) and from the Bots
-page ([PAN-6365](https://github.com/eltmon/overdeck/issues/6365)) comes later.
+`text`, and optional `files` and `expiresInHours`. The operator can also send
+a task from the Bots page with **Manage** → **Send a task**, and see its report
+under **Tasks**; see
+[Send a task to a bot](/configuration/bots#send-a-task-to-a-bot). Sending from
+the CLI ([PAN-6364](https://github.com/eltmon/overdeck/issues/6364)) comes
+later.
 The report arrives as a message in the conversation or agent that sent the
 task.
 
