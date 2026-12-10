@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T18:31:38Z · model: claude-opus-5-5 · open: 810_
+_Last sequenced: 2026-12-10T19:01:35Z · model: claude-opus-5-5 · open: 808_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -608,15 +608,13 @@ _Last sequenced: 2026-12-10T18:31:38Z · model: claude-opus-5-5 · open: 810_
 | 580 | PAN-5141 | M | medium | ok |  |  | Reviewer pairing code: multi-day, reusable, restart-safe code so app store review can pair unattended. |
 | 582 | PAN-1839 | M | medium | ok |  |  | Settings → Providers: show each provider's default harness in the collapsed row (no expand needed) |
 | 583 | PAN-1776 | M | medium | ok |  |  | Hot-updatable message delivery: version-stamped supervisors + server-side delivery logic |
-| 585 | PAN-6389 | S | medium | ok |  |  | Relative .md links followed from Markdown Preview open the target in Edit mode, so linked docs and wikis can't be read page to page. |
 | 587 | PAN-4409 | M | medium | ok |  |  | Overdeck integration on OKF v0.2.0 (injector trust tiers, new verbs); blocked on external eltmon/okf#9 |
 | 588 | PAN-4410 | M | medium | ok |  | PAN-4409 | Migrate eltmon/overdeck-knowledge to OKF v0.2 and refresh stale concepts; last link in the OKF chain |
 | 589 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
 | 589 | PAN-6388 | L | medium | ok |  |  | Detect Karpathy-style wikis and OKF bundles and browse them as a site (links, history, backlinks, search) instead of per-file previews. |
 | 590 | PAN-4878 | XS | low | ok |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
-| 590 | PAN-6387 | M | medium | ok |  | PAN-6389 | Add Open in new window to dashboard tabs (file, Browser, conversation), reusing the detachable-terminal path; state stays live. |
+| 590 | PAN-6387 | M | medium | ok |  |  | Add Open in new window to dashboard tabs (file, Browser, conversation), reusing the detachable-terminal path; state stays live. |
 | 591 | PAN-1754 | M | medium | ok |  |  | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
-| 592 | PAN-6390 | L | medium | ok |  |  | New /wiki skill (init, ingest, compile, lint, query) for Karpathy-style wikis with a required reading-order TOC and Previous/Next footers. |
 | 593 | PAN-1750 | M | medium | ok |  |  | UAT assembly/conflict agent |
 | 594 | PAN-1748 | M | medium | ok |  |  | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
 | 595 | PAN-6400 | L | medium | ok |  |  | Ingest claude.ai artifacts and their diagrams into wikis/OKF bundles: scripted extraction, provenance manifest, staleness lint. |
@@ -1145,10 +1143,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T18:31:38Z",
+  "generatedAt": "2026-12-10T19:01:35Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 810,
+  "openCount": 808,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -8853,19 +8851,6 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "planning": "skip"
     },
     {
-      "issue": "PAN-6389",
-      "rank": 585,
-      "size": "S",
-      "importance": "medium",
-      "score": 42,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Relative .md links followed from Markdown Preview open the target in Edit mode, so linked docs and wikis can't be read page to page.",
-      "rationale": "New, small, well-specified file-viewer bug; ranked just ahead of the wiki browse view (PAN-6388) because it improves the same reading flow at lower cost.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4409",
       "rank": 587,
       "size": "M",
@@ -8939,9 +8924,7 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "importance": "medium",
       "score": 42,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6389"
-      ],
+      "dependsOn": [],
       "why": "Add Open in new window to dashboard tabs (file, Browser, conversation), reusing the detachable-terminal path; state stays live.",
       "rationale": "New self-contained UI feature with clear acceptance criteria and prior art to reuse; useful but not on the shipping path, so mid-tier.",
       "gate": "auto",
@@ -8956,19 +8939,6 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "condition": "ok",
       "dependsOn": [],
       "why": "surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6390",
-      "rank": 592,
-      "size": "L",
-      "importance": "medium",
-      "score": 38,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "New /wiki skill (init, ingest, compile, lint, query) for Karpathy-style wikis with a required reading-order TOC and Previous/Next footers.",
-      "rationale": "New feature skill with clear acceptance criteria but no substrate impact; placed beside PAN-6388, whose viewer would render its TOC and footers.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12742,48 +12712,6 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.85
-    },
-    {
-      "from": "PAN-6389",
-      "to": "PAN-6387",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6389",
-      "to": "PAN-6388",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-6390",
-      "to": "PAN-6388",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6390",
-      "to": "PAN-6400",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.7
-    },
-    {
-      "from": "PAN-6390",
-      "to": "PAN-6403",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.7
-    },
-    {
-      "from": "PAN-6390",
-      "to": "PAN-6411",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
     },
     {
       "from": "PAN-6393",
