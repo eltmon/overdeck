@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { FileX } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Conversation } from '../../../CommandDeck/ConversationList'
 import type { useConversationMutations } from '../../../CommandDeck/useConversationMutations'
@@ -62,7 +62,21 @@ const renderHeader = (deck: StageDeckContextValue | null) =>
     </QueryClientProvider>,
   )
 
-afterEach(() => cleanup())
+// PAN-6385: ConversationHeader reads registered projects for the status line's
+// project chip (mocked away by ../ConversationStatusLine above, but the fetch
+// still fires).
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const url = input instanceof Request ? input.url : String(input)
+    if (url.endsWith('/api/registered-projects')) return Response.json([])
+    throw new Error(`Unexpected network request: ${url}`)
+  }))
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 describe('conversation header Browser button', () => {
   it("opens the conversation's browser beside it", () => {

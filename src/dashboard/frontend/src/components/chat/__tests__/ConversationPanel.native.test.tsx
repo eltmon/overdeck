@@ -63,6 +63,8 @@ function defaultResponse(method: string, url: string): Response | undefined {
     return Response.json({ supported: true, limit: null, messages: [] });
   }
   if (method === 'GET' && url === '/api/agent-requests') return Response.json({ requests: [] });
+  // PAN-6385: ConversationHeader reads registered projects for the status line's project chip.
+  if (method === 'GET' && url === '/api/registered-projects') return Response.json([]);
   return undefined;
 }
 
