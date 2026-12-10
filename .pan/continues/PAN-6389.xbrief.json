@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6389",
+  "created": "2026-12-10T15:20:03.622Z",
+  "updated": "2026-12-10T15:20:03.623Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "fragment-classify": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6389",
+      "claimedAt": "2026-12-10T15:20:03.622Z"
+    }
+  }
+}
