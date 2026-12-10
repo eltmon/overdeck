@@ -64,7 +64,7 @@ export async function readTaskOutputTail(
   const buffer = Buffer.alloc(length);
   await handle.read(buffer, 0, length, start);
 
-  let windowed = buffer;
+  let windowed: Buffer = buffer;
   let windowTruncated = false;
   if (start > 0) {
     windowTruncated = true;

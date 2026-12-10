@@ -1,7 +1,7 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import type { EffortSource } from '@overdeck/contracts';
 import { fetchWithTimeout } from '../../lib/apiFetch';
-import type { ChatMessage, CompactBoundary, ContextUsage, ConversationWindow, ProposedPlan, SubagentSummary, WorkLogEntry } from './chat-types';
+import type { BackgroundTaskOutput, ChatMessage, CompactBoundary, ContextUsage, ConversationWindow, ProposedPlan, SubagentSummary, WorkLogEntry } from './chat-types';
 import { mergeWindowIntoCache, type HistoryRows } from './conversationHistory';
 
 /** The messages read shared by the conversation panel, subagent transcripts and the simple feed. */
@@ -17,6 +17,8 @@ export interface MessagesResponse {
   compacting?: boolean;
   contextUsage?: ContextUsage | null;
   subagents?: SubagentSummary[];
+  /** PAN-6386: background Bash tasks, upserted by `toolUseId`; newest 50 kept. */
+  backgroundTasks?: BackgroundTaskOutput[];
   /** PAN-4255 (agent reads): transcript-observed effort and the launch/pinned resolution. */
   observedEffort?: string | null;
   effortResolution?: { effort: string; source: EffortSource } | null;
@@ -72,12 +74,15 @@ export async function fetchFullTranscript(name: string, agentId?: string): Promi
  * as WS snapshots, so a poll or fallback read never drops paged-in older rows
  * or rows a stream delta delivered while the read was in flight.
  */
-export function mergeFetchedMessages<T extends HistoryRows>(
+export function mergeFetchedMessages<T extends HistoryRows & { backgroundTasks?: unknown }>(
   cached: T | undefined,
   fetched: T & { window?: ConversationWindow },
 ): T {
   const { window: _window, ...body } = fetched;
-  return { ...body, ...mergeWindowIntoCache(cached, fetched) } as T;
+  const sameTranscript = fetched.window?.transcript === undefined
+    || fetched.window.transcript === cached?.history?.transcript;
+  const keepTasks = fetched.backgroundTasks === undefined && sameTranscript && cached?.backgroundTasks !== undefined;
+  return { ...body, ...mergeWindowIntoCache(cached, fetched), ...(keepTasks ? { backgroundTasks: cached!.backgroundTasks } : {}) } as T;
 }
 
 /** The messages query function: read over HTTP, then merge into whatever the cache already holds. */
