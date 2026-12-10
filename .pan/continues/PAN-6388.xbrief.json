@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6388",
   "created": "2026-12-10T20:26:39.344Z",
-  "updated": "2026-12-10T20:33:07.408Z",
+  "updated": "2026-12-10T20:36:20.479Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,18 @@
       "doneAt": "2026-12-10T20:32:59.096Z"
     },
     "wiki-contracts": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6388",
-      "claimedAt": "2026-12-10T20:33:07.408Z"
+      "claimedAt": "2026-12-10T20:33:07.408Z",
+      "doneAt": "2026-12-10T20:36:20.478Z"
+    },
+    "wiki-contracts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:36:20.478Z"
+    },
+    "wiki-contracts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T20:36:20.478Z"
     }
   }
 }
