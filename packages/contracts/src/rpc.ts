@@ -46,6 +46,7 @@ import {
   ExplorerWriteFileInput,
   ExplorerWriteFileResult,
 } from "./explorer"
+import { WikiIndexInput, WikiIndexResult, WikiRootsInput, WikiRootsResult } from "./wiki"
 
 // ─── RPC method names ─────────────────────────────────────────────────────────
 
@@ -103,6 +104,10 @@ export const WS_METHODS = {
   explorerSearchContent: "pan.explorerSearchContent",
   explorerWatch: "pan.explorerWatch",
   explorerBeginEdit: "pan.explorerBeginEdit",
+
+  // Wiki browse (PAN-6388)
+  wikiRoots: "pan.wikiRoots",
+  wikiIndex: "pan.wikiIndex",
 
   // Terminal control
   terminalOpen: "pan.terminalOpen",
@@ -631,6 +636,20 @@ export const ExplorerBeginEditRpc = Rpc.make(WS_METHODS.explorerBeginEdit, {
   error: PanRpcError,
 })
 
+/** Wiki browse (PAN-6388): the wikis an explorer root holds. */
+export const WikiRootsRpc = Rpc.make(WS_METHODS.wikiRoots, {
+  payload: WikiRootsInput,
+  success: WikiRootsResult,
+  error: PanRpcError,
+})
+
+/** Wiki browse (PAN-6388): the scan of one wiki. Page text is read with pan.explorerReadFile. */
+export const WikiIndexRpc = Rpc.make(WS_METHODS.wikiIndex, {
+  payload: WikiIndexInput,
+  success: WikiIndexResult,
+  error: PanRpcError,
+})
+
 /**
  * 10c. Resolve whether a file path candidate exists on disk (PAN-1457).
  *
@@ -949,6 +968,8 @@ export const PanRpcGroup = RpcGroup.make(
   ExplorerSearchContentRpc,
   ExplorerWatchRpc,
   ExplorerBeginEditRpc,
+  WikiRootsRpc,
+  WikiIndexRpc,
   TerminalOpenRpc,
   TerminalWriteRpc,
   TerminalResizeRpc,
