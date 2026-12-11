@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6404",
   "created": "2026-12-11T00:07:17.338Z",
-  "updated": "2026-12-11T00:56:37.436Z",
+  "updated": "2026-12-11T00:56:38.769Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -370,6 +370,11 @@
     "view-state-registry.ac3": {
       "status": "completed",
       "doneAt": "2026-12-11T00:56:37.435Z"
+    },
+    "view-state-on-move": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6404",
+      "claimedAt": "2026-12-11T00:56:38.769Z"
     }
   }
 }
