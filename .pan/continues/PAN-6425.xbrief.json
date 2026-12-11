@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6425",
   "created": "2026-12-11T13:49:41.750Z",
-  "updated": "2026-12-11T13:53:03.512Z",
+  "updated": "2026-12-11T13:57:22.817Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -42,9 +42,26 @@
       "doneAt": "2026-12-11T13:52:58.302Z"
     },
     "tarball-check": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6425",
-      "claimedAt": "2026-12-11T13:53:03.511Z"
+      "claimedAt": "2026-12-11T13:53:03.511Z",
+      "doneAt": "2026-12-11T13:57:22.817Z"
+    },
+    "tarball-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:57:22.817Z"
+    },
+    "tarball-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:57:22.817Z"
+    },
+    "tarball-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:57:22.817Z"
+    },
+    "tarball-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:57:22.817Z"
     }
   }
 }
