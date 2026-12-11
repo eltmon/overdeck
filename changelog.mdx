@@ -11,6 +11,14 @@ This page starts at v0.60.0, the release that removed Overdeck's state layer. Ol
 
 {/* RELEASE STEP: do not edit this page for an unreleased change. Each PR adds its bullets to changelog.d/<issue>.md (format: changelog.d/README.md), and pan release stable folds them into a dated <Update> block here. See docs/RELEASING.md "Update the public changelog". If a new model needs a newer Claude Code, say so in its entry and confirm its minClaudeCodeVersion is set. */}
 
+<Update label="v0.96.1" description="2026-12-11">
+  #### Fixed
+
+  - **`self` works inside the Flywheel:** `pan conv schedule add self`, `pan handoff self`, `pan fork`, `pan skills add self` and `pan conv current` no longer fail with "Not running inside an Overdeck conversation" in the Flywheel conversation, whose name keeps the `conv-` prefix. ([#6426](https://github.com/eltmon/overdeck/issues/6426))
+
+  [Compare v0.96.0...v0.96.1](https://github.com/eltmon/overdeck/compare/v0.96.0...v0.96.1)
+</Update>
+
 <Update label="v0.96.0" description="2026-12-10">
   #### New
 
