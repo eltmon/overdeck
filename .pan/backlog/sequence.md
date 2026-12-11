@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-11T13:50:37Z · model: claude-opus-5-5 · open: 807_
+_Last sequenced: 2026-12-11T15:25:30Z · model: claude-opus-5-5 · open: 806_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -227,7 +227,6 @@ _Last sequenced: 2026-12-11T13:50:37Z · model: claude-opus-5-5 · open: 807_
 | 125 | PAN-2333 | M | high | ok |  |  | feat: handle codex weekly-quota exhaustion gracefully |
 | 125 | PAN-5705 | S | high | ok |  |  | AI status review passes its prompt via exec input, which async exec ignores; every review waits 120 s and falls back to the template. |
 | 126 | PAN-4184 | S | high | needs-refinement |  |  | --no-deacon on the host port is refused as a peer after the old server stops, so the escape hatch may leave no dashboard; fix unpicked |
-| 126 | PAN-6425 | S | high | ok |  |  | Release npm job's 20-min visibility wait is shorter than npm's ~30-min automated review, so every release needs a manual re-run. |
 | 128 | PAN-2763 | S | high | ok |  |  | Workspace node_modules is symlinked to the primary repo, breaking test resolution |
 | 128 | PAN-3579 | M | high | ok |  |  | Workspace page Pull/Run/Open and palette activate send no CSRF token, so they 403 now; ~20 more bare-header mutations at risk. |
 | 131 | PAN-4453 | XS | high | ok |  |  | runtimes/codex.ts uses homedir() not OVERDECK_HOME; isolated homes write thread ids into the real ~/.overdeck |
@@ -821,7 +820,7 @@ New in-pipeline issue with a live workspace and no prior rank, so it is pinned a
 
 ### PAN-6426 (rank 1)
 
-New in-pipeline issue, pinned at rank 1: getConversationByTmuxSession strips the conv- prefix and matches only the name column, so the Flywheel conversation (named conv-flywheel) is never found, which breaks 'self' for pan conv schedule, pan handoff and pan fork plus delivery, token and hooks lookups; it is a substrate fix with a stated root cause, a one-query change and clear acceptance tests.
+Merged and now verifying on main (no longer in pipeline); rank kept at 1 since the body is unchanged and no work remains to pick: the fix makes getConversationByTmuxSession match tmux_session first so 'self' resolves in the Flywheel.
 
 ### PAN-5566 (rank 7)
 
@@ -1142,10 +1141,10 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-11T13:50:37Z",
+  "generatedAt": "2026-12-11T15:25:30Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 807,
+  "openCount": 806,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -1169,7 +1168,7 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "condition": "ok",
       "dependsOn": [],
       "why": "getConversationByTmuxSession strips conv- and misses the conv-flywheel row, so 'self' fails in the Flywheel; one-query fix.",
-      "rationale": "New in-pipeline issue, pinned at rank 1: getConversationByTmuxSession strips the conv- prefix and matches only the name column, so the Flywheel conversation (named conv-flywheel) is never found, which breaks 'self' for pan conv schedule, pan handoff and pan fork plus delivery, token and hooks lookups; it is a substrate fix with a stated root cause, a one-query change and clear acceptance tests.",
+      "rationale": "Merged and now verifying on main (no longer in pipeline); rank kept at 1 since the body is unchanged and no work remains to pick: the fix makes getConversationByTmuxSession match tmux_session first so 'self' resolves in the Flywheel.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4038,19 +4037,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "--no-deacon on the host port is refused as a peer after the old server stops, so the escape hatch may leave no dashboard; fix unpicked",
       "rationale": "New issue, placed at free rank 118 beside PAN-3899 (rank 99) on the same restart/boot-gate surface: needs-refinement because the premise is unverified (\"very likely\"), the fix is an undecided two-option choice (support a Deacon-off primary vs refuse --no-deacon up front and correct the skill), and the body bundles a second defect (pan restart --now dropping a running reload's gate flags).",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6425",
-      "rank": 126,
-      "size": "S",
-      "importance": "high",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Release npm job's 20-min visibility wait is shorter than npm's ~30-min automated review, so every release needs a manual re-run.",
-      "rationale": "New issue: both v0.95.0 and v0.96.0 releases failed the npm job and needed a manual re-run because the poll window is shorter than npm's automated review, and the error text points maintainers at npm stage approve, which shows nothing; it is a small, well-scoped release-pipeline fix (longer wait, reworded error and RELEASING.md, tarball 200 check) that removes recurring friction from every release.",
       "gate": "auto",
       "planning": "auto"
     },
