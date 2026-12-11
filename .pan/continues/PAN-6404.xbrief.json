@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6404",
   "created": "2026-12-11T00:07:17.338Z",
-  "updated": "2026-12-11T01:25:12.179Z",
+  "updated": "2026-12-11T01:47:04.729Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-11T01:47Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-11T01:47:04.729Z"
+    }
+  ],
   "items": {
     "msg-protocol": {
       "status": "completed",
@@ -541,5 +547,14 @@
       "status": "completed",
       "doneAt": "2026-12-11T01:25:12.179Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-11T01:47:04Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6404 (PR #6422)\n\nCodeRabbit posted 8 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4881974999 · apps/desktop/src/child-windows.ts:21 [Minor]: Dirty code panes stay on the old origin after a port-changing restart.\n  https://github.com/eltmon/overdeck/pull/6422#discussion_r4881974999\n- Thread 4881975012 · src/dashboard/frontend/src/App/StandalonePaneRoute.tsx:131 [Minor]: Transfer view state to the adopted pane identity.\n  https://github.com/eltmon/overdeck/pull/6422#discussion_r4881975012\n- Thread 4881975016 · src/dashboard/frontend/src/components/Stage/paneWindows/openPaneWindow.ts:51 [Minor]: Remove the view-state stash when the popup is blocked.\n  https://github.com/eltmon/overdeck/pull/6422#discussion_r4881975016\n- Thread 4881975020 · src/dashboard/frontend/src/components/Stage/paneWindows/paneUrlSpec.ts:20 [Minor]: Derive permanence from the pane type.\n  https://github.com/eltmon/overdeck/pull/6422#discussion_r4881975020\n- Thread 4881975027 · src/dashboard/frontend/src/components/Stage/paneWindows/paneUrlSpec.ts:48 [Minor]: Validate each field against its declared type.\n  https://github.com/eltmon/overdeck/pull/6422#discussion_r4881975027\n- Thread 4881975034 · src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowDeckBody.tsx:109 [Minor]: Refresh bundle status when reopening a wiki remotely.\n  https://github.com/eltmon/overdeck/pull/6422#discussion_r4881975034\n- Thread 4881975040 · src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowInbox.tsx:188 [Minor]: Preserve the sender's workspace when opening the dock.\n  https://github.com/eltmon/overdeck/pull/6422#discussion_r4881975040\n- Thread 4881975052 · src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowInbox.tsx:231 [Minor]: Resolve pending subjects independently of the filtered display list.\n  https://github.com/eltmon/overdeck/pull/6422#discussion_r4881975052\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6422/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6404 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6422 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
 }
