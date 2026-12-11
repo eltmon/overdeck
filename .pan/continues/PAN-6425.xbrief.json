@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6425",
+  "created": "2026-12-11T13:49:41.750Z",
+  "updated": "2026-12-11T13:49:41.750Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wait-default": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6425",
+      "claimedAt": "2026-12-11T13:49:41.750Z"
+    }
+  }
+}
