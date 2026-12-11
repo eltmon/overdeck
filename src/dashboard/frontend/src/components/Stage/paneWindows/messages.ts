@@ -1,6 +1,7 @@
 /** The cross-window protocol of pane windows (PAN-6387). */
 import type { PaneSpec, PaneType, WorkspacePane } from '../../../lib/panesStore'
 import type { Issue } from '../../../types'
+import type { ViewMode } from '../../chat/useNeedsTerminalAutoSwitch'
 import type { OpenDockInput } from '../../dock/workDockStore'
 import type { OpenBesideInput } from '../StageDeckContext'
 
@@ -42,7 +43,8 @@ export type PaneWindowMessage =
   | { kind: 'open-agent'; deckKey: string; conversationId: string; label: string }
   | { kind: 'open-editor'; deckKey: string; filePath: string; label: string; citeConversationName?: string | null }
   | ({ kind: 'stage-api'; call: StageApiCall } & Addressed)
-  | ({ kind: 'created-conversation'; name: string; routeKey: string; label: string; viewMode?: 'conversation' | 'terminal' | 'findings' } & Addressed)
+  // viewMode is what useCreateConversation.create accepts, so the dashboard can open the tab in it.
+  | ({ kind: 'created-conversation'; name: string; routeKey: string; label: string; viewMode?: ViewMode } & Addressed)
   | ({ kind: 'select-feature'; issueId: string } & Addressed)
   | ({ kind: 'open-path'; path: string } & Addressed)
   | ({ kind: 'plan-dialog'; issue: Issue } & Addressed)

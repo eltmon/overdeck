@@ -1,16 +1,37 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { useCommandDeckSelection } from '../../../../lib/commandDeckSelection'
+import { ALL_PROJECTS_KEY } from '../../../../lib/deckKeys'
 import { usePanesStore, type WorkspacePane } from '../../../../lib/panesStore'
+import type { NeedsYouItem } from '../../../../lib/selectors/needsYou'
+import { useDashboardStore } from '../../../../lib/store'
+import type { Issue } from '../../../../types'
 import { useDeckLayoutStore } from '../../../../lib/deckLayoutStore'
 import { collectLeafIds, presetLayout } from '../../../../lib/paneLayout'
 import { takePendingPreviewScroll } from '../../../explorer/code/preview-scroll'
-import { TestDeckNavigationProvider, type DeckNavigationCall } from '../../../frame/deck/deckNavigation'
+import { TestDeckNavigationProvider, type DeckNavigation, type DeckNavigationCall } from '../../../frame/deck/deckNavigation'
+import { useDeckDialogs } from '../../../frame/deck/useIssueSessionActions'
 import { setPaneWindowLinkForTests } from '../link'
-import { applyPaneWindowMessage, PaneWindowInbox, registerDeckOpenHandlers, type DeckOpenHandlers } from '../PaneWindowInbox'
+import {
+  applyPaneWindowMessage,
+  PaneWindowInbox,
+  registerDeckOpenHandlers,
+  type DeckOpenHandlers,
+  type PaneWindowInboxDeps,
+} from '../PaneWindowInbox'
 import { useWorkDockStore } from '../../../dock/workDockStore'
 import { selectThreadTerminalState, useTerminalStateStore } from '../../../terminal/terminalStateStore'
 import type { StageApi } from '../../types'
 import { createFakePaneWindowLink, type FakePaneWindowLink } from './fakeLink'
+
+// The mounted inbox reads needs-you items; the real hook starts a dozen dashboard queries.
+let mountedNeedsYou: NeedsYouItem[] = []
+vi.mock('../../../../lib/selectors/needsYou', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/selectors/needsYou')>()),
+  useNeedsYouItems: () => mountedNeedsYou,
+}))
 
 const HOME = { paneId: 'h', paneType: 'home', label: 'Home', createdAt: 1, isPermanent: true }
 const CODE = {
@@ -64,6 +85,10 @@ beforeEach(() => {
 afterEach(() => {
   setPaneWindowLinkForTests(null)
 })
+
+function withQueryClient(children: ReactNode, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>
+}
 
 function seedLoadedDeck() {
   usePanesStore.setState({ panesByWorkspace: { proj: [HOME, CODE] as WorkspacePane[] }, activePaneByWorkspace: { proj: 'p1' } })
@@ -161,9 +186,11 @@ describe('PaneWindowInbox', () => {
   it('a mounted PaneWindowInbox subscribes once and unsubscribes on unmount', () => {
     const calls: DeckNavigationCall[] = []
     const { unmount } = render(
-      <TestDeckNavigationProvider calls={calls}>
-        <PaneWindowInbox />
-      </TestDeckNavigationProvider>,
+      withQueryClient(
+        <TestDeckNavigationProvider calls={calls}>
+          <PaneWindowInbox />
+        </TestDeckNavigationProvider>,
+      ),
     )
     expect(link.listenerCount()).toBe(1)
     seedLoadedDeck()
@@ -243,5 +270,146 @@ describe('applyPaneWindowMessage stage-api (PAN-6404)', () => {
     useWorkDockStore.setState({ byDeck: {} })
     applyPaneWindowMessage({ ...addr, call: { method: 'openDock', input: { tab: 'files' } } }, vi.fn())
     expect(useWorkDockStore.getState().byDeck.proj).toMatchObject({ open: true, tab: 'files' })
+  })
+})
+
+describe('applyPaneWindowMessage dashboard actions (PAN-6404)', () => {
+  const addr = { deckKey: 'proj', paneId: 'p9' } as const
+
+  function deps(items: readonly NeedsYouItem[] = []) {
+    const openInDeck = vi.fn<DeckNavigation['openInDeck']>()
+    const navigation: DeckNavigation = { openInDeck, selectProject: vi.fn() }
+    const invalidateConversations = vi.fn()
+    const value: PaneWindowInboxDeps = { navigation, invalidateConversations, needsYou: () => items }
+    return { openInDeck, invalidateConversations, value }
+  }
+
+  function needsYouItem(key: string): NeedsYouItem & { open: ReturnType<typeof vi.fn> } {
+    return { key, kind: 'issue', open: vi.fn() } as unknown as NeedsYouItem & { open: ReturnType<typeof vi.fn> }
+  }
+
+  beforeEach(() => {
+    window.history.replaceState({}, '', '/')
+    useCommandDeckSelection.setState({ selectedConversation: null, selectedFeature: null })
+    useDeckDialogs.setState({ planDialogIssue: null })
+    useDashboardStore.setState({ xbriefViewerIssueId: null })
+  })
+
+  it('created-conversation opens the conversation tab, navigates to it and refreshes the list', () => {
+    seedLoadedDeck()
+    const d = deps()
+    applyPaneWindowMessage({ kind: 'created-conversation', ...addr, name: 'conv-new', routeKey: '42', label: 'New chat' }, vi.fn(), d.value)
+    expect(deckPanes().find((p) => p.paneType === 'agent' && p.conversationId === 'conv-new')).toBeDefined()
+    expect(useCommandDeckSelection.getState().selectedConversation).toBe('conv-new')
+    expect(d.openInDeck).toHaveBeenCalledWith({ projectKey: 'proj', conversationRouteKey: '42' })
+    expect(d.invalidateConversations).toHaveBeenCalledTimes(1)
+  })
+
+  it('created-conversation in All projects opens the conversation beside, in its view mode', () => {
+    const d = deps()
+    applyPaneWindowMessage(
+      { kind: 'created-conversation', deckKey: ALL_PROJECTS_KEY, paneId: 'p9', name: 'conv-all', routeKey: '7', label: 'Chat', viewMode: 'terminal' },
+      vi.fn(),
+      d.value,
+    )
+    expect(deckPanes(ALL_PROJECTS_KEY).find((p) => p.conversationId === 'conv-all')).toMatchObject({ paneType: 'agent', viewMode: 'terminal' })
+    expect(d.openInDeck).toHaveBeenCalledWith({ projectKey: ALL_PROJECTS_KEY, conversationRouteKey: '7' })
+  })
+
+  it('a mounted inbox invalidates the conversations query on created-conversation', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const calls: DeckNavigationCall[] = []
+    const { unmount } = render(
+      withQueryClient(
+        <TestDeckNavigationProvider calls={calls}>
+          <PaneWindowInbox />
+        </TestDeckNavigationProvider>,
+        client,
+      ),
+    )
+    seedLoadedDeck()
+    act(() => link.deliver({ kind: 'created-conversation', ...addr, name: 'conv-new', routeKey: '42', label: 'New chat' }))
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['conversations'] })
+    expect(calls).toContainEqual({ method: 'openInDeck', target: { projectKey: 'proj', conversationRouteKey: '42' } })
+    unmount()
+  })
+
+  it('select-feature opens the issue tab and navigates to the cockpit', () => {
+    seedLoadedDeck()
+    useCommandDeckSelection.setState({ selectedConversation: 'old' })
+    const d = deps()
+    applyPaneWindowMessage({ kind: 'select-feature', ...addr, issueId: 'PAN-9' }, vi.fn(), d.value)
+    expect(deckPanes().some((p) => p.paneType === 'issue' && p.issueId === 'PAN-9')).toBe(true)
+    expect(d.openInDeck).toHaveBeenCalledWith({ projectKey: 'proj', issueId: 'PAN-9' })
+    expect(useCommandDeckSelection.getState().selectedFeature).toBe('PAN-9')
+    expect(useCommandDeckSelection.getState().selectedConversation).toBeNull()
+  })
+
+  it('open-path pushes the path', () => {
+    applyPaneWindowMessage({ kind: 'open-path', ...addr, path: '/agents' }, vi.fn(), deps().value)
+    expect(window.location.pathname).toBe('/agents')
+  })
+
+  it.each(['//evil.example', 'agents', '/popout/pane?x=1'])('open-path ignores %s', (path) => {
+    const focus = vi.spyOn(window, 'focus').mockImplementation(() => {})
+    applyPaneWindowMessage({ kind: 'open-path', ...addr, path }, vi.fn(), deps().value)
+    expect(window.location.pathname).toBe('/')
+    expect(focus).not.toHaveBeenCalled()
+    focus.mockRestore()
+  })
+
+  it('plan-dialog sets the plan dialog issue', () => {
+    const issue = { id: 'PAN-3', identifier: 'PAN-3' } as unknown as Issue
+    applyPaneWindowMessage({ kind: 'plan-dialog', ...addr, issue }, vi.fn(), deps().value)
+    expect(useDeckDialogs.getState().planDialogIssue).toEqual(issue)
+  })
+
+  it('xbrief opens the plan viewer', () => {
+    applyPaneWindowMessage({ kind: 'xbrief', ...addr, issueId: 'PAN-4' }, vi.fn(), deps().value)
+    expect(useDashboardStore.getState().xbriefViewerIssueId).toBe('PAN-4')
+  })
+
+  it("needs-you runs the matching item's open and ignores an unknown key", () => {
+    const a = needsYouItem('issue:PAN-1')
+    const b = needsYouItem('issue:PAN-2')
+    const d = deps([a, b])
+    applyPaneWindowMessage({ kind: 'needs-you', ...addr, key: 'issue:PAN-2' }, vi.fn(), d.value)
+    expect(b.open).toHaveBeenCalledTimes(1)
+    expect(a.open).not.toHaveBeenCalled()
+    expect(() => applyPaneWindowMessage({ kind: 'needs-you', ...addr, key: 'issue:nope' }, vi.fn(), d.value)).not.toThrow()
+    expect(a.open).not.toHaveBeenCalled()
+    expect(b.open).toHaveBeenCalledTimes(1)
+  })
+
+  it('a mounted inbox opens the needs-you item of the latest list', () => {
+    const item = needsYouItem('issue:PAN-5')
+    mountedNeedsYou = [item]
+    const { unmount } = render(withQueryClient(<PaneWindowInbox />))
+    act(() => link.deliver({ kind: 'needs-you', ...addr, key: 'issue:PAN-5' }))
+    expect(item.open).toHaveBeenCalledTimes(1)
+    mountedNeedsYou = []
+    unmount()
+  })
+
+  it('every new message reveals the dashboard', () => {
+    seedLoadedDeck()
+    const messages = [
+      { kind: 'stage-api', ...addr, call: { method: 'openTerminalDrawer' } },
+      { kind: 'created-conversation', ...addr, name: 'c', routeKey: '1', label: 'C' },
+      { kind: 'select-feature', ...addr, issueId: 'PAN-1' },
+      { kind: 'open-path', ...addr, path: '/agents' },
+      { kind: 'plan-dialog', ...addr, issue: { id: 'PAN-1' } as unknown as Issue },
+      { kind: 'xbrief', ...addr, issueId: 'PAN-1' },
+      { kind: 'needs-you', ...addr, key: 'unknown' },
+    ] as const
+    for (const message of messages) {
+      const focus = vi.spyOn(window, 'focus').mockImplementation(() => {})
+      const show = vi.fn()
+      applyPaneWindowMessage(message, show, deps().value)
+      expect(focus, message.kind).toHaveBeenCalledTimes(1)
+      expect(show, message.kind).toHaveBeenCalledWith('proj')
+      focus.mockRestore()
+    }
   })
 })
