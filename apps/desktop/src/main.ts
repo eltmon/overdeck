@@ -25,6 +25,7 @@ import { registerDesktopProtocol } from "./protocol.js";
 import { initializeAutoUpdater, checkForUpdates, downloadUpdate, quitAndInstall, getUpdateStatus, onUpdateStatusChange } from "./updater.js";
 import { planBoot } from "./boot.js";
 import { guardNavigation, installDashboardCsp, installPermissionHandlers, isTrustedSender } from "./window-security.js";
+import { createChildWindowRegistry, repointWindow } from "./child-windows.js";
 import { createBrowserSessions, nativePartitionName, useChromeUserAgentForGuests } from "./browser/browser-sessions.js";
 import { createDesktopBrowserHost } from "./browser/desktop-browser-host.js";
 import { createGuestCookies } from "./browser/guest-cookies.js";
@@ -107,6 +108,8 @@ export let serverUrl = "";
 export let serverWsUrl = "";
 export let isQuitting = false;
 const terminalWindows = new Map<string, BrowserWindow>();
+/** PAN-6404: pane windows and pop-outs the dashboard opened with window.open. */
+const childWindows = createChildWindowRegistry();
 let localServerStarted = false;
 let autoStartNagHandled = false;
 /** Set by Use This Computer: close the connect window once the local window opens. */
@@ -415,11 +418,9 @@ function registerIpcHandlers(): void {
     stopServer();
     // Brief delay so SIGTERM has a chance to land before we re-spawn.
     await new Promise((resolve) => setTimeout(resolve, 500));
+    // PAN-6404: the one ready handler, so a later crash restart still moves every window.
     startServer((port, wsUrl) => {
-      serverPort = port;
-      serverUrl = `http://127.0.0.1:${port}`;
-      serverWsUrl = wsUrl;
-      setLocalDashboard(serverUrl);
+      onLocalServerReady(port, wsUrl);
       console.log(`[main] dashboard restarted on ${serverUrl}`);
     });
   });
@@ -550,7 +551,7 @@ export function nativeBrowserPreference(): { webviewTag: boolean } {
  * permissions the dashboard uses, and a preload or renderer failure is logged with its cause.
  */
 function hardenDashboardWindow(win: BrowserWindow): void {
-  guardNavigation(win, resolveWindowUrl, (url) => void openExternalSafe(url));
+  guardNavigation(win, resolveWindowUrl, (url) => void openExternalSafe(url), (child) => childWindows.track(child));
   installPermissionHandlers(win.webContents.session, resolveWindowUrl);
   win.webContents.on("preload-error", (_event, preloadPath, error) => {
     console.error(`[desktop] preload ${preloadPath} failed:`, error);
@@ -589,18 +590,7 @@ function onTrusted(channel: string, listener: (event: IpcMainEvent, ...args: any
  * its path and query (the session it shows).
  */
 function repointTerminalWindows(dashboardUrl: string): void {
-  const origin = new URL(dashboardUrl).origin;
-  for (const win of terminalWindows.values()) {
-    if (win.isDestroyed()) continue;
-    let current: URL;
-    try {
-      current = new URL(win.webContents.getURL());
-    } catch {
-      continue;
-    }
-    if (current.origin === origin || (current.protocol !== "http:" && current.protocol !== "https:")) continue;
-    void win.loadURL(`${origin}${current.pathname}${current.search}${current.hash}`);
-  }
+  for (const win of terminalWindows.values()) repointWindow(win, dashboardUrl);
 }
 
 /** A window's partition cannot change, so a mode switch recreates every dashboard window (H-4). */
@@ -611,6 +601,7 @@ function destroyDashboardWindows(): void {
     if (!win.isDestroyed()) win.destroy();
   }
   terminalWindows.clear();
+  childWindows.destroyAll();
 }
 
 function refreshModeUi(): void {
@@ -645,6 +636,7 @@ function onLocalServerReady(port: number, wsUrl: string): void {
   // window per callback multiplied windows under a crash loop (PAN-2570) —
   // reuse the existing window and repoint it at the current server URL.
   repointTerminalWindows(serverUrl);
+  childWindows.repointAll(serverUrl);
   if (mainWindow && !mainWindow.isDestroyed()) {
     void mainWindow.loadURL(resolveWindowUrl());
     return;
@@ -762,6 +754,8 @@ export function createWindow(): BrowserWindow {
   });
 
   hardenDashboardWindow(win);
+  // PAN-6404: pane windows close with the main window (macOS hides it on close, so they stay there).
+  win.on("closed", () => childWindows.destroyAll());
   if (getActiveDashboard().kind !== "remote") {
     installWebviewGuard(win.webContents, {
       isMinted: browserSessions.isMinted,
