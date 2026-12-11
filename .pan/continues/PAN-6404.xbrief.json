@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6404",
   "created": "2026-12-11T00:07:17.338Z",
-  "updated": "2026-12-11T00:51:07.691Z",
+  "updated": "2026-12-11T00:52:43.614Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -310,9 +310,26 @@
       "doneAt": "2026-12-11T00:51:02.031Z"
     },
     "desktop-main-wiring": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6404",
-      "claimedAt": "2026-12-11T00:51:07.691Z"
+      "claimedAt": "2026-12-11T00:51:07.691Z",
+      "doneAt": "2026-12-11T00:52:43.614Z"
+    },
+    "desktop-main-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T00:52:43.614Z"
+    },
+    "desktop-main-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T00:52:43.614Z"
+    },
+    "desktop-main-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-11T00:52:43.614Z"
+    },
+    "desktop-main-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-11T00:52:43.614Z"
     }
   }
 }
