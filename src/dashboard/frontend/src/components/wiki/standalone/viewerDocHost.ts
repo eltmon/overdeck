@@ -8,6 +8,8 @@ import type { DocHost, DocLinkKind } from '../../chat/docHost'
 export const VIEWER_ROOT_ID = 'viewer:wiki'
 
 const cache = new Map<string, Promise<DocLinkKind>>()
+const listeners = new Set<() => void>()
+let revision = 0
 
 export function viewerAssetUrl(wikiPath: string): string {
   return `/api/asset?path=${encodeURIComponent(wikiPath)}`
@@ -32,9 +34,18 @@ export const viewerDocHost: DocHost = {
   assetUrl: (_rootId, path) => viewerAssetUrl(path),
   externalAssets: false,
   resolvesFilePaths: false,
+  subscribe(onChange) {
+    listeners.add(onChange)
+    return () => {
+      listeners.delete(onChange)
+    }
+  },
+  revision: () => revision,
 }
 
-/** Forget link-target answers, so files added since are found. */
+/** Forget link-target answers and tell mounted links to check again, so files added since are found. */
 export function clearViewerLinkCache(): void {
   cache.clear()
+  revision += 1
+  for (const listener of listeners) listener()
 }

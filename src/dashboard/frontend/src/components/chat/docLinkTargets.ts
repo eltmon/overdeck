@@ -11,7 +11,7 @@
 import { listDir } from '../explorer/explorer-rpc';
 import { useDocHost, type DocLinkKind } from './docHost';
 import { docDirOf } from '../../lib/markdownDocLinks';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ExplorerListDirResult } from '@overdeck/contracts';
 
 export type DocLinkTargetState = 'loading' | DocLinkKind;
@@ -50,6 +50,15 @@ function explorerLinkTarget(rootId: string, path: string): Promise<DocLinkKind> 
   return listDirCached(rootId, docDirOf(path)).then((result) => stateFromListing(path, result));
 }
 
+// With no doc host (the dashboard), link answers never go stale this way.
+function noSubscribe(): () => void {
+  return () => {};
+}
+
+function noRevision(): number {
+  return 0;
+}
+
 /** Clears the cache; tests only. */
 export function clearDocLinkTargetCache(): void {
   cache.clear();
@@ -59,6 +68,9 @@ export function clearDocLinkTargetCache(): void {
 export function useDocLinkTarget(rootId: string, path: string): DocLinkTargetState {
   const host = useDocHost();
   const linkTarget = host?.linkTarget ?? explorerLinkTarget;
+  // PAN-6403: a host that invalidates its answers (the standalone viewer on window
+  // focus) bumps its revision, and every mounted link checks its target again.
+  const revision = useSyncExternalStore(host?.subscribe ?? noSubscribe, host?.revision ?? noRevision);
   const [state, setState] = useState<DocLinkTargetState>(() => (path === '' ? 'dir' : 'loading'));
 
   useEffect(() => {
@@ -78,7 +90,7 @@ export function useDocLinkTarget(rootId: string, path: string): DocLinkTargetSta
     return () => {
       cancelled = true;
     };
-  }, [rootId, path, linkTarget]);
+  }, [rootId, path, linkTarget, revision]);
 
   return state;
 }

@@ -26,8 +26,6 @@ export interface ViewerTarget {
   page?: string;
 }
 
-const MAX_PARENT_LEVELS = 20;
-
 async function isFile(path: string): Promise<boolean> {
   try {
     return (await stat(path)).isFile();
@@ -47,8 +45,9 @@ async function fromPointerFile(pointerFile: string): Promise<ViewerTarget> {
 }
 
 async function fromFileInsideWiki(abs: string): Promise<ViewerTarget> {
+  // Walk up to the filesystem root: a page may sit any depth below its wiki.
   let dir = dirname(abs);
-  for (let level = 0; level <= MAX_PARENT_LEVELS; level++) {
+  for (;;) {
     if (await isWikiRoot(dir)) {
       const page = relative(dir, abs).split(sep).join('/');
       return page === 'index.md' ? { rootDir: dir } : { rootDir: dir, page };

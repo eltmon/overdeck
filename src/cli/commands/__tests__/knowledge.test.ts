@@ -426,6 +426,12 @@ describe('knowledgeCommand', () => {
       await expect(knowledgeOpenCommand({ native: true, browser: false, port: '70000' }, bad.deps)).rejects.toThrow(
         'Invalid --port: 70000',
       );
+      await expect(knowledgeOpenCommand({ native: true, browser: false, port: '' }, bad.deps)).rejects.toThrow(
+        'Invalid --port: ',
+      );
+      await expect(knowledgeOpenCommand({ native: true, browser: false, port: '  ' }, bad.deps)).rejects.toThrow(
+        'Invalid --port:',
+      );
       expect(bad.deps.startNative).not.toHaveBeenCalled();
       log.mockRestore();
     });

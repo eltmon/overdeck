@@ -21,6 +21,10 @@ export interface DocHost {
   externalAssets: boolean;
   /** False: an absolute file path in a link renders as text; there is no server to check it. */
   resolvesFilePaths: boolean;
+  /** Calls onChange when earlier linkTarget answers may be stale; returns an unsubscribe. Absent: they never go stale. */
+  subscribe?(onChange: () => void): () => void;
+  /** A number that changes with each such invalidation, so mounted links check again. */
+  revision?(): number;
 }
 
 const DocHostContext = createContext<DocHost | null>(null);

@@ -135,7 +135,12 @@ describe('StandaloneWikiApp', () => {
     expect(screen.getByRole('img', { name: 'Remote badge' })).not.toHaveAttribute('src')
   })
 
-  it('never touches the WebSocket transport and only fetches /api/ URLs', () => {
+  it('never touches the WebSocket transport and only fetches /api/ URLs', async () => {
+    fetchedUrls.length = 0
+    transport.getTransport.mockClear()
+    renderApp()
+    expect(await screen.findByRole('img', { name: 'Local diagram' })).toBeInTheDocument()
+    await screen.findByRole('link', { name: 'Beta' })
     expect(fetchedUrls.length).toBeGreaterThan(0)
     expect(transport.getTransport).not.toHaveBeenCalled()
     expect(fetchedUrls.filter((url) => !url.startsWith('/api/'))).toEqual([])

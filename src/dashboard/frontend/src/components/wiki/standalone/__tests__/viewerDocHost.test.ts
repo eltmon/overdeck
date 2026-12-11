@@ -46,6 +46,18 @@ describe('viewerDocHost', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
+  it('clearViewerLinkCache bumps the revision and notifies subscribers until they unsubscribe', () => {
+    const onChange = vi.fn()
+    const unsubscribe = viewerDocHost.subscribe!(onChange)
+    const before = viewerDocHost.revision!()
+    clearViewerLinkCache()
+    expect(viewerDocHost.revision!()).toBe(before + 1)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    unsubscribe()
+    clearViewerLinkCache()
+    expect(onChange).toHaveBeenCalledTimes(1)
+  })
+
   it('assetUrl encodes the path', () => {
     expect(viewerDocHost.assetUrl('viewer:wiki', 'assets/a b.png')).toBe('/api/asset?path=assets%2Fa%20b.png')
   })

@@ -40,7 +40,7 @@ describe('viewerLocation', () => {
     navigateViewer('wiki/a.md', 'usage')
     expect(window.location.pathname).toBe('/p/wiki/a.md')
     expect(window.location.hash).toBe('#usage')
-    expect(history.state).toEqual({ idx: 1 })
+    expect(history.state).toEqual({ idx: 1, max: 1 })
     expect(getViewerLocation()).toMatchObject({ path: 'wiki/a.md', fragment: 'usage', canBack: true, canForward: false })
     expect(listener).toHaveBeenCalledTimes(1)
   })
@@ -52,7 +52,7 @@ describe('viewerLocation', () => {
     navigateViewer('wiki/a.md')
     const after = getViewerLocation()
     expect(history.length).toBe(length)
-    expect(history.state).toEqual({ idx: 1 })
+    expect(history.state).toEqual({ idx: 1, max: 1 })
     expect(after.nonce).toBe(before.nonce + 1)
     expect(after.path).toBe('wiki/a.md')
   })
@@ -63,6 +63,23 @@ describe('viewerLocation', () => {
     history.replaceState({ idx: 1 }, '', '/p/a.md')
     window.dispatchEvent(new PopStateEvent('popstate', { state: { idx: 1 } }))
     expect(getViewerLocation()).toMatchObject({ path: 'a.md', canBack: true, canForward: true })
+  })
+
+  it('a reload after Back keeps Forward enabled', () => {
+    navigateViewer('a.md')
+    navigateViewer('b.md')
+    history.replaceState({ idx: 1 }, '', '/p/a.md')
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { idx: 1 } }))
+    expect(history.state).toEqual({ idx: 1, max: 2 })
+
+    // A reload starts a fresh module with the same history entry.
+    resetViewerLocationForTests()
+    expect(getViewerLocation()).toMatchObject({ path: 'a.md', canBack: true, canForward: true })
+
+    // A new navigation from here still replaces the forward branch.
+    navigateViewer('c.md')
+    expect(getViewerLocation()).toMatchObject({ path: 'c.md', canForward: false })
+    expect(history.state).toEqual({ idx: 2, max: 2 })
   })
 
   it('getViewerLocation returns the same object until something changes', () => {

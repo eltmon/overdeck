@@ -163,7 +163,13 @@ try {
   }
   if (existsSync(okfViewerDir)) {
     mkdirSync(preservedRoot, { recursive: true });
-    moveDirSync(okfViewerDir, preservedOkfViewerDir);
+    try {
+      moveDirSync(okfViewerDir, preservedOkfViewerDir);
+    } catch (error) {
+      // The dashboard is already aside: put it back before `finally` deletes preservedRoot.
+      restoreDashboard();
+      throw error;
+    }
   }
 
   const build = spawnSync('tsdown', {

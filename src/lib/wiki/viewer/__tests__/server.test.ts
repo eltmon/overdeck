@@ -107,6 +107,20 @@ describe('startWikiViewer', () => {
     expect(json).toEqual(JSON.parse(JSON.stringify(await scanWiki(root))));
   });
 
+  it('index omits a dot-file page and a reading path whose real path is outside the root', async () => {
+    await writeFile(join(root, 'wiki', '.private.md'), '---\ntitle: Private\n---\n# Private\n');
+    await writeFile(join(dir, 'outside-toc.md'), '# Reading path\n\n## Private\n\nConfidential intro.\n\n1. [Alpha](wiki/a.md)\n');
+    await symlink(join(dir, 'outside-toc.md'), join(root, 'wiki', 'toc.md'));
+    fixtureBefore = await snapshot(root);
+
+    const { status, json } = await fetchJson('/api/index');
+    expect(status).toBe(200);
+    const index = json as { pages: { path: string }[]; toc: unknown };
+    expect(index.pages.map((page) => page.path)).toEqual(['wiki/a.md', 'wiki/b.md']);
+    expect(index.toc).toBeNull();
+    expect(JSON.stringify(json)).not.toContain('Confidential');
+  });
+
   it("page returns a file's text", async () => {
     const res = await fetchRaw('/api/page?path=wiki/a.md');
     expect(res.status).toBe(200);

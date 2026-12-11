@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExplorerListDirResult } from '@overdeck/contracts'
@@ -66,6 +66,30 @@ describe('doc host seam (PAN-6403)', () => {
     const { result } = renderHook(() => useDocLinkTarget('viewer:wiki', 'wiki/a.md'), { wrapper: withHost(value) })
     await waitFor(() => expect(result.current).toBe('missing'))
     expect(rpc.listDir).not.toHaveBeenCalled()
+  })
+
+  it('a mounted link checks its target again when the host revision changes', async () => {
+    let revision = 0
+    const listeners = new Set<() => void>()
+    const linkTarget = vi.fn().mockResolvedValueOnce('missing').mockResolvedValue('file')
+    const value = host({
+      linkTarget,
+      subscribe: (onChange) => {
+        listeners.add(onChange)
+        return () => listeners.delete(onChange)
+      },
+      revision: () => revision,
+    })
+    const { result } = renderHook(() => useDocLinkTarget('viewer:wiki', 'assets/new.pdf'), { wrapper: withHost(value) })
+    await waitFor(() => expect(result.current).toBe('missing'))
+
+    act(() => {
+      revision += 1
+      for (const listener of listeners) listener()
+    })
+
+    await waitFor(() => expect(result.current).toBe('file'))
+    expect(linkTarget).toHaveBeenCalledTimes(2)
   })
 
   it('useFilePathExists is missing and sends no request when the host resolves no file paths', async () => {

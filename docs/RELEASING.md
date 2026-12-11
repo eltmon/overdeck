@@ -250,7 +250,7 @@ Trusted Publishing can only be configured for a package that **already exists** 
    - Workflow filename: `release.yml`
 5. **Push the tag** to produce the binaries + GitHub Release: `git push origin vX.Y.Z`. CI sees the versions already on npm, skips the publishes, and still builds the desktop binaries + GitHub Release.
 
-`@overdeck/okf` was added after the first bootstrap (PAN-6403). Until it has been bootstrap-published once and has its Trusted Publisher, the release workflow's last step prints a warning and skips it; the other three packages publish as usual.
+`@overdeck/okf` was added after the first bootstrap (PAN-6403). While npm answers E404 for the package (it has never been published), the release workflow's last step (`npm-publish-retry-safe.sh --skip-unpublished`) prints a warning and skips it; the other three packages publish as usual. The skip covers only that case: once the bootstrap publish exists, the step publishes every release, so configure its Trusted Publisher (step 4) before you push the next release tag, or that publish fails.
 
 After step 4 the bootstrap is never repeated — all future releases use the steady-state flow above.
 

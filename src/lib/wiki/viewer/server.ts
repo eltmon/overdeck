@@ -16,11 +16,12 @@
 import { createReadStream } from 'node:fs';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { pipeline } from 'node:stream';
 import { basename, extname, join, sep } from 'node:path';
 
 import { downloadHeaders } from '../../http/download-headers.js';
 import { scanWiki } from '../scan.js';
-import type { WikiKind } from '../types.js';
+import type { WikiKind, WikiScan } from '../types.js';
 import { resolveInsideWiki } from './paths.js';
 import { searchWiki } from './search.js';
 
@@ -162,9 +163,35 @@ async function serveAsset(
     res.end();
     return;
   }
-  const stream = createReadStream(real);
-  stream.on('error', () => res.destroy());
-  stream.pipe(res);
+  sendFile(real, res);
+}
+
+/** Streams a file; pipeline destroys the file stream when the response closes early or errors. */
+function sendFile(real: string, res: ServerResponse): void {
+  pipeline(createReadStream(real), res, () => {});
+}
+
+function hasDotSegment(wikiPath: string): boolean {
+  return wikiPath.split('/').some((segment) => segment.startsWith('.'));
+}
+
+/**
+ * The scan as the viewer may expose it (D10). scanWiki skips dot folders and
+ * symlinked files, but it reads a dot file such as `.private.md` as a page and
+ * follows a symlinked toc.md; the viewer serves neither, so it drops dot-path
+ * pages and links, and a reading path whose real path is outside the root.
+ */
+async function confineScan(rootReal: string, scan: WikiScan): Promise<WikiScan> {
+  const toc = scan.toc && (await resolveInsideWiki(rootReal, scan.toc.path)) !== null ? scan.toc : null;
+  return {
+    ...scan,
+    pages: scan.pages.filter((page) => !hasDotSegment(page.path)),
+    links: scan.links.filter((link) => !hasDotSegment(link.from) && !hasDotSegment(link.to)),
+    toc: toc && {
+      ...toc,
+      parts: toc.parts.map((part) => ({ ...part, entries: part.entries.filter((entry) => !hasDotSegment(entry.path)) })),
+    },
+  };
 }
 
 async function serveViewerPage(ctx: ViewerContext, req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -217,9 +244,7 @@ async function serveStatic(
     res.end();
     return;
   }
-  const stream = createReadStream(real);
-  stream.on('error', () => res.destroy());
-  stream.pipe(res);
+  sendFile(real, res);
 }
 
 async function route(
@@ -245,7 +270,7 @@ async function route(
     case '/api/info':
       return send(req, res, json(200, { label: ctx.label, kind: ctx.kind }));
     case '/api/index':
-      return send(req, res, json(200, await scanWiki(ctx.rootReal), { 'Cache-Control': 'no-store' }));
+      return send(req, res, json(200, await confineScan(ctx.rootReal, await scanWiki(ctx.rootReal)), { 'Cache-Control': 'no-store' }));
     case '/api/page':
       return send(req, res, await pageReply(ctx, searchParams.get('path')));
     case '/api/stat': {

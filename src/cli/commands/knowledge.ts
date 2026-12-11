@@ -216,7 +216,8 @@ async function openNativeViewer(
   options: KnowledgeOpenOptions,
   dependencies: KnowledgeOpenDependencies,
 ): Promise<void> {
-  const port = options.port === undefined ? undefined : Number(options.port);
+  // A blank operand is invalid, not port 0: Number('') is 0.
+  const port = options.port === undefined ? undefined : options.port.trim() === '' ? Number.NaN : Number(options.port);
   if (port !== undefined && (!Number.isInteger(port) || port < 0 || port > 65535)) {
     throw new Error(`Invalid --port: ${options.port}`);
   }

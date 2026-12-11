@@ -37,6 +37,15 @@ describe('resolveViewerTarget', () => {
     });
   });
 
+  it('finds the wiki of a page more than 20 folders below it', async () => {
+    await makeWiki(dir);
+    const deep = join(dir, ...Array.from({ length: 25 }, (_, i) => `d${i}`));
+    await mkdir(deep, { recursive: true });
+    await writeFile(join(deep, 'page.md'), '# Deep\n');
+    const page = `${Array.from({ length: 25 }, (_, i) => `d${i}`).join('/')}/page.md`;
+    await expect(resolveViewerTarget(join(deep, 'page.md'), '/')).resolves.toEqual({ rootDir: dir, page });
+  });
+
   it("a wiki's index.md opens the home page", async () => {
     await makeWiki(dir);
     await expect(resolveViewerTarget(join(dir, 'index.md'), '/')).resolves.toEqual({ rootDir: dir });
