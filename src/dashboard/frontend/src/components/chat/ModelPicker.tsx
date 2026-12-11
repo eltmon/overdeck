@@ -121,6 +121,7 @@ const FALLBACK_GROUPS: ModelGroup[] = [
     provider: 'openai',
     label: 'OpenAI',
     models: [
+      { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra (272K context)', provider: 'openai', costDisplay: formatCost(24), costPer1MTokens: 24, effortLevels: EFFORT_LEVELS },
       { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra (272K context)', provider: 'openai', costDisplay: formatCost(24), costPer1MTokens: 24, effortLevels: EFFORT_LEVELS },
       { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol (272K context)', provider: 'openai', costDisplay: formatCost(6), costPer1MTokens: 6, effortLevels: EFFORT_LEVELS },
       { id: 'gpt-6-astra', label: 'GPT-6 Astra (272K context)', provider: 'openai', costDisplay: formatCost(30), costPer1MTokens: 30, effortLevels: EFFORT_LEVELS },
