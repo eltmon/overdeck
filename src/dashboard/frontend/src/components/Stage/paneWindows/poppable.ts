@@ -6,8 +6,6 @@ export const POPPABLE_PANE_TYPES: ReadonlySet<PaneType> = new Set<PaneType>(['co
 const NEEDS_ISSUE: ReadonlySet<PaneType> = new Set<PaneType>(['docs', 'plan', 'commits', 'issue'])
 
 export interface PoppableEnv {
-  /** isNativeBrowserHost(): a Browser tab may render in a webview only the dashboard window hosts. */
-  nativeBrowserHost: boolean
   /** The numeric id of a conversation by name; undefined when unknown. */
   conversationId(name: string): number | undefined
 }
@@ -23,7 +21,6 @@ export function paneWindowTarget(pane: WorkspacePane, env: PoppableEnv): PaneWin
   }
   if (!POPPABLE_PANE_TYPES.has(pane.paneType)) return null
   if (NEEDS_ISSUE.has(pane.paneType) && !pane.issueId) return null
-  if (pane.paneType === 'browser' && env.nativeBrowserHost) return null
   return { kind: 'pane' }
 }
 

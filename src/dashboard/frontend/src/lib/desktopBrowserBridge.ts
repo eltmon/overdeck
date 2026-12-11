@@ -19,9 +19,17 @@ export function desktopBrowserBridge(): OverdeckDesktopBrowserBridge | null {
   return bridge?.isDesktopApp() === true ? (bridge.browser ?? null) : null
 }
 
-/** True in the desktop app when native browser tabs can be shown here. */
+/** A pane window (PAN-6387) never hosts guests: DesktopWebviewHost is mounted only by the dashboard route. */
+function isPaneWindowLocation(): boolean {
+  return typeof window !== 'undefined' && window.location.pathname === '/popout/pane'
+}
+
+/**
+ * True in the desktop app when native browser tabs can be shown here. A pane
+ * window streams its Browser tab with frames instead (PAN-6404 D6).
+ */
 export function isNativeBrowserHost(): boolean {
-  return desktopBrowserBridge() !== null
+  return desktopBrowserBridge() !== null && !isPaneWindowLocation()
 }
 
 /** PAN-6050 D-13: the desktop's preview tunnel, only when this dashboard is a remote machine's. */

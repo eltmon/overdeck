@@ -7,7 +7,6 @@ function pane(paneType: PaneType, over: Partial<WorkspacePane> = {}): WorkspaceP
 }
 
 const env: PoppableEnv = {
-  nativeBrowserHost: false,
   conversationId: (name) => (name === 'conv-a' ? 42 : undefined),
 }
 
@@ -68,8 +67,8 @@ describe('paneWindowTarget (PAN-6387 D6)', () => {
     expect(paneWindowTarget(pane('commits'), env)).toBeNull()
   })
 
-  it('a browser pane is not poppable in a native browser host', () => {
-    expect(paneWindowTarget(pane('browser'), { ...env, nativeBrowserHost: true })).toBeNull()
+  it('a Browser tab is poppable, in the desktop app too (PAN-6404: the pane window streams it)', () => {
+    expect(paneWindowTarget(pane('browser', { browserOwner: { kind: 'floating' } }), env)).toEqual({ kind: 'pane' })
   })
 
   it('an agent pane maps to its conversation id', () => {

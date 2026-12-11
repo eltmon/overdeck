@@ -5,7 +5,6 @@
  */
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { isNativeBrowserHost } from '../../lib/desktopBrowserBridge'
 import { usePanesStore, type WorkspacePane } from '../../lib/panesStore'
 import { getPaneWindowLink } from './paneWindows/link'
 import { paneWindowLock, parsePaneWindowLock } from './paneWindows/messages'
@@ -92,7 +91,7 @@ export function usePaneWindowHost(deckKey: string, handlers: PaneWindowHostHandl
   }, [deckKey])
 
   const targetOf = (pane: WorkspacePane) =>
-    paneWindowTarget(pane, { nativeBrowserHost: isNativeBrowserHost(), conversationId: handlers.conversationId })
+    paneWindowTarget(pane, { conversationId: handlers.conversationId })
   return {
     detachedIds,
     // A detached tab already has its window; opening it again would reload that window.
