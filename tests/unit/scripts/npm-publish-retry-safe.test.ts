@@ -215,7 +215,7 @@ describe('npm-publish-retry-safe.sh', () => {
     expect(publishCalls).toHaveLength(1);
   });
 
-  it('fails with exit 3 and the approval steps when the poll times out', () => {
+  it('fails with exit 3 and the hold steps after an E409 when the poll times out', () => {
     const root = makeRoot();
     installStubNpm(root);
     const dir = buildPkgDir(root);
@@ -226,7 +226,11 @@ describe('npm-publish-retry-safe.sh', () => {
     });
 
     expect(result.status).toBe(3);
-    expect(result.output).toContain('::error::@overdeck/core@0.90.0 is not visible on npm after 3 checks');
+    expect(result.output).toContain(
+      '::error::@overdeck/core@0.90.0 is not visible on npm after 3 checks. npm refused a second publish (E409 previously staged version)',
+    );
+    expect(result.output).toContain('"Validating"');
+    expect(result.output).toContain('https://www.npmjs.com/package/@overdeck/core?activeTab=versions');
     expect(result.output).toContain('npx --yes npm@11 stage list @overdeck/core');
     expect(result.output).toContain('npx --yes npm@11 stage view <stage-id>');
     expect(result.output).toContain('shows @overdeck/core and version 0.90.0');
@@ -234,10 +238,32 @@ describe('npm-publish-retry-safe.sh', () => {
     expect(result.output).toContain('Staged Packages in your npmjs.com account settings');
     expect(result.output).toContain('If stage list shows no staged 0.90.0');
     expect(result.output).toContain('Do not publish @overdeck/core@0.90.0 again');
-    expect(result.output).not.toContain('https://www.npmjs.com/package/');
+    expect(result.output.indexOf('activeTab=versions')).toBeLessThan(
+      result.output.indexOf('npx --yes npm@11 stage list'),
+    );
     const calls = readCallsLog(root);
     const viewCalls = calls.filter((line) => line.startsWith('view'));
     expect(viewCalls).toHaveLength(1 + 3);
+  });
+
+  it('points at automated review first when a clean publish never becomes visible', () => {
+    const root = makeRoot();
+    installStubNpm(root);
+    const dir = buildPkgDir(root);
+
+    const result = runScript(root, ['--tag', 'latest', dir], {
+      ...baseEnv(root),
+      FAKE_NPM_PUBLISH: 'ok',
+    });
+
+    expect(result.status).toBe(3);
+    expect(result.output).toContain(
+      'npm most likely still holds it in automated review, which ends on its own without a maintainer',
+    );
+    expect(result.output).not.toContain('npm refused a second publish');
+    expect(result.output.indexOf('https://www.npmjs.com/package/@overdeck/core?activeTab=versions')).toBeLessThan(
+      result.output.indexOf('npx --yes npm@11 stage list'),
+    );
   });
 
   it('defaults to 90 checks when NPM_VISIBILITY_POLL_ATTEMPTS is unset', { timeout: 60_000 }, () => {

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Retry-safe npm publish for the release workflow (PAN-5595). npm can hold a
-# freshly accepted version as "staged": npm view cannot see it, the tarball
-# 404s, and a second publish fails with E409 "Cannot publish over previously
-# staged version". This script checks visibility before publishing (skips if
-# already visible), treats that E409 as "already staged" rather than a
-# failure, and then polls npm view until the version becomes visible or the
-# poll times out (exit 3, with maintainer approval instructions).
+# Retry-safe npm publish for the release workflow (PAN-5595, PAN-6425). npm
+# can hold a freshly accepted version: either in its own automated review
+# ("Validating" on the package's Versions tab, which ends on its own, about
+# 30 minutes observed) or as a staged version a maintainer must approve.
+# While held, npm view cannot see it and the tarball 404s. The script skips
+# a publish when the version is already on npm, treats an E409 as "already
+# held" rather than a failure, and then polls until the version is
+# installable or the poll times out (exit 3, with recovery instructions).
 #
 # --skip-unpublished (PAN-6403): for a package that may not exist on npm yet.
 # Trusted Publishing works only for a package that already exists, so while
@@ -93,24 +94,29 @@ is_visible() {
   [ "$(printf '%s' "$out" | tr -d '[:space:]')" = "$version" ]
 }
 
-print_timeout_message() {
-  local staged_now="$1"
-  if [ "$staged_now" -eq 1 ]; then
-    echo "::error::${name}@${version} is not visible on npm after ${attempts} checks. npm holds it as a staged version that a maintainer must approve."
-  else
-    echo "::error::${name}@${version} is not visible on npm after ${attempts} checks. npm most likely holds it as a staged version that a maintainer must approve."
-  fi
+print_hold_body() {
   cat <<EOF
-On a machine logged in to npm as an @overdeck maintainer (npm 11.15 or later), confirm the staged version and find its stage id:
+First open the package's Versions tab: https://www.npmjs.com/package/${name}?activeTab=versions
+If ${version} shows the status "Validating" ("Automated review hasn't finished"), npm is still reviewing it and no maintainer action is needed. Wait until npm view ${name}@${version} version prints ${version}, then re-run this failed job. The script finds the version and skips the publish.
+If the Versions tab does not show ${version} as Validating, check for a staged version on a machine logged in to npm as an @overdeck maintainer (npm 11.15 or later):
   npx --yes npm@11 stage list ${name}
   npx --yes npm@11 stage view <stage-id>
 A package can have several staged versions. Approve only a stage id whose stage view output shows ${name} and version ${version}:
   npx --yes npm@11 stage approve <stage-id>    (prompts for 2FA)
 Or approve it under Staged Packages in your npmjs.com account settings.
-If stage list shows no staged ${version}, it is not staged: check registry visibility with npm view ${name}@${version} version and npm's status page instead of approving anything.
-After the approval, re-run this failed job. The script finds the version and skips the publish.
-Do not publish ${name}@${version} again: npm refuses a second publish of a staged version (E409).
+If stage list shows no staged ${version}, approve nothing: check npm's status page and re-run this failed job once npm view ${name}@${version} version prints ${version}.
+Do not publish ${name}@${version} again: npm refuses a second publish of a version it is holding.
 EOF
+}
+
+print_timeout_message() {
+  local staged_now="$1"
+  if [ "$staged_now" -eq 1 ]; then
+    echo "::error::${name}@${version} is not visible on npm after ${attempts} checks. npm refused a second publish (E409 previously staged version), so it is holding this version back: either its automated review has not finished or it is staged for a maintainer's approval."
+  else
+    echo "::error::${name}@${version} is not visible on npm after ${attempts} checks. npm most likely still holds it in automated review, which ends on its own without a maintainer."
+  fi
+  print_hold_body
 }
 
 if [ "$skip_unpublished" -eq 1 ]; then
