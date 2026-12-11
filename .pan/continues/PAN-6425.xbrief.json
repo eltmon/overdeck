@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6425",
   "created": "2026-12-11T13:49:41.750Z",
-  "updated": "2026-12-11T13:58:50.543Z",
+  "updated": "2026-12-11T13:58:55.764Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,6 +80,11 @@
     "docs-releasing-hold.ac3": {
       "status": "completed",
       "doneAt": "2026-12-11T13:58:50.543Z"
+    },
+    "docs-bootstrap-publisher": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6425",
+      "claimedAt": "2026-12-11T13:58:55.764Z"
     }
   }
 }
