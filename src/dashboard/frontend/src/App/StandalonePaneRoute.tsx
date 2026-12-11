@@ -25,7 +25,7 @@ import { StageDeckProvider, type StageDeckContextValue } from '../components/Sta
 import type { StageContext } from '../components/Stage/types';
 import { getPaneWindowLink, type PaneWindowLink } from '../components/Stage/paneWindows/link';
 import { paneSpecOf, paneWindowLock, popoutDeckKey } from '../components/Stage/paneWindows/messages';
-import { paneHasUnsavedText } from '../components/Stage/paneWindows/openPaneWindow';
+import { paneHasUnsavedText, stashCodePaneViewState } from '../components/Stage/paneWindows/openPaneWindow';
 import { decodePaneSpec, encodePaneSpec } from '../components/Stage/paneWindows/paneUrlSpec';
 import { needsDeckData } from '../components/Stage/paneWindows/poppable';
 import { useCodexAutoRetry } from '../hooks/useCodexAutoRetry';
@@ -229,6 +229,9 @@ function PaneWindow({ deckKey, paneId, scroll, spec }: { deckKey: string; paneId
 
     const onPageHide = () => {
       if (!owner) return;
+      // PAN-6404 D11: the dashboard's code pane, mounting again, restores this window's cursor and scroll.
+      const current = localPane(popoutDeck, paneId);
+      if (current) stashCodePaneViewState(current);
       link.post({ kind: 'bye', deckKey, paneId, previewScroll: readPreviewScrollRatio(document) });
       flushPanesPersistence();
       clearPopoutStorage(popoutDeck);

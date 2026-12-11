@@ -32,6 +32,7 @@ import { StandalonePaneRoute } from '../StandalonePaneRoute';
 import { flushPanesPersistence, usePanesStore } from '../../lib/panesStore';
 import { draftKey, useCodeDrafts } from '../../components/explorer/code/code-drafts';
 import { takePendingPreviewScroll } from '../../components/explorer/code/preview-scroll';
+import { registerCodeEditor, resetViewStateRegistryForTests } from '../../components/explorer/code/view-state-registry';
 import { setPaneWindowLinkForTests } from '../../components/Stage/paneWindows/link';
 import { createFakePaneWindowLink, type FakePaneWindowLink } from '../../components/Stage/paneWindows/__tests__/fakeLink';
 
@@ -232,6 +233,21 @@ describe('StandalonePaneRoute (PAN-6387)', () => {
     window.history.pushState({}, '', '/popout/pane?deck=proj&pane=p1&scroll=0.5');
     await renderRoute();
     expect(takePendingPreviewScroll('p1')).toBe(0.5);
+  });
+
+  it("pagehide stashes a code tab's view state (PAN-6404 D11)", async () => {
+    resetViewStateRegistryForTests();
+    const unregister = registerCodeEditor(draftKey('project:proj', 'wiki/overview.md'), {
+      saveViewState: () => ({ cursor: 3 }),
+      restoreViewState: () => {},
+      hasTextFocus: () => false,
+      focus: () => {},
+    } as unknown as Parameters<typeof registerCodeEditor>[1]);
+    await renderRoute();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(JSON.parse(localStorage.getItem('overdeck.pane-view-state:p1') ?? 'null')).toEqual({ viewState: { cursor: 3 }, focused: false });
+    expect(link.posted).toContainEqual(expect.objectContaining({ kind: 'bye', deckKey: 'proj', paneId: 'p1' }));
+    unregister();
   });
 
   it('pagehide posts bye and removes the popout keys', async () => {
