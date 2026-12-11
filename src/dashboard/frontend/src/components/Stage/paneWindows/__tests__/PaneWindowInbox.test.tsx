@@ -25,6 +25,8 @@ import {
 import { useWorkDockStore } from '../../../dock/workDockStore'
 import { selectThreadTerminalState, useTerminalStateStore } from '../../../terminal/terminalStateStore'
 import type { StageApi } from '../../types'
+import { draftKey } from '../../../explorer/code/code-drafts'
+import { registerCodeEditor, resetViewStateRegistryForTests } from '../../../explorer/code/view-state-registry'
 import { createFakePaneWindowLink, type FakePaneWindowLink } from './fakeLink'
 
 // The mounted inbox reads needs-you items; the real hook starts a dozen dashboard queries.
@@ -486,5 +488,58 @@ describe('applyPaneWindowMessage stage-api scope (PAN-6404 review)', () => {
     const panes = deckPanes().filter((p) => p.paneType === 'wiki')
     expect(panes).toHaveLength(1)
     expect(panes[0]).toMatchObject({ paneId: 'w1', wikiBundle: true })
+  })
+})
+
+describe('applyPaneWindowMessage review fixes, round 2 (PAN-6404)', () => {
+  const addr = { deckKey: 'proj', paneId: 'p9' } as const
+  const OTHER = { paneId: 'p2', paneType: 'code', label: 'other.md', createdAt: 3, explorerRootId: 'project:proj', explorerPath: 'other.md' }
+
+  function splitDeck() {
+    usePanesStore.setState({ panesByWorkspace: { proj: [HOME, CODE, OTHER] as WorkspacePane[] }, activePaneByWorkspace: { proj: 'p2' } })
+    useDeckLayoutStore.getState().setLayout('proj', presetLayout(['p1', 'p2'], 2))
+  }
+  const leaves = () => collectLeafIds(useDeckLayoutStore.getState().getLayout('proj')!)
+
+  it('created-conversation puts the new tab into a split deck in place of the focused leaf', () => {
+    splitDeck()
+    applyPaneWindowMessage({ kind: 'created-conversation', ...addr, name: 'conv-s', routeKey: '5', label: 'Chat' }, vi.fn())
+    const added = deckPanes().find((p) => p.conversationId === 'conv-s')!
+    expect(leaves()).toEqual(['p1', added.paneId])
+  })
+
+  it('select-feature puts the issue tab into a split deck in place of the focused leaf', () => {
+    splitDeck()
+    applyPaneWindowMessage({ kind: 'select-feature', ...addr, issueId: 'PAN-8' }, vi.fn())
+    const added = deckPanes().find((p) => p.paneType === 'issue' && p.issueId === 'PAN-8')!
+    expect(leaves()).toEqual(['p1', added.paneId])
+  })
+
+  it('return-adopt adds the tab and confirms with adopted for the sending window', () => {
+    seedLoadedDeck()
+    const spec = { paneType: 'docs' as const, label: 'Docs', issueId: 'PAN-1' }
+    applyPaneWindowMessage({ kind: 'return-adopt', ...addr, spec }, vi.fn())
+    expect(deckPanes().some((p) => p.paneType === 'docs' && p.issueId === 'PAN-1')).toBe(true)
+    expect(link.posted).toContainEqual({ kind: 'adopted', deckKey: 'proj', paneId: 'p9' })
+  })
+
+  it("return-adopt of a code tab the deck already shows restores its mounted editor's view state", () => {
+    seedLoadedDeck()
+    resetViewStateRegistryForTests()
+    const key = draftKey('project:proj', 'wiki/overview.md')
+    const restoreViewState = vi.fn()
+    const unregister = registerCodeEditor(key, {
+      saveViewState: () => null,
+      restoreViewState,
+      hasTextFocus: () => false,
+      focus: vi.fn(),
+    } as unknown as Parameters<typeof registerCodeEditor>[1])
+    localStorage.setItem(`overdeck.pane-view-state:adopt:${key}`, JSON.stringify({ viewState: { cursor: 40 }, focused: false, savedAt: Date.now() }))
+    const spec = { paneType: 'code' as const, label: 'overview.md', explorerRootId: 'project:proj', explorerPath: 'wiki/overview.md' }
+    applyPaneWindowMessage({ kind: 'return-adopt', ...addr, spec }, vi.fn())
+    expect(deckPanes().filter((p) => p.explorerPath === 'wiki/overview.md')).toHaveLength(1)
+    expect(restoreViewState).toHaveBeenCalledWith({ cursor: 40 })
+    expect(localStorage.getItem(`overdeck.pane-view-state:adopt:${key}`)).toBeNull()
+    unregister()
   })
 })

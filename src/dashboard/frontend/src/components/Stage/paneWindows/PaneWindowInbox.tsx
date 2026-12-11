@@ -16,6 +16,8 @@ import type { PendingInputSubject } from '../../../lib/store'
 import { usePendingInputSubjects } from '../../../lib/useDecisions'
 import { useDashboardStore } from '../../../lib/store'
 import { openConversationTab } from '../../CommandDeck/openConversationTab'
+import { draftKey } from '../../explorer/code/code-drafts'
+import { restoreAdoptedViewState } from '../../explorer/code/view-state-registry'
 import { openCodePane } from '../../explorer/openCodePane'
 import { setPendingPreviewScroll } from '../../explorer/code/preview-scroll'
 import { DeckNavigationContext, type DeckNavigation } from '../../frame/deck/deckNavigation'
@@ -64,6 +66,8 @@ function isDashboardPath(path: string): boolean {
   return path.startsWith('/') && !path.startsWith('//') && !path.startsWith('/popout/')
 }
 
+const activePane = (deckKey: string) => usePanesStore.getState().activePaneByWorkspace[deckKey] ?? undefined
+
 /** Applies one message; `show` brings the deck to the screen when no Stage shows it. */
 export function applyPaneWindowMessage(
   message: PaneWindowMessage,
@@ -102,6 +106,17 @@ export function applyPaneWindowMessage(
       reveal()
       return
     }
+    case 'return-adopt': {
+      const store = loaded(deckKey)
+      const before = store.activePaneByWorkspace[deckKey] ?? null
+      placeInSplit(deckKey, before, store.addPane(deckKey, message.spec))
+      // addPane may focus a code tab already shown here, whose editor is mounted: restore it now.
+      const { explorerRootId, explorerPath } = message.spec
+      if (message.spec.paneType === 'code' && explorerRootId && explorerPath) restoreAdoptedViewState(draftKey(explorerRootId, explorerPath))
+      getPaneWindowLink().post({ kind: 'adopted', deckKey, paneId: message.paneId })
+      reveal()
+      return
+    }
     case 'open-beside':
       if (handlers) handlers.openBeside(message.input)
       else {
@@ -137,11 +152,14 @@ export function applyPaneWindowMessage(
     case 'created-conversation': {
       const { name, routeKey, label, viewMode } = message
       useCommandDeckSelection.getState().setSelectedConversation(name)
-      loaded(deckKey)
+      const before = loaded(deckKey).activePaneByWorkspace[deckKey] ?? null
       if (deckKey === ALL_PROJECTS_KEY) {
         const paneId = openConversationBeside(deckKey, name, label)
         if (viewMode) usePanesStore.getState().updatePane(deckKey, paneId, { viewMode })
-      } else openConversationTab(deckKey, name, label, undefined, viewMode)
+      } else {
+        openConversationTab(deckKey, name, label, undefined, viewMode)
+        placeInSplit(deckKey, before, activePane(deckKey))
+      }
       deps.navigation?.openInDeck({ projectKey: deckKey, conversationRouteKey: routeKey })
       deps.invalidateConversations()
       raise()
@@ -151,7 +169,9 @@ export function applyPaneWindowMessage(
       const selection = useCommandDeckSelection.getState()
       selection.setSelectedFeature(message.issueId)
       selection.setSelectedConversation(null)
+      const before = loaded(deckKey).activePaneByWorkspace[deckKey] ?? null
       openIssueTabIn(deckKey, message.issueId, message.issueId)
+      placeInSplit(deckKey, before, activePane(deckKey))
       deps.navigation?.openInDeck({ projectKey: deckKey, issueId: message.issueId })
       useCommandDeckSelection.getState().selectSession(message.issueId, null)
       raise()
@@ -176,6 +196,7 @@ export function applyPaneWindowMessage(
       return
     case 'hello':
     case 'dock':
+    case 'adopted':
       return // presence: usePaneWindowHost and the pane window handle these
   }
 }

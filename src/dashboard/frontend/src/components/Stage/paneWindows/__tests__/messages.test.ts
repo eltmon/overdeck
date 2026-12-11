@@ -56,6 +56,8 @@ describe('pane-window messages (PAN-6387)', () => {
       ['plan-dialog', { kind: 'plan-dialog', ...addr, issue: { id: 'PAN-1' } as Issue }],
       ['xbrief', { kind: 'xbrief', ...addr, issueId: 'PAN-1' }],
       ['needs-you', { kind: 'needs-you', ...addr, key: 'k1' }],
+      ['return-adopt', { kind: 'return-adopt', ...addr, spec: { paneType: 'docs', label: 'Docs', issueId: 'PAN-1' } }],
+      ['adopted', { kind: 'adopted', ...addr }],
     ]
 
     it.each(cases)('%s carries deckKey and paneId', (kind, message) => {

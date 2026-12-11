@@ -28,7 +28,7 @@ vi.mock('../../components/Stage/paneWindows/PaneWindowDeckBody', () => ({
   ),
 }));
 
-import { StandalonePaneRoute } from '../StandalonePaneRoute';
+import { ADOPT_CONFIRM_MS, StandalonePaneRoute } from '../StandalonePaneRoute';
 import { flushPanesPersistence, usePanesStore } from '../../lib/panesStore';
 import { draftKey, useCodeDrafts } from '../../components/explorer/code/code-drafts';
 import { takePendingPreviewScroll } from '../../components/explorer/code/preview-scroll';
@@ -331,16 +331,36 @@ describe('StandalonePaneRoute restore from the URL (PAN-6404 D9, D10)', () => {
     expect(new URLSearchParams(window.location.search).get('deck')).toBe('proj');
   });
 
-  it('Return from a restored window posts adopt and then closes', async () => {
+  it('Return from a restored window posts return-adopt and closes only once the dashboard confirms', async () => {
     openWithSpec(DOCS);
     await renderRoute();
-    let postedAtClose: unknown[] = [];
-    closeSpy.mockImplementation(() => {
-      postedAtClose = [...link.posted];
-    });
     fireEvent.click(screen.getByRole('button', { name: 'Return to dashboard' }));
-    expect(postedAtClose).toContainEqual({ kind: 'adopt', deckKey: 'proj', spec: expect.objectContaining(DOCS) });
+    fireEvent.click(screen.getByRole('button', { name: 'Return to dashboard' }));
+    const returns = link.posted.filter((m) => m.kind === 'return-adopt');
+    expect(returns).toEqual([{ kind: 'return-adopt', deckKey: 'proj', paneId: 'p1', spec: expect.objectContaining(DOCS) }]);
+    expect(closeSpy).not.toHaveBeenCalled();
+    act(() => link.deliver({ kind: 'adopted', deckKey: 'proj', paneId: 'other' }));
+    expect(closeSpy).not.toHaveBeenCalled();
+    act(() => link.deliver({ kind: 'adopted', deckKey: 'proj', paneId: 'p1' }));
     expect(closeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('with no dashboard to confirm, Return keeps the restored window open and says so', async () => {
+    vi.useFakeTimers();
+    try {
+      openWithSpec(DOCS);
+      await renderRoute();
+      fireEvent.click(screen.getByRole('button', { name: 'Return to dashboard' }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ADOPT_CONFIRM_MS);
+      });
+      expect(closeSpy).not.toHaveBeenCalled();
+      expect(toastMock.error).toHaveBeenCalledWith('The dashboard is not open. Open it, then click Return to dashboard again.');
+      fireEvent.click(screen.getByRole('button', { name: 'Return to dashboard' }));
+      expect(link.posted.filter((m) => m.kind === 'return-adopt')).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('Return from a restored code window stashes its view state for the adopted tab, not under the old pane id', async () => {
@@ -355,11 +375,12 @@ describe('StandalonePaneRoute restore from the URL (PAN-6404 D9, D10)', () => {
     openWithSpec(CODE_SPEC);
     await renderRoute();
     fireEvent.click(screen.getByRole('button', { name: 'Return to dashboard' }));
+    act(() => link.deliver({ kind: 'adopted', deckKey: 'proj', paneId: 'p1' }));
     window.dispatchEvent(new Event('pagehide'));
     const adopted = localStorage.getItem(`overdeck.pane-view-state:adopt:${draftKey('project:proj', 'wiki/overview.md')}`);
     expect(JSON.parse(adopted ?? 'null')).toMatchObject({ viewState: { cursor: 4 }, focused: true });
     expect(localStorage.getItem('overdeck.pane-view-state:p1')).toBeNull();
-    expect(link.posted).toContainEqual({ kind: 'adopt', deckKey: 'proj', spec: expect.objectContaining(CODE_SPEC) });
+    expect(link.posted).toContainEqual({ kind: 'return-adopt', deckKey: 'proj', paneId: 'p1', spec: expect.objectContaining(CODE_SPEC) });
     unregister();
   });
 
@@ -368,14 +389,14 @@ describe('StandalonePaneRoute restore from the URL (PAN-6404 D9, D10)', () => {
     await renderRoute();
     expect(popoutPanes()).toEqual([expect.objectContaining({ paneId: 'p1', paneType: 'home', isPermanent: true })]);
     fireEvent.click(screen.getByRole('button', { name: 'Return to dashboard' }));
-    expect(link.posted.some((m) => m.kind === 'adopt')).toBe(false);
+    expect(link.posted.some((m) => m.kind === 'adopt' || m.kind === 'return-adopt')).toBe(false);
     expect(closeSpy).toHaveBeenCalledTimes(1);
   });
 
   it('Return from a normal window posts no adopt', async () => {
     await renderRoute();
     fireEvent.click(screen.getByRole('button', { name: 'Return to dashboard' }));
-    expect(link.posted.some((m) => m.kind === 'adopt')).toBe(false);
+    expect(link.posted.some((m) => m.kind === 'adopt' || m.kind === 'return-adopt')).toBe(false);
     expect(closeSpy).toHaveBeenCalledTimes(1);
   });
 

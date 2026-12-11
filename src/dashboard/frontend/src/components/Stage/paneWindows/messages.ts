@@ -50,8 +50,11 @@ export type PaneWindowMessage =
   | ({ kind: 'plan-dialog'; issue: Issue } & Addressed)
   | ({ kind: 'xbrief'; issueId: string } & Addressed)
   | ({ kind: 'needs-you'; key: string } & Addressed)
+  // Return to dashboard from a window restored from its URL: adopt the tab and confirm with `adopted`.
+  | ({ kind: 'return-adopt'; spec: PaneSpec } & Addressed)
   // dashboard → pane window
   | ({ kind: 'dock' } & Addressed)
+  | ({ kind: 'adopted' } & Addressed)
 
 /** A pane's fields without its identity: what the pane window sends and adopts. */
 export function paneSpecOf(pane: WorkspacePane): PaneSpec {

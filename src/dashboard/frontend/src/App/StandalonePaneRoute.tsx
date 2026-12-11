@@ -25,7 +25,8 @@ import { StageDeckProvider, type StageDeckContextValue } from '../components/Sta
 import type { StageContext } from '../components/Stage/types';
 import { getPaneWindowLink, type PaneWindowLink } from '../components/Stage/paneWindows/link';
 import { paneSpecOf, paneWindowLock, popoutDeckKey } from '../components/Stage/paneWindows/messages';
-import { paneHasUnsavedText, stashCodePaneViewState } from '../components/Stage/paneWindows/openPaneWindow';
+import { codePaneDraftKey, paneHasUnsavedText, stashCodePaneViewState } from '../components/Stage/paneWindows/openPaneWindow';
+import { adoptedStashId, takeStashedViewState } from '../components/explorer/code/view-state-registry';
 import { decodePaneSpec, encodePaneSpec } from '../components/Stage/paneWindows/paneUrlSpec';
 import { needsDeckData } from '../components/Stage/paneWindows/poppable';
 import { useCodexAutoRetry } from '../hooks/useCodexAutoRetry';
@@ -68,6 +69,7 @@ function paneFromUrl(paneId: string, specParam: string | null): WorkspacePane | 
 function seedPopoutDeck(deckKey: string, paneId: string, specParam: string | null): Seed {
   const popoutDeck = popoutDeckKey(paneId);
   adoptedOnReturn = false;
+  awaitingAdoption = false;
   // D2: a crashed pane window may have left its copy; always start from the dashboard's spec.
   clearPopoutStorage(popoutDeck);
   const stored = readStoredPane(deckKey, paneId);
@@ -121,10 +123,16 @@ function localPane(popoutDeck: string, paneId: string): WorkspacePane | undefine
 
 /** Set when Return to dashboard adopted the tab: pagehide then has nothing to stash under the old pane id. */
 let adoptedOnReturn = false;
+/** Set while a restored window waits for the dashboard's confirmation, so a second click posts nothing. */
+let awaitingAdoption = false;
+/** How long a restored window waits for the dashboard to confirm it adopted the tab. */
+export const ADOPT_CONFIRM_MS = 3000;
 
 /**
  * Close the window unless the pane holds unsaved text (D19). `adoptAs`: the tab
- * is in no deck (a window restored from its URL), so the dashboard adds it first (PAN-6404 D10).
+ * is in no deck (a window restored from its URL), so the dashboard adds it first
+ * (PAN-6404 D10), and the window closes only once the dashboard confirms it. With
+ * no dashboard open, the window stays and says so.
  */
 function returnToDashboard(popoutDeck: string, paneId: string, adoptAs?: { deckKey: string }): void {
   const local = localPane(popoutDeck, paneId);
@@ -132,13 +140,33 @@ function returnToDashboard(popoutDeck: string, paneId: string, adoptAs?: { deckK
     toast.error(`Save ${local.label} before returning it to the dashboard.`);
     return;
   }
-  if (adoptAs && local) {
-    // The adopted tab gets a new pane id, so its cursor and scroll travel under the file's key.
-    stashCodePaneViewState(local, true);
-    adoptedOnReturn = true;
-    getPaneWindowLink().post({ kind: 'adopt', deckKey: adoptAs.deckKey, spec: paneSpecOf(local) });
+  if (!adoptAs || !local) {
+    window.close();
+    return;
   }
-  window.close();
+  if (awaitingAdoption) return;
+  awaitingAdoption = true;
+  const { deckKey } = adoptAs;
+  const link = getPaneWindowLink();
+  // The adopted tab gets a new pane id, so its cursor and scroll travel under the file's key.
+  stashCodePaneViewState(local, true);
+  let unsubscribe = () => {};
+  const timer = setTimeout(() => {
+    awaitingAdoption = false;
+    unsubscribe();
+    const key = codePaneDraftKey(local);
+    if (key) takeStashedViewState(adoptedStashId(key));
+    toast.error('The dashboard is not open. Open it, then click Return to dashboard again.');
+  }, ADOPT_CONFIRM_MS);
+  unsubscribe = link.subscribe((message) => {
+    if (message.kind !== 'adopted' || message.deckKey !== deckKey || message.paneId !== paneId) return;
+    clearTimeout(timer);
+    unsubscribe();
+    awaitingAdoption = false;
+    adoptedOnReturn = true;
+    window.close();
+  });
+  link.post({ kind: 'return-adopt', deckKey, paneId, spec: paneSpecOf(local) });
 }
 
 export function StandalonePaneRoute() {

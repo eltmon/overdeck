@@ -2527,8 +2527,9 @@ types (`code`, `editor`, `docs`, `plan`, `commits`, `wiki`, `home`, `issue`,
 conversation, a view mode or a reveal nonce. When the stored deck does not
 hold the tab (a desktop restart moved the window to a new origin), the window
 seeds it from `?spec=`. Such a restored tab is in no deck, and it joins one only
-through **Return to dashboard**, which posts `adopt`; a restored Home posts
-nothing, because the deck always has its Home. A code tab's cursor and scroll
+through **Return to dashboard**, which posts `return-adopt` and closes the window
+only when the dashboard answers `adopted`; with no dashboard open it stays and
+says so. A restored Home posts nothing, because the deck always has its Home. A code tab's cursor and scroll
 travel through `localStorage` key `overdeck.pane-view-state:<paneId>`, written
 when the tab opens in a window and on the window's `pagehide`, and read once
 by the `CodePane` that mounts next.

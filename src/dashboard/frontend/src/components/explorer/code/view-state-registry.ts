@@ -99,6 +99,20 @@ export function takeStashedViewState(paneId: string, maxAgeMs?: number): { viewS
   }
 }
 
+/**
+ * Adoption reuses a code tab the dashboard already shows (addPane focuses it), and
+ * its mounted editor never reads the mount-time stash. Restore that editor now and
+ * consume the stash; with no live editor, leave the stash for the tab that mounts.
+ */
+export function restoreAdoptedViewState(key: string): void {
+  const editor = live.get(key)?.[0]
+  if (!editor) return
+  const state = takeStashedViewState(adoptedStashId(key), ADOPTED_STASH_MAX_AGE_MS)
+  if (!state) return
+  editor.restoreViewState(state.viewState as Parameters<ViewEditor['restoreViewState']>[0])
+  if (state.focused) editor.focus()
+}
+
 export function resetViewStateRegistryForTests(): void {
   live.clear()
   carried.clear()
