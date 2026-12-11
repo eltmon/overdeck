@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-11T00:18:41Z · model: claude-opus-5-5 · open: 807_
+_Last sequenced: 2026-12-11T02:29:34Z · model: claude-opus-5-5 · open: 806_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6385 | S | medium | ok |  |  | pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names. |
-| 1 | PAN-6419 | S | high | ok |  |  | pan done lacks a hook-bundles contract gate, so stale sync-sources/hooks bundles reach PRs; 3 PRs went red on CI in one day. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -83,6 +82,7 @@ _Last sequenced: 2026-12-11T00:18:41Z · model: claude-opus-5-5 · open: 807_
 | 18 | PAN-6242 | M | high | ok |  |  | S-A of shared MCP address: overdeck.ai sign-in for mcp.overdeck.ai without a device, verified email, single-use code. |
 | 18 | PAN-6243 | L | high | ok |  |  | S-B of shared MCP address: gateway in the MCP relay (TLS, OAuth server, forwarding over the machine tunnel, no body logs). |
 | 18 | PAN-6244 | M | high | ok |  | PAN-6237 | S-C of shared MCP address: ChatGPT/Codex directory plugin, submission kit, openWorldHint on every MCP tool. |
+| 18 | PAN-6423 | S | high | ok |  |  | pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 19 | PAN-5969 | S | high | ok |  |  | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
 | 19 | PAN-5971 | S | high | ok |  |  | heartbeat-hook appends a sessions.json line per tool call (files up to 9 MB); dedupe while keeping the restart-recovery signal. |
@@ -617,13 +617,12 @@ _Last sequenced: 2026-12-11T00:18:41Z · model: claude-opus-5-5 · open: 807_
 | 593 | PAN-1750 | M | medium | ok |  |  | UAT assembly/conflict agent |
 | 594 | PAN-1748 | M | medium | ok |  |  | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
 | 596 | PAN-1685 | XS | medium | ok |  |  | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
-| 597 | PAN-6403 | L | medium | ok |  |  | npx @overdeck/okf <path> serves a read-only standalone wiki/OKF viewer; reuses WikiView (#6388) and src/lib/wiki (#6390). |
-| 598 | PAN-6405 | S | low | ok |  |  | Extract button in the wiki browse tab running /okf extract into a chosen conversation; PRD now settles the open questions. |
 | 599 | PAN-1657 | M | medium | ok |  |  | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
-| 599 | PAN-6404 | L | low | ok |  | PAN-6405 | Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts. |
+| 599 | PAN-6404 | L | low | ok |  |  | Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts. |
 | 600 | PAN-1656 | M | medium | ok |  |  | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
 | 600 | PAN-6420 | S | low | ok |  | PAN-6404 | Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message. |
 | 601 | PAN-1655 | M | medium | ok |  |  | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
+| 601 | PAN-6424 | M | low | ok |  | PAN-6404 | Dirty pane window can't follow a dashboard restart to a new origin; carry drafts across or show a clear moved state. |
 | 602 | PAN-1654 | XS | medium | ok |  |  | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
 | 603 | PAN-1653 | XS | medium | ok |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
 | 604 | PAN-5309 | S | low | ok |  |  | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
@@ -818,10 +817,6 @@ _Last sequenced: 2026-12-11T00:18:41Z · model: claude-opus-5-5 · open: 807_
 ### PAN-6385 (rank 1)
 
 New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.
-
-### PAN-6419 (rank 1)
-
-New in-pipeline substrate-improvement issue with no prior rank, so it is pinned at rank 1; it adds a scripts/contract-gates.json row so pan done refuses stale hook bundles before push, saving a CI round per affected PR.
 
 ### PAN-5566 (rank 7)
 
@@ -1127,6 +1122,10 @@ PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside P
 
 PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PAN-6237 (tool titles and hints), so rank stays at 18.
 
+### PAN-6423 (rank 18)
+
+New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.
+
 ### PAN-4544 (rank 19)
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
@@ -1142,10 +1141,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-11T00:18:41Z",
+  "generatedAt": "2026-12-11T02:29:34Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 807,
+  "openCount": 806,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -1157,19 +1156,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "dependsOn": [],
       "why": "pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names.",
       "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6419",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "pan done lacks a hook-bundles contract gate, so stale sync-sources/hooks bundles reach PRs; 3 PRs went red on CI in one day.",
-      "rationale": "New in-pipeline substrate-improvement issue with no prior rank, so it is pinned at rank 1; it adds a scripts/contract-gates.json row so pan done refuses stale hook bundles before push, saving a CI round per affected PR.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2160,6 +2146,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       ],
       "why": "S-C of shared MCP address: ChatGPT/Codex directory plugin, submission kit, openWorldHint on every MCP tool.",
       "rationale": "PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PAN-6237 (tool titles and hints), so rank stays at 18.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6423",
+      "rank": 18,
+      "size": "S",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only.",
+      "rationale": "New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -8965,32 +8964,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "planning": "interactive"
     },
     {
-      "issue": "PAN-6403",
-      "rank": 597,
-      "size": "L",
-      "importance": "medium",
-      "score": 36,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "npx @overdeck/okf <path> serves a read-only standalone wiki/OKF viewer; reuses WikiView (#6388) and src/lib/wiki (#6390).",
-      "rationale": "Rank unchanged: the body now names PAN-6388 as its only dependency (PAN-6390 has merged), so it still sits right after the wiki browse view.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6405",
-      "rank": 598,
-      "size": "S",
-      "importance": "low",
-      "score": 30,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Extract button in the wiki browse tab running /okf extract into a chosen conversation; PRD now settles the open questions.",
-      "rationale": "The new PRD answers the open design questions, so it is now ok; ranked just ahead of PAN-6404, which imports its postNewConversation helper.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-1657",
       "rank": 599,
       "size": "M",
@@ -9009,9 +8982,7 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "importance": "low",
       "score": 32,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6405"
-      ],
+      "dependsOn": [],
       "why": "Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts.",
       "rationale": "PAN-6388 is now closed, so only PAN-6405 still gates it; rank unchanged, still just after PAN-6405.",
       "gate": "auto",
@@ -9053,6 +9024,21 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "condition": "ok",
       "dependsOn": [],
       "why": "Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6424",
+      "rank": 601,
+      "size": "M",
+      "importance": "low",
+      "score": 28,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6404"
+      ],
+      "why": "Dirty pane window can't follow a dashboard restart to a new origin; carry drafts across or show a clear moved state.",
+      "rationale": "New issue from CodeRabbit on PAN-6404's PR #6422: an edge case of the pane-window repoint PAN-6404 adds, so it ranks just after PAN-6404 and PAN-6420.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12747,11 +12733,18 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "confidence": 0.8
     },
     {
-      "from": "PAN-6405",
-      "to": "PAN-6404",
+      "from": "PAN-6404",
+      "to": "PAN-6424",
       "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
+      "source": "ai-inferred",
+      "confidence": 0.85
+    },
+    {
+      "from": "PAN-6423",
+      "to": "PAN-5079",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
     },
     {
       "from": "PAN-750",

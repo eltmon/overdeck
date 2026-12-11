@@ -1043,3 +1043,9 @@ Order lives in `.pan/drafts/pan-6387-6390-strategy.md`. Start each only after it
   - PAN-6403's release.yml commit must be on main before release 1. If it is refused for the `workflow` scope, push it over SSH.
   - Tell conv-20261210-b037 when: PAN-6403 merges; the v0.95.0 tag is pushed, with the release.yml result; any workflow-scope refusal happens. The @overdeck/okf first publish (placeholder + Trusted Publisher) is theirs.
   - Done = `npm view` shows 0.95.0 for @overdeck/core and @overdeck/okf.
+
+## 2026-12-10 — releasing: deploy first, keep test output (v0.95.0)
+
+- `pan` runs the deployed generation (`~/.overdeck/cli-bin/pan`), not the checkout. A PR that changes `src/cli/commands/release.ts` (PAN-6403 added packages/okf as a fourth manifest) has no effect on `pan release stable` until `pan reload` ships it. The first 0.95.0 cut left okf at 0.94.3; release.yml's tag guard would have failed. It was caught before the push. Run `pan reload` before cutting a release that includes release-path changes, and check every manifest version in the release commit.
+- A new workspace package needs `bun install` in the primary checkout before `pan release check` builds it (`vite: not found`, exit 127).
+- Local `npm test` inside the Flywheel conversation fails for environment reasons only: `OVERDECK_AGENT_ID`/`OVERDECK_CONVERSATION` leak into the guard and fixture tests; a machine-level DASHSCOPE base URL; the tsx worker module missing from the local bun store; ignored `sync-sources/hooks/*.map` files. Re-run the failures with `env -u OVERDECK_*` before deciding `--skip-tests` is honest. Never pipe the check through `| tail`; write it to a log.

@@ -1,6 +1,6 @@
 {
   "name": "@overdeck/contracts",
-  "version": "0.94.3",
+  "version": "0.95.0",
   "type": "module",
   "publishConfig": {
     "access": "public"
