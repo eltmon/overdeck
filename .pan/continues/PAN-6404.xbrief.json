@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6404",
   "created": "2026-12-11T00:07:17.338Z",
-  "updated": "2026-12-11T00:23:42.434Z",
+  "updated": "2026-12-11T00:23:47.282Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "home-props.ac4": {
       "status": "completed",
       "doneAt": "2026-12-11T00:23:42.434Z"
+    },
+    "poppable-deck-tabs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6404",
+      "claimedAt": "2026-12-11T00:23:47.282Z"
     }
   }
 }
