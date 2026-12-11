@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6432",
   "created": "2026-12-11T22:17:42.714Z",
-  "updated": "2026-12-11T22:30:32.404Z",
+  "updated": "2026-12-11T22:34:46.016Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,9 +50,26 @@
       "doneAt": "2026-12-11T22:30:28.366Z"
     },
     "codex-floor": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6432",
-      "claimedAt": "2026-12-11T22:30:32.404Z"
+      "claimedAt": "2026-12-11T22:30:32.404Z",
+      "doneAt": "2026-12-11T22:34:46.016Z"
+    },
+    "codex-floor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:34:46.016Z"
+    },
+    "codex-floor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:34:46.016Z"
+    },
+    "codex-floor.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:34:46.016Z"
+    },
+    "codex-floor.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:34:46.016Z"
     }
   }
 }
