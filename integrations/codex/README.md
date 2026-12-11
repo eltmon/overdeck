@@ -22,7 +22,7 @@ Node 22.16 or later.
 Connect once, in a terminal:
 
 ```bash
-npx -y @overdeck/core@0.94.3 mcp connector connect --name "Codex"
+npx -y @overdeck/core@0.95.0 mcp connector connect --name "Codex"
 ```
 
 1. Open the sign-in link it prints and pick your Overdeck machine.
@@ -47,12 +47,12 @@ did not start.
 
 ## Version
 
-The plugin pins `@overdeck/core@0.94.3`. The release flow moves the pin and
+The plugin pins `@overdeck/core@0.95.0`. The release flow moves the pin and
 the plugin version together. The pinned version must be on npm before an
 install can run the connector:
 
 ```bash
-npm view @overdeck/core@0.94.3 version
+npm view @overdeck/core@0.95.0 version
 ```
 
 ## More

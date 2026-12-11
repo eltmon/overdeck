@@ -1,6 +1,6 @@
 {
   "name": "@overdeck/okf",
-  "version": "0.94.3",
+  "version": "0.95.0",
   "description": "Read an OKF bundle or a Markdown wiki in the browser: one command, local, read-only",
   "type": "module",
   "license": "MIT",

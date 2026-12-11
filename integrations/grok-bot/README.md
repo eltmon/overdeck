@@ -194,7 +194,7 @@ prints looks like this:
       "command": "npx",
       "args": [
         "-y",
-        "@overdeck/core@0.94.3",
+        "@overdeck/core@0.95.0",
         "mcp",
         "connector",
         "serve",
