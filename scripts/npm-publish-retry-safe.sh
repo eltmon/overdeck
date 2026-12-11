@@ -88,10 +88,29 @@ fi
 attempts="${NPM_VISIBILITY_POLL_ATTEMPTS:-90}"
 interval="${NPM_VISIBILITY_POLL_INTERVAL_SECONDS:-30}"
 
-is_visible() {
-  local out
-  out=$(npm view "${name}@${version}" version --prefer-online 2>/dev/null || true)
-  [ "$(printf '%s' "$out" | tr -d '[:space:]')" = "$version" ]
+listed=0
+tarball_url=""
+
+# One registry read per check (PAN-6425): sets listed=1 and tarball_url when npm
+# lists ${name}@${version}. Empty or unparsable output means not listed.
+check_registry() {
+  listed=0
+  tarball_url=""
+  local out fields listed_version url
+  out=$(npm view "${name}@${version}" version dist.tarball --json --prefer-online 2>/dev/null || true)
+  [ -n "$out" ] || return 0
+  fields=$(printf '%s' "$out" | node -e 'try{const j=JSON.parse(require("fs").readFileSync(0,"utf8"));process.stdout.write(String(j.version??"")+" "+String(j["dist.tarball"]??j.dist?.tarball??""))}catch{}' 2>/dev/null || true)
+  read -r listed_version url <<< "$fields" || true
+  if [ "$listed_version" = "$version" ]; then
+    listed=1
+    tarball_url="$url"
+  fi
+}
+
+# HEAD only: never download the tarball (@overdeck/core is ~286 MB unpacked).
+tarball_downloads() {
+  [ -n "$tarball_url" ] || return 1
+  curl --fail --silent --show-error --head --location --max-time 30 --output /dev/null "$tarball_url" >/dev/null 2>&1
 }
 
 print_hold_body() {
@@ -119,6 +138,15 @@ print_timeout_message() {
   print_hold_body
 }
 
+print_tarball_timeout_message() {
+  local url="$1"
+  cat <<EOF
+::error::${name}@${version} is listed on npm, but its tarball did not download after ${attempts} checks: ${url}
+npm can list a version a few minutes before it serves the tarball. Wait until curl --head --fail ${url} succeeds, then re-run this failed job. The script finds the version, skips the publish and checks the tarball again.
+Do not publish ${name}@${version} again: npm already has it.
+EOF
+}
+
 if [ "$skip_unpublished" -eq 1 ]; then
   if ! exists_out=$(npm view "$name" name 2>&1); then
     if printf '%s' "$exists_out" | grep -q 'E404'; then
@@ -130,45 +158,58 @@ if [ "$skip_unpublished" -eq 1 ]; then
   fi
 fi
 
-if is_visible; then
+check_registry
+if [ "$listed" -eq 1 ]; then
   echo "${name}@${version} is already visible on npm. Skipping the publish (retry-safe)."
-  exit 0
 fi
 
 staged=0
-if [ "$mode" = tarball ]; then
-  if output=$(npm publish "$pkg" --ignore-scripts --provenance --access public --tag "$tag" 2>&1); then
-    status=0
+if [ "$listed" -eq 0 ]; then
+  if [ "$mode" = tarball ]; then
+    if output=$(npm publish "$pkg" --ignore-scripts --provenance --access public --tag "$tag" 2>&1); then
+      status=0
+    else
+      status=$?
+    fi
   else
-    status=$?
+    if output=$(cd "$pkg" && npm publish --ignore-scripts --provenance --access public --tag "$tag" 2>&1); then
+      status=0
+    else
+      status=$?
+    fi
   fi
-else
-  if output=$(cd "$pkg" && npm publish --ignore-scripts --provenance --access public --tag "$tag" 2>&1); then
-    status=0
-  else
-    status=$?
+  printf '%s\n' "$output"
+
+  if [ "$status" -ne 0 ]; then
+    if printf '%s' "$output" | grep -qi 'previously staged version'; then
+      staged=1
+      echo "${name}@${version} is already staged on npm. Skipping the publish and waiting for it to become visible."
+    else
+      exit "$status"
+    fi
   fi
 fi
-printf '%s\n' "$output"
 
-if [ "$status" -ne 0 ]; then
-  if printf '%s' "$output" | grep -qi 'previously staged version'; then
-    staged=1
-    echo "${name}@${version} is already staged on npm. Skipping the publish and waiting for it to become visible."
-  else
-    exit "$status"
-  fi
-fi
-
+seen_listed=0
+last_tarball_url=""
 for ((i = 1; i <= attempts; i++)); do
-  if is_visible; then
-    echo "${name}@${version} is visible on npm."
-    exit 0
+  check_registry
+  if [ "$listed" -eq 1 ]; then
+    seen_listed=1
+    last_tarball_url="$tarball_url"
+    if tarball_downloads; then
+      echo "${name}@${version} is visible on npm and its tarball downloads."
+      exit 0
+    fi
   fi
   if [ "$i" -lt "$attempts" ]; then
     sleep "$interval"
   fi
 done
 
-print_timeout_message "$staged"
+if [ "$seen_listed" -eq 1 ]; then
+  print_tarball_timeout_message "$last_tarball_url"
+else
+  print_timeout_message "$staged"
+fi
 exit 3
