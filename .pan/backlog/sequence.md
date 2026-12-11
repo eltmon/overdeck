@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-11T01:36:10Z · model: claude-opus-5-5 · open: 808_
+_Last sequenced: 2026-12-11T01:59:28Z · model: claude-opus-5-5 · open: 809_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -625,6 +625,7 @@ _Last sequenced: 2026-12-11T01:36:10Z · model: claude-opus-5-5 · open: 808_
 | 600 | PAN-1656 | M | medium | ok |  |  | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
 | 600 | PAN-6420 | S | low | ok |  | PAN-6404 | Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message. |
 | 601 | PAN-1655 | M | medium | ok |  |  | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
+| 601 | PAN-6424 | M | low | ok |  | PAN-6404 | Dirty pane window can't follow a dashboard restart to a new origin; carry drafts across or show a clear moved state. |
 | 602 | PAN-1654 | XS | medium | ok |  |  | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
 | 603 | PAN-1653 | XS | medium | ok |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
 | 604 | PAN-5309 | S | low | ok |  |  | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
@@ -1143,10 +1144,10 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-11T01:36:10Z",
+  "generatedAt": "2026-12-11T01:59:28Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 808,
+  "openCount": 809,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -9071,6 +9072,21 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "auto"
     },
     {
+      "issue": "PAN-6424",
+      "rank": 601,
+      "size": "M",
+      "importance": "low",
+      "score": 28,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6404"
+      ],
+      "why": "Dirty pane window can't follow a dashboard restart to a new origin; carry drafts across or show a clear moved state.",
+      "rationale": "New issue from CodeRabbit on PAN-6404's PR #6422: an edge case of the pane-window repoint PAN-6404 adds, so it ranks just after PAN-6404 and PAN-6420.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1654",
       "rank": 602,
       "size": "XS",
@@ -12759,6 +12775,13 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.8
+    },
+    {
+      "from": "PAN-6404",
+      "to": "PAN-6424",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.85
     },
     {
       "from": "PAN-6405",
