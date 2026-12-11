@@ -7,6 +7,7 @@ import { getPreferredEditor, setPreferredEditor } from '../../../editorPreferenc
 import { MarkdownTab } from '../../CommandDeck/ZoneCOverviewTabs/MarkdownTab'
 import { explorerLocationForPath, useRootContext } from '../../explorer/rootForConversation'
 import { useStageDeck } from '../StageDeckContext'
+import { setPaneDirty } from '../paneWindows/dirtyPanes'
 import { CiteSelectionLayer } from '../../chat/citations/CiteSelectionToolbar'
 import { fileSelectionResolver } from '../../chat/citations/resolveSelectionCitation'
 import { useFileCitationHighlight } from '../../chat/citations/citationHighlight'
@@ -76,6 +77,11 @@ export function EditorPane({ pane }: PaneWrapperProps) {
   }, [loadFile])
 
   const dirty = load.status === 'ready' && draft !== load.text
+  // PAN-6387 D7: the opener refuses to detach a pane with unsaved text.
+  useEffect(() => {
+    setPaneDirty(pane.paneId, dirty)
+    return () => setPaneDirty(pane.paneId, false)
+  }, [pane.paneId, dirty])
   const writable = load.status === 'ready' && load.writable
 
   const save = useCallback(

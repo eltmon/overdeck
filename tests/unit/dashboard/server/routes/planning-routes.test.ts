@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   closeAgentPaneDetailed: vi.fn(),
   launchAgentPane: vi.fn(),
   deliverAgentMessage: vi.fn(),
+  ensureOnCurrentClaudeAccount: vi.fn(),
   resolveModel: vi.fn(),
   ensureAutoApproveHookReady: vi.fn(async () => undefined),
   appended: [] as Record<string, unknown>[],
@@ -50,6 +51,10 @@ vi.mock('../../../../../src/lib/terminal-backends/launch.js', () => ({
 
 vi.mock('../../../../../src/lib/agents/delivery.js', () => ({
   deliverAgentMessage: mocks.deliverAgentMessage,
+}));
+
+vi.mock('../../../../../src/lib/claude-account-use.js', () => ({
+  ensureOnCurrentClaudeAccount: mocks.ensureOnCurrentClaudeAccount,
 }));
 
 vi.mock('../../../../../src/lib/remote/remote-agents.js', () => ({
@@ -153,6 +158,7 @@ let prevOverdeckHome: string | undefined;
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  mocks.ensureOnCurrentClaudeAccount.mockResolvedValue({ outcome: 'not-stranded' });
   mocks.appended.length = 0;
   mocks.launcherConfigs.length = 0;
   mocks.projectPath = await mkdtemp(join(tmpdir(), 'pan-3960-planning-routes-'));
@@ -315,6 +321,29 @@ describe('POST /api/planning/:issueId/message (M1)', () => {
     expect(mocks.launchAgentPane).not.toHaveBeenCalled();
   });
 
+  it('PAN-6360: moves a live planner still on the old Claude account before delivering', async () => {
+    mocks.isAlive.mockResolvedValue({ alive: true, paneAlive: true });
+    const order: string[] = [];
+    mocks.ensureOnCurrentClaudeAccount.mockImplementation(async () => { order.push('move'); return { outcome: 'moved' }; });
+    mocks.deliverAgentMessage.mockImplementation(async () => { order.push('deliver'); return { ok: true, path: 'herdr' }; });
+
+    const response = await call('POST', `/api/planning/${ISSUE}/message`, { message: 'use option B' });
+
+    expect(response.status).toBe(200);
+    expect(mocks.ensureOnCurrentClaudeAccount).toHaveBeenCalledWith(PLANNER, 'composer');
+    expect(order).toEqual(['move', 'deliver']);
+  });
+
+  it('PAN-6360: a failed planner move answers 502 and delivers nothing', async () => {
+    mocks.isAlive.mockResolvedValue({ alive: true, paneAlive: true });
+    mocks.ensureOnCurrentClaudeAccount.mockResolvedValue({ outcome: 'failed', error: 'Resume failed' });
+
+    const response = await call('POST', `/api/planning/${ISSUE}/message`, { message: 'use option B' });
+
+    expect(response.status).toBe(502);
+    expect(mocks.deliverAgentMessage).not.toHaveBeenCalled();
+  });
+
   it('treats an indeterminate probe as live — never relaunches over a possibly-live planner', async () => {
     mocks.isAlive.mockResolvedValue({ alive: false, reason: 'runtime-indeterminate' });
 
@@ -401,6 +430,60 @@ describe('GET /api/planning/:issueId/status (M1)', () => {
     const response = await call('GET', `/api/planning/${ISSUE}/status`);
 
     expect(response.body).toMatchObject({ active: true, sessionName: PLANNER });
+  });
+
+  // PAN-6316: an indeterminate probe is not, by itself, a session — the status
+  // route needs positive evidence from the planner's own agent record.
+  it('reports an indeterminate probe with no agent record as not active', async () => {
+    mocks.isAlive.mockResolvedValue({ alive: false, reason: 'runtime-indeterminate' });
+
+    const response = await call('GET', `/api/planning/${ISSUE}/status`);
+
+    expect(response.body).toMatchObject({ active: false, sessionName: PLANNER });
+  });
+
+  it('reports an indeterminate probe with a running agent record as active', async () => {
+    mocks.isAlive.mockResolvedValue({ alive: false, reason: 'runtime-indeterminate' });
+    saveAgentStateSync({
+      id: PLANNER,
+      issueId: ISSUE,
+      workspace: join(mocks.projectPath, 'workspaces', 'feature-pan-3960'),
+      harness: 'claude-code',
+      role: 'plan',
+      model: 'claude-sonnet-5',
+      status: 'running',
+      startedAt: new Date(Date.now() - 10 * 60_000).toISOString(),
+    });
+
+    const response = await call('GET', `/api/planning/${ISSUE}/status`);
+
+    expect(response.body).toMatchObject({ active: true, sessionName: PLANNER });
+  });
+
+  it('reports an indeterminate probe with a stopped agent record as not active', async () => {
+    mocks.isAlive.mockResolvedValue({ alive: false, reason: 'runtime-indeterminate' });
+    saveAgentStateSync({
+      id: PLANNER,
+      issueId: ISSUE,
+      workspace: join(mocks.projectPath, 'workspaces', 'feature-pan-3960'),
+      harness: 'claude-code',
+      role: 'plan',
+      model: 'claude-sonnet-5',
+      status: 'stopped',
+      startedAt: new Date(Date.now() - 10 * 60_000).toISOString(),
+    });
+
+    const response = await call('GET', `/api/planning/${ISSUE}/status`);
+
+    expect(response.body).toMatchObject({ active: false, sessionName: PLANNER });
+  });
+
+  it('reports a rejected isAlive probe with no agent record as not active', async () => {
+    mocks.isAlive.mockRejectedValue(new Error('herdr transport unavailable'));
+
+    const response = await call('GET', `/api/planning/${ISSUE}/status`);
+
+    expect(response.body).toMatchObject({ active: false, sessionName: PLANNER });
   });
 });
 

@@ -11,6 +11,7 @@ import type { RequestContext } from './env.ts';
 
 export const LIMITS = {
   'auth-start': { limit: 20, windowMs: 600_000 },
+  'auth-confirm': { limit: 30, windowMs: 600_000 },
   'github-callback': { limit: 30, windowMs: 600_000 },
   'device-code': { limit: 10, windowMs: 600_000 },
   token: { limit: 120, windowMs: 600_000 },

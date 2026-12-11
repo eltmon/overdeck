@@ -1,0 +1,133 @@
+{
+  "version": "1",
+  "issueId": "PAN-6291",
+  "created": "2026-12-07T14:41:41.650Z",
+  "updated": "2026-12-07T14:48:50.832Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wi1-refusal-helpers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6291",
+      "claimedAt": "2026-12-07T14:41:41.650Z",
+      "doneAt": "2026-12-07T14:43:08.187Z"
+    },
+    "wi1-refusal-helpers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:43:08.187Z"
+    },
+    "wi1-refusal-helpers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:43:08.187Z"
+    },
+    "wi1-refusal-helpers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:43:08.187Z"
+    },
+    "wi1-refusal-helpers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:43:08.187Z"
+    },
+    "wi2-refusal-note": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6291",
+      "claimedAt": "2026-12-07T14:43:16.807Z",
+      "doneAt": "2026-12-07T14:44:13.766Z"
+    },
+    "wi2-refusal-note.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:44:13.766Z"
+    },
+    "wi2-refusal-note.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:44:13.766Z"
+    },
+    "wi2-refusal-note.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:44:13.766Z"
+    },
+    "wi3-route-refusal-entry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6291",
+      "claimedAt": "2026-12-07T14:44:15.298Z",
+      "doneAt": "2026-12-07T14:45:30.342Z"
+    },
+    "wi3-route-refusal-entry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:45:30.342Z"
+    },
+    "wi3-route-refusal-entry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:45:30.342Z"
+    },
+    "wi3-route-refusal-entry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:45:30.342Z"
+    },
+    "wi3-route-refusal-entry.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:45:30.342Z"
+    },
+    "wi4-funnel-reason": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6291",
+      "claimedAt": "2026-12-07T14:45:31.621Z",
+      "doneAt": "2026-12-07T14:46:37.844Z"
+    },
+    "wi4-funnel-reason.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:46:37.844Z"
+    },
+    "wi4-funnel-reason.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:46:37.844Z"
+    },
+    "wi4-funnel-reason.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:46:37.844Z"
+    },
+    "wi5-probe-repro-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6291",
+      "claimedAt": "2026-12-07T14:46:39.392Z",
+      "doneAt": "2026-12-07T14:47:52.048Z"
+    },
+    "wi5-probe-repro-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:47:52.048Z"
+    },
+    "wi5-probe-repro-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:47:52.048Z"
+    },
+    "wi5-probe-repro-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:47:52.048Z"
+    },
+    "wi6-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6291",
+      "claimedAt": "2026-12-07T14:47:53.457Z",
+      "doneAt": "2026-12-07T14:48:50.832Z"
+    },
+    "wi6-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:48:50.832Z"
+    },
+    "wi6-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:48:50.832Z"
+    },
+    "wi6-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:48:50.832Z"
+    },
+    "wi6-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:48:50.832Z"
+    }
+  }
+}

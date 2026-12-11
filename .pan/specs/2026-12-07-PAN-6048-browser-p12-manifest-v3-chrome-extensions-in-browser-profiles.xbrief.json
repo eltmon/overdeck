@@ -1,0 +1,2259 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-07T09:30:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6048: Browser P12: Manifest V3 Chrome extensions in browser profiles",
+    "updated": "2026-12-07T09:23:48.671Z"
+  },
+  "plan": {
+    "id": "pan-6048",
+    "title": "Browser P12: Manifest V3 Chrome extensions in browser profiles",
+    "status": "running",
+    "uid": "967b8538-d0f2-4c6f-a401-4dec5ff94b52",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-07T09:30:00Z",
+    "updated": "2026-12-07T09:23:48.671Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6048",
+        "label": "PAN-6048",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6035",
+        "label": "PAN-6035 (epic)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "browser",
+      "extensions",
+      "chromium",
+      "epic-pan-6035",
+      "p12"
+    ],
+    "metadata": {
+      "prd": ".pan/drafts/PAN-6048.md",
+      "sizeJustification": "P12 is one pillar of the already-decomposed browser epic (16 pillar issues), and the issue AC binds ORCA-31's whole feature list (install, toolbar, popups, side panel, options, held updates, native messaging) plus ORCA-51's extension menu items to this issue. Those parts share one contracts module, one per-partition runtime, one chrome feature and one route registry set; every doc file counts as its own subsystem. P8, P13 and P16 used the same justification. Most scoped files are small new modules and their own tests; the plan runs as a backend lane and a frontend lane joined only by contracts and shared-file edges.",
+      "canonicalFilename": "2026-12-07-PAN-6048-browser-p12-manifest-v3-chrome-extensions-in-browser-profiles.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck's server-owned Chromium (epic D1) has no extension support: Playwright launches it with --disable-extensions, nothing installs Web Store or unpacked extensions, and headless Chromium cannot show extension toolbars, popups, side panels, permission prompts or the store's own install flow, so a person cannot use the extensions they rely on in Overdeck's browser.",
+      "Proposal": "Use Chromium's native extension APIs and add only the embedder parts (PRD .pan/drafts/PAN-6048.md). Eligible partitions launch extension-capable and load each profile's enabled extensions at open with CDP Extensions.loadUnpacked from per-profile prepared folders that carry Overdeck's worker and page shims; an internal manager extension disables without data loss and maps tabs; the pane draws the toolbar, prompts and store bar and streams popups and side panels from their own CDP targets attached through page sessions. Web Store CRX packages are verified and unpacked; updates install automatically unless they add warnings. Agents may only list and restart extensions. Thirteen live probes on Chromium 153 back every mechanism (PRD §3).",
+      "NonGoals": "- Porting Orca's extension API host, declarativeNetRequest engine, storage relay or profile-session code (Chromium implements those APIs natively)\n- Manifest V2 extensions\n- Extensions in the Incognito profile, the Agents profile, isolated shared contexts or scratch pages\n- Per-site host-access withholding ('On click', 'On specific sites')\n- chrome.identity / Google sign-in for extensions (rejected fast with a message)\n- The chrome.browserAction alias\n- Any agent route, MCP tool or agent CLI verb that installs, enables, grants permissions to, approves updates for, or reloads-from-folder an extension\n- Agents driving chrome-extension:// pages\n- Typing chrome-extension:// addresses in the omnibox\n- Raising any scripts/file-size-allowlist.txt cap\n- Sending any CDP command on Playwright's root session\n- Granting activeTab on extension context-menu clicks"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep P12 as one issue with a sizeJustification instead of splitting the in-pane UI into a sibling issue",
+        "rationale": "The issue body lists toolbar icons, popups and side panel as part of P12's delivery, and sibling pillars P8, P13 and P16 shipped as one plan with the same justification; an extension that cannot be clicked delivers little on its own."
+      },
+      {
+        "summary": "Load extensions with CDP Extensions.loadUnpacked at partition open instead of --load-extension",
+        "rationale": "Probes P5 and P11 showed runtime loading works on the public browser CDP session, reports per-extension errors and supports live enable/reload, while --load-extension gives no per-extension errors and needs a restart."
+      },
+      {
+        "summary": "Exclude the Agents and Incognito profiles from extensions",
+        "rationale": "Chrome disables extensions in Incognito by default, and keeping third-party extension code out of the default agent profile limits what an agent-driven tab can trigger."
+      },
+      {
+        "summary": "Grant optional permissions by promoting them into a per-profile prepared manifest and reloading the extension",
+        "rationale": "Probe P10 showed chrome.permissions.request never settles in headless Chromium, and probe P11 proved the promote-and-reload path keeps data and reports the permission as granted."
+      },
+      {
+        "summary": "Disable through an internal manager extension calling chrome.management.setEnabled",
+        "rationale": "Probe P11-G showed Extensions.uninstall wipes extension storage; probe P12 showed management.setEnabled stops and restarts the worker with data kept."
+      },
+      {
+        "summary": "Agents get list and restart-from-prepared-copy only",
+        "rationale": "Orca's agent surface is 'extension list|reload'; re-copying an unpacked folder an agent can write would run agent-written code in a signed-in profile."
+      },
+      {
+        "summary": "No P0 mockup for P12",
+        "rationale": "The epic gates only P2-P5 and P8-P10 UI on the mockup; P13 used the same rule, and the PRD fixes exact labels and entry points instead."
+      },
+      {
+        "summary": "Add fflate 0.8.3 as a root dependency",
+        "rationale": "Orca's archive reader uses it, the epic pre-approves dependencies with their license recorded, and no zip reader is a direct dependency today."
+      }
+    ],
+    "items": [
+      {
+        "id": "wi-1-contracts",
+        "title": "Add the browser-extension contracts and the new stream inputs and outputs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6048",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/browser-extension.ts",
+            "packages/contracts/src/browser-extension.test.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/browser-stream.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/browser-extension.test.ts",
+            "npm run build:contracts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-extension.test.ts exits 0",
+            "contracts build completes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "FR-7"
+          ],
+          "foundationFor": [
+            "wi-8-partition-runtime",
+            "wi-14-toolbar-feature",
+            "wi-15-surfaces",
+            "wi-21-pane-toolbar-ui"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6048.md §5.1 and WI-1: create browser-extension.ts with every schema, failure code, copy function, limit constant and BROWSER_EXTENSION_SURFACE_CLOSE listed there; port parseChromeWebStoreExtensionInput/isChromeWebStoreUrl/CHROME_WEB_STORE_ORIGIN from Orca src/shared/browser/extensions/browser-extension-webstore.ts with the provenance header; export it from index.ts; add the extension* outputs, the optional contextMenu.extensionItems field, the extensionPromptClosed output and the extension* inputs to browser-stream.ts (there is no extensionStoreInstall input). Run npm run build:contracts afterwards."
+        },
+        "items": [
+          {
+            "id": "wi-1-contracts.ac1",
+            "title": "Given a Web Store detail URL, a legacy chrome.google.com/webstore/detail URL and a bare 32-letter a-p id, parseChromeWebStoreExtensionInput returns the id; for https://chromewebstore.google.com.evil.test/detail/x/<id> it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1-contracts.ac2",
+            "title": "Given each new stream input (extensionAction, extensionSidePanel, extensionOptions, extensionPin, extensionMenuAction, extensionCommand, extensionPromptAnswer, extensionNotificationClick), Schema decoding of BrowserStreamInput accepts it, and decoding rejects an extensionAction whose extensionId is not 32 a-p letters",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-1-contracts.ac3",
+            "title": "browserExtensionFailureCopy('mv2_unsupported') returns text containing 'Overdeck supports Manifest V3 extensions only'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-2-config-policy",
+        "title": "Add the browser.extensions config key, the managed-policy key and decideExtensions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/browser.ts",
+            "src/lib/config-yaml/__tests__/browser-config.test.ts",
+            "src/lib/policy/managed-policy.ts",
+            "src/lib/browser/extensions/policy.ts",
+            "src/lib/browser/extensions/__tests__/policy.test.ts",
+            "src/lib/browser/settings.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/config-yaml/__tests__/browser-config.test.ts src/lib/browser/extensions/__tests__/policy.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files exit 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.2 and WI-2: browser.extensions (default true) with extensionsSet, validated like cookie_import; 'browser.extensions' in MANAGED_POLICY_SETTING_KEYS; decideExtensions in the five-step order of cookie-import/policy.ts; the path-scoped settings writer accepts extensions."
+        },
+        "items": [
+          {
+            "id": "wi-2-config-policy.ac1",
+            "title": "Given config browser.extensions: 'yes', normalizing the config throws 'config.yaml: browser.extensions must be true or false (got: yes)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2-config-policy.ac2",
+            "title": "Given config browser.extensions: false and no policy, decideExtensions returns enabled false; given a locked policy browser.extensions true, it returns enabled true and locked true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-2-config-policy.ac3",
+            "title": "Given an invalid managed policy file, decideExtensions returns enabled false with a message naming the policy file path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-3-install-store",
+        "title": "Create the browser_extensions and browser_profile_extensions stores",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/extensions/install-store.ts",
+            "src/lib/browser/extensions/__tests__/install-store.test.ts",
+            "src/lib/browser/profiles.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/extensions/__tests__/install-store.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "install-store.test.ts exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.3 and WI-3: the two tables exactly as written, created lazily with runSchemaTopUp like profile-store.ts; one-row-at-a-time decoding with one warning per damaged row; browserExtensionsDir(); deleting a profile in profiles.ts also deletes its browser_profile_extensions rows and its prepared/<enc(profileId)>/ folder."
+        },
+        "items": [
+          {
+            "id": "wi-3-install-store.ac1",
+            "title": "Given a stored row with invalid manifest_json, listing installs returns the other rows and logs exactly one warning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3-install-store.ac2",
+            "title": "Given a profile with two extension rows, deleting that profile through BrowserProfiles removes both rows and its prepared folder, and leaves another profile's rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-3-install-store.ac3",
+            "title": "setProfileState persists enabled, pinned and granted_json per (profile, extension) and a re-read returns the same values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-4-manifest-warnings",
+        "title": "Port the manifest reader, permission warnings, unsupported features and match patterns from Orca",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/extensions/manifest.ts",
+            "src/lib/browser/extensions/permission-warnings.ts",
+            "src/lib/browser/extensions/match-pattern.ts",
+            "src/lib/browser/extensions/__tests__/manifest.test.ts",
+            "src/lib/browser/extensions/__tests__/match-pattern.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/extensions/__tests__/manifest.test.ts src/lib/browser/extensions/__tests__/match-pattern.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files exit 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-14",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §4, WI-4: port Orca installation/browser-extension-manifest.ts, permissions/browser-extension-permission-summary.ts, shared browser-extension-permission-warnings.ts, browser-extension-unsupported-features.ts and chromium-match-pattern.ts with provenance headers (fetch Orca origin/main first, record the SHA). MV2 refusal text is 'Overdeck supports Manifest V3 extensions only'."
+        },
+        "items": [
+          {
+            "id": "wi-4-manifest-warnings.ac1",
+            "title": "Given a manifest with manifest_version 2, reading it rejects with 'Overdeck supports Manifest V3 extensions only'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-4-manifest-warnings.ac2",
+            "title": "Given a manifest whose background.service_worker is '../x.js', reading it rejects, and resolveInsideExtensionDirectory refuses '../x'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-4-manifest-warnings.ac3",
+            "title": "Given permissions ['tabs','nativeMessaging','identity'] and host_permissions ['<all_urls>'], the summary returns the tabs, native-app and all-sites warnings and unsupported ['identity']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-4-manifest-warnings.ac4",
+            "title": "The match pattern 'https://*.example.com/*' accepts https://a.example.com/p and rejects http://a.example.com/p",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-5-crx-archive",
+        "title": "Port CRX3 verification and the safe zip reader, adding fflate",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/extensions/crx.ts",
+            "src/lib/browser/extensions/archive.ts",
+            "src/lib/browser/extensions/__tests__/crx.test.ts",
+            "src/lib/browser/extensions/__tests__/crx-fixture.ts",
+            "package.json",
+            "bun.lock"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/extensions/__tests__/crx.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "crx.test.ts exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Touches only new crx.ts/archive.ts and their tests plus package.json/bun.lock, which no other item edits."
+        },
+        "narrative": {
+          "Action": "PRD WI-5, D-27: port Orca installation/browser-extension-crx.ts, browser-extension-archive.ts and the test fixture builder browser-extension-crx-fixture.ts; add fflate 0.8.3 to root dependencies (bun install). Signature verification covers 'CRX3 SignedData\\x00' + signed header + archive; the id comes from the matching proof key."
+        },
+        "items": [
+          {
+            "id": "wi-5-crx-archive.ac1",
+            "title": "Given a fixture CRX built at test time, verification returns the expected id and the key in base64",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-5-crx-archive.ac2",
+            "title": "Given the same CRX with one archive byte flipped, verification rejects with crx_signature",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-5-crx-archive.ac3",
+            "title": "Given an archive with an entry named '../x', reading rejects with archive_unsafe; with 20,001 entries it rejects with archive_too_large",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-6-web-store-client",
+        "title": "Download Web Store CRX packages and read update checks",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/extensions/web-store.ts",
+            "src/lib/browser/extensions/__tests__/web-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/extensions/__tests__/web-store.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "web-store.test.ts exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6: the exact download and updatecheck URLs from the PRD (prodversion = engine version), 256 MiB cap, sha256 check when the update answer gives hash_sha256, XML parse of codebase/version/hash; structure ported from Orca web-store/browser-extension-webstore-download.ts and browser-extension-webstore-updater.ts."
+        },
+        "items": [
+          {
+            "id": "wi-6-web-store-client.ac1",
+            "title": "Given a fake fetch answering a redirect then CRX bytes, download returns the bytes and requests the URL with installsource%3Dondemand",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-6-web-store-client.ac2",
+            "title": "Given an updatecheck XML with version 2.0 and hash_sha256, the reader returns { version: '2.0', codebase, sha256 }; given status noupdate it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-6-web-store-client.ac3",
+            "title": "Given a body whose sha256 differs from the answer's hash, download rejects with download_failed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-7-prepare-shims",
+        "title": "Build prepared folders with the worker and page shims and the manager extension",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/extensions/prepare.ts",
+            "src/lib/browser/extensions/worker-shim-source.ts",
+            "src/lib/browser/extensions/page-shim-source.ts",
+            "src/lib/browser/extensions/manager-extension.ts",
+            "src/lib/browser/extensions/__tests__/prepare.test.ts",
+            "src/lib/browser/extensions/__tests__/worker-shim.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/extensions/__tests__/prepare.test.ts src/lib/browser/extensions/__tests__/worker-shim.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files exit 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-9",
+            "FR-10",
+            "FR-14",
+            "FR-15"
+          ],
+          "foundationFor": [
+            "wi-8-partition-runtime",
+            "wi-10-worker-runtime",
+            "wi-14-toolbar-feature",
+            "wi-15-surfaces"
+          ],
+          "parallelSafeReason": "Writes only new files under src/lib/browser/extensions/ that no parallel item edits."
+        },
+        "narrative": {
+          "Action": "PRD §5.5, §5.6, D-7, D-9, D-10, D-21, D-22 and WI-7. Port Orca installation/browser-extension-load-directory.ts and browser-extension-worker-shim-injection.ts (structure) for prepare.ts; write the shim sources as plain script strings; generate MANAGER_EXTENSION_KEY once as described and assert MANAGER_EXTENSION_ID in a test. Shim behaviour is unit-tested in node:vm with a fake chrome and a fake IndexedDB."
+        },
+        "items": [
+          {
+            "id": "wi-7-prepare-shims.ac1",
+            "title": "Given a classic-worker fixture, the prepared sw.js starts with '// Written by Overdeck:' and imports /overdeck-worker-shim.js then /overdeck-original-worker.js, and every pristine file is byte-identical before and after",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-7-prepare-shims.ac2",
+            "title": "Given a module worker, the prepared worker starts with 'import \"/overdeck-worker-shim.js\";'; given no worker, the prepared manifest names overdeck-worker.js as background.service_worker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-7-prepare-shims.ac3",
+            "title": "Given granted { hostPermissions: ['https://example.com/*'] }, the prepared manifest lists it in host_permissions and not in optional_host_permissions; every prepared .html has the page-shim script as the first child of <head>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-7-prepare-shims.ac4",
+            "title": "Given node:vm with a stored loadedVersion equal to the manifest version, when onInstalled('install') fires, then the captured onStartup listener runs and the onInstalled listener does not; given a different stored version, the listener receives reason 'update' with previousVersion",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-7-prepare-shims.ac5",
+            "title": "In node:vm, chrome.identity.getAuthToken() rejects with \"Overdeck's browser does not support chrome.identity (Google sign-in).\" and contextMenus.create emits a __overdeck_extension_event__ console line with type 'menus'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-8-partition-runtime",
+        "title": "Launch eligible partitions extension-capable and load enabled extensions per partition",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/browser/server-browser-contexts.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/host-extension-seams.ts",
+            "src/lib/browser/extensions/partition-runtime.ts",
+            "src/lib/browser/extensions/__tests__/partition-runtime.test.ts",
+            "src/lib/browser/__tests__/server-browser-contexts.test.ts",
+            "src/lib/browser/devtools-relay.ts",
+            "src/lib/browser/__tests__/devtools-relay.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/extensions/__tests__/partition-runtime.test.ts src/lib/browser/__tests__/server-browser-contexts.test.ts src/lib/browser/__tests__/devtools-relay.test.ts",
+            "npm run typecheck",
+            "wc -l src/lib/browser/server-browser.ts"
+          ],
+          "expected_outputs": [
+            "the three test files exit 0",
+            "typecheck completes without errors",
+            "server-browser.ts is at most 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-14",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "wi-9-native-messaging",
+            "wi-10-worker-runtime",
+            "wi-11-page-adoption",
+            "wi-12-service-routes",
+            "wi-16-options-pages"
+          ],
+          "parallelSafeReason": "Its edges serialize every later item that shares partition-runtime.ts or host-extension-seams.ts; it is the only item editing server-browser.ts, server-browser-contexts.ts and devtools-relay.ts."
+        },
+        "narrative": {
+          "Action": "PRD §5.4, D-2, D-3, D-5, D-6, D-14, D-24, D-25 and WI-8. server-browser.ts grows by at most 15 lines (971 of 1000): chain the seam's onContextOpen after sessionCookies.attach and spread makeExtensionSeams next to makeSiteSeams. The browser CDP session comes from context.browser().newBrowserCDPSession() and sends only Extensions.*, Target.getTargets and Target.closeTarget; nothing sends on Playwright's root session. Live disable/enable go through the manager extension's chrome.management.setEnabled; remove uses Extensions.uninstall. When the manager worker disappears while the partition is open (another extension with the management permission disabled it), load the manager again with Extensions.loadUnpacked."
+        },
+        "items": [
+          {
+            "id": "wi-8-partition-runtime.ac1",
+            "title": "Given profile 'default', launch options contain --enable-unsafe-extension-debugging and an ignoreDefaultArgs entry '--disable-extensions'; given 'incognito', 'agents' or the shared browser, they contain neither",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-8-partition-runtime.ac2",
+            "title": "Given a fake browser session where the manager's Extensions.loadUnpacked rejects, the partition state becomes 'unsupported' with the error text and no user extension load is attempted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-8-partition-runtime.ac3",
+            "title": "Given two enabled extensions where the first load rejects, the second is still loaded and the first is reported with load_failed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-8-partition-runtime.ac4",
+            "title": "When the switch is turned off, the runtime sends management.setEnabled(id, false) through the manager for each loaded extension and sends no Extensions.uninstall",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-8-partition-runtime.ac5",
+            "title": "BLOCKED_METHODS contains Extensions.loadUnpacked, Extensions.uninstall, Extensions.triggerAction and the four Extensions storage methods, and wc -l src/lib/browser/server-browser.ts prints at most 1000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-9-native-messaging",
+        "title": "Copy qualifying native-messaging host manifests into each partition",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/extensions/native-hosts.ts",
+            "src/lib/browser/extensions/__tests__/native-hosts.test.ts",
+            "src/lib/browser/extensions/partition-runtime.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/extensions/__tests__/native-hosts.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "native-hosts.test.ts exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "FR-14",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.7, D-18, CP-12B, CP-12C and WI-9: port Orca native-messaging/browser-extension-native-host-locations.ts and browser-extension-native-host-lookup.ts; write copies only for hosts whose allowed_origins name an extension enabled in the profile; track written names and remove stale ones; Windows registry and macOS paths follow the checkpoints with their fallback messages. Async fs and execFile only."
+        },
+        "items": [
+          {
+            "id": "wi-9-native-messaging.ac1",
+            "title": "Given a temp HOME with a host manifest under ~/.config/google-chrome/NativeMessagingHosts allowing extension A, opening a partition with A enabled writes <partition>/NativeMessagingHosts/<name>.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-9-native-messaging.ac2",
+            "title": "Given the same host with A disabled, no copy is written and a copy written earlier is removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-9-native-messaging.ac3",
+            "title": "On win32 when CP-12B is not verified, the extension's nativeHosts details carry 'Native messaging is not available on Windows in this release.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-10-worker-runtime",
+        "title": "Track extension workers, read toolbar state and map tabs to extension tab ids",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/extensions/extension-workers.ts",
+            "src/lib/browser/extensions/tab-identity.ts",
+            "src/lib/browser/extensions/__tests__/extension-workers.test.ts",
+            "src/lib/browser/extensions/__tests__/tab-identity.test.ts",
+            "src/lib/browser/extensions/partition-runtime.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/extensions/__tests__/extension-workers.test.ts src/lib/browser/extensions/__tests__/tab-identity.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files exit 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-9",
+            "FR-15"
+          ],
+          "parallelSafeReason": "Shares partition-runtime.ts only with items ordered by blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD §5.8, D-8, D-12 and WI-10: per-partition worker map (manager excluded), console event parsing with the 64 KiB cap and schema validation, toolbar reads by worker.evaluate, resolveExtensionTab under the partition lock (bringToFront, tab target with embedderData.tabActive, manager tabs.query), cache per pageGeneration, last-activated tab record."
+        },
+        "items": [
+          {
+            "id": "wi-10-worker-runtime.ac1",
+            "title": "Given a console line over 65,536 bytes or with an unknown type, the runtime drops it and keeps the previous state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-10-worker-runtime.ac2",
+            "title": "Given two concurrent resolveExtensionTab calls, the second bringToFront is sent only after the first mapping returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-10-worker-runtime.ac3",
+            "title": "Given a cached mapping, a call for the same tab and pageGeneration returns it without sending Page.bringToFront; a new pageGeneration maps again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-11-page-adoption",
+        "title": "Adopt pages an extension opens as Overdeck tabs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/extensions/page-adoption.ts",
+            "src/lib/browser/extensions/__tests__/page-adoption.test.ts",
+            "src/lib/browser/extensions/partition-runtime.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/extensions/__tests__/page-adoption.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "page-adoption.test.ts exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.9, D-16 and WI-11: on context 'page', wait for in-flight internal creation, skip internal pages, owned pages and opener pages (popups.ts handles those), adopt the rest as tabs of the last-activated tab's owner (else floating) with the same internals calls popups.ts makes; tab limit closes the page and reports popupBlocked on the last-activated tab."
+        },
+        "items": [
+          {
+            "id": "wi-11-page-adoption.ac1",
+            "title": "Given an unowned page with no opener, adoption creates a tab whose owner equals the last-activated tab's owner and whose openerTabId is unset",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-11-page-adoption.ac2",
+            "title": "Given the side-panel helper page registered as internal, adoption leaves it untouched",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-11-page-adoption.ac3",
+            "title": "Given the host at browser.max_tabs, adoption closes the page and emits popupBlocked with reason tab_limit_reached on the last-activated tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-16-options-pages",
+        "title": "Open extension options pages in tabs, restore them only while enabled and keep them out of history",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/host-extension-seams.ts",
+            "src/lib/browser/extensions/extension-pages.ts",
+            "src/lib/browser/server-browser-deps.ts",
+            "src/lib/browser/extensions/__tests__/options-pages.test.ts",
+            "src/lib/browser/extensions/__tests__/extension-pages.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/extensions/__tests__/options-pages.test.ts src/lib/browser/extensions/__tests__/extension-pages.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files exit 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.11 and WI-16: openExtensionPage in host-extension-seams.ts refuses unless the extension is enabled in the profile and the page resolves inside it, then uses internals.manager.open, internals.createTab, internals.persistNewTab and tab.page.goto(url, { waitUntil: 'commit' }) without normalizePreviewUrl; new extensions/extension-pages.ts exports extensionAwareTabStore and extensionAwareRecorder following documents/document-address.ts, composed in server-browser-deps.ts (no server-browser.ts lines)."
+        },
+        "items": [
+          {
+            "id": "wi-16-options-pages.ac1",
+            "title": "Given an extension off in the profile, openExtensionPage rejects with not_found and opens no tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-16-options-pages.ac2",
+            "title": "Given page '../x.html', openExtensionPage rejects with invalid_input",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-16-options-pages.ac3",
+            "title": "Given a stored row at chrome-extension://<id>/o.html whose extension was removed, extensionAwareTabStore.listRows returns that row with url null and drops its chrome-extension history entries; for an enabled extension it returns the URL unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-16-options-pages.ac4",
+            "title": "Given a visit to chrome-extension://<id>/o.html, extensionAwareRecorder records nothing; a visit to https://example.com/ passes through to the recorder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-12-service-routes",
+        "title": "Add the BrowserExtensions service and the admin extension routes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/extensions/service.ts",
+            "src/dashboard/server/routes/browser-extensions.ts",
+            "src/dashboard/server/routes/__tests__/browser-extensions.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/browser-extensions.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-extensions.test.ts exits 0",
+            "registry tests exit 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-10",
+            "FR-11",
+            "NFR-5"
+          ],
+          "parallelSafeReason": "Shared registry files are ordered by the wi-12 -> wi-18 -> wi-15 edges."
+        },
+        "narrative": {
+          "Action": "PRD §5.14 (admin table), D-4, D-10, D-11, D-19 and WI-12: preview (staged 10 minutes by previewId) then install, remove, reload (fromFolder for people only), per-profile enable/pin, settings switch (409 policy_denied when locked), held-update apply, options open, icon route (raster types only, nosniff, CSP default-src 'none'), check-updates; mount the routes where the other browser route files are mounted (find the mount by grepping for browser-captures); add route-scopes, no-loss-matrix (door 'browser extensions (PAN-6048)'), telemetry client_route and docs/TELEMETRY.md rows. The permission grant path grantOptionalPermissions (store grant, re-prepare that profile, reload in the open partition) lives in service.ts. Install, enable, settings, update and reload-from-folder answer 403 agent_refused to requests carrying x-overdeck-browser-agent or an agent token."
+        },
+        "items": [
+          {
+            "id": "wi-12-service-routes.ac1",
+            "title": "POST /api/browser/extensions/preview with an unpacked fixture folder returns a preview with warnings; POST /api/browser/extensions with its previewId and profileId 'default' returns 201 and the list shows it enabled in 'default' only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-12-service-routes.ac2",
+            "title": "A second install of the same id returns 409 already_installed; the 101st install returns 409 limit_reached; an install request carrying x-overdeck-browser-agent returns 403 agent_refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-12-service-routes.ac3",
+            "title": "PUT /api/browser/extensions/settings with a locked policy returns 409 policy_denied",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-12-service-routes.ac4",
+            "title": "GET /api/browser/extensions/:id/icon?path=../../x returns 404 and an .svg path returns 404; a .png returns 200 with X-Content-Type-Options nosniff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-12-service-routes.ac5",
+            "title": "route-scopes.test.ts, the no-loss matrix test and telemetry-docs.test.ts exit 0 with the new routes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-13-updater",
+        "title": "Auto-update Web Store extensions and hold updates that add warnings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/extensions/updater.ts",
+            "src/lib/browser/extensions/__tests__/updater.test.ts",
+            "src/lib/browser/extensions/service.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/extensions/__tests__/updater.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "updater.test.ts exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD D-20 and WI-13: first check 60 s after engine start, then every 5 h (unref timers); no new warnings → new pristine version, re-prepare all profiles, reload in open partitions; new warnings → held in memory until POST …/update. Tests use vi.useFakeTimers() and vi.advanceTimersByTimeAsync()."
+        },
+        "items": [
+          {
+            "id": "wi-13-updater.ac1",
+            "title": "Given fake timers, when the engine starts, then no update check runs before 60 s, one runs at 60 s and the next runs 5 h later",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-13-updater.ac2",
+            "title": "Given an update with no new warnings, the updater installs it and reloads the extension in an open partition",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-13-updater.ac3",
+            "title": "Given an update adding <all_urls>, the extension's view returns heldUpdate with that warning and its installed version stays unchanged until POST /api/browser/extensions/:id/update",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-14-toolbar-feature",
+        "title": "Add the extensions chrome feature: toolbar output, pins, context-menu items, commands and options",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/extensions/tab-extensions.ts",
+            "src/lib/browser/tab-chrome.ts",
+            "src/lib/browser/tab-context-menu.ts",
+            "src/lib/browser/extensions/__tests__/tab-extensions.test.ts",
+            "src/lib/browser/__tests__/tab-context-menu.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/extensions/__tests__/tab-extensions.test.ts src/lib/browser/__tests__/tab-context-menu.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files exit 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-9",
+            "FR-14",
+            "FR-15"
+          ],
+          "parallelSafeReason": "tab-extensions.ts is shared only with wi-15 and wi-17, which follow it by edges."
+        },
+        "narrative": {
+          "Action": "PRD §5.12, D-17, D-22, D-23 and WI-14: tab-extensions.ts is a TabChromeFeature (registered in TAB_CHROME_FEATURES) that pushes extensionToolbar on attach and on change (with the ineligible/off/unsupported messages), handles extensionPin, extensionMenuAction, extensionCommand, extensionNotificationClick and extensionOptions (calling the WI-16 seam), and pushes extensionNotice/extensionNotification. tab-context-menu.ts appends matching extensionItems to contextMenu."
+        },
+        "items": [
+          {
+            "id": "wi-14-toolbar-feature.ac1",
+            "title": "For an Incognito tab the feature pushes extensionToolbar with state 'ineligible' and message \"Extensions don't run in the Incognito profile.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-14-toolbar-feature.ac2",
+            "title": "Given a recorded item with contexts ['link'], when a probe contextmenu event has a linkUrl, then contextMenu.extensionItems contains the item, and when it has none, the item is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-14-toolbar-feature.ac3",
+            "title": "When an extensionMenuAction arrives for the open menu id, the feature sends dispatchMenu with the menuItemId and the tab's extension tab id; when it names an older menu id, nothing is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-14-toolbar-feature.ac4",
+            "title": "When an extensionCommand '_execute_action' arrives, the toolbar click path runs; when a named command arrives, dispatchCommand receives that command and the extension tab id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-18-agent-surface",
+        "title": "Add agent extension list and reload routes, the browser_extensions tool and the extension-page refusal",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/browser-agent-extensions.ts",
+            "src/dashboard/server/routes/__tests__/browser-agent-extensions.test.ts",
+            "src/lib/mcp/tools-browser-extensions.ts",
+            "src/lib/mcp/tools-browser.ts",
+            "src/lib/browser/agent-browser.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/browser-agent-extensions.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-agent-extensions.test.ts exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.15, D-11 and WI-18: GET /api/browser/agent/extensions (read:state) and POST /api/browser/agent/extensions/:extensionId/reload (tell), admitting only agent tokens and root as P6 does; reload restarts from the prepared folder only; MCP browser_extensions registered like tools-browser-observe.ts; for agent callers, AgentBrowser.resolveTarget refuses a snapshot URL starting with chrome-extension:// and runRead/runMutation refuse a live page URL starting with it, with extension_page ('Agents cannot drive extension pages.'); runTeardown is not refused. Registry rows as in WI-12."
+        },
+        "items": [
+          {
+            "id": "wi-18-agent-surface.ac1",
+            "title": "GET /api/browser/agent/extensions returns only extensions enabled in the caller's tab profile and never the manager id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-18-agent-surface.ac2",
+            "title": "When POST /api/browser/agent/extensions/:id/reload runs, the spy on prepareExtension records zero calls and no file is copied from the unpacked source folder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-18-agent-surface.ac3",
+            "title": "Given an agent caller and a tab at chrome-extension://<id>/o.html, act, snapshot, screenshot and evaluate each answer extension_page, while runTeardown still runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-18-agent-surface.ac4",
+            "title": "The browser_extensions MCP tool with action 'list' returns the same list as the route",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-15-surfaces",
+        "title": "Stream action popups and side panels over /ws/browser-extension and route permission prompts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/extensions/surfaces.ts",
+            "src/lib/browser/extensions/surface-input.ts",
+            "src/lib/browser/extensions/tab-extensions.ts",
+            "src/dashboard/server/routes/browser-extension-surface.ts",
+            "src/dashboard/server/server.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/lib/browser/extensions/__tests__/surfaces.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/extensions/__tests__/surfaces.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "surfaces.test.ts exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-10",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Runs after wi-12, wi-14 and wi-18, the only other editors of its shared files."
+        },
+        "narrative": {
+          "Action": "PRD §5.10, D-13, D-14, D-15, CP-12A and WI-15: extensionAction (human lane, controller only) → bringToFront + Extensions.triggerAction on the tab target under the lock, popup found by Target.getTargets, attached through resolveRawSession(tab.cdp) + createChildSession (never root), screencast with 33 ms ack spacing, size from frame metadata clamped 25..800x600; dismissal reasons; side panel helper page with userGesture evaluate; PRD §5.13b permission-prompt routing (push to human-controlled tabs of the partition, first answer wins, extensionPromptClosed, 120 s timeout, Allow → grantOptionalPermissions, Deny → answerPermission false); the socket route with BROWSER_EXTENSION_SURFACE_CLOSE codes and a no-loss row."
+        },
+        "items": [
+          {
+            "id": "wi-15-surfaces.ac1",
+            "title": "Opening a second popup in the same partition closes the first with reason 'replaced' via Target.closeTarget",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-15-surfaces.ac2",
+            "title": "A frame of 1000x900 CSS px reports size 800x600; a side-panel resize of 900 clamps to 640; a socket for an unknown surfaceId closes with code 4404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-15-surfaces.ac3",
+            "title": "Given a viewer that is not the tab's human controller, when it sends mouse input on the surface socket, then the surface session receives no Input.dispatch command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-15-surfaces.ac4",
+            "title": "No code path in surfaces.ts sends Target.attachToTarget on the browser CDP session (fake session records every method)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-15-surfaces.ac5",
+            "title": "Given a permissionRequest event in partition P, every human-controlled tab of P receives extensionPrompt kind 'permissions' and agent-controlled tabs receive none; when one tab answers Allow, grantOptionalPermissions runs once and the other tabs receive extensionPromptClosed; Deny resolves the request with false through answerPermission",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-17-store-bridge",
+        "title": "Offer Add to Overdeck on Web Store pages and intercept the store's install click",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/extensions/tab-extensions.ts",
+            "src/lib/browser/chrome-probe-script.ts",
+            "src/lib/browser/chrome-probe.ts",
+            "src/lib/browser/extensions/__tests__/store-bridge.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/extensions/__tests__/store-bridge.test.ts",
+            "npm run lint:browser-page-scripts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "store-bridge.test.ts exits 0",
+            "page-script lint exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.13, CP-12E and WI-17: extensionStoreOffer on detail URLs (null elsewhere); on the store origin only, an isolated-world capture click listener for buttons matching /^(Add to Chrome|Install)$/i reports probe event storeInstall; the feature pushes extensionPrompt kind 'install' to a human controller only. If the bundled page scripts are regenerated, run the browser page-script build so lint:browser-page-scripts stays green."
+        },
+        "items": [
+          {
+            "id": "wi-17-store-bridge.ac1",
+            "title": "Navigating to https://chromewebstore.google.com/detail/x/<id> pushes extensionStoreOffer with that id; navigating to https://example.com pushes extensionId null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-17-store-bridge.ac2",
+            "title": "A storeInstall probe event while an agent controls the tab pushes no extensionPrompt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-17-store-bridge.ac3",
+            "title": "The probe script attaches the store click listener only when location.origin equals https://chromewebstore.google.com",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-19-cli",
+        "title": "Add pan browser extensions operator verbs and pan browser extension agent verbs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/browser-extensions.ts",
+            "src/cli/commands/browser.ts",
+            "src/cli/commands/__tests__/browser-extensions.test.ts",
+            "sync-sources/skills/pan-browser/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/browser-extensions.test.ts",
+            "npm run lint:skills",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-extensions CLI test exits 0",
+            "lint:skills exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §5.16 and WI-19: the operator verbs on admin routes with the y/N prompt unless --yes; agent verbs 'pan browser extension list|reload' on the agent routes through browserRequest; install, load, enable, on, update and reload --from-folder refuse when OVERDECK_AGENT_ID is set; update the pan-browser skill in the same commit."
+        },
+        "items": [
+          {
+            "id": "wi-19-cli.ac1",
+            "title": "'pan browser extensions install <id>' without --yes prints the warnings and asks 'Add \"<name>\"? [y/N]'; answering n sends no POST /api/browser/extensions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-19-cli.ac2",
+            "title": "When 'pan browser extension reload <id>' runs, it sends POST /api/browser/agent/extensions/<id>/reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-19-cli.ac3",
+            "title": "Given OVERDECK_AGENT_ID set, 'pan browser extensions install <id> --yes' prints 'Extension installs and approvals are for people. Run this from your own terminal.', sends no request and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-19-cli.ac4",
+            "title": "npm run lint:skills exits 0 after the change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-20-settings-panel",
+        "title": "Add Settings → Browser → Extensions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/browser/ExtensionsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/extensionsApi.ts",
+            "src/dashboard/frontend/src/components/Settings/browser/subsections.ts",
+            "src/dashboard/frontend/src/components/Settings/browser/__tests__/ExtensionsPanel.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/browser/__tests__/ExtensionsPanel.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ExtensionsPanel test exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §6 (Settings → Browser → Extensions) and WI-20: switch, profile select, Web Store and unpacked dialogs (Modal), rows with switch, Reload / Reload from folder, Remove with the exact confirm text, Review access, Details with native-app lines; subsection id browser-extensions after Agents & memory; list the test in scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "wi-20-settings-panel.ac1",
+            "title": "With two installed extensions the panel renders two rows, each with an on/off switch for the selected profile",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-20-settings-panel.ac2",
+            "title": "Clicking Remove shows 'Remove \"<name>\"? Its data in every profile is deleted.' and confirming sends DELETE /api/browser/extensions/<id>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-20-settings-panel.ac3",
+            "title": "A row with a held update renders 'Update to <version> needs new access' and a Review access button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-20-settings-panel.ac4",
+            "title": "Given the subsection registry, BROWSER_SETTINGS_SUBSECTIONS contains { id: 'browser-extensions', label: 'Extensions' } directly after 'browser-agents'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-21-pane-toolbar-ui",
+        "title": "Add the pane Extensions button, pinned icons, prompts, store bar and first-install hint",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/extensions/BrowserExtensionsButton.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/extensions/BrowserExtensionIcons.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/extensions/ExtensionInstallDialog.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/extensions/ExtensionPermissionDialog.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/extensions/BrowserExtensionStoreBar.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/extensions/extensionDialogStore.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/extensions/__tests__/BrowserExtensionsButton.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserToolbar.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/useBrowserChrome.ts",
+            "src/dashboard/frontend/src/components/palette-browser-actions.ts",
+            "src/dashboard/frontend/src/main.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/panes/browser/extensions/__tests__/BrowserExtensionsButton.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "BrowserExtensionsButton test exits 0",
+            "typecheck completes without errors",
+            "manual-memo lint exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "FR-10",
+            "FR-14"
+          ],
+          "parallelSafeReason": "Frontend-only files; frontend-test-subset.txt is ordered by the wi-20 -> wi-21 -> wi-22 edges."
+        },
+        "narrative": {
+          "Action": "PRD §6 (toolbar, menu, hint, prompts, store bar, palette entries) and WI-21: reduce every new extension output in useBrowserChrome.ts (including extensionSurface for WI-22); dialogs through components/shared/Modal.tsx with a dialog store and a host mounted in main.tsx; no new useMemo/useCallback/memo; exact labels from the PRD."
+        },
+        "items": [
+          {
+            "id": "wi-21-pane-toolbar-ui.ac1",
+            "title": "Given extensionToolbar with state 'ineligible' for Incognito, the Extensions menu renders \"Extensions don't run in the Incognito profile.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-21-pane-toolbar-ui.ac2",
+            "title": "Clicking Pin on a menu row sends extensionPin { pinned: true } and the pinned icon renders with its badge text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-21-pane-toolbar-ui.ac3",
+            "title": "An extensionPrompt kind 'permissions' renders the Modal titled '\"<name>\" wants more access'; Allow sends extensionPromptAnswer { allow: true }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-21-pane-toolbar-ui.ac4",
+            "title": "Given extensionStoreOffer with installed false, the bar renders 'Add this extension to Overdeck' and an Add to Overdeck button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-21-pane-toolbar-ui.ac5",
+            "title": "When the command palette opens, it shows the items 'Browser extensions' and 'Add browser extension…'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-22-surface-ui",
+        "title": "Show popups as floating panels and side panels as a pane dock",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/extensions/BrowserExtensionPopup.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/extensions/BrowserExtensionSidePanel.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/extensions/useExtensionSurface.ts",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/extensions/__tests__/BrowserExtensionPopup.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/panes/browser/extensions/__tests__/BrowserExtensionPopup.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserExtensionPopup test exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ],
+          "parallelSafeReason": "Runs after wi-20 and wi-21, the only other editors of its shared files."
+        },
+        "narrative": {
+          "Action": "PRD §6 (popup, side panel dock) and WI-22: useExtensionSurface opens /ws/browser-extension, paints JPEG frames, acks each, maps pointer/key input; popup panel anchored under its icon (or the Extensions button) sized from 'size'; dock on the pane's right with 'Close side panel' and a 280–640 px drag handle sending 'resize'."
+        },
+        "items": [
+          {
+            "id": "wi-22-surface-ui.ac1",
+            "title": "Given a size message 200x120, the popup panel renders 200x120 CSS px under its anchor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-22-surface-ui.ac2",
+            "title": "Pressing Escape or clicking outside the popup panel sends { type: 'close' } on the surface socket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-22-surface-ui.ac3",
+            "title": "Dragging the dock handle beyond 640 px sends resize width 640; the Close side panel button sends extensionSidePanel { open: false }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-23-context-menu-ui",
+        "title": "Render extension items in the page context menu",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserContextMenu.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserContextMenu.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/panes/browser/BrowserContextMenu.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserContextMenu test exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §6 (context menu) and WI-23: extensionItems after a separator; an extension with more than one item renders one submenu named after the extension; clicking sends extensionMenuAction with the menu id."
+        },
+        "items": [
+          {
+            "id": "wi-23-context-menu-ui.ac1",
+            "title": "Given extensionItems from one extension with one item, the menu renders that item after a separator",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-23-context-menu-ui.ac2",
+            "title": "Given two items from one extension, the menu renders a submenu titled with the extension name containing both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-23-context-menu-ui.ac3",
+            "title": "Clicking an item sends extensionMenuAction { menuId, extensionId, itemId }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-24-slow-tests",
+        "title": "Pin the CP-6 mechanisms to real Chromium in a slow test",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/__tests__/extensions.slow.test.ts",
+            "src/lib/browser/__tests__/fixtures/extensions/probe-extension/manifest.json",
+            "src/lib/browser/__tests__/fixtures/extensions/probe-extension/worker.js",
+            "src/lib/browser/__tests__/fixtures/extensions/probe-extension/popup.html",
+            "src/lib/browser/__tests__/fixtures/extensions/probe-extension/popup.js",
+            "src/lib/browser/__tests__/fixtures/extensions/probe-extension/side.html",
+            "src/lib/browser/__tests__/fixtures/extensions/probe-extension/options.html",
+            "src/lib/browser/__tests__/fixtures/extensions/probe-extension/content.js"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/extensions.slow.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/server-browser-contexts.slow.test.ts src/lib/browser/__tests__/server-browser.slow.test.ts src/lib/browser/__tests__/site-guards.slow.test.ts src/lib/browser/__tests__/agent-browser.slow.test.ts src/lib/browser/__tests__/devtools.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "extensions.slow.test.ts exits 0 on a host with the bundled Chromium",
+            "the five existing slow suites exit 0 with the extension launch flags"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-7",
+            "FR-12",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Adds only a new slow test and its fixture files."
+        },
+        "narrative": {
+          "Action": "PRD §3, §8 CP-12A and CP-12D and WI-24: one slow test file (VITEST_INCLUDE_SLOW=1 after pan browser setup) covering runtime load + content script, reload keeps data, manager disable/enable keeps data, install normalization across two launches, popup via triggerAction attached through a page session with click and typing, side-panel helper, Linux native-messaging echo, the root-session rule and newBrowserCDPSession availability, PDF behaviour with the flags, and CP-12F (options page reaches Success through the real host); then re-run the five existing slow suites the launch-flag change touches. The fixture extension lives in src/lib/browser/__tests__/fixtures/extensions/probe-extension/ (manifest.json with action popup, side_panel, options_page, contextMenus, storage and nativeMessaging; worker.js; popup.html/popup.js with a counter button and an input; side.html; options.html; content.js setting a page marker)."
+        },
+        "items": [
+          {
+            "id": "wi-24-slow-tests.ac1",
+            "title": "Given real Chromium, when the slow test sets chrome.storage.local, disables and re-enables the extension through the manager, then reading the key returns the same value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-24-slow-tests.ac2",
+            "title": "The slow test opens a popup with Extensions.triggerAction, receives at least one frame, clicks its button and reads the incremented text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-24-slow-tests.ac3",
+            "title": "Given two tabs on one URL, resolveExtensionTab returns two different extension tab ids, each confirmed by its page's marker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-24-slow-tests.ac4",
+            "title": "Given a second partition launch, the fixture's onStartup counter increments and its onInstalled counter does not; an options page opened through the real host returns nav status Success",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-24-slow-tests.ac5",
+            "title": "When the existing server-browser-contexts, server-browser, site-guards, agent-browser and devtools slow suites run with the extension launch flags, each exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-25-docs",
+        "title": "Document extensions for users, configuration, CLI and developers, and record provenance",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/browser.mdx",
+            "configuration/browser.mdx",
+            "cli/core-commands.mdx",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "docs/research/browser/UPSTREAM.md",
+            "scripts/upstream-ports.json",
+            ".pan/drafts/pan-6035.md",
+            "CLAUDE.md",
+            "changelog.d/pan-6048.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:upstream-ports"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:upstream-ports exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-25 lists the exact sections: features/browser.mdx '## Extensions' and the Limits rows; configuration/browser.mdx '## Extensions'; cli/core-commands.mdx under '## pan browser'; BROWSER-ARCHITECTURE.md module rows, '## Extensions (P12)' and '### CP-6 result'; UPSTREAM.md and upstream-ports.json rows for every ported file; the epic PRD §7 ORCA-31 row and §8 CP-6 line; the CLAUDE.md Topic Index browser row; changelog.d/pan-6048.md with '#### New'."
+        },
+        "items": [
+          {
+            "id": "wi-25-docs.ac1",
+            "title": "features/browser.mdx contains a '## Extensions' heading describing installing from the Chrome Web Store and from a folder, and its Limits section names Incognito, the Agents profile and chrome.identity",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-25-docs.ac2",
+            "title": "configuration/browser.mdx contains an '## Extensions' section that shows the browser.extensions key and the managed-policy key browser.extensions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-25-docs.ac3",
+            "title": "docs/BROWSER-ARCHITECTURE.md contains '## Extensions (P12)' and '### CP-6 result', and .pan/drafts/pan-6035.md §8 has a CP-6 result line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-25-docs.ac4",
+            "title": "When npm run lint:docs and npm run lint:upstream-ports run, both exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi-26-uat",
+        "title": "Verify extensions end to end in an isolated browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T09:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/__tests__/fixtures/extensions/probe-extension/manifest.json"
+          ],
+          "files_scope_confidence": "low",
+          "verify_commands": [
+            "npm run build"
+          ],
+          "expected_outputs": [
+            "build completes; screenshots attached to the PR"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-26: against a dev dashboard and an isolated Playwright browser profile (never another agent's session), load the unpacked fixture extension with popup, side panel, options page and context-menu item; pin it; open the popup and click; open the side panel; open options; right-click and run the item; turn it off and on in the profile; remove it. Attach screenshots to the PR."
+        },
+        "items": [
+          {
+            "id": "wi-26-uat.ac1",
+            "title": "After loading the fixture unpacked, the pane toolbar renders its pinned icon and clicking it renders the popup panel whose button text changes on click",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-26-uat.ac2",
+            "title": "Open side panel renders the dock with the fixture's side page and Close side panel removes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-26-uat.ac3",
+            "title": "Right-clicking the page renders the fixture's menu item and running it updates the page marker the fixture's handler sets",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi-26-uat.ac4",
+            "title": "After Remove, the Extensions menu renders 'No extensions in this profile.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi-8-partition-runtime",
+        "to": "wi-11-page-adoption",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-9-native-messaging",
+        "to": "wi-11-page-adoption",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-12-service-routes",
+        "to": "wi-15-surfaces",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-14-toolbar-feature",
+        "to": "wi-17-store-bridge",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-20-settings-panel",
+        "to": "wi-22-surface-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-1-contracts",
+        "to": "wi-2-config-policy",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-1-contracts",
+        "to": "wi-3-install-store",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-1-contracts",
+        "to": "wi-4-manifest-warnings",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-1-contracts",
+        "to": "wi-5-crx-archive",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-1-contracts",
+        "to": "wi-6-web-store-client",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-1-contracts",
+        "to": "wi-14-toolbar-feature",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-1-contracts",
+        "to": "wi-20-settings-panel",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-1-contracts",
+        "to": "wi-23-context-menu-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-4-manifest-warnings",
+        "to": "wi-5-crx-archive",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-4-manifest-warnings",
+        "to": "wi-7-prepare-shims",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-2-config-policy",
+        "to": "wi-8-partition-runtime",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-3-install-store",
+        "to": "wi-8-partition-runtime",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-7-prepare-shims",
+        "to": "wi-8-partition-runtime",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-7-prepare-shims",
+        "to": "wi-10-worker-runtime",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-8-partition-runtime",
+        "to": "wi-9-native-messaging",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-8-partition-runtime",
+        "to": "wi-10-worker-runtime",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-8-partition-runtime",
+        "to": "wi-16-options-pages",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-9-native-messaging",
+        "to": "wi-10-worker-runtime",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-10-worker-runtime",
+        "to": "wi-11-page-adoption",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-10-worker-runtime",
+        "to": "wi-14-toolbar-feature",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-16-options-pages",
+        "to": "wi-12-service-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-16-options-pages",
+        "to": "wi-14-toolbar-feature",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-16-options-pages",
+        "to": "wi-24-slow-tests",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-5-crx-archive",
+        "to": "wi-12-service-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-6-web-store-client",
+        "to": "wi-12-service-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-6-web-store-client",
+        "to": "wi-13-updater",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-9-native-messaging",
+        "to": "wi-12-service-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-11-page-adoption",
+        "to": "wi-24-slow-tests",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-12-service-routes",
+        "to": "wi-13-updater",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-12-service-routes",
+        "to": "wi-18-agent-surface",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-18-agent-surface",
+        "to": "wi-15-surfaces",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-18-agent-surface",
+        "to": "wi-19-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-14-toolbar-feature",
+        "to": "wi-15-surfaces",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-15-surfaces",
+        "to": "wi-17-store-bridge",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-15-surfaces",
+        "to": "wi-24-slow-tests",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-20-settings-panel",
+        "to": "wi-21-pane-toolbar-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-12-service-routes",
+        "to": "wi-25-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-20-settings-panel",
+        "to": "wi-26-uat",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-21-pane-toolbar-ui",
+        "to": "wi-22-surface-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-24-slow-tests",
+        "to": "wi-25-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-19-cli",
+        "to": "wi-25-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-13-updater",
+        "to": "wi-25-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-13-updater",
+        "to": "wi-26-uat",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-22-surface-ui",
+        "to": "wi-25-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-22-surface-ui",
+        "to": "wi-26-uat",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-23-context-menu-ui",
+        "to": "wi-26-uat",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-17-store-bridge",
+        "to": "wi-25-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-17-store-bridge",
+        "to": "wi-26-uat",
+        "type": "blocks"
+      },
+      {
+        "from": "wi-24-slow-tests",
+        "to": "wi-26-uat",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

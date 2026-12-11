@@ -33,6 +33,7 @@ pan knowledge PAN-123 --model claude-sonnet-5  # Override the knowledge role mod
 pan knowledge PAN-123 --effort high          # Raise reasoning effort for the agent
 pan knowledge open                           # Open this project's OKF bundle in the viewer
 pan knowledge open --no-install --no-browser # Never install or launch a browser
+pan knowledge open --native                  # Overdeck's own read-only viewer: no install, runs until Ctrl-C
 ```
 
 ## What It Does
@@ -59,7 +60,10 @@ it resolves the installed `okf` skill and falls back to its bundled `scripts/` d
 `@inkeep/open-knowledge` program when needed, starts or reuses a verified viewer
 against a disposable snapshot, and opens the URL. Viewer edits never touch the
 canonical PR-gated bundle. Use `--no-install` to require a preinstalled `ok` binary and
-`--no-browser` to print the URL without launching a browser.
+`--no-browser` to print the URL without launching a browser. `--native` needs no
+setup: it serves the bundle with Overdeck's own read-only wiki viewer until Ctrl-C
+(`--port <port>` sets its port), and `npx @overdeck/okf <path>` does the same
+outside a project.
 
 ## When to Use
 

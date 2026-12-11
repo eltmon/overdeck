@@ -260,7 +260,7 @@ The configuration the Overdeck maintainers run (per-machine
 applying that rule:
 
 ```yaml
-panopticon-cli:
+overdeck:
   quality_gates:
     install:
       command: bun install --frozen-lockfile
@@ -1998,6 +1998,85 @@ and notes) and raised as a warning in the activity feed. The agent is told to
 record no verdict, post its findings as a plain PR comment for the operator,
 and exit.
 
+## Contract gates in `pan done` (PAN-6299)
+
+A repository can have `scripts/contract-gates.json` at its root: a table of
+repo-wide contract checks that only fail when a change touches a shared
+surface (the telemetry contract, frontend components, the CLI command
+registry, the HTTP route lists, the message-delivery call sites, the code the
+committed hook bundles inline), so nothing catches them before CI. A repository without the file
+has no contract gates. Format:
+
+```json
+{
+  "gates": [
+    {
+      "id": "telemetry-docs",
+      "description": "docs/TELEMETRY.md matches the telemetry contract",
+      "paths": ["packages/contracts/src/telemetry.ts", "docs/TELEMETRY.md"],
+      "command": "npx vitest run tests/unit/telemetry-docs.test.ts",
+      "hint": "What to change when the check fails."
+    }
+  ]
+}
+```
+
+Every field is required and a non-empty string (`paths` a non-empty array of
+non-empty strings); `id` matches `^[a-z0-9][a-z0-9-]*$` and is unique. `paths`
+are glob patterns compiled with `compileGlob` (`src/lib/xbrief/dag.ts`): `*`
+matches inside one path segment, `**` across segments, `?` one character, and
+a pattern ending in `/**` also matches the directory itself. Braces are not
+expanded — list `.ts` and `.tsx` separately, or use `dir/**`.
+
+`pan done`'s preflight (`src/lib/work/contract-gates.ts`,
+`runContractGateCheck`) runs this check last, only once the open-items,
+uncommitted-changes and test-requirement checks have produced no failure
+lines, and only for the rows whose paths the branch's changed files match
+(`git diff --name-only --no-renames origin/<targetBranch>...HEAD` per repo
+root). A matching refusal means no PR is opened and no review is requested,
+so no verification attempt is spent.
+
+Every row result other than a pass refuses `pan done`: a non-zero exit, a
+timeout, a failed admission, or a command that cannot start. Only an
+unresolvable diff base (no `origin/<targetBranch>` ref) warns and skips that
+repo root. Rows run through the same gate runner as every other local gate
+(`runQualityGates`, `src/lib/cloister/validation.ts`) and its admission
+queue, so `pan done` may wait for a free slot — the `[quality-gate] …`
+progress lines show it waiting rather than hanging — with the usual 20-minute
+execution timeout per row. Because a row can wait on that queue, a `pan done`
+run as a self job (the MCP `done` tool or a forwarded verb) gets the 24-hour
+long-running job timeout instead of the ordinary 15 minutes.
+
+The check runs on the tree as committed, before `pan done` rebases onto the
+target branch and pushes; a contract that only breaks after the rebase is
+left to CI.
+
+The overdeck repo's six current rows:
+
+| id | trigger paths | command | fix |
+| --- | --- | --- | --- |
+| `telemetry-docs` | `packages/contracts/src/telemetry.ts`, `docs/TELEMETRY.md`, `docs.json`, `configuration/telemetry.mdx`, `reference/posthog-agents.mdx`, `tests/unit/telemetry-docs.test.ts` | `npx vitest run tests/unit/telemetry-docs.test.ts` | Document every event, property and allowed value in `packages/contracts/src/telemetry.ts` in the tables of `docs/TELEMETRY.md`, then commit. |
+| `react-compiler-coverage` | `src/dashboard/frontend/src/**`, `src/dashboard/frontend/reactCompiler.ts`, `src/dashboard/frontend/scripts/reactCompilerCoverage.ts`, `scripts/react-compiler-skip-baseline.txt` | `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check` | A new or raised skip: change the component so the React Compiler compiles it; the baseline never grows. A stale row: run `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update` and commit the baseline file. |
+| `slash-command-manifest` | `src/cli/**`, `scripts/slash-commands-curation.json`, `scripts/generate-slash-commands.mjs`, `packages/contracts/src/composer-commands.generated.ts` | `bash scripts/lint-slash-commands.sh --from-source` | Run `node scripts/generate-slash-commands.mjs --from-source` and commit `packages/contracts/src/composer-commands.generated.ts`. |
+| `http-route-lists` | `src/dashboard/server/routes/*.ts` (top level only, as the no-loss scanner reads), `src/dashboard/server/route-scopes.ts`, `packages/contracts/src/rpc.ts`, `packages/contracts/src/telemetry.ts`, `tests/unit/lib/overdeck/no-loss-matrix.ts`, and the three test files | `npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts` | A new route or `pan.*` RPC method needs a `NO_LOSS_MATRIX` row in `tests/unit/lib/overdeck/no-loss-matrix.ts`. A new `ROUTE_SCOPES` row also needs its path in `TELEMETRY_CLIENT_ROUTES`, and a new `/api/<area>` its area in `TELEMETRY_CLIENT_ROUTE_AREAS` (both in `packages/contracts/src/telemetry.ts`), plus the matching `client_route` / `client_route_area` row of `docs/TELEMETRY.md`. (PAN-6343) |
+| `delivery-no-loss-audit` | `src/lib/cloister/**`, `src/cli/**`, `src/dashboard/server/**`, `tests/unit/lib/agents/delivery-no-loss-audit.test.ts` | `npx vitest run tests/unit/lib/agents/delivery-no-loss-audit.test.ts` | A new or changed `messageAgent(` / `deliverAgentMessage(` / `resumeAgent(` call site needs its own line in `KNOWN_CALL_SITES` in `tests/unit/lib/agents/delivery-no-loss-audit.test.ts`, with a comment explaining the delivery or resume path. (PAN-3846 W7) |
+| `hook-bundles` | `packages/contracts/src/**`, `src/lib/**`, `sync-sources/hooks/*.ts`, `sync-sources/hooks/*.js`, `scripts/check-hook-bundles.mjs`, `package.json`, `bun.lock` | `bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs` (with `$HOME/.bun/bin` prepended to `PATH`) | Run `npm run build:scripts` and commit `sync-sources/hooks/*`. After a rebase or `pan sync-main`, rebuild again; never resolve a bundle conflict by hand. If the install fails, `package.json` and `bun.lock` disagree: run `bun install` and commit `bun.lock`. (PAN-6419) |
+
+`hook-bundles` matches broadly on purpose (PAN-6419). `record-cost-event.js`
+inlines about 70 `src/lib` files, 42 `packages/contracts/src` files and the
+`effect`, `drizzle-orm`, `yaml` and `js-yaml` packages, and the set changes
+whenever an inlined file gains an import, so an exact file list would go
+stale. The row first runs `bun install --frozen-lockfile`, because the check
+builds with the installed packages and a dependency bump or a `bun.lock`
+pulled in from main would otherwise be compared against old ones. Then the
+check rebuilds the three hooks into a temp directory and compares (about
+6 s), so most branches pay that once at `pan done`. The pre-push guard
+`scripts/guard-hook-bundle-freshness.sh` stays path-based and only covers a
+hook's own `.ts` file.
+
+To add a contract gate: add a row to `scripts/contract-gates.json`, and add a
+case to `tests/unit/contract-gates-table.test.ts`.
+
 ## Plan-freshness preflight (PAN-3917, PAN-4212)
 
 Right before `pan start` spawns a work agent, it reads the workspace xBRIEF
@@ -2094,6 +2173,47 @@ Auto-resume is intentionally suppressible:
   clears the flag and the failure counters without spawning. `pan start
   <id> --force` (and dashboard Start with `clearGates`) clears it and starts
   in one step. Both doors record an `untroubled` operator intervention.
+- **Start gate liveness (PAN-6320):** the start door
+  (`getWorkAgentLifecycleState` in `src/lib/work-agent-lifecycle.ts`, which
+  `POST /api/agents` and `pan start` read as `canStartFresh`) refuses a fresh
+  start over a live pane. It reads the liveness oracle through
+  `isLiveOnRecordEvidence` (`src/lib/agents/liveness.ts`): an alive verdict is
+  live and a confirmed death is not. An indeterminate probe counts as live
+  only when the agent's own record says `starting` or `running`; with no
+  record, or a stopped one, no agent exists to be live, so the start goes
+  ahead. complete-planning's "work agent already running" check and the
+  planning status route (PAN-6316) read the probe the same way. Three
+  operator-triggered guards read the same `hasLiveTmuxSession` field and so
+  follow the rule too: the restart-fresh route and the reset-session route
+  (`routes/agents/lifecycle-restart.ts`) and `pan reset-session`
+  (`cli/commands/reset-session.ts`). The machinery's own kill, reap and GC
+  paths keep `!isConfirmedDead(...)`, because there an unsure probe must not
+  destroy anything. A refusal for a live pane names the pane in its reason
+  (`recommendedAction: 'none'`).
+  The planning auto-start reads the start gate's 409 (the one that carries
+  `lifecycle`) through `classifyStartGateRefusal`
+  (`src/lib/cloister/work-agent-start.ts`):
+  - **Record says `starting` or `running` and the pane is live:** someone
+    started the work agent first. complete-planning reports `already-running` and journals
+    `handoff.abandoned` with `outcome: 'stood-down'`, with no
+    `planning.failed`, so the board shows no stall next to the live agent.
+    deacon-lite's retry classifies the same 409 as `already-running` and
+    stands down too.
+  - **A live pane with no running record:** complete-planning journals a
+    `handoff.deferred` with `reason: 'start-blocked'`, and deacon-lite retries
+    it on the deferred hand-off backoff (2, 4, 8, 16, then every 20 minutes,
+    for up to 2 hours) after the finalize response is sent. A give-up is
+    `handoff.abandoned` with `outcome: 'gave-up'` plus `planning.failed`, which
+    the dashboard shows as "Work agent not started" and the Flywheel raises
+    as `work-not-started` attention. For this reason only, deacon-lite does
+    not treat `agent-<issue>` in the backend inventory as a running work
+    agent, because that pane is what it waits out. It stands down only when
+    the record also says `starting` or `running`, or on its usual checks
+    (paused, started or stopped after the deferral, planning restarted).
+  - **Anything else:** a plain failure (`skipReason: 'start-blocked'`,
+    `outcome: 'failed'`, `planning.failed`), because waiting does not clear
+    it. This covers a saved resumable session and a crash (the record says
+    `running` but the pane is dead), which must never read as a stand-down.
 - **Operator-stop gate:** `stoppedByUser` blocks autonomous re-drive when no
   completed handoff exists and emits one durable needs-you trip. Only an
   operator-initiated stop sets the flag (PAN-3324) — `pan kill`, `pan

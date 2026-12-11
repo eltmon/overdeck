@@ -9,10 +9,12 @@ import type {
   BrowserAppearance,
   BrowserGeneralSettings,
   BrowserIdentityMode,
+  BrowserNetworkSettings,
   BrowserProfileBindingScope,
   BrowserProfileList,
   BrowserProfileScope,
   BrowserProfileView,
+  BrowserRecordingFrameRate,
   BrowserSitePermission,
   BrowserSiteSettings,
 } from '@overdeck/contracts';
@@ -30,7 +32,35 @@ export interface BrowserSettingsView extends BrowserGeneralSettings {
   readonly identity: BrowserIdentityMode;
   /** Absolute path of an external Chromium, or null for the bundled engine. */
   readonly executable: string | null;
+  /** PAN-6047: `browser.network`; a write sends any subset of its fields. */
+  readonly network?: BrowserNetworkSettings;
+  // PAN-6052: Agents & memory → Captures.
+  readonly captureRetentionDays: number;
+  readonly recordingFrameRate: BrowserRecordingFrameRate;
+  readonly recordingShowInput: boolean;
+  /** PAN-6050 D-20: Settings → Browser → Desktop app (older servers omit it). */
+  readonly desktop?: BrowserDesktopSettingsView;
 }
+
+/** PAN-6050 D-20: the desktop app's settings and the preview tunnel's effective switch. */
+export interface BrowserDesktopSettingsView {
+  readonly nativeRender: boolean;
+  readonly previewTunnel: boolean;
+  /** True when the managed policy decides the tunnel. */
+  readonly previewTunnelLocked: boolean;
+  /** Why the tunnel is off, or null when it is on. */
+  readonly previewTunnelReason: string | null;
+  /** The server's platform (the default-browser note depends on it). */
+  readonly platform: string;
+}
+
+/** What `PUT /api/browser/settings` takes: any settings, and any subset of `network` (PAN-6047). */
+export type BrowserSettingsWrite = Partial<Omit<BrowserSettingsView, 'network' | 'desktop'>> & {
+  readonly desktop?: { readonly nativeRender?: boolean; readonly previewTunnel?: boolean };
+  readonly network?: Partial<Omit<BrowserNetworkSettings, 'upstreamProxy'>> & {
+    readonly upstreamProxy?: Partial<BrowserNetworkSettings['upstreamProxy']>;
+  };
+};
 
 /** A browser route answered with an error. */
 export class BrowserRouteError extends Error {
@@ -44,17 +74,19 @@ export class BrowserRouteError extends Error {
 }
 
 async function answer<T>(res: Response, fallback: string): Promise<T> {
-  if (res.ok) return res.json() as Promise<T>;
+  if (res.ok) return (res.status === 204 ? Promise.resolve(undefined) : res.json()) as Promise<T>;
   const body = (await res.json().catch(() => null)) as { error?: string; message?: string } | null;
   throw new BrowserRouteError(body?.error ?? 'error', body?.message ?? body?.error ?? `${fallback} (HTTP ${res.status})`);
 }
 
-async function read<T>(path: string, fallback: string): Promise<T> {
+/** A browser route read; PAN-6048 extensionsApi.ts shares it. */
+export async function read<T>(path: string, fallback: string): Promise<T> {
   await ensureDashboardSession();
   return answer<T>(await fetchWithTimeout(path, { credentials: 'include' }), fallback);
 }
 
-async function write<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body: unknown, fallback: string): Promise<T> {
+/** A browser route write; PAN-6048 extensionsApi.ts shares it. */
+export async function write<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body: unknown, fallback: string): Promise<T> {
   await ensureDashboardSession();
   const res = await fetchWithTimeout(path, {
     method,
@@ -139,7 +171,7 @@ export function useClearBrowserCookies() {
 export function useWriteBrowserSettings() {
   const invalidate = useInvalidateBrowser();
   return useMutation({
-    mutationFn: (input: Partial<BrowserSettingsView>) =>
+    mutationFn: (input: BrowserSettingsWrite) =>
       write<BrowserSettingsView>('PUT', '/api/browser/settings', input, 'Could not save browser settings'),
     onSuccess: invalidate,
   });

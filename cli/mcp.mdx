@@ -127,11 +127,12 @@ End one OAuth sign-in. `<familyId>` is the sign-in id from `list`. It prints
 pan mcp oauth pending
 ```
 
-List sign-ins waiting for your approval. Each line shows the approval code, the client name,
-the host it redirects to, the level it asked for and when the request expires:
+List sign-ins waiting for your approval. Each line shows the sign-in's id, the client name,
+the host it redirects to, where it came from, the level it asked for and when it expires. The
+list never shows the code: you read that off the client's own sign-in page (PAN-6231).
 
 ```
-<approval code>  <client name>  → <redirect host>  wants <level>  expires <time>
+<id>  <client name>  → <redirect host>  from <origin>  wants <level>  expires <time>
 ```
 
 With nothing waiting it prints `No sign-ins are waiting.`
@@ -139,13 +140,15 @@ With nothing waiting it prints `No sign-ins are waiting.`
 ### approve
 
 ```bash
-pan mcp oauth approve <code> --level <level>
+pan mcp oauth approve <id> --code <code> --level <level>
 ```
 
-Approve the waiting sign-in that shows this approval code.
+Approve a waiting sign-in named by its id (see `pending`; a unique prefix works). `--code` is the
+code shown on the client's own sign-in page, which the dashboard checks before granting access.
 
 | Flag | Effect |
 | --- | --- |
+| `--code <code>` | Required. The code shown on the client's sign-in page. |
 | `--level <level>` | Required. Access level: read, message, operate or approve. |
 
 The code ignores case and the dash: `KQZT-MWRB`, `kqztmwrb` and `kqzt-mwrb` name the same
@@ -155,11 +158,11 @@ matches no waiting sign-in prints `No waiting sign-in has code <CODE>.` and exit
 ### deny
 
 ```bash
-pan mcp oauth deny <code>
+pan mcp oauth deny <id>
 ```
 
-Deny the waiting sign-in that shows this approval code. It matches the code the same way as
-`approve` and prints `Denied sign-in <code> for <client name>.`
+Deny a waiting sign-in named by its id (see `pending`; a unique prefix works). Denying needs no
+code. It prints `Denied sign-in for <client name>.`
 
 ## connector
 

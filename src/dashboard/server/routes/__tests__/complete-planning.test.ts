@@ -29,6 +29,8 @@ import {
   resolveCompletePlanningTerminalStatus,
 } from '../../../../lib/overdeck/planning-promotion.js';
 import { readPipelineJournal } from '../../../../lib/cloister/pipeline-journal.js';
+import { journalHandoffStoodDown } from '../../../../lib/overdeck/planning-handoff-journal.js';
+import { deriveWorkStart } from '../../../../lib/overdeck/work-start-state.js';
 import { applyCritiqueGateForPromotion } from '../../../../lib/planning/plan-critique-io.js';
 import { planDigest } from '../../../../lib/xbrief/plan-digest.js';
 import { readAutoSpawnOnFinalizeFlagAsync, writeAutoSpawnOnFinalizeFlag } from '../../../../lib/planning/spawn-planning-session.js';
@@ -892,6 +894,51 @@ describe('completePlanningArtifacts', () => {
       workAgentSkipReason: 'spawn-failed',
     });
     expect(events).toEqual(['spawn', 'kill:planning-pan-1149']);
+  });
+
+  // PAN-6320: a start-gate refusal because the work agent is already
+  // starting or running closes the request as stood down — the work-start
+  // read shows no stall next to the live agent.
+  it('journals an already-running refusal as handoff.abandoned outcome=stood-down, which is no stall', () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'pan-6320-stood-down-'));
+    try {
+      journalHandoffStoodDown(workspace, 'PAN-6320', {
+        workAgentSpawned: false,
+        workAgentSkipReason: 'already-running',
+        workAgentError: 'Agent agent-pan-6320 is already running.',
+      });
+      const [entry] = readPipelineJournal(workspace);
+      expect(entry).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'stood-down' } });
+      expect(deriveWorkStart({ lastHandoff: entry!, workAgentStartedAt: null }, Date.now())).toBeUndefined();
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  });
+
+  it('journals a live-pane refusal as a start-blocked deferral for deacon-lite', () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'pan-6320-deferred-'));
+    try {
+      const result = recordPlanningAutoHandoffDeferred({
+        issueId: 'PAN-6320',
+        workspacePath: workspace,
+        result: {
+          workAgentSpawned: false,
+          workAgentSkipReason: 'start-blocked',
+          workAgentError: 'Agent agent-pan-6320 cannot start fresh: its pane is still live (no agent record).',
+          workAgentHttpStatus: 409,
+          workAgentDeferred: true,
+        },
+        emitActivity: vi.fn(),
+        readDeaconPaused: () => false,
+      });
+
+      expect(result.deaconPaused).toBe(false);
+      const [entry] = readPipelineJournal(workspace);
+      expect(entry).toMatchObject({ type: 'handoff.deferred', data: { attempt: 0, reason: 'start-blocked', httpStatus: 409 } });
+      expect(deriveWorkStart({ lastHandoff: entry!, workAgentStartedAt: null }, Date.now())).toMatchObject({ status: 'retrying' });
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
   });
 
   it('preserves the delayed kill when autoSpawn is false', async () => {

@@ -58,6 +58,7 @@ describe('find in page against real Chromium (PAN-6039, CP-F)', () => {
             return context;
           },
           closeContext: (profileId) => pool.closeContext(profileId),
+          scratchPage: (options) => pool.scratchPage(options),
           close: () => pool.close(),
         };
       },

@@ -3,7 +3,8 @@
  * beside the selection, on the side that overflows the pane least, and moves by its head. Chips
  * name the targets (× drops one); the comment holds at most 2000 characters; Enter adds the note,
  * Shift+Enter breaks the line; a pasted image is uploaded and attached (at most 8, 10 MiB each).
- * "Send now" waits for browser P5, so it renders disabled with the reason (D-8).
+ * "Send now" (and Ctrl/Cmd+Enter) adds the note the same way, then opens the tray's Send-to
+ * popover for it (PAN-6041, FR-1).
  */
 import { BROWSER_DESIGN_LIMITS, type BrowserDesignRect, type BrowserNoteIntent, type BrowserNotePriority } from '@overdeck/contracts'
 import { X } from 'lucide-react'
@@ -19,8 +20,6 @@ import styles from './NoteEditor.module.css'
 import { StylePanel } from './StylePanel'
 import type { DesignMode } from './useDesignMode'
 
-/** D-8: why Send now is disabled until browser P5. */
-export const SEND_LATER_TITLE = 'Sending notes to an agent arrives with browser P5 (PAN-6041). Use Copy all for now.'
 export const NOTES_FULL_MESSAGE = 'This page already has 20 notes.'
 export const SCREENSHOT_FAILED_TOAST = 'The note was kept without the screenshot.'
 const EDITOR_WIDTH = 330
@@ -133,7 +132,7 @@ export function NoteEditor({ design, anchor, markup, onAdded }: NoteEditorProps)
     return next
   }
 
-  const addNote = async () => {
+  const addNote = async (send = false) => {
     if (busy) return
     setBusy(true)
     setError(null)
@@ -159,6 +158,7 @@ export function NoteEditor({ design, anchor, markup, onAdded }: NoteEditorProps)
       setComment('')
       setImages([])
       design.refreshNotes()
+      if (send) design.requestSend([created.id])
       onAdded?.()
     } catch (cause) {
       setError(
@@ -174,11 +174,7 @@ export function NoteEditor({ design, anchor, markup, onAdded }: NoteEditorProps)
   const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
     event.preventDefault()
-    if (event.ctrlKey || event.metaKey) {
-      toast(SEND_LATER_TITLE)
-      return
-    }
-    void addNote()
+    void addNote(event.ctrlKey || event.metaKey)
   }
 
   const onPaste = (event: ReactClipboardEvent<HTMLTextAreaElement>) => {
@@ -296,7 +292,7 @@ export function NoteEditor({ design, anchor, markup, onAdded }: NoteEditorProps)
         <button type="button" className={styles.button} disabled={busy} title="Add note (Enter); Shift+Enter adds a line" onClick={() => void addNote()}>
           Add note <span className={styles.keycap}>↵</span>
         </button>
-        <button type="button" className={styles.primary} disabled title={SEND_LATER_TITLE}>
+        <button type="button" className={styles.primary} disabled={busy} title="Add the note and choose where to send it (Ctrl+Enter)" onClick={() => void addNote(true)}>
           Send now
         </button>
       </div>

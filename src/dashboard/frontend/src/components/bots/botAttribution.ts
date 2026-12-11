@@ -4,6 +4,8 @@
  * connector access request and MCP sign-in approval lands in exactly one row; anything no
  * specific row matches lands in `other-mcp` (FR-13).
  */
+import { knownMcpClient } from '@overdeck/contracts';
+
 import type { McpSignIn, McpSignInApproval } from '../Settings/anywhere/anywhereApi';
 import type { ConnectorAccessRequestRow, ConnectorRow } from '../Settings/anywhere/botsApi';
 import { BOT_PLATFORMS, type BotPlatform } from '../Settings/anywhere/botSnippets';
@@ -44,8 +46,16 @@ export function rowForConnector(connector: Pick<ConnectorRow, 'name'>): BotPlatf
   return CONNECTOR_NAME_PREFIXES.find(([prefix]) => name.startsWith(prefix))?.[1] ?? 'other-mcp';
 }
 
-/** The hosted row an app's client name names, or null. */
+/**
+ * The hosted row an app's client name names, or null. A known client (PAN-6236 FR-6) goes to the
+ * row of the product it stands for: Grok Bot registers as "Cursor".
+ */
 function rowForClientName(clientName: string): BotPlatform | null {
+  const known = knownMcpClient(clientName);
+  if (known) {
+    const row = BOT_PLATFORMS.find((entry) => entry.label === known.product)?.id;
+    if (row) return row;
+  }
   if (/grok|xai|x\.ai/i.test(clientName)) return 'grok-bot';
   if (/chatgpt|openai/i.test(clientName)) return 'chatgpt';
   if (/claude|anthropic/i.test(clientName)) return 'claude';

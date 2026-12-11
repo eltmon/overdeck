@@ -1,0 +1,71 @@
+{
+  "version": "1",
+  "issueId": "PAN-6316",
+  "created": "2026-12-07T22:44:22.862Z",
+  "updated": "2026-12-07T23:02:11.902Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "status-route-evidence": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6316",
+      "claimedAt": "2026-12-07T22:44:22.862Z",
+      "doneAt": "2026-12-07T22:55:33.703Z"
+    },
+    "status-route-evidence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:55:33.703Z"
+    },
+    "status-route-evidence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:55:33.703Z"
+    },
+    "status-route-evidence.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:55:33.703Z"
+    },
+    "status-route-evidence.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:55:33.703Z"
+    },
+    "resolver-no-phantom-dir": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6316",
+      "claimedAt": "2026-12-07T22:55:38.705Z",
+      "doneAt": "2026-12-07T23:00:33.578Z"
+    },
+    "resolver-no-phantom-dir.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:00:33.578Z"
+    },
+    "resolver-no-phantom-dir.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:00:33.578Z"
+    },
+    "resolver-no-phantom-dir.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:00:33.578Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6316",
+      "claimedAt": "2026-12-07T23:00:36.852Z",
+      "doneAt": "2026-12-07T23:02:11.902Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:02:11.902Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:02:11.902Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:02:11.902Z"
+    }
+  }
+}

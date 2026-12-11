@@ -41,6 +41,8 @@ export interface ControlServerOptions {
   limits: RelayLimits;
   scheduler: Scheduler;
   log: RelayLog;
+  /** The gateway runs: every ready frame carries gateway: true (PAN-6243 FR-10). */
+  gateway?: boolean;
 }
 
 export interface ControlServer {
@@ -193,10 +195,10 @@ export function createControlServer(opts: ControlServerOptions): ControlServer {
       },
     };
 
-    async function verify(ticket: string): Promise<{ hostname: string; exp: number } | null> {
+    async function verify(ticket: string): Promise<{ hostname: string; userId: string; exp: number } | null> {
       const verdict = await verifyRelayTicket(ticketKey, ticket, scheduler.now());
       if (closed) return null;
-      if (verdict.ok) return { hostname: verdict.payload.hostname, exp: verdict.payload.exp };
+      if (verdict.ok) return { hostname: verdict.payload.hostname, userId: verdict.payload.userId, exp: verdict.payload.exp };
       if (verdict.reason === 'expired') shut(CLOSE_POLICY, 'expired', 'expired');
       else shut(CLOSE_POLICY, 'bad_ticket', 'bad_ticket');
       return null;
@@ -210,18 +212,21 @@ export function createControlServer(opts: ControlServerOptions): ControlServer {
         if (tunnel !== null) return shut(CLOSE_POLICY, 'bad_frame', 'bad_frame');
         const ticket = await verify(frame.ticket);
         if (ticket === null) return;
-        const opened = registry.openTunnel(ticket.hostname, ticket.exp, peer);
+        const opened = registry.openTunnel(ticket.hostname, ticket.exp, peer, {
+          userId: ticket.userId,
+          shared: frame.shared ?? null,
+        });
         if (!opened.ok) return shut(CLOSE_BUSY, 'busy', 'busy');
         tunnel = opened.tunnel;
         scheduler.clearTimeout(helloTimer);
-        peer.send(encodeFrame({ type: 'ready', hostname: ticket.hostname }));
+        peer.send(encodeFrame({ type: 'ready', hostname: ticket.hostname, ...(opts.gateway === true ? { gateway: true as const } : {}) }));
         return;
       }
       if (tunnel === null) return shut(CLOSE_POLICY, 'bad_frame', 'bad_frame');
       const ticket = await verify(frame.ticket);
       if (ticket === null) return;
-      const refreshed = registry.refresh(tunnel, ticket.hostname, ticket.exp);
-      if (refreshed === 'wrong_hostname') shut(CLOSE_POLICY, 'bad_ticket', 'bad_ticket');
+      const refreshed = registry.refresh(tunnel, ticket.hostname, ticket.userId, ticket.exp);
+      if (refreshed === 'wrong_hostname' || refreshed === 'wrong_account') shut(CLOSE_POLICY, 'bad_ticket', 'bad_ticket');
     }
 
     ws.on('message', (data, isBinary) => {

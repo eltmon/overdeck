@@ -2,22 +2,25 @@
  * McpSignInCard — one pending MCP OAuth sign-in in the Decisions panel
  * (PAN-4946, PRD WI-3).
  *
- * The approval code is shown so the operator can match it against the page
- * the client opened before granting access. There is no optimistic hide on
- * Approve/Deny: the row disappears only once `MCP_OAUTH_APPROVALS_QUERY_KEY`
- * refetches and the server confirms the approval is gone.
+ * PAN-6231: the operator types the code shown on the sign-in page the client
+ * opened, so approving proves they saw that page; the card never shows the code
+ * itself. It also shows where the sign-in came from and defaults the granted
+ * level to read. There is no optimistic hide on Approve/Deny: the row disappears
+ * only once `MCP_OAUTH_APPROVALS_QUERY_KEY` refetches and the server confirms the
+ * approval is gone.
  */
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { mcpClientLabel } from '@overdeck/contracts';
 
 import type { Decision } from '../lib/useDecisions';
 import { describePendingInput } from '../lib/pendingInput';
+import { formatRelativeTime } from '../lib/formatRelativeTime';
 import { useNow } from '../hooks/useNow';
 import {
   apiError,
   decideMcpSignIn,
   expiresInText,
-  isMcpOAuthLevel,
   isOk,
   MCP_OAUTH_APPROVALS_QUERY_KEY,
   MCP_OAUTH_LEVELS,
@@ -26,12 +29,22 @@ import {
 } from './Settings/anywhere/anywhereApi';
 import styles from './styles/decisions.module.css';
 
+/** PAN-6231: where the sign-in came from, for the operator to weigh before approving. */
+function originText(ingress: 'funnel' | 'relay' | 'gateway' | null, clientIp: string): string {
+  const where = ingress === 'funnel' ? 'over Tailscale Funnel'
+    : ingress === 'relay' ? 'over the overdeck.ai relay'
+    : ingress === 'gateway' ? 'over the shared address'
+    : 'from this machine';
+  return clientIp && clientIp !== 'unknown' ? `${where} (${clientIp})` : where;
+}
+
 export function McpSignInCard({ decision }: { decision: Decision }) {
   const approval = decision.mcpSignIn;
   const queryClient = useQueryClient();
   const now = useNow();
-  const [level, setLevel] = useState<McpOAuthLevel>(() =>
-    (approval && isMcpOAuthLevel(approval.requestedLevel) ? approval.requestedLevel : 'read'));
+  // PAN-6231: the granted level defaults to read, the least access, whatever the client asked for.
+  const [level, setLevel] = useState<McpOAuthLevel>('read');
+  const [code, setCode] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,7 +55,7 @@ export function McpSignInCard({ decision }: { decision: Decision }) {
     setSending(true);
     setError(null);
     try {
-      const result = await decideMcpSignIn(approvalId, decision_, decision_ === 'approve' ? level : undefined);
+      const result = await decideMcpSignIn(approvalId, decision_, decision_ === 'approve' ? level : undefined, decision_ === 'approve' ? code : undefined);
       if (!isOk(result)) setError(`HTTP ${result.status}: ${apiError(result)}`);
     } catch {
       setError('Could not reach the dashboard');
@@ -62,15 +75,34 @@ export function McpSignInCard({ decision }: { decision: Decision }) {
       <div className={styles.rowMain}>
         <div className={styles.rowTop}>
           <span className={`${styles.badge} ${styles.badgeBlocking}`}>{describePendingInput(decision.kinds)}</span>
-          <span className={styles.subject}>{approval.clientName} wants access to Overdeck</span>
+          <span className={styles.subject}>{mcpClientLabel(approval.clientName)} wants access to Overdeck</span>
         </div>
-        <p data-testid="mcp-sign-in-code" className={styles.approvalCode}>{approval.approvalCode}</p>
-        <p className={styles.prompt}>Approve only if the page you opened shows this code.</p>
-        <div className={styles.meta}>
+        {approval.sharedAddress && (
+          <p data-testid="mcp-sign-in-shared-address" className={styles.prompt}>
+            Through mcp.overdeck.ai. overdeck.ai can read this sign-in&apos;s MCP traffic.
+          </p>
+        )}
+        <div className={styles.meta} data-testid="mcp-sign-in-origin">
           <span className={styles.mono}>{approval.redirectHost}</span>
-          <span>· expires {expiresInText(approval.expiresAt, now)}</span>
+          <span>· {originText(approval.ingress, approval.clientIp)}</span>
+          <span>· asked {formatRelativeTime(approval.createdAt, now)} · expires {expiresInText(approval.expiresAt, now)}</span>
         </div>
+        <p className={styles.prompt}>
+          Type the code shown on the sign-in page you opened. Approve only if you opened it yourself.
+        </p>
         <div className={styles.secretForm}>
+          <input
+            type="text"
+            inputMode="text"
+            autoComplete="off"
+            aria-label="Code from the sign-in page"
+            data-testid="mcp-sign-in-code-input"
+            className={styles.levelSelect}
+            placeholder="code"
+            value={code}
+            disabled={sending}
+            onChange={(event) => setCode(event.target.value)}
+          />
           <select
             aria-label="Access level"
             className={styles.levelSelect}
@@ -82,7 +114,7 @@ export function McpSignInCard({ decision }: { decision: Decision }) {
               <option key={candidate} value={candidate}>{MCP_OAUTH_LEVEL_LABELS[candidate]}</option>
             ))}
           </select>
-          <button type="button" className={styles.answer} disabled={sending} onClick={() => void decide('approve')}>
+          <button type="button" className={styles.answer} disabled={sending || code.trim() === ''} onClick={() => void decide('approve')}>
             Approve
           </button>
           <button type="button" className={styles.answer} disabled={sending} onClick={() => void decide('deny')}>

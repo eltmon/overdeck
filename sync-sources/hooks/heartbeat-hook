@@ -72,38 +72,7 @@ if [ "$HAVE_JQ" = "1" ] && [ -n "$CLAUDE_SESSION_ID" ]; then
   pan_append_session_index "$AGENT_DIR" "$CLAUDE_SESSION_ID" "$TS" "heartbeat-hook" "claude-code" "$MODEL" "$TRANSCRIPT_PATH" || true
 fi
 
-# ── Cost-event recording (unchanged, its own flock-serialized path) ──────
-COST_SCRIPT=""
-if [ -f "$HOME/.overdeck/bin/record-cost-event.js" ]; then
-  COST_SCRIPT="$HOME/.overdeck/bin/record-cost-event.js"
-elif [ -f "$SCRIPT_DIR/record-cost-event.js" ]; then
-  COST_SCRIPT="$SCRIPT_DIR/record-cost-event.js"
-fi
-
-if [ -n "$COST_SCRIPT" ] && [ -n "$CLAUDE_SESSION_ID" ]; then
-  GIT_BRANCH=$(git branch --show-current 2>/dev/null || echo "")
-  WORKSPACE=$(pwd)
-
-  if [ -z "$OVERDECK_ISSUE_ID" ]; then
-    if [[ "$GIT_BRANCH" =~ (pan|min|aud|krux|cli|PAN|MIN|AUD|KRUX|CLI)[-]([0-9]+) ]]; then
-      OVERDECK_ISSUE_ID="${BASH_REMATCH[1]^^}-${BASH_REMATCH[2]}"
-    fi
-  fi
-  if [ -z "$OVERDECK_ISSUE_ID" ]; then
-    if [[ "$WORKSPACE" =~ (pan|min|aud|krux|cli|PAN|MIN|AUD|KRUX|CLI)[-]([0-9]+) ]]; then
-      OVERDECK_ISSUE_ID="${BASH_REMATCH[1]^^}-${BASH_REMATCH[2]}"
-    fi
-  fi
-  export OVERDECK_ISSUE_ID="${OVERDECK_ISSUE_ID:-UNKNOWN}"
-  export OVERDECK_SESSION_TYPE="${OVERDECK_SESSION_TYPE:-implementation}"
-
-  STATE_DIR="$HOME/.overdeck/costs/state"
-  mkdir -p "$STATE_DIR" 2>/dev/null
-  LOCK_FILE="$STATE_DIR/${CLAUDE_SESSION_ID}.lock"
-  {
-    flock -x -w 30 200
-    echo "$TOOL_INFO" | node "$COST_SCRIPT" 2>/dev/null || true
-  } 200>"$LOCK_FILE"
-fi
+# ── Cost-event recording (its own flock-serialized path, PAN-6221) ───────
+pan_record_cost_event "$CLAUDE_SESSION_ID" "$TOOL_INFO"
 
 exit 0

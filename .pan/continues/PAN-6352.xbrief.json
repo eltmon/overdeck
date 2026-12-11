@@ -1,0 +1,290 @@
+{
+  "version": "1",
+  "issueId": "PAN-6352",
+  "created": "2026-12-09T17:30:52.931Z",
+  "updated": "2026-12-09T21:55:44.202Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-09T21:11Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-09T21:11:58.165Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-09T21:14Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-09T21:14:20.104Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-09T21:22Z] coderabbit → FINDINGS — seq 3",
+      "timestamp": "2026-12-09T21:22:38.686Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-09T21:47:34.734Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-09T21:55Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-09T21:55:44.202Z"
+    }
+  ],
+  "items": {
+    "signin-identity": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6352",
+      "claimedAt": "2026-12-09T17:30:52.931Z",
+      "doneAt": "2026-12-09T17:52:34.511Z"
+    },
+    "signin-identity.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-09T17:52:34.511Z"
+    },
+    "signin-identity.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-09T17:52:34.511Z"
+    },
+    "signin-identity.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-09T17:52:34.511Z"
+    },
+    "account-rules": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6352",
+      "claimedAt": "2026-12-09T17:52:51.177Z",
+      "doneAt": "2026-12-09T18:10:16.809Z"
+    },
+    "account-rules.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-09T18:10:16.809Z"
+    },
+    "account-rules.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-09T18:10:16.809Z"
+    },
+    "account-rules.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-09T18:10:16.809Z"
+    },
+    "account-rules.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-09T18:10:16.809Z"
+    },
+    "account-rules.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-09T18:10:16.809Z"
+    },
+    "launch-dialog-off": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6352",
+      "claimedAt": "2026-12-09T18:10:29.671Z",
+      "doneAt": "2026-12-09T18:40:11.130Z"
+    },
+    "launch-dialog-off.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-09T18:40:11.130Z"
+    },
+    "launch-dialog-off.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-09T18:40:11.130Z"
+    },
+    "launch-dialog-off.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-09T18:40:11.130Z"
+    },
+    "launch-stamp": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6352",
+      "claimedAt": "2026-12-09T18:40:17.069Z",
+      "doneAt": "2026-12-09T18:51:33.721Z"
+    },
+    "launch-stamp.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-09T18:51:33.721Z"
+    },
+    "launch-stamp.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-09T18:51:33.721Z"
+    },
+    "launch-stamp.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-09T18:51:33.721Z"
+    },
+    "stranded-detection": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6352",
+      "claimedAt": "2026-12-09T18:51:39.600Z",
+      "doneAt": "2026-12-09T19:25:56.199Z"
+    },
+    "stranded-detection.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-09T19:25:56.199Z"
+    },
+    "stranded-detection.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-09T19:25:56.199Z"
+    },
+    "stranded-detection.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-09T19:25:56.199Z"
+    },
+    "stranded-detection.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-09T19:25:56.199Z"
+    },
+    "stranded-detection.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-09T19:25:56.199Z"
+    },
+    "stranded-detection.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-09T19:25:56.199Z"
+    },
+    "stranded-move": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6352",
+      "claimedAt": "2026-12-09T19:26:04.853Z",
+      "doneAt": "2026-12-09T19:46:37.494Z"
+    },
+    "stranded-move.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-09T19:46:37.494Z"
+    },
+    "stranded-move.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-09T19:46:37.494Z"
+    },
+    "stranded-move.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-09T19:46:37.494Z"
+    },
+    "stranded-move.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-09T19:46:37.494Z"
+    },
+    "stranded-move.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-09T19:46:37.494Z"
+    },
+    "stranded-move-queue": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6352",
+      "claimedAt": "2026-12-09T19:46:43.617Z",
+      "doneAt": "2026-12-09T20:16:39.438Z"
+    },
+    "stranded-move-queue.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-09T20:16:39.438Z"
+    },
+    "stranded-move-queue.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-09T20:16:39.438Z"
+    },
+    "stranded-move-queue.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-09T20:16:39.438Z"
+    },
+    "stranded-move-queue.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-09T20:16:39.438Z"
+    },
+    "stranded-move-queue.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-09T20:16:39.438Z"
+    },
+    "stranded-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6352",
+      "claimedAt": "2026-12-09T20:16:46.002Z",
+      "doneAt": "2026-12-09T20:33:45.077Z"
+    },
+    "stranded-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-09T20:33:45.077Z"
+    },
+    "stranded-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-09T20:33:45.077Z"
+    },
+    "stranded-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-09T20:33:45.077Z"
+    },
+    "account-banner": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6352",
+      "claimedAt": "2026-12-09T20:33:51.111Z",
+      "doneAt": "2026-12-09T20:48:47.109Z"
+    },
+    "account-banner.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-09T20:48:47.109Z"
+    },
+    "account-banner.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-09T20:48:47.109Z"
+    },
+    "account-banner.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-09T20:48:47.109Z"
+    },
+    "account-banner.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-09T20:48:47.109Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6352",
+      "claimedAt": "2026-12-09T20:48:53.404Z",
+      "doneAt": "2026-12-09T21:02:35.356Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-09T21:02:35.356Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-09T21:02:35.356Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-09T21:02:35.356Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-09T21:11:58Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6352\n\nPull request: https://github.com/eltmon/overdeck/pull/6354 (head `aeac6e34`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/148664146240/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/48404842984/job/148664146240  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/services/__tests__/conversation-lifecycle.test.ts\u001b[2m > \u001b[22mConversationLifecycleService — pollConversations on a Herdr host (PAN-3921)\u001b[2m > \u001b[22mkeeps an active conversation whose Herdr agent is idle, and resurrects an ended one\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/services/__tests__/conversation-lifecycle.test.ts\u001b[2m > \u001b[22mConversationLifecycleService — pollConversations on a Herdr host (PAN-3921)\u001b[2m > \u001b[22mkeeps an active conversation whose Herdr agent is idle, and resurrects an ended one\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected \"vi.fn()\" to be called with arguments: [ 'latched' ]\u001b[90m\n\nNumber of calls: \u001b[1m0\u001b[22m\n\u001b[31m\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/services/__tests__/conversation-lifecycle.test.ts:\u001b[2m1301:41\u001b[22m\u001b[39m\n    \u001b[90m1299|\u001b[39m\n    \u001b[90m1300|\u001b[39m     \u001b[34mexpect\u001b[39m(mockMarkConversationEnded)\u001b[33m.\u001b[39mnot\u001b[33m.\u001b[39m\u001b[34mtoHaveBeenCalled\u001b[39m()\u001b[33m;\u001b[39m\n    \u001b[90m1301|\u001b[39m     expect(mockMarkConversationRunning).toHaveBeenCalledWith('latched'…\n    \u001b[90m   |\u001b[39m                                         \u001b[31m^\u001b[39m\n    \u001b[90m1302|\u001b[39m     expect(mockMarkConversationRunning).not.toHaveBeenCalledWith('live…\n    \u001b[90m1303|\u001b[39m   })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m906 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (908)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-09T21:14:20Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6352\n\n# Review — PAN-6352\n## Verdict: CHANGES REQUESTED — delivery-no-loss-audit contract test fails on the two new resumeAgent call sites (CI test-shard 4/4 red)\n\n## Context\n- Run ID: agent-pan-6352-review-aeac6e34\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6352/.pan/review/agent-pan-6352-review-aeac6e34/context.json\n- Branch / workspace: feature/pan-6352 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6352\n- PR: https://github.com/eltmon/overdeck/pull/6354 (head aeac6e34a5c, OPEN)\n- HEAD reviewed: aeac6e34a5cb6f12a58111ea48edbca8310f04b4\n- Base / prior cycle SHA: merge-base ef858404e27; no prior review cycle\n\n## Blocking Findings\n\n### [correctness] New resumeAgent call sites break the delivery no-loss audit — `src/dashboard/server/services/claude-account-sessions.ts:379` and `:466`\n- Severity: ! MUST\n- Classification / scope: implementation defect (validation gap: a repo contract test was not updated); in_pr_scope.\n- Trigger and changed-code connection: `tests/unit/lib/agents/delivery-no-loss-audit.test.ts` (PAN-3846 W7) re-scans `src/lib/cloister`, `src/cli` and `src/dashboard/server` for every `messageAgent(` / `deliverAgentMessage(` / `resumeAgent(` line and fails on any line missing from its `KNOWN_CALL_SITES` snapshot. This PR adds two such lines in `src/dashboard/server/services/claude-account-sessions.ts`: the `resumeAgent` default dep and `const resumed = await deps.resumeAgent(row.key);`.\n- Expected / observed / impact: expected the audit to pass. Observed `AssertionError: expected [ …(2) ] to deeply equal []` listing exactly those two lines. CI `test-shard (4/4)` on PR #6354 at aeac6e34 is red for this reason, so the PR cannot merge.\n- Evidence: CI job 148664146180 log (`FAIL tests/unit/lib/agents/delivery-no-loss-audit.test.ts > delivery call-site inventory (W7 no-loss audit) > finds no message-delivery call site missing from the audited list`); reproduced locally with `npx vitest run tests/unit/lib/agents/delivery-no-loss-audit.test.ts` (1 failed, deterministic, not a flake).\n- Fix: add both lines to `KNOWN_CALL_SITES` in `tests/unit/lib/agents/delivery-no-loss-audit.test.ts`, with a `// PAN-6352:` comment in the style of the `backend-restart-recovery.ts` entries (the account-switch move resumes a stopped stranded agent with no message; FR-9):\n  - `'dashboard/server/services/claude-account-sessions.ts|resumeAgent: async (agentId) => (await import(\\'../../../lib/agents/resume.js\\')).resumeAgent(agentId),'`\n  - `'dashboard/server/services/claude-account-sessions.ts|const resumed = await deps.resumeAgent(row.key);'`\n  Then re-run that test file. Consider adding a `scripts/contract-gates.json` row for this audit so `pan done` catches it before push (the gate did not run it here).\n\n## Non-blocking Findings\n\n### [requirements/UX] A stale failure entry can keep the banner up forever — `src/dashboard/server/services/claude-account-sessions.ts:260`\n- Severity: ~ SHOULD\n- Classification / scope: specification defect (code follows PRD WI-5 rule 8 exactly); in_pr_scope.\n- Requirement quoted: PRD WI-5 rule 8, \"Any key in it that is not already listed as a live row is listed with reason `move-failed`, `live: false` and its error\", and FR-6, \"A failure keeps the row ... until a later move of that key succeeds.\"\n- Trigger: a move of agent X fails (for example `resumeAgent` returns an error). X then comes back on the new account by any other path: an operator Resume, or the pipeline relaunching an agent under the same id. X is now live on the new account, so it is not a stranded row. `moveFailedRows` checks only `listedKeys` (stranded rows), not the live set, so X is listed as `move-failed`, `live: false`. The entry is persisted in `~/.overdeck/claude-account-moves.json`, so a dashboard restart does not clear it.\n- Expected / observed / impact: the banner keeps saying \"1 session is still on the old account\". Clicking **Move all** sends X to `resumeAgent` only (row.live is false), and `resumeAgent` refuses a healthy running agent (\"it appears healthy ... there is nothing to resume\", `src/lib/agents/resume.ts` canResume guard). The move fails again and the banner never clears; the operator has no remedy: only a successful move clears an entry, and the map loads from the JSON file once per process, so even editing the file needs a dashboard restart. For a conversation the same path calls `restartConversationSession` on a healthy, possibly mid-turn conversation (`busy` is always false for `move-failed`), which interrupts a running tool, against the intent of D-4. A conversation or agent that was deleted after a failed move is stuck the same way (\"Conversation no longer exists\" / resume error each time).\n- Evidence: static trace of `moveFailedRows` → `moveStrandedSessions` (row.live false branch) → `resumeAgent` canResume guard. Not runtime-reproduced. The normal flow is not affected: the real `resumeAgent` has no role restriction, accepts the `stopped` status `stopAgent('system')` writes, and returns `{ success: false }` rather than throwing on launch errors, so a one-click move works for every kind and a failure entry appears only after a real failure.\n- Fix (spec correction + code): in `moveFailedRows`, a failure key whose name is in `liveNames` but is not stranded means it was recovered, so clear its entry instead of listing it; and drop entries whose agent state or conversation row no longer exists. Suggest a follow-up issue.\n\n### [correctness] A malformed POST body moves every session — `src/dashboard/server/routes/claude-account-sessions.ts:23`\n- Severity: ~ SHOULD\n- `readJsonBody` returns `undefined` for unparseable JSON, which the handler treats as \"no keys\" and calls `moveStrandedSessions(null)` (move all). A truncated `{\"keys\":[\"a\"` should be a 400, not a move of every stranded session. The banner sends no body, so only a hand-made request hits this. Fix: distinguish empty body from a parse failure and answer 400 on the latter.\n\n### [correctness] Duplicate keys are processed twice — `src/dashboard/server/services/claude-account-sessions.ts:417`\n- Severity: ? MAY\n- `keys: [\"a\",\"a\"]` maps to the same row twice, so a live agent is stopped and resumed twice in one call. Only a hand-made request can send duplicates (banner sends none; the queue uses a Map). Fix: de-duplicate `keys` before mapping.\n\n### [process] Harness-branch ratchet raised with a literal harness check — `src/lib/terminal-backends/launch.ts:180`, `scripts/harness-branches-baseline.txt:72`\n- Severity: ~ SHOULD\n- `claudeLaunchEnv` and `stampClaudeLaunchAccount` use `harness === 'claude-code'`, raising the shrink-only baseline from 2 to 4 (commit e71d7d6236e's message says 3; the raise to 4 landed in 6e0cb027610, whose message references PAN-6352, which `lint-ratchet-audit.sh` requires; CI lint groups pass). The launcher-generator fallback in the same PR already uses the registry form, `getHarnessBehavior(h).launchCommandKind === 'claude-code'`; using it here too would avoid the raise.\n\n### [requirements] Live `/proc/<pid>/environ` checkpoint not run; PRD fallback applied — `src/lib/launcher-generator.ts:454`\n- Severity: ? MAY (documented deviation)\n- AC launch-dialog-off.ac3 (count prints 1 in a real launched process) is unverified: the commit e71d7d6236e explains the container could not spawn a harness (musl/pty-supervisor segfault) and applies the PRD's own fallback (launcher export gated on `launchCommandKind === 'claude-code'`). NFR-6 and the NonGoals allow exactly this line. I confirmed the variable is real: the installed Claude Code binary reads `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG` and returns early from the account dialog when it is set (`if(r.CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG||...)return!1`), and also lists `stored_login_refused` and the `session-owner` record type that detection reads. The env now reaches the pane through both the startAgent env and the launcher script, so the risk is low; a post-merge spot check on the host is still worthwhile.\n\n### [correctness] One rejecting verb aborts the rest of the move — `src/dashboard/server/services/claude-account-sessions.ts:417`\n- Severity: ~ SHOULD\n- The move loop awaits `deps.stopAgent`, `deps.resumeAgent` and `deps.restartConversationSession` with no per-row catch. The real `resumeAgent` and `restartConversationSession` catch their own errors, but the default `stopAgent` dep runs `Effect.runPromise` over an Effect typed `FsError | TmuxError` (for example a failed `saveAgentState`), which rejects. One such row ends the loop: later rows are not attempted, the throwing row gets no failure entry, and the POST answers 500. Each later click hits the same row first, in the same order. Fix: wrap each row in try/catch and `fail(row, message)`.\n\n### [performance] Long synchronous move request — `src/dashboard/server/services/claude-account-sessions.ts:446`\n- Severity: ? MAY\n- Conversations move one at a time with a 10 s liveness wait each, inside the POST. Ten stranded conversations hold the request for over 100 s. The banner shows a spinner and handles errors, so this is acceptable as specified; worth watching if a proxy timeout ever cuts the request.\n\n### Stub UI scanner hits — false positives\n- `ClaudeAccountBanner.tsx:53` `return null` is the specified empty state (FR-8, AC \"renders nothing\").\n- `useState(false)` at line 66 is `moving`, written by `moveAll` (`setMoving(true)` / `setMoving(false)`) and driving the spinner and disabled state.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| src/lib/claude-auth.ts | reviewed — shared mtime cache, identity parse, email behavior unchanged |\n| src/lib/claude-account.ts | reviewed — same-account rule, stamp I/O (0600, null deletes), owner/refusal parsing on structured fields only |\n| src/lib/terminal-backends/launch.ts | reviewed — env spread last, stamp before startAgent, non-fatal, log carries agent id only |\n| src/lib/launcher-generator.ts | reviewed — PRD fallback line, gated via harness registry |\n| src/dashboard/server/services/claude-account-sessions.ts | reviewed — detection, cache, move verbs, queue, persistence |\n| src/dashboard/server/routes/claude-account-sessions.ts | reviewed — admin-only (absent from ROUTE_SCOPES), origin/internal-token check on POST, 400/409 |\n| src/dashboard/server/server.ts | reviewed — layer registered |\n| src/dashboard/frontend/src/components/ClaudeAccountBanner.tsx | reviewed |\n| src/dashboard/frontend/src/App/AppChrome.tsx | reviewed — mounted in system-notices row |\n| tests/unit/lib/overdeck/no-loss-matrix.ts | reviewed — two rows |\n| scripts/harness-branches-baseline.txt | reviewed — see advisory |\n| src/lib/__tests__/claude-account.test.ts, claude-auth.test.ts, launcher-generator.test.ts | reviewed (run) |\n| tests/unit/lib/terminal-backends/launch-claude-account.test.ts | reviewed (run) |\n| src/dashboard/server/__tests__/claude-account-sessions-route.test.ts | reviewed (run) |\n| src/dashboard/server/services/__tests__/claude-account-sessions.test.ts | reviewed (run) |\n| src/dashboard/frontend/src/components/ClaudeAccountBanner.test.tsx | reviewed (run) |\n| configuration/harnesses.mdx, docs/DASHBOARD-ARCHITECTURE.md, changelog.d/pan-6352.md | reviewed — required headings and names present |\n| .pan/drafts/*, .pan/specs/*, .pan/continues/* | not applicable — planning artifacts; PRD read as the requirement source |\n\nTest assertions checked, not only green runs: single-parse `readFileSpy` called once (claude-auth.test.ts:155); stamp-before-startAgent call order (`['writeClaudeLaunchAccount','startAgent']`); delivery spies on `deliverAgentMessage`/`sendKeys` never called and no `'operator'` cause; `mode & 0o777 === 0o600`; `JSON.stringify` of results and the persisted file contain no stub uuids; queue/cache tests use `vi.useFakeTimers()`; no `skipIf` or `.only` added.\n\n### Dimensions\n- **Correctness:** traced every launch path to `launchAgentPane` (spawn, resume, recovery, planning, conversation-runtime with `agentId: tmuxSession`, messaging fallback), so conversations and agents both get stamped; a restarted conversation gets a fresh stamp newer than its refusal and drops off the list. `stopAgent(..., 'system')` marks the state stopped, which `resumeAgent` accepts (`allowedAgentStatuses` includes `stopped`). Timestamp comparison is ISO-to-ISO. Queue keeps the first `queuedAt`, skips while a move runs, reschedules while non-empty, expires at 30 min. One spec-level defect (stale failure entries) noted above.\n- **Security:** both routes absent from ROUTE_SCOPES (admin only); POST refuses without trusted Origin or internal token; keys validated 1–100 non-empty strings. No uuid, email or token in responses, logs, or `claude-account-moves.json` (labels are titles/issue ids). Stamp and moves files written 0600. No `.credentials.json` read; nothing written to `~/.claude.json`. No keystroke/message delivery to stranded panes (only existing verbs).\n- **Performance:** 5 s shared cache plus in-flight sharing; agent list uses the live-name `skip`; per live Claude pane reads at most 64 KiB from each transcript end plus a tiny stamp file. Bounded for realistic pane counts. `~/.claude.json` parse remains mtime-cached.\n- **Requirements/UX:** banner renders nothing when empty, counts with singular/plural, Move button with spinner, Show sessions list with busy/failed suffixes, toasts and refetch. NonGoals respected: no change to plan-usage-affected.ts, spawn.ts, resume.ts or conversation-runtime.ts; launcher-generator touched only by the permitted fallback line; no new CLI/MCP verb; no /ws/rpc push.\n\n### Acceptance criteria\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1–3 sign-in identity, null, shared one parse | met | claude-auth.test.ts (run, green) |\n| 4 isSameClaudeAccount matrix | met | claude-account.test.ts |\n| 5–6, 8 refusal/owner evidence | met | claude-account.test.ts |\n| 7 stamp round-trip, 0600, null deletes | met | claude-account.test.ts |\n| 9–10 claudeLaunchEnv / startAgent env | met | launch-claude-account.test.ts |\n| 11 live /proc environ count | unverified | documented deviation; PRD fallback applied; env var confirmed in Claude Code binary |\n| 12–14 stamp before startAgent, codex none, throw non-fatal without uuid | met | launch-claude-account.test.ts |\n| 15–20 detection kinds, refused vs recovered, unstamped owner, move-failed, skip, no uuids, Herdr+tmux union | met | claude-account-sessions.test.ts |\n| 21–25 move verbs, exited error, resume-failed→move-failed retry, stop-failed, no delivery/operator cause | met | claude-account-sessions.test.ts |\n| 26–30 queue tick, 30-min expiry, persistence reload, queued reload, 0600 + no uuids | met | claude-account-sessions.test.ts |\n| 31–33 routes 200/403/400/409, matrix + scopes + telemetry gates | met | claude-account-sessions-route.test.ts, no-loss-matrix.test.ts, route-scopes.test.ts, telemetry-client-route.test.ts all run green |\n| 34–37 banner empty, message + button, POST + refetch, failed row | met | ClaudeAccountBanner.test.tsx (run, 6/6) |\n| 38–40 docs headings, changelog, lint:docs | met | harnesses.mdx section names the button and the env var; the DASHBOARD-ARCHITECTURE section contains the stamp path and both routes (3/3 grep hits); changelog has New/Fixed linking #6352; `npm run lint:docs` passed |\n\n## Verification\n- `npx vitest run` of claude-account, claude-auth, launcher-generator, launch-claude-account, claude-account-sessions-route, claude-account-sessions, no-loss-matrix tests: 7 files, 187 tests passed.\n- Frontend `npx vitest run src/components/ClaudeAccountBanner.test.tsx`: 6/6 passed.\n- `npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/contracts/telemetry-client-route.test.ts`: 2 files, 19 tests passed.\n- `npm run lint:docs`: passed (95 docs files, 105 published pages, 17 changelog entries).\n- `overdeck/test` status for this head: pass (\"Verification gate passed (typecheck+lint; tests run on CI)\").\n- CI on PR #6354 at aeac6e34: **test-shard (4/4) FAILED** — `delivery-no-loss-audit.test.ts` (blocking finding above; reproduced locally, deterministic). **test-shard (3/4) FAILED** — `conversation-lifecycle.test.ts > pollConversations on a Herdr host (PAN-3921) > keeps an active conversation whose Herdr agent is idle, and resurrects an ended one` (`mockMarkConversationRunning` not called with 'latched'); this PR does not touch conversation-lifecycle or `src/lib/overdeck/`, and the file passes locally at this HEAD, so it is treated as an unrelated flake (unverified on CI). Passed: build (22), lint, lint-group core/effect/skills/state, test-shard (2/4), clean install + server smoke, integrations, prompt-change trailer, mobile-android. Pending at review time: test-shard (1/4), test-e2e, bare-host-linux/macos.\n- `npm run lint:effect-diagnostics`: exit 0, \"Effect diagnostics guard passed (227 known findings; none new)\" — no `NEW:` lines.\n- Claude Code binary check: `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG`, `stored_login_refused` and `session-owner` all present in the installed `claude.exe`.\n- Full test suite not run (per role).\n\n## Scope Note\n- The blocker is a one-file test-snapshot update; everything else in the feature traced correctly and its own tests pass.\n- Please open a follow-up issue for the stale failure entry (spec defect in PRD WI-5 rule 8 / FR-6): a recovered or deleted session's failure row never clears and Move all cannot clear it.\n- The shard 3 conversation-lifecycle failure looks like a pre-existing flake unrelated to this PR; if it recurs on the next CI run, it needs its own issue.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6352/.pan/review/agent-pan-6352-review-aeac6e34/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6352 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 3,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-09T21:22:38Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6352 (PR #6354)\n\nCodeRabbit posted 8 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4863835382 · .pan/drafts/PAN-6352.md:283 [Major]: Keep queued moves when discovery is unavailable.\n  https://github.com/eltmon/overdeck/pull/6354#discussion_r4863835382\n- Thread 4863835416 · src/dashboard/frontend/src/App/AppChrome.tsx:106 [Major]: Update the AppChrome test mocks for the new query-dependent leaf.\n  https://github.com/eltmon/overdeck/pull/6354#discussion_r4863835416\n- Thread 4863835431 · src/dashboard/server/routes/claude-account-sessions.ts:30 [Major]: Reject malformed JSON instead of moving every session.\n  https://github.com/eltmon/overdeck/pull/6354#discussion_r4863835431\n- Thread 4863835444 · src/dashboard/server/services/claude-account-sessions.ts:290 [Major]: Check harness liveness before adding conversation-inventory names.\n  https://github.com/eltmon/overdeck/pull/6354#discussion_r4863835444\n- Thread 4863835461 · src/dashboard/server/services/claude-account-sessions.ts:429 [Major]: Move all can stop a session that became busy after the scan.\n  https://github.com/eltmon/overdeck/pull/6354#discussion_r4863835461\n- Thread 4863835477 · src/dashboard/server/services/claude-account-sessions.ts:441 [Major]: Check transcript resumability before closing a session.\n  https://github.com/eltmon/overdeck/pull/6354#discussion_r4863835477\n- Thread 4863835488 · src/dashboard/server/services/claude-account-sessions.ts:460 [Major]: Record per-session exceptions after partial progress.\n  https://github.com/eltmon/overdeck/pull/6354#discussion_r4863835488\n- Thread 4863835502 · src/lib/terminal-backends/launch.ts:228 [Major]: Publish the account stamp only after the launch owns the name.\n  https://github.com/eltmon/overdeck/pull/6354#discussion_r4863835502\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6354/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6352 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6354 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-09T21:55:44Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6352\n\nPull request: https://github.com/eltmon/overdeck/pull/6354 (head `5c622a84`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/148692500164/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/48412686567/job/148692500164  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/contract-gates-table.test.ts\u001b[2m > \u001b[22mscripts/contract-gates.json\u001b[2m > \u001b[22mparses to ok: true with exactly the four overdeck rows\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/contract-gates-table.test.ts\u001b[2m > \u001b[22mscripts/contract-gates.json\u001b[2m > \u001b[22mparses to ok: true with exactly the four overdeck rows\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ 'telemetry-docs', …(4) ] to deeply equal [ 'telemetry-docs', …(3) ]\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[2m  [\u001b[22m\n\u001b[2m    \"telemetry-docs\",\u001b[22m\n\u001b[2m    \"react-compiler-coverage\",\u001b[22m\n\u001b[2m    \"slash-command-manifest\",\u001b[22m\n\u001b[2m    \"http-route-lists\",\u001b[22m\n\u001b[31m+   \"delivery-no-loss-audit\",\u001b[39m\n\u001b[2m  ]\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/contract-gates-table.test.ts:\u001b[2m15:45\u001b[22m\u001b[39m\n    \u001b[90m 13|\u001b[39m     \u001b[34mexpect\u001b[39m(table\u001b[33m.\u001b[39mok)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[35mtrue\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 14|\u001b[39m     \u001b[35mif\u001b[39m (\u001b[33m!\u001b[39mtable\u001b[33m.\u001b[39mok) \u001b[35mthrow\u001b[39m \u001b[35mnew\u001b[39m \u001b[33mError\u001b[39m(\u001b[32m'unreachable'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 15|\u001b[39m     \u001b[34mexpect\u001b[39m(table\u001b[33m.\u001b[39mrows\u001b[33m.\u001b[39m\u001b[34mmap\u001b[39m((row) \u001b[33m=>\u001b[39m row\u001b[33m.\u001b[39mid))\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m([\n    \u001b[90m   |\u001b[39m                                             \u001b[31m^\u001b[39m\n    \u001b[90m 16|\u001b[39m       \u001b[32m'telemetry-docs'\u001b[39m\u001b[33m,\u001b[39m\n    \u001b[90m 17|\u001b[39m       \u001b[32m'react-compiler-coverage'\u001b[39m\u001b[33m,\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/contract-gates-table.test.ts\u001b[2m > \u001b[22mscripts/contract-gates.json\u001b[2m > \u001b[22mmaps changed files to the rows WI-2 specifies\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/contract-gates-table.test.ts\u001b[2m > \u001b[22mscripts/contract-gates.json\u001b[2m > \u001b[22mmaps ch\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m906 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (908)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}

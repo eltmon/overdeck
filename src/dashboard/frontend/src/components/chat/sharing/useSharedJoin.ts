@@ -121,7 +121,7 @@ export function commandRefusalText(reason: SharedCommandRefusal | undefined): st
     case 'not_connected':
       return 'The host is not connected to the share service.';
     case 'invalid_prompt':
-      return 'Prompts cannot be empty or start with /, ! or #.';
+      return 'Prompts cannot be empty, start with /, ! or #, or contain control characters.';
     case 'too_long':
       return 'Prompts can be at most 8,000 characters.';
     case 'queue_full':

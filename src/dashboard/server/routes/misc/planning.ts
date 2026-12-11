@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/unstable/http';
 
 import { ensureAutoApproveHookReady } from '../../../../lib/agents/hook-readiness.js';
 import { ensureSessionContextBriefingFile } from '../../../../lib/briefing-freshness.js';
@@ -20,7 +20,7 @@ import { extractTeamPrefix, findProjectByTeam } from '../../../../lib/projects.j
 import { loadRemoteAgentState } from '../../../../lib/remote/remote-agents.js';
 import { getAgentState, saveAgentStateSync } from '../../../../lib/agents/agent-state.js';
 import { deliverAgentMessage } from '../../../../lib/agents/delivery.js';
-import { isAlive, isConfirmedDead } from '../../../../lib/agents/liveness.js';
+import { isAlive, isConfirmedDead, isLiveOnRecordEvidence } from '../../../../lib/agents/liveness.js';
 import { closeAgentPane, closeAgentPaneDetailed, launchAgentPane } from '../../../../lib/terminal-backends/launch.js';
 import { resizeWindow } from '../../../../lib/tmux.js';
 import { findPlan, readPlan } from '../../../../lib/xbrief/io.js';
@@ -34,6 +34,7 @@ import {
   readJsonBody,
 } from './shared.js';
 import { writeLauncherScriptAtomic } from '../../../../lib/agents/launcher-write.js';
+import { ensureOnCurrentClaudeAccount } from '../../../../lib/claude-account-use.js';
 
 const PLANNING_FINISHED_STATUSES = new Set(['proposed', 'approved', 'pending', 'running', 'completed', 'blocked']);
 
@@ -77,17 +78,29 @@ async function plannerIsLive(sessionName: string): Promise<boolean> {
   return !isConfirmedDead(verdict) || plannerIsLaunching(sessionName);
 }
 
+/**
+ * Evidence-gated existence check for the status route (PAN-6316): an
+ * indeterminate probe is not, by itself, a session. It counts only when the
+ * planner's own agent record says it is starting or running — unlike
+ * `plannerIsLive`, which the message route's relaunch guard needs to keep
+ * reading an indeterminate probe as live so it never double-launches.
+ */
+async function plannerSessionExists(sessionName: string): Promise<boolean> {
+  const verdict = await isAlive(sessionName).catch(
+    () => ({ alive: false, reason: 'runtime-indeterminate' }) as const,
+  );
+  if (plannerIsLaunching(sessionName)) return true;
+  return isLiveOnRecordEvidence(verdict, getAgentState(sessionName)?.status);
+}
+
 // ─── Route: GET /api/planning/:issueId/status ────────────────────────────────
 
 const getPlanningStatusRoute = HttpRouter.add(
   'GET',
   '/api/planning/:issueId/status',
   Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const url = new URL(request.url, 'http://localhost');
-    const parts = url.pathname.split('/');
-    // /api/planning/:issueId/status → parts[3] = issueId
-    const issueId = parts[3] || '';
+    // PAN-6231: the id is the router's matched param, never re-parsed from the raw path.
+    const issueId = (yield* HttpRouter.params)['issueId'] ?? '';
     const sessionName = `planning-${issueId.toLowerCase()}`;
     const issueLower = issueId.toLowerCase();
     const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
@@ -99,14 +112,16 @@ const getPlanningStatusRoute = HttpRouter.add(
         const remoteState = loadRemoteAgentState(sessionName);
         const isRemote = !!remoteState;
         const vmName = remoteState?.vmName ?? '';
-        // Review of #3992 (M1): the liveness oracle, on this host's backend — not
-        // "a pane exists". A finished planner leaves its Herdr pane behind (and
-        // may leave an `exited` agent record), and that residue is not an active
-        // session. The same predicate gates the message route, so the dialog and
-        // the relaunch decision agree. A probe that could not answer is treated
-        // as live, never as a finished planner. A starting planner already runs
-        // its launcher in the pane, so the oracle reports it too.
-        const plannerLive = isRemote ? false : await plannerIsLive(sessionName);
+        // Review of #3992 (M1), revised for PAN-6316: the liveness oracle, on
+        // this host's backend — not "a pane exists". A finished planner leaves
+        // its Herdr pane behind (and may leave an `exited` agent record), and
+        // that residue is not an active session. A probe that could not answer
+        // is evidence-gated here: it counts as a session only when the
+        // planner's own agent record says starting or running, so a transient
+        // probe outage on an issue with no planner never shows a fake live
+        // session. A starting planner already runs its launcher in the pane,
+        // so the oracle reports it too.
+        const plannerLive = isRemote ? false : await plannerSessionExists(sessionName);
 
         const panDir = join(workspacePath, PAN_DIRNAME);
         const panContinueFile = join(panDir, PAN_CONTINUE_FILENAME);
@@ -171,11 +186,8 @@ const postPlanningMessageRoute = HttpRouter.add(
   'POST',
   '/api/planning/:issueId/message',
   Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const url = new URL(request.url, 'http://localhost');
-    const parts = url.pathname.split('/');
-    // /api/planning/:issueId/message → parts[3] = issueId
-    const issueId = parts[3] || '';
+    // PAN-6231: the id is the router's matched param, never re-parsed from the raw path.
+    const issueId = (yield* HttpRouter.params)['issueId'] ?? '';
     const sessionName = `planning-${issueId.toLowerCase()}`;
     const issueLower = issueId.toLowerCase();
 
@@ -229,6 +241,11 @@ const postPlanningMessageRoute = HttpRouter.add(
         const paneAlive = isRemote ? false : await plannerIsLive(sessionName);
 
         if (paneAlive) {
+          // PAN-6360 trigger 1: a planner still on the old Claude account moves first; a failed move delivers nothing.
+          const accountMove = await ensureOnCurrentClaudeAccount(sessionName, 'composer');
+          if (accountMove.outcome === 'failed') {
+            return jsonResponse({ error: `Not delivered: moving the planner to the current Claude account failed: ${accountMove.error}` }, { status: 502 });
+          }
           const delivery = await deliverAgentMessage(sessionName, message, 'planning user message');
           if (!delivery.ok) {
             throw new Error(delivery.failure ?? `delivery via ${delivery.path} failed`);
@@ -447,11 +464,8 @@ const deletePlanningSessionRoute = HttpRouter.add(
   'DELETE',
   '/api/planning/:issueId',
   Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const url = new URL(request.url, 'http://localhost');
-    const parts = url.pathname.split('/');
-    // /api/planning/:issueId → parts[3] = issueId
-    const issueId = parts[3] || '';
+    // PAN-6231: the id is the router's matched param, never re-parsed from the raw path.
+    const issueId = (yield* HttpRouter.params)['issueId'] ?? '';
     const sessionName = `planning-${issueId.toLowerCase()}`;
 
     return yield* Effect.promise(async () => {

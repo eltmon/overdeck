@@ -1,10 +1,12 @@
 import { useCallback, useRef, useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileX, Globe, Loader2, MoreHorizontal, Pencil, Square, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Conversation } from '../../CommandDeck/ConversationList';
 import { updateConversationTitle } from '../../CommandDeck/ConversationList';
 import type { useConversationMutations } from '../../CommandDeck/useConversationMutations';
+import { describeConversationProject } from '../../CommandDeck/projectsData';
+import { fetchRegisteredProjects } from '../../CommandDeck/UnknownProjectState';
 import { ViewToggle } from '../../shared/ViewToggle';
 import { isNativeShell } from '../../../lib/nativeShell';
 import { useEditorOpenFavoriteShortcut } from '../../../lib/keybindings';
@@ -14,6 +16,8 @@ import { ConversationHeaderMenu } from './ConversationHeaderMenu';
 import { ConversationStatusLine } from './ConversationStatusLine';
 import { HeaderDockButtons, StageHeaderChanges, type HeaderChanges } from './headerChanges';
 import { useStageDeck } from '../../Stage/StageDeckContext';
+import { SkillsButton } from '../../skills/SkillsButton';
+import { BookmarksButton } from '../bookmarks/BookmarksButton';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 
 export interface ConversationHeaderProps {
@@ -67,6 +71,11 @@ export function ConversationHeader({
   onToggleSubagents,
 }: ConversationHeaderProps) {
   const queryClient = useQueryClient();
+  // PAN-6385: three-state project value (D-8) — undefined while registered
+  // projects have no array data (loading, refused, or failed), so the header
+  // shows no project part rather than a false "No project".
+  const { data: registeredProjects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
+  const project = Array.isArray(registeredProjects) ? describeConversationProject(conversation, registeredProjects) : undefined;
   const native = isNativeShell(); // The phone app (PAN-4837): hide what its phone token cannot do.
   // ⌘⇧O / Ctrl+Shift+O opens the folder in the favorite editor with the ⋯ menu closed (D1-5).
   useEditorOpenFavoriteShortcut(native || conversation.origin === 'linked' || conversation.origin === 'vault' ? null : (conversation.cwd ?? null));
@@ -239,6 +248,16 @@ export function ConversationHeader({
             </span>
           )}
           {changes && <HeaderDockButtons changes={changes} />}
+          {/* PAN-6239 FR-1: the Skills button; an agent view targets the agent, others the conversation. */}
+          {conversation.id > 0 && conversation.origin !== 'linked' && conversation.origin !== 'vault' && (
+            <SkillsButton
+              target={
+                agentId
+                  ? { kind: 'agent', id: agentId, label: conversation.title ?? conversation.name }
+                  : { kind: 'conversation', name: conversation.name, label: conversation.title ?? conversation.name }
+              }
+            />
+          )}
           {/* PAN-6038 D-13: the conversation's own browser, beside it. Only in a Stage. */}
           {deck?.openBrowserBeside && (
             <button
@@ -251,6 +270,8 @@ export function ConversationHeader({
               <span>Browser</span>
             </button>
           )}
+
+          <BookmarksButton />
 
           {/* Overflow menu — long-tail / prefs / config / destructive */}
           <div className={styles.headerMenuWrap}>
@@ -290,7 +311,7 @@ export function ConversationHeader({
       </div>
 
       {/* Row 2 — read-only metadata */}
-      <ConversationStatusLine conversation={conversation} status={status} native={native} changes={changes} />
+      <ConversationStatusLine conversation={conversation} status={status} native={native} changes={changes} project={project} />
     </>
   );
 

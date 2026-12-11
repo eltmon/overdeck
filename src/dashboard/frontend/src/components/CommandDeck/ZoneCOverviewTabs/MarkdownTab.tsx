@@ -10,10 +10,13 @@
  * rehype-sanitize/rehype-harden pipeline runs before the `a` component.
  * A leading YAML front matter block is split off and rendered as a
  * key/value list above the content instead of falling through to
- * ChatMarkdown as body text (PAN-5427). Raw HTML in a located preview (a
+ * ChatMarkdown as body text (PAN-5427); `frontMatter="hidden"` drops that
+ * list for a host that renders its own header (the wiki tab, PAN-6388). Raw HTML in a located preview (a
  * centred README logo, <details>, <kbd>) renders as HTML after
  * rehype-sanitize; relative image paths load through the explorer
- * download route (PAN-5430).
+ * download route (PAN-5430). Bodies render as a document (PAN-6382):
+ * markdown up to ChatMarkdown's LARGE_DOCUMENT_CHARS, not the
+ * 50,000-character chat guard.
  */
 
 import { Fragment } from 'react';
@@ -27,9 +30,17 @@ interface MarkdownTabProps {
   isLoading?: boolean;
   emptyLabel?: string;
   docLocation?: { rootId: string; path: string };
+  /** 'hidden' drops the front matter list: the host renders its own header (PAN-6388 D7). */
+  frontMatter?: 'list' | 'hidden';
 }
 
-export function MarkdownTab({ body, isLoading, emptyLabel = 'No content available.', docLocation }: MarkdownTabProps) {
+export function MarkdownTab({
+  body,
+  isLoading,
+  emptyLabel = 'No content available.',
+  docLocation,
+  frontMatter = 'list',
+}: MarkdownTabProps) {
   if (isLoading) {
     return (
       <div
@@ -56,9 +67,9 @@ export function MarkdownTab({ body, isLoading, emptyLabel = 'No content availabl
       data-testid="markdown-tab"
       style={{ padding: 16, fontSize: 13, lineHeight: 1.55 }}
     >
-      {entries.length > 0 ? <FrontMatterList entries={entries} /> : null}
+      {entries.length > 0 && frontMatter !== 'hidden' ? <FrontMatterList entries={entries} /> : null}
       {content.trim() !== '' ? (
-        <ChatMarkdown text={content} cwd={undefined} docLocation={docLocation} {...(docLocation ? { useStreamdown: false } : {})} />
+        <ChatMarkdown text={content} cwd={undefined} variant="document" docLocation={docLocation} {...(docLocation ? { useStreamdown: false } : {})} />
       ) : null}
     </div>
   );

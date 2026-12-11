@@ -37,7 +37,7 @@ import { mcpOAuthService, type McpOAuthService } from '../../../lib/mcp/oauth-se
 import { publicMcpRelayHostname } from '../../../lib/mcp/public-mcp.js';
 import { triggerFunnelBaseUrl } from '../../../lib/triggers/setup.js';
 import { jsonResponse } from '../http-helpers.js';
-import { publicIngressOf } from '../public-ingress.js';
+import { publicClientIp, publicIngressOf } from '../public-ingress.js';
 import { httpHandler } from './http-handler.js';
 import { getHeaderFromMap, getTrustedOrigins, type HeaderMap } from './origin-validation.js';
 
@@ -81,7 +81,8 @@ export function issuerFor(request: HttpServerRequest.HttpServerRequest): string 
   const relayHostname = publicMcpRelayHostname();
   return resolveIssuer({
     funnel: ingress === 'funnel',
-    relay: ingress === 'relay',
+    // PAN-6240: a gateway request gets the machine's own relay issuer too.
+    relay: ingress === 'relay' || ingress === 'gateway',
     relayBase: relayHostname ? `https://${relayHostname}` : null,
     hostHeaders: [getHeaderFromMap(headers, 'host'), getHeaderFromMap(headers, 'x-forwarded-host')],
     trustedOrigins,
@@ -141,7 +142,9 @@ export function makeMcpOAuthRouteLayer(deps: McpOAuthRouteDeps) {
     } catch {
       return invalid('the body must be valid JSON');
     }
-    const result = yield* Effect.promise(() => deps.service.registerClient(body));
+    // PAN-6240 D-8: a client registered through the shared address's gateway is bound to it.
+    const viaGateway = publicIngressOf(request) === 'gateway';
+    const result = yield* Effect.promise(() => deps.service.registerClient(body, viaGateway ? { ingress: 'gateway' } : undefined));
     return result.ok
       ? jsonResponse(result.body, { status: 201, headers: NO_STORE })
       : refuse(result.status, result.body, body);
@@ -149,7 +152,8 @@ export function makeMcpOAuthRouteLayer(deps: McpOAuthRouteDeps) {
 
   const authorizeRoute = HttpRouter.add('GET', '/oauth/mcp/authorize', httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const outcome = yield* Effect.promise(() => deps.service.authorize(queryOf(request)));
+    // PAN-6240 D-16: the standing approval needs the request itself to arrive over gateway ingress.
+    const outcome = yield* Effect.promise(() => deps.service.authorize(queryOf(request), { ingress: publicIngressOf(request), clientIp: publicClientIp(request) }));
     if (outcome.kind === 'redirect') {
       return HttpServerResponse.empty({ status: 302, headers: { Location: outcome.location, 'Cache-Control': 'no-store' } });
     }
@@ -157,7 +161,14 @@ export function makeMcpOAuthRouteLayer(deps: McpOAuthRouteDeps) {
     if (outcome.kind === 'error-page') {
       return htmlResponse(renderOAuthErrorPage(outcome.message), 400, { 'Content-Security-Policy': authorizePageCsp(nonce) });
     }
-    const html = renderAuthorizePage({ nonce, requestId: outcome.requestId, clientName: outcome.clientName, redirectHost: outcome.redirectHost, approvalCode: outcome.approvalCode });
+    const html = renderAuthorizePage({
+      nonce,
+      requestId: outcome.requestId,
+      clientName: outcome.clientName,
+      redirectHost: outcome.redirectHost,
+      approvalCode: outcome.approvalCode,
+      sharedAddress: outcome.sharedAddress,
+    });
     return htmlResponse(html, 200, { 'Content-Security-Policy': authorizePageCsp(nonce) });
   })));
 

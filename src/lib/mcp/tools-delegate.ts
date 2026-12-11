@@ -11,6 +11,7 @@ import { isOk, jsonResult, optionalInteger, type OverdeckTool, requiredString, r
 
 const delegateTask: OverdeckTool = {
   name: 'delegate_task',
+  title: 'Delegate task to worker',
   description:
     'Start a worker agent on your issue to do a task in the background, here or on another machine; you are its parent. Then call task_wait with the workerId. For a quick same-harness subtask use your own subagent tool.',
   scope: 'operate',
@@ -38,6 +39,7 @@ const delegateTask: OverdeckTool = {
 
 const taskWait: OverdeckTool = {
   name: 'task_wait',
+  title: 'Wait for worker report',
   description:
     'Wait up to 50 s for one of your workers to report. Answers done with the report, ended when it stopped without one, or running with next: call next again. Never sleep or poll. Pass afterSeq (the seq you consumed) for its next report.',
   scope: 'read:state',
@@ -62,6 +64,7 @@ const taskWait: OverdeckTool = {
 
 const listWorkers: OverdeckTool = {
   name: 'list_workers',
+  title: 'List workers',
   description: 'List your workers, on this machine or another, with their state, idle time and newest report (seq, time and status).',
   scope: 'read:state',
   audience: 'agent',
@@ -73,6 +76,7 @@ const listWorkers: OverdeckTool = {
 
 const taskStatus: OverdeckTool = {
   name: 'task_status',
+  title: 'Get worker status',
   description: 'One of your workers: its state, idle time, where it runs and its newest report (seq, time and status). Read the report itself with task_wait.',
   scope: 'read:state',
   audience: 'agent',
@@ -90,6 +94,7 @@ const taskStatus: OverdeckTool = {
 
 const taskCancel: OverdeckTool = {
   name: 'task_cancel',
+  title: 'Cancel worker',
   description: 'Stop one of your workers, on this machine or another. Its reports so far stay readable with task_wait.',
   scope: 'operate',
   audience: 'agent',

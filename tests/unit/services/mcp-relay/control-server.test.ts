@@ -57,7 +57,7 @@ let harness: Harness;
 let server: tls.Server;
 const clients: WebSocket[] = [];
 
-async function setup(limits: RelayLimits = DEFAULT_LIMITS): Promise<void> {
+async function setup(limits: RelayLimits = DEFAULT_LIMITS, extra: { gateway?: boolean } = {}): Promise<void> {
   const ca = await makeTestCa();
   const cert = await ca.issue([CONTROL_HOST]);
   const scheduler = new ManualScheduler();
@@ -68,7 +68,7 @@ async function setup(limits: RelayLimits = DEFAULT_LIMITS): Promise<void> {
     log: () => {},
     randomId: () => randomBytes(16).toString('hex'),
   });
-  const control = createControlServer({ registry, ticketKey, limits, scheduler, log: () => {} });
+  const control = createControlServer({ registry, ticketKey, limits, scheduler, log: () => {}, ...extra });
   const handedOver: Promise<void>[] = [];
   let signal: () => void = () => {};
   handedOver.push(new Promise<void>((resolve) => (signal = resolve)));
@@ -276,5 +276,43 @@ describe('control server (PAN-5491 W-9)', () => {
     harness.scheduler.fireDue(10_000);
     await closed;
     expect(socket.destroyed).toBe(true);
+  });
+});
+
+describe('control server account, shared declaration and gateway flag (PAN-6243 WI-1)', () => {
+  it('sends ready without a gateway key when the gateway is off', async () => {
+    const client = await helloTunnel(HOST_A);
+    expect(client.frames[0]).toBe(`{"type":"ready","hostname":"${HOST_A}"}`);
+  });
+
+  it('sends gateway:true in every ready frame when the gateway runs', async () => {
+    await teardown();
+    await setup(DEFAULT_LIMITS, { gateway: true });
+    const client = connect('/v1/tunnel');
+    await client.opened;
+    const ready = client.nextFrame();
+    client.ws.send(JSON.stringify({ type: 'hello', v: 1, ticket: await harness.ticket(HOST_A) }));
+    expect(await ready).toEqual({ type: 'ready', hostname: HOST_A, gateway: true });
+    expect(client.frames[0]).toBe(`{"type":"ready","hostname":"${HOST_A}","gateway":true}`);
+  });
+
+  it('keeps the ticket account and the hello shared declaration on the tunnel', async () => {
+    const shared = connect('/v1/tunnel');
+    await shared.opened;
+    const ready = shared.nextFrame();
+    shared.ws.send(JSON.stringify({ type: 'hello', v: 1, ticket: await harness.ticket(HOST_A), shared: { label: 'Studio Mac' } }));
+    expect(await ready).toEqual({ type: 'ready', hostname: HOST_A });
+    await helloTunnel(HOST_B);
+    expect(harness.registry.sharedTunnelsFor('user-1')).toEqual([{ hostname: HOST_A, label: 'Studio Mac' }]);
+    expect(harness.registry.tunnelFor(HOST_B)).toEqual({ userId: 'user-1', shared: null });
+    expect(harness.registry.sharedTunnelsFor('user-2')).toEqual([]);
+  });
+
+  it('refuses a refresh ticket for another account with bad_ticket and 1008', async () => {
+    const client = await helloTunnel(HOST_A);
+    client.ws.send(JSON.stringify({ type: 'refresh', ticket: await harness.ticket(HOST_A, { userId: 'user-2' }) }));
+    expect(await client.closed).toEqual({ code: 1008, reason: 'bad_ticket' });
+    expect(client.frames.at(-1)).toBe('{"type":"error","code":"bad_ticket"}');
+    expect(harness.registry.tunnelCount()).toBe(0);
   });
 });

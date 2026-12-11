@@ -1,0 +1,428 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-09T23:02:42Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6357: Dashboard sends no $pageview, so PostHog's stock dashboards and active-user charts read 0",
+    "updated": "2026-12-09T23:07:20.777Z"
+  },
+  "plan": {
+    "id": "pan-6357",
+    "title": "Dashboard sends no $pageview, so PostHog's stock dashboards and active-user charts read 0",
+    "status": "running",
+    "uid": "facad6e8-33fa-4750-9631-900bc6572dd0",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-09T23:02:42Z",
+    "updated": "2026-12-09T23:07:20.777Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6357",
+        "label": "PAN-6357",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6357.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "telemetry",
+      "posthog",
+      "dashboard",
+      "frontend",
+      "privacy"
+    ],
+    "narratives": {
+      "Problem": "The dashboard frontend sets capture_pageview: false (src/dashboard/frontend/src/lib/telemetry.ts initOptions), so PostHog receives no $pageview and its stock dashboards, Web Analytics and active-user insights read 0. The automatic pageview must stay off because it carries the real URL, and dashboard URLs hold issue IDs, project names and conversation IDs. Separately, setActiveTab in App.tsx skips dashboard_tab_viewed for the loop and bots tabs because the contract's dashboard_tab domain lacks them.",
+      "Proposal": "Add a browser-door function capturePageview(tab: TelemetryDashboardTab) that sends posthog.capture('$pageview', { tab }) under the same consent and test-mode checks as capture(), with a single last-write-wins slot that holds a pageview requested before consent is known and sends it on the first 'on' answer (cleared on every 'off' path). Make the before_send sanitizer also delete the SDK-added title from $pageview events. Call capturePageview from setActiveTab beside dashboard_tab_viewed and once on first load from a mount effect. Append loop and bots to the dashboard_tab domain (contract + docs row together) and drop the App.tsx skip. Document the manual pageview in docs/TELEMETRY.md and configuration/telemetry.mdx and add changelog.d/pan-6357.md. Full detail with before/after snippets: .pan/drafts/PAN-6357.md.",
+      "NonGoals": "- The phone app (/m routes, MobileApp) must not send $pageview.\n- capture_pageview stays false; no autocapture, no $pageleave, no session replay.\n- No new telemetry at the seven direct setActiveTabState call sites in App.tsx (project created, simple-mode issue route, issue route, workspace select, new workspace, project rail select, browser back/forward); both tab events stay uncounted there.\n- No change to the $host property every browser event already carries.\n- $pageview is not added to TELEMETRY_EVENT_NAMES or TELEMETRY_EVENT_CATALOG.\n- No server-side or CLI telemetry change.\n- No change to the sanitizer's handling of events other than $pageview."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Send $pageview in setActiveTab beside dashboard_tab_viewed plus once on first load, not from an effect on activeTab state.",
+        "rationale": "The issue names this mechanism and it meets the goal; it keeps both tab events counting the same views. The seven direct setActiveTabState sites are a pre-existing gap for dashboard_tab_viewed too, recorded as a NonGoal."
+      },
+      {
+        "summary": "Keep $pageview out of the telemetry contract's event list; type its property with TelemetryDashboardTab.",
+        "rationale": "telemetry-docs.test.ts parses event rows with [a-z_]+ and asserts the documented count equals TELEMETRY_EVENT_NAMES.length, so a $pageview catalog entry could never be documented; a $pageview row is ignored by both regexes (verified with node)."
+      },
+      {
+        "summary": "Hold a pageview requested before consent in one last-write-wins slot, flushed on 'on', cleared on 'off'.",
+        "rationale": "initTelemetry() is async, so consent is 'unknown' at App mount and a first-load capture would be dropped; one slot mirrors pendingExceptions, absorbs StrictMode's double mount, and reports the tab the user is on when consent resolves."
+      },
+      {
+        "summary": "Strip the SDK-added title property from $pageview in before_send.",
+        "rationale": "posthog-js 1.434.13 copies document.title onto every $pageview; today it is the constant 'Overdeck', but the issue promises the pageview carries only tab, and a future dynamic title could name an issue or project."
+      },
+      {
+        "summary": "Append loop and bots to the end of the dashboard_tab domain.",
+        "rationale": "Appending changes no existing value's position; the docs domain row must list values in the same order for the drift test."
+      },
+      {
+        "summary": "Verify App.tsx wiring by diff-readable acceptance criteria, test behaviour at the door.",
+        "rationale": "lint-source-introspection rejects new tests that read source text, and rendering the whole App in a unit test is out of proportion for two call sites."
+      }
+    ],
+    "items": [
+      {
+        "id": "domain-loop-bots",
+        "title": "Count loop and bots in the dashboard_tab domain",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-09T23:02:42Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6357",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/frontend/src/App.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/telemetry-docs.test.ts tests/unit/contracts/telemetry-schema.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "telemetry-docs.test.ts and telemetry-schema.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. (1) In packages/contracts/src/telemetry.ts TELEMETRY_PROPERTY_DOMAINS.dashboard_tab (search `dashboard_tab: [`), append \"loop\", \"bots\" after \"workspace\". (2) In docs/TELEMETRY.md the domain row starting | `dashboard_tab` | `home`, append , `loop`, `bots` after `workspace` (same order). (3) In src/dashboard/frontend/src/App.tsx setActiveTab, delete the two-line PAN-6143/PAN-6218 comment and replace `if (nextTab !== 'loop' && nextTab !== 'bots') capture('dashboard_tab_viewed', { tab: nextTab });` with `capture('dashboard_tab_viewed', { tab: nextTab });`. Commit all three together so the telemetry docs gate never goes red."
+        },
+        "items": [
+          {
+            "id": "domain-loop-bots.ac1",
+            "title": "Given the contract, when TELEMETRY_PROPERTY_DOMAINS.dashboard_tab is read, then it ends with \"workspace\", \"loop\", \"bots\" and the docs/TELEMETRY.md dashboard_tab row ends with `workspace`, `loop`, `bots`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "domain-loop-bots.ac2",
+            "title": "When `npx vitest run tests/unit/telemetry-docs.test.ts` runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "domain-loop-bots.ac3",
+            "title": "Given App.tsx setActiveTab, then it contains no `nextTab !== 'loop'` guard and calls capture('dashboard_tab_viewed', { tab: nextTab }) unconditionally, and `npm run typecheck` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sanitize-pageview-title",
+        "title": "Strip the SDK-added title from $pageview in before_send",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-09T23:02:42Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6357",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/telemetry.ts",
+            "src/dashboard/frontend/src/lib/__tests__/telemetry.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/telemetry.test.ts"
+          ],
+          "expected_outputs": [
+            "telemetry.test.ts passes, including the new $pageview sanitizer test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In sanitizePostHogEvent (src/dashboard/frontend/src/lib/telemetry.ts), after `const properties = sanitizeBrowserProperties(event.properties) ?? {};` add a PAN-6357 comment and `if (event.event === '$pageview') delete properties.title;`. Add the test 'strips the URL, path, referrer and title that the SDK adds to a $pageview (PAN-6357)' with the exact fixture in the PRD (tab, title, $current_url, $pathname, $prev_pageview_pathname, $referrer, $referring_domain, $pageview_id) and a second assertion that a non-$pageview event keeps a title property."
+        },
+        "items": [
+          {
+            "id": "sanitize-pageview-title.ac1",
+            "title": "Given a $pageview event carrying tab, title, $current_url, $pathname, $prev_pageview_pathname, $referrer, $referring_domain and $pageview_id, when before_send runs, then the returned properties equal exactly { tab, $pageview_id }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sanitize-pageview-title.ac2",
+            "title": "Given that sanitized $pageview, then JSON.stringify of the result contains none of PAN-2599, private-repo, private-conversation-id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sanitize-pageview-title.ac3",
+            "title": "Given a non-$pageview event with a title property, when before_send runs, then the title property is preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pageview-door",
+        "title": "Add the capturePageview door with a consent-pending slot",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T23:02:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6357",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "app-pageview-wiring"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/telemetry.ts",
+            "src/dashboard/frontend/src/lib/__tests__/telemetry.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/telemetry.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "telemetry.test.ts passes, including the capturePageview (PAN-6357) describe block",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In src/dashboard/frontend/src/lib/telemetry.ts: import type TelemetryDashboardTab from @overdeck/contracts; add `let pendingPageviewTab: TelemetryDashboardTab | null = null;`; add sendPageview(tab) (posthog.capture('$pageview', { tab }) in try/catch) and flushPendingPageview(); in initTelemetryFromConfig clear the slot in the effectiveEnabled-false branch and the identity-mismatch branch, and call flushPendingPageview() right after flushPendingExceptions() in both 'on' branches (after registerSuperProperties); clear the slot in disableTelemetry; export capturePageview(tab) that returns in test mode, sends when consent is 'on', stores the tab when consent is 'unknown', and drops it when 'off'. Leave capture_pageview: false unchanged. Add the six tests listed in the PRD under describe('capturePageview (PAN-6357)'), each stubbing MODE to 'production' after import (except the test-mode test). No timers are needed; if one ever is, use vi.useFakeTimers()."
+        },
+        "items": [
+          {
+            "id": "pageview-door.ac1",
+            "title": "Given consent on, when capturePageview('pipeline') runs, then posthog.capture is called once with ('$pageview', { tab: 'pipeline' }) and the properties object's only key is tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pageview-door.ac2",
+            "title": "Given capturePageview('home') then capturePageview('pipeline') before init, when the first 'on' answer arrives, then exactly one $pageview with { tab: 'pipeline' } is sent, after posthog.register",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pageview-door.ac3",
+            "title": "Given telemetry off (effectiveEnabled false or disableTelemetry()), when capturePageview runs or a queued pageview exists and consent later turns on, then no $pageview is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pageview-door.ac4",
+            "title": "Given MODE 'test', when capturePageview runs with consent on, then posthog.capture is not called; given the SDK throws, then capturePageview returns without throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pageview-door.ac5",
+            "title": "Given initTelemetryFromConfig runs fresh, then initOptions still has capture_pageview: false (the existing test asserting it passes unchanged)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "app-pageview-wiring",
+        "title": "Send $pageview from setActiveTab and once on first load",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-09T23:02:42Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6357",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npx eslint src/dashboard/frontend/src/App.tsx --no-inline-config",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "eslint reports no errors for App.tsx",
+            "reactCompilerCoverage --check exits 0 (App.tsx skip count not raised)",
+            "lint-file-size passes with App.tsx at or under 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In src/dashboard/frontend/src/App.tsx: change line 4 to `import { capture, capturePageview } from './lib/telemetry';`; in setActiveTab add `capturePageview(nextTab);` on the line right after `capture('dashboard_tab_viewed', { tab: nextTab });`; directly after the setActiveTab useCallback add `// PAN-6357: setActiveTab does not run on first load; count the initial tab once.` then `const initialTabRef = useRef(activeTab);` and `useEffect(() => { capturePageview(initialTabRef.current); }, []);`. No eslint-disable comment (lint runs with --no-inline-config). The effect sits after App's /m phone early returns, so MobileApp sends nothing. Do not add pageviews at the direct setActiveTabState call sites (NonGoal)."
+        },
+        "items": [
+          {
+            "id": "app-pageview-wiring.ac1",
+            "title": "Given App.tsx setActiveTab, then capturePageview(nextTab) is called on the line right after capture('dashboard_tab_viewed', { tab: nextTab }), so a tab switch emits one $pageview with the same tab value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "app-pageview-wiring.ac2",
+            "title": "Given first page load, then App calls capturePageview(initialTabRef.current) from a useEffect with an empty dependency list, where initialTabRef = useRef(activeTab), placed after the /m MobileApp early return",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "app-pageview-wiring.ac3",
+            "title": "When `npm run typecheck` and `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check` run, then both exit 0, and App.tsx contains no eslint-disable comment added by this item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-manual-pageview",
+        "title": "Document the manual tab-only $pageview",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-09T23:02:42Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6357",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TELEMETRY.md",
+            "configuration/telemetry.mdx",
+            "changelog.d/pan-6357.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/telemetry-docs.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "telemetry-docs.test.ts passes",
+            "lint-docs reports no problems"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. (1) docs/TELEMETRY.md event table: add the `$pageview` | `tab=dashboard_tab` row right after the dashboard_tab_viewed row, with the meaning text in the PRD. (2) After the paragraph following the event table, add the PRD's paragraph explaining $pageview is reserved, not in TELEMETRY_EVENT_NAMES, sent by capturePageview() with tab only, capture_pageview stays false, before_send strips $current_url, $pathname, $prev_pageview_pathname, referrers and title, and a pre-consent pageview waits in one slot. (3) Add the Implementation boundaries bullet naming capturePageview() as the only $pageview sender, called from setActiveTab and once on first load. (4) configuration/telemetry.mdx 'What is sent': add the tab-only $pageview bullet after 'Dashboard tab and action categories', with $pageview in backticks. (5) Create changelog.d/pan-6357.md with the exact '#### Improved' entry in the PRD, $pageview in backticks."
+        },
+        "items": [
+          {
+            "id": "docs-manual-pageview.ac1",
+            "title": "Given docs/TELEMETRY.md, then it has a `$pageview` | `tab=dashboard_tab` event row, a paragraph stating capture_pageview stays false and before_send removes URL, path, referrer and title, and an Implementation boundaries bullet naming capturePageview()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-manual-pageview.ac2",
+            "title": "Given configuration/telemetry.mdx 'What is sent', then it lists a `$pageview` carrying only the tab name with URL, path, title and referrer removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-manual-pageview.ac3",
+            "title": "Given changelog.d/pan-6357.md, then it has one '#### Improved' bullet linking #6357, and `npm run lint:docs` and `npx vitest run tests/unit/telemetry-docs.test.ts` both exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "sanitize-pageview-title",
+        "to": "pageview-door",
+        "type": "blocks"
+      },
+      {
+        "from": "pageview-door",
+        "to": "app-pageview-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "domain-loop-bots",
+        "to": "app-pageview-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "domain-loop-bots",
+        "to": "docs-manual-pageview",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-09-PAN-6357-dashboard-sends-no-pageview-so-posthog-s-stock-dashboards-and-active-user-charts-read-0.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

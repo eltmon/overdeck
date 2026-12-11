@@ -24,6 +24,7 @@ async function postSelf(ctx: McpToolContext, path: string, body: Record<string, 
 
 const waitJob: OverdeckTool = {
   name: 'wait_job',
+  title: 'Wait for job',
   description:
     'Wait up to 50 s for a job another Overdeck tool started. Answers status "done" with exitCode, stdout and stderr, or status "running" with next: call next again. Never sleep or poll. Jobs live in dashboard memory, so a dashboard restart forgets them.',
   scope: 'read:state',
@@ -42,6 +43,7 @@ const waitJob: OverdeckTool = {
 
 const taskClaim: OverdeckTool = {
   name: 'task_claim',
+  title: 'Claim checklist item',
   description:
     'Claim a checklist item of your issue before you start it (runs pan task claim). Answers status "done" with exitCode and stdout (the item state as JSON), or status "running" with next: call next. A non-zero exitCode means pan refused; stderr says why.',
   scope: 'tell',
@@ -60,6 +62,7 @@ const taskClaim: OverdeckTool = {
 
 const taskDone: OverdeckTool = {
   name: 'task_done',
+  title: 'Mark checklist items done',
   description:
     'Mark checklist items done after their commit is pushed (runs pan task done). Each id needs a body line "Item: <id>" on a pushed commit; put the item and its acceptance-criterion ids (<item>.ac1, <item>.ac2, ...) on the item\'s commit and close them all with one call through itemIds. If any id lacks its line, nothing is recorded and stderr names each one. Answers status "done" with exitCode and stdout, or status "running" with next: call next. A non-zero exitCode means pan refused; stderr says why.',
   scope: 'tell',
@@ -88,6 +91,7 @@ const taskDone: OverdeckTool = {
 
 const taskBlock: OverdeckTool = {
   name: 'task_block',
+  title: 'Mark checklist item blocked',
   description:
     'Mark a checklist item blocked (runs pan task block). Pass on: the issues or PRs it waits on (PAN-123, #45, owner/repo#45 or a PR URL); Overdeck wakes you when all have merged. Answers like task_claim.',
   scope: 'tell',
@@ -113,6 +117,7 @@ const taskBlock: OverdeckTool = {
 
 const done: OverdeckTool = {
   name: 'done',
+  title: 'Signal work complete',
   description:
     'Signal that your issue\'s work is complete (runs pan done): commits pending plan files, rebases, pushes, opens or updates the PR, moves the tracker to In Review and starts review. It usually takes longer than 50 s, so expect status "running" and call next. A non-zero exitCode means a completion check failed; stderr says what to fix. Call task_done for every item first.',
   scope: 'operate',
@@ -125,6 +130,7 @@ const done: OverdeckTool = {
 
 const handoff: OverdeckTool = {
   name: 'handoff',
+  title: 'Hand off conversation',
   description:
     'Hand your conversation off to a new conversation that continues the work (runs pan handoff self). focus steers the new conversation; keep it short and point at a file for a long brief (at most 10,000 characters). Works from a conversation or a review, test or ship run; a work agent has no conversation and gets exitCode 1. Usually answers status "running": call next.',
   scope: 'tell',
@@ -148,6 +154,7 @@ const handoff: OverdeckTool = {
 
 const workerReport: OverdeckTool = {
   name: 'worker_report',
+  title: 'Record worker report',
   description:
     'Record your report as a worker, in Markdown, for the agent that started you (runs pan worker report). status: done, blocked or failed. Only worker agents can call it. Answers like task_claim.',
   scope: 'tell',
@@ -171,6 +178,7 @@ const workerReport: OverdeckTool = {
 
 const requestSecret: OverdeckTool = {
   name: 'request_secret',
+  title: 'Request secret',
   description:
     'Ask the operator for a secret (an API key or password). The operator types it into the Overdeck dashboard; the value never passes through this conversation. name is an environment-variable-style name such as OPENAI_API_KEY; prompt (at most 300 characters) says what it is for. Then call next (secret_wait). Never ask for a secret in chat and never put one in a tool argument.',
   scope: 'tell',
@@ -201,6 +209,7 @@ const requestSecret: OverdeckTool = {
 
 const secretWait: OverdeckTool = {
   name: 'secret_wait',
+  title: 'Wait for secret',
   description:
     'Wait up to 50 s for the operator to answer a request_secret call. Answers status "pending" with next: call next again, never sleep or poll. On "delivered" it answers file, a private 0600 file holding the value: read it in your shell straight into the program that needs it, for example KEY="$(cat <file>)" some-command; never print, echo or cat it to the terminal, and never pass it in a tool argument. "declined" or "expired" means you get no secret. An unknown request (HTTP 404) means it expired while the dashboard was down or ended over an hour ago: call request_secret again.',
   scope: 'read:state',
@@ -219,6 +228,7 @@ const secretWait: OverdeckTool = {
 
 const linkMachine: OverdeckTool = {
   name: 'link_machine',
+  title: 'Request machine link',
   description:
     'Ask the operator to link another machine to this Overdeck, when they name a machine that is not linked yet. hint (1 to 200 characters) is how they named it, for example "my desk Mac". The dashboard shows a card; the operator links the machine through that card\'s Link a machine… button. You never see or handle a pairing code or link: never ask the operator for one. Then call next (link_machine_wait).',
   scope: 'tell',
@@ -237,6 +247,7 @@ const linkMachine: OverdeckTool = {
 
 const linkMachineWait: OverdeckTool = {
   name: 'link_machine_wait',
+  title: 'Wait for machine link',
   description:
     'Wait up to 50 s for the operator to link the machine a link_machine call asked for. Answers status "pending" with next: call next again, never sleep or poll. On "linked" it answers machine { environmentId, label }: pass the label as machine to delegate_task, start_worker or start_conversation. "declined" or "expired" means no machine was linked for you. An unknown request (HTTP 404) means it expired while the dashboard was down or ended over an hour ago: call link_machine again.',
   scope: 'read:state',
@@ -255,6 +266,7 @@ const linkMachineWait: OverdeckTool = {
 
 const memoryAdd: OverdeckTool = {
   name: 'memory_add',
+  title: 'Add memory fact',
   description:
     'Record a durable fact in Overdeck memory (runs pan memory add in your checkout). type: feedback (a correction or working agreement), project (a non-obvious project truth), reference (a pointer to something outside the repo) or user (about the operator). description is the one-line index entry, at most 200 characters; body holds the fact, then **Why:** and **How to apply:** lines. store: project (default; your checkout\'s .overdeck/memory/), user (the operator\'s store, default for type user) or machine (this machine only). A project fact is written uncommitted: commit .overdeck/memory/<id>.md with your work, or pan done refuses. Answers status "done" with exitCode and stdout ({ file }), or status "running" with next: call next. A non-zero exitCode means pan refused (an existing id, secret-like text, a home-directory path); stderr says why.',
   scope: 'tell',
@@ -303,6 +315,7 @@ const memoryAdd: OverdeckTool = {
 
 const memorySearch: OverdeckTool = {
   name: 'memory_search',
+  title: 'Search memory',
   description:
     'Search Overdeck memory (runs pan memory search --facts in your checkout). Returns facts: up to 5 matching curated facts from this checkout\'s store (the one memory_add writes), the operator store and the machine store, each { scope, type, id, title, description, tags, file } with no body; and observations: matching automatically extracted session records from your project, each a short summary without the full narrative. query is the search text, at most 500 characters; limit (default 10, max 20) bounds the observations. Answers status "done" with exitCode and stdout (the { facts, observations } JSON), or status "running" with next: call next.',
   scope: 'read:state',

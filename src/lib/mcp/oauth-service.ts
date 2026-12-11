@@ -14,12 +14,26 @@
  * family revocation run through one serialized queue, so two refreshes of the
  * same sign-in never interleave.
  *
+ * An approval left pending until it expires calls `deps.onApprovalExpired`
+ * from a per-approval timer (PAN-6236 FR-7); the default instance writes an
+ * activity entry naming the client and the approval code. A restart drops
+ * in-flight approvals with their timers, so it records no expiry.
+ *
+ * PAN-6240 D-16: with `mcp.public.relay.shared_auto_approve` set, a sign-in is approved at
+ * that level without a person (a review machine) only when the client was registered through
+ * the shared address's gateway and the authorize request itself arrived over gateway ingress.
+ * Every other sign-in waits for the operator.
+ *
  * `createMcpOAuthService(deps)` takes the clock and the random source so tests
  * can move time; `mcpOAuthService` is the default instance. A store or
  * registry failure becomes a 500 `server_error` and one `console.error` line
  * that names the file, never a token.
  */
 import { createHash, randomBytes as cryptoRandomBytes, timingSafeEqual } from 'node:crypto';
+
+import { mcpClientLabel } from '@overdeck/contracts';
+
+import type { SharedAutoApproveLevel } from '../config-yaml/mcp-config.js';
 
 import {
   ACCESS_TOKEN_PREFIX,
@@ -29,6 +43,7 @@ import {
   revokeAccessToken,
   revokeAccessTokensMatching,
 } from '../access-tokens.js';
+import { emitActivityEntry } from '../activity-logger.js';
 import {
   ACCESS_TOKEN_TTL_MS,
   APPROVAL_TTL_MS,
@@ -48,10 +63,15 @@ import {
   type OAuthLevel,
 } from './oauth-flow.js';
 import { MAX_PRIOR_REFRESH_HASHES, mutateMcpOAuthData, readMcpOAuthData, type OAuthClientRecord, type OAuthFamilyRecord } from './oauth-store.js';
+import { publicMcpSharedAutoApprove, type PublicIngress } from './public-mcp.js';
 
 export interface McpOAuthServiceDeps {
   now(): number;
   randomBytes(size: number): Buffer;
+  /** PAN-6236 FR-7 (c): an approval reached its expiry still pending. */
+  onApprovalExpired(approval: PendingApprovalView): void;
+  /** PAN-6240 D-16: the standing-approval level for gateway sign-ins, or null; default `publicMcpSharedAutoApprove`. */
+  sharedAutoApprove(): SharedAutoApproveLevel | null;
 }
 
 type ErrorBody = { error: string; error_description?: string };
@@ -61,7 +81,7 @@ export type TokenResult =
   | { ok: false; status: 400 | 401 | 500; body: ErrorBody };
 export type RegisterResult = { ok: true; body: Record<string, unknown> } | { ok: false; status: 400 | 500; body: ErrorBody };
 export type AuthorizeOutcome =
-  | { kind: 'page'; requestId: string; approvalCode: string; clientName: string; redirectHost: string }
+  | { kind: 'page'; requestId: string; approvalCode: string; clientName: string; redirectHost: string; sharedAddress: boolean }
   | { kind: 'error-page'; message: string }
   | { kind: 'redirect'; location: string };
 export type ApprovalStatus = { status: 'pending' } | { status: 'approved' | 'denied'; redirect: string } | { status: 'expired' };
@@ -71,9 +91,13 @@ export interface PendingApprovalView {
   clientName: string;
   redirectHost: string;
   requestedLevel: OAuthLevel;
-  approvalCode: string;
   createdAt: string;
   expiresAt: string;
+  /** PAN-6240 D-8: the client registered through the shared address mcp.overdeck.ai. */
+  sharedAddress: boolean;
+  /** PAN-6231: how the sign-in reached the dashboard (`null` = a local request), and the caller's IP. */
+  ingress: PublicIngress | null;
+  clientIp: string;
 }
 export interface SignInView {
   familyId: string;
@@ -86,18 +110,30 @@ export interface SignInView {
   accessExpiresAt: string | null;
   refreshExpiresAt: string;
   headless: boolean;
+  /** PAN-6240 D-8: the client registered through the shared address mcp.overdeck.ai. */
+  sharedAddress: boolean;
 }
 export type IssueResult =
   | { ok: true; body: { clientId: string; familyId: string; level: OAuthLevel; access_token: string; refresh_token: string; expires_in: number } }
   | { ok: false; status: 400 | 500; error: string };
-export type DecideResult = { ok: true; status: 'approved' | 'denied' } | { ok: false; status: 400 | 404 | 409; error: string };
+export type DecideResult = { ok: true; status: 'approved' | 'denied' } | { ok: false; status: 400 | 403 | 404 | 409; error: string };
 
 export interface McpOAuthService {
-  registerClient(body: unknown): Promise<RegisterResult>;
-  authorize(params: URLSearchParams): Promise<AuthorizeOutcome>;
+  /** PAN-6240 D-8: `ingress: 'gateway'` binds the client and its tokens to gateway ingress. */
+  registerClient(body: unknown, opts?: { ingress?: 'gateway' }): Promise<RegisterResult>;
+  /**
+   * `ingress`: how the authorize request reached the dashboard (`publicIngressOf`), null for a
+   * local request. `clientIp`: the caller's IP (`publicClientIp`), shown on the approval card.
+   */
+  authorize(params: URLSearchParams, opts?: { ingress?: PublicIngress | null; clientIp?: string }): Promise<AuthorizeOutcome>;
   approvalStatus(requestId: string): ApprovalStatus;
   listApprovals(): PendingApprovalView[];
-  decideApproval(id: string, decision: unknown, level: unknown): DecideResult;
+  /**
+   * Decide a pending sign-in. PAN-6231: `opts.code` is the code the operator read off the client's
+   * page and typed on the card; an operator approval mints a token only when it matches the code
+   * issued to the client. `opts.auto` is the internal gateway auto-approval, which carries no code.
+   */
+  decideApproval(id: string, decision: unknown, level: unknown, opts?: { code?: unknown; auto?: boolean }): DecideResult;
   exchangeCode(form: URLSearchParams): Promise<TokenResult>;
   /** D-8: rotate both tokens; a retired refresh token ends the sign-in. */
   refresh(form: URLSearchParams): Promise<TokenResult>;
@@ -129,10 +165,16 @@ interface Approval {
   codeChallenge: string;
   state?: string;
   requestedLevel: OAuthLevel;
+  sharedAddress: boolean;
+  /** PAN-6231: how the sign-in reached the dashboard (`null` = a local request), and the caller's IP. */
+  ingress: PublicIngress | null;
+  clientIp: string;
   createdAt: number;
   expiresAt: number;
   status: 'pending' | 'approved' | 'denied';
   code?: string;
+  /** Fires at expiry to record an approval nobody decided; cleared by a decision or eviction. */
+  timer?: ReturnType<typeof setTimeout>;
 }
 
 interface AuthorizationCode {
@@ -163,6 +205,20 @@ function hashEquals(storedHex: string, presented: Buffer): boolean {
   return stored.length === presented.length && timingSafeEqual(stored, presented);
 }
 
+/**
+ * PAN-6231: whether the operator-typed code matches the approval code shown on the client's page.
+ * Both are reduced to their letters and digits (so spaces, dashes and case do not matter), then
+ * compared constant-time over their SHA-256 digests. A non-string or empty input never matches.
+ */
+function approvalCodeMatches(expected: string, provided: unknown): boolean {
+  if (typeof provided !== 'string') return false;
+  const normalize = (value: string) => value.replace(/[^a-z0-9]/gi, '').toUpperCase();
+  const want = normalize(expected);
+  const got = normalize(provided);
+  if (want.length === 0 || got.length === 0) return false;
+  return timingSafeEqual(Buffer.from(sha256Hex(want), 'hex'), Buffer.from(sha256Hex(got), 'hex'));
+}
+
 function failure(status: 400 | 401 | 500, error: string, description?: string): { ok: false; status: 400 | 401 | 500; body: ErrorBody } {
   return { ok: false, status, body: oauthErrorBody(error, description) };
 }
@@ -174,6 +230,8 @@ function logFailure(error: unknown): void {
 export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): McpOAuthService {
   const now = deps.now ?? Date.now;
   const randomBytes = deps.randomBytes ?? cryptoRandomBytes;
+  const onApprovalExpired = deps.onApprovalExpired ?? (() => undefined);
+  const sharedAutoApprove = deps.sharedAutoApprove ?? publicMcpSharedAutoApprove;
   const approvals = new Map<string, Approval>();
   const codes = new Map<string, AuthorizationCode>();
   let queue: Promise<unknown> = Promise.resolve();
@@ -214,6 +272,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
       oauthClientId: client.clientId,
       oauthFamilyId: familyId,
       expiresAt: iso(at + ACCESS_TOKEN_TTL_MS),
+      ...(client.ingress === 'gateway' ? { publicIngress: 'gateway' as const } : {}),
     });
     return { token, id: record.id };
   }
@@ -268,7 +327,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
   }
 
   /** Store a new client under the D-4 cap: evict the oldest client with no family, or false when every client has one. */
-  function addClient(at: number, fields: Pick<OAuthClientRecord, 'name' | 'redirectUris' | 'headless'>): Promise<OAuthClientRecord | null> {
+  function addClient(at: number, fields: Pick<OAuthClientRecord, 'name' | 'redirectUris' | 'headless' | 'ingress'>): Promise<OAuthClientRecord | null> {
     const client: OAuthClientRecord = { clientId: `${CLIENT_ID_PREFIX}${randomBytes(16).toString('hex')}`, ...fields, createdAt: iso(at), lastUsedAt: null };
     return mutateMcpOAuthData(at, (data) => {
       let clients = data.clients;
@@ -282,13 +341,17 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
     });
   }
 
-  async function registerClient(body: unknown): Promise<RegisterResult> {
+  async function registerClient(body: unknown, opts: { ingress?: 'gateway' } = {}): Promise<RegisterResult> {
     const checked = validateRegistration(body);
     if (!checked.ok) return { ok: false, status: 400, body: oauthErrorBody(checked.error, checked.description) };
     const at = now();
     let client: OAuthClientRecord | null;
     try {
-      client = await addClient(at, { name: checked.name, redirectUris: checked.redirectUris });
+      client = await addClient(at, {
+        name: checked.name,
+        redirectUris: checked.redirectUris,
+        ...(opts.ingress === 'gateway' ? { ingress: 'gateway' as const } : {}),
+      });
     } catch (error) {
       logFailure(error);
       return { ok: false, status: 500, body: oauthErrorBody('server_error') };
@@ -308,7 +371,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
     };
   }
 
-  async function authorize(params: URLSearchParams): Promise<AuthorizeOutcome> {
+  async function authorize(params: URLSearchParams, opts: { ingress?: PublicIngress | null; clientIp?: string } = {}): Promise<AuthorizeOutcome> {
     const at = now();
     cleanup(at);
     const clientId = params.get('client_id');
@@ -331,7 +394,10 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
       return { kind: 'redirect', location: redirectWith(redirectUri, { error: checked.error, error_description: checked.description, state: echo }) };
     }
     const pending = [...approvals.values()].filter((approval) => approval.status === 'pending');
-    if (pending.length >= MAX_PENDING_APPROVALS) approvals.delete(pending[0]!.id);
+    if (pending.length >= MAX_PENDING_APPROVALS) {
+      clearTimeout(pending[0]!.timer);
+      approvals.delete(pending[0]!.id);
+    }
     const approval: Approval = {
       id: randomBytes(16).toString('hex'),
       approvalCode: formatApprovalCode(randomBytes(8)),
@@ -341,12 +407,39 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
       codeChallenge: checked.codeChallenge,
       ...(checked.state !== undefined ? { state: checked.state } : {}),
       requestedLevel: checked.requestedLevel,
+      sharedAddress: client.ingress === 'gateway',
+      ingress: opts.ingress ?? null,
+      clientIp: opts.clientIp && opts.clientIp.length > 0 ? opts.clientIp : 'unknown',
       createdAt: at,
       expiresAt: at + APPROVAL_TTL_MS,
       status: 'pending',
     };
     approvals.set(approval.id, approval);
-    return { kind: 'page', requestId: approval.id, approvalCode: approval.approvalCode, clientName: client.name, redirectHost: new URL(redirectUri).host };
+    const timer = setTimeout(() => {
+      const current = approvals.get(approval.id);
+      if (current?.status === 'pending') onApprovalExpired(viewOf(current));
+    }, Math.max(0, approval.expiresAt - now())); // From the stored expiry: the store read above may have taken a while.
+    timer.unref?.();
+    approval.timer = timer;
+    // PAN-6240 D-16: a review machine approves gateway sign-ins at its standing level, and only
+    // when this request came through the gateway: a gateway client's sign-in started at the
+    // machine's own address, over Funnel or locally always waits for the operator.
+    const autoLevel = client.ingress === 'gateway' && opts.ingress === 'gateway' ? sharedAutoApprove() : null;
+    if (autoLevel !== null && decideApproval(approval.id, 'approve', autoLevel, { auto: true }).ok) {
+      emitActivityEntry({
+        source: 'dashboard',
+        level: 'warn',
+        message: `MCP sign-in approved automatically through the shared address (level ${autoLevel})`,
+      });
+    }
+    return {
+      kind: 'page',
+      requestId: approval.id,
+      approvalCode: approval.approvalCode,
+      clientName: client.name,
+      redirectHost: new URL(redirectUri).host,
+      sharedAddress: approval.sharedAddress,
+    };
   }
 
   function approvalStatus(requestId: string): ApprovalStatus {
@@ -363,36 +456,48 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
     return { status: 'approved', redirect: redirectWith(approval.redirectUri, { code: code.value, state: approval.state }) };
   }
 
+  function viewOf(approval: Approval): PendingApprovalView {
+    return {
+      id: approval.id,
+      clientId: approval.clientId,
+      clientName: approval.clientName,
+      redirectHost: new URL(approval.redirectUri).host,
+      requestedLevel: approval.requestedLevel,
+      createdAt: iso(approval.createdAt),
+      expiresAt: iso(approval.expiresAt),
+      sharedAddress: approval.sharedAddress,
+      ingress: approval.ingress,
+      clientIp: approval.clientIp,
+    };
+  }
+
   function listApprovals(): PendingApprovalView[] {
     const at = now();
     cleanup(at);
     return [...approvals.values()]
       .filter((approval) => approval.status === 'pending' && at < approval.expiresAt)
       .sort((a, b) => a.createdAt - b.createdAt)
-      .map((approval) => ({
-        id: approval.id,
-        clientId: approval.clientId,
-        clientName: approval.clientName,
-        redirectHost: new URL(approval.redirectUri).host,
-        requestedLevel: approval.requestedLevel,
-        approvalCode: approval.approvalCode,
-        createdAt: iso(approval.createdAt),
-        expiresAt: iso(approval.expiresAt),
-      }));
+      .map(viewOf);
   }
 
-  function decideApproval(id: string, decision: unknown, level: unknown): DecideResult {
+  function decideApproval(id: string, decision: unknown, level: unknown, opts: { code?: unknown; auto?: boolean } = {}): DecideResult {
     const at = now();
     cleanup(at);
     const approval = approvals.get(id);
     if (!approval || (approval.status === 'pending' && at >= approval.expiresAt)) return { ok: false, status: 404, error: 'unknown or expired sign-in request' };
     if (approval.status !== 'pending') return { ok: false, status: 409, error: `this sign-in request was already ${approval.status}` };
     if (decision === 'deny') {
+      clearTimeout(approval.timer);
       approval.status = 'denied';
       return { ok: true, status: 'denied' };
     }
     if (decision !== 'approve') return { ok: false, status: 400, error: 'decision must be approve or deny' };
     if (!isOAuthLevel(level)) return { ok: false, status: 400, error: 'approve needs a level: read, message, operate or approve' };
+    // PAN-6231: an operator approval proves they saw the client's own page by echoing the code it
+    // shows. The internal gateway auto-approval (`opts.auto`) carries no code and skips this.
+    if (!opts.auto && !approvalCodeMatches(approval.approvalCode, opts.code)) {
+      return { ok: false, status: 403, error: 'the code does not match the one shown on the sign-in page' };
+    }
     const value = randomBytes(32).toString('base64url');
     codes.set(value, {
       value,
@@ -403,6 +508,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
       expiresAt: at + CODE_TTL_MS,
       used: false,
     });
+    clearTimeout(approval.timer);
     approval.status = 'approved';
     approval.code = value;
     return { ok: true, status: 'approved' };
@@ -574,6 +680,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
           accessExpiresAt: token?.expiresAt ?? null,
           refreshExpiresAt: family.refreshExpiresAt,
           headless: client?.headless === true,
+          sharedAddress: client?.ingress === 'gateway',
         };
       });
   }
@@ -581,4 +688,15 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
   return { registerClient, authorize, approvalStatus, listApprovals, decideApproval, exchangeCode, refresh, revokeToken, revokeFamily, issueHeadless, listSignIns };
 }
 
-export const mcpOAuthService: McpOAuthService = createMcpOAuthService();
+/** PAN-6236 FR-7 (c): the activity entry for a sign-in that expired before anyone approved it. */
+export function emitApprovalExpiredEntry(approval: PendingApprovalView): void {
+  emitActivityEntry({
+    source: 'dashboard',
+    level: 'warn',
+    // PAN-6231: the activity log never carries the code; the operator only sees it on the client's page.
+    message: `MCP sign-in from ${mcpClientLabel(approval.clientName)} expired unapproved`,
+    details: JSON.stringify({ clientId: approval.clientId, redirectHost: approval.redirectHost }),
+  });
+}
+
+export const mcpOAuthService: McpOAuthService = createMcpOAuthService({ onApprovalExpired: emitApprovalExpiredEntry });

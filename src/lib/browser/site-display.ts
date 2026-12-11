@@ -18,7 +18,9 @@
  */
 import { BROWSER_ZOOM_PERCENTS, type BrowserAppearance } from '@overdeck/contracts';
 
+import { agentMediaFeatures, agentMediaFor } from './agent-media.js';
 import type { ServerTab } from './host-types.js';
+import { nativeZoom } from './desktop/native-chrome.js';
 
 /** server-browser-contexts.ts launches Chromium with --force-device-scale-factor=2. */
 const RENDER_SCALE = 2;
@@ -49,7 +51,7 @@ export function normalizeZoomPercent(percent: number): number {
   return BROWSER_ZOOM_PERCENTS[nearest]!;
 }
 
-type DisplayTab = Pick<ServerTab, 'page' | 'cdp' | 'zoomFactor'>;
+type DisplayTab = Pick<ServerTab, 'page' | 'cdp' | 'zoomFactor'> & Partial<Pick<ServerTab, 'tabId' | 'render'>>;
 
 /**
  * Zooms the page: factor 1 restores the plain viewport; any other factor renders the viewport
@@ -58,6 +60,8 @@ type DisplayTab = Pick<ServerTab, 'page' | 'cdp' | 'zoomFactor'>;
 export async function applyZoom(tab: DisplayTab, percent: number): Promise<void> {
   const factor = normalizeZoomPercent(percent) / 100;
   tab.zoomFactor = factor;
+  // PAN-6050 D-12: a native tab's guest zooms itself; nothing is emulated in the page.
+  if (nativeZoom(tab, factor)) return;
   const size = tab.page.viewportSize();
   if (!size) return;
   if (factor === 1) {
@@ -72,9 +76,23 @@ export async function applyZoom(tab: DisplayTab, percent: number): Promise<void>
   });
 }
 
-/** Sets prefers-color-scheme; `system` (or no setting) removes the override. */
+const lastAppearance = new WeakMap<object, BrowserAppearance | null>();
+
+/**
+ * Sets prefers-color-scheme; `system` (or no setting) removes the override. PAN-6043 (D-7): the
+ * agent's media features and media type ride on the same call, since each call replaces them all.
+ */
 export async function applyAppearance(tab: Pick<ServerTab, 'cdp'>, appearance: BrowserAppearance | null): Promise<void> {
+  lastAppearance.set(tab, appearance);
+  const agent = agentMediaFor(tab);
   await tab.cdp.send('Emulation.setEmulatedMedia', {
-    features: [{ name: 'prefers-color-scheme', value: appearance === null || appearance === 'system' ? '' : appearance }],
+    media: agent?.type ?? '',
+    features: [
+      { name: 'prefers-color-scheme', value: appearance === null || appearance === 'system' ? '' : appearance },
+      ...agentMediaFeatures(agent),
+    ],
   });
 }
+
+/** The appearance `applyAppearance` last applied to the tab (null when never). */
+export const appearanceOf = (tab: object): BrowserAppearance | null => lastAppearance.get(tab) ?? null;

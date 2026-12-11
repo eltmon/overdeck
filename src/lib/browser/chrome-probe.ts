@@ -31,6 +31,8 @@ export interface ChromeProbeEvents {
   readonly shortcut: { readonly action: ChromeProbeShortcut };
   readonly copy: { readonly text: string };
   readonly media: { readonly audible: boolean };
+  /** PAN-6048: the store's own install button was clicked on a detail page. */
+  readonly storeInstall: { readonly extensionId: string };
 }
 
 export type ChromeProbeKind = keyof ChromeProbeEvents;
@@ -84,6 +86,10 @@ export function parseProbePayload(payload: string): { [K in ChromeProbeKind]: { 
         : null;
     case 'media':
       return typeof value.audible === 'boolean' ? { kind: 'media', event: { audible: value.audible } } : null;
+    case 'storeInstall':
+      return typeof value.extensionId === 'string' && /^[a-p]{32}$/.test(value.extensionId)
+        ? { kind: 'storeInstall', event: { extensionId: value.extensionId } }
+        : null;
     default:
       return null;
   }
@@ -135,7 +141,7 @@ function emit<K extends ChromeProbeKind>(tab: ServerTab, state: ProbeState, kind
 export async function evaluateInChromeWorld(
   tab: Pick<ServerTab, 'cdp'>,
   expression: string,
-  options: { readonly awaitPromise?: boolean } = {},
+  options: { readonly awaitPromise?: boolean; readonly userGesture?: boolean } = {},
 ): Promise<unknown> {
   const { frameTree } = (await tab.cdp.send('Page.getFrameTree')) as { frameTree: { frame: { id: string } } };
   const world = (await tab.cdp.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: CHROME_PROBE_WORLD })) as {
@@ -146,6 +152,8 @@ export async function evaluateInChromeWorld(
     contextId: world.executionContextId,
     returnByValue: true,
     ...(options.awaitPromise ? { awaitPromise: true } : {}),
+    // PAN-6043 (D-11): a copy needs a user gesture.
+    ...(options.userGesture ? { userGesture: true } : {}),
   })) as { result?: { value?: unknown }; exceptionDetails?: { text?: string } };
   if (evaluated.exceptionDetails) throw new Error(`chrome world script failed: ${evaluated.exceptionDetails.text ?? 'exception'}`);
   return evaluated.result?.value;

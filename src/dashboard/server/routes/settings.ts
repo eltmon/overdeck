@@ -488,6 +488,27 @@ const postTestApiKeyRoute = HttpRouter.add(
           break;
         }
 
+        case 'xai': {
+          // PAN-6367: list models instead of prompting; Grok 4.x reasons before answering.
+          try {
+            const resp = await fetch(`${PROVIDERS.xai.baseUrl}/models`, { headers: { Authorization: `Bearer ${apiKey}` } });
+            latencyMs = Date.now() - startTime;
+            if (resp.ok) {
+              const ids = ((await resp.json()) as { data?: Array<{ id?: string }> }).data?.map((entry) => entry.id) ?? [];
+              success = !model || ids.includes(model);
+              response = `${ids.length} models listed`;
+              if (!success) error = `Model not found: ${model}`;
+            } else if (resp.status === 401 || resp.status === 403) {
+              error = 'Invalid API key';
+            } else {
+              error = `HTTP ${resp.status}: ${(await resp.text()).slice(0, 100)}`;
+            }
+          } catch (err) {
+            error = `Network error: ${err instanceof Error ? err.message : String(err)}`;
+          }
+          break;
+        }
+
         default:
           error = `Unknown provider: ${provider}`;
       }

@@ -5,7 +5,8 @@
  * the write guard hook (`serializePolicy`) and `pan doctor`. Every path is absolute.
  *
  * - `denyRead`: the operator secret set (credentials and Overdeck's databases under
- *   `<OVERDECK_HOME>`, credential files under the home directory) plus the masked socket dirs.
+ *   `<OVERDECK_HOME>`, credential files and browser profiles under the home directory) plus the
+ *   masked socket dirs.
  * - `allowRead`: the owner's own token directory, and the ssh files git still needs.
  * - `allowWrite`: the workspace, `/tmp`, only the data parts of each git common dir and the
  *   agent's own worktree git dir, `logs/`, `tmp/` and the gate admission queue in
@@ -21,6 +22,7 @@
  */
 import { join } from 'node:path';
 
+import { LEGACY_DB_FILENAME } from '../legacy-names.js';
 import { OVERDECK_DB_FILENAME } from '../overdeck/paths.js';
 
 export interface IsolationGitDir {
@@ -51,6 +53,8 @@ export interface IsolationPolicyInput {
   agentCacheDir: string;
   /** Credential files and directories under the home directory that exist at launch (`HOME_SECRET_ENTRIES`). */
   homeSecretPaths: string[];
+  /** Secret entries of `<OVERDECK_HOME>` that exist at launch (`OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT`). */
+  overdeckSecretPaths: string[];
   /** Files inside a denied home directory the agent still needs (`HOME_ALLOW_READ_ENTRIES`) that exist. */
   homeAllowReadPaths: string[];
 }
@@ -94,7 +98,29 @@ export const OVERDECK_HOME_SECRET_ENTRIES: readonly string[] = [
   'browser-profiles',
   'agent-tokens',
   // Overdeck state: agents reach it through the dashboard API with their scoped token, never the file.
-  ...[OVERDECK_DB_FILENAME, 'panopticon.db', 'cache.db'].flatMap((db) => [db, `${db}-wal`, `${db}-shm`]),
+  ...[OVERDECK_DB_FILENAME, LEGACY_DB_FILENAME, 'cache.db'].flatMap((db) => [db, `${db}-wal`, `${db}-shm`]),
+];
+
+/**
+ * Secrets inside `<OVERDECK_HOME>` that a feature creates on first use, read-denied when present
+ * (PAN-6231). They are checked at launch like `HOME_SECRET_ENTRIES`, so no deny names a missing
+ * path: the relay certificate and ACME account keys, the web-push private key, the Overdeck
+ * browser's profiles and its saved passwords (PAN-6046), the channel bridge tokens, share host tokens, the Sprites token, trigger
+ * signing secrets, the speech API key, the userspace Tailscale node key and the transcript
+ * archive password.
+ */
+export const OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT: readonly string[] = [
+  'mcp-relay',
+  join('push', 'vapid.json'),
+  join('browser', 'profiles'),
+  join('browser', 'passwords'),
+  'bridge-tokens',
+  'shared-sessions.json',
+  'sprite-token.json',
+  'triggers.json',
+  'voice-settings.json',
+  join('tailscale', 'state'),
+  join('transcript-preservation', 'password'),
 ];
 
 /** The only writable entries inside `<OVERDECK_HOME>` (D-8 write allow). */
@@ -113,10 +139,45 @@ export function sharedWritableRoots(overdeckHome: string, extraAllowWrite: reado
   return ['/tmp', ...OVERDECK_HOME_WRITABLE_ENTRIES.map((entry) => join(overdeckHome, entry)), join(overdeckHome, 'agent-caches'), ...extraAllowWrite];
 }
 
+/** Flatpak application ids of browsers; each keeps its profile under `~/.var/app/<id>`. */
+const FLATPAK_BROWSER_IDS: readonly string[] = [
+  'org.mozilla.firefox',
+  'com.google.Chrome*',
+  'org.chromium.Chromium',
+  'io.github.ungoogled_software.ungoogled_chromium',
+  'com.brave.Browser',
+  'com.microsoft.Edge*',
+  'com.vivaldi.Vivaldi',
+  'com.opera.Opera',
+  'io.gitlab.librewolf-community',
+  'app.zen_browser.zen',
+];
+
+/** Browser profile directories under `~/Library/Application Support` (macOS). */
+const MACOS_BROWSER_SUPPORT_DIRS: readonly string[] = [
+  join('Google', 'Chrome*'),
+  'Chromium',
+  'Firefox',
+  'BraveSoftware',
+  'Microsoft Edge*',
+  'Arc',
+  'Vivaldi',
+  'com.operasoftware.Opera',
+  'librewolf',
+  'zen',
+];
+
 /**
  * Credentials under the home directory, read-denied when present. A trailing `*` matches
- * sibling directories by prefix (Chrome channels). `~/.config/gh` is not here: agents push through
- * the gh credential helper (a documented residual).
+ * sibling directories by prefix (Chrome channels); a `*` anywhere else is not supported.
+ * `~/.config/gh` is not here: agents push through the gh credential helper (a documented
+ * residual). `~/.git-credentials` is not here either: a git `store` helper reads it to push.
+ *
+ * A browser profile is a credential store (cookies and saved logins), so every known profile
+ * location is listed (PAN-6231): the native, snap and flatpak locations on Linux, the macOS
+ * locations, the Overdeck desktop app's own profile and the desktop keyrings that hold the
+ * browsers' cookie keys. The list names known locations; a credential kept anywhere else stays
+ * readable.
  */
 export const HOME_SECRET_ENTRIES: readonly string[] = [
   '.ssh',
@@ -125,6 +186,30 @@ export const HOME_SECRET_ENTRIES: readonly string[] = [
   join('.config', 'google-chrome*'),
   join('.config', 'chromium'),
   '.mozilla',
+  join('.config', 'mozilla'),
+  join('snap', 'firefox', 'common', '.mozilla'),
+  join('snap', 'chromium', 'common', 'chromium'),
+  // The Brave snap keeps its profile under a revision directory, so its whole data dir is denied.
+  join('snap', 'brave'),
+  join('.config', 'BraveSoftware'),
+  join('.config', 'microsoft-edge*'),
+  join('.config', 'vivaldi*'),
+  join('.config', 'opera'),
+  join('.config', 'opera-beta'),
+  join('.config', 'opera-developer'),
+  join('.config', 'thorium'),
+  '.librewolf',
+  '.zen',
+  ...FLATPAK_BROWSER_IDS.map((id) => join('.var', 'app', id)),
+  ...MACOS_BROWSER_SUPPORT_DIRS.map((dir) => join('Library', 'Application Support', dir)),
+  join('Library', 'Cookies'),
+  join('Library', 'Safari'),
+  join('Library', 'Containers', 'com.apple.Safari'),
+  // The Overdeck desktop app (Electron `userData`, named after its `productName`).
+  join('.config', 'Overdeck'),
+  join('Library', 'Application Support', 'Overdeck'),
+  join('.local', 'share', 'keyrings'),
+  join('.local', 'share', 'kwalletd'),
   '.aws',
   '.kube',
   join('.config', 'gcloud'),
@@ -139,6 +224,23 @@ export const HOME_SECRET_ENTRIES: readonly string[] = [
   join('.config', 'sentry'),
   '.gnupg',
   '.codex',
+  '.netrc',
+  '.pgpass',
+  '.pypirc',
+  '.vault-token',
+  '.password-store',
+  '.azure',
+  join('.cargo', 'credentials*'),
+  join('.gem', 'credentials'),
+  join('.terraform.d', 'credentials.tfrc.json'),
+  join('.config', 'op'),
+  join('.config', 'hub'),
+  join('.config', 'hcloud'),
+  join('.config', 'netlify'),
+  join('.config', 'stripe'),
+  join('.config', 'sops'),
+  join('.config', 'configstore'),
+  join('.local', 'share', 'com.vercel.cli'),
 ];
 
 /** Files inside a read-denied home directory that git over ssh still needs. */
@@ -175,7 +277,7 @@ export function buildIsolationPolicy(input: IsolationPolicyInput): IsolationPoli
   const { overdeckHome } = input;
   const inHome = (entry: string) => join(overdeckHome, entry);
 
-  const secrets = [...OVERDECK_HOME_SECRET_ENTRIES.map(inHome), ...input.homeSecretPaths];
+  const secrets = [...OVERDECK_HOME_SECRET_ENTRIES.map(inHome), ...input.overdeckSecretPaths, ...input.homeSecretPaths];
   const maskedSocketDirs = unique([
     input.herdrSessionsDir,
     input.tmuxSocketDir,

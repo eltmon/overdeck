@@ -6,7 +6,7 @@
  */
 export const OVERDECK_MCP_INSTRUCTIONS = [
   '## Overdeck tools',
-  "You have an `overdeck` MCP server. Prefer its tools to running `pan` in a shell. A tool missing from your list is outside your role's scope.",
+  "You have an `overdeck` MCP server. Prefer its tools to running `pan` in a shell. A tool missing from your list is not available to your token.",
   '- Same-harness helper for a quick subtask: use your own subagent tool. A separate worker, another harness, another machine or background work: `delegate_task`.',
   '- Never poll. A wait tool returns within 50 s; when it answers `running` or `pending` with `next`, call `next` again. Do not use sleep, watch loops or repeated status calls.',
   '- Checklist: `task_claim` before an item, `task_done` after it; close an item and its `<item>.acN` ids in one `task_done` call. Finish with `done`.',

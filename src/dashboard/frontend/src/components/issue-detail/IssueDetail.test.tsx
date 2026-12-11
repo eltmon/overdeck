@@ -9,7 +9,7 @@
  * drawer in IssueDrawer.test.tsx.
  */
 import { useState } from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DialogProvider } from '../DialogProvider';
@@ -54,9 +54,10 @@ vi.mock('./IssueDetailShell', () => ({
   ),
 }));
 vi.mock('../issue-view/IssuePipelineStrip', () => ({
-  IssuePipelineStrip: (props: { activeAgentId?: string | null; onOpenAgentConversation: (agentId: string) => void; children?: React.ReactNode }) => (
+  IssuePipelineStrip: (props: { activeAgentId?: string | null; onOpenAgentConversation: (agentId: string) => void; narrative?: React.ReactNode; children?: React.ReactNode }) => (
     <div data-testid="mock-pipeline-strip" data-active-agent={props.activeAgentId ?? ''}>
       <button data-testid="open-review-conversation" onClick={() => props.onOpenAgentConversation('agent-review-1')} />
+      <div data-testid="pipeline-narrative">{props.narrative}</div>
       {props.children}
     </div>
   ),
@@ -64,9 +65,15 @@ vi.mock('../issue-view/IssuePipelineStrip', () => ({
 vi.mock('../issue-view/IssueChecksChip', () => ({ IssueChecksChip: () => null }));
 vi.mock('../backlog/PickupGateControls', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../backlog/PickupGateControls')>()),
-  PickupGateControls: (props: { variant?: string; stage?: string }) => (
-    <div data-testid={`mock-pickup-${props.variant ?? 'full'}`} data-stage={props.stage ?? 'open'} />
+  PickupGateControls: (props: { variant?: string; stage?: string; onReadPlan?: () => void }) => (
+    <div data-testid={`mock-pickup-${props.variant ?? 'full'}`} data-stage={props.stage ?? 'open'}>
+      {props.onReadPlan ? <button type="button" data-testid={`mock-pickup-${props.variant ?? 'full'}-read-plan`} onClick={props.onReadPlan} /> : null}
+    </div>
   ),
+}));
+vi.mock('../Stage/cockpit/StatusNarrative', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../Stage/cockpit/StatusNarrative')>()),
+  StatusNarrative: (props: { part?: string }) => <span data-testid="status-narrative" data-part={props.part ?? 'headline'}>The crew is writing code</span>,
 }));
 vi.mock('./IssueDrawerDetails', () => ({
   IssueDrawerDetails: (props: { footer?: React.ReactNode }) => <div data-testid="drawer-tab-panel-overview">{props.footer}</div>,
@@ -494,6 +501,38 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     );
     const ids = screen.getAllByRole('tab').map((button) => button.getAttribute('data-testid'));
     expect(ids.indexOf('drawer-tab-decisions')).toBe(ids.indexOf('drawer-tab-discussion') - 1);
+  });
+
+  it.each(['conversation', 'overview', 'plan', 'tasks'])('shows the status headline beside the pipeline on the %s tab', (tab) => {
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab={tab} onSelectTab={() => {}} />,
+    );
+    const narrative = within(screen.getByTestId('pipeline-narrative')).getByTestId('status-narrative');
+    expect(narrative).toHaveAttribute('data-part', 'headline');
+    expect(narrative).toHaveTextContent('The crew is writing code');
+  });
+
+  it('opens the Plan tab from the header pickup chip', () => {
+    const onSelectTab = vi.fn();
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="conversation" onSelectTab={onSelectTab} />,
+    );
+    fireEvent.click(screen.getByTestId('mock-pickup-strip-read-plan'));
+    expect(onSelectTab).toHaveBeenCalledWith('plan');
+  });
+
+  it('puts Overview first in the tab row', () => {
+    useDeftIssueSummaryMock.mockReturnValue({ isDeft: false, summary: null, isLoading: false });
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
+    );
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs[0]).toHaveAttribute('data-testid', 'drawer-tab-overview');
+    expect(tabs[0]).toHaveTextContent('Overview');
+    expect(tabs.map((button) => button.getAttribute('data-testid'))).toEqual([
+      'drawer-tab-overview', 'drawer-tab-session', 'drawer-tab-tasks', 'drawer-tab-plan', 'drawer-tab-changes',
+      'drawer-tab-activity', 'drawer-tab-discussion', 'drawer-tab-skills',
+    ]);
   });
 
   it('hides the Decisions tab for a non-Deft issue', () => {

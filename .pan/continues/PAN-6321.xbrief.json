@@ -1,0 +1,63 @@
+{
+  "version": "1",
+  "issueId": "PAN-6321",
+  "created": "2026-12-08T00:02:48.077Z",
+  "updated": "2026-12-08T00:26:42.754Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "portal-plan-dialog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6321",
+      "claimedAt": "2026-12-08T00:02:48.077Z",
+      "doneAt": "2026-12-08T00:08:25.636Z"
+    },
+    "portal-plan-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T00:08:25.636Z"
+    },
+    "portal-plan-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T00:08:25.636Z"
+    },
+    "portal-plan-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-08T00:08:25.636Z"
+    },
+    "drawer-aside-no-transform": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6321",
+      "claimedAt": "2026-12-08T00:08:51.687Z",
+      "doneAt": "2026-12-08T00:13:10.225Z"
+    },
+    "drawer-aside-no-transform.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T00:13:10.225Z"
+    },
+    "docs-changelog-and-architecture": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6321",
+      "claimedAt": "2026-12-08T00:13:14.395Z",
+      "doneAt": "2026-12-08T00:14:14.589Z"
+    },
+    "docs-changelog-and-architecture.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-08T00:14:14.589Z"
+    },
+    "docs-changelog-and-architecture.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T00:14:14.589Z"
+    },
+    "portal-plan-dialog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-08T00:26:16.540Z"
+    },
+    "drawer-aside-no-transform.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-08T00:26:42.754Z"
+    }
+  }
+}

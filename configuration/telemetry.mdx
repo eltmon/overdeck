@@ -103,6 +103,9 @@ file. The key is never shown in the Settings UI.
 ## What is sent
 
 - Dashboard tab and action categories
+- A `$pageview` each time a dashboard tab opens, carrying only the tab name
+  (for example `pipeline`). The page URL, path, title and referrer are
+  removed before sending.
 - Allowlisted CLI verbs, success state, and coarse duration buckets
 - Coarse project and active-agent count buckets
 - Pipeline stage, harness, and model-family enums

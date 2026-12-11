@@ -39,6 +39,7 @@ export function resolveReleaseManifestPaths(repoRoot: string) {
     core: join(repoRoot, 'package.json'),
     desktop: join(repoRoot, 'apps', 'desktop', 'package.json'),
     contracts: join(repoRoot, 'packages', 'contracts', 'package.json'),
+    okf: join(repoRoot, 'packages', 'okf', 'package.json'),
   };
 }
 
@@ -121,6 +122,14 @@ function readContractsPackageJson(repoRoot: string): PackageJson {
 
 function writeContractsPackageJson(repoRoot: string, pkg: PackageJson): void {
   writeFileSync(resolveReleaseManifestPaths(repoRoot).contracts, `${JSON.stringify(pkg, null, 2)}\n`);
+}
+
+function readOkfPackageJson(repoRoot: string): PackageJson {
+  return JSON.parse(readFileSync(resolveReleaseManifestPaths(repoRoot).okf, 'utf-8')) as PackageJson;
+}
+
+function writeOkfPackageJson(repoRoot: string, pkg: PackageJson): void {
+  writeFileSync(resolveReleaseManifestPaths(repoRoot).okf, `${JSON.stringify(pkg, null, 2)}\n`);
 }
 
 function getCurrentVersion(repoRoot: string): string {
@@ -333,7 +342,7 @@ export function buildReleaseNotesMarkdown(params: {
   const range = from ? `${from}...${to}` : to;
   // Pin the package name (passed in from package.json) and the exact version, so a release's
   // notes install THAT release. The package was renamed across history
-  // (panopticon-cli -> @panctl/cli -> @overdeck/core); never hardcode it here.
+  // (the pre-rename package, then @panctl/cli, then @overdeck/core); never hardcode it here.
   const installCommand = `npm install -g ${packageName}@${version}`;
 
   const highlights = groupCommitSubjects(entries);
@@ -703,6 +712,10 @@ async function releaseCreateCommand(
     const contractsPkg = readContractsPackageJson(repoRoot);
     contractsPkg.version = resolvedVersion;
     writeContractsPackageJson(repoRoot, contractsPkg);
+
+    const okfPkg = readOkfPackageJson(repoRoot);
+    okfPkg.version = resolvedVersion;
+    writeOkfPackageJson(repoRoot, okfPkg);
     // Set before the call: a sync that fails part-way may already have written some pins.
     corePinsStamped = true;
     stampCorePins(repoRoot);
@@ -733,7 +746,7 @@ async function releaseCreateCommand(
     execFileSync(bunBinary, ['install'], { cwd: repoRoot, stdio: ['pipe', 'pipe', 'pipe'] });
 
     run(
-      `git add package.json apps/desktop/package.json packages/contracts/package.json bun.lock ${releaseNotesPath}`,
+      `git add package.json apps/desktop/package.json packages/contracts/package.json packages/okf/package.json bun.lock ${releaseNotesPath}`,
       repoRoot
     );
     // -u stages only tracked files under integrations/, so an untracked file never rides along.
@@ -769,7 +782,7 @@ async function releaseCreateCommand(
     // are history and must stay.
     if (!committed) {
       try {
-        run('git restore --source=HEAD --staged --worktree package.json apps/desktop/package.json packages/contracts/package.json bun.lock', repoRoot);
+        run('git restore --source=HEAD --staged --worktree package.json apps/desktop/package.json packages/contracts/package.json packages/okf/package.json bun.lock', repoRoot);
       } catch {
         // The restore is best-effort; the original error matters more.
       }

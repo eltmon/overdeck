@@ -1,6 +1,7 @@
 import { homedir } from 'os';
 import { basename, join, sep } from 'path';
 import { existsSync, readFileSync } from 'fs';
+import { LEGACY_HOME_DIRNAME } from './legacy-names.js';
 
 // Overdeck home directory (can be overridden for testing)
 export const OVERDECK_HOME = process.env.OVERDECK_HOME || getCanonicalOverdeckHome();
@@ -16,13 +17,11 @@ export function getCanonicalOverdeckHome(): string {
 }
 
 /**
- * Pre-rebrand home (`~/.panopticon`). Used ONLY by the opt-in `--seed-from-legacy`
- * importer to locate the user's old `panopticon.db`. Never the live home — that is
- * {@link getOverdeckHome}. Hardcoded (PAN-1964); this whole legacy-import path is
- * slated for removal once the cutover is complete.
+ * Pre-rename home. Read only by `pan cost backfill` for old Pi agent sessions.
+ * Never the live home — that is {@link getOverdeckHome}.
  */
 export function getLegacyHome(): string {
-  return join(homedir(), '.panopticon');
+  return join(homedir(), LEGACY_HOME_DIRNAME);
 }
 
 // Subdirectories

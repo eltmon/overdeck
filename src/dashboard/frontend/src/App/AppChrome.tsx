@@ -15,6 +15,7 @@ import { GitHubRateLimitBanner } from '../components/GitHubRateLimitBanner';
 import { GitHubQuotaSection } from '../components/GitHubQuotaPill';
 import { SetupChecklistBanner } from '../components/SetupChecklistBanner';
 import { ClaudeCodeUpgradeBanner } from '../components/ClaudeCodeUpgradeBanner';
+import { ClaudeAccountBanner } from '../components/ClaudeAccountBanner';
 import { SyncRequiredBanner } from '../components/SyncRequiredBanner';
 import { HiddenWhenShutDown, ShutdownBanner } from '../components/ShutdownBanner';
 import { ShutdownSystemControl } from '../components/ShutdownDialog';
@@ -216,6 +217,8 @@ export function AppChrome({
           <div data-testid="topbar-exception-chips" className="flex items-center gap-1.5 max-sm:hidden">
             <DeaconFrozenChip />
             <StoppedAgentsBanner variant="pill" />
+            {/* PAN-6362: sessions still on the old Claude account after a /login (PAN-6352). */}
+            <ClaudeAccountBanner variant="pill" />
             <LowCostModePill onOpenSettings={onOpenSettings} />
             <StaleBuildChip />
             <ConversationSearchIndexingIndicator onOpenSettings={onOpenSettings} />
@@ -224,6 +227,7 @@ export function AppChrome({
             <GitHubQuotaSection />
             <HealthSection title="Auto-resume"><DeaconPauseToggle /></HealthSection>
             <StoppedAgentsBanner variant="section" />
+            <ClaudeAccountBanner variant="section" />
             <HealthSection title="System controls">
               <CloisterStatusBar onOpenSettings={onOpenSettings} />
               <ShutdownSystemControl />

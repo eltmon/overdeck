@@ -112,7 +112,12 @@ describe('CodePane Preview document-relative links', () => {
     expect(document.querySelector('a[href="fort3d.md"]')).toBeNull()
 
     fireEvent.click(fortLink)
-    expect(deck.openBeside).toHaveBeenCalledWith({ rootId: 'project:p', path: 'docs/fort3d.md', preview: true })
+    expect(deck.openBeside).toHaveBeenCalledWith({
+      rootId: 'project:p',
+      path: 'docs/fort3d.md',
+      preview: true,
+      view: 'preview',
+    })
 
     const anchors = Array.from(document.querySelectorAll('a[target="_blank"]'))
     expect(anchors).toHaveLength(1)

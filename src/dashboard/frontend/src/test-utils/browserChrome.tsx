@@ -14,11 +14,13 @@ import {
   type BrowserChromeContextValue,
   type BrowserChromeUi,
 } from '../components/Stage/panes/browser/browserChromeContext'
+import { DEFAULT_BROWSER_DEVTOOLS_DOCK_LAYOUT } from '../components/Stage/panes/browser/devtools/browserDevToolsDockLayout'
 
 export const browserTestSnapshot = (over: Partial<BrowserTabSnapshot> = {}): BrowserTabSnapshot => ({
   tabId: 'tab-1',
   owner: { kind: 'issue', issueId: 'PAN-1' },
   profileId: 'default',
+  executionHost: { kind: 'local' },
   navStatus: { _tag: 'Success', url: 'https://shop.test/orders', title: 'Orders' },
   lifecycle: { _tag: 'Live' },
   canGoBack: true,
@@ -57,10 +59,22 @@ const mockActions = (): MockBrowserChromeActions => ({
   floatTab: vi.fn(),
   toggleDictation: vi.fn(),
   openBrowserSettings: vi.fn(),
+  renderAs: vi.fn(async () => 'done' as const),
   closeContextMenu: vi.fn(),
+  toggleDevTools: vi.fn(),
+  inspect: vi.fn(),
+  closeDevTools: vi.fn(),
+  setDevToolsDock: vi.fn(),
 })
 
-const DEFAULT_UI: BrowserChromeUi = { panel: null, downloadsOpen: false, contextMenu: null, omniboxFocusToken: 0, dictating: false }
+const DEFAULT_UI: BrowserChromeUi = {
+  panel: null,
+  downloadsOpen: false,
+  contextMenu: null,
+  omniboxFocusToken: 0,
+  dictating: false,
+  devtools: { tabIds: new Set(), inspectTabId: null, nonce: 0, layout: DEFAULT_BROWSER_DEVTOOLS_DOCK_LAYOUT },
+}
 
 export interface FakeBrowserChrome extends BrowserChromeContextValue {
   readonly actions: MockBrowserChromeActions
@@ -84,6 +98,13 @@ export function fakeBrowserChrome(
     downloads: [],
     findResult: null,
     settings: null,
+    recording: null,
+    documentPage: null,
+    extensionToolbar: null,
+    extensionPrompt: null,
+    extensionStoreOffer: null,
+    extensionSurfaces: { popup: null, sidePanel: null },
+    dismissExtensionPrompt: vi.fn(),
     stream: () => null,
     ...rest,
     snapshot,

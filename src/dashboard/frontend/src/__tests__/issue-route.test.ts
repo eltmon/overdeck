@@ -13,7 +13,7 @@ describe('direct issue route drawer lifecycle', () => {
     expect(issueId).toBe('PAN-1234');
 
     useDashboardStore.getState().openIssueFromRoute(issueId!, '/board', window.location.pathname);
-    expect(useDashboardStore.getState().drawer).toEqual({ issueId: 'PAN-1234', tab: 'conversation' });
+    expect(useDashboardStore.getState().drawer).toEqual({ issueId: 'PAN-1234', tab: 'conversation', tabSource: 'pending' });
     expect(window.location.pathname).toBe('/issues/PAN-1234');
 
     useDashboardStore.getState().closeIssue();
@@ -37,7 +37,7 @@ describe('direct issue route drawer lifecycle', () => {
     expect(useDashboardStore.getState().drawer).toEqual({ issueId: null, tab: 'overview' });
   });
 
-  it('honors an explicit ?tab= deep-link over the conversation-first default', () => {
+  it('honors an explicit ?tab= deep-link over the opening-tab rule', () => {
     window.history.replaceState(null, '', '/issues/PAN-1234?tab=files');
     useDashboardStore.getState().openIssueFromRoute('PAN-1234', '/board', window.location.pathname);
     expect(useDashboardStore.getState().drawer).toEqual({ issueId: 'PAN-1234', tab: 'files' });
@@ -49,7 +49,7 @@ describe('direct issue route drawer lifecycle', () => {
     expect(useDashboardStore.getState().drawer).toEqual({ issueId: 'PAN-1234', tab: 'terminal', agentId: 'agent-pan-1234-review' });
   });
 
-  it('falls back to conversation-first when no ?tab= is present', () => {
+  it('opens on Conversation when no ?tab= is present and the store is not bootstrapped', () => {
     useDashboardStore.getState().openIssueFromRoute('PAN-1234', '/board', window.location.pathname);
     expect(useDashboardStore.getState().drawer.tab).toBe('conversation');
   });

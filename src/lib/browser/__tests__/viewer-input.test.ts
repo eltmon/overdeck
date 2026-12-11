@@ -2,6 +2,13 @@ import type { BrowserStreamInput, BrowserTabSnapshot } from '@overdeck/contracts
 import { Effect, Exit, Queue, Scope } from 'effect';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+const { recordViewerInputSpy } = vi.hoisted(() => ({ recordViewerInputSpy: vi.fn() }));
+
+vi.mock('../captures/tab-recording.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../captures/tab-recording.js')>()),
+  recordViewerInput: recordViewerInputSpy,
+}));
+
 import type { ServerTab, ViewerOutput, ViewerState } from '../host-types.js';
 import { clampFillViewport, dispatchViewerInput, type ViewerInputDeps } from '../viewer-input.js';
 import type { BrowserViewer } from '../viewer.js';
@@ -222,6 +229,7 @@ describe('viewer activation stamp', () => {
       canOperate: true,
       push: () => {},
       selectMenu: null,
+      contextPoint: null,
       scrolledAt: 0,
       activatedAt: 7,
       pressedKeys: new Map(),
@@ -271,5 +279,45 @@ describe('viewer activation stamp', () => {
     await dispatch(key('down', 'a', 'a'));
     await dispatch(key('up', 'Enter'));
     expect(viewer.activatedAt).toBe(7);
+  });
+
+  it('records a right-button press as the context point and leaves it for other presses (PAN-6049)', async () => {
+    const { viewer, dispatch } = stampedViewer();
+    await dispatch({ ...mouse('down', 10, 20), button: 'right' });
+    expect(viewer.contextPoint).toEqual({ x: 10, y: 20 });
+    await dispatch(mouse('down', 30, 40, 'left'));
+    await dispatch({ ...mouse('up', 50, 60), button: 'right' });
+    expect(viewer.contextPoint).toEqual({ x: 10, y: 20 });
+  });
+});
+
+describe('recording input (PAN-6052, D-7)', () => {
+  it('hands a mouse press and a key-down to the recording after they reach the page', async () => {
+    const order: string[] = [];
+    recordViewerInputSpy.mockReset();
+    recordViewerInputSpy.mockImplementation((_tab: unknown, message: BrowserStreamInput) => order.push(`record ${message.type}`));
+    const viewer = {
+      id: 'v1',
+      canOperate: true,
+      push: () => {},
+      selectMenu: null,
+      scrolledAt: 0,
+      activatedAt: 0,
+      pressedKeys: new Map(),
+      pressedButtons: new Map(),
+      selectPress: null,
+      session: {
+        send: async (method: string, params: { type?: unknown }) => {
+          if (method.startsWith('Input.')) order.push(`${method} ${String(params.type)}`);
+          return {};
+        },
+      },
+    } as unknown as ViewerState;
+    const tab = { design: null, dialog: null } as unknown as ServerTab;
+    await dispatchViewerInput(tab, viewer, mouse('down', 5, 5, 'left'), {} as ViewerInputDeps);
+    await dispatchViewerInput(tab, viewer, { type: 'key', action: 'down', key: 'a', code: 'KeyA', modifiers: 0, text: 'a' }, {} as ViewerInputDeps);
+    expect(order).toEqual(['Input.dispatchMouseEvent mousePressed', 'record mouse', 'Input.dispatchKeyEvent keyDown', 'record key']);
+    expect(recordViewerInputSpy.mock.calls[0]?.[0]).toBe(tab);
+    recordViewerInputSpy.mockReset();
   });
 });

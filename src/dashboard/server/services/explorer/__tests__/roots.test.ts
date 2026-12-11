@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Effect } from 'effect';
@@ -10,6 +10,18 @@ const mocks = vi.hoisted(() => ({
   listProjectsAsync: vi.fn(),
   resolveProjectFromIssue: vi.fn(),
   getWorkspaceById: vi.fn(),
+  resolveKnowledgeBundleRoot: vi.fn(),
+  homedir: vi.fn(),
+}));
+
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  // Modules read homedir() at load time; the knowledge cases override it per test.
+  mocks.homedir.mockImplementation(actual.homedir);
+  return { ...actual, homedir: mocks.homedir };
+});
+vi.mock('../../../../../lib/memory/injection.js', () => ({
+  resolveKnowledgeBundleRoot: mocks.resolveKnowledgeBundleRoot,
 }));
 
 vi.mock('../../../../../lib/projects.js', () => ({
@@ -20,11 +32,16 @@ vi.mock('../../../../../lib/workspaces/resolver.js', () => ({
   getWorkspaceById: mocks.getWorkspaceById,
 }));
 
-const { resolveExplorerRoot } = await import('../roots.js');
+const { resolveExplorerRoot, resolveProjectBundle } = await import('../roots.js');
 
 let base: string;
 let projectPath: string;
 let outsidePath: string;
+/** Stands in for the operator's home directory: an ancestor of every knowledge fixture. */
+let homePath: string;
+let bundlePath: string;
+let noLogBundlePath: string;
+let bundleLink: string;
 
 function row(overrides: Partial<WorkspaceRow>): WorkspaceRow {
   return {
@@ -66,6 +83,16 @@ beforeAll(async () => {
   await mkdir(join(projectPath, 'workspaces', 'feature-pan-1'), { recursive: true });
   await mkdir(join(projectPath, 'workspaces', 'edit-1'), { recursive: true });
   await mkdir(outsidePath, { recursive: true });
+  homePath = join(base, 'home');
+  bundlePath = join(homePath, 'proj-knowledge');
+  noLogBundlePath = join(homePath, 'no-log-knowledge');
+  bundleLink = join(homePath, 'bundle-link');
+  await mkdir(bundlePath, { recursive: true });
+  await mkdir(noLogBundlePath, { recursive: true });
+  await writeFile(join(bundlePath, 'index.md'), '# Index\n');
+  await writeFile(join(bundlePath, 'log.md'), '# Log\n');
+  await writeFile(join(noLogBundlePath, 'index.md'), '# Index\n');
+  await symlink(bundlePath, bundleLink);
 });
 
 afterAll(async () => {
@@ -80,6 +107,8 @@ beforeEach(() => {
     Effect.succeed(/^pan-\d+$/i.test(id) ? { projectKey: 'p', projectName: 'P', projectPath } : null),
   );
   mocks.getWorkspaceById.mockReturnValue(row({}));
+  mocks.homedir.mockReturnValue(homePath);
+  mocks.resolveKnowledgeBundleRoot.mockResolvedValue(bundlePath);
 });
 
 describe('resolveExplorerRoot', () => {
@@ -144,5 +173,43 @@ describe('resolveExplorerRoot', () => {
   it('rejects an unknown workspace id', async () => {
     mocks.getWorkspaceById.mockReturnValue(null);
     expect(await codeOf('workspace:nope')).toBe('ROOT_NOT_FOUND');
+  });
+});
+
+describe('knowledge roots (PAN-6388)', () => {
+  it('resolves knowledge:<key> to the bundle folder, read-only', async () => {
+    await expect(resolveExplorerRoot('knowledge:p')).resolves.toEqual({
+      kind: 'knowledge',
+      id: 'knowledge:p',
+      absPath: bundlePath,
+      writable: false,
+      projectKey: 'p',
+      defaultBranch: 'trunk',
+    });
+    expect(mocks.resolveKnowledgeBundleRoot).toHaveBeenCalledWith({ projectPath });
+  });
+
+  it('refuses a bundle with no log.md', async () => {
+    mocks.resolveKnowledgeBundleRoot.mockResolvedValue(noLogBundlePath);
+    expect(await codeOf('knowledge:p')).toBe('ROOT_NOT_FOUND');
+  });
+
+  it('refuses a bundle outside the home directory', async () => {
+    mocks.homedir.mockReturnValue(outsidePath);
+    expect(await codeOf('knowledge:p')).toBe('ROOT_NOT_FOUND');
+  });
+
+  it('refuses a project with no bundle', async () => {
+    mocks.resolveKnowledgeBundleRoot.mockResolvedValue(null);
+    expect(await codeOf('knowledge:p')).toBe('ROOT_NOT_FOUND');
+  });
+
+  it('refuses an unknown project', async () => {
+    expect(await codeOf('knowledge:missing')).toBe('ROOT_NOT_FOUND');
+  });
+
+  it('resolveProjectBundle returns the realpath of a symlinked bundle', async () => {
+    mocks.resolveKnowledgeBundleRoot.mockResolvedValue(bundleLink);
+    await expect(resolveProjectBundle('p')).resolves.toBe(await realpath(bundlePath));
   });
 });

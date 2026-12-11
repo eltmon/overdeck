@@ -20,7 +20,9 @@
  *      `mcp.public.enabled`, `mcp.public.relay.enabled` and a valid relay hostname
  *      all hold (`isPublicIngressOpen('relay')`). Every other path, `POST /hooks/*`
  *      included, gets 404. The tag is read before any header, because a relay
- *      visitor can send the Funnel header itself.
+ *      visitor can send the Funnel header itself. A socket the shared-address
+ *      gateway opened (`gateway`, PAN-6240) follows the same rule and also needs
+ *      `mcp.public.relay.shared` (`isPublicIngressOpen('gateway')`).
  *  0b. With `OVERDECK_PUBLIC_LINK_ONLY=1` (a linked Fly machine, PAN-4652
  *      FR-5), a request that is neither a secure-channel request nor a
  *      loopback peer without a proxy forwarding header gets 404 on every
@@ -78,6 +80,7 @@ import { scopeSatisfies, type AccessTokenScope } from '../../lib/access-tokens.j
 import { isPublicIngressOpen, publicMcpSurface } from '../../lib/mcp/public-mcp.js';
 import { type ChannelMarker, channelOfRequest } from './channel-peer.js';
 import { jsonResponse } from './http-helpers.js';
+import { phoneMayUseBrowserRoute } from './phone-browser-access.js';
 import { publicIngressOf } from './public-ingress.js';
 import { isolatedAgentFence, ISOLATED_FENCED_MESSAGE } from './isolated-agent-fence.js';
 import { AGENT_FENCED_MESSAGE, linkActorFence } from './link-fence.js';
@@ -201,9 +204,10 @@ export function remoteGateRejection(
   if (casedPath === null) return { status: 400 };
   const pathname = casedPath.toLowerCase();
   const ingress = publicIngressOf(request);
-  if (ingress === 'relay') {
+  if (ingress === 'relay' || ingress === 'gateway') {
     // PAN-5492 FR-3: the relay serves Public MCP only, never /hooks/*, and only while all three switches hold.
-    return isPublicIngressOpen('relay') && publicMcpSurface(request.method, request.url) !== null ? null : { status: 404 };
+    // PAN-6240: the gateway also needs the shared switch.
+    return isPublicIngressOpen(ingress) && publicMcpSurface(request.method, request.url) !== null ? null : { status: 404 };
   }
   if (ingress === 'funnel') {
     if (request.method === 'POST' && pathname.startsWith('/hooks/')) return null;
@@ -227,13 +231,15 @@ export function remoteGateRejection(
   const headers = request.headers as HeaderMap;
   const credential = resolveDashboardCredential(headers, channel);
   if (credential !== null) {
-    // PAN-4650 D-4650-7: an agent on a linked machine reads conversations but never changes them.
+    // PAN-4650 D-4650-7, PAN-6231: an agent on a linked machine reads here and writes only through the fence's open doors.
     if (linkActorFence(credential, request.method, casedPath)) return { status: 403, code: 'agent-fenced' };
     // PAN-5754: an isolated agent's token never drives an unisolated session.
     if (isolatedAgentFence(credential, request.method, casedPath)) return { status: 403, code: 'isolated-fenced' };
     // PAN-2351 D-7: a registry credential is judged by its scopes, never by the peer.
     const required = requiredScopeFor(request.method, pathname);
-    return scopeSatisfies(credentialScopes(credential), required) ? null : { status: 403, missingScope: required };
+    // PAN-6051 D-1: a paired phone also reaches the browser viewer routes, by kind and an explicit list.
+    if (scopeSatisfies(credentialScopes(credential), required) || phoneMayUseBrowserRoute(credential, request.method, pathname)) return null;
+    return { status: 403, missingScope: required };
   }
   // A channel request is never a trusted local caller (D-4645-10).
   if (channel !== null) return { status: 401 };

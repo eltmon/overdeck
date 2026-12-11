@@ -21,6 +21,8 @@ function mount(settings: typeof SETTINGS) {
   global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('/api/registered-projects')) return new Response(JSON.stringify(PROJECTS), { status: 200 });
+    // PAN-6052: the Captures section at the end of the panel.
+    if (url.includes('/api/browser/captures')) return new Response(JSON.stringify({ captures: [], count: 0, totalBytes: 0, directory: '/c' }), { status: 200 });
     if (init?.method === 'PUT') {
       const body = JSON.parse(init.body as string) as Record<string, unknown>;
       writes.push(body);
@@ -86,5 +88,14 @@ describe('AgentsPanel (PAN-6042)', () => {
   it('shows an invalid policy message', async () => {
     mount({ ...SETTINGS, policy: { organization: '', supportUrl: null, lockedAgentAccess: null, invalid: '/etc/overdeck/policy.json: schemaVersion must be 1' } });
     await waitFor(() => expect(screen.getByText('/etc/overdeck/policy.json: schemaVersion must be 1')).toBeInTheDocument());
+  });
+});
+
+describe('AgentsPanel unsent notes line (PAN-6041)', () => {
+  it('says agents can read unsent notes and names the tool and the verb as code', () => {
+    mount(SETTINGS);
+    const line = screen.getByText((_, element) => element?.tagName === 'P' && element.textContent?.startsWith('Agents can read notes you have not sent yet') === true);
+    const codes = Array.from(line.querySelectorAll('code')).map((code) => code.textContent);
+    expect(codes).toEqual(['browser_annotations', 'pan browser annotations']);
   });
 });

@@ -12,6 +12,7 @@
  *   - Copy button on code blocks (hover to reveal)
  *   - Error boundary falls back to plain text on highlight failure
  *   - Located previews (docLocation) render raw HTML through rehype-raw + rehype-sanitize (PAN-5430)
+ *   - Chat text over 50,000 chars renders as plain text; variant="document" raises that to 500,000 (PAN-1866, PAN-6382)
  */
 
 import React, {
@@ -36,7 +37,7 @@ import { resolveMarkdownFileLinkMeta, shouldPreserveMarkdownFileLinkHref, splitM
 import { classifyDocHref, docDirOf } from '../../lib/markdownDocLinks';
 import { DOC_PREVIEW_SANITIZE_SCHEMA } from '../../lib/markdownDocSanitize';
 import { MarkdownDocImage, MarkdownDocSource } from './MarkdownDocAssets';
-import { headingSlug, remarkHeadingSlugs } from '../../lib/remarkHeadingSlugs';
+import { findHeadingBySlug, remarkHeadingSlugs } from '../../lib/remarkHeadingSlugs';
 import { MarkdownFileLink } from './MarkdownFileLink';
 import { MarkdownDocLink } from './MarkdownDocLink';
 import { useFilePathExists } from '../../hooks/useFilePathExists';
@@ -310,6 +311,8 @@ const streamdownSanitizeSchema = {
   },
 };
 
+const MermaidBlock = React.lazy(() => import('./MermaidBlock').then((m) => ({ default: m.MermaidBlock })));
+
 const StreamdownRenderer = React.lazy(async () => {
   const [{ Streamdown, defaultRehypePlugins }] = await Promise.all([
     import('streamdown'),
@@ -395,9 +398,7 @@ function scrollToHeading(slug: string) {
     event.preventDefault();
     const container = event.currentTarget.closest('[data-testid="markdown-tab"]');
     if (!container) return;
-    const bySlug = container.querySelector(`[data-heading-slug="${CSS.escape(slug)}"]`);
-    const target = bySlug ?? container.querySelector(`[data-heading-slug="${CSS.escape(headingSlug(slug))}"]`);
-    target?.scrollIntoView({ block: 'start' });
+    findHeadingBySlug(container, slug)?.scrollIntoView({ block: 'start' });
   };
 }
 
@@ -425,6 +426,16 @@ function makeComponents(
       const className = codeEl.props.className ?? '';
       const lang = /language-(\w+)/.exec(className)?.[1] ?? '';
       const code = String(codeEl.props.children ?? '').trimEnd();
+      // PAN-6400: a located preview renders a mermaid fence as a diagram.
+      if (docLocation && lang === 'mermaid' && !isStreaming) {
+        return (
+          <ChatMarkdownErrorBoundary fallback={<pre className={styles.codePlain}><code>{code}</code></pre>}>
+            <React.Suspense fallback={<pre className={styles.codePlain}><code>{code}</code></pre>}>
+              <MermaidBlock key={code} code={code} />
+            </React.Suspense>
+          </ChatMarkdownErrorBoundary>
+        );
+      }
 
       return (
         <ChatMarkdownErrorBoundary
@@ -522,6 +533,12 @@ interface ChatMarkdownProps {
   docLocation?: ChatMarkdownDocLocation;
   /** Conversation owner for links when no ConversationPullRequestProvider is mounted. */
   ownerConversation?: string;
+  /**
+   * 'document' (PAN-6382): a file or artifact the operator opened on purpose.
+   * It renders markdown up to LARGE_DOCUMENT_CHARS instead of the chat guard's
+   * LARGE_MESSAGE_CHARS. Default 'chat'.
+   */
+  variant?: 'chat' | 'document';
 }
 
 interface ChatMarkdownBodyProps extends ChatMarkdownProps {
@@ -534,9 +551,17 @@ interface ChatMarkdownBodyProps extends ChatMarkdownProps {
 // single message — PAN-1866). Skipping markdown means the browser never builds a
 // huge AST or runs Shiki over hundreds of KB.
 const LARGE_MESSAGE_CHARS = 50_000;
+// PAN-6382: documents (PRDs, previewed files) the operator opened on purpose
+// render as markdown far past the chat guard. 500,000 covers every PRD in
+// .pan/drafts/ (max ~418 KB) and still stops a pathological file.
+const LARGE_DOCUMENT_CHARS = 500_000;
 const LARGE_MESSAGE_PREVIEW_CHARS = 8_000;
 
-function LargeMessageBlock({ text }: { text: string }) {
+function largeTextLimit(variant: ChatMarkdownProps['variant']): number {
+  return variant === 'document' ? LARGE_DOCUMENT_CHARS : LARGE_MESSAGE_CHARS;
+}
+
+function LargeMessageBlock({ text, noun }: { text: string; noun: 'message' | 'document' }) {
   const [expanded, setExpanded] = useState(false);
   const kb = Math.round(text.length / 1024);
   const overPreview = text.length > LARGE_MESSAGE_PREVIEW_CHARS;
@@ -544,7 +569,7 @@ function LargeMessageBlock({ text }: { text: string }) {
   return (
     <div className={styles.chatMarkdown}>
       <div style={{ fontSize: '0.8em', opacity: 0.6, marginBottom: 6 }}>
-        Large message ({kb} KB) — rendered as plain text to keep the panel responsive.
+        Large {noun} ({kb} KB) — rendered as plain text to keep the panel responsive.
       </div>
       <pre className={styles.mdFallback} style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
         {shown}{!expanded && overPreview ? '\n…' : ''}
@@ -555,7 +580,7 @@ function LargeMessageBlock({ text }: { text: string }) {
           onClick={() => setExpanded((e) => !e)}
           style={{ marginTop: 6, fontSize: '0.8em', background: 'none', border: 'none', color: 'var(--color-accent)', cursor: 'pointer', padding: 0 }}
         >
-          {expanded ? 'Show less' : `Show full message (${kb} KB)`}
+          {expanded ? 'Show less' : `Show full ${noun} (${kb} KB)`}
         </button>
       )}
     </div>
@@ -571,6 +596,7 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
   conversationRefs,
   docLocation,
   ownerConversation,
+  variant = 'chat',
 }: ChatMarkdownBodyProps) {
   const components = useMemo(
     () => makeComponents(isStreaming, cwd, issueId, conversationRefs, docLocation, ownerConversation),
@@ -599,12 +625,14 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
   const contextUseStreamdown = useContext(StreamdownRendererContext);
   const renderWithStreamdown = useStreamdown ?? contextUseStreamdown;
 
-  // Guard: pathologically large messages would freeze the markdown parser/
-  // highlighter — render them as plain text behind a collapse instead (PAN-1866).
-  if (text.length > LARGE_MESSAGE_CHARS) {
+  // Guard: pathologically large text would freeze the markdown parser/
+  // highlighter — render it as plain text behind a collapse instead (PAN-1866).
+  // variant="document" raises the limit from LARGE_MESSAGE_CHARS to
+  // LARGE_DOCUMENT_CHARS via largeTextLimit (PAN-6382).
+  if (text.length > largeTextLimit(variant)) {
     return (
       <ChatMarkdownErrorBoundary fallback={<pre className={styles.mdFallback}>{text}</pre>}>
-        <LargeMessageBlock text={text} />
+        <LargeMessageBlock text={text} noun={variant === 'document' ? 'document' : 'message'} />
       </ChatMarkdownErrorBoundary>
     );
   }
@@ -648,12 +676,12 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
 
 /**
  * PAN-5339 D4: inside a transcript, resolves `text`'s conversation-reference
- * keys and passes the map down. Messages over LARGE_MESSAGE_CHARS skip
- * resolution entirely — they already render as plain text (see the guard in
- * `ChatMarkdownBody`), so there's nothing to link.
+ * keys and passes the map down. Text over its variant's limit (largeTextLimit)
+ * skips resolution entirely — it already renders as plain text (see the guard
+ * in `ChatMarkdownBody`), so there's nothing to link.
  */
 function ChatMarkdownWithConversationRefs({ text, currentConversationName, ...rest }: ChatMarkdownProps & { currentConversationName: string }) {
-  const conversationRefs = useConversationReferences(text.length > LARGE_MESSAGE_CHARS ? '' : text, currentConversationName);
+  const conversationRefs = useConversationReferences(text.length > largeTextLimit(rest.variant) ? '' : text, currentConversationName);
   return <ChatMarkdownBody text={text} conversationRefs={conversationRefs} {...rest} />;
 }
 

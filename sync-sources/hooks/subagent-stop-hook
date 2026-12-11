@@ -1,0 +1,22 @@
+#!/bin/bash
+# ~/.overdeck/bin/subagent-stop-hook  (PAN-6221)
+#
+# Fires on Claude Code SubagentStop. Records the finished subagent's cost
+# events (its final reply has no PostToolUse after it). Emits no activity
+# event and writes no session index line.
+
+set +e
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=pan-hook-lib.sh
+. "$SCRIPT_DIR/pan-hook-lib.sh" 2>/dev/null || exit 0
+
+pan_resolve_agent_id || exit 0
+
+HOOK_INPUT=$(cat 2>/dev/null || echo '{}')
+command -v jq >/dev/null 2>&1 || exit 0
+CLAUDE_SESSION_ID=$(printf '%s' "$HOOK_INPUT" | jq -r '.session_id // ""' 2>/dev/null || echo "")
+
+pan_record_cost_event "$CLAUDE_SESSION_ID" "$HOOK_INPUT"
+
+exit 0

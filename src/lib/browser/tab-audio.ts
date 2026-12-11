@@ -1,8 +1,9 @@
 /**
  * Per-tab mute and the audible indicator (PAN-6039 WI-10, D-13, FR-18). Chromium runs with
  * `--mute-audio`, so a streamed tab plays no sound anywhere; mute still stops the page's media
- * elements (and is what P14 will apply natively), persists in the restore list, and survives
- * reloads, restores and Memory Saver frees.
+ * elements, persists in the restore list, and survives reloads, restores and Memory Saver frees.
+ * PAN-6050 (D-12): a native desktop tab plays sound; mute also mutes its guest (`audio`), and
+ * the guest's own audible state arrives from the desktop (desktop-tabs.ts).
  *
  * A mute library runs in every document's `overdeck-chrome` world (page script cannot see it):
  * muting sets `muted = true` on every `<audio>`/`<video>`, on new ones (a `MutationObserver`)
@@ -18,6 +19,7 @@ import { Effect } from 'effect';
 
 import { evaluateInChromeWorld, onProbeEvent } from './chrome-probe.js';
 import { CHROME_PROBE_WORLD } from './chrome-probe-script.js';
+import { nativeMuted } from './desktop/native-chrome.js';
 import type { BrowserHostInternals, ServerTab, TabChromeFeature } from './host-types.js';
 
 /** Defines `__overdeckMute(on)` once per document of the world. */
@@ -96,6 +98,7 @@ export async function setTabMuted(tab: ServerTab, muted: boolean): Promise<void>
     await tab.cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   }
   tab.chrome.muted = muted;
+  nativeMuted(tab, muted);
   await evaluateMute(tab, muted);
 }
 

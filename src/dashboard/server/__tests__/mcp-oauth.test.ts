@@ -12,7 +12,7 @@ import { PassThrough } from 'node:stream';
 
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const LOOPBACK = '127.0.0.1';
 const REDIRECT = 'http://127.0.0.1:8123/callback';
@@ -224,6 +224,11 @@ function authorizePath(clientId: string, extra: Record<string, string> = {}): st
   return `/oauth/mcp/authorize?${query.toString()}`;
 }
 
+/** The approval code the authorize page shows the client (format `KQZT-MWRB`), or null (PAN-6231). */
+function codeFromPage(html: string): string | null {
+  return /[A-Z0-9]{4}-[A-Z0-9]{4}/.exec(html)?.[0] ?? null;
+}
+
 describe('the authorize page and its status (PAN-4945)', () => {
   it('renders the approval page with the approval code and the nonce CSP, never the SPA', async () => {
     const clientId = await registerClient();
@@ -231,8 +236,10 @@ describe('the authorize page and its status (PAN-4945)', () => {
     expect(response.status).toBe(200);
     expect(response.headers['content-type']).toContain('text/html');
     expect(response.text).not.toContain('SPA');
+    // PAN-6231: the page shows the code (the operator types it on the card); listApprovals never carries it.
+    expect(codeFromPage(response.text), 'the authorize page shows an approval code').not.toBeNull();
     const [approval] = service.listApprovals();
-    expect(response.text).toContain(approval!.approvalCode);
+    expect(approval).not.toHaveProperty('approvalCode');
     const csp = response.headers['content-security-policy']!;
     expect(csp).toContain("connect-src 'self'");
     const nonce = /script-src 'nonce-([^']+)'/.exec(csp)![1]!;
@@ -241,6 +248,24 @@ describe('the authorize page and its status (PAN-4945)', () => {
     expect(response.headers['x-frame-options']).toBe('DENY');
     expect(response.headers['referrer-policy']).toBe('no-referrer');
     await expect(send('GET', `/oauth/mcp/authorize/status?request=${approval!.id}`)).resolves.toMatchObject({ status: 200, json: { status: 'pending' } });
+  });
+
+  it('approves only with the code the page showed, and never mints the code before (PAN-6231)', async () => {
+    const clientId = await registerClient();
+    const page = await send('GET', authorizePath(clientId));
+    const code = codeFromPage(page.text)!;
+    const [approval] = service.listApprovals();
+    // The pending view shows where the sign-in came from, never the code.
+    expect(approval).toMatchObject({ ingress: null, clientIp: expect.any(String) });
+    expect(approval).not.toHaveProperty('approvalCode');
+    // No code, or a wrong one, is refused and mints nothing; the status stays pending.
+    expect(service.decideApproval(approval!.id, 'approve', 'read', {})).toMatchObject({ ok: false, status: 403 });
+    expect(service.decideApproval(approval!.id, 'approve', 'read', { code: 'WRNG-CODE' })).toMatchObject({ ok: false, status: 403 });
+    await expect(send('GET', `/oauth/mcp/authorize/status?request=${approval!.id}`)).resolves.toMatchObject({ json: { status: 'pending' } });
+    // The right code (spaces and case do not matter) approves and lets the client collect its code.
+    expect(service.decideApproval(approval!.id, 'approve', 'read', { code: code.toLowerCase().replace('-', ' ') })).toMatchObject({ ok: true });
+    const status = await send('GET', `/oauth/mcp/authorize/status?request=${approval!.id}`);
+    expect((status.json as { status: string }).status).toBe('approved');
   });
 
   it('answers 400 HTML with no Location for an unregistered redirect URI', async () => {
@@ -281,9 +306,9 @@ describe('the token and revocation endpoints (PAN-4945)', () => {
 
   it('swaps an approved code for tokens, then rotates them with the refresh token', async () => {
     const clientId = await registerClient();
-    await send('GET', authorizePath(clientId));
+    const page = await send('GET', authorizePath(clientId));
     const [approval] = service.listApprovals();
-    service.decideApproval(approval!.id, 'approve', 'message');
+    service.decideApproval(approval!.id, 'approve', 'message', { code: codeFromPage(page.text) });
     const status = await send('GET', `/oauth/mcp/authorize/status?request=${approval!.id}`);
     const code = new URL((status.json as { redirect: string }).redirect).searchParams.get('code')!;
 
@@ -347,7 +372,7 @@ describe('hosted app registration (PAN-5954)', () => {
     expect(page.headers['content-type']).toContain('text/html');
 
     const [approval] = service.listApprovals();
-    service.decideApproval(approval!.id, 'approve', 'read');
+    service.decideApproval(approval!.id, 'approve', 'read', { code: codeFromPage(page.text) });
     const status = await send('GET', `/oauth/mcp/authorize/status?request=${approval!.id}`);
     const redirect = new URL((status.json as { redirect: string }).redirect);
     expect(redirect.origin + redirect.pathname).toBe(uri);
@@ -372,5 +397,32 @@ describe('hosted app registration (PAN-5954)', () => {
     }));
     expect(registered.status).toBe(201);
     expect(entries).toEqual([]);
+  });
+});
+
+describe('authorize passes the request ingress to the service (PAN-6240 D-16)', () => {
+  /** GET /oauth/mcp/authorize through the route alone, on a relay socket tagged with `via` when given. */
+  async function authorizeVia(via: 'gateway' | 'passthrough' | null): Promise<unknown> {
+    const authorize = vi.fn(async () => ({ kind: 'error-page' as const, message: 'stub' }));
+    const routes = makeMcpOAuthRouteLayer({ service: { ...service, authorize }, issuerFor });
+    const base = HttpServerRequest.fromWeb(new Request('http://localhost:3011/oauth/mcp/authorize?client_id=x', { headers: { host: 'localhost:3011' } }));
+    if (via !== null) {
+      const socket = new PassThrough();
+      markRelaySocket(socket, { clientIp: '198.51.100.7', via });
+      Object.defineProperty(base.source, 'socket', { value: socket });
+    }
+    const request = base.modify({ remoteAddress: Option.some(LOOPBACK) });
+    await Effect.runPromise(Effect.scoped(Effect.flatMap(
+      HttpRouter.toHttpEffect(routes),
+      (handler) => Effect.provideService(handler, HttpServerRequest.HttpServerRequest, request),
+    )));
+    expect(authorize).toHaveBeenCalledTimes(1);
+    return (authorize.mock.calls[0] as unknown[])[1];
+  }
+
+  it('names gateway, relay or local ingress, and passes the client IP (PAN-6240, PAN-6231)', async () => {
+    expect(await authorizeVia('gateway')).toEqual({ ingress: 'gateway', clientIp: '198.51.100.7' });
+    expect(await authorizeVia('passthrough')).toEqual({ ingress: 'relay', clientIp: '198.51.100.7' });
+    expect(await authorizeVia(null)).toEqual({ ingress: null, clientIp: 'unknown' });
   });
 });

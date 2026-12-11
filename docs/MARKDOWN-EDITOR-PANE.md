@@ -210,24 +210,33 @@ project gets no `docLocation`, so its relative links render inert** — the
 Docs pane and the cockpit dig tabs pass none for the same reason.
 
 A resolved file link renders as `MarkdownDocLink`
-(`components/chat/MarkdownDocLink.tsx`) with no `href`; clicking or pressing
-Enter calls `deck.openBeside({ rootId, path, line, preview: true })` —
-`preview: true` reuses the root's one preview pane, so reading through many
-links never opens a tab per link — falling back to `openCodePane` when
-`openBeside` is absent, and rendering inert when there is no deck at all. A
-resolved folder link instead calls `deck.openDock({ tab: 'files', reveal:
-{ rootId, path } })`, retargeting the dock first when it is scoped to a
-different root. Existence is checked via `useDocLinkTarget`
-(`components/chat/docLinkTargets.ts`), which caches one `listDir` per
-(root, folder) for 10 seconds, so a preview with many links to the same
-folder sends one request, not one per link.
+(`components/chat/MarkdownDocLink.tsx`) with no `href`. Clicking or pressing
+Enter first asks the host's link navigator (`useDocLinkNavigator`,
+`components/chat/docLinkNavigation.tsx`, PAN-6389). A code pane's Preview
+supplies one that retargets the same tab to a Markdown target with no line
+and records Back/Forward history (`components/explorer/code/preview-navigation.ts`,
+`lib/docHistory.ts`). When there is no navigator, or it answers false
+(another root, a line number, a non-Markdown target, an unsaved draft, or
+another tab already showing the target), the link calls
+`deck.openBeside({ rootId, path, line?, preview: true, view?, fragment? })`;
+`view: 'preview'` is set for a Markdown target with no line. It falls back
+to `openCodePane` when `openBeside` is absent, and renders inert when there
+is neither a navigator nor a deck. A resolved folder link instead calls
+`deck.openDock({ tab: 'files', reveal: { rootId, path } })`, retargeting the
+dock first when it is scoped to a different root. Existence is checked via
+`useDocLinkTarget` (`components/chat/docLinkTargets.ts`), which caches one
+`listDir` per (root, folder) for 10 seconds, so a preview with many links to
+the same folder sends one request, not one per link.
 
 A `#heading` link scrolls the Preview to the heading with that slug —
 `remarkHeadingSlugs` (`lib/remarkHeadingSlugs.ts`) stamps a GitHub-style
 `data-heading-slug` on every heading when `docLocation` is set, and the click
 handler finds it inside the closest `[data-testid="markdown-tab"]` and calls
 `scrollIntoView`, never touching `location.hash`. `other.md#heading` opens
-`other.md` and ignores the heading.
+`other.md` in Preview and scrolls to that heading: `classifyDocHref` keeps
+the fragment, the pane spec carries it as `explorerRevealSlug` with a fresh
+`explorerRevealNonce`, and the code pane scrolls once per nonce through
+`findHeadingBySlug`.
 
 A link whose target is missing, or whose normalized path leaves the root,
 renders the **not-found state**: a `<span data-doc-link-state="missing"|
@@ -298,6 +307,25 @@ Every `MarkdownTab` caller with a `docLocation` inherits this: the code pane
 Preview, the editor pane Preview, and the diff window and dock Preview. The
 Docs pane and the cockpit dig tabs pass no `docLocation`, so HTML in them
 still shows as text.
+
+## Large documents (PAN-6382)
+
+`ChatMarkdown` accepts `variant?: 'chat' | 'document'` (default `'chat'`).
+`MarkdownTab` and `PrdBody` (the Plan tab's PRD view and the `PrdViewer`
+dialog) pass `variant="document"`. Chat text over 50,000 characters
+(`LARGE_MESSAGE_CHARS`, PAN-1866) renders as plain text behind a "Large
+message (N KB)" note instead of running the markdown parser and Shiki — a
+document instead renders as markdown up to 500,000 characters
+(`LARGE_DOCUMENT_CHARS`), and only above that shows "Large document (N KB)"
+plain text with a "Show full document" button. Both guard sites — the
+render short-circuit in `ChatMarkdownBody` and the conversation-reference
+skip in `ChatMarkdownWithConversationRefs` — read the effective limit
+through the module-private `largeTextLimit(variant)` helper, so a document
+never skips conversation-reference resolution below its own, higher limit.
+
+Every `MarkdownTab` caller inherits the document limit: the cockpit PRD/STATE
+dig tabs, the code pane Preview, the editor pane Preview, the Docs pane, and
+the diff window and dock Preview.
 
 ## The open-target preference and the fallback matrix
 

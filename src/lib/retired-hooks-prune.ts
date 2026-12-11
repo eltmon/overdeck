@@ -36,7 +36,7 @@ function retiredNameIn(command: string | undefined, binDir: string): string | un
  * script, in either `<binDir>/<name>` or literal `overdeck/bin/<name>` form.
  * Mutates `settings`; returns `<HookType>:<name>` labels removed. Drops a
  * matcher group only when all of its hooks were retired (same rule as
- * pruneLegacyPanopticonHook).
+ * pruneLegacyHookTwin).
  */
 export function pruneRetiredOverdeckHooks(settings: HookSettings, binDir: string): string[] {
   const removed: string[] = [];

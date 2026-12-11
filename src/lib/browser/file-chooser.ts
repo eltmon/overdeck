@@ -93,13 +93,18 @@ export const answerFileChooser = async (
 };
 
 /**
- * PAN-6042: the assigned agent's answer to the held chooser, with file paths. False when no
- * chooser is held, a viewer controls the tab, or another agent is assigned. No paths cancels.
+ * PAN-6042: the assigned agent's answer to the held chooser, with the files' bytes (PAN-6231,
+ * agent-upload.ts). False when no chooser is held, a viewer controls the tab, or another agent
+ * is assigned. No files cancels.
  */
-export const answerAgentFileChooser = async (tab: ServerTab, agentId: string, paths: ReadonlyArray<string>): Promise<boolean> => {
+export const answerAgentFileChooser = async (
+  tab: ServerTab,
+  agentId: string,
+  files: ReadonlyArray<BrowserUploadFile>,
+): Promise<boolean> => {
   const open = tab.fileChooser;
   if (!open || tab.control.controller !== null || tab.control.agentId !== agentId) return false;
-  if (paths.length > 0) await open.chooser.setFiles(open.multiple ? [...paths] : paths.slice(0, 1));
+  if (files.length > 0) await open.chooser.setFiles(open.multiple ? [...files] : files.slice(0, 1));
   if (tab.fileChooser === open) closeFileChooser(tab);
   return true;
 };

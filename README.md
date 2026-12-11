@@ -39,7 +39,7 @@ Try it once:
 npx @overdeck/core
 ```
 
-This starts Overdeck and opens the dashboard in your browser. No global install step is needed.
+This starts Overdeck and opens the dashboard in your browser. No global install step is needed. To read an OKF bundle or a Markdown wiki without the dashboard, run `npx @overdeck/okf <path>`.
 
 Or install the commands:
 
@@ -312,7 +312,7 @@ Overdeck is used every day to develop itself and several other projects. Most of
 
 - **1,900+ merged pull requests** and **3,300+ closed issues** in this repository
 - **213 stable releases** since January 2026
-- **127 bundled skills**, **70 MCP tools** and **105 docs pages**
+- **127 bundled skills**, **70 MCP tools** and **106 docs pages**
 - **9 coding agents** and **4 issue trackers** (GitHub Issues, Linear, Rally, Jira)
 
 Under the hood: an Effect.js and TypeScript server, a React frontend over typed WebSocket RPC, SQLite for local data, and Electron for the desktop app.

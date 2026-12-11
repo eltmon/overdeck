@@ -227,8 +227,8 @@ export function CommandDeck({
     if (key === appliedCockpit.current) return;
     appliedCockpit.current = key;
     // Normalize the URL's project segment to a real dashboard deck key — a stale
-    // or hand-built link may carry the tracker repo ("eltmon/panopticon-cli")
-    // instead of the deck key ("panopticon-cli"); the sync effect then self-corrects
+    // or hand-built link may carry the tracker repo ("eltmon/overdeck")
+    // instead of the deck key ("od-registry"); the sync effect then self-corrects
     // the URL once the feature is selected.
     const seg = cockpitIssue.project;
     const tail = seg.includes('/') ? seg.split('/').pop()! : seg;
@@ -290,7 +290,7 @@ export function CommandDeck({
     appliedConvId.current = `${String(conv.id)}::${conversationViewMode ?? 'conversation'}`;
     prevSelectedRef.current = conv.name;
   }, [conversationViewMode]);
-  const { createForAgent: createDeckConversation } = useCreateConversation(selectedProject, onConversationCreated);
+  const { create: createInDeck, createForAgent: createDeckConversation } = useCreateConversation(selectedProject, onConversationCreated);
 
   // Re-fetch all query caches when the WebSocket transport reconnects after
   // a dashboard restart. Without this, the Command Deck operates on stale
@@ -363,6 +363,7 @@ export function CommandDeck({
                   issueCosts={issueCosts}
                   issueCostDetails={issueCostDetails}
                   onSelectFeature={(feature) => handleSelectFeature(feature.issueId)}
+                  onNewConversation={(projectKey) => void createInDeck(projectKey)}
                   api={api}
                 />
               )}

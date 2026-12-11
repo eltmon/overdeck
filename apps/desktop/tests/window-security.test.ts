@@ -100,7 +100,7 @@ describe("guardNavigation", () => {
     const win = fakeWindow();
     const openExternal = vi.fn();
     guardNavigation(win as never, () => LOCAL, openExternal);
-    expect(win.openHandler()({ url: `${LOCAL}/terminal` })).toEqual({ action: "allow" });
+    expect(win.openHandler()({ url: `${LOCAL}/terminal` })).toEqual({ action: "allow", outlivesOpener: true });
     expect(win.openHandler()({ url: "https://docs.example/" })).toEqual({ action: "deny" });
     expect(openExternal).toHaveBeenCalledWith("https://docs.example/");
 
@@ -108,6 +108,28 @@ describe("guardNavigation", () => {
     win.handlers.get("did-create-window")!(child);
     expect(child.webContents.setWindowOpenHandler).toHaveBeenCalled();
     expect(child.handlers.has("will-navigate")).toBe(true);
+  });
+
+  it("PAN-6404: onChild is called for a child and for a child of that child", () => {
+    const win = fakeWindow();
+    const onChild = vi.fn();
+    guardNavigation(win as never, () => LOCAL, vi.fn(), onChild);
+    const child = fakeWindow();
+    win.handlers.get("did-create-window")!(child);
+    const grandchild = fakeWindow();
+    child.handlers.get("did-create-window")!(grandchild);
+    expect(onChild.mock.calls.map(([w]) => w)).toEqual([child, grandchild]);
+    expect(grandchild.webContents.setWindowOpenHandler).toHaveBeenCalled();
+    expect(grandchild.openHandler()({ url: `${LOCAL}/popout/pane?deck=p&pane=x` })).toEqual({ action: "allow", outlivesOpener: true });
+  });
+
+  it("PAN-6050: leaves native browser tab guests alone (they are separate webContents)", () => {
+    const win = fakeWindow();
+    guardNavigation(win as never, () => LOCAL, vi.fn());
+    // A guest navigates on its own webContents, so the dashboard's handlers never see it, and
+    // the guard does not reach into attached webviews.
+    expect([...win.handlers.keys()].sort()).toEqual(["did-create-window", "will-navigate", "will-redirect"]);
+    expect(win.handlers.has("did-attach-webview")).toBe(false);
   });
 });
 

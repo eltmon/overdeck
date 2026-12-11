@@ -1,0 +1,267 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-07T22:38:10Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6316: Plan dialog shows a fake 'Planning Active' session on unplanned issues (indeterminate liveness counts as live)",
+    "updated": "2026-12-07T22:42:59.679Z"
+  },
+  "plan": {
+    "id": "pan-6316",
+    "title": "Plan dialog shows a fake 'Planning Active' session on unplanned issues (indeterminate liveness counts as live)",
+    "status": "running",
+    "uid": "84a82ae3-4349-41ac-84e6-542b539a9e75",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-07T22:38:10Z",
+    "updated": "2026-12-07T22:42:59.679Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6316",
+        "label": "PAN-6316",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6316.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "planning",
+      "liveness",
+      "transcript-resolver",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "GET /api/planning/:issueId/status sets `active` from plannerIsLive (src/dashboard/server/routes/misc/planning.ts:73), which reads an indeterminate liveness probe as live. That rule belongs to the message route's relaunch guard. When a Herdr or tmux probe fails transiently on an issue with no planner at all, the Plan dialog opens on the live-session screen with an empty terminal and the user cannot start planning. Separately, opening an issue drawer creates ~/.overdeck/agents/agent-<id>-test/lifecycle.log because the transcript resolver's failure log goes through logAgentLifecycle, which mkdirs the agent folder; 814 such phantom folders exist on the operator's host.",
+      "Proposal": "Add plannerSessionExists in planning.ts for the status route only: active when the oracle says alive or the planner is inside its 60 s launch window; on a confirmed death not active; on an indeterminate probe active only when the planner's agent record is starting or running. plannerIsLive and the message route stay unchanged. In transcript-resolver.ts, make logTranscriptResolution async and skip the default lifecycle logger when agents/<id>/ does not exist, so no read creates an agent folder. Update docs/TERMINAL-BACKENDS.md (planner status/message route rules), docs/USAGE.md (phantom folders) and add changelog.d/pan-6316.md.",
+      "NonGoals": "- Changing the Herdr or tmux liveness probes, their timeouts, liveness.ts, herdr.ts or isConfirmedDead.\n- Changing plannerIsLive, plannerIsLaunching, PLANNER_LAUNCH_GRACE_MS, the message route or the DELETE route (the relaunch guard keeps treating an indeterminate probe as live).\n- Editing src/dashboard/server/routes/command-deck.ts (at its file-size cap; the resolver fix removes the side effect for every caller).\n- Editing src/lib/persistent-logger.ts.\n- Deleting existing phantom agent folders on operator machines.\n- Frontend changes to PlanDialog.tsx; it already opens the start screen when active is false.\n- Identifying which probe path returned indeterminate for PAN-6310 (unreproduced; the fix does not depend on it)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Status route counts an indeterminate probe as a session only when the planner's agent record is starting or running.",
+        "rationale": "The issue asks that a session with no agent state, workspace or terminal session never reads active, while a probe outage must not hide a real planner. Every planner launch path writes state.json as starting/running before launching, and 760 of 764 finished planner records on this host read stopped/error, so the record is the best available evidence."
+      },
+      {
+        "summary": "Fix the phantom agent folder in the transcript resolver's logger, not with a test-row guard in command-deck.ts.",
+        "rationale": "814 phantom folders exist across agent-*-test, agent-*-review and planning-*-state ids, so the cause is the resolver's mkdir-ing logger, not one caller. command-deck.ts is at its file-size cap (1331), so adding a guard there is not allowed."
+      },
+      {
+        "summary": "Do not change any liveness probe; record the indeterminate cause as unreproduced.",
+        "rationale": "A probe run on this host and three live status-route calls returned confirmed-dead/active:false for PAN-6310 and a never-existed id; the reported indeterminate answer was transient (Herdr transport/2 s timeout, legacy tmux 3 s bound, or isAlive throwing). The status-route fix covers all of them."
+      },
+      {
+        "summary": "Keep the existence check inside transcript-resolver.ts instead of adding a no-mkdir export to persistent-logger.ts.",
+        "rationale": "Eighteen test files mock persistent-logger.js with factories; a new export would need every factory updated or break tests that reach the resolver."
+      }
+    ],
+    "items": [
+      {
+        "id": "status-route-evidence",
+        "title": "Planning status route reports an active planner only on evidence",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T22:38:10Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6316",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/misc/planning.ts",
+            "tests/unit/dashboard/server/routes/planning-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/routes/planning-routes.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "planning-routes.test.ts passes, including four new PAN-6316 tests",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W1. In src/dashboard/server/routes/misc/planning.ts add `async function plannerSessionExists(sessionName)` below plannerIsLive: run isAlive with the same .catch → runtime-indeterminate; return true when verdict.alive or plannerIsLaunching(sessionName); return false when isConfirmedDead(verdict); otherwise return true only when getAgentState(sessionName)?.status is 'starting' or 'running'. In getPlanningStatusRoute replace `await plannerIsLive(sessionName)` with `await plannerSessionExists(sessionName)` and rewrite the M1 comment above it (drop the sentence that the same predicate gates the message route). Do not touch plannerIsLive, plannerIsLaunching, the message route or the DELETE route. Add four `it(` blocks to the existing `describe('GET /api/planning/:issueId/status (M1)')` in tests/unit/dashboard/server/routes/planning-routes.test.ts: indeterminate + no record → active false; indeterminate + running record with startedAt 10 minutes ago → active true; indeterminate + stopped record → active false; isAlive rejects + no record → active false. Existing tests stay byte-identical."
+        },
+        "items": [
+          {
+            "id": "status-route-evidence.ac1",
+            "title": "Given isAlive resolves runtime-indeterminate and no planning-pan-3960 agent record exists, when GET /api/planning/PAN-3960/status runs, then it returns active: false (new test passes).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-route-evidence.ac2",
+            "title": "Given isAlive resolves runtime-indeterminate and the planner record has status running with startedAt outside the 60 s grace window, when the status route runs, then it returns active: true; with status stopped it returns active: false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-route-evidence.ac3",
+            "title": "Given isAlive rejects with an error and no planner record exists, when the status route runs, then it returns active: false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-route-evidence.ac4",
+            "title": "Given isAlive resolves runtime-indeterminate, when POST /api/planning/PAN-3960/message runs, then it delivers the message and launches no second planner (existing guard tests run unmodified), and plannerIsLive keeps returning true for an indeterminate probe.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resolver-no-phantom-dir",
+        "title": "Transcript resolution never creates an agent directory",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T22:38:10Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6316",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/transcript-resolver.ts",
+            "tests/unit/lib/agents/transcript-resolver-no-phantom-dir.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/agents/transcript-resolver-no-phantom-dir.test.ts tests/unit/lib/agents/transcript-resolution-golden.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W2. In src/lib/agents/transcript-resolver.ts make logTranscriptResolution async (returns Promise<void>). Order: dedupe check; pick logger = opts.logDiagnostic ?? (opts.agentsDirOverride ? undefined : logAgentLifecycle); return if none; when opts.logDiagnostic is not set, return without logging if `await pathExists(join(agentsRoot(opts), agentId))` is false; only then set the signature in transcriptResolutionSignatures and call the logger. Await both call sites (resolveAgentTranscriptCandidate and resolveJsonlPath). Do not edit src/lib/persistent-logger.ts. Create tests/unit/lib/agents/transcript-resolver-no-phantom-dir.test.ts with a temp OVERDECK_HOME (set in beforeEach, restored in afterEach), a temp workspace and claudeProjectsDirOverride pointing at an empty temp dir: (1) resolveJsonlPath('agent-pan-6316a-test', ...) returns null and agents/agent-pan-6316a-test does not exist afterwards; (2) with agents/agent-pan-6316b-test created first, its lifecycle.log contains 'transcript resolution: failed' afterwards."
+        },
+        "items": [
+          {
+            "id": "resolver-no-phantom-dir.ac1",
+            "title": "Given OVERDECK_HOME has no agents/agent-pan-6316a-test folder, when resolveJsonlPath('agent-pan-6316a-test', workspace) runs, then it returns null and the folder still does not exist (new test passes).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resolver-no-phantom-dir.ac2",
+            "title": "Given agents/agent-pan-6316b-test already exists, when resolveJsonlPath fails for it, then its lifecycle.log contains a 'transcript resolution: failed' line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resolver-no-phantom-dir.ac3",
+            "title": "Given the change is applied, when transcript-resolution-golden.test.ts runs, then it passes, and src/lib/persistent-logger.ts and src/dashboard/server/routes/command-deck.ts keep their origin/main content.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the planner status rule and phantom agent folders",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T22:38:10Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6316",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TERMINAL-BACKENDS.md",
+            "docs/USAGE.md",
+            "changelog.d/pan-6316.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'PAN-6316' docs/TERMINAL-BACKENDS.md docs/USAGE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "grep prints a PAN-6316 line from each of the two docs"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W3. In docs/TERMINAL-BACKENDS.md rewrite the paragraph starting 'The planner's stop and status paths follow the same backend' (around line 591): the status and message routes ask isAlive, Stop uses closeAgentPaneDetailed; the message route treats an indeterminate probe as a live planner (delivers, never relaunches); the status route counts an indeterminate probe as a session only when the planner's agent record is starting or running, so an issue with no planner opens the Plan dialog on its start screen (PAN-6316); a planner in its 60 s launch window counts as live on both. Remove the stale agentPaneExists mention. In docs/USAGE.md, after the paragraph starting 'When a start was requested but no agent appeared', add one sentence citing PAN-6316: transcript lookups never create an agent folder, so an id that never ran leaves nothing under ~/.overdeck/agents/, and folders holding only a 'transcript resolution: failed' line come from before this fix. Create changelog.d/pan-6316.md with the '#### Fixed' bullet given in the PRD. Cite PAN-6316 in both docs paragraphs."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/TERMINAL-BACKENDS.md's planner paragraph states that the status route counts an indeterminate probe as a session only when the planner's agent record is starting or running, while the message route treats it as live, and no longer names agentPaneExists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "Given the docs change is applied, when a reader opens docs/USAGE.md, then the troubleshooting section renders a sentence citing PAN-6316 that says transcript lookups never create an agent folder and that folders holding only a 'transcript resolution: failed' line come from before the fix.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-6316.md exists with a '#### Fixed' heading and one bullet linking #6316, and `npm run lint:docs` exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-07-PAN-6316-plan-dialog-shows-a-fake-planning-active-session-on-unplanned-issues-indeterminate-liveness-counts-as-live.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

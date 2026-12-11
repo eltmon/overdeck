@@ -114,6 +114,8 @@ function dependencies() {
     shouldInterceptManualCompact: vi.fn(() => false),
     transformMessageForHarness: vi.fn((message: string) => message),
     ensureMainInputTarget: vi.fn(async () => ({ ok: true as const, check: 'no-selector' as const })),
+    // PAN-6231: the matrix sends as a caller the route has authorized.
+    authorizeComposerCommand: () => true,
   };
 }
 
@@ -174,6 +176,8 @@ describe('composer command harness interception matrix (all KNOWN_HARNESSES)', (
       const response = await handleAgentMessage(
         `agent-matrix-${harness}`,
         PORTABLE_COMMAND,
+        undefined,
+        { authorizeComposerCommand: () => true },
       );
       results.push(decodeJsonResponse(response));
     }

@@ -42,6 +42,20 @@ describe('HomeNeedsYou (PAN-5294 G-D12)', () => {
     expect(list[0]!.open).not.toHaveBeenCalled()
   })
 
+  it("a click calls onOpen when given and the item's own open otherwise (PAN-6404)", () => {
+    const list = items()
+    const onOpen = vi.fn()
+    const { unmount } = render(<HomeNeedsYou items={list} onOpen={onOpen} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Decide' }))
+    expect(onOpen).toHaveBeenCalledWith(list[3])
+    expect(list[3]!.open).not.toHaveBeenCalled()
+    unmount()
+
+    render(<HomeNeedsYou items={list} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Decide' }))
+    expect(list[3]!.open).toHaveBeenCalledTimes(1)
+  })
+
   it('forwards its ref to the section', () => {
     const ref = createRef<HTMLElement>()
     render(<HomeNeedsYou ref={ref} items={items()} />)

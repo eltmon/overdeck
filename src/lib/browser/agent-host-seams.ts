@@ -21,6 +21,7 @@ import { Effect } from 'effect';
 import { AGENT_BROWSER_PROFILE_ID, type BrowserAppearance, type BrowserViewportSetting } from '@overdeck/contracts';
 import type { BrowserContext, Page, Route } from 'playwright-core';
 
+import { BrowserAgentError } from './agent-refs.js';
 import { dispatchChromeInput } from './chrome-input.js';
 import { installDashboardHandoff } from './dashboard-handoff.js';
 import type { BrowserHostInternals, ChromeInput, ServerTab, ViewerHandle } from './host-types.js';
@@ -95,7 +96,17 @@ export const syncAgentClaim =
 export const makeWithLiveTab =
   <E>(attempt: <A>(run: () => Promise<A>) => Effect.Effect<A, E>, loadTab: (tabId: string, force: boolean) => Promise<ServerTab>) =>
   <A>(tabId: string, work: (tab: ServerTab) => Promise<A>) =>
-    attempt(async () => work(await loadTab(tabId, false)));
+    attempt(async () => {
+      const tab = await loadTab(tabId, false);
+      try {
+        return { done: true as const, value: await work(tab) };
+      } catch (error) {
+        // An agent error is the work's own answer (its code and status); `attempt` would turn it
+        // into a generic operation failure, so it leaves as a defect the route squashes back out.
+        if (error instanceof BrowserAgentError) return { done: false as const, error };
+        throw error;
+      }
+    }).pipe(Effect.flatMap((outcome) => (outcome.done ? Effect.succeed(outcome.value) : Effect.die(outcome.error))));
 
 /** `ServerBrowser.viewerCounts`: the viewers attached to each live tab. */
 export const makeViewerCounts = (tabs: ReadonlyMap<string, ServerTab>) =>
@@ -103,7 +114,7 @@ export const makeViewerCounts = (tabs: ReadonlyMap<string, ServerTab>) =>
 
 
 /** The viewer an agent's `adjust` goes through: it receives nothing; P3 tells the real viewers. */
-const AGENT_ADJUSTER: ViewerHandle = { id: 'agent', canOperate: true, push: () => undefined, selectMenu: null };
+const AGENT_ADJUSTER: ViewerHandle = { id: 'agent', canOperate: true, person: false, push: () => undefined, selectMenu: null, contextPoint: null };
 
 export interface TabAdjustment {
   readonly viewport?: BrowserViewportSetting;

@@ -63,14 +63,19 @@ function authorizeParams(clientId: string, extra: Record<string, string> = {}): 
 }
 
 async function startSignIn(clientId: string, extra: Record<string, string> = {}): Promise<string> {
+  return (await startSignInFull(clientId, extra)).requestId;
+}
+
+/** PAN-6231: the request id and the code the client's page shows (needed to approve). */
+async function startSignInFull(clientId: string, extra: Record<string, string> = {}): Promise<{ requestId: string; code: string }> {
   const outcome = await service.authorize(authorizeParams(clientId, extra));
   if (outcome.kind !== 'page') throw new Error(`authorize gave ${outcome.kind}`);
-  return outcome.requestId;
+  return { requestId: outcome.requestId, code: outcome.approvalCode };
 }
 
 async function approvedCode(clientId: string, level = 'operate'): Promise<string> {
-  const requestId = await startSignIn(clientId, { state: 'st-1' });
-  expect(service.decideApproval(requestId, 'approve', level)).toEqual({ ok: true, status: 'approved' });
+  const { requestId, code } = await startSignInFull(clientId, { state: 'st-1' });
+  expect(service.decideApproval(requestId, 'approve', level, { code })).toEqual({ ok: true, status: 'approved' });
   const status = service.approvalStatus(requestId);
   if (status.status !== 'approved') throw new Error(`status ${status.status}`);
   return new URL(status.redirect).searchParams.get('code')!;
@@ -111,10 +116,10 @@ describe('registration (D-4)', () => {
 describe('authorize and approvals (D-5, D-6)', () => {
   it('approves at operate and exchanges the code for tokens with the operate scopes', async () => {
     const clientId = await register();
-    const requestId = await startSignIn(clientId, { state: 'st-1', scope: 'read message operate approve' });
+    const { requestId, code: approvalCode } = await startSignInFull(clientId, { state: 'st-1', scope: 'read message operate approve' });
     expect(service.listApprovals()).toMatchObject([{ id: requestId, clientId, clientName: 'Claude Desktop', redirectHost: '127.0.0.1:8123', requestedLevel: 'read' }]);
     expect(service.approvalStatus(requestId)).toEqual({ status: 'pending' });
-    expect(service.decideApproval(requestId, 'approve', 'operate')).toEqual({ ok: true, status: 'approved' });
+    expect(service.decideApproval(requestId, 'approve', 'operate', { code: approvalCode })).toEqual({ ok: true, status: 'approved' });
 
     const status = service.approvalStatus(requestId);
     expect(status.status).toBe('approved');
@@ -201,6 +206,100 @@ describe('authorize and approvals (D-5, D-6)', () => {
     expect(pending).toHaveLength(20);
     expect(pending.some((approval) => approval.id === first)).toBe(false);
     expect(service.approvalStatus(first)).toEqual({ status: 'expired' });
+  });
+});
+
+describe('an approval that expires unapproved (PAN-6236 FR-7)', () => {
+  const TTL = 10 * 60_000;
+  let expired: ReturnType<typeof vi.fn>;
+
+  /** Register with real timers (the store writes files), then fake setTimeout and Date for the approvals. */
+  async function expiringService(): Promise<string> {
+    expired = vi.fn();
+    // Read the clock at call time, so the fake Date installed below applies.
+    service = serviceModule.createMcpOAuthService({ now: () => Date.now(), onApprovalExpired: expired });
+    const clientId = await register('Cursor');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    return clientId;
+  }
+
+  it('reports a pending approval once when it expires', async () => {
+    const clientId = await expiringService();
+    const outcome = await service.authorize(authorizeParams(clientId));
+    if (outcome.kind !== 'page') throw new Error(outcome.kind);
+    await vi.advanceTimersByTimeAsync(TTL - 1);
+    expect(expired).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(TTL);
+    expect(expired).toHaveBeenCalledTimes(1);
+    expect(expired).toHaveBeenCalledWith(expect.objectContaining({ id: outcome.requestId, clientName: 'Cursor', ingress: null }));
+  });
+
+  it('counts the expiry from the stored expiresAt, not from when the timer was set (CodeRabbit)', async () => {
+    const clientId = await expiringService();
+    const outcome = await service.authorize(authorizeParams(clientId));
+    if (outcome.kind !== 'page') throw new Error(outcome.kind);
+    const expiresAt = Date.parse(service.listApprovals()[0]!.expiresAt);
+    await vi.advanceTimersByTimeAsync(expiresAt - Date.now() - 1);
+    expect(expired).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(expired).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports nothing for an approval approved or denied before it expires', async () => {
+    const clientId = await expiringService();
+    const approved = await startSignInFull(clientId);
+    const denied = await startSignIn(clientId);
+    expect(service.decideApproval(approved.requestId, 'approve', 'read', { code: approved.code })).toEqual({ ok: true, status: 'approved' });
+    expect(service.decideApproval(denied, 'deny', undefined)).toEqual({ ok: true, status: 'denied' });
+    await vi.advanceTimersByTimeAsync(TTL * 2);
+    expect(expired).not.toHaveBeenCalled();
+  });
+
+  it('reports nothing for the approval the 20-approval cap evicts', async () => {
+    const clientId = await expiringService();
+    const first = await startSignIn(clientId);
+    for (let i = 0; i < 20; i += 1) await startSignIn(clientId);
+    await vi.advanceTimersByTimeAsync(TTL);
+    expect(expired).toHaveBeenCalledTimes(20);
+    expect(expired.mock.calls.some(([view]) => (view as { id: string }).id === first)).toBe(false);
+  });
+
+  it('the default instance writes an activity entry, from an unref\'d timer', async () => {
+    const emitActivityEntry = vi.fn();
+    vi.resetModules();
+    vi.doMock('../../../../src/lib/activity-logger.js', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('../../../../src/lib/activity-logger.js')>()),
+      emitActivityEntry,
+    }));
+    registry = await import('../../../../src/lib/access-tokens.js');
+    store = await import('../../../../src/lib/mcp/oauth-store.js');
+    serviceModule = await import('../../../../src/lib/mcp/oauth-service.js');
+    service = serviceModule.mcpOAuthService;
+    const clientId = await register('Cursor');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const fakeSetTimeout = globalThis.setTimeout;
+    const unrefs: number[] = [];
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((handler: () => void, ms?: number) => {
+      const timer = fakeSetTimeout(handler, ms);
+      const unref = timer.unref;
+      timer.unref = () => {
+        unrefs.push(ms ?? 0);
+        return unref?.call(timer) ?? timer;
+      };
+      return timer;
+    }) as typeof setTimeout);
+    const outcome = await service.authorize(authorizeParams(clientId));
+    if (outcome.kind !== 'page') throw new Error(outcome.kind);
+    // The delay runs to the stored expiresAt, so it is the TTL less the real time authorize took.
+    expect(unrefs.some((ms) => ms > TTL - 60_000 && ms <= TTL)).toBe(true);
+    await vi.advanceTimersByTimeAsync(TTL);
+    expect(emitActivityEntry).toHaveBeenCalledTimes(1);
+    const entry = emitActivityEntry.mock.calls[0]![0] as { level: string; message: string; details: string };
+    expect(entry.level).toBe('warn');
+    expect(entry.message).toBe('MCP sign-in from Cursor (Grok Bot registers as Cursor) expired unapproved');
+    expect(entry.message).not.toContain(outcome.approvalCode);
+    expect(JSON.parse(entry.details)).toEqual({ clientId, redirectHost: '127.0.0.1:8123' });
+    vi.doUnmock('../../../../src/lib/activity-logger.js');
   });
 });
 
@@ -407,5 +506,142 @@ describe('headless issue and the sign-in list (D-12)', () => {
     await expect(service.issueHeadless('', 'read')).resolves.toMatchObject({ ok: false, status: 400 });
     await expect(service.issueHeadless('x', 'admin')).resolves.toMatchObject({ ok: false, status: 400 });
     await expect(service.issueHeadless('x'.repeat(101), 'read')).resolves.toMatchObject({ ok: false, status: 400 });
+  });
+});
+
+describe('gateway sign-ins (PAN-6240 D-8)', () => {
+  async function registerGateway(): Promise<string> {
+    const result = await service.registerClient({ client_name: 'ChatGPT', redirect_uris: [REDIRECT] }, { ingress: 'gateway' });
+    if (!result.ok) throw new Error(`register failed: ${JSON.stringify(result.body)}`);
+    return result.body.client_id as string;
+  }
+
+  it('stores ingress gateway on the client and publicIngress gateway on its access tokens', async () => {
+    const clientId = await registerGateway();
+    const code = await approvedCode(clientId, 'read');
+    const result = await service.exchangeCode(exchangeForm(clientId, code));
+    expect(result.ok).toBe(true);
+    const body = (result as { body: { access_token: string; refresh_token: string } }).body;
+    const data = await store.readMcpOAuthData(Date.now());
+    expect(data.clients.find((c) => c.clientId === clientId)).toMatchObject({ ingress: 'gateway' });
+    expect(registry.verifyAccessToken(body.access_token)).toMatchObject({ ok: true, record: { oauthClientId: clientId, publicIngress: 'gateway' } });
+    // The binding survives a reload from disk, so it cannot fail open after a restart.
+    await registry._settleAccessTokenWritesForTests();
+    registry._resetAccessTokensForTests();
+    await registry.refreshAccessTokens();
+    expect(registry.verifyAccessToken(body.access_token)).toMatchObject({ ok: true, record: { publicIngress: 'gateway' } });
+    expect(JSON.parse(await readFile(join(home, 'mcp-oauth.json'), 'utf8')).clients).toEqual(
+      expect.arrayContaining([expect.objectContaining({ clientId, ingress: 'gateway' })]),
+    );
+
+    const refreshed = await service.refresh(new URLSearchParams({ grant_type: 'refresh_token', refresh_token: body.refresh_token, client_id: clientId }));
+    expect(refreshed.ok).toBe(true);
+    const next = (refreshed as { body: { access_token: string } }).body.access_token;
+    expect(registry.verifyAccessToken(next)).toMatchObject({ ok: true, record: { publicIngress: 'gateway' } });
+    await expect(service.listSignIns()).resolves.toMatchObject([{ clientId, sharedAddress: true }]);
+  });
+
+  it('marks the authorize page and the pending approval as through the shared address', async () => {
+    const clientId = await registerGateway();
+    await expect(service.authorize(authorizeParams(clientId))).resolves.toMatchObject({ kind: 'page', sharedAddress: true });
+    expect(service.listApprovals()).toMatchObject([{ clientId, sharedAddress: true }]);
+  });
+
+  it('leaves an ordinary client unmarked', async () => {
+    const clientId = await register();
+    await expect(service.authorize(authorizeParams(clientId))).resolves.toMatchObject({ kind: 'page', sharedAddress: false });
+    expect(service.listApprovals()).toMatchObject([{ clientId, sharedAddress: false }]);
+    const code = await approvedCode(clientId, 'read');
+    const result = await service.exchangeCode(exchangeForm(clientId, code));
+    const token = (result as { body: { access_token: string } }).body.access_token;
+    const verified = registry.verifyAccessToken(token) as { ok: true; record: Record<string, unknown> };
+    expect('publicIngress' in verified.record).toBe(false);
+    expect((await store.readMcpOAuthData(Date.now())).clients.find((c) => c.clientId === clientId)).not.toHaveProperty('ingress');
+  });
+});
+
+describe('standing approval of gateway sign-ins (PAN-6240 D-16)', () => {
+  const emitted = vi.fn();
+  let level: 'read' | 'message' | 'operate' | null;
+
+  beforeEach(async () => {
+    emitted.mockReset();
+    level = 'read';
+    vi.resetModules();
+    vi.doMock('../../../../src/lib/activity-logger.js', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('../../../../src/lib/activity-logger.js')>()),
+      emitActivityEntry: emitted,
+    }));
+    registry = await import('../../../../src/lib/access-tokens.js');
+    store = await import('../../../../src/lib/mcp/oauth-store.js');
+    serviceModule = await import('../../../../src/lib/mcp/oauth-service.js');
+    service = serviceModule.createMcpOAuthService({ now: () => Date.now() + offset, sharedAutoApprove: () => level });
+  });
+
+  afterEach(() => {
+    vi.doUnmock('../../../../src/lib/activity-logger.js');
+  });
+
+  /** Start a sign-in as if the authorize request arrived over `ingress` (gateway by default). */
+  async function signInVia(clientId: string, extra: Record<string, string> = {}, ingress: 'gateway' | 'relay' | 'funnel' | null = 'gateway'): Promise<string> {
+    const outcome = await service.authorize(authorizeParams(clientId, extra), { ingress });
+    if (outcome.kind !== 'page') throw new Error(`authorize gave ${outcome.kind}`);
+    return outcome.requestId;
+  }
+
+  async function registerClient(opts?: { ingress: 'gateway' }): Promise<string> {
+    const result = await service.registerClient({ client_name: 'ChatGPT', redirect_uris: [REDIRECT] }, opts);
+    if (!result.ok) throw new Error(`register failed: ${JSON.stringify(result.body)}`);
+    return result.body.client_id as string;
+  }
+
+  it('approves a gateway sign-in at the standing level, and the token has that level', async () => {
+    const clientId = await registerClient({ ingress: 'gateway' });
+    const requestId = await signInVia(clientId, { scope: 'operate' });
+    const status = service.approvalStatus(requestId);
+    expect(status.status).toBe('approved');
+    expect(service.listApprovals()).toEqual([]);
+    const code = new URL((status as { redirect: string }).redirect).searchParams.get('code')!;
+    const result = await service.exchangeCode(exchangeForm(clientId, code));
+    expect(result).toMatchObject({ ok: true, body: { scope: 'read' } });
+    const token = (result as { body: { access_token: string } }).body.access_token;
+    expect(registry.verifyAccessToken(token)).toMatchObject({ ok: true, record: { scopes: ['read:state', 'read:conversations'], publicIngress: 'gateway' } });
+  });
+
+  it('emits exactly one warn activity entry with no client id or token', async () => {
+    const clientId = await registerClient({ ingress: 'gateway' });
+    await signInVia(clientId);
+    expect(emitted).toHaveBeenCalledTimes(1);
+    const entry = emitted.mock.calls[0]![0] as { level: string; message: string };
+    expect(entry.level).toBe('warn');
+    expect(entry.message).toContain('approved automatically through the shared address');
+    expect(entry.message).toContain('(level read)');
+    expect(JSON.stringify(entry)).not.toContain(clientId);
+    expect(JSON.stringify(entry)).not.toMatch(/odk_|odr_|odc_/);
+  });
+
+  it('never approves a client registered outside the gateway', async () => {
+    const clientId = await registerClient();
+    const requestId = await signInVia(clientId);
+    expect(service.approvalStatus(requestId)).toEqual({ status: 'pending' });
+    expect(emitted).not.toHaveBeenCalled();
+  });
+
+  it.each(['relay', 'funnel', null] as const)(
+    'leaves a gateway client pending when its authorize request arrived over %s ingress',
+    async (ingress) => {
+      const clientId = await registerClient({ ingress: 'gateway' });
+      const requestId = await signInVia(clientId, {}, ingress);
+      expect(service.approvalStatus(requestId)).toEqual({ status: 'pending' });
+      expect(emitted).not.toHaveBeenCalled();
+    },
+  );
+
+  it('leaves a gateway sign-in pending when no standing level is set', async () => {
+    level = null;
+    const clientId = await registerClient({ ingress: 'gateway' });
+    const requestId = await signInVia(clientId);
+    expect(service.approvalStatus(requestId)).toEqual({ status: 'pending' });
+    expect(emitted).not.toHaveBeenCalled();
   });
 });

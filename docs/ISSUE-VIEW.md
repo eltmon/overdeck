@@ -13,12 +13,12 @@ The kit currently owns these reusable pieces:
 - `IssueView` is the semantic boundary used by all three shells. `IssueViewFullscreenButton` and `RailShipProgress` provide the shared promotion and compact ship controls.
 - `AgentStepRow` renders work, review, test, and ship sessions with the same status, model, cost, verdict, and operator affordances.
 - Registered workers (`pan worker run`, role `worker`, PAN-3920) appear in the issue's agent list and in the Command Deck issue tree and the conversation header's agent menu as `work`-type rows labeled **Worker &lt;n&gt;**, one per `agent-<issue>-worker-<n>` state directory. Their transcript resolves from the worker's own working directory (`.swarm/worker-<n>` or the workspace).
-- `ActiveAgentPanel` renders selected-agent metadata plus resume and message actions; the rich transcript stays in the Session surface.
+- `ActiveAgentPanel` renders selected-agent metadata plus resume and message actions; the rich transcript stays in the Session surface. The issue view no longer mounts it (PAN-6327 D-9).
 - `TellComposer` is the shared message form used by `ActiveAgentPanel`; the Session transcript keeps its own selected-agent composer inside `IssueDetail`, so one visible conversation cannot send to another agent.
 - `NeedsYouSlot` prioritizes one operator decision. Shared issue actions use the registry; agent-scoped alerts use `useNeedsYouActions`, leaving the protected `IssueActionMenu` subsystem unchanged.
 - `ShipProgress` renders compact and full merge/verification progress.
 - `VerificationGates` renders the current verification cycle and gate results.
-- `TasksPanel`, `TasksRail`, and `TasksTab` retain the canonical PAN-2696 task-status semantics. Collapsed rail rows use the shared `taskTotals` rollup and never poll task detail per issue. The Tasks tab chip, the drawer task list, the Details Status line, and the Happened feed all count a done task with `taskStatusBucket` (`completed` and `cancelled` both bucket as done), so their counts agree (PAN-5928).
+- `TasksPanel`, `TasksRail`, and `TasksTab` retain the canonical PAN-2696 task-status semantics. Collapsed rail rows use the shared `taskTotals` rollup and never poll task detail per issue. The Tasks tab chip, the drawer task list, the Overview Status line, and the Happened feed all count a done task with `taskStatusBucket` (`completed` and `cancelled` both bucket as done), so their counts agree (PAN-5928).
 - `StartAgentCta` selects one start, clear-and-start, or resume mode. Its issue-view form includes model and harness overrides; the kanban chip and Fleet inline forms deliberately do not. In the drawer the issue-view form renders on the Conversation tab: as the no-agent start surface, and as the row under an ended agent's meta row.
 - `IssuePipelineStrip` is the compact six-phase strip of the drawer. Selecting a phase opens that phase's agent conversation. It takes its right-hand controls (the checks chip and the pickup strip) as children.
 - `IssueChecksChip` shows the PR check state and opens the `VerificationGates` card in a popover.
@@ -34,7 +34,7 @@ The kit currently owns these reusable pieces:
 
 A closed-out issue derives as `closed`, because the tracker outranks the PR in the derived-state precedence. `isShipped` treats `merged`, or `closed` with `pr.merged`, as shipped (PAN-5310); a closed issue whose PR is still open is not shipped and reads "Closed, but pull request #N is still open — close or merge it" in Status. A shipped issue renders the Ship step and ship status as merged, shows "Merged and closed out", and raises no `stopped` needs-you item for its finished work agent. A `closed` issue without a PR was cancelled, so it stays unshipped. An issue older than the tracker's closed-issue poll window gets its derived state once it is backfilled, and its merged PR is read one branch at a time (`readMergedPullRequestForBranch`), because the repo's closed-PR listing reaches only about 100 rows. `pan show`'s CV outcome is unaffected by this change: `deriveCvOutcome` still treats `closed` with any PR as shipped, so a shipped issue's `in_progress` entry counts as a success there even when the issue view itself would not call it shipped. Nothing is written back to `cv.json` (PAN-3420).
 
-An epic lands in slices. For an open issue labeled `epic`, `deriveState` never returns `merged` because a PR merged: the state falls through to `working` (live pane only), `parked`, `planned` or `backlog`, and the merged PR is reported as `mergedSlice: { number, url }` instead of `pr`, so the header badge, the Ship and Done steps, the checks chip, the Details narrative and Close out all stay off. The squash-merged branch still looks ahead of main, so the branch count does not mean `working` for a merged-slice epic. Pipeline membership resolves such an epic to `planned_backlog`, never `post_merge_limbo`. The Details narrative reads "Slice merged (#N) — X of Y tasks done", and the activity feed reads "Slice #N merged to main — more slices to land" (PAN-5279).
+An epic lands in slices. For an open issue labeled `epic`, `deriveState` never returns `merged` because a PR merged: the state falls through to `working` (live pane only), `parked`, `planned` or `backlog`, and the merged PR is reported as `mergedSlice: { number, url }` instead of `pr`, so the header badge, the Ship and Done steps, the checks chip, the status sentence and Close out all stay off. The squash-merged branch still looks ahead of main, so the branch count does not mean `working` for a merged-slice epic. Pipeline membership resolves such an epic to `planned_backlog`, never `post_merge_limbo`. The status sentence reads "Slice merged (#N) — X of Y tasks done", and the activity feed reads "Slice #N merged to main — more slices to land" (PAN-5279).
 
 The Stage tab's title row (`IssueTitleRow` with `wrap`) wraps the title to at most 3 lines (`line-clamp-3 break-words`). The drawer's fixed-height row keeps `truncate`. Both keep the full title in the heading's `title` attribute.
 
@@ -74,26 +74,86 @@ The drawer and the Stage issue tab render one issue view: `IssueTitleRow` and th
 | --- | --- | --- |
 | Frame | `IssueDrawer`: scrim and a 980px slide-over | `Stage/cockpit/IssueMissionControl.tsx`: the Command Deck centre pane, route `/command-deck/:project/:issue` |
 | `IssueDetail` density | `drawer` | `page` |
-| Title row | an `h2`, one row; trailing: the tracker **Issue** link and the close button | an `h1` that wraps in a narrow pane; leading: the `project / Issues /` breadcrumb (from a 900px container); trailing: **Open tracker** |
-| Tab state | the dashboard store and the URL (`?issue=…&tab=…`) | frame state, read once from `?tab=` through `resolveIssueTab` |
-| Details footer | none | the launch composition |
+| Header | the same three-row header (PAN-6327); the title is an `h2`; trailing: an icon-only tracker link (`Open <ID> on its tracker`) and the close button | the same three-row header; the title is an `h1`; leading: the `project / Issues /` breadcrumb (from a 900px container); trailing: the tracker link with the word **Tracker** |
+| Tab state | the dashboard store and the URL (`?issue=…`, plus `&tab=…` once a tab is named) | frame state; read from `?tab=` through `resolveIssueTab` and written back on every tab click (`history.replaceState`) |
+| Overview footer | none | the launch composition |
 
-Both title rows show the issue id, the title, the derived state badge, the cost, and the shared action strip (`IssueActionMenu mode="primary-strip"`) with **Open pull request** pinned right.
+**The header has three rows (PAN-6327 D-1).** `IssueTitleRow` is a container-query root. Row A, the meta row (`data-row="meta"`), holds the breadcrumb (Stage only), the issue id, the derived state badge, a spacer, the cost, the next step, the **Actions** menu, the tracker link and the close button (drawer only); no label in it wraps. Row B is the title alone, clamped at two lines in both shells, with the full title in its `title` attribute. Row C is the pipeline strip in `IssueDetail`: the steps, one status sentence, then the chips.
 
-- **Pipeline strip** — `IssuePipelineStrip`, one row under the header. The six phases are compact buttons; a phase is enabled only when an agent with that phase's role exists, and a click opens that agent's conversation. The Review button shows `<done>/<total>` reviewers once review has started. A button's look is its kind; the first match wins:
+**The header shows the next step or nothing (D-3).** `IssueNextStep` renders `IssueActionMenu mode="next-step"`: at most one filled button and one outlined alternative, then an **Actions** button whose menu lists every action the old strip and its overflow listed (Message agent and Finish work and start review included). An outlined button hides in a pane narrower than 560px; the action stays in the menu. The pure table `issueNextSteps(phase, pickupStatus)` (`issue-view/issueNextSteps.ts`) picks the buttons; a step whose action is not enabled is skipped:
+
+| Phase | Buttons, in order |
+| --- | --- |
+| `QUEUED_FOR_PLAN` | **Plan…** filled; **Start work** outlined |
+| `PLANNING` | **Accept plan** filled |
+| `PLANNED_IDLE`, pickup status Needs release | **Release for pickup** filled; **Start work** outlined |
+| `PLANNED_IDLE`, pickup status Pickable | **Start work** outlined |
+| `PLANNED_IDLE`, pickup status Parked, Vetoed or Objection | none |
+| `PLANNED_IDLE`, any other pickup status, or not loaded | **Start work** filled |
+| `WORK_RUNNING` | none |
+| `INPUT` | none (the needs-you banner under the header is the next step) |
+| `REVIEW_RUNNING` | **Open pull request** outlined |
+| `CHANGES_REQUESTED` | **Resume** filled; **Restart agent…** outlined |
+| `STUCK` | **Restart agent…** filled |
+| `READY_TO_MERGE` | **Merge to main** filled; **Open pull request** outlined |
+| `MERGED` | **Close out** outlined |
+
+A done or cancelled issue shows **Reopen**, outlined. Message agent left the header (D-4): the Conversation composer does the same thing, and the action stays in the Actions menu.
+
+### Opening tab (PAN-6326)
+
+The tab an issue opens on when no tab is named is chosen by one pure function, `openingIssueTab` (`components/issue-detail/issueTabs.ts`), used by both shells. First match wins:
+
+| # | Condition | Opening tab |
+| --- | --- | --- |
+| 1 | an agent of the issue waits for the operator (`attention === 'needs-you'`, or a live agent has `hasPendingQuestion === true`) | conversation |
+| 2 | an agent of the issue is live | conversation |
+| 3 | the derived state is `working`, `in-review` or `changes-requested` | conversation |
+| 4 | the derived state is `planned` | plan |
+| 5 | anything else (`backlog`, `parked`, `ready`, `merged`, `closed`, or no derived state) | overview |
+
+An explicit tab always wins over this rule, in order: the URL's `?tab=`, then a tab a caller passed to `openIssue`, then the rule above.
+
+The URL carries `tab=` only once a tab is explicit; opening an issue with no named tab writes `?issue=<id>` with no `tab=`. A link opened later with no `tab=` therefore chooses the opening tab again, from the issue's state at that time.
+
+Before the store is bootstrapped, a shell with no explicit tab shows Conversation, and chooses the opening tab once bootstrapping completes. A cold page load of a link with no tab can therefore switch from Conversation to another tab one time; this is accepted.
+
+The Stage issue tab ignores, and does not write, a `?tab=` that belongs to another issue's cockpit route, so a newly mounted pane does not inherit the previous issue's tab.
+
+- **Pipeline strip** — `IssuePipelineStrip`, row C of the header. The six phases are compact buttons; a phase is enabled only when an agent with that phase's role exists, and a click opens that agent's conversation. The Review button shows `<done>/<total>` reviewers once review has started. Beside the steps, on every tab, sits the status sentence: the `StatusNarrative` headline in `pipeline-narrative` (PAN-6327). A button's look is its kind; the first match wins:
 
   | Condition | Kind | Glyph | Title |
   | --- | --- | --- | --- |
   | an agent of this phase is paused | `paused` | pause icon | `<Label> agent is paused` |
+  | an agent of this phase waits for the operator's answer (`hasPendingQuestion`), amber (PAN-6327 D-11) | `waiting` | message icon | `<Label> agent is waiting for your answer` |
   | the phase's agent is live | `live` | pulsing dot | `<Label> is running` |
   | rail state `attention` | `attention` | alert icon | `<Label> needs a look` |
   | rail state `done`, or phase `done` with rail state `current` | `done` | check | `<Label> finished <date>`; for `done`/`current`: `Merged. Close-out has not run yet.` |
   | rail state `current` | `next` | hollow ring | `<Label> is next. No agent is running.` |
   | rail state `pending` | `pending` | small dot | `Not started` |
-- **Checks chip** — `IssueChecksChip` renders when the issue has a PR, in every state, and opens the verification gates in a popover. Before a PR exists it is omitted; Details shows the gates in every state.
-- **Pickup strip** — `PickupGateControls variant="strip"`: Ready, Blocks main and Park switch chips, a sliders button whose popover holds the full controls, and the plan control. `pickupStageFor` maps the derived state to a stage: `open` (backlog, parked, planned, unknown) shows the chips, the sliders button and the plan control (an Objection chip, Release, or Released with Recall); `picked-up` (working, in review, changes requested, ready) shows the chips and the sliders button; `finished` (merged, closed) renders nothing and makes no request. Escape inside a strip popover closes the popover, not the drawer. Planned (`state.planned` from `GET /api/backlog/issue-state`, classified against the issue's own project) is true when a spec exists in the main checkout's plan home or, while the issue is still in flight, in `workspaces/feature-<id>/.pan/specs/` (or the `pan_records.repo` sub-repo inside that workspace, for a polyrepo project) — the spec finalize commits to the feature branch before it merges (PAN-5928).
+- **Checks chip** — `IssueChecksChip` renders when the issue has a PR, in every state, and opens the verification gates in a popover. Before a PR exists it is omitted; Overview › Verification shows the gates in every state.
+- **Pickup chip** — `PickupGateControls variant="strip"` renders `PickupChip` (PAN-6327 D-5). `pickupStageFor` maps the derived state to a stage: `open` (backlog, parked, planned, unknown), `picked-up` (working, in review, changes requested, ready) or `finished` (merged, closed). The stage always comes from the derived issue state, never from the server's `inPipeline` field, which only says that a workspace folder exists (D-14). In the `open` stage one chip shows the pickup status and opens the pickup panel in a popover. In the `picked-up` stage a quiet **Pickup** button opens the panel, and a red **Blocks main** badge shows only when the label is on. A `finished` issue renders nothing and makes no request. Escape inside the popover closes the popover, not the drawer. Planned (`state.planned` from `GET /api/backlog/issue-state`, classified against the issue's own project) is true when a spec exists in the main checkout's plan home or, while the issue is still in flight, in `workspaces/feature-<id>/.pan/specs/` (or the `pan_records.repo` sub-repo inside that workspace, for a polyrepo project) — the spec finalize commits to the feature branch before it merges (PAN-5928).
+
+  **The pickup status** (`components/backlog/pickupStatus.ts`) is one word for where an issue stands with Flywheel pickup. The header chip, the pickup panel, the backlog list and the forecast all use it. First match wins:
+
+  | # | Condition | Label | Verdict |
+  | --- | --- | --- | --- |
+  | 1 | stage `finished` | Merged | Merged. There is nothing left to pick up. |
+  | 2 | stage `picked-up` | In flight | Picked up. An agent has it. |
+  | 3 | vetoed | Vetoed | Vetoed. The Flywheel never plans or starts it. |
+  | 4 | parked | Parked | Parked. The Flywheel skips it until you unpark it. |
+  | 5 | objection | Objection | Held. The planner objected and waits for your decision. |
+  | 6 | not marked ready (an epic reads **Epic**) | Not ready | The Flywheel will not pick this up: it is not marked ready. |
+  | 7 | no plan | Needs plan | Not pickable yet: it has no plan. |
+  | 8 | not released | Needs release | Not pickable yet: the plan waits for your release. |
+  | 9 | gate `promote` | Pickable, first | The Flywheel picks it up first, ahead of its rank. |
+  | 10 | otherwise | Pickable | The Flywheel picks it up in its turn. It is rank N in the queue. |
+
+  "Released" is the `released` label, or Flywheel auto-pickup on, or membership in an active order book — the same rule as `isAutoPickable` (`src/lib/backlog/pickup.ts`). `GET /api/backlog/issue-state` returns `rank`, `autoPickupBacklog` and `activeBookMember` for it.
+
+  **The pickup panel** (`PickupPanel`) states the verdict, then the objection notice when there is one, then "It needs all three" (Ready, Planned, Released, with **Release** and **Recall**), "Your call" (**Its turn**: In order, First, Never; **Park**) and "When it merges" (**Blocks main**: its pull request merges on its own and does not wait for a merge batch). Release and Recall are offered only in the `open` stage; a picked-up issue shows the verdict and the Blocks main row, and a finished issue shows only the verdict. There is no planning-mode control: nothing read it.
 - **Banner slot** — `IssueBannerSlot`, under the strip, above the tabs. It renders exactly one of the following, first match wins: a `NeedsYouSlot` whose top item is a waiting (`awaiting_input`) or stuck (`stuck`) agent; the `PausedBanner`, when any agent of the issue has `paused === true`; a `NeedsYouSlot` for any other item (`blocker`, `pickup_gate`, `ready_for_merge`, `stopped`); or nothing. The paused banner takes the `paused` rung of the existing needs-you priority ladder, because it lists every paused agent with its reason and its own Unpause button.
-- **Tabs** — one tab set, conversation first: Conversation, Tasks, Plan, Changes, Activity, Decisions (Deft issues only), Discussion, Skills, Details. Entry ids: `session`, `tasks`, `plan`, `changes`, `activity`, `decisions`, `discussion`, `skills`, `overview`. The strip scrolls sideways instead of wrapping. There is no second state field: a view is selected by the tab value itself, resolved by the one pure function `resolveIssueTab`, which maps every value either shell has ever accepted to an entry and a view. The Stage tab opens Conversation when no tab is named or the value is unknown (D-4); with no agent, Conversation shows the start surface.
+- **Tabs** — one tab set, Overview first (PAN-6327 D-8); the tab an issue opens on is chosen by `openingIssueTab` (see Opening tab): Overview, Conversation, Tasks, Plan, Changes, Activity, Decisions (Deft issues only), Discussion, Skills. Entry ids: `overview`, `session`, `tasks`, `plan`, `changes`, `activity`, `decisions`, `discussion`, `skills`. Overview was labelled Details; its id and values did not change. The strip scrolls sideways instead of wrapping. There is no second state field: a view is selected by the tab value itself, resolved by the one pure function `resolveIssueTab`, which maps every value either shell has ever accepted to an entry and a view. When no tab is named, or the named value is unknown, both shells open on the tab `openingIssueTab` chooses (see Opening tab); with no agent, Conversation shows the start surface.
 
 | Tab value | Entry | View | Both shells pass |
 | --- | --- | --- | --- |
@@ -122,17 +182,17 @@ Both title rows show the issue id, the title, the derived state badge, the cost,
 `changes`, `code`, `timeline`, `costs`, and `ship` are the old cockpit's values; both shells accept them.
 
 - **Conversation tab** — `DrawerAgentSession` in its `conversation-header` layout: a header row (the agent's name with a menu of every agent on the issue, workers included; the Conversation/Terminal toggle; Tools) and a meta row (status, branch chip with a copy-branch button, model and harness, cost, agent id, start time), then the reviewers row while a review agent is selected, then the transcript. With no agent it shows the start surface; with an ended agent selected it shows the start or resume row under the meta row. When the issue has an open PR and no agent, the start surface names the PR and gives the pick-up fix (`noAgentPrNotice`, PAN-5934).
-- **Plan tab** — views Map (`DrawerPlanPanel`, unchanged) and PRD (the PRD rendered inline, not in a dialog). Tasks keeps its own tab entry.
+- **Plan tab** — views Map (`DrawerPlanPanel`, unchanged) and PRD (the PRD rendered inline, not in a dialog). Tasks keeps its own tab entry. The PRD view renders the PRD as a document, so PRDs over 50,000 characters still render as formatted markdown (up to 500,000; PAN-6382).
 - **Changes tab** — views Files (`ChangedFilesView`), Checks (`IssueChecksPanel`, the PR's check runs), and Artifacts (`DrawerArtifactsPanel`).
 - **Activity tab** — views Feed (`HappenedFeed` followed by `DrawerActivityPanel`) and Status history (`ActivityTab`). No new data source: all three existing feeds get a home here.
 - **Decisions tab** — `DeftDecisionsTab`, listed only for a Deft issue; `tab="decisions"` renders it for any issue, in either shell.
 - **Skills tab** — `IssueSkillsTabPanel` is mounted only while the tab is selected, so opening the drawer fetches nothing. The tab badge reads the react-query cache (`useIssueSkillOverrideCount`) and never fetches. The tab hides itself for an issue that no registered project owns.
-- **Details tab** (id `overview`) — `IssueDrawerDetails`. The two-column layout switches by container width (not viewport width): a `@container` wrapper with a child grid at `@[900px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]`. Left column, in order: a Status section (`StatusNarrative`, with the next step written out under the headline); the pipeline as a table (phase, agent with a model/harness line, outcome with a live duration, a per-agent cost column, a Total row, Open conversation), with `DeftSubagentRows` and a cost-breakdown disclosure (`CostsTab`) under it; the review specialists; the Deft panels (`DeftGatesPanel`, `DeftReviewCyclePanel`); a Ship section (`ShipProgress`, the PR diff size and merge commit, or a **Create PR** compare link while no pull request exists and the tracker is GitHub, `DeftDeliveryChip`); linked conversations (only with a PR); and live activity with a link to the Activity tab. Right column: pickup controls (full form), verification gates, the workspace with its containers and the stack disclosure (`StackDrawer`), the UAT environment, the active agent card, and a link to the Skills tab. In the Stage tab the launch composition (Launch, Agents, Quick tools, Conversation timeline) is the last block, spanning both columns (`detailsFooter`); the drawer has none. A closed issue (by derived state or by the tracker row) has nothing left to open a PR for or to release, so the Create PR link and the whole pickup-controls section are hidden (PAN-5310).
-- A phase with a live backend pane and no agent record (D-13) renders as live in the pipeline strip and has a row in the Details pipeline table showing the pane's model and harness; its conversation is not opened from the issue view.
+- **Overview tab** (id `overview`) — `IssueDrawerDetails`. The two-column layout switches by container width (not viewport width): a `@container` wrapper with a child grid at `@[900px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]`. Left column, in order: a Status section (`StatusNarrative part="next"`: what comes next; the headline is in the header on every tab); the pipeline as a table (phase, agent with a model/harness line, outcome with a live duration, a per-agent cost column, a Total row, Open conversation), with `DeftSubagentRows` and a cost-breakdown disclosure (`CostsTab`) under it; the review specialists; the Deft panels (`DeftGatesPanel`, `DeftReviewCyclePanel`); a Ship section (`ShipProgress`, the PR diff size and merge commit, or a **Create PR** compare link while no pull request exists and the tracker is GitHub, `DeftDeliveryChip`); linked conversations (only with a PR); and live activity with a link to the Activity tab. The right column is three headed sections, then a link to the Skills tab (PAN-6327 D-10): **Pickup** (the pickup panel), **Verification** (the gates as rows, with **Open checks**, which opens Changes › Checks) and **Workspace** (the path and open-in picker, the preview environment, the no-workspace line, and the stack disclosure `StackDrawer`). The Active agent card is gone (D-9): its facts are in the pipeline table and the conversation header, its message box is the conversation composer, and its Resume is the **Resume** action in the Actions menu. In the Stage tab the launch composition (Launch, Agents, Quick tools, Conversation timeline) is the last block, spanning both columns (`detailsFooter`); the drawer has none. A closed issue (by derived state or by the tracker row) has nothing left to open a PR for or to release, so the Create PR link and the whole Pickup section are hidden (PAN-5310).
+- A phase with a live backend pane and no agent record (D-13) renders as live in the pipeline strip and has a row in the Overview pipeline table showing the pane's model and harness; its conversation is not opened from the issue view.
 
 Conversation and Terminal are view modes of one agent-session surface, switched with the shared segmented `components/shared/ViewToggle.tsx` control. `IssueDetail` owns the selected-agent state and the single transcript composer.
 
-**Where the crew spine and the awareness rail went.** The old Stage cockpit had a left crew spine (the issue's sessions, `IssueTreeLane` / `AgentsLane`) and a right awareness rail (Now, Run details, Gates, Cost, Environment, Recent activity). Both left the issue view. The Command Deck's own issue tree lists the sessions, and its rows exist because a backend pane exists (`/api/session-trees`, pane-driven since PAN-3917); that is the operator's reason the crew spine could leave the issue view. Inside the view, the conversation header's agent menu lists every agent and the Details pipeline table shows one row per phase. The awareness rail's cards moved: **Now** → Details › Status; **Run details** → the conversation meta row (model, harness, start), Details › Workspace (path, open-in) and the Active agent card; **Gates** → Details › Verification gates and the strip's checks chip; **Cost** → the title row's cost chip, the pipeline table's cost column, and the cost breakdown disclosure (`CostsTab`); **Environment** → Details › UAT environment; **Recent activity** → Details › Live activity and Activity › Feed.
+**Where the crew spine and the awareness rail went.** The old Stage cockpit had a left crew spine (the issue's sessions, `IssueTreeLane` / `AgentsLane`) and a right awareness rail (Now, Run details, Gates, Cost, Environment, Recent activity). Both left the issue view. The Command Deck's own issue tree lists the sessions, and its rows exist because a backend pane exists (`/api/session-trees`, pane-driven since PAN-3917); that is the operator's reason the crew spine could leave the issue view. Inside the view, the conversation header's agent menu lists every agent and the Overview pipeline table shows one row per phase. The awareness rail's cards moved: **Now** → the header's status sentence and Overview › Status; **Run details** → the conversation meta row (model, harness, start) and Overview › Workspace (path, open-in); **Gates** → Overview › Verification and the strip's checks chip; **Cost** → the header's cost chip, the pipeline table's cost column, and the cost breakdown disclosure (`CostsTab`); **Environment** → Overview › Workspace › Preview; **Recent activity** → Overview › Live activity and Activity › Feed.
 
 Where each of the 16 console sections lives (the same elements also render in the Stage tab):
 
@@ -141,21 +201,21 @@ Where each of the 16 console sections lives (the same elements also render in th
 | 1 | `DrawerActionBar` | the header row | any |
 | 2 | `PhaseTimeline` | the wrapper around `IssuePipelineStrip` | any |
 | 3 | `DrawerTabs` | under the strip | any |
-| 4 | `DrawerPickupSection / PickupGateControls` | Details, right column | `overview` |
-| 5 | `DrawerWorkspaceSection` | Details, right column | `overview` |
-| 6 | `UatEnvironmentPanel` | Details, right column | `overview` |
-| 7 | `DrawerActiveAgent` | Details, right column | `overview` |
+| 4 | `DrawerPickupSection / PickupGateControls` | Overview › Pickup | `overview` |
+| 5 | `DrawerWorkspaceSection` | Overview › Workspace | `overview` |
+| 6 | `UatEnvironmentPanel` | Overview › Workspace › Preview | `overview` |
+| 7 | `DrawerActiveAgent` | the Conversation tab: an inner wrapper of `DrawerAgentSession`, whose element carries the `#active-agent` scroll target in the drawer (PAN-6327 D-9) | `session` |
 | 8 | `DrawerPausedBanner` | the banner slot's root element | any |
-| 9 | `DrawerVerificationGates` | Details, right column | `overview` |
-| 10 | `DrawerReviewSpecialists` | Details, Review section | `overview` |
+| 9 | `DrawerVerificationGates` | Overview › Verification | `overview` |
+| 10 | `DrawerReviewSpecialists` | Overview, Review section | `overview` |
 | 11 | `DrawerTasksList` | the Tasks tab (inside `IssueTasksBody`) | `tasks` |
 | 12 | `DrawerPlanPanel / XBriefViewer` | Plan › Map | `plan` |
 | 13 | `DrawerArtifactsPanel` | Changes › Artifacts | `artifacts` |
-| 14 | `DrawerActivityRail / DrawerActivityPanel` | Activity › Feed, and Details Live activity | `activity`, `overview` |
+| 14 | `DrawerActivityRail / DrawerActivityPanel` | Activity › Feed, and Overview Live activity | `activity`, `overview` |
 | 15 | `DrawerAgentSession` | the Conversation tab | `session` |
 | 16 | `StartAgentCta` | the Conversation tab's no-agent start surface | `session`, no agents |
 
-Markers outside the inventory that also keep a home: `SpecialistStrip` (the reviewers row on the Conversation tab), `SkillOverrides` (the Skills tab panel), `DrawerResourcesFacet` (Details, under Workspace), `ChangedFilesView` (the Files tab), `Header bar` (the drawer `<header>`) and `IssueFlywheelAsks` (`issue-view/IssueFlywheelAsks.tsx`, mounted above the Pipeline Band in `issue-detail/IssueDetail.tsx` and above `StepsTrack` in `simple/SimpleIssuePage.tsx`; it has no `data-section` marker of its own).
+Markers outside the inventory that also keep a home: `SpecialistStrip` (the reviewers row on the Conversation tab), `SkillOverrides` (the Skills tab panel), `ChangedFilesView` (the Files tab), `Header bar` (the drawer `<header>`) and `IssueFlywheelAsks` (`issue-view/IssueFlywheelAsks.tsx`, mounted above the Pipeline Band in `issue-detail/IssueDetail.tsx` and above `StepsTrack` in `simple/SimpleIssuePage.tsx`; it has no `data-section` marker of its own).
 
 Where each of the 21 cockpit sections lives. "Marker file" holds the literal `data-section="<name>"` and is the row's `home` in `inventory.ts`. Every home except row 1 is visible in both shells.
 
@@ -163,25 +223,25 @@ Where each of the 21 cockpit sections lives. "Marker file" holds the literal `da
 | --- | --- | --- | --- | --- |
 | 1 | `Header bar` | the Stage `<header>` around `IssueTitleRow` (the drawer `<header>` carries the same attribute outside the console list) | any | `Stage/cockpit/IssueMissionControl.tsx` |
 | 2 | `NeedsYouSlot` | the banner slot, when a needs-you item wins | any | `issue-view/NeedsYouSlot.tsx` |
-| 3 | `StatusNarrative` | Details › Status | `overview` | `Stage/cockpit/StatusNarrative.tsx` |
+| 3 | `StatusNarrative` | the header's status sentence, beside the pipeline steps | any | `Stage/cockpit/StatusNarrative.tsx` |
 | 4 | `Pipeline Band` | a `contents` wrapper around the strip's `PhaseTimeline` wrapper | any | `issue-detail/IssueDetail.tsx` |
 | 5 | `AgentsLane` | the conversation header row: agent name and the menu of every agent | `conversation` (an agent exists) | `drawer/DrawerAgentSession.tsx` |
 | 6 | `SessionPanel` | a `contents` wrapper around the conversation body | `conversation` (an agent exists) | `drawer/DrawerAgentSession.tsx` |
-| 7 | `StackDrawer` | Details › Workspace › the Stack disclosure | `overview` (a workspace exists) | `issue-view/StackDrawer.tsx` |
+| 7 | `StackDrawer` | Overview › Workspace › the Stack disclosure | `overview` (a workspace exists) | `issue-view/StackDrawer.tsx` |
 | 8 | `Detail Tabs` | a `contents` wrapper around the tab strip's `DrawerTabs` wrapper | any | `issue-detail/IssueDetail.tsx` |
-| 9 | `CrewStage` | Details › Pipeline: one row per phase | `overview` | `issue-detail/IssueDrawerDetails.tsx` |
-| 10 | `UatEnvironmentPanel` | Details, right column | `overview` | `issue-detail/IssueDrawerDetails.tsx` |
+| 9 | `CrewStage` | Overview › Pipeline: one row per phase | `overview` | `issue-detail/IssueDrawerDetails.tsx` |
+| 10 | `UatEnvironmentPanel` | Overview, right column | `overview` | `issue-detail/IssueDrawerDetails.tsx` |
 | 11 | `HappenedFeed` | Activity › Feed, above the log | `activity` (the feed has a line) | `Stage/cockpit/HappenedFeed.tsx` |
-| 12 | `NowPanel` | Details › Status section | `overview` | `issue-detail/IssueDrawerDetails.tsx` |
-| 13 | `PickupGateCard` | a `contents` wrapper around Details › Pickup controls | `overview` | `issue-detail/IssueDrawerDetails.tsx` |
+| 12 | `NowPanel` | Overview › Status section | `overview` | `issue-detail/IssueDrawerDetails.tsx` |
+| 13 | `PickupGateCard` | a `contents` wrapper around Overview › Pickup | `overview` | `issue-detail/IssueDrawerDetails.tsx` |
 | 14 | `PlanMapCard` | a `contents` wrapper around Plan › Map's plan panel | `plan` | `issue-detail/IssueDetailTabBodies.tsx` |
 | 15 | `IssueBlockerSpotlight` | the banner slot, when the top item is `blocker` | any | `issue-view/NeedsYouSlot.tsx` |
 | 16 | `Session tab` | a `contents` wrapper around the Conversation tab body | `conversation` | `issue-detail/IssueDetail.tsx` |
 | 17 | `Changes tab` | a `contents` wrapper around the Changes tab body | `files` | `issue-detail/IssueDetail.tsx` |
 | 18 | `Plan / Activity / Discussion tabs` | `contents` wrappers around the Plan, Activity and Discussion bodies | `plan`, `activity`, `discussion` | `issue-detail/IssueDetail.tsx` |
-| 19 | `Cost / Artifacts / Ship homes` | Details › Ship section, and a `contents` wrapper around Changes › Artifacts | `overview`, `artifacts` | `issue-detail/IssueDrawerDetails.tsx` |
+| 19 | `Cost / Artifacts / Ship homes` | Overview › Ship section, and a `contents` wrapper around Changes › Artifacts | `overview`, `artifacts` | `issue-detail/IssueDrawerDetails.tsx` |
 | 20 | `TasksRail / TasksTab` | a `contents` wrapper around the Tasks tab body | `tasks` | `issue-detail/IssueDetail.tsx` |
-| 21 | `Awareness rail` | Details, the right column wrapper | `overview` | `issue-detail/IssueDrawerDetails.tsx` |
+| 21 | `Awareness rail` | Overview, the right column wrapper | `overview` | `issue-detail/IssueDrawerDetails.tsx` |
 
 The conversation panel distinguishes loading from settled empty states. The awaiting-payload skeleton means the transcript has not arrived and makes no claim about its contents. “How can I help you?” means the first payload arrived and confirmed an empty live conversation. “Starting…” means a new session remains within its spawn window. The orphaned state means a non-live session loaded with no saved activity. The fetch-failed state offers Retry because the request failed and the saved history may remain intact. “Failed to start” shows the recorded spawn error and wins over the greeting: a Claude Code harness that exits before its prompt appears (the launcher's keep-alive loop still holding the pane) is recorded as a spawn error carrying the pane's last output, so an empty live pane never reads as a fresh conversation (PAN-3827). A launcher that exits before the harness starts (an unreadable launch-context file) is recorded the same way. On Herdr the launcher execs Claude Code with no keep-alive loop, so there the readiness wait reads the visible screen through the backend and a pane that is gone or exited at the deadline (per `isAlive` in `liveness.ts`) is recorded the same way (PAN-3921). A liveness probe that fails at the 30-second deadline records nothing, and the error clears once the conversation is resumed or otherwise confirmed running.
 
@@ -238,7 +298,7 @@ The tasks and PRD resource chips follow the same global-mount pattern with their
 
 ## Issue action registry contract
 
-Every issue-action surface renders from the single executable registry in `src/dashboard/frontend/src/lib/issueActions.ts`. Surfaces declare only their presentation: `grouped-panel` for the cockpit popover, `grouped-context` for right-click menus, `primary-strip` for phase-primary buttons with grouped overflow, `overflow-only` where only the grouped menu is shown, and pinned slots for declared registry actions or React controls such as the drawer merge button. Action identity, availability, grouping, ordering, descriptions, confirmation, and invocation remain registry-owned.
+Every issue-action surface renders from the single executable registry in `src/dashboard/frontend/src/lib/issueActions.ts`. Surfaces declare only their presentation: `grouped-panel` for the cockpit popover, `grouped-context` for right-click menus, `primary-strip` for phase-primary buttons with grouped overflow, `next-step` for the issue header's next step plus an **Actions** menu (PAN-6327), `overflow-only` where only the grouped menu is shown, and pinned slots for declared registry actions or React controls. Action identity, availability, grouping, ordering, descriptions, confirmation, and invocation remain registry-owned.
 
 `IssueActionInlineBody` (`components/IssueActionMenu/IssueActionInlineBody.tsx`) is a fourth presentation: plain buttons in a panel, no menu container (PAN-5882). It wraps the same `IssueActionGroupedBody` with its own primitives — a native `<button>` per row instead of a Radix menu item — for hosts like the Backlog side panel (`BacklogIssueActions`) that are not themselves a menu. The Backlog page's `BacklogRowContextMenu` (`components/backlog/BacklogRowContextMenu.tsx`) is a `grouped-context` surface scoped to one row: the page mounts a single `ContextMenuRoot` around the whole List table and one `useIssueActions` instance for whichever row was right-clicked, rather than one hook per row. The parity gate (`issue-actions-surface-parity.test.tsx`) covers both as the `backlog-panel` and `backlog-row` surfaces, against the same per-state oracle as every other surface.
 

@@ -49,6 +49,14 @@ function mockFetch(onWrite?: (method: string, url: string, body: unknown) => Res
     const method = init?.method ?? 'GET';
     if (method === 'GET' && url === '/api/browser/profiles') return new Response(JSON.stringify(LIST), { status: 200 });
     if (method === 'GET' && url === '/api/registered-projects') return new Response(JSON.stringify([]), { status: 200 });
+    // PAN-6052: the Captures section of Agents & memory.
+    if (method === 'GET' && url === '/api/browser/captures') {
+      return new Response(JSON.stringify({ captures: [], count: 0, totalBytes: 0, directory: '/c' }), { status: 200 });
+    }
+    // PAN-6048: Settings → Browser → Extensions.
+    if (method === 'GET' && url === '/api/browser/extensions') {
+      return new Response(JSON.stringify({ status: { enabled: true, policy: { locked: false, message: null }, partitions: [] }, extensions: [] }), { status: 200 });
+    }
     if (method === 'GET' && url.startsWith('/api/browser/sites')) {
       return new Response(JSON.stringify({ profileId: 'default', permissions: [], display: [], certificates: [] }), { status: 200 });
     }
@@ -56,7 +64,7 @@ function mockFetch(onWrite?: (method: string, url: string, body: unknown) => Res
       return new Response(JSON.stringify({
         defaultProfileId: 'default', scope: 'shared', identity: 'standard', executable: null,
         searchEngine: 'duckduckgo', customSearchUrl: '', openLinksIn: 'overdeck', homePage: null,
-        defaultZoom: 100, defaultAppearance: 'system', defaultViewport: { _tag: 'Fill' }, downloadsDir: '/home/user/Downloads',
+        defaultZoom: 100, defaultAppearance: 'system', defaultViewport: { _tag: 'Fill' }, downloadsDir: '/home/user/Downloads', keepSessionCookies: true, offerToSavePasswords: true, passwordFillReauth: false,
       }), { status: 200 });
     }
     if (method === 'GET' && url === '/api/browser/status') {
@@ -97,11 +105,15 @@ describe('ProfilesPanel (PAN-6044)', () => {
     expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Engine',
       'General',
+      'Network',
       'Profiles',
       'Session & cookies',
       'Site settings',
       'Browser identity',
+      'Passwords & passkeys',
       'Agents & memory',
+      'Extensions',
+      'Desktop app',
     ]);
     expect(await screen.findByTestId('browser-profiles-table')).toBeInTheDocument();
   });

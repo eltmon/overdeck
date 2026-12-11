@@ -54,11 +54,18 @@ export type ChannelOpenErrorCode =
   | 'busy'
   | 'protocol';
 
+/** PAN-6220: an IK message 2 is the responder's ephemeral key (32 bytes) plus the empty payload's tag (16 bytes). */
+export const IK_MESSAGE2_BYTES = 48;
+
 export interface ChannelOpenDetail {
   /** `unsupported` only: what the responder speaks. */
   linkProtocol?: number;
   serverVersion?: string;
   cause?: string;
+  /** PAN-6220: link-mode message-2 failure only: the length of the frame read as message 2. */
+  messageBytes?: number;
+  /** PAN-6220: link-mode message-2 failure only: the handshake library's error message. */
+  recvError?: string;
 }
 
 export class ChannelOpenError extends Error {
@@ -193,8 +200,13 @@ export async function runInitiatorHandshake<T, R extends RawDuplex>(
     const message2 = await readMessage(reader, 'link');
     try {
       handshake.recv(message2);
-    } catch {
-      throw new ChannelOpenError('identity-refused', `${label} did not prove the pinned machine key`);
+    } catch (error) {
+      const recvError = error instanceof Error ? error.message : String(error);
+      throw new ChannelOpenError(
+        'identity-refused',
+        `${label} did not prove the pinned machine key (message 2 was ${message2.length} bytes, expected ${IK_MESSAGE2_BYTES}: ${recvError})`,
+        { messageBytes: message2.length, recvError },
+      );
     }
     return complete(handshake, null, { mode: 'link', remoteKeyHex: opts.remoteKeyHex, pairingId: null });
   }

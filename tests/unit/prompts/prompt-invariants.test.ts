@@ -58,8 +58,8 @@ describe('prompt invariants', () => {
     ).toMatch(/eltmon/);
     expect(
       section,
-      `Expected the author/assignee gate section to allowlist "panopticon-agent[bot]". ${RAIL_MESSAGE}`,
-    ).toMatch(/panopticon-agent\[bot\]/);
+      `Expected the author/assignee gate section to allowlist "overdeck-agent[bot]". ${RAIL_MESSAGE}`,
+    ).toMatch(/overdeck-agent\[bot\]/);
   });
 
   it('flywheel treats vetoed as absolute', () => {

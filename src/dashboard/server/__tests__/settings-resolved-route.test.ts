@@ -59,6 +59,8 @@ describe('resolved settings for machine credentials (D-4651-20)', () => {
   it('ac25: a machine credential gets GET /api/settings/resolved and is refused PUT /api/settings', () => {
     expect(requiredScopeFor('GET', '/api/settings/resolved')).toBe('read:settings');
     expect(remoteGateRejection(request('GET', '/api/settings/resolved'), LINK)).toBeNull();
-    expect(remoteGateRejection(request('PUT', '/api/settings'), LINK)).toEqual({ status: 403, missingScope: 'admin' });
+    expect(requiredScopeFor('PUT', '/api/settings')).toBe('admin');
+    // PAN-6231: this link is agent-fenced, so the fence refuses the write before the scope table does.
+    expect(remoteGateRejection(request('PUT', '/api/settings'), LINK)).toEqual({ status: 403, code: 'agent-fenced' });
   });
 });

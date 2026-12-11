@@ -1,22 +1,25 @@
 /**
  * PAN-5246: the Stage frame of the issue view. It owns the Stage route's tab
- * state and the Stage-only title-row extras (breadcrumb, Open tracker); the
- * view itself is IssueTitleRow + IssueDetail, the same components the drawer
- * renders.
+ * state — choosing the opening tab with openingIssueTab when the URL names
+ * none, and writing every tab click to the URL with history.replaceState
+ * (PAN-6326) — and the Stage-only title-row extras (breadcrumb, Open
+ * tracker); the view itself is IssueTitleRow + IssueDetail, the same
+ * components the drawer renders.
  */
 import { useState, type ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
-import { IssueActionMenu } from '../../IssueActionMenu/IssueActionMenu'
-import { selectAgents, useDerivedIssueState, useDashboardStore } from '../../../lib/store'
+import { selectAgents, selectIsBootstrapped, useDerivedIssueState, useDashboardStore, openingTabInputFrom } from '../../../lib/store'
 import { IssueDetail } from '../../issue-detail/IssueDetail'
-import { resolveIssueTab } from '../../issue-detail/issueTabs'
+import { openingIssueTab, resolveIssueTab, type OpeningTab } from '../../issue-detail/issueTabs'
 import { IssueView } from '../../issue-view/IssueView'
 import { IssueTitleRow } from '../../issue-view/IssueTitleRow'
+import { IssueNextStep } from '../../issue-view/IssueNextStep'
 import { useIssueRecord } from '../../issue-view/useIssueRecord'
 import { MissionConversationTab } from './MissionConversationTab'
 import type { PaneType } from '../../../lib/panesStore'
 import { trackerIssueUrl } from '../../../lib/issueLinks'
+import { getCockpitRouteFromPath } from '../../../App/routes'
 import type { Agent } from '../../../types'
 
 export interface IssueMissionControlProps {
@@ -32,11 +35,23 @@ export interface IssueMissionControlProps {
   onOpenPane: (paneType: PaneType) => void
 }
 
-/** The Stage tab's initial tab value: `?tab=` normalised, else Conversation (D-4). */
-function stageTabFromUrl(): string {
-  const raw = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('tab')
-  return resolveIssueTab(raw)?.value ?? 'conversation'
+/** False when the path is another issue's cockpit route, so its `?tab=` is not ours (PAN-6326 D-10). */
+function urlBelongsTo(issueId: string): boolean {
+  const cockpit = getCockpitRouteFromPath()
+  return !cockpit || cockpit.issue.toLowerCase() === issueId.toLowerCase()
 }
+
+/** The explicit `?tab=` value, normalised; null when absent, unknown or another issue's (PAN-6326). */
+function stageTabFromUrl(issueId: string): string | null {
+  if (typeof window === 'undefined' || !urlBelongsTo(issueId)) return null
+  return resolveIssueTab(new URLSearchParams(window.location.search).get('tab'))?.value ?? null
+}
+
+/**
+ * PAN-6326: the frame's tab state for one issue. `explicit` is a tab the URL or a click
+ * named. `opening` is the rule's choice, made once, after the store is bootstrapped.
+ */
+type StageTabState = { issueId: string; explicit: string | null; opening: OpeningTab | null }
 
 export function IssueMissionControl({ issueId, title, projectName, launcher, agentDock, actionDock, timeline }: IssueMissionControlProps) {
   // PAN-4560: the filter returns existing entries, so useShallow keeps the
@@ -46,7 +61,24 @@ export function IssueMissionControl({ issueId, title, projectName, launcher, age
     (selectAgents(s) as Agent[]).filter((a) => a.issueId?.toLowerCase() === issueId.toLowerCase())))
   const derived = useDerivedIssueState(issueId)
   const record = useIssueRecord(issueId)
-  const [tab, setTab] = useState<string>(stageTabFromUrl)
+  const [tabState, setTabState] = useState<StageTabState>(() => ({ issueId, explicit: stageTabFromUrl(issueId), opening: null }))
+  const bootstrapped = useDashboardStore(selectIsBootstrapped)
+  if (tabState.issueId !== issueId) {
+    // FR-10: another issue in the same frame chooses again.
+    setTabState({ issueId, explicit: stageTabFromUrl(issueId), opening: null })
+  } else if (tabState.explicit === null && tabState.opening === null && bootstrapped) {
+    // D-4, D-7: choose the opening tab once, on the first render after bootstrap.
+    setTabState({ ...tabState, opening: openingIssueTab(openingTabInputFrom(derived, issueAgents)) })
+  }
+  const current = tabState.issueId === issueId ? tabState : null
+  const tab = current?.explicit ?? current?.opening?.value ?? 'conversation'
+  const selectTab = (next: string) => {
+    setTabState({ issueId, explicit: next, opening: current?.opening ?? null })
+    if (typeof window === 'undefined' || !urlBelongsTo(issueId)) return
+    const url = new URL(window.location.href)
+    url.searchParams.set('tab', next)
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
+  }
   const headerTitle = record.issue?.title
     || (title && title.toUpperCase() !== issueId.toUpperCase() ? title : null)
   const trackerHref = trackerIssueUrl(issueId, record.issue?.url)
@@ -61,22 +93,22 @@ export function IssueMissionControl({ issueId, title, projectName, launcher, age
           agents={issueAgents}
           trackerStatus={record.issue?.status}
           heading="h1"
-          wrap
           leading={(
             <span data-testid="header-breadcrumb" className="hidden shrink-0 items-center gap-[6px] whitespace-nowrap text-[12px] text-muted-foreground @[900px]:inline-flex">
               {projectName ? <>{projectName} / </> : null}Issues /
             </span>
           )}
-          actions={<IssueActionMenu issueId={issueId} mode="primary-strip" pinRight={['viewPr']} className="flex items-center gap-1" />}
+          actions={<IssueNextStep issueId={issueId} />}
           trailing={trackerHref ? (
             <a
               data-testid="header-tracker-link"
               href={trackerHref}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-[26px] shrink-0 items-center gap-[6px] rounded-[var(--radius)] border border-border px-[9px] text-[12px] font-medium text-body-foreground transition-colors hover:bg-accent hover:text-foreground"
+              title={`Open ${issueId} on its tracker`}
+              className="inline-flex h-[26px] shrink-0 items-center gap-[6px] whitespace-nowrap rounded-[var(--radius)] border border-border px-[9px] text-[12px] font-medium text-body-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
-              <ExternalLink aria-hidden className="h-[14px] w-[14px]" />Open tracker
+              <ExternalLink aria-hidden className="h-[14px] w-[14px]" />Tracker
             </a>
           ) : null}
         />
@@ -87,7 +119,8 @@ export function IssueMissionControl({ issueId, title, projectName, launcher, age
         agents={issueAgents}
         derived={derived}
         tab={tab}
-        onSelectTab={setTab}
+        onSelectTab={selectTab}
+        focusAgentId={current?.explicit ? undefined : current?.opening?.agentId}
         detailsFooter={<MissionConversationTab launcher={launcher} agentDock={agentDock} actionDock={actionDock} timeline={timeline} />}
       />
     </IssueView>

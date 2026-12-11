@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CHROME_PROBE_BINDING } from '../chrome-probe-script.js';
 import type { ViewerOutput } from '../host-types.js';
+import { setDevToolsInspectSink } from '../devtools-tabs.js';
 import { editCommandKey } from '../tab-context-menu.js';
 import { hostHarness, settle, stopServerBrowser, type HostHarness } from './browser-host-fakes.js';
 
@@ -109,5 +110,68 @@ describe('context menu on the host', () => {
     await controller.send({ type: 'contextAction', menuId: menu!.id, action: 'copyImage' });
     expect(get.mock.calls.length).toBe(calls);
     await close();
+  });
+
+  describe('inspect (PAN-6049)', () => {
+    const inspected: Array<{ tabId: string; backendNodeId: number }> = [];
+    beforeEach(() => {
+      inspected.length = 0;
+      setDevToolsInspectSink((tabId, backendNodeId) => inspected.push({ tabId, backendNodeId }));
+    });
+
+    const nodeAt = (cdp: { reply: ((method: string, params?: unknown) => unknown) | null }) => {
+      cdp.reply = (method) => (method === 'DOM.getNodeForLocation' ? { backendNodeId: 42 } : undefined);
+    };
+    const lookups = (cdp: { sent: Array<{ method: string; params?: unknown }> }) =>
+      cdp.sent.filter((entry) => entry.method === 'DOM.getNodeForLocation').map((entry) => entry.params);
+
+    it("resolves the node at the controller's right-button press and passes it to the sink", async () => {
+      const { cdp, controller, probe, close } = await setup(hostHarness());
+      nodeAt(cdp);
+      await controller.send({ type: 'mouse', action: 'down', x: 10, y: 20, button: 'right', buttons: 2, clickCount: 1, modifiers: 0 });
+      probe({ ...MENU, x: 1, y: 2 });
+      await settle();
+      const [menu] = menusIn(await controller.outputs());
+      await controller.send({ type: 'contextAction', menuId: menu!.id, action: 'inspect' });
+      expect(lookups(cdp)).toEqual([{ x: 10, y: 20, includeUserAgentShadowDOM: false, ignorePointerEventsNone: true }]);
+      expect(inspected).toEqual([{ tabId: expect.any(String) as unknown as string, backendNodeId: 42 }]);
+      await close();
+    });
+
+    it("uses the menu's probe point when the viewer has no right-button press", async () => {
+      const { cdp, controller, probe, close } = await setup(hostHarness());
+      nodeAt(cdp);
+      probe({ ...MENU, x: 10.4, y: 19.6 });
+      await settle();
+      const [menu] = menusIn(await controller.outputs());
+      await controller.send({ type: 'contextAction', menuId: menu!.id, action: 'inspect' });
+      expect(lookups(cdp)).toEqual([{ x: 10, y: 20, includeUserAgentShadowDOM: false, ignorePointerEventsNone: true }]);
+      expect(inspected.map((entry) => entry.backendNodeId)).toEqual([42]);
+      await close();
+    });
+
+    it('sends nothing for an older menu id', async () => {
+      const { cdp, controller, probe, close } = await setup(hostHarness());
+      nodeAt(cdp);
+      probe(MENU);
+      await settle();
+      const [old] = menusIn(await controller.outputs());
+      probe(MENU);
+      await settle();
+      await controller.send({ type: 'contextAction', menuId: old!.id, action: 'inspect' });
+      expect(lookups(cdp)).toEqual([]);
+      expect(inspected).toEqual([]);
+      await close();
+    });
+
+    it('still sends nothing for copyImage on a menu without an image', async () => {
+      const { get, controller, probe, close } = await setup(hostHarness());
+      probe({ ...MENU, imageUrl: null });
+      await settle();
+      const [menu] = menusIn(await controller.outputs());
+      await controller.send({ type: 'contextAction', menuId: menu!.id, action: 'copyImage' });
+      expect(get).not.toHaveBeenCalled();
+      await close();
+    });
   });
 });

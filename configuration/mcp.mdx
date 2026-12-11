@@ -77,10 +77,22 @@ There is no second path to any operation.
 No tool pairs devices, creates or revokes tokens, reads or writes settings, or
 touches the session vault.
 
+Results that describe a project carry its display name as `projectName` beside
+its registration key, which is `projectKey` (or `project` in the order-book and
+`set_skill_pack` results). Show the name to people; pass the key back to tools.
+A conversation row from a linked machine carries that machine's name for its
+project when the machine sends one, and `null` otherwise.
+
 `tools/list` shows only the tools whose scope the token holds, so a
 `read:state` token sees only `list_machines`, `get_plan_usage`, the four
 order-book read tools and `list_skill_packs`. Calling a tool the token cannot see answers `Unknown tool <name>`.
-Tools for managed agents are listed only to agent tokens.
+Tools for managed agents are listed only to agent tokens. An isolated agent's
+token (see [Agent isolation](/configuration/agent-isolation)) does not see the
+tools whose routes always refuse it: `search_conversations`,
+`list_pending_input`, `start_conversation`, `start_worker`, `start_issue`, the
+six order-book write tools and `preview_skill_pack`, `add_skill_pack` and
+`set_skill_pack`, and `send_bot_task`. It starts workers and lanes with
+`delegate_task` and `lane_start`.
 
 The order-book tools write the same files the Order books page writes. Like
 the page, they do not commit them; commit `.pan/orders/` yourself or use
@@ -121,6 +133,7 @@ it explicitly when you work on a different project's books.
 | `lane_stop` | Stops one lane, here or on the machine it runs on. | `operate` (agent tokens only) |
 | `lane_wait` | Waits up to 50 s for the next report of any lane you launched, or of `run`. Answers `done` with the report and a cursor, or `running`; pass the cursor as `after` for the next report. Stopped lanes that never reported come back as `warnings`. | `read:state` (agent tokens only) |
 | `lane_report` | Files this lane's report (`report`, optional `status`, `verdict`, `defects`). Lane conversations only. | `tell` (agent tokens only) |
+| `send_bot_task` | Hands a job to one of the operator's connected bots, with up to 4 files from the agent's working directory; the bot's report arrives later as a message ([Bot tasks](#bot-tasks)). `bot`, `text`, optional `files`, `expiresInHours`. | `tell` (agent tokens only) |
 
 A worker or lane wait returns within 50 s; call its `next` again instead of polling.
 
@@ -240,6 +253,18 @@ instead of a new watch. A watch works whether or not its pull request is
 linked to any conversation, and a stopped agent's watches are removed when
 its token is revoked.
 
+### Bot task tools
+
+A connected bot (an MCP client signed in with OAuth) sees these three tools,
+and no other caller does. They work on the tasks Overdeck sent to that bot
+only; see [Bot tasks](#bot-tasks).
+
+| Tool | What it does | Scope the token needs |
+| --- | --- | --- |
+| `list_bot_tasks` | Lists the tasks this Overdeck sent you that are still open, oldest first, each with its text, files, `claimedAt` and a notice. | `read:state` (bots only; "Read only" is enough) |
+| `claim_bot_task` | Claims one task (`taskId`) and answers a download link per file. A later claim answers new links. | `tell` (bots only; needs "Can message") |
+| `report_bot_task` | Ends one task with `status` `done` (optional `text` and `links`) or `failed` (`reason`), and sends the result to whoever sent it. | `tell` (bots only; needs "Can message") |
+
 ## Over HTTP
 
 Open **Settings → Anywhere** on this machine and choose **Copy MCP URL**. The
@@ -340,13 +365,22 @@ names it.
 
 1. Your app opens a sign-in page in your browser. The page shows the app's
    name, where it will send you back, and an approval code such as `KQZT-MWRB`.
-2. The dashboard's Needs you panel shows a card with the app's name, the
-   redirect host, and the same approval code, or run `pan mcp oauth pending`
-   from a terminal on this machine. Only this machine's own session can see
-   it: on its desktop layout that's the full card below; on its mobile
-   layout, which has no room for the card, it's "Approve on the desktop"
-   instead. A paired device never receives the pending sign-in at all: there
-   is nothing to approve from someone else's phone.
+   If the app registered under another product's name, the page says so: Grok
+   Bot registers as Cursor, so its page reads "Cursor (Grok Bot registers as
+   Cursor) wants access to this Overdeck."
+2. The dashboard's Needs you panel shows a card with the app's name, where the
+   sign-in came from and a box to type the approval code. The card never shows
+   the code: you read it off the app's own sign-in page and type it, so
+   approving proves you saw that page (PAN-6231). Approve only a sign-in you
+   started. Only this machine's own session can see the card: on its desktop
+   layout that's the full card below; on its mobile layout, which has no room
+   for the card, it's "Approve on the desktop" instead. A paired device never
+   receives the pending sign-in at all: there is nothing to approve from
+   someone else's phone. The card, the Bots page and `pan mcp oauth pending`
+   name the app the same way as the sign-in page.
+   A waiting sign-in also raises a notification (a toast, and a desktop
+   notification when the browser allows them); clicking it opens the Bots
+   page, where the sign-in has an Approve button.
 3. You check that the card's code matches the page you opened, pick an access
    level (the select starts at the level the app asked for), and click
    Approve or Deny.
@@ -371,16 +405,18 @@ Each sign-in gets an access token that lasts 30 days and a refresh token that
 lasts 90 days. Each refresh replaces both. A refresh token is single use: if an
 old one is presented again, Overdeck treats it as stolen and ends the sign-in.
 After 90 days the app must sign in again. A sign-in waiting for approval expires
-after 10 minutes, and every waiting sign-in is lost when the dashboard restarts;
-start it again from the app.
+after 10 minutes and leaves an activity entry such as "MCP sign-in from Cursor
+(Grok Bot registers as Cursor) expired unapproved (code XKWS-YKCA)". Every
+waiting sign-in is lost when the dashboard restarts, and a restart writes no
+expiry entry; start the sign-in again from the app.
 
 Manage sign-ins from the terminal:
 
 ```bash
-pan mcp oauth pending                            # sign-ins waiting for you
-pan mcp oauth approve KQZT-MWRB --level operate  # approve the one showing that code
-pan mcp oauth deny KQZT-MWRB                     # refuse it
-pan mcp oauth list                               # active sign-ins
+pan mcp oauth pending                                  # sign-ins waiting for you (shows each id)
+pan mcp oauth approve <id> --code KQZT-MWRB --level operate  # approve one, with the code off its page
+pan mcp oauth deny <id>                                # refuse it
+pan mcp oauth list                                     # active sign-ins
 pan mcp oauth revoke <sign-in id>                # end one
 pan mcp oauth issue --name xAI --level message   # tokens for a client that cannot open a browser
 ```
@@ -450,11 +486,11 @@ Give the bot the public URL `https://<machine>.<tailnet>.ts.net:8443/mcp`.
 
 **Grok Bot and the xAI API.** The Grok Bot plugin and runnable xAI API
 examples live in [`integrations/grok-bot/`](https://github.com/eltmon/overdeck/tree/main/integrations/grok-bot).
-Its `mcp.json` runs the connector over stdio; for Public MCP, replace it
-with the public URL. Use Public MCP for Grok Bot: the connector route fails
+The plugin's `mcp.json` reads the public URL from the `OVERDECK_MCP_URL`
+plugin variable, which you set in Grok Bot's plugin settings. Use Public MCP for Grok Bot: the connector route fails
 from Grok Bot's sandbox, which has no WebRTC egress
 ([PAN-5242](https://github.com/eltmon/overdeck/issues/5242)).
-Public MCP with Grok Bot has not been verified live yet. Grok Bot signs in with OAuth on first use. The xAI API
+Public MCP with Grok Bot was verified live over the overdeck.ai relay on 2026-12-06 (see [Connect a bot](/configuration/bots#grok-bot)). Grok Bot signs in with OAuth on first use. The xAI API
 cannot open a browser, so mint its token with
 `pan mcp oauth issue --name xai-api --level read` and
 pass the access token in the `authorization` field of an `mcp` tool, with
@@ -466,11 +502,12 @@ register themselves (dynamic client registration), and you approve the sign-in
 and pick its access level. Claude connects only on port 443, so it needs the
 overdeck.ai relay URL rather than the Funnel URL on port 8443. Only Streamable
 HTTP (`POST /mcp`) is served. The steps for each app are in
-[Connect a bot](/configuration/bots#chatgpt). These apps have not been verified live with Overdeck yet
+[Connect a bot](/configuration/bots#chatgpt). ChatGPT and Claude were verified live over the
+overdeck.ai relay on 2026-12-06; other apps have not been verified live
 ([#5602](https://github.com/eltmon/overdeck/issues/5602)).
 
 **What is reachable.** While the switch is on, a Funnel request reaches only
-these nine surfaces, matched on the exact path, plus the trigger route
+these ten surfaces, matched on the exact path, plus the trigger route
 `POST /hooks/*`, which Funnel reaches whether or not Public MCP is on (see
 [Triggers](/configuration/triggers)). Every other path gets 404:
 
@@ -483,6 +520,8 @@ these nine surfaces, matched on the exact path, plus the trigger route
 - `GET /oauth/mcp/authorize/status`
 - `POST /oauth/mcp/token`
 - `POST /oauth/mcp/revoke`
+- `GET /mcp/bot-file`, a bot task's file link; its token is in the query
+  ([Bot tasks](#bot-tasks))
 
 **Only OAuth sign-ins work.** Over Funnel, a `pan token create` token, a Copy
 MCP URL token or an agent token gets 403 `public MCP accepts only OAuth
@@ -495,6 +534,7 @@ first request:
 | --- | --- |
 | `POST /mcp` with an OAuth sign-in | 60 per minute per access token |
 | `GET /oauth/mcp/authorize/status` (the sign-in page's status checks) | 60 per minute per address |
+| `GET /mcp/bot-file` (bot task file downloads) | 60 per minute per address |
 | Every other public surface | 20 per minute per address |
 
 Over a limit, the answer is 429 `{ "error": "rate_limited" }` with a
@@ -505,12 +545,30 @@ which replaces the access token, starts a new count.
 best-effort basis: the write never delays or fails the request, so an entry can
 be missing if the activity store is unavailable at that moment. Each entry reads
 `Public MCP <METHOD> <path> <status>`, with the OAuth client id when there is
-one (a `client_id` that is not an Overdeck client id is recorded as none). No
-entry carries a token, a code or a request body. The sign-in page checks its
-status every 2 seconds, so a sign-in that waits for you writes one entry each
-time.
+one (a `client_id` that is not an Overdeck client id is recorded as none). When
+the MCP transport refuses a `POST /mcp` (a 4xx answer such as 400), Overdeck
+writes a second entry, `MCP POST /mcp <status> refused: <reason>`, whose
+details give the reason code and the request's shape: the JSON-RPC method
+names, the top-level key names, the id type and the `MCP-Protocol-Version`
+header when it is a date. The details also say whether the request carried an
+`Mcp-Session-Id` and an `Accept` header (never their values) and give the
+JSON-RPC error code of the answer. When the transport refuses a `POST /mcp`,
+the `Public MCP POST /mcp` entry names the reason too, for example
+`Public MCP POST /mcp 400 (refused: invalid-json)`. A client that speaks the
+newer 2026-07-28 MCP revision, such as Claude, may first send a
+`server/discover` probe; Overdeck answers it 400, as the revision it implements
+requires, and the client continues with the older handshake. That entry reads
+`MCP POST /mcp 400 expected version probe: server/discover 2026-07-28` at info
+level, and the public entry reads `Public MCP POST /mcp 400 (version probe)`;
+it is not an error. No entry carries a token, a code or a request body.
+The refusal entry keeps only the JSON-RPC method names that match a safe pattern
+from the body; parameter values, ids and every other body value are left out.
+See
+[docs/DASHBOARD-AUTH.md](https://github.com/eltmon/overdeck/blob/main/docs/DASHBOARD-AUTH.md)
+for what each reason means. The sign-in page checks its status every 2 seconds,
+so a sign-in that waits for you writes one entry each time.
 
-**Turning it off** makes Funnel requests to these nine surfaces get 404 again;
+**Turning it off** makes Funnel requests to these ten surfaces get 404 again;
 `POST /hooks/*` keeps working for triggers. It does not end any
 sign-in: approved apps keep working on the tailnet and this machine. End a
 sign-in under **Settings → Access Tokens → Sign-ins** or with
@@ -527,9 +585,11 @@ You do not have to turn it on here: connecting a hosted bot on the
 [Bots page](/configuration/bots#the-bots-page) turns on Public MCP and the relay
 after a consent dialog, and the page's status line turns both off again.
 
-overdeck.ai forwards the encrypted bytes and cannot read MCP traffic without a
-detectable attack. TLS ends on this machine, which holds the only key for the
-hostname. The relay sees the hostname, the bot's IP address, timing and byte
+At this machine's own address, overdeck.ai forwards the encrypted bytes and
+cannot read MCP traffic without a detectable attack. TLS ends on this machine,
+which holds the only key for the hostname. The
+[shared address mcp.overdeck.ai](#the-shared-address-mcpoverdeckai) is
+different: overdeck.ai can read the traffic that goes through it. The relay sees the hostname, the bot's IP address, timing and byte
 counts, as the TURN relay does. Overdeck controls the `mcp.overdeck.ai` DNS
 zone, so it could obtain a certificate for your hostname; every public
 certificate appears in Certificate Transparency logs, so that would be visible
@@ -571,13 +631,91 @@ and renews it itself, with the TLS-ALPN-01 challenge through the relay. The key
 never leaves `~/.overdeck/mcp-relay/`. After a failed attempt the machine waits
 1 hour before the next one, doubling the wait each time up to 24 hours.
 
-**What is reachable** is the same as over Funnel: the nine surfaces listed under
+**What is reachable** is the same as over Funnel: the ten surfaces listed under
 [Public MCP for hosted bots](#public-mcp-for-hosted-bots), OAuth sign-ins only,
 with the same limits and the same audit entries. Every other path gets 404 over
 the relay, `POST /hooks/*` included.
 
 **Turning it off** stops the tunnel and keeps the hostname. It ends no sign-in.
 Turning off "Public MCP for hosted bots" also stops the relay.
+
+## The shared address mcp.overdeck.ai
+
+Some assistants, such as ChatGPT through the ChatGPT and Codex directory, need
+one fixed address for every user. They cannot take this machine's own
+`https://<label>.mcp.overdeck.ai/mcp`. The shared address
+`https://mcp.overdeck.ai/mcp` is that one address: overdeck.ai receives the
+request, you pick this machine when you sign in, and overdeck.ai passes each
+request on to this machine through its relay tunnel.
+
+**What overdeck.ai can read.** TLS for the shared address ends at overdeck.ai,
+not on this machine. overdeck.ai can read the MCP traffic that goes through
+https://mcp.overdeck.ai/mcp: every tool call and its result, the overdeck.ai
+account that signed in, and its email address at sign-in. It does not keep
+request or response bodies in its logs. This machine's own address stays
+encrypted end to end, and overdeck.ai cannot read it.
+
+When you sign in through the shared address, GitHub asks you to let overdeck.ai read your email addresses. overdeck.ai uses your primary verified address, or your GitHub noreply address when you have none, and the account service keeps it for at most five minutes.
+
+| Address | TLS ends at | overdeck.ai can see |
+| --- | --- | --- |
+| `https://<label>.mcp.overdeck.ai/mcp` | this machine | the hostname, the client's IP address, timing and byte counts |
+| `https://mcp.overdeck.ai/mcp` | overdeck.ai | everything in the MCP requests and responses, the account, and the email at sign-in |
+
+**Who it is for.** Assistants that need one address for every user. Use this
+machine's own address for every assistant that can take it.
+
+**Turn it on** in Settings → Anywhere, under "Public MCP through overdeck.ai":
+the row "Reachable through mcp.overdeck.ai" has the switch. The Bots page shows
+the same row. The row appears only while the relay switch is on and the
+overdeck.ai relay offers the shared address; until then there is nothing to
+turn on. You can also send `PUT /api/mcp/relay` with `{ "shared": true }` (root
+credentials only). The setting is `mcp.public.relay.shared` in
+`~/.overdeck/config.yaml`. With the relay off, turning it on is refused with
+"Turn on Public MCP through overdeck.ai first. The shared address reaches this
+machine through it."
+
+**Connecting an assistant.** In the assistant, add the MCP server
+`https://mcp.overdeck.ai/mcp`. The assistant opens a sign-in page in your
+browser:
+
+1. Sign in to overdeck.ai with GitHub, with the account this machine is signed
+   in to.
+2. Choose the machine. The list shows only your machines that are online with
+   "Reachable through mcp.overdeck.ai" on. If this machine is missing, turn the
+   switch on (or start the machine), then press Check again.
+3. Approve the sign-in in the dashboard. The sign-in page shows a code; type
+   that code into the approval card in this machine's dashboard and approve.
+
+The browser then returns to the assistant, which can call this machine's tools.
+When this machine is offline, tool calls fail with "The Overdeck machine for
+this sign-in is offline. Try again when it is online." The assistant stays
+signed in and works again once the machine is back online.
+
+**You approve every sign-in**, unless a standing approval is set (see below). A
+sign-in through the shared address waits for your approval in the dashboard,
+like any other. The approval card and the
+sign-in page say "Through mcp.overdeck.ai. overdeck.ai can read this sign-in's
+MCP traffic.", and Settings → Anywhere → Sign-ins marks the sign-in "via
+mcp.overdeck.ai". A sign-in through the shared address works only through the
+shared address, and a sign-in made at this machine's own address does not work
+through it.
+
+**Standing approval for a review machine.** A machine set up only for an app
+review, with sample data, can approve sign-ins through the shared address
+without a person: set `mcp.public.relay.shared_auto_approve` to `read`,
+`message` or `operate` in `~/.overdeck/config.yaml` (there is no switch for it
+in the dashboard). It applies only to a sign-in that comes through
+mcp.overdeck.ai; a sign-in started at this machine's own address still waits for
+you. Every automatic approval writes a warning to the activity
+feed, and Settings → Anywhere shows a warning while it is set. Do not set it on
+a machine with your own data.
+
+**Turning it off** takes this machine off the shared address at once: the relay
+gets no new requests for it, and this machine refuses any that arrive. Turning
+the relay off also takes the machine off the shared address and keeps the
+setting for next time. Sign-ins made through the shared address stay listed
+until you revoke them.
 
 ## Agents get these tools
 
@@ -608,10 +746,13 @@ MCP allow-list, so instead of a launcher flag it gets an
 `~/.overdeck/agents/conv-<name>/codex-home-v2/config.toml` for a
 conversation), alongside any MCP servers the role itself declares. The table
 names only the token file in its `env`, never the token. It also carries
-`default_tools_approval_mode = "approve"`, because Overdeck's MCP tools carry
-no `readOnlyHint` annotations: without that key, Codex refuses every
-model-initiated call with "MCP tool call requires approval, but approval
-policy is never" under `approval_policy = "never"`.
+`default_tools_approval_mode = "approve"`, because Overdeck's write tools carry
+`readOnlyHint: false` (PAN-6237), so Codex asks for approval on them: without
+that key, Codex refuses every such model-initiated call with "MCP tool call
+requires approval, but approval policy is never" under
+`approval_policy = "never"`. Every tool also carries `openWorldHint`: `true`
+for the `browser_*` tools, which reach arbitrary web pages, and `false` for the
+rest (PAN-6244).
 
 The token's scopes follow the agent's role:
 
@@ -872,6 +1013,114 @@ connector ([PAN-5242](https://github.com/eltmon/overdeck/issues/5242)). See
 [Connect a bot](/configuration/bots) for each platform's setup and
 [Run the Overdeck connector](/configuration/bots#run-the-overdeck-connector)
 for the connector. Every `pan mcp` command is in [`pan mcp`](/cli/mcp).
+
+## Bot tasks
+
+A bot task is a job Overdeck hands to one of your connected bots and gets the
+result back from. A conversation that finishes a video can ask your Grok Bot
+to post it and report the links, for example. It works over every public
+address: Tailscale Funnel, the relay add-on and the shared address.
+
+**Sending.** An agent or conversation calls `send_bot_task` with `bot`,
+`text`, and optional `files` and `expiresInHours`. From a terminal, use
+`pan bot tell`, and list tasks and read reports with `pan bot tasks` and
+`pan bot task` (see [pan bot](/cli/bot)). The operator can also send a task
+from the Bots page with **Manage** → **Send a task**, and see its report under
+**Tasks**; see [Send a task to a bot](/configuration/bots#send-a-task-to-a-bot).
+The report arrives as a message in the conversation or agent that sent the
+task.
+
+**Which bot.** A bot here is an OAuth client with an active sign-in on this
+machine. `bot` is matched in this order, and the first rule that matches
+decides: the exact client id (`odc_…`), then the name the client registered,
+then its product name (Grok Bot registers as `Cursor`). When more than one
+bot matches, the answer is `ambiguous-bot` with every candidate; when none
+does, it is `unknown-bot` with the same list. Pick a `clientId` and send
+again. A bot that signs in again is a new bot: the shared address registers a
+new client for every sign-in, so its old tasks stay with the old client and
+end by expiry.
+
+**Who may send.** An agent token sends for its own agent or conversation. The
+operator sends with a root credential, and may name a conversation or agent
+as the sender with `from`. Every other credential, a bot's own token
+included, is refused with `sender-not-allowed`. An isolated agent cannot send
+a bot task, because a bot task carries data out of the machine.
+
+**Files and limits.** Each file must be a regular file. An agent's file must
+be inside its working directory, and no file may be inside the Overdeck home
+(`~/.overdeck`), which holds tokens. Overdeck copies each file when you send,
+so the bot gets what was checked even if the workspace is removed later.
+
+| Limit | Value |
+| --- | --- |
+| Files per task | 4 |
+| Size of each file | 1 GiB |
+| Files of all open tasks together | 4 GiB (`storage-full` past it) |
+| Open tasks per bot | 200 (`inbox-full` past it) |
+| Task text | 1 to 32,000 characters |
+| Expiry | `expiresInHours` 1 to 168; default 168 (7 days) |
+| Report | text up to 32,000 characters, up to 20 http or https links; a failure reason 1 to 2,000 characters |
+
+Files need a public address; with none, a send with files answers
+`no-public-address`.
+
+**Receiving.** The bot calls `list_bot_tasks` (the "Read only" level is
+enough), then `claim_bot_task` and `report_bot_task`, which need the "Can
+message" level because a report puts text into your conversation. A task that
+is already claimed is being worked on by another chat of the same bot: the
+bot should not redo it unless `claimedAt` is more than 2 hours old.
+
+**Checking for tasks.** A bot does not check for tasks on its own. Bots with
+the Overdeck plugin or skill (the Grok Bot plugin, the ChatGPT directory
+package) read the skill's "Overdeck tasks" section. A bot added as a custom
+connector reads only tool descriptions, so Connect a bot and the Bots page
+show a paragraph to paste into the bot's custom instructions. It tells the bot
+to call `list_bot_tasks` at the start of every chat and when you ask it to
+check its Overdeck tasks, and says that a task never permits answering
+approvals or starting or stopping work. Where a vendor's scheduled runs were
+verified live to call Overdeck, the dialog also gives a schedule prompt;
+otherwise ask the bot "Check your Overdeck tasks."
+
+**Live checks.** The lead conversation runs these checks on the operator's
+screen
+([runbook](https://github.com/eltmon/overdeck/blob/main/integrations/grok-bot/docs/bot-tasks-checkpoint.md),
+tracked in [#6377](https://github.com/eltmon/overdeck/issues/6377)), and this
+table records each result with its date.
+
+| Check | Grok Bot | ChatGPT |
+| --- | --- | --- |
+| A scheduled run calls Overdeck | Not run yet | Not run yet |
+| Fetches a 4-minute MP4 from a file link | Not run yet | Not run yet |
+| Posts a video and reports the links (end to end) | Not run yet | Not planned |
+
+**File links.** A claim answers one link per file:
+`https://<machine address>/mcp/bot-file?t=<token>`. The address is this
+machine's own relay address while the relay tunnel is online, else the Funnel
+address. The token is random and only its hash is stored. Each claim makes new
+links and the older ones stop working; reporting or expiry ends them all. A
+link works only while its task is claimed and unexpired, and a request that
+carries another bot's token is refused. Every refusal answers the same 404.
+Downloads support a single `Range: bytes=a-b` and are limited to 60 a minute
+per address.
+
+**Results.** When the bot reports, the sender gets one message: a fixed first
+line, then the bot's report between two marker lines with a random nonce, so
+the report cannot pose as Overdeck. A conversation that waits on an operator
+answer gets the message later: Overdeck holds it and tries again at least a
+minute apart, for up to 24 hours. An agent that cannot take the message now
+gets the same retries, unless the message already reached its mail (or a
+subagent); then it is recorded as `queued` and not sent again. When a task expires without a report, the
+sender gets `Bot task <id> to <bot> expired without a report.` Tasks the
+operator sent deliver nothing.
+
+**The shared address.** A bot signed in through `mcp.overdeck.ai` still
+downloads from this machine's own relay address, so overdeck.ai never sees
+file bytes.
+
+**Logging.** The activity log records task ids, the bot, the sender, the
+status, the file count and the total size. It never records the task text,
+the report, file names, link tokens or URLs. A file that cannot be copied when
+you send answers `snapshot-failed`, and the log keeps only the error code.
 
 ## Fleet reach
 

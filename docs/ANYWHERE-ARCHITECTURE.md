@@ -180,6 +180,9 @@ WebRTC data channel (`rtc://<environment id>`, `rtc+turn://<environment id>`; PA
    close, while it waits for message 2, as `unsupported`. In link mode a responder that closes
    before message 2 is reported as `identity-refused` with `detail.cause: 'responder-closed'`; a
    machine holding another key and a closed or replaced connection both look like that (PAN-6156).
+   A message 2 that does not decrypt, or a frame of the wrong length read as message 2, is
+   reported as `identity-refused` with no cause and `detail.messageBytes`/`detail.recvError`
+   (PAN-6220).
 3. After the last handshake message both ends build the `SecretStream` synchronously in
    the same tick; leftover bytes are handed to the stream.
 
@@ -224,13 +227,15 @@ dialer sends an ICE-restart offer on the same session, which the machine answers
 peer connection, so open channels survive. Only a restart that is not connected 10 s after its
 offer, or a `failed` connection, makes the next dial send a fresh offer. When the open machine's
 link comes back and the machine view's stream is not live, the shell reconnects that stream at once
-(`installLinkRecovery`), so held composer messages send. Definitive refusals (`unknown-peer`, `pairing-refused`, `identity-refused`,
-`unsupported`) and `busy` keep the connection. A web bundle built with
+(`installLinkRecovery`), so held composer messages send. Definitive refusals (`unknown-peer`, `pairing-refused`,
+`unsupported`) and `busy` keep the connection; a link-mode `identity-refused` closes it and retries
+on a new one (below, PAN-6220). A web bundle built with
 `VITE_OVERDECK_DEBUG_ERRORS=1` appends the code to the on-screen text, for example
 "Could not open a secure channel to desk. (timeout)". The phone retries a `responder-closed`
 open once on a new peer connection on the same route. A responder-closed failure never shows
-"did not prove the identity"; a second one shows "Could not open a secure channel". The identity
-text is kept for a message 2 that does not decrypt (PAN-6156).
+"did not prove the identity"; a second one shows "Could not open a secure channel". A message-2
+failure also retries once on a new peer connection; the identity text appears only when that retry
+fails the same way (`LINK_OPEN_ATTEMPTS`, PAN-6220).
 
 Opening a machine reloads the page and a resume reconnects the directory socket. `start()` reports
 state `connecting` at once, before it awaits the account token, so `off` means only "stopped" or
@@ -256,6 +261,13 @@ always-on level with its session (other transports stay at debug, PAN-5018 D-3).
 credential's `/ws/rpc` connection also logs `[ws-rpc] phone <tokenId8> rpc tags: <allowed>;
 omitted <n>`. To correlate a phone console session id with the machine log, match its first 8 hex
 characters against the machine's `rtc session <s8>` and `closing session <s8>` lines.
+
+PAN-6220 adds three fields. The phone's secure-open lines name the data channel's SCTP stream id
+after the session (`session <s8> stream <n>`), so a reused stream id can be matched to the
+machine's log. `phone_channel_open` carries `identity_detail` (`none`, `short`, `long`,
+`decrypt`): what the frame read as message 2 was when `result` is `identity`. The machine logs
+`rtc session <s8> stream <id>: dropped <n> queued messages of a closed channel (PAN-6220)` when it
+drops a destroyed or remotely closed channel's queued messages.
 
 ## One session per connection; the same port (D-4645-3, D-4645-4)
 
@@ -488,6 +500,15 @@ on the server. Its modules are in
   polls the relay every 2 s until it is online, and fails on relay state
   `error` or after 180 s. A failure or a cancel turns off only what the flow
   turned on, relay first.
+- `botTasksApi.ts`, `botTaskModel.ts`, `BotTaskDialog.tsx`, `BotTaskList.tsx`
+  and `BotTaskControls.tsx` (PAN-6365) put **Send a task** and **Tasks** in a
+  connected row's Manage panel. They call the PAN-6363 routes
+  `POST /api/bot-tasks` (sent as the operator, `bot: <clientId>`) and
+  `GET /api/bot-tasks?bot=<clientId>`. Each client id gets one task target,
+  its most recently used sign-in (the server's `candidatesFrom` rule);
+  connectors and a forbidden viewer get none. The task list polls every 5 s
+  only while it is open, and renders the bot's report as plain text with only
+  http(s) links as anchors.
 
 Approve and Deny in a row call the same client functions as the Needs-you
 cards. Shell bots (Hermes, OpenClaw, Grok Build) use the stringless connect:
@@ -579,6 +600,9 @@ Cloudflare Durable Object per account that knows the account's machines and intr
   dial opens an ordered `ovdl` data channel wrapped as a `Duplex` (16 KiB messages, backpressure
   above 1 MiB). werift reads a single TURN URL per peer connection, so the relay route orders its
   list first (see "Relay and metering" below). Either side may open channels on an existing connection, so both accept them.
+  `RtcDuplex` drains a channel before a graceful close and drops a destroyed or remotely closed
+  channel's queued messages, because werift 0.25.1 would otherwise send them on the stream id after
+  its reset, where a phone channel that reused the id could read them (PAN-6220).
   The offer, answer and ICE candidates ride the directory socket as `signal` frames; the
   Durable Object stamps `from` from the sender's socket.
 - **Routes** (`directory-rtc.ts`, `directory-routes.ts`): `rtc://<id>` (kind `direct`) and
@@ -1312,9 +1336,14 @@ the panel subscribe on this machine's `/ws/rpc` and stay on "Discovering convers
 ### The agent fence (D-4650-7)
 
 On the owner, a `machine` credential whose actor is an agent (an `agent-fenced` link's
-operator included) is refused `agent-fenced` on every non-GET `/api/conversations`
-route, on `/ws/terminal` and on `/ws/forward` (`src/dashboard/server/link-fence.ts`).
-Reads stay allowed.
+operator included, and a request with no actor stamp) is refused `agent-fenced` on
+`/ws/terminal`, on `/ws/forward` and on every request that is not `GET` or `HEAD`
+(`src/dashboard/server/link-fence.ts`), apart from the open doors listed under "Work
+doors and provenance" below. Reads stay allowed.
+The fence refuses by default (PAN-6231): a new route is closed to an agent actor until it
+is added to the fence, and `link-fence.test.ts` classifies every non-GET row of
+`ROUTE_SCOPES` a machine token's scopes reach as refused or allowed, and fails on a row
+it does not know.
 
 ### Release before adopt (D-8, D-4650-8 to D-4650-14)
 
@@ -1347,6 +1376,28 @@ each connection its own channel; a forward closes on stop, on unlink or after 30
 minutes. `GET /api/conversations/:name/preview-ports` lists the workspace's assigned
 ports and service ports.
 
+### Browser tunnels and bridges (PAN-6047)
+
+The browser uses the same links. Two owner doors (upgrade listeners on the linked machine) take
+home's connections, both with the checks of `/ws/forward`: a secure channel, a `machine`
+credential with the `forward` scope (operator-level links only), and an operator actor. Both are in
+`FENCED_SOCKETS` (`link-fence.ts`), so an agent actor is refused `agent-fenced`, and both are rows
+in `route-auth-policy.ts`.
+
+- **`/ws/browser-tunnel`** carries one TCP connection of a tab that browses through the linked
+  machine: home names a host and port, the owner applies its destination policy and connects. See
+  [BROWSER-ARCHITECTURE.md "Tunnel protocol"](BROWSER-ARCHITECTURE.md#tunnel-protocol).
+- **`/ws/browser-bridge`** lets the linked machine forward its agents' browser calls to home.
+  Home opens it to every online operator-level link while `browser.network.remote_agents` is on;
+  the owner registers one bridge per home. See
+  [BROWSER-ARCHITECTURE.md "Bridge protocol"](BROWSER-ARCHITECTURE.md#bridge-protocol).
+
+Dev-server lists cross links through two machine doors: `GET /api/machines/dev-servers`
+(`read:state`, machine credential only, 403 `machine-only` otherwise) answers the owner's rows,
+and `POST /api/machines/dev-servers/stop` (`operate`, operator-level links only, 403
+`machine-access-insufficient`) stops one of them. `link-fence.test.ts` classifies the stop as
+refused for agent actors.
+
 ## Work across machines (#4651)
 
 Decisions: `.pan/drafts/PAN-4651.md` (D-4651-1 … D-4651-24); epic D-19 (Auto placement)
@@ -1370,10 +1421,24 @@ instead of this machine's path (PAN-4872). `conversations` runs
 
 `conversations.started_by_environment_id` records the asking machine
 (`overdeck/conversation-provenance.ts`, the only writer). The agent fence
-(`link-fence.ts`, synchronous) lets an agent actor call the work-door creates and change
-only conversations whose provenance is its own environment; bare creates
-(`/api/conversations`, `/api/workers`, `/api/lanes`), the project door, `/ws/terminal` and
-`/ws/forward` stay refused. `POST /api/workers/:id/stop` checks `worker.json` itself.
+(`link-fence.ts`, synchronous) refuses an agent actor every write except these:
+
+- the work-door creates (`POST /api/machines/work/conversations`, `/workers`,
+  `/issues/:id/start`, `/lanes`) and `POST /api/machines/work/lanes/:name/reap`, which
+  checks the lane's provenance itself;
+- a write under `/api/conversations/<name>`, and `POST /api/lanes/<name>/stop`, when the
+  conversation's provenance is the caller's own environment;
+- `POST /api/agents/conv-<name>/message`, `/tell` and `/send-now`, judged as a write to
+  the conversation `<name>`; any other agent id is refused;
+- `POST /api/workers/:id/stop`, which checks `worker.json` itself;
+- `DELETE /api/machines/self`, a linked machine revoking its own token;
+- `POST` and `DELETE /api/versions/self/update`, whose handler answers a non-operator
+  actor `403 fleet-update-forbidden`.
+
+Bare creates (`/api/conversations`, `/api/workers`, `/api/lanes`), the project door,
+messages to agents, approvals for agents, order books, shared skill packs and overrides,
+recovery holds, the plan-usage refresh, `/ws/terminal`, `/ws/forward` and every route not
+listed above stay refused.
 The gate hands the fence the path in the case the client sent (`gatePathnameCased`): the
 fence matches fixed segments case-insensitively, as the router does, and looks a
 conversation or lane up by the name the handler receives (PAN-5747).

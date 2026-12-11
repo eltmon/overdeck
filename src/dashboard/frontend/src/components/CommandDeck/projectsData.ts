@@ -53,6 +53,23 @@ export function setFleetProjectIndex(index: FleetProjectIndex): void {
   fleetProjectIndex = index;
 }
 
+/** Strips trailing `/`s, keeping a root path of `/` as `/` rather than empty. */
+function stripTrailingSlashes(path: string): string {
+  let end = path.length;
+  while (end > 1 && path[end - 1] === '/') end -= 1;
+  return path.slice(0, end);
+}
+
+/** PAN-6385: a path-aware containment check — a trailing slash on either side
+ * (or a project rooted at `/`) must not make a folder look "outside" its
+ * project. Mirrors isPathInside in src/lib/conversations/effective-project.ts. */
+function isPathInside(cwd: string, root: string): boolean {
+  const normalizedCwd = stripTrailingSlashes(cwd);
+  const normalizedRoot = stripTrailingSlashes(root);
+  if (normalizedRoot === '/') return normalizedCwd.startsWith('/');
+  return normalizedCwd === normalizedRoot || normalizedCwd.startsWith(`${normalizedRoot}/`);
+}
+
 /** The project a conversation effectively belongs to (PAN-1577): the explicit
  * `projectKey` override when set, otherwise the registered project whose path
  * contains `cwd`. Null when neither resolves — the single source of truth for
@@ -72,7 +89,7 @@ export function resolveEffectiveProjectKey(
   if (conv.projectKey) return conv.projectKey;
   const cwd = conv.cwd;
   if (!cwd) return null;
-  const matched = registeredProjects.find((rp) => rp.path && (cwd === rp.path || cwd.startsWith(rp.path + '/')));
+  const matched = registeredProjects.find((rp) => rp.path && isPathInside(cwd, rp.path));
   return matched?.key ?? null;
 }
 
@@ -83,6 +100,22 @@ export function resolveConversationProject(
 ): RegisteredProjectLite | null {
   const key = resolveEffectiveProjectKey(conv, registeredProjects);
   return key ? registeredProjects.find((project) => project.key === key) ?? null : null;
+}
+
+/** PAN-6385: what the conversation header shows for its project; null = No project. */
+export interface ConversationProjectChip { key: string; name: string; path: string; folderOutsideProject: boolean }
+
+export function describeConversationProject(
+  conv: { cwd?: string | null; projectKey?: string | null; origin?: string | null; gitOrigin?: string | null },
+  registeredProjects: readonly RegisteredProjectLite[],
+): ConversationProjectChip | null {
+  const key = resolveEffectiveProjectKey(conv, registeredProjects);
+  const project = key ? registeredProjects.find((p) => p.key === key) : undefined;
+  if (!project) return null;
+  const cwd = conv.cwd ?? '';
+  const local = conv.origin !== 'linked' && conv.origin !== 'vault';
+  const inside = !!cwd && !!project.path && isPathInside(cwd, project.path);
+  return { key: project.key, name: project.name || project.key, path: project.path, folderOutsideProject: local && !!cwd && !!project.path && !inside };
 }
 
 /** True when a conversation doesn't resolve to any registered project — i.e. it

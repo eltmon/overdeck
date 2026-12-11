@@ -4,7 +4,7 @@
  * D-4661-9 Full screen: the shell hides its header and tab bar while this is
  *     open. D-11 (PAN-5219) section order: Back + identifier, title, What
  *     happened (only with an event), then Phase, State, Needs you (only
- *     when `issueNeedsOperator`), Agent, Cost, Pull request and Checks,
+ *     when `issueNeedsOperator`), Agent, Browser (PAN-6051), Cost, Pull request and Checks,
  *     Description, then Project, Labels, Updated, and an Open-in-tracker
  *     link.
  * D-4661-11 It does not reuse `IssueActionMenu`, `AutoMergeToggle`,
@@ -24,7 +24,7 @@ import { IssueHeaderTitle } from '../issue-view/IssueHeaderTitle';
 import { useIssueRecord } from '../issue-view/useIssueRecord';
 import { PHASE_LABELS } from '../primitives/PhaseHeader';
 import { eventLine } from './issueSheetData';
-import { AgentRow, CostSection, DescriptionSection, PrChecksSection, SheetHeader, WhatHappened } from './IssueSheetSections';
+import { AgentRow, BrowserSection, CostSection, DescriptionSection, PrChecksSection, SheetHeader, WhatHappened } from './IssueSheetSections';
 import { issueNeedsOperator, NeedsYouMark } from './MobilePipeline';
 
 export function MobileIssueSheet({
@@ -71,6 +71,7 @@ export function MobileIssueSheet({
           </div>
         )}
         <AgentRow issueId={identifier} storeAgents={agents} />
+        <BrowserSection issueId={identifier} />
         <CostSection issueId={identifier} />
         <PrChecksSection issueId={identifier} derived={derived} />
         <DescriptionSection text={issue?.description ?? ''} available={Boolean(issue)} />

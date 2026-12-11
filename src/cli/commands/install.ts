@@ -21,6 +21,7 @@ import { getDefaultConfig, saveConfig, loadConfigSync } from '../../lib/config.j
 import { loadConfigSync as loadYamlConfig } from '../../lib/config-yaml.js';
 import { ensureSemgrepInstalled, formatSemgrepInstallOutcome, SEMGREP_VERSION } from '../../lib/semgrep/install.js';
 import { installIsolationPrerequisites } from '../../lib/isolation-prereqs/step.js';
+import { ensureBrowserEngineStep } from '../../lib/browser/engine-install-step.js';
 import { ensureAgentIsolationEnabledExplicit } from '../../lib/agent-isolation/explicit-default.js';
 import { Effect } from 'effect';
 import { detectPlatform } from '../../lib/platform.js';
@@ -708,6 +709,7 @@ async function installCommand(options: InstallOptions): Promise<void> {
 
   // PAN-6196: Settings never shows an implicit default, so write agents.isolation.enabled when absent.
   await ensureAgentIsolationEnabledExplicit();
+  await ensureBrowserEngineStep('install', spinner); // PAN-6336
   // Last step: agent-isolation prerequisites on Linux (PAN-6073). It may ask for sudo, so it runs
   // after everything else; a declined or interrupted sudo leaves the rest of the install done.
   await installIsolationPrerequisites('install', spinner);

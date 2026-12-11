@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BacklogSequencerPage } from '../BacklogSequencerPage';
+import { useDashboardStore } from '../../lib/store';
 
 vi.mock('../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'content-type': 'application/json', 'x-overdeck-csrf-token': 'test' })),
@@ -81,23 +82,162 @@ describe('BacklogSequencerPage order-book promotion', () => {
   });
 });
 
-describe('BacklogSequencerPage Ready column', () => {
-  it('renders a Ready header and one backlog-ready-cell per row', async () => {
-    const otherNode = { ...node, issueId: 'PAN-3002', ready: false, hasPrd: false };
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+describe('BacklogSequencerPage Pickup column (PAN-6327)', () => {
+  const STATE = { ready: true, planned: true, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: false, objection: false, gate: 'auto' as const };
+
+  function stubSequence(nodes: unknown[], books: unknown[] = []) {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url === '/api/backlog/sequence') return Response.json({ nodes: [node, otherNode], edges: [] });
+      if (url === '/api/backlog/sequence') return Response.json({ nodes, edges: [] });
       if (url === '/api/backlog/sequencer-status') return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
-      if (url === '/api/orders') return Response.json({ books: [] });
+      if (url === '/api/orders') return Response.json({ books });
       return Response.json({});
-    });
-    vi.stubGlobal('fetch', fetchMock);
+    }));
+  }
+
+  async function badgeFor(issueId: string) {
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    const row = await screen.findByText(issueId).then((cell) => cell.closest('tr') as HTMLElement);
+    return row.querySelector('[data-testid="backlog-pickup-badge"]');
+  }
+
+  afterEach(() => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: {} } as Parameters<typeof useDashboardStore.setState>[0]);
+  });
+
+  it('has one Pickup column and no Gate or Ready column', async () => {
+    const otherNode = { ...node, issueId: 'PAN-3002', ready: false, hasPrd: false };
+    stubSequence([{ ...node, state: STATE }, otherNode]);
     renderPage();
 
     fireEvent.click(await screen.findByRole('button', { name: 'List' }));
 
-    expect(await screen.findByRole('columnheader', { name: 'Ready' })).toBeInTheDocument();
-    expect(await screen.findAllByTestId('backlog-ready-cell')).toHaveLength(2);
+    expect(await screen.findByRole('columnheader', { name: 'Pickup' })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Gate' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Ready' })).toBeNull();
+    expect(await screen.findAllByTestId('backlog-pickup-cell')).toHaveLength(2);
+    expect(screen.getAllByTestId('backlog-pickup-badge')).toHaveLength(1);
+  });
+
+  it('treats an order-book member as released', async () => {
+    stubSequence([{ ...node, state: STATE }], [{ ...book, items: [{ issue: node.issueId, lane: 'A', order: 1 }] }]);
+    renderPage();
+    await waitFor(async () => expect(await badgeFor(node.issueId)).toHaveTextContent('Pickable'));
+    expect(await badgeFor(node.issueId)).toHaveAttribute('data-status', 'pickable');
+  });
+
+  it('shows a planned issue with a workspace as Needs release, not In flight', async () => {
+    stubSequence([{ ...node, inPipeline: true, state: { ...STATE, inPipeline: true } }]);
+    renderPage();
+    const badge = await badgeFor(node.issueId);
+    expect(badge).toHaveTextContent('Needs release');
+    expect(badge).toHaveAttribute('data-status', 'needsrelease');
+  });
+
+  it('shows In flight when the derived state is working', async () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: { [node.issueId]: { issueId: node.issueId, state: 'working' } },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    stubSequence([{ ...node, inPipeline: true, state: { ...STATE, inPipeline: true } }]);
+    renderPage();
+    const badge = await badgeFor(node.issueId);
+    expect(badge).toHaveTextContent('In flight');
+  });
+
+  it('counts auto-pickup as released', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/backlog/sequence') return Response.json({ nodes: [{ ...node, state: STATE }], edges: [], autoPickupBacklog: true });
+      if (url === '/api/backlog/sequencer-status') return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
+      if (url === '/api/orders') return Response.json({ books: [] });
+      return Response.json({});
+    }));
+    renderPage();
+    expect(await badgeFor(node.issueId)).toHaveTextContent('Pickable');
+  });
+
+  it('filters the list by pickup status', async () => {
+    stubSequence([
+      { ...node, issueId: 'PAN-11', rank: 1, state: STATE },
+      { ...node, issueId: 'PAN-12', rank: 2, state: { ...STATE, released: true } },
+      { ...node, issueId: 'PAN-13', rank: 3, state: { ...STATE, parked: true } },
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    await screen.findByText('PAN-13');
+
+    fireEvent.click(screen.getByTestId('backlog-pickup-filter-needsrelease'));
+    await waitFor(() => expect(screen.queryByText('PAN-12')).toBeNull());
+    expect(screen.getByTestId('backlog-pickup-filter-needsrelease')).toHaveAttribute('aria-pressed', 'true');
+    const badges = screen.getAllByTestId('backlog-pickup-badge');
+    expect(badges.map((badge) => badge.textContent)).toEqual(['Needs release']);
+    expect(screen.getByText('PAN-11')).toBeInTheDocument();
+    expect(screen.queryByText('PAN-13')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('backlog-pickup-filter-all'));
+    await waitFor(() => expect(screen.getAllByTestId('backlog-pickup-badge')).toHaveLength(3));
+  });
+
+  it('shows a count on each status chip', async () => {
+    stubSequence([
+      { ...node, issueId: 'PAN-21', rank: 1, state: { ...STATE, released: true } },
+      { ...node, issueId: 'PAN-22', rank: 2, state: { ...STATE, released: true, gate: 'promote' } },
+      { ...node, issueId: 'PAN-23', rank: 3, state: { ...STATE, parked: true } },
+    ]);
+    renderPage();
+    const pickable = await screen.findByTestId('backlog-pickup-filter-pickable');
+    expect(pickable).toHaveTextContent('Pickable 2');
+    expect(screen.getByTestId('backlog-pickup-filter-parked')).toHaveTextContent('Parked 1');
+    expect(screen.getByTestId('backlog-pickup-filter-all')).toHaveTextContent('All 3');
+    const vetoed = screen.getByTestId('backlog-pickup-filter-vetoed');
+    expect(vetoed).toHaveTextContent('Vetoed 0');
+    expect(vetoed).toHaveClass('opacity-60');
+    expect(vetoed).toBeEnabled();
+    const group = screen.getByRole('group', { name: 'Pickup status' });
+    expect(within(group).getAllByRole('button').map((chip) => chip.textContent?.replace(/\s*\d+$/, ''))).toEqual([
+      'All', 'In flight', 'Pickable', 'Needs release', 'Needs plan', 'Not ready', 'Parked', 'Vetoed', 'Objection',
+    ]);
+  });
+
+  it('switches from the forecast to the list filtered to Needs release', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/backlog/sequence') {
+        return Response.json({ nodes: [
+          { ...node, issueId: 'PAN-31', rank: 1, state: STATE },
+          { ...node, issueId: 'PAN-32', rank: 2, state: { ...STATE, ready: false } },
+        ], edges: [] });
+      }
+      if (url.startsWith('/api/backlog/forecast')) {
+        return Response.json({ n: 5, stats: null, inFlight: [], waves: [], lanes: { blocks: [], makespan: 0 }, cohort: [] });
+      }
+      if (url === '/api/backlog/sequencer-status') return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
+      if (url === '/api/orders') return Response.json({ books: [] });
+      return Response.json({});
+    }));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Forecast' }));
+    expect(await screen.findByText('Nothing is pickable. 1 planned issue waits for your release.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
+
+    expect(await screen.findByText('PAN-31')).toBeInTheDocument();
+    expect(screen.queryByText('PAN-32')).toBeNull();
+    expect(screen.getByTestId('backlog-pickup-filter-needsrelease')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('shows Epic for a label epic the sequencer did not flag', async () => {
+    stubSequence([{ ...node, isEpic: false, state: { ...STATE, released: true, epic: true } }]);
+    renderPage();
+    const badge = await badgeFor(node.issueId);
+    expect(badge).toHaveTextContent('Epic');
+    expect(badge).toHaveAttribute('data-status', 'notready');
+  });
+
+  it('shows Blocks main as a second badge', async () => {
+    stubSequence([{ ...node, state: { ...STATE, blocksMain: true } }]);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    expect(await screen.findByTestId('backlog-blocks-main-badge')).toHaveTextContent('Blocks main');
   });
 });
 
@@ -141,29 +281,29 @@ describe('BacklogSequencerPage sortable headers', () => {
     return screen.getAllByText(/^PAN-\d$/).map((el) => el.textContent?.match(/PAN-\d+/)?.[0]);
   }
 
-  it('renders default rank order, then reorders on Ready clicks with aria-sort flipping', async () => {
+  it('renders default rank order, then reorders on Pickup clicks with aria-sort flipping', async () => {
     stubFetch();
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'List' }));
-    await screen.findAllByTestId('backlog-ready-cell');
+    await screen.findAllByTestId('backlog-pickup-cell');
 
     expect(issueOrder()).toEqual(['PAN-1', 'PAN-2', 'PAN-3']);
 
     const readySort = screen.getByTestId('backlog-sort-ready');
     fireEvent.click(readySort);
     await waitFor(() => expect(issueOrder()).toEqual(['PAN-2', 'PAN-3', 'PAN-1']));
-    expect(screen.getByRole('columnheader', { name: 'Ready' })).toHaveAttribute('aria-sort', 'ascending');
+    expect(screen.getByRole('columnheader', { name: 'Pickup' })).toHaveAttribute('aria-sort', 'ascending');
 
     fireEvent.click(readySort);
     await waitFor(() => expect(issueOrder()).toEqual(['PAN-1', 'PAN-3', 'PAN-2']));
-    expect(screen.getByRole('columnheader', { name: 'Ready' })).toHaveAttribute('aria-sort', 'descending');
+    expect(screen.getByRole('columnheader', { name: 'Pickup' })).toHaveAttribute('aria-sort', 'descending');
   });
 
   it('sorts by descending score when the Score header is clicked', async () => {
     stubFetch();
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'List' }));
-    await screen.findAllByTestId('backlog-ready-cell');
+    await screen.findAllByTestId('backlog-pickup-cell');
 
     fireEvent.click(screen.getByTestId('backlog-sort-score'));
     await waitFor(() => expect(issueOrder()).toEqual(['PAN-2', 'PAN-3', 'PAN-1']));

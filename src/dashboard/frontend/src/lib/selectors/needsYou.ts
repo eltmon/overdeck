@@ -87,6 +87,13 @@ export function flywheelRowIssueIds(row: Pick<NeedsYouRow, 'label'>): string[] {
   return [...new Set(row.label.match(ISSUE_IDS_IN_TEXT) ?? [])]
 }
 
+/** The Needs-you item key of a pending-input subject. */
+export function pendingInputItemKey(subject: Pick<PendingInputSubject, 'issueId' | 'source' | 'agentId'>): string {
+  const issueId = subject.issueId?.toUpperCase()
+  if (issueId) return `issue:${issueId}`
+  return subject.source === 'conversation' ? `conversation:${subject.agentId}` : `agent:${subject.agentId}`
+}
+
 /**
  * The Needs-you resolution rule: a subject with an AskUserQuestion or plan
  * payload stays while any payload is unanswered and undismissed; a subject with
@@ -162,11 +169,7 @@ export function buildNeedsYouItems(sources: NeedsYouSources, opts?: { projectKey
   for (const subject of sources.subjects) {
     if (!isSubjectUnresolved(subject, resolution)) continue
     const issueId = subject.issueId?.toUpperCase()
-    const key = issueId
-      ? `issue:${issueId}`
-      : subject.source === 'conversation'
-        ? `conversation:${subject.agentId}`
-        : `agent:${subject.agentId}`
+    const key = pendingInputItemKey(subject)
     if (items.has(key)) continue
     const projectKey = issueId
       ? projectOf.issue(issueId)

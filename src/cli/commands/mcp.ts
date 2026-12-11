@@ -111,6 +111,7 @@ export async function runMcpServe(deps: McpServeDeps): Promise<number> {
     { createOverdeckMcpServer, hasAgentId },
     { mcpUsageTelemetry, observeMcpTransport },
     { mcpAuthForToken },
+    { agentIsolationEnabled, isIsolatedAgentCredential },
   ] = await Promise.all([
     import('@modelcontextprotocol/sdk/server/stdio.js'),
     import('../../lib/config.js'),
@@ -118,13 +119,17 @@ export async function runMcpServe(deps: McpServeDeps): Promise<number> {
     import('../../lib/mcp/server.js'),
     import('../../lib/telemetry/mcp.js'),
     import('../../lib/telemetry/mcp-classify.js'),
+    import('../../lib/agent-isolation/config.js'),
   ]);
   const usage = deps.usage ?? mcpUsageTelemetry;
   const label = { surface: 'stdio', auth: mcpAuthForToken(record), callerKey: 'stdio' } as const;
+  // PAN-6304: computed once at start, not re-checked per request — a stdio server serves one caller for its whole life.
+  const isolated = isIsolatedAgentCredential(record) && agentIsolationEnabled();
   const server = createOverdeckMcpServer({
     api: createFetchDashboardApi({ baseUrl: getDashboardApiUrl(), token }),
     scopes: record.scopes,
     isAgent: hasAgentId(record),
+    isolated,
   }, undefined, { label, telemetry: usage });
   const closed = new Promise<void>((resolve) => {
     deps.stdin.once('end', resolve);

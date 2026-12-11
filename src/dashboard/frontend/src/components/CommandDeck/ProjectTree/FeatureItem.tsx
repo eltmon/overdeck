@@ -41,7 +41,7 @@ import { SessionNode } from './SessionNode';
 import { useDashboardStore } from '../../../lib/store';
 import { computeDominantStatus, sessionsNeedAttention } from './sessionAggregates';
 import { DeftDriftBadges } from '../../deft/DeftBadges';
-import { getPipelineIssuePhase } from '../../../lib/pipeline-state';
+import { getPipelineIssuePhase, shipRowStatus } from '../../../lib/pipeline-state';
 import { issueByIdentifier } from '../../../lib/selectors/issueIndex';
 import { featureRowMetaParts } from './featureRowMeta';
 import styles from '../styles/command-deck.module.css';
@@ -622,8 +622,9 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
   const resolvedState = storeDerived?.state ?? feature.state ?? null;
   const isReady = resolvedState === 'ready';
   const phase = useDashboardStore((state) => getPipelineIssuePhase(storeDerived, issueByIdentifier(state.issuesRaw, feature.issueId)));
+  const shipStatus = useDashboardStore((state) => shipRowStatus(storeDerived, issueByIdentifier(state.issuesRaw, feature.issueId)));
   const needsYou = storeDerived?.attention === 'needs-you';
-  const metaParts = featureRowMetaParts({ phase, needsYou, sessions: feature.sessions, taskTotals: feature.taskTotals });
+  const metaParts = featureRowMetaParts({ phase, needsYou, shipStatus, sessions: feature.sessions, taskTotals: feature.taskTotals });
 
   const aggregateSessions = feature.sessions?.filter(isWorkOrSpecialistSession) ?? [];
   const activityState = getAggregateActivityState(aggregateSessions);

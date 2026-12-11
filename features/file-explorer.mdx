@@ -57,6 +57,25 @@ The diff view shows one file with previous and next buttons; `J` and `K` move th
 
 A Markdown file in the diff view has a **Diff** and **Preview** switch next to its commit tag. Preview shows the document as rendered text, as it is after the change. A file not committed yet shows its current text. A file committed on an issue branch shows the committed version. For a file in a commit, a file the commit added shows as committed; any other file shows its current text, with the note "Showing the current file". A deleted file has no Preview. Moving to another file shows its diff again. See [Markdown preview](#markdown-preview) for the rest of how previewing works.
 
+### Review notes
+
+In the diff view of a conversation's changes, or of an issue's changes, you can leave
+notes on lines and send them to an agent:
+
+1. Hover a line and click the **+** in its gutter (drag over line numbers to pick a
+   range).
+2. Type a comment and click **Add note** (or press Enter; Shift+Enter adds a line,
+   Esc cancels). The note shows under its lines, with **Delete**.
+3. The **Review notes (n)** bar above the diff offers **Copy all** (the notes as
+   markdown), **Clear**, and **Send (n)**, which opens the same **Send to** popover
+   as browser notes: a conversation, an issue agent, a new conversation, or
+   **Attach to the composer instead**.
+
+Review notes are kept per conversation or issue in this browser (at most 50) until you
+send or clear them. A delivered note leaves the bar; a note attached to a composer is
+left out of **Send (n)** until that message is sent. A project or edit-workspace diff
+does not take review notes.
+
 ## Live
 
 The **Live** tab shows the conversations you popped into the dock, with needs-you items first. It replaces the floating conversation dock, and it appears only when there is something to watch.
@@ -71,13 +90,17 @@ When a conversation is open beside the file, a blue bar in the margin marks each
 
 ## Markdown preview
 
-A `.md`, `.mdx` or `.markdown` file can be previewed as rendered text instead of source. The switch appears in two places: the diff view and the dock's deck view show a **Diff** / **Preview** switch next to an **Open file** button when a deck is open; the code pane shows an **Edit** / **Preview** switch instead. The choice resets to its default whenever you pick another file.
+A `.md`, `.mdx` or `.markdown` file can be previewed as rendered text instead of source. The switch appears in two places: the diff view and the dock's deck view show a **Diff** / **Preview** switch next to an **Open file** button when a deck is open; the code pane shows an **Edit** / **Preview** switch instead. In the diff view the choice resets to its default whenever you pick another file. A code pane remembers its choice, including across a page reload; picking another file in the tree opens that file in Edit.
+
+To read a Preview on another monitor, right-click its tab and choose **Open in new window**; see [A tab in its own window](/features/mission-control#a-tab-in-its-own-window).
 
 A preview is not always available. It shows "This file is outside the conversation's folder." or "This file is too large to preview." when either is true, and "Open this conversation's folder on this machine to preview this file." when the conversation's folder is not open locally.
 
-In Preview, a relative link opens the linked file in a preview tab, the same as a single click in the tree; a link to a folder shows it in Files; a `#heading` link scrolls the Preview to that heading; a link to a missing file is shown dashed with the tooltip "Link target not found: ...", and opens nothing; and web links open in a new browser tab. Relative links only resolve this way when the preview knows the file's folder. They stay plain or inert in a newly added file shown from its patch, in the standalone diff window, in the Docs pane, and in the issue cockpit's PRD tab.
+In Preview, a relative link to another Markdown file opens that file in Preview in the same tab, and **Back** and **Forward** buttons appear in the tab's header. A link such as `page.md#section` also scrolls to that heading. The file opens beside the tab instead when the current file has unsaved edits, when another tab already shows the target, or when the link is in an editor pane opened from a chat file chip. A link with a line number (`notes.md:12`) and a link to a file that is not Markdown open in the editor view; a link to a folder shows it in Files; a link to a missing file is shown dashed with the tooltip "Link target not found: ...", and opens nothing; and web links open in a new browser tab. Relative links only resolve this way when the preview knows the file's folder. They stay plain or inert in a newly added file shown from its patch, in the standalone diff window, in the Docs pane, and in the issue cockpit's PRD tab.
 
-HTML in a previewed file renders as HTML after it is sanitised, the way GitHub shows it: a centred logo, `<details>` and `<summary>`, `<kbd>`, `<br>`, `<sub>` and `<sup>`, and images with a set width. Scripts, event handlers such as `onerror`, `style` attributes and `<style>` blocks, frames, and `javascript:` links are removed first. A relative image path, in Markdown or in an `<img>` or `<picture>` tag, loads the file from the previewed file's folder; an image path that leaves the project or starts with `/` shows no image. A `<picture>` with light and dark variants follows your browser's color scheme. A tag the preview does not support, such as `<Note>` in an MDX file or `<issue>` written outside backticks, is removed and its text is kept. HTML renders this way only when the preview knows the file's folder: in a newly added file shown from its patch, the standalone diff window, the Docs pane, the issue cockpit's PRD tab and chat messages, HTML still shows as text.
+HTML in a previewed file renders as HTML after it is sanitised, the way GitHub shows it: a centred logo, `<details>` and `<summary>`, `<kbd>`, `<br>`, `<sub>` and `<sup>`, and images with a set width. Scripts, event handlers such as `onerror`, `style` attributes and `<style>` blocks, frames, and `javascript:` links are removed first. A relative image path, in Markdown or in an `<img>` or `<picture>` tag, loads the file from the previewed file's folder; an image path that leaves the project or starts with `/` shows no image. A `<picture>` with light and dark variants follows your browser's color scheme. A fenced `mermaid` block renders as a diagram in a file preview, and a click on an image opens it enlarged; an image inside a link follows the link instead. A tag the preview does not support, such as `<Note>` in an MDX file or `<issue>` written outside backticks, is removed and its text is kept. HTML renders this way only when the preview knows the file's folder: in a newly added file shown from its patch, the standalone diff window, the Docs pane, the issue cockpit's PRD tab and chat messages, HTML still shows as text.
+
+A previewed markdown file, and the PRD in an issue's Plan tab and cockpit PRD tab, renders as formatted markdown up to 500,000 characters. A larger file shows as plain text with a Show full document button, so the dashboard stays responsive.
 
 A file that starts with YAML front matter shows it as a short list of keys and values above the content, with `title` and `description` first. Front matter is recognized only when the first line is `---`, a later `---` closes it, and at least one `key: value` line sits between them; a `---` anywhere else is still a horizontal rule. MDX `import` lines still show as text; MDX component tags are removed and their text is kept.
 
@@ -92,6 +115,8 @@ Files that are not plain text open in a viewer: images, PDF, audio, fonts, large
 ## File actions
 
 Right-click in the tree, or use the header buttons, to create files and folders, rename, duplicate and delete. Drag rows to move them. A deleted entry goes to the Overdeck trash in `~/.overdeck/trash/` and stays there for 7 days. With the tree focused, `F2` renames the selected row, `Delete` (or `⌘⌫` on macOS) deletes the selection, `Ctrl/Cmd+Z` undoes the last file action and `Ctrl/Cmd+Shift+Z` redoes it.
+
+A Markdown file or folder inside a wiki or an OKF bundle also offers **Browse as wiki** or **Browse in OKF**, which opens it as a site in a wiki tab; see [Browse a wiki or bundle in the dashboard](/configuration/knowledge#browse-a-wiki-or-bundle-in-the-dashboard).
 
 Drop files from your computer onto a folder to upload them. Each file can be up to 100 MB, and an upload never replaces a file of the same name. You can download a file, or a folder as a `.tar.gz` archive, and drag rows into a conversation composer to reference those files.
 

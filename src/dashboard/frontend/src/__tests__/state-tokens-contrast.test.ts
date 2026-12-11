@@ -6,6 +6,9 @@
 // Parse-and-assert like index-css-theme-scopes.test.ts: index.css is parsed
 // with postcss and the surface values are read from the exact selectors that
 // declare them, so a palette edit in index.css is what this test checks.
+//
+// PAN-6328 — `--signal-review-foreground` must stay readable on its 8% tint
+// over every card/background surface.
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -73,6 +76,11 @@ function contrast(a: Rgb, b: Rgb): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** `color-mix(in srgb, fg p%, transparent)` composited over `bg` (sRGB alpha blend). */
+function tint(fg: Rgb, bg: Rgb, p: number): Rgb {
+  return [0, 1, 2].map((i) => fg[i]! * p + bg[i]! * (1 - p)) as Rgb;
+}
+
 function hue([r, g, b]: Rgb): number {
   const [rn, gn, bn] = [r / 255, g / 255, b / 255];
   const max = Math.max(rn, gn, bn);
@@ -133,5 +141,19 @@ describe('index.css — agent state color tokens (PAN-4197)', () => {
       if (h >= 90 && h <= 170) green.push(`${prop} (${tokenScope}) hue ${h.toFixed(0)}°`);
     }
     expect(green).toEqual([]);
+  });
+});
+
+describe('index.css — signal-review text on its 8% tint (PAN-6328)', () => {
+  it.each(MODES)('--signal-review-foreground has >= 4.5:1 contrast on its 8% tint on every $mode surface', ({ tokenScope, surfaces }) => {
+    const failures: string[] = [];
+    const fg = parseColor(tokenValue(tokenScope, '--signal-review-foreground'));
+    const signal = parseColor(tokenValue(tokenScope, '--signal-review'));
+    for (const surface of surfaces) {
+      const bg = parseColor(tokenValue(surface.selector, surface.prop));
+      const ratio = contrast(fg, tint(signal, bg, 0.08));
+      if (ratio < 4.5) failures.push(`--signal-review-foreground (${tokenScope}) on 8% tint over ${surface.name}: ${ratio.toFixed(2)}:1`);
+    }
+    expect(failures).toEqual([]);
   });
 });

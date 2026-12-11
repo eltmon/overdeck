@@ -53,9 +53,14 @@ function deps(
 }
 
 describe('resolveEngine (PAN-6037)', () => {
-  it('reports engine_not_installed with the setup command when nothing is installed', async () => {
+  it('reports engine_not_installed without a fix command when nothing is installed', async () => {
     const result = await resolveEngine(deps({ executables: [] }));
-    expect(result).toMatchObject({ ok: false, reason: 'engine_not_installed', fixCommand: 'pan browser setup' });
+    expect(result).toEqual({
+      ok: false,
+      reason: 'engine_not_installed',
+      message: "Overdeck's browser engine (Chromium) is not installed on this machine.",
+      fixCommand: null,
+    });
   });
 
   it('prefers the bundled engine in auto mode and reads its version from browsers.json', async () => {
@@ -118,7 +123,12 @@ describe('resolveEngine (PAN-6037)', () => {
       }),
     );
     expect(result).toMatchObject({ ok: false, reason: 'driver_missing', fixCommand: null });
-    if (!result.ok) expect(result.message).toContain('desktop app does not bundle');
+    if (!result.ok) {
+      expect(result.message).toBe(
+        "Overdeck could not load its browser engine driver, playwright-core (Cannot find module 'playwright-core'). Update or reinstall Overdeck.",
+      );
+      expect(result.message).not.toContain('desktop app');
+    }
   });
 
   it('reports unsupported_platform where Playwright has no build and no external engine is set', async () => {

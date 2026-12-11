@@ -151,6 +151,8 @@ vi.mock('../../../src/lib/isolation-prereqs/step.js', () => ({
   installIsolationPrerequisites: vi.fn().mockResolvedValue(undefined),
   isolationPrerequisitesReady: vi.fn().mockResolvedValue(true),
 }));
+// PAN-6336: the browser engine step would download Chromium; no test reaches a real download.
+vi.mock('../../../src/lib/browser/engine-install-step.js', () => ({ ensureBrowserEngineStep: vi.fn(async () => {}) }));
 
 vi.mock('ora', () => ({
   default: () => ({

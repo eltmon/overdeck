@@ -1,0 +1,5 @@
+/* PAN-6050: the measured, empty place a native tab's guest is drawn over. */
+.slot {
+  position: absolute;
+  inset: 0;
+}

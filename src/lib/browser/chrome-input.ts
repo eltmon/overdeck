@@ -1,6 +1,6 @@
 /**
  * Chrome inputs reaching their feature (PAN-6039, §6.2). viewer-input.ts routes the seven P3
- * input types here; each feature in `TAB_CHROME_FEATURES` order may claim the message, and the
+ * input types (and PAN-6046's four password and passkey inputs) here; each feature in `TAB_CHROME_FEATURES` order may claim the message, and the
  * first that returns true handles it. An input no feature claims is dropped, like an unknown
  * P2 input. A failing feature warns and the input is dropped.
  */
@@ -17,6 +17,20 @@ const CHROME_INPUT_TYPES: ReadonlySet<string> = new Set<ChromeInputType>([
   'editCommand',
   'contextAction',
   'paste',
+  // PAN-6048: extension inputs, handled by tab-extensions.ts.
+  'extensionAction',
+  'extensionSidePanel',
+  'extensionOptions',
+  'extensionPin',
+  'extensionMenuAction',
+  'extensionCommand',
+  'extensionPromptAnswer',
+  'extensionNotificationClick',
+  // PAN-6046: saved passwords and passkeys (tab-passwords.ts, tab-passkeys.ts).
+  'passwordSaveAnswer',
+  'passwordFill',
+  'passwordFieldDismiss',
+  'passkeyCancel',
 ]);
 
 export const isChromeInput = (message: { readonly type: string }): message is ChromeInput =>

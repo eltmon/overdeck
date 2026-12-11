@@ -165,9 +165,39 @@ export const BROWSER_ENGINE_FAILURE_REASONS = [
   "profile_in_use",
   "resource_pressure",
   "launch_failed",
+  "engine_installing",
 ] as const
 export const BrowserEngineFailureReason = Schema.Literals(BROWSER_ENGINE_FAILURE_REASONS)
 export type BrowserEngineFailureReason = typeof BrowserEngineFailureReason.Type
+
+/** PAN-6336: why an engine install job started. */
+export const BrowserEngineInstallTrigger = Schema.Literals(["first-use", "button", "boot"])
+export type BrowserEngineInstallTrigger = typeof BrowserEngineInstallTrigger.Type
+
+/** PAN-6336: the browser engine install job on the machine that answers. */
+export const BrowserEngineInstall = Schema.Union([
+  Schema.TaggedStruct("Idle", {}),
+  Schema.TaggedStruct("Running", {
+    trigger: BrowserEngineInstallTrigger,
+    startedAt: Schema.String,
+    /** 0-100 once the download prints progress, else null. */
+    progress: Schema.NullOr(NonNegativeInt),
+  }),
+  Schema.TaggedStruct("Succeeded", {
+    trigger: BrowserEngineInstallTrigger,
+    startedAt: Schema.String,
+    finishedAt: Schema.String,
+    /** Root-only host setup still needed (Linux), in one sentence; null when none. */
+    followUp: Schema.NullOr(Schema.String),
+  }),
+  Schema.TaggedStruct("Failed", {
+    trigger: BrowserEngineInstallTrigger,
+    startedAt: Schema.String,
+    finishedAt: Schema.String,
+    message: Schema.String,
+  }),
+])
+export type BrowserEngineInstall = typeof BrowserEngineInstall.Type
 
 /** What a tab belongs to: a conversation, an issue workspace, or nobody. */
 export const BrowserTabOwner = Schema.Union([
@@ -208,11 +238,30 @@ export const BrowserTabLifecycle = Schema.Union([
 ])
 export type BrowserTabLifecycle = typeof BrowserTabLifecycle.Type
 
+/**
+ * PAN-6047: where a tab's traffic leaves from. `local`: this machine. `linked`: a linked machine,
+ * reached through its network; `label` is the link's label (display only; the environment id is
+ * the identity).
+ */
+export const BrowserExecutionHost = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("local") }),
+  Schema.Struct({ kind: Schema.Literal("linked"), environmentId: NonEmptyString, label: Schema.String }),
+])
+export type BrowserExecutionHost = typeof BrowserExecutionHost.Type
+
+export const LOCAL_BROWSER_EXECUTION_HOST: BrowserExecutionHost = { kind: "local" }
+
+/** PAN-6050: where a tab's page lives, the server's Chromium (streamed) or a desktop `<webview>` (native). */
+export const BrowserTabRender = Schema.Literals(["server", "desktop"])
+export type BrowserTabRender = typeof BrowserTabRender.Type
+
 export const BrowserTabSnapshot = Schema.Struct({
   tabId: BrowserTabId,
   owner: BrowserTabOwner,
   /** Fixed at open. */
   profileId: NonEmptyString,
+  /** PAN-6047: where the tab's traffic leaves from. Rows written before PAN-6047 decode to local. */
+  executionHost: BrowserExecutionHost.pipe(Schema.withDecodingDefaultKey(Effect.succeed({ kind: "local" as const }))),
   navStatus: BrowserNavStatus,
   lifecycle: BrowserTabLifecycle,
   canGoBack: Schema.Boolean,
@@ -243,16 +292,27 @@ export const BrowserTabSnapshot = Schema.Struct({
   favicon: Schema.optional(Schema.NullOr(FaviconDataUrl)),
   /** The PDF the tab shows. Absent or null: not a PDF. */
   pdf: Schema.optional(Schema.NullOr(BrowserTabPdf)),
+  /** PAN-6050 D-2: decided at open, live only (never persisted). Absent: server. */
+  render: Schema.optional(BrowserTabRender),
+  /** PAN-6050 §5: a one-line notice about the render choice, such as the desktop not attaching. Live only. */
+  renderNotice: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 })
 export type BrowserTabSnapshot = typeof BrowserTabSnapshot.Type
+
+/** PAN-6050: a snapshot's render mode; an absent `render` is a streamed tab. */
+export function browserTabRenderOf(snapshot: Pick<BrowserTabSnapshot, "render">): BrowserTabRender {
+  return snapshot.render ?? "server"
+}
 
 export const BrowserTabListResult = Schema.Struct({
   tabs: Schema.Array(BrowserTabSnapshot),
   /** Identifies the current server process so revision resets are safe. */
   serverEpoch: NonEmptyString,
   revision: NonNegativeInt,
+  /** PAN-6047: with an issue or conversation filter, where that owner's new tabs browse from by default. */
+  defaultExecutionHost: Schema.optional(BrowserExecutionHost),
 })
 export type BrowserTabListResult = typeof BrowserTabListResult.Type
 
@@ -367,5 +427,7 @@ export const BrowserHostStatus = Schema.Struct({
     enabled: Schema.Boolean,
     idleHours: PositiveInt,
   }),
+  /** PAN-6336: the engine install job; absent when the host has no installer. */
+  install: Schema.optional(BrowserEngineInstall),
 })
 export type BrowserHostStatus = typeof BrowserHostStatus.Type

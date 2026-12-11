@@ -130,6 +130,23 @@ export function isConfirmedDead(verdict: LivenessVerdict): boolean {
   return !verdict.alive && verdict.reason !== 'runtime-indeterminate';
 }
 
+/**
+ * Start-path reading of a verdict (PAN-6316, PAN-6320): does a live session
+ * exist that a new start would collide with? Alive is live and a confirmed
+ * death is not. An indeterminate probe counts as live only when the agent's
+ * own record (`recordStatus`, its state.json status) says `starting` or
+ * `running`: with no record, or a stopped one, no agent exists to be live.
+ *
+ * Kill, reap and GC paths keep `!isConfirmedDead(...)` — there an unsure
+ * probe must not destroy anything. Only gates that refuse to START read an
+ * unsure probe this way.
+ */
+export function isLiveOnRecordEvidence(verdict: LivenessVerdict, recordStatus: string | undefined): boolean {
+  if (verdict.alive) return true;
+  if (isConfirmedDead(verdict)) return false;
+  return recordStatus === 'starting' || recordStatus === 'running';
+}
+
 interface PaneRow {
   pid: string;
   dead: boolean;

@@ -1,0 +1,63 @@
+/** Opens a tab in its own OS window (PAN-6387). Returns false when nothing opened. */
+import { toast } from 'sonner'
+import { flushPanesPersistence, usePanesStore, type WorkspacePane } from '../../../lib/panesStore'
+import { draftKey, isDraftDirty, useCodeDrafts } from '../../explorer/code/code-drafts'
+import { readPreviewScrollRatio } from '../../explorer/code/preview-scroll'
+import { adoptedStashId, stashViewStateForPane, takeStashedViewState } from '../../explorer/code/view-state-registry'
+import { isPaneDirty } from './dirtyPanes'
+import { paneWindowName } from './messages'
+import type { PaneWindowTarget } from './poppable'
+
+export const CONVERSATION_WINDOW_FEATURES = 'popup=yes,width=920,height=1040'
+export const PANE_WINDOW_FEATURES = 'popup=yes,width=1000,height=900'
+
+/** A code pane's draft key, which is also its live editor's key; null for any other pane. */
+export function codePaneDraftKey(pane: WorkspacePane): string | null {
+  return pane.paneType === 'code' && pane.explorerRootId && pane.explorerPath ? draftKey(pane.explorerRootId, pane.explorerPath) : null
+}
+
+/**
+ * Save a code pane's cursor and scroll for the window it moves to (PAN-6404 D11).
+ * `forAdoption`: the dashboard adopts the tab under a new pane id, so it is saved under the file's key.
+ */
+export function stashCodePaneViewState(pane: WorkspacePane, forAdoption = false): void {
+  const key = codePaneDraftKey(pane)
+  if (key) stashViewStateForPane(forAdoption ? adoptedStashId(key) : pane.paneId, key)
+}
+
+/** The pane's text differs from disk in this window (D7, D19). */
+export function paneHasUnsavedText(pane: WorkspacePane): boolean {
+  const key = codePaneDraftKey(pane)
+  if (key) return isDraftDirty(useCodeDrafts.getState().drafts[key])
+  return pane.paneType === 'editor' && isPaneDirty(pane.paneId)
+}
+
+export function paneWindowUrl(deckKey: string, paneId: string, previewScroll?: number): string {
+  const params = new URLSearchParams({ deck: deckKey, pane: paneId })
+  if (previewScroll !== undefined) params.set('scroll', previewScroll.toFixed(4))
+  return `/popout/pane?${params.toString()}`
+}
+
+export function openPaneWindow(deckKey: string, pane: WorkspacePane, target: PaneWindowTarget): boolean {
+  if (target.kind === 'conversation') {
+    return window.open(`/popout/conversation/${target.id}`, '_blank', CONVERSATION_WINDOW_FEATURES) !== null
+  }
+  if (paneHasUnsavedText(pane)) {
+    toast.error(`Save ${pane.label} before opening it in a new window.`)
+    return false
+  }
+  // D13: a detached tab must not be the reusable preview tab a tree click retargets.
+  if (pane.explorerPreview) usePanesStore.getState().updatePane(deckKey, pane.paneId, { explorerPreview: false })
+  // The pane window reads the stored deck, so the latest spec must be on disk first.
+  flushPanesPersistence()
+  const scroll = readPreviewScrollRatio(document.querySelector(`[data-pane-id="${CSS.escape(pane.paneId)}"]`))
+  stashCodePaneViewState(pane)
+  const opened = window.open(paneWindowUrl(deckKey, pane.paneId, scroll), paneWindowName(pane.paneId), PANE_WINDOW_FEATURES)
+  if (opened === null) {
+    // No window will read it; a later editor of this tab must not restore it.
+    takeStashedViewState(pane.paneId)
+    toast.error('The browser blocked the new window. Allow pop-ups for this site, then try again.')
+    return false
+  }
+  return true
+}

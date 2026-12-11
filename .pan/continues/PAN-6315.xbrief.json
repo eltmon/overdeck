@@ -1,0 +1,204 @@
+{
+  "version": "1",
+  "issueId": "PAN-6315",
+  "created": "2026-12-07T23:09:04.131Z",
+  "updated": "2026-12-08T00:02:52.283Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-08T00:02Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-08T00:02:52.283Z"
+    }
+  ],
+  "items": {
+    "finalize-message": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6315",
+      "claimedAt": "2026-12-07T23:09:04.131Z",
+      "doneAt": "2026-12-07T23:11:31.521Z"
+    },
+    "finalize-message.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:11:31.521Z"
+    },
+    "finalize-message.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:11:31.521Z"
+    },
+    "finalize-message.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:11:31.521Z"
+    },
+    "prd-case-finalize": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6315",
+      "claimedAt": "2026-12-07T23:11:40.354Z",
+      "doneAt": "2026-12-07T23:14:33.093Z"
+    },
+    "prd-case-finalize.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:14:33.093Z"
+    },
+    "prd-case-finalize.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:14:33.093Z"
+    },
+    "prd-case-finalize.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:14:33.093Z"
+    },
+    "prd-case-orders": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6315",
+      "claimedAt": "2026-12-07T23:14:39.831Z",
+      "doneAt": "2026-12-07T23:15:57.841Z"
+    },
+    "prd-case-orders.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:15:57.841Z"
+    },
+    "prd-case-orders.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:15:57.841Z"
+    },
+    "prd-case-orders.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:15:57.841Z"
+    },
+    "tasks-panel-acs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6315",
+      "claimedAt": "2026-12-07T23:16:04.435Z",
+      "doneAt": "2026-12-07T23:19:03.742Z"
+    },
+    "tasks-panel-acs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:19:03.742Z"
+    },
+    "tasks-panel-acs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:19:03.742Z"
+    },
+    "tasks-panel-acs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:19:03.742Z"
+    },
+    "uat-context-acs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6315",
+      "claimedAt": "2026-12-07T23:19:11.631Z",
+      "doneAt": "2026-12-07T23:20:58.015Z"
+    },
+    "uat-context-acs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:20:58.015Z"
+    },
+    "uat-context-acs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:20:58.015Z"
+    },
+    "review-context-acs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6315",
+      "claimedAt": "2026-12-07T23:21:04.458Z",
+      "doneAt": "2026-12-07T23:22:30.736Z"
+    },
+    "review-context-acs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:22:30.736Z"
+    },
+    "review-context-acs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:22:30.736Z"
+    },
+    "prompt-and-scope-acs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6315",
+      "claimedAt": "2026-12-07T23:22:37.256Z",
+      "doneAt": "2026-12-07T23:24:54.487Z"
+    },
+    "prompt-and-scope-acs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:24:54.487Z"
+    },
+    "prompt-and-scope-acs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:24:54.487Z"
+    },
+    "closed-issue-status": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6315",
+      "claimedAt": "2026-12-07T23:25:01.344Z",
+      "doneAt": "2026-12-07T23:28:20.539Z"
+    },
+    "closed-issue-status.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:28:20.539Z"
+    },
+    "closed-issue-status.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:28:20.539Z"
+    },
+    "closed-issue-status.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:28:20.539Z"
+    },
+    "closed-issue-status.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:28:20.539Z"
+    },
+    "ac-failure-feedback": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6315",
+      "claimedAt": "2026-12-07T23:28:26.641Z",
+      "doneAt": "2026-12-07T23:31:22.404Z"
+    },
+    "ac-failure-feedback.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:31:22.404Z"
+    },
+    "ac-failure-feedback.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:31:22.404Z"
+    },
+    "ac-failure-feedback.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:31:22.404Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6315",
+      "claimedAt": "2026-12-07T23:31:28.657Z",
+      "doneAt": "2026-12-07T23:34:08.058Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:34:08.058Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:34:08.058Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:34:08.058Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T23:34:08.058Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-08T00:02:52Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6315\n\nPull request: https://github.com/eltmon/overdeck/pull/6322 (head `458e831d`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/147080769631/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47948690767/job/147080769631  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/cli/plan-finalize-critic.test.ts\u001b[2m > \u001b[22mrunCritiqueStep\u001b[2m > \u001b[22mrefuses a flagged plan without a workspace PRD\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/cli/plan-finalize-critic.test.ts\u001b[2m > \u001b[22mrunCritiqueStep\u001b[2m > \u001b[22mrefuses a flagged plan without a workspace PRD\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected '✗ Plan critique gate: critique requir…' to contain '.pan/drafts/PAN-9.md'\u001b[39m\n\nExpected: \u001b[32m\".pan/drafts/\u001b[7mPAN\u001b[27m-9.md\"\u001b[39m\nReceived: \u001b[31m\"\u001b[7m✗ Plan critique gate: critique requires the workspace PRD \u001b[27m.pan/drafts/\u001b[7mpan\u001b[27m-9.md\"\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/cli/plan-finalize-critic.test.ts:\u001b[2m125:29\u001b[22m\u001b[39m\n    \u001b[90m123|\u001b[39m     const d = deps({ loadCritiqueGateInput: vi.fn(async () => ({ gateI…\n    \u001b[90m124|\u001b[39m     \u001b[35mawait\u001b[39m \u001b[34mexpect\u001b[39m(\u001b[34mrunCritiqueStep\u001b[39m(\u001b[33mINPUT\u001b[39m\u001b[33m,\u001b[39m d))\u001b[33m.\u001b[39mrejects\u001b[33m.\u001b[39m\u001b[34mtoThrow\u001b[39m(\u001b[32m'exit 5'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m125|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[34mprinted\u001b[39m(stderr))\u001b[33m.\u001b[39m\u001b[34mtoContain\u001b[39m(\u001b[32m'.pan/drafts/PAN-9.md'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                             \u001b[31m^\u001b[39m\n    \u001b[90m126|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m127|\u001b[39m })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m903 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (905)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

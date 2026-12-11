@@ -49,6 +49,13 @@ describe('MCP lane tools (PAN-4938 W-DEL1)', () => {
     expect(api.calls).toEqual([{ method: 'POST', path: '/api/self/lanes', body: { role: 'builder', brief: 'Build it.', key: 'k', run: 'r' } }]);
   });
 
+  it('PAN-6230 FR-3: lane_status returns the route\'s projectName beside projectKey', async () => {
+    const lane = { name: 'abc-builder-1', projectKey: 'od-registry', projectName: 'overdeck' };
+    const api = fakeApi({ 'GET /api/lanes/abc-builder-1': { status: 200, json: lane } });
+    const client = await connectClient(api, SCOPES, true);
+    expect(resultJson(await callTool(client, 'lane_status', { lane: 'abc-builder-1' }))).toEqual(lane);
+  });
+
   it('lane_status and lane_stop call the lane routes', async () => {
     const api = fakeApi({
       'GET /api/lanes/abc-builder-1': { status: 200, json: { name: 'abc-builder-1' } },

@@ -3,7 +3,7 @@
  *
  *   GET /api/explorer/download?root=<rootId>&path=<rel>&inline=0|1
  *     Streams a regular file's bytes with single-range support (D-3) and the
- *     hardened header policy from services/explorer/download-headers.ts, or a
+ *     hardened header policy from src/lib/http/download-headers.ts, or a
  *     folder as .tar.gz (services/explorer/folder-archive.ts).
  *
  *   POST /api/explorer/upload?root=<rootId>&dir=<rel>&name=<filename>
@@ -25,7 +25,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstab
 
 import { jsonResponse } from '../http-helpers.js';
 import { explorerError } from '../services/explorer/errors.js';
-import { DOWNLOAD_CSP, contentDisposition, downloadHeaders } from '../services/explorer/download-headers.js';
+import { DOWNLOAD_CSP, contentDisposition, downloadHeaders } from '../../../lib/http/download-headers.js';
 import { archiveFolder } from '../services/explorer/folder-archive.js';
 import { explorerErrorResponse } from '../services/explorer/http-errors.js';
 import { resolveInsideRoot } from '../services/explorer/paths.js';

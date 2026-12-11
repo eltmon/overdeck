@@ -1,8 +1,8 @@
 /**
  * Account deletion with data-holder fan-out (PRD PAN-4293 §7.10; D-15, D-16; FR-7).
  *
- * Deletion (the account page's Delete, PAN-4959) revokes every device, removes the grant and pending row and opens a
- * deletion job in one batch, then runs the job via ctx.waitUntil. The job asks each bound data holder (billing when Creem is configured,
+ * Deletion (the account page's Delete, PAN-4959) revokes every device, removes the grant, pending row, web sessions and
+ * mcp.overdeck.ai gateway codes (PAN-6242) and opens a deletion job in one batch, then runs the job via ctx.waitUntil. The job asks each bound data holder (billing when Creem is configured,
  * PAN-4294 D-11; the optional VAULT binding; the connect Directory DO through DIRECTORY, PAN-4959 D-4) to delete the
  * user's data; once every holder acked, the user's device and user rows are deleted. The billing holder cancels every
  * live subscription first, so a deleted account is never charged again.
@@ -89,6 +89,7 @@ export async function requestDeletion(rc: DeletionContext, userId: string): Prom
     db.prepare('DELETE FROM grants WHERE github_id = ?').bind(user.github_id),
     db.prepare('DELETE FROM pending_attempts WHERE github_id = ?').bind(user.github_id),
     db.prepare('DELETE FROM user_sessions WHERE user_id = ?').bind(userId),
+    db.prepare('DELETE FROM gateway_codes WHERE user_id = ?').bind(userId),
     db.prepare('INSERT OR IGNORE INTO deletion_jobs (user_id, requested_at, holders_pending) VALUES (?, ?, ?)').bind(userId, now, JSON.stringify(boundHolders(rc.env))),
   ]);
   const job = await db.prepare('SELECT requested_at FROM deletion_jobs WHERE user_id = ?').bind(userId).first<number>('requested_at');

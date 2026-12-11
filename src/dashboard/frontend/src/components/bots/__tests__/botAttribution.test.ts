@@ -35,7 +35,8 @@ function approval(clientName: string, createdAt = '2026-12-01T00:00:00Z'): McpSi
     clientName,
     redirectHost: 'example.com',
     requestedLevel: 'read',
-    approvalCode: '654 321',
+    ingress: null,
+    clientIp: '127.0.0.1',
     createdAt,
     expiresAt: '2026-12-01T00:30:00Z',
   };
@@ -91,6 +92,12 @@ describe('rowForApproval (D-4 rule 4)', () => {
   it('gives an unnamed app to the single hosted row in the address phase', () => {
     expect(rowForApproval({ clientName: 'MCP Client' }, ['chatgpt'])).toBe('chatgpt');
     expect(rowForApproval({ clientName: 'MCP Client' }, ['grok-bot', 'grok-bot'])).toBe('grok-bot');
+  });
+
+  it('puts a known client in the row of the product it stands for (PAN-6236 FR-6)', () => {
+    expect(rowForApproval({ clientName: 'Cursor' }, [])).toBe('grok-bot');
+    expect(rowForSignIn({ headless: false, clientName: 'Cursor' })).toBe('grok-bot');
+    expect(rowForApproval({ clientName: 'Some App' }, [])).toBe('other-mcp');
   });
 
   it('gives it to other-mcp when no hosted row or more than one is in the address phase', () => {

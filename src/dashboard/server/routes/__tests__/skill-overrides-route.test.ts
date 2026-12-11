@@ -87,6 +87,13 @@ describe('GET /api/skills/overrides', () => {
     expect(mocks.listSkillStates).toHaveBeenCalledWith({ projectKey: undefined, issueId: undefined });
   });
 
+  it('PAN-6230 FR-3: passes projectNames through beside projects in packOverriddenBelow', async () => {
+    mocks.listLowerLevelPackOverrides.mockResolvedValue({ mattpocock: { projects: ['od-registry'], projectNames: ['overdeck'], issues: [] } });
+    mocks.listSkillStates.mockResolvedValue({ project: null, projectName: null, issue: null, skills: [grilling], packs: [{ id: 'mattpocock' }] });
+    const result = await request('/api/skills/overrides');
+    expect(result.body.packOverriddenBelow).toEqual({ mattpocock: { projects: ['od-registry'], projectNames: ['overdeck'], issues: [] } });
+  });
+
   it('forwards checkUpdates=1 to the store', async () => {
     await request('/api/skills/overrides?checkUpdates=1');
     expect(mocks.listSkillStates).toHaveBeenCalledWith({ projectKey: undefined, issueId: undefined }, { checkUpdates: true });

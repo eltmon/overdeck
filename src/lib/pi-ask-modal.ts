@@ -18,6 +18,7 @@ import { Effect } from 'effect'
 import { scanPendingInputs, type PendingInputsScan } from './agent-enrichment.js'
 import { resolvePiSessionPath } from './agents/transcript-resolver.js'
 import { capturePane, sendRawKeystroke, sessionExists, tmuxExecAsync, exactPaneTarget } from './tmux.js'
+import { sanitizePanePasteText } from './terminal-backends/pane-paste-text.js'
 import { randomUUID } from 'node:crypto'
 import { writeFile, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -62,7 +63,8 @@ async function pasteTextIntoSession(sessionName: string, text: string): Promise<
   const tmpFile = join(tmpdir(), `pan-pi-ask-${sendId}.txt`)
   const bufferName = `pan-pi-ask-${sendId}`
   try {
-    await writeFile(tmpFile, text, 'utf-8')
+    // PAN-6231: the pane receives the sanitized text.
+    await writeFile(tmpFile, sanitizePanePasteText(text), 'utf-8')
     await tmuxExecAsync(['load-buffer', '-b', bufferName, tmpFile], { encoding: 'utf-8' })
     await tmuxExecAsync(['paste-buffer', '-b', bufferName, '-p', '-t', exactPaneTarget(sessionName)], { encoding: 'utf-8' })
   } finally {

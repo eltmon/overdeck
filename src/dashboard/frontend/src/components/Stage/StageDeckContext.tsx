@@ -11,6 +11,8 @@ export interface OpenBesideInput {
   path: string
   line?: number
   preview?: boolean
+  view?: 'edit' | 'preview'
+  fragment?: string
   besidePaneId?: string
 }
 
@@ -18,6 +20,8 @@ export interface OpenBesideInput {
 export interface OpenBrowserBesideInput {
   owner: BrowserTabOwner
   url?: string
+  /** PAN-6047: show this tab of the owner (a dev server opened on its machine). */
+  tabId?: string
   besidePaneId?: string
 }
 

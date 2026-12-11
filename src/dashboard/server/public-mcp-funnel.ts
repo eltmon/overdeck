@@ -3,14 +3,16 @@
  * that arrives through a public ingress: Tailscale Funnel, or the overdeck.ai
  * relay (PAN-5492, `publicIngressOf`).
  *
- * D-5: one global middleware covers all nine surfaces. It acts only on the
+ * D-5: one global middleware covers all ten surfaces. It acts only on the
  * requests the gate admits through rule 0 for public MCP (a public ingress
  * that `isPublicIngressOpen` admits, an exact public surface), so it is correct
  * in either order against `remoteRequestGateLayer`. Every other request passes
  * untouched.
  * D-6: keys are `token:<tokenId>` (60/min) for a `POST /mcp` with an OAuth
- * token, `poll:<ip>` (60/min) for the authorize page's status poll, and
- * `ip:<ip>` (20/min) for everything else. The IP is `publicClientIp`: the
+ * token, `poll:<ip>` (60/min) for the authorize page's status poll,
+ * `file:<ip>` (60/min) for a bot task file download (PAN-6363 D-18: a large
+ * fetch may retry or use ranges), and `ip:<ip>` (20/min) for everything else.
+ * The audit records the file surface without its query, so never the token. The IP is `publicClientIp`: the
  * relay socket tag's client IP for a relay request (never `x-forwarded-for`,
  * which a relay visitor controls), the first `x-forwarded-for` entry for a
  * Funnel request, else `unknown`.
@@ -21,7 +23,11 @@
  * `client_id` query value that is not a minted client id is logged as null.
  * A `POST /mcp` entry also carries `authScheme` (`authSchemeOf`), the shape of
  * the authorization header without its value (PAN-5058). Every entry's
- * details carry `ingress` (`funnel` or `relay`, PAN-5492 D-15).
+ * details carry `ingress` (`funnel`, `relay` or `gateway`; PAN-5492 D-15, PAN-6240).
+ * A `POST /mcp` the transport refused also carries `reason` (and `expected: 'version-probe'`),
+ * read from the route's refusal note (`mcp-refusal-note.ts`); its message reads
+ * `Public MCP POST /mcp 400 (version probe)` or `Public MCP POST /mcp <status> (refused: <reason>)`.
+ * The body is still never read (PAN-6291).
  */
 import { Effect, Exit } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
@@ -30,6 +36,7 @@ import { emitActivityEntry, type EmitActivityOptions } from '../../lib/activity-
 import { CLIENT_ID_PREFIX } from '../../lib/mcp/oauth-flow.js';
 import { isPublicIngressOpen, publicMcpSurface } from '../../lib/mcp/public-mcp.js';
 import { jsonResponse } from './http-helpers.js';
+import { mcpRefusalNoteOf, type McpRefusalNote } from './mcp-refusal-note.js';
 import { publicClientIp, publicIngressOf } from './public-ingress.js';
 import { createFixedWindowLimiter, type FixedWindowLimiter } from './public-mcp-rate-limit.js';
 import { resolveDashboardCredential } from './routes/dashboard-auth.js';
@@ -37,6 +44,7 @@ import { getHeaderFromMap, type HeaderMap } from './routes/origin-validation.js'
 
 const MCP_LIMIT = 60;
 const POLL_LIMIT = 60;
+const FILE_LIMIT = 60;
 const IP_LIMIT = 20;
 /** The shape `registerClient` mints; any other `client_id` from the public authorize URL is audited as null. */
 const CLIENT_ID_SHAPE = new RegExp(`^${CLIENT_ID_PREFIX}[0-9a-f]{32}$`);
@@ -78,18 +86,25 @@ export function makePublicMcpFunnelLayer(deps: PublicMcpFunnelDeps) {
           ? [`token:${credential.tokenId}`, MCP_LIMIT]
           : surface === 'GET /oauth/mcp/authorize/status'
             ? [`poll:${ip}`, POLL_LIMIT]
-            : [`ip:${ip}`, IP_LIMIT];
+            : surface === 'GET /mcp/bot-file'
+              ? [`file:${ip}`, FILE_LIMIT]
+              : [`ip:${ip}`, IP_LIMIT];
         const queryClientId = surface === 'GET /oauth/mcp/authorize'
           ? new URL(request.url, 'http://localhost').searchParams.get('client_id')
           : null;
         const clientId = oauthClientId
           ?? (queryClientId !== null && CLIENT_ID_SHAPE.test(queryClientId) ? queryClientId : null);
         const authScheme = surface === 'POST /mcp' ? authSchemeOf(headers) : undefined;
-        const audit = (status: number) => deps.audit({
+        const audit = (status: number, note: McpRefusalNote | null = null) => deps.audit({
           source: 'dashboard',
           level: status === 429 ? 'warn' : 'info',
-          message: `Public MCP ${surface} ${status}`,
-          details: JSON.stringify({ clientId, authScheme, ingress }),
+          message: `Public MCP ${surface} ${status}${note === null ? '' : note.expectedProbe ? ' (version probe)' : ` (refused: ${note.reason})`}`,
+          details: JSON.stringify({
+            clientId,
+            authScheme,
+            ingress,
+            ...(note === null ? {} : { reason: note.reason, ...(note.expectedProbe ? { expected: 'version-probe' } : {}) }),
+          }),
         });
 
         const decision = deps.limiter.hit(key, limit);
@@ -101,7 +116,7 @@ export function makePublicMcpFunnelLayer(deps: PublicMcpFunnelDeps) {
           });
         }
         return yield* Effect.onExit(httpEffect, (exit) =>
-          Effect.sync(() => audit(Exit.isSuccess(exit) ? exit.value.status : 500)));
+          Effect.sync(() => audit(Exit.isSuccess(exit) ? exit.value.status : 500, surface === 'POST /mcp' ? mcpRefusalNoteOf(request) : null)));
       }),
     { global: true },
   );

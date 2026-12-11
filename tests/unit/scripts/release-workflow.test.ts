@@ -24,6 +24,8 @@ describe('release workflow npm publishes', () => {
       ['Publish CLI to npm', '"$TGZ"'],
       ['Publish contracts to npm', 'packages/contracts'],
       ['Publish desktop to npm', 'apps/desktop'],
+      // PAN-6403: skips with a warning until the package's one-time bootstrap.
+      ['Publish okf viewer to npm', '--skip-unpublished packages/okf'],
     ];
 
     for (const [stepName, pkgArg] of expectations) {

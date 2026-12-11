@@ -154,7 +154,9 @@ export function FlywheelNeedsYouCards({ tick, inFlight, nowMs, onNavigateIssue, 
   inFlight: readonly FlywheelInFlightRow[];
   nowMs: number;
   onNavigateIssue?: (issueId: string) => void;
-  onNeedsYouClick?: (messageId: string) => void;
+  // The item's label travels with the jump (PAN-6356) so the conversation can
+  // highlight the item's own passage instead of the whole tick message.
+  onNeedsYouClick?: (messageId: string, itemText?: string) => void;
 }) {
   const cards = buildNeedsYouCards(tick, inFlight);
   if (cards.length === 0) return null;
@@ -186,7 +188,7 @@ export function FlywheelNeedsYouCards({ tick, inFlight, nowMs, onNavigateIssue, 
                 jumpId
                   ? (e: MouseEvent<HTMLLIElement>) => {
                       if (endsSelectionWithin(e.currentTarget)) return;
-                      onNeedsYouClick?.(jumpId);
+                      onNeedsYouClick?.(jumpId, card.label);
                     }
                   : undefined
               }
@@ -214,7 +216,7 @@ export function FlywheelNeedsYouCards({ tick, inFlight, nowMs, onNavigateIssue, 
                     className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-muted-foreground hover:text-foreground group-hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onNeedsYouClick?.(jumpId);
+                      onNeedsYouClick?.(jumpId, card.label);
                     }}
                   >
                     <MessageSquare className="h-3 w-3" aria-hidden="true" />

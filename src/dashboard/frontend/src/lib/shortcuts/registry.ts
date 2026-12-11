@@ -26,7 +26,7 @@ import { currentPlatform, matchesSpec, specSteps, type ShortcutKeys } from './ke
 
 export type ShortcutScope = 'global' | 'not-editing'
 
-export type ShortcutGroup = 'General' | 'Navigation' | 'Tabs' | 'Files' | 'Safety'
+export type ShortcutGroup = 'General' | 'Conversation' | 'Navigation' | 'Tabs' | 'Files' | 'Safety'
 
 export interface ShortcutDef {
   /** Unique per meaning, e.g. 'stage.close-tab'. */

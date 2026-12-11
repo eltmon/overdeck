@@ -109,6 +109,23 @@ describe('useCreateConversation (PAN-5293 WI-5)', () => {
     localStorage.removeItem('overdeck.commandDeck.newConversationContext');
   });
 
+  it('adds first-message attachments, the draft id and the issue when given (PAN-6041)', async () => {
+    const { result } = renderHook(() => useCreateConversation('proj'), { wrapper });
+    await act(async () => {
+      await result.current.create('proj', undefined, 'Apply these 2 notes from the browser on a.test/x.', undefined, {
+        attachments: ['/home/op/.overdeck/conversation-attachments/draft-0f8fad5b-d9cb-469f-a165-70867728950e/a.png'],
+        draftId: '0f8fad5b-d9cb-469f-a165-70867728950e',
+        issueId: 'PAN-1',
+      });
+    });
+    expect(postBody()).toMatchObject({
+      message: 'Apply these 2 notes from the browser on a.test/x.',
+      attachments: ['/home/op/.overdeck/conversation-attachments/draft-0f8fad5b-d9cb-469f-a165-70867728950e/a.png'],
+      draftId: '0f8fad5b-d9cb-469f-a165-70867728950e',
+      issueId: 'PAN-1',
+    });
+  });
+
   it('resolves to the server error and toasts it', async () => {
     response = { ok: false, status: 500, body: { error: 'boom' } };
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});

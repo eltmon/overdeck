@@ -11,3 +11,6 @@ CREEM_WEBHOOK_SECRET=your-creem-webhook-secret
 CREEM_API_BASE=https://test-api.creem.io
 CREEM_PRODUCTS={"anywhere_monthly":"prod_1","anywhere_monthly_relay":"prod_2","anywhere_annual":"prod_3","anywhere_annual_relay":"prod_4","founding_annual":"prod_5","founding_annual_relay":"prod_6"}
 FOUNDING_ENDS_AT=2027-06-30T00:00:00Z
+# mcp.overdeck.ai gateway sign-in (PAN-6242): leave MCP_GATEWAY_SECRET unset to keep it off.
+MCP_GATEWAY_BASE_URL=https://mcp.overdeck.ai
+# MCP_GATEWAY_SECRET=<output of openssl rand -base64 32>

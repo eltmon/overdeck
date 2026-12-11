@@ -12,8 +12,6 @@ const mocks = vi.hoisted(() => ({
   openMainCheckout: vi.fn<(projectKey: string) => Promise<void>>(),
   useAgentsWorking: vi.fn(),
   useNeedsYouItems: vi.fn(),
-  useCreateConversation: vi.fn(),
-  create: vi.fn(async () => ({ name: 'conv-new' })),
 }))
 
 vi.mock('../workspace/openMainWorkspace', () => ({
@@ -21,7 +19,6 @@ vi.mock('../workspace/openMainWorkspace', () => ({
 }))
 vi.mock('../../lib/selectors/agentsWorking', () => ({ useAgentsWorking: mocks.useAgentsWorking }))
 vi.mock('../../lib/selectors/needsYou', () => ({ useNeedsYouItems: mocks.useNeedsYouItems }))
-vi.mock('../frame/deck/useCreateConversation', () => ({ useCreateConversation: mocks.useCreateConversation }))
 vi.mock('../PanOpenInPicker', () => ({
   EDITOR_LABELS: {},
   useAvailableEditors: () => ({ editors: [], defaultCwd: null, preferred: null }),
@@ -31,6 +28,8 @@ vi.mock('../CommandDeck/ProjectSettingsDisclosure', () => ({
   ProjectSettingsSection: ({ projectKey }: { projectKey: string }) => <div data-testid="project-settings-section" data-project={projectKey} />,
 }))
 vi.mock('../CommandDeck/ProjectDeployChip', () => ({ ProjectDeployChip: () => null }))
+// PAN-6388: the Knowledge card calls the WS transport; this file mocks fetch only.
+vi.mock('./HomePane/KnowledgeHomeCard', () => ({ KnowledgeHomeCard: () => null }))
 vi.mock('../CommandDeck/ProjectTree/ProjectIdentityChip', () => ({ ProjectIdentityChip: () => null }))
 vi.mock('../merge-train/train/MergeTrain', () => ({ MergeTrain: () => <div data-testid="merge-train" /> }))
 
@@ -117,7 +116,6 @@ beforeEach(() => {
   installFetch()
   mocks.useAgentsWorking.mockReturnValue(agents())
   mocks.useNeedsYouItems.mockReturnValue([])
-  mocks.useCreateConversation.mockReturnValue({ create: mocks.create, createForAgent: vi.fn() })
   useDashboardStore.setState({ derivedIssueStateByIssueId: {} })
 })
 
@@ -141,13 +139,30 @@ describe('ProjectHome', () => {
     expect(openOrFocusAgentPane).toHaveBeenCalledWith('conv-123', 'Agent')
   })
 
-  it('the New conversation main part quick-creates in the same deck as the left column', () => {
-    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" api={api({ deckKey: 'overdeck' })} />)
+  it("New conversation calls onNewConversation with the deck's project key", () => {
+    const onNewConversation = vi.fn()
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" onNewConversation={onNewConversation} api={api({ deckKey: 'overdeck' })} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
 
-    expect(mocks.useCreateConversation).toHaveBeenCalledWith('overdeck')
-    expect(mocks.create).toHaveBeenCalledWith('overdeck')
+    expect(onNewConversation).toHaveBeenCalledWith('overdeck')
+  })
+
+  it('renders with no DeckNavigationProvider (PAN-6404: Home runs in a pane window)', () => {
+    expect(() => render(<ProjectHome projectName="Overdeck" projectKey="overdeck" api={api({ deckKey: 'overdeck' })} />)).not.toThrow()
+    expect(screen.getByRole('button', { name: 'New conversation' })).toBeInTheDocument()
+  })
+
+  it('passes onOpenNeedsYou to the Needs you panel', () => {
+    const item = { key: 'issue:PAN-1', kind: 'issue', title: 'PAN-1', ask: 'Approve the plan', open: vi.fn(), issueId: 'PAN-1' } as NeedsYouItem
+    mocks.useNeedsYouItems.mockReturnValue([item])
+    const onOpenNeedsYou = vi.fn()
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" onOpenNeedsYou={onOpenNeedsYou} api={api({ deckKey: 'overdeck' })} />)
+
+    fireEvent.click(within(screen.getByTestId('needs-you-row')).getByRole('button'))
+
+    expect(onOpenNeedsYou).toHaveBeenCalledWith(item)
+    expect(item.open).not.toHaveBeenCalled()
   })
 
   it('the Terminal action toggles the terminal', () => {

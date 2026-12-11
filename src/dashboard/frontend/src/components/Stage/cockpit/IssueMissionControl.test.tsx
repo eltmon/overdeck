@@ -7,7 +7,7 @@
  */
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { PaneType } from '../../../lib/panesStore'
 import { useDashboardStore } from '../../../lib/store'
@@ -29,6 +29,8 @@ const queryMocks = vi.hoisted(() => ({
   issueActionState: { hasPlan: true, hasTasks: true },
   /** Adds an enabled "Open pull request" registry action when true. */
   withViewPr: { value: false },
+  /** The pipeline phase the mocked useIssueActions reports. */
+  phase: { value: 'WORK_RUNNING' },
 }))
 
 beforeEach(() => {
@@ -36,6 +38,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/')
   actionInvoke.mockClear()
   queryMocks.withViewPr.value = false
+  queryMocks.phase.value = 'WORK_RUNNING'
   useDashboardStore.setState({
     agentsById: {},
     backendPanesById: {},
@@ -53,7 +56,18 @@ beforeEach(() => {
     const method = init?.method ?? (input instanceof Request ? input.method : 'GET')
     // useIssueRecord's per-issue read: the frame's title and tracker link.
     if (method === 'GET' && url === '/api/issues/PAN-1661') return Response.json(ISSUE_ROW)
+    if (method === 'GET' && url === '/api/issues/PAN-1662') return Response.json({ ...ISSUE_ROW, id: 'PAN-1662', identifier: 'PAN-1662' })
     if (url.includes('/api/dashboard/session')) return Response.json({ csrfToken: 'test-csrf' })
+    // PAN-6327: before pickup (an open-stage issue) the header's next step reads
+    // the pickup state, shared with the Pickup chip.
+    if (method === 'GET' && url.startsWith('/api/backlog/issue-state?issueId=')) {
+      const issueId = new URL(url, 'http://localhost').searchParams.get('issueId')
+      return Response.json({
+        issueId,
+        state: { ready: false, planned: false, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: false, objection: false, gate: 'auto' },
+        gate: 'auto', planning: null, inSequence: false, rank: null, autoPickupBacklog: false, activeBookMember: false,
+      })
+    }
     unexpectedRequests.push(`${method} ${url}`)
     return Response.json({}, { status: 500 })
   }))
@@ -66,6 +80,7 @@ afterEach(async () => {
   queryClient = undefined
   const requests = unexpectedRequests
   vi.unstubAllGlobals()
+  useDashboardStore.setState({ bootstrapComplete: false } as Parameters<typeof useDashboardStore.setState>[0])
   expect(requests).toEqual([])
 })
 
@@ -111,7 +126,7 @@ vi.mock('../../IssueActionMenu/useIssueActions', () => ({
       primary: all.slice(0, 2),
       secondary: all.slice(2, 4),
       overflow: all.slice(4),
-      phase: 'WORK_RUNNING',
+      phase: queryMocks.phase.value,
       state: { ...queryMocks.issueActionState, hasBeads: queryMocks.issueActionState.hasTasks },
       activeDialog: null,
     }
@@ -128,6 +143,7 @@ vi.mock('../../issue-detail/IssueDetail', () => ({
     tab: string;
     showTabs?: boolean;
     onSelectTab: (tab: string) => void;
+    focusAgentId?: string;
     detailsFooter?: ReactNode;
   }) => (
     <div
@@ -136,6 +152,7 @@ vi.mock('../../issue-detail/IssueDetail', () => ({
       data-density={props.density}
       data-tab={props.tab}
       data-show-tabs={String(props.showTabs ?? true)}
+      data-focus-agent={props.focusAgentId ?? ''}
     >
       <div role="tablist" aria-label="Agent session view">
         <button type="button" role="tab" aria-selected={props.tab === 'conversation'} onClick={() => props.onSelectTab('conversation')}>
@@ -268,14 +285,15 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
     }
   })
 
-  it('renders the shared issue action menu with grouped overflow and no empty Danger disclosure', () => {
+  it('renders the next step and the Actions menu with grouped overflow and no empty Danger disclosure', () => {
     const { container } = renderMissionControl()
 
-    // Phase-primary strip renders inline buttons.
-    expect(screen.getByTestId('issue-action-plan')).toBeInTheDocument()
-    expect(screen.getByTestId('issue-action-startAgent')).toBeInTheDocument()
+    // PAN-6327 D-3: a running work agent has no next step in the header.
+    expect(screen.queryByTestId('issue-action-plan')).toBeNull()
+    expect(screen.queryByTestId('issue-action-startAgent')).toBeNull()
+    expect(screen.getByTestId('issue-action-overflow-button')).toHaveTextContent('Actions')
 
-    // The grouped body lives behind the shared overflow button.
+    // The grouped body lives behind the Actions button.
     fireEvent.click(screen.getByTestId('issue-action-overflow-button'))
 
     expect(container.querySelector('[data-issue-action-section="communicate"]')).toBeInTheDocument()
@@ -291,15 +309,190 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
     expect(screen.queryByTestId('issue-action-disabled-merge')).toBeNull()
   })
 
-  it('pins Open pull request in the action strip', () => {
+  it('lists Open pull request in the Actions menu while a work agent runs', () => {
     queryMocks.withViewPr.value = true
     renderMissionControl()
 
-    const pinned = screen.getByTestId('issue-action-viewPr')
-    expect(pinned).toHaveTextContent('Open pull request')
-    // Pinned, so it sits after the strip's spacer and is not an overflow menu item.
-    expect(screen.getByTestId('issue-action-pin-spacer').compareDocumentPosition(pinned) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByTestId('issue-action-viewPr')).toBeNull()
     fireEvent.click(screen.getByTestId('issue-action-overflow-button'))
-    expect(screen.queryByRole('menuitem', { name: 'Open pull request' })).toBeNull()
+    expect(screen.getAllByRole('menuitem', { name: 'Open pull request' }).length).toBeGreaterThan(0)
+  })
+
+  it('shows Open pull request as the outlined next step while review runs', () => {
+    queryMocks.withViewPr.value = true
+    queryMocks.phase.value = 'REVIEW_RUNNING'
+    renderMissionControl()
+
+    const viewPr = screen.getByTestId('issue-action-viewPr')
+    expect(viewPr).toHaveTextContent('Open pull request')
+    expect(viewPr).toHaveAttribute('data-emphasis', 'outline')
+  })
+
+  it('labels the tracker link Tracker', () => {
+    renderMissionControl()
+    return screen.findByTestId('header-tracker-link').then((link) => {
+      expect(link).toHaveTextContent('Tracker')
+      expect(link).not.toHaveTextContent('Open tracker')
+      expect(link).toHaveAttribute('title', 'Open PAN-1661 on its tracker')
+    })
+  })
+
+  describe('opening tab (PAN-6326)', () => {
+    it('opens a backlog issue on Overview when the URL names no tab', () => {
+      useDashboardStore.setState({
+        bootstrapComplete: true,
+        derivedIssueStateByIssueId: { 'PAN-1661': { issueId: 'PAN-1661', state: 'backlog' } },
+      } as Parameters<typeof useDashboardStore.setState>[0])
+
+      renderMissionControl()
+
+      expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-tab', 'overview')
+    })
+
+    it('opens a planned issue on Plan when the URL names no tab', () => {
+      useDashboardStore.setState({
+        bootstrapComplete: true,
+        derivedIssueStateByIssueId: { 'PAN-1661': { issueId: 'PAN-1661', state: 'planned' } },
+      } as Parameters<typeof useDashboardStore.setState>[0])
+
+      renderMissionControl()
+
+      expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-tab', 'plan')
+    })
+
+    it('opens a changes-requested issue on Conversation once bootstrapped', () => {
+      useDashboardStore.setState({ bootstrapComplete: true } as Parameters<typeof useDashboardStore.setState>[0])
+
+      renderMissionControl()
+
+      expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-tab', 'conversation')
+    })
+
+    it("opens on the URL's tab when it names one", () => {
+      useDashboardStore.setState({
+        bootstrapComplete: true,
+        derivedIssueStateByIssueId: { 'PAN-1661': { issueId: 'PAN-1661', state: 'backlog' } },
+      } as Parameters<typeof useDashboardStore.setState>[0])
+      window.history.replaceState(null, '', '/?tab=files')
+
+      renderMissionControl()
+
+      expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-tab', 'files')
+    })
+
+    it('ignores an unknown tab in the URL', () => {
+      useDashboardStore.setState({
+        bootstrapComplete: true,
+        derivedIssueStateByIssueId: { 'PAN-1661': { issueId: 'PAN-1661', state: 'backlog' } },
+      } as Parameters<typeof useDashboardStore.setState>[0])
+      window.history.replaceState(null, '', '/?tab=nonsense')
+
+      renderMissionControl()
+
+      expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-tab', 'overview')
+    })
+
+    it('chooses again when the issue id changes', () => {
+      useDashboardStore.setState({
+        bootstrapComplete: true,
+        derivedIssueStateByIssueId: {
+          'PAN-1661': { issueId: 'PAN-1661', state: 'changes-requested' },
+          'PAN-1662': { issueId: 'PAN-1662', state: 'planned' },
+        },
+      } as Parameters<typeof useDashboardStore.setState>[0])
+
+      const { rerender } = renderMissionControl()
+      expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-tab', 'conversation')
+
+      rerender(
+        <QueryClientProvider client={queryClient!}>
+          <IssueMissionControl
+            issueId="PAN-1662"
+            title="Mission control"
+            branch="feature/pan-1662"
+            projectName="overdeck"
+            launcher={<div>Launcher</div>}
+            agentDock={<div>Agent dock</div>}
+            actionDock={<div>Action dock</div>}
+            timeline={<div>Timeline</div>}
+            onOpenPane={vi.fn() as (pane: PaneType) => void}
+          />
+        </QueryClientProvider>,
+      )
+
+      expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-tab', 'plan')
+    })
+
+    it("keeps the opening tab when the issue's state changes after open", () => {
+      useDashboardStore.setState({
+        bootstrapComplete: true,
+        derivedIssueStateByIssueId: { 'PAN-1661': { issueId: 'PAN-1661', state: 'backlog' } },
+      } as Parameters<typeof useDashboardStore.setState>[0])
+
+      renderMissionControl()
+      expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-tab', 'overview')
+
+      act(() => {
+        useDashboardStore.setState({
+          derivedIssueStateByIssueId: { 'PAN-1661': { issueId: 'PAN-1661', state: 'working' } },
+        } as Parameters<typeof useDashboardStore.setState>[0])
+      })
+
+      expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-tab', 'overview')
+    })
+
+    it("ignores a tab in the URL that belongs to another issue's cockpit route", () => {
+      useDashboardStore.setState({
+        bootstrapComplete: true,
+        derivedIssueStateByIssueId: { 'PAN-1661': { issueId: 'PAN-1661', state: 'backlog' } },
+      } as Parameters<typeof useDashboardStore.setState>[0])
+      window.history.replaceState(null, '', '/command-deck/overdeck/PAN-2?tab=terminal')
+
+      renderMissionControl()
+
+      expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-tab', 'overview')
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Conversation' }))
+
+      expect(window.location.search).toBe('?tab=terminal')
+    })
+
+    it('writes a tab click to the URL and keeps the other query parameters', () => {
+      window.history.replaceState(null, '', '/command-deck/overdeck/PAN-1661?foo=1')
+      const historyLength = window.history.length
+
+      renderMissionControl()
+      fireEvent.click(screen.getByRole('tab', { name: 'Terminal' }))
+
+      expect(window.location.search).toContain('foo=1')
+      expect(window.location.search).toContain('tab=terminal')
+      expect(window.history.length).toBe(historyLength)
+    })
+
+    it('focuses the waiting agent when the rule opens Conversation for it', () => {
+      useDashboardStore.setState({
+        bootstrapComplete: true,
+        derivedIssueStateByIssueId: { 'PAN-1661': { issueId: 'PAN-1661', state: 'backlog' } },
+        agentsById: {
+          'agent-pan-1661': {
+            id: 'agent-pan-1661',
+            issueId: 'PAN-1661',
+            role: 'work',
+            status: 'running',
+            runtime: 'claude-code',
+            model: 'sonnet',
+            startedAt: '2026-06-07T00:00:00Z',
+            consecutiveFailures: 0,
+            killCount: 0,
+            hasPendingQuestion: true,
+          },
+        },
+      } as Parameters<typeof useDashboardStore.setState>[0])
+
+      renderMissionControl()
+
+      expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-tab', 'conversation')
+      expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-focus-agent', 'agent-pan-1661')
+    })
   })
 })

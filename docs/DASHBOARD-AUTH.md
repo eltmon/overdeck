@@ -227,10 +227,10 @@ does not list needs `admin` (D-6):
 | Scope | `METHOD path` |
 | --- | --- |
 | `read:events` | `GET /events/stream`, `GET /events/version`, RPC `pan.replayEvents` (PAN-4835) |
-| `read:state` | `GET /api/issues`, `GET /api/issues/:id` (PAN-5171; `GET /api/issues/resource-allocated` keeps its own explicit `admin` row above it so the `:id` pattern never widens it), `GET /api/agents`, `GET /api/agent-directory`, `GET /api/flywheel/status`, `GET /api/pipeline/membership`, `GET /api/registered-projects` (PAN-5045), `GET /api/versions/self`, `GET /api/activity` (PAN-4835), `GET /api/pull-requests`, `GET /api/pull-requests/conversations` (PAN-4943 W-PR1), RPC `pan.getSnapshot` (PAN-4835), `GET /api/lanes`, `GET /api/lanes/:name`, `GET /api/self/workers`, `GET /api/self/workers/:id`, `GET /api/self/workers/:id/wait`, `POST /api/self/lanes/wait` (PAN-4938), `GET /api/shutdown`, `GET /api/shutdown/preview` (PAN-5342), `GET /api/plan-usage` (PAN-6054; account emails redacted) |
+| `read:state` | `GET /api/issues`, `GET /api/issues/:id` (PAN-5171; `GET /api/issues/resource-allocated` keeps its own explicit `admin` row above it so the `:id` pattern never widens it), `GET /api/agents`, `GET /api/agent-directory`, `GET /api/flywheel/status`, `GET /api/pipeline/membership`, `GET /api/registered-projects` (PAN-5045), `GET /api/versions/self`, `GET /api/activity` (PAN-4835), `GET /api/pull-requests`, `GET /api/pull-requests/conversations` (PAN-4943 W-PR1), RPC `pan.getSnapshot` (PAN-4835), `GET /api/lanes`, `GET /api/lanes/:name`, `GET /api/self/workers`, `GET /api/self/workers/:id`, `GET /api/self/workers/:id/wait`, `POST /api/self/lanes/wait` (PAN-4938), `GET /api/shutdown`, `GET /api/shutdown/preview` (PAN-5342), `GET /api/plan-usage` (PAN-6054; account emails redacted), `GET /api/notifications/pause` (PAN-6264) |
 | `read:conversations` | `GET /api/conversations`, `GET /api/conversations/:id`, `GET /api/conversations/:name/messages`, `GET /api/conversations/:name/about`, `GET /api/palette/search`, `GET /api/conversations/pending-input` (explicit row, PAN-4835), `GET /api/conversations/archived`, `GET /api/conversations/auto-settle-on-merge`, `GET /api/conversations/:name/diffs/full`, `GET /api/conversations/:name/diffs/vs-main` (explicit rows, PAN-5747), `GET /api/needs-you` (PAN-4944), `GET /api/conversations/:name/pull-requests` (PAN-4943 W-PR1), `GET /api/backend-restart-recovery` (PAN-5091), `GET /api/conversations/:name/rewind/options` (PAN-5852) |
 | `tell` | `POST /api/agents/:id/message`, `POST /api/agents/:id/tell`, `POST /api/conversations/:name/message`, `POST /api/conversations/:name/delete-image` (the undo of `upload-image`, PAN-4835), `PUT /api/phones/self/push-key`, `PUT /api/phones/self/notification-preferences` (PAN-5019), `DELETE /api/phones/self` (PAN-4835), `POST /api/conversations/:name/pull-requests`, `DELETE /api/conversations/:name/pull-requests`, `POST /api/conversations/:name/pull-requests/sync` (PAN-4943 W-PR1), `POST /api/self/lanes/report` (PAN-4938) |
-| `operate` | WebSocket `/ws/terminal` (`WS_TERMINAL_SCOPE`), `POST /api/conversations`, `POST /api/workers`, `POST /api/versions/self/update`, `DELETE /api/versions/self/update`, `POST /api/self/workers`, `POST /api/self/lanes` (PAN-4938), `POST /api/backend-restart-recovery/resume-all`, `POST /api/backend-restart-recovery/dismiss` (PAN-5091), `POST /api/backend-restart-recovery/stop` (PAN-5803), `POST /api/conversations/:name/rewind` (PAN-5852, Edit from here), `POST /api/plan-usage/refresh` (PAN-6054) |
+| `operate` | WebSocket `/ws/terminal` (`WS_TERMINAL_SCOPE`), `POST /api/conversations`, `POST /api/workers`, `POST /api/versions/self/update`, `DELETE /api/versions/self/update`, `POST /api/self/workers`, `POST /api/self/lanes` (PAN-4938), `POST /api/backend-restart-recovery/resume-all`, `POST /api/backend-restart-recovery/dismiss` (PAN-5091), `POST /api/backend-restart-recovery/stop` (PAN-5803), `POST /api/conversations/:name/rewind` (PAN-5852, Edit from here), `POST /api/plan-usage/refresh` (PAN-6054), `POST /api/notifications/pause` (PAN-6264) |
 | `approve` | `POST /api/conversations/:id/permission`, `POST /api/conversations/:id/pane-choice`, `POST /api/conversations/:id/pi-ask-answer`, `POST /api/conversations/:id/codex-approval`, `POST /api/conversations/:name/plan-action`, `POST /api/agents/:id/answer-question`, `POST /api/agents/:id/plan-action`, `POST /api/agents/:id/permissions/:requestId/respond` |
 | `admin` | everything else, including `/ws/rpc`, `/ws/voice`, `/ws/autopreso`, `/ws/browser` (PAN-6038); explicit rows for `POST /api/shutdown`, `POST /api/shutdown/cancel`, `POST /api/shutdown/force-stop`, `POST /api/shutdown/force-all` (PAN-5342) |
 
@@ -280,6 +280,87 @@ an unknown one. `pan mcp serve` takes the token from `OVERDECK_MCP_TOKEN` or a
 0600 `OVERDECK_MCP_TOKEN_FILE`. The endpoint is stateless (a fresh MCP
 server per `POST`, no session); `GET /mcp` and `DELETE /mcp` answer 405 with
 `Allow: POST`. Over Tailscale Funnel, `/mcp` accepts only OAuth tokens (403 `public MCP accepts only OAuth sign-ins` otherwise) and is rate limited; see "Public MCP (PAN-4947)". See [configuration/mcp.mdx](../configuration/mcp.mdx).
+
+#### Why `/mcp` answers 400 (PAN-6236)
+
+`/mcp` runs the MCP SDK transport (`WebStandardStreamableHTTPServerTransport`,
+`@modelcontextprotocol/sdk` 1.30.1) in stateless JSON mode: a fresh server and
+transport per `POST`, `sessionIdGenerator: undefined`,
+`enableJsonResponse: true`. The route's own answers are 401, 403 and 503, so
+every 400 comes from the transport. The SDK supports the protocol versions
+`2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05` and `2024-10-07`.
+
+When the transport answers a 4xx, the route writes one activity entry,
+`MCP POST /mcp <status> refused: <reason>`. Its details are JSON with the
+`reason` code, the request's shape from `src/lib/mcp/mcp-refusal.ts`
+(`body`: empty, not-json, object, batch or other; `count` for a batch; `keys`
+from the fixed list `error`, `id`, `jsonrpc`, `method`, `params`, `result`;
+`otherKeys`, a count of any other keys; `methods`, the JSON-RPC method names
+that match `^[A-Za-z][A-Za-z0-9_./-]{0,63}$`, else `other`; `idType`; and
+`protocolVersion`, the `MCP-Protocol-Version` header when it is a date, `other`
+when it is not, null when absent), the `ingress` (`local`, `funnel`, `relay` or
+`gateway`) and the OAuth `clientId`. Since PAN-6291 the details also carry
+`hasSessionId` and `hasAccept` (whether the request had an `Mcp-Session-Id` or
+an `Accept` header; the values are never read) and `rpcErrorCode`, the integer
+JSON-RPC `error.code` of the transport's answer, else null. The SDK's message never goes into the entry, because
+it can echo a header value, and no value from the body does either.
+
+| Reason | What the request did | Status | Why that answer is specified |
+| --- | --- | --- | --- |
+| `invalid-json` | The body is empty or not JSON. | 400 | JSON-RPC 2.0: a body that does not parse is a parse error (-32700); Streamable HTTP answers it with 400. |
+| `invalid-jsonrpc` | The body is JSON but not a JSON-RPC message, for example `{}` or a request with `"id": null`. | 400 | JSON-RPC 2.0 requires `jsonrpc: "2.0"` and a method or result; MCP forbids a null request id. |
+| `unsupported-protocol-version` | The `MCP-Protocol-Version` header names a version the SDK does not support, such as `2026-06-18`. | 400 | MCP Streamable HTTP: a server that receives an unsupported `MCP-Protocol-Version` header must answer 400 Bad Request. An `initialize` with an unknown newer version in its body still gets 200: the server answers with its own version. A `server/discover` probe from a 2026-07-28 client (Claude) lands here; see below. |
+| `multiple-initialize` | A batch holds `initialize` and another message. | 400 | MCP allows only one `initialize` per request (invalid request, -32600). |
+| `batch-too-large` | A batch is larger than the SDK's maximum. | 400 | Invalid request (-32600). |
+| `not-acceptable` | `Accept` does not list both `application/json` and `text/event-stream`. | 406 | Streamable HTTP requires the client to accept both. |
+| `unsupported-media-type` | `Content-Type` is not `application/json`. | 415 | Streamable HTTP requires a JSON body. |
+| `body-too-large` | The body is larger than the SDK's limit. | 413 | Payload Too Large. |
+| `handler-error` | The transport failed while handling the message and reported a parse error. | 400 | The SDK answers any handling failure as a JSON-RPC parse error. |
+| `other` | Any other refusal, or one the transport did not report. | 4xx | None: read the status and the request shape. |
+
+A stock MCP SDK 1.x client session draws no 400. The test
+`src/dashboard/server/__tests__/mcp-sdk-client-session.test.ts` connects the
+SDK's own `Client` and `StreamableHTTPClientTransport` through the real remote
+request gate and the real `/mcp` route (initialize, `notifications/initialized`,
+`tools/list`, `tools/call`, `ping`, close). Every `POST` succeeds, a `GET` from
+the client may only get 405 (the route offers no standalone SSE stream, and the
+SDK treats 405 as "no stream"), and no refusal entry is written. So `/mcp` is correct for the
+stock request shape, and each 400 above is the specified answer to a malformed
+or unsupported request. A 2026-07-28 client is not a stock 1.x client: Claude's
+400 is its version probe, explained in the next paragraph. ChatGPT's 400 of
+2026-12-06 predates the refusal entry and its cause is not recorded; #6293
+reads its entry on the next live connect.
+
+**The 2026-07-28 version probe (PAN-6291).** On 2026-12-07 the live log showed
+claude.ai, over the relay, send `server/discover` with the header
+`MCP-Protocol-Version: 2026-07-28` and draw 400, then send `initialize`,
+`notifications/initialized` and `tools/list` in the same second and get
+200/202/200. A client of the 2026-07-28 MCP revision (SDK v2) sends this probe
+first to learn which revision the server speaks. SDK 1.30.1 refuses the header
+with 400 and JSON-RPC code -32000, and the SDK v2 client classifies any such
+non-auth, non-5xx JSON-RPC error as `legacy`, so it falls back to the 2025
+`initialize` handshake. The 400 is correct: the newest revision `/mcp`
+implements (2025-11-25) requires 400 for an unsupported `MCP-Protocol-Version`,
+and an SDK v2 server answers a revision it does not serve the same way. So the
+route logs that one shape as expected. A refusal is an expected version probe
+when the status is 400, the reason is `unsupported-protocol-version`, the body
+is a single object whose only method is `server/discover`, and its dated
+`protocolVersion` sorts after the SDK's `LATEST_PROTOCOL_VERSION`. Its entry is
+`info`, reads `MCP POST /mcp 400 expected version probe: server/discover
+2026-07-28` and carries `expected: 'version-probe'`; on a public ingress the
+funnel entry reads `Public MCP POST /mcp 400 (version probe)`. Every other
+refusal stays `warn`, including a `tools/list` sent with a `2026-07-28` header,
+and its funnel entry reads `Public MCP POST /mcp <status> (refused: <reason>)`.
+The route passes the reason to the funnel middleware through a note keyed by
+the request (`src/dashboard/server/mcp-refusal-note.ts`), so the middleware
+still never reads the body. Claude does not send the probe on every connect:
+most of its connects draw no 400. The ChatGPT 400 of 2026-12-06 predates the
+refusal entry, so its cause is unrecorded. Moving `/mcp` to SDK v2 (PAN-5082)
+would serve the probe and end the 400; because the rule compares with the SDK's
+`LATEST_PROTOCOL_VERSION`, the probe then stops counting as expected on its
+own. The test `src/dashboard/server/__tests__/mcp-version-probe.test.ts`
+replays the claude.ai sequence through the gate, the funnel middleware and the
+route.
 
 ### The agent socket (PAN-5754)
 
@@ -579,10 +660,12 @@ attached-network subnets (`peerIsLocalContainerNetwork`). That peer check does
 not read `X-Forwarded-For`, but `isTrustedLocalCaller` still applies
 `dashboard.require_token_mint`: with the toggle on, a container peer whose
 request carries `X-Forwarded-For`, `X-Forwarded-Host` or `Forwarded` is
-refused, and that includes every request Traefik forwards. With the toggle off
+refused, and that includes every request Traefik or the stack's Vite proxy
+forwards. With the toggle off
 (the default), two peers mint there — Traefik, and the stack's own Vite
 frontend, whose `/api` proxy carries the page-host session mint ("Two-host
-mint" below) and adds no forwarding header. Any container that can reach that Vite server can use
+mint" below) and appends the client it accepted to `X-Forwarded-For`
+(PAN-6231). Any container that can reach that Vite server can use
 the proxy, so narrowing to Traefik would not protect that dashboard. Other
 containers on the stack's networks are therefore still trusted by that stack's
 dashboard; this is a known gap tracked in PAN-5810, and it does not affect the
@@ -597,18 +680,35 @@ it. A local browser shows up there as the bridge gateway (for example
 `172.23.0.1`, the host's own address on that bridge), because it reaches
 Traefik through docker-proxy. A container that calls Traefik directly shows up
 as its own bridge IP, which is no gateway, so it is refused. A Traefik request
-without the header is refused. Literal-loopback and in-container peers are not
+without the header is refused. In-container peers are not
 judged by the forwarded client; with `require_token_mint` on, they are refused
 whenever they carry a forwarding header.
+
+A literal-loopback peer is judged by the client it forwards for (PAN-6231).
+When its request carries `X-Forwarded-For` and the last entry is not a loopback
+address (`127.0.0.0/8`, `::1`, or an IPv4-mapped form of the first), a
+host-local proxy forwarded a client from another machine, so the request is not
+a trusted local caller, whatever `require_token_mint` says. A last entry that
+is empty or not an IP address counts as not loopback. The `pan dev` UI server
+sets the header on its `/api` and `/ws` proxy (`xfwd` in
+`src/dashboard/frontend/vite.config.ts`), so a client that reaches the dev UI
+from another machine needs a credential. That server listens on `127.0.0.1`
+unless Traefik has to reach it (Traefik enabled, or a stack in a container) or
+`OVERDECK_DEV_UI_HOST` names another address (`src/lib/dev-ui-host.ts`).
+
 With
 `dashboard.require_token_mint: true` (see "Remote request gate"), a
-literal-loopback peer that carries `X-Forwarded-For`, `X-Forwarded-Host` or
-`Forwarded` is no longer trusted: that is a host-local reverse proxy (Tailscale
+literal-loopback peer that carries `X-Forwarded-For` (whatever its last entry),
+`X-Forwarded-Host` or `Forwarded` is no longer trusted: that is a host-local
+reverse proxy (Tailscale
 Serve and cloudflared target `http://127.0.0.1:<port>`) forwarding a remote
 visitor. A local caller still mints whatever the toggle says (PAN-5344): a
 loopback peer with no forwarding header (a browser on `localhost:3011`) and a
 managed-Traefik peer whose forwarded client is local (a browser on
-`overdeck.localhost`). `isTrustedLocalCaller` (`dashboard-auth.ts`) is the one
+`overdeck.localhost`). The `pan dev` UI on `http://localhost:<dashboard.port>`
+forwards every request, so with the toggle on it signs in through the
+`#overdeck_token` link `pan dev` prints. `isTrustedLocalCaller`
+(`dashboard-auth.ts`) is the one
 rule; the mint, the remote request gate and the account routes all call it.
 
 **Two-host mint** — when `VITE_API_URL` puts the API on a different host than
@@ -628,7 +728,7 @@ same thing without HTTP (`channel-listener.ts` reads the first byte; `0x00` is
 a channel). Everything that then travels inside the channel, including these
 four upgrades, passes this gate like any other connection, with the channel
 marker as its credential context. An upgrade on an overdeck.ai relay socket
-never gets this far: `setupRelayIngressGuard`
+(`relay` or `gateway` ingress) never gets this far: `setupRelayIngressGuard`
 (`src/dashboard/server/relay-ingress-guard.ts`, the first raw handler) answers
 it with **403** before any other upgrade listener runs (PAN-5492). It runs four
 checks in order:
@@ -836,6 +936,9 @@ Machines and `pan machines`. Rules:
   `read:costs`, `read:settings`, `tell`, `operate`, plus `forward` at operator
   level. An agent-fenced link stamps `x-overdeck-link-actor: agent:<id>` and
   `x-overdeck-link-ceiling` on forwarded requests (`src/lib/anywhere/link-actor.ts`).
+  An agent actor's request that is not `GET` or `HEAD` gets `403 agent-fenced` before
+  the scope check, unless it is one of the open doors in `link-fence.ts` (PAN-6231;
+  see "The agent fence" in `docs/ANYWHERE-ARCHITECTURE.md`).
 - **Fleet updates (PAN-4654).** `GET /api/versions/self` needs `read:state`.
   `POST` and `DELETE /api/versions/self/update` carry the `operate` row, and the
   handler narrows it further (D-10): through a channel only a machine credential
@@ -1036,14 +1139,18 @@ reach any route at all:
    **404**. `publicIngressOf` (`src/dashboard/server/public-ingress.ts`) reads
    the relay socket tag first, then the Funnel header.
    - A Tailscale Funnel request may reach only `POST /hooks/*` and, while
-     `mcp.public.enabled` is on, the nine public MCP surfaces in
+     `mcp.public.enabled` is on, the ten public MCP surfaces in
      `PUBLIC_MCP_SURFACES` (see "Webhook triggers and Tailscale Funnel").
    - An overdeck.ai relay request (a socket tagged by the MCP relay ingress,
-     PAN-5492) reaches only the nine public MCP surfaces, and only while
+     PAN-5492) reaches only the ten public MCP surfaces, and only while
      `mcp.public.enabled`, `mcp.public.relay.enabled` and a valid
      `mcp.public.relay.hostname` all hold (`isPublicIngressOpen('relay')`).
      `POST /hooks/*` is **404** over the relay. Its upgrades never reach the
      gate: `setupRelayIngressGuard` refuses them with **403** first.
+   - A `gateway` request (a relay socket whose stream the shared-address
+     gateway `mcp.overdeck.ai` opened, `open.via: "gateway"`, PAN-6240) follows
+     the same rule as `relay` and also needs `mcp.public.relay.shared`
+     (`isPublicIngressOpen('gateway')`).
 1. The path is not under `/api/` or `/events/` (the static SPA): pass.
 2. `METHOD path` is on `REMOTE_GATE_ALLOWLIST`: pass. The list is
    `GET /api/health`, `GET /api/environment`, `OPTIONS` and
@@ -1055,7 +1162,9 @@ reach any route at all:
    /events/stream` also accepts its own `OVERDECK_EVENTS_TOKEN` bearer when that
    variable is set, so remote SSE consumers keep working.
 4. The request is a trusted local caller (`isTrustedLocalCaller`, the same rule
-   as the mint): pass. With `require_token_mint`, a literal-loopback peer that
+   as the mint): pass. A literal-loopback peer whose last `X-Forwarded-For`
+   entry is not a loopback address counts as remote, whatever the toggle says
+   (PAN-6231). With `require_token_mint`, a literal-loopback peer that
    carries `X-Forwarded-For`, `X-Forwarded-Host` or `Forwarded` counts as
    remote; a managed-Traefik peer whose forwarded client is local stays local.
    Agent isolation (PAN-5754) narrows this rule twice:
@@ -1099,7 +1208,7 @@ unknown id and a wrong secret get the same `404`. The management routes
 (`/api/triggers`, `routes/triggers.ts`) stay behind the gate at the default
 `admin` scope.
 
-**A Funnel request reaches only `POST /hooks/*`** (plus the nine public MCP
+**A Funnel request reaches only `POST /hooks/*`** (plus the ten public MCP
 surfaces while `mcp.public.enabled` is on; see "Public MCP (PAN-4947)" below).
 Tailscale Funnel proxies
 public traffic to `127.0.0.1`, so with the default `require_token_mint: false` a
@@ -1114,7 +1223,7 @@ uses `hasFunnelHeader`. Then:
 
 - the remote request gate answers **404** `{ "error": "not found" }` to a Funnel
   request for any method or (normalized) path other than `POST /hooks/*` and,
-  while Public MCP is on, the nine public MCP surfaces (exact raw path), before
+  while Public MCP is on, the ten public MCP surfaces (exact raw path), before
   any credential check, and `isTrustedLocalCaller` is never true for one;
 - the session mint (`rejectUnauthorizedDashboardSessionMintRequest`) never
   treats a Funnel request as a trusted peer;
@@ -1125,9 +1234,10 @@ The gate keys on the Funnel marker, never on `X-Forwarded-*`, because Traefik
 and Tailscale Serve add those for legitimate local and tailnet visitors too.
 
 **Public MCP (PAN-4947).** With `mcp.public.enabled` on, rule 0 also admits the
-nine `METHOD path` pairs in `PUBLIC_MCP_SURFACES` (`src/lib/mcp/public-mcp.ts`):
-`POST /mcp`, the three `/.well-known` OAuth documents and the five
-`/oauth/mcp/*` endpoints. The match is on the raw path before `?` or `#`, with
+ten `METHOD path` pairs in `PUBLIC_MCP_SURFACES` (`src/lib/mcp/public-mcp.ts`):
+`POST /mcp`, the three `/.well-known` OAuth documents, the five
+`/oauth/mcp/*` endpoints and `GET /mcp/bot-file`, a bot task's file link
+(PAN-6363; its token rides in the query and is the whole authorization). The match is on the raw path before `?` or `#`, with
 no decoding or normalization, so `/mcp/`, `//mcp`, `/api/../mcp` and `/%6Dcp`
 stay 404. The switch is read from the operator's global `config.yaml` only
 (`isPublicMcpEnabled()`, cached, fails closed); `stripProjectSecurity` drops
@@ -1138,8 +1248,8 @@ stay 404. The switch is read from the operator's global `config.yaml` only
   Funnel `POST /mcp` whose token has no `oauthClientId`;
 - `public-mcp-funnel.ts`, a second global middleware, rate-limits each admitted
   request (60 per minute per OAuth token on `/mcp`, 60 per minute per
-  `x-forwarded-for` address for the authorize status poll, 20 per minute per
-  address otherwise; **429** with `Retry-After`) and writes one best-effort
+  `x-forwarded-for` address for the authorize status poll, 60 per minute per
+  address for `GET /mcp/bot-file`, 20 per minute per address otherwise; **429** with `Retry-After`) and writes one best-effort
   activity entry per request (`emitActivityEntry` drops a failed write) with the
   OAuth client id and never a token; an authorize `client_id` that is not
   `odc_` plus 32 hex characters is logged as null. It re-checks the
@@ -1150,8 +1260,9 @@ stay 404. The switch is read from the operator's global `config.yaml` only
   public `/mcp` URL.
 - `GET`/`PUT /api/mcp/relay` (`routes/mcp-relay.ts`, internal token or root
   session only, primary dashboard only) report and set the overdeck.ai relay
-  switch; enabling claims the relay hostname from the account service. Over the
-  relay itself these routes are 404 like every non-public path.
+  switch; enabling claims the relay hostname from the account service. They also
+  report and set the shared-address switch `mcp.public.relay.shared` (PAN-6240).
+  Over the relay itself these routes are 404 like every non-public path.
 
 **Public MCP over the overdeck.ai relay (PAN-5492).** The relay forwards a whole
 TLS connection and this dashboard terminates it, so a relay visitor controls
@@ -1165,7 +1276,7 @@ and never to `POST /hooks/*`. `isTrustedLocalCaller`, `isTrustedLocalNodeRequest
 and `isLoopbackPeer` are false for it, and its socket never reports a loopback
 address. `public-mcp-funnel.ts` rate-limits it on the tag's client IP (from the
 relay's `open` frame), never on `X-Forwarded-For`, and every audit entry's
-`details` carry `"ingress":"funnel"` or `"ingress":"relay"`. `/mcp` accepts only
+`details` carry `"ingress":"funnel"`, `"ingress":"relay"` or `"ingress":"gateway"`. `/mcp` accepts only
 OAuth tokens (**403** `PUBLIC_OAUTH_ONLY`), and the OAuth issuer is
 `https://<mcp.public.relay.hostname>`, never derived from `Host`. Because the
 relay exposes every path, the raw Node handlers refuse it too:
@@ -1173,6 +1284,16 @@ relay exposes every path, the raw Node handlers refuse it too:
 upgrade listener runs, the knowledge viewer proxy never proxies it, the wake
 host answers **404**, and the account sign-in callback answers **404**. The
 machine side is described in [MCP-RELAY.md](MCP-RELAY.md) ("Machine side").
+
+**The shared-address gateway (PAN-6240).** A stream the relay's gateway at
+`mcp.overdeck.ai` opened is tagged `via: 'gateway'`, and `publicIngressOf`
+answers `gateway` for it. Every relay rule above applies to it unchanged
+(`isRelaySocket` is true, so the raw handlers refuse it the same way, and the
+OAuth issuer is the machine's own `https://<mcp.public.relay.hostname>`). Two
+rules are added: rule 0 also needs `mcp.public.relay.shared`, and `/mcp` refuses
+with **401** `invalid_token` a token whose sign-in came through the gateway on
+any other ingress, and any other token on gateway ingress (`gatewayBindingRefused`,
+D-8 in [MCP-RELAY.md](MCP-RELAY.md)).
 
 ## Threat model
 
@@ -1213,14 +1334,29 @@ machine side is described in [MCP-RELAY.md](MCP-RELAY.md) ("Machine side").
   `pan restart --traefik` recreates it; `pan doctor` reports that as
   **Traefik port binding**.
 
+- Other machines reaching the `pan dev` UI server (PAN-6231). It listens on
+  `127.0.0.1` unless Traefik has to reach it. Where it listens on every
+  interface, its `/api` and `/ws` proxy appends the client's address to
+  `X-Forwarded-For`, and a loopback request whose last entry is not loopback
+  gets **401** from the session mint and from the remote request gate without a
+  credential. The same rule covers any host-local reverse proxy that appends
+  its client's address, with `require_token_mint` on or off.
+- A page served from the dev UI port when no `pan dev` is running (PAN-6231).
+  `http://localhost:<dashboard.port>` and its `127.0.0.1` twin are trusted
+  origins only for an API started in development mode
+  (`OVERDECK_MODE=development`, as `pan dev` starts it).
+
 **Does NOT defend:**
 - Any process running on this machine. It can mint a session as a loopback
   peer with zero credentials, then use that cookie on every upgrade — this
   gate closes the LAN hole, not the local-machine trust boundary.
-- Exposure through a local reverse proxy or tunnel while
-  `dashboard.require_token_mint` is `false` (the default): the proxy connects
-  from loopback, so every visitor is a trusted local caller. Turn the switch on
-  whenever a proxy forwards outside traffic.
+- Exposure through a local reverse proxy or tunnel that does not name its
+  client, while `dashboard.require_token_mint` is `false` (the default): the
+  proxy connects from loopback, so a request with no `X-Forwarded-For`, or one
+  whose last entry is loopback, is a trusted local caller. Two host-local
+  proxies in a row give that shape (a tunnel pointed at the `pan dev` UI port,
+  for example): the last entry is the first proxy's loopback address. Turn the
+  switch on whenever a proxy forwards outside traffic.
 - A local TCP forwarder that adds no forwarding header (`socat`, `ssh -L`):
   its requests are indistinguishable from a local browser, so they mint even
   with `require_token_mint` on. A browser on this machine is never locked out

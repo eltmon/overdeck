@@ -11,7 +11,7 @@ function makeTempRepo(): string {
   const root = mkdtempSync(join(tmpdir(), 'guard-flywheel-orchestrator-commit-'));
   execFileSync('git', ['init', '--quiet'], { cwd: root });
   execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root });
-  execFileSync('git', ['config', 'user.name', 'panopticon-agent[bot]'], { cwd: root });
+  execFileSync('git', ['config', 'user.name', 'overdeck-agent[bot]'], { cwd: root });
   return root;
 }
 

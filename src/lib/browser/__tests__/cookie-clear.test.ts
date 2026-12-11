@@ -90,6 +90,8 @@ describe('BrowserProfiles.clearCookies (PAN-6044)', () => {
       readSettings: async () => ({ defaultProfile: 'default', profileScope: 'shared', identity: 'standard' }),
       saveSettings: async () => ({ defaultProfile: 'default', profileScope: 'shared', identity: 'standard' }),
       profilesDir: () => '/test/browser/profiles',
+      extensions: { deleteProfileRows: async () => undefined },
+      extensionsDir: () => '/test/browser/extensions',
       linkedEnvironmentIds: async () => [],
       readdir: async () => [],
       rm: async () => undefined,
@@ -98,6 +100,7 @@ describe('BrowserProfiles.clearCookies (PAN-6044)', () => {
       newProfileId: () => 'p-00000001',
       now: Date.now,
       warn: () => undefined,
+      forgetPasswordVault: async () => true,
     });
     return { browserProfiles, restartPartition };
   };

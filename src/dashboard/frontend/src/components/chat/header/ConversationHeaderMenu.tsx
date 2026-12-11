@@ -16,6 +16,7 @@ import { hasConversationChanges, openConversationDiffWindow } from '../diffWindo
 import { useConversationChangesContext } from '../conversationChanges/ConversationChangesScope';
 import { fetchFullTranscript, type MessagesResponse } from '../messagesQuery';
 import type { ViewMode } from '../useNeedsTerminalAutoSwitch';
+import { useSkillsPanelStore } from '../../skills/sessionSkills';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 
 type DeliveryMethod = 'auto' | 'channels' | 'tmux';
@@ -287,10 +288,13 @@ export function ConversationHeaderMenu({
         )}
         {getHarnessBehavior(conversation.harness).capabilities.conversationSkillApply !== null && (
           <MenuItemButton
-            onClick={() => { convMutations.openAddSkillsModal(conversation); onClose(); }}
+            onClick={() => {
+              useSkillsPanelStore.getState().open({ kind: 'conversation', name: conversation.name, label: conversation.title ?? conversation.name });
+              onClose();
+            }}
           >
             <PackagePlus size={14} />
-            Add skills…
+            Skills…
           </MenuItemButton>
         )}
         <MenuItemButton

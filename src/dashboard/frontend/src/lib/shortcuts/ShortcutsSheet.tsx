@@ -6,7 +6,7 @@ import { Modal } from '../../components/shared/Modal'
 import { currentPlatform, formatSpec } from './keys'
 import { useShortcutList, type ShortcutGroup } from './registry'
 
-const GROUP_ORDER: readonly ShortcutGroup[] = ['General', 'Navigation', 'Tabs', 'Files', 'Safety']
+const GROUP_ORDER: readonly ShortcutGroup[] = ['General', 'Conversation', 'Navigation', 'Tabs', 'Files', 'Safety']
 
 export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
   const shortcuts = useShortcutList()

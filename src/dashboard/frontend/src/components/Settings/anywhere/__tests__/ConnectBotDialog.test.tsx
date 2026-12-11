@@ -11,7 +11,18 @@ import {
   type McpRelayStatus,
   type PublicMcpStatus,
 } from '../anywhereApi';
-import { HOSTED_APPS, type BotPlatform, type HostedApp } from '../botSnippets';
+import {
+  BOT_TASKS_INSTRUCTIONS,
+  BOT_TASKS_LEVEL_NOTE,
+  BOT_TASK_SCHEDULE_PROMPT,
+  BOT_TASK_SCHEDULE_UNVERIFIED,
+  claudeAddConnectorLink,
+  GROK_BOT_PUBLIC_LIVE_STATUS,
+  HOSTED_APPS,
+  type BotPlatform,
+  type HostedApp,
+} from '../botSnippets';
+import { BotTasksSetup } from '../BotTasksSetup';
 import { ConnectBotDialog } from '../ConnectBotDialog';
 
 vi.mock('../../../../lib/wsTransport', () => ({
@@ -138,7 +149,7 @@ async function showGrokPublicSetup(user: ReturnType<typeof userEvent.setup>, que
     expect(status === 'success' || status === 'error').toBe(true);
   });
   await user.click(screen.getByRole('button', { name: 'Show setup' }));
-  return String(((await screen.findByLabelText('Grok Bot mcp.json')) as HTMLTextAreaElement).value);
+  return (await screen.findByRole('list', { name: 'Grok Bot steps' })).textContent ?? '';
 }
 
 describe('ConnectBotDialog (PAN-4951 WI-3, WI-4)', () => {
@@ -322,7 +333,7 @@ describe('ConnectBotDialog (PAN-4951 WI-3, WI-4)', () => {
     expect(screen.getByLabelText('Name')).toHaveValue(row.name);
   });
 
-  it('offers Public MCP first for Grok Bot and says it is not verified live (PAN-5486)', async () => {
+  it('offers Public MCP first for Grok Bot and says it was verified live (PAN-5486, PAN-6236)', async () => {
     mockServer();
     const { user } = await renderDialog({ publicMcp: publicMcpBody(false, null) });
 
@@ -330,7 +341,8 @@ describe('ConnectBotDialog (PAN-4951 WI-3, WI-4)', () => {
 
     expect(screen.getByLabelText('Public MCP')).toBeChecked();
     expect(screen.getByLabelText('Overdeck connector')).toBeInTheDocument();
-    expect(screen.getByText('Public MCP with Grok Bot has not been verified live yet.')).toBeInTheDocument();
+    expect(screen.getByText(GROK_BOT_PUBLIC_LIVE_STATUS)).toBeInTheDocument();
+    expect(screen.queryByText(/has not been verified live/)).not.toBeInTheDocument();
   });
 
   it('renders the OAuth approval note for Grok Bot on Public MCP and warns on the connector reach', async () => {
@@ -376,7 +388,7 @@ describe('ConnectBotDialog (PAN-4951 WI-3, WI-4)', () => {
     expect(postedTo('/api/connectors/pairing')).toBe(false);
   });
 
-  it("puts the public URL in Grok Bot's mcp.json", async () => {
+  it("puts the public URL in Grok Bot's steps, with no mcp.json (PAN-6236)", async () => {
     mockServer();
     const { user } = await renderDialog({
       publicMcp: publicMcpBody(true, 'https://box.tail1.ts.net:8443/mcp'),
@@ -386,10 +398,40 @@ describe('ConnectBotDialog (PAN-4951 WI-3, WI-4)', () => {
     await user.click(screen.getByLabelText('Public MCP'));
     await user.click(screen.getByRole('button', { name: 'Show setup' }));
 
-    const mcpJson = await screen.findByLabelText("Grok Bot mcp.json");
-    expect(String((mcpJson as HTMLTextAreaElement).value)).toContain('https://box.tail1.ts.net:8443/mcp');
+    const steps = await screen.findByRole('list', { name: 'Grok Bot steps' });
+    expect(steps.textContent).toContain('Paste the address https://box.tail1.ts.net:8443/mcp.');
+    expect(steps.textContent).toContain('Add a custom connector');
+    expect(steps.textContent).toContain('Enter the name Overdeck and choose the type Remote HTTPS.');
+    expect(screen.queryByLabelText('Grok Bot mcp.json')).toBeNull();
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('mcpServers');
     expect(postedTo('/api/access-tokens')).toBe(false);
     expect(postedTo('/api/connectors/pairing')).toBe(false);
+  });
+
+  it("puts a typed name in Grok Bot's steps (PAN-6236, CodeRabbit)", async () => {
+    mockServer();
+    const { user } = await renderDialog({ publicMcp: publicMcpBody(true, 'https://box.tail1.ts.net:8443/mcp') });
+
+    await user.click(screen.getByLabelText('Grok Bot'));
+    await user.click(screen.getByLabelText('Public MCP'));
+    await user.clear(screen.getByLabelText('Name'));
+    await user.type(screen.getByLabelText('Name'), 'Research');
+    await user.click(screen.getByRole('button', { name: 'Show setup' }));
+
+    const steps = await screen.findByRole('list', { name: 'Grok Bot steps' });
+    expect(steps.textContent).toContain('Enter the name Research and choose the type Remote HTTPS.');
+  });
+
+  it('shows Grok Bot no steps while the public URL is unknown, so no placeholder reaches them (PAN-6236)', async () => {
+    mockServer();
+    const { user } = await renderDialog({ publicMcp: publicMcpBody(true, null) });
+
+    await user.click(screen.getByLabelText('Grok Bot'));
+    await user.click(screen.getByLabelText('Public MCP'));
+    await user.click(screen.getByRole('button', { name: 'Show setup' }));
+
+    expect(await screen.findByText('Tailscale is not set up, so the public URL is unknown.')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Grok Bot steps' })).toBeNull();
   });
 
   it('offers the relay URL while the relay is online (PAN-5494)', async () => {
@@ -479,7 +521,7 @@ describe('hosted apps (PAN-5954)', () => {
   function expectNoTokenOrGrokOutput() {
     expect(screen.queryByLabelText('Get a token')).toBeNull();
     expect(screen.queryByLabelText('xAI API example')).toBeNull();
-    expect(screen.queryByLabelText('Grok Bot mcp.json')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Grok Bot steps' })).toBeNull();
   }
 
   it('shows the relay URL, the ChatGPT steps with the URL and name, and the vendor link while the relay is online', async () => {
@@ -493,6 +535,10 @@ describe('hosted apps (PAN-5954)', () => {
     expect(stepsText()).toContain('Overdeck');
     expect(screen.getByText(RELAY_LINE)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /^Steps from / })).toHaveAttribute('href', HOSTED_APPS.chatgpt.docsUrl);
+    expect(screen.queryByRole('link', { name: 'Add to Claude' })).toBeNull();
+    const icon = screen.getByRole('link', { name: 'Download icon' });
+    expect(icon).toHaveAttribute('href', '/icons/overdeck-icon-256.png');
+    expect(icon).toHaveAttribute('download');
     expectNoTokenOrGrokOutput();
   });
 
@@ -536,6 +582,21 @@ describe('hosted apps (PAN-5954)', () => {
     expect(screen.getByRole('link', { name: /^Steps from / })).toHaveAttribute('href', HOSTED_APPS.claude.docsUrl);
   });
 
+  it('offers Add to Claude above the Claude steps while the relay is online (PAN-6236 FR-1)', async () => {
+    mockServer({ relay: relayBody('online') });
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    await showHostedSetup(user, queryClient, 'Claude');
+
+    const link = screen.getByRole('link', { name: 'Add to Claude' });
+    expect(link).toHaveAttribute('href', claudeAddConnectorLink({ url: RELAY_URL, name: 'Overdeck' }));
+    expect(link).toHaveAttribute('target', '_blank');
+    const steps = document.querySelector('[role="dialog"] ol');
+    expect(steps).not.toBeNull();
+    expect(link.compareDocumentPosition(steps!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Download icon' })).toBeNull();
+  });
+
   it('shows no URL and no steps for Other MCP app while the public URL is unknown', async () => {
     mockServer();
     const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, null) });
@@ -560,5 +621,88 @@ describe('hosted apps (PAN-5954)', () => {
     expect(screen.getByRole('button', { name: 'Show Public MCP settings' })).toBeInTheDocument();
     expect(postedTo('/api/access-tokens')).toBe(false);
     expect(postedTo('/api/connectors/pairing')).toBe(false);
+  });
+});
+
+describe('bot tasks setup (PAN-6366)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** Pick a bot, wait until the relay query settled, then show the setup. */
+  async function showSetup(user: ReturnType<typeof userEvent.setup>, queryClient: QueryClient, label: string) {
+    await user.click(screen.getByLabelText(label));
+    await waitFor(() => {
+      const status = queryClient.getQueryState(ANYWHERE_MCP_RELAY_QUERY_KEY)?.status;
+      expect(status === 'success' || status === 'error').toBe(true);
+    });
+    await user.click(screen.getByRole('button', { name: 'Show setup' }));
+    await screen.findByRole('button', { name: 'Done' });
+  }
+
+  it('shows ChatGPT the task instructions, the Can message note and no schedule prompt while the relay is online', async () => {
+    mockServer({ relay: relayBody('online') });
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    await showSetup(user, queryClient, 'ChatGPT');
+
+    expect(screen.getByTestId('bot-tasks-setup')).toBeInTheDocument();
+    expect(screen.getByLabelText('Task instructions')).toHaveValue(BOT_TASKS_INSTRUCTIONS);
+    expect(screen.getByText(BOT_TASKS_LEVEL_NOTE)).toBeInTheDocument();
+    expect(screen.getByText(BOT_TASK_SCHEDULE_UNVERIFIED)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Schedule prompt')).toBeNull();
+  });
+
+  it('shows Grok Bot the task setup after its steps when the public URL is known', async () => {
+    mockServer();
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    await showGrokPublicSetup(user, queryClient);
+
+    const steps = screen.getByRole('list', { name: 'Grok Bot steps' });
+    const setup = screen.getByTestId('bot-tasks-setup');
+    expect(steps.compareDocumentPosition(setup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByLabelText('Task instructions')).toHaveValue(BOT_TASKS_INSTRUCTIONS);
+  });
+
+  it('shows Grok Bot no task setup while the public URL is unknown', async () => {
+    mockServer();
+    const { user } = await renderDialog({ publicMcp: publicMcpBody(true, null) });
+
+    await user.click(screen.getByLabelText('Grok Bot'));
+    await user.click(screen.getByLabelText('Public MCP'));
+    await user.click(screen.getByRole('button', { name: 'Show setup' }));
+
+    expect(await screen.findByText('Tailscale is not set up, so the public URL is unknown.')).toBeInTheDocument();
+    expect(screen.queryByTestId('bot-tasks-setup')).toBeNull();
+  });
+
+  it('shows Claude no task setup while the relay is not online', async () => {
+    mockServer({ relay: relayBody('certificate') });
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    await showSetup(user, queryClient, 'Claude');
+
+    expect(screen.getByText('Turn on the overdeck.ai relay, then open Connect a bot again.')).toBeInTheDocument();
+    expect(screen.queryByTestId('bot-tasks-setup')).toBeNull();
+  });
+
+  it('shows the xAI API on Public MCP no task setup', async () => {
+    mockServer();
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    await showSetup(user, queryClient, 'xAI API');
+
+    expect(screen.getByLabelText('Get a token')).toBeInTheDocument();
+    expect(screen.queryByTestId('bot-tasks-setup')).toBeNull();
+  });
+
+  it('shows the schedule prompt and its live status when the platform has a verified schedule', () => {
+    const liveStatus = 'Scheduled runs in ChatGPT were verified live to call Overdeck on 2026-12-12.';
+    render(<BotTasksSetup platform="chatgpt" schedules={{ chatgpt: { prompt: BOT_TASK_SCHEDULE_PROMPT, liveStatus } }} />);
+
+    expect(screen.getByLabelText('Schedule prompt')).toHaveValue(BOT_TASK_SCHEDULE_PROMPT);
+    expect(screen.getByText(liveStatus)).toBeInTheDocument();
+    expect(screen.queryByText(BOT_TASK_SCHEDULE_UNVERIFIED)).toBeNull();
   });
 });

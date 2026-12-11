@@ -149,6 +149,45 @@ describe('writeStoryFeatureContext', () => {
     expect(written).not.toContain('Other thing');
   });
 
+  it('includes acceptance criteria nested under items (xBRIEF v0.6+, PAN-6315)', async () => {
+    mockTrackerResponse('US-123', 'F-456', 'The Big Feature');
+
+    const planDoc = {
+      xBRIEFInfo: { version: '0.8', created: '2024-01-01T00:00:00Z' },
+      plan: {
+        id: 'F-456',
+        title: 'Feature Plan',
+        status: 'active',
+        items: [
+          {
+            id: 'item-1',
+            title: 'US-123: Build widget',
+            status: 'pending',
+            narrative: { Action: 'Build it' },
+            items: [
+              { id: 'item-1.ac1', title: 'Widget renders', status: 'pending', metadata: { kind: 'acceptance_criterion' } },
+            ],
+          },
+        ],
+        edges: [],
+        narratives: {},
+      },
+      status: 'active',
+    };
+    const specsDir = join(tmpDir, '.pan', 'specs');
+    mkdirSync(specsDir, { recursive: true });
+    writeFileSync(
+      join(specsDir, '2024-01-01-F-456-feature-plan.xbrief.json'),
+      JSON.stringify(planDoc, null, 2),
+      'utf-8',
+    );
+
+    await writeStoryFeatureContext(storyWorkspace, 'US-123');
+
+    const written = readFileSync(join(storyWorkspace, WORKSPACE_RUNTIME_DIRNAME, PAN_CONTEXT_FILENAME), 'utf-8');
+    expect(written).toContain('Widget renders');
+  });
+
   it('falls back to parent .pan/context.md when no spec exists on main', async () => {
     mockTrackerResponse('US-123', 'F-456', 'The Big Feature');
     writeFileSync(join(parentWorkspace, PAN_DIRNAME, PAN_CONTEXT_FILENAME), '# Parent Context\nFallback', 'utf-8');

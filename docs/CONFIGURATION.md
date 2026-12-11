@@ -107,6 +107,14 @@ roles:
         model: claude-opus-5-5   # Never compromise on security here
 ```
 
+A project file cannot set the keys that choose the program a launch runs or its
+permission mode: `kimiCode.binaryPath`, `acp.kimi.binaryPath`,
+`ui.open_in_editor_command`, `models.providers.<provider>.harness`,
+`claude.permissionMode`, `codex.permissionMode` and `acp.permissionMode`. Overdeck
+ignores them there and uses the value from `~/.overdeck/config.yaml`, then the
+default. The same holds for the `security`, `harnesses`, `computer_use`, `browser`,
+`agents.isolation` and `mcp.public` blocks.
+
 ### API Keys: `~/.overdeck.env`
 
 Sensitive API keys stored separately from configuration.
@@ -180,8 +188,8 @@ claude:
   permissionMode: auto    # or 'bypass'
 ```
 
-`.overdeck.yaml` (per-project) accepts the same key and overrides the global setting for
-that project only.
+A per-project `.pan.yaml` (or `.overdeck.yaml`) cannot set this key; Overdeck ignores it
+there.
 
 **2. Override per-invocation with `--yolo` or `PAN_YOLO`:**
 
@@ -210,7 +218,7 @@ Highest wins:
 
 1. **`PAN_YOLO` env var** (`true`/`yes`/`on`/`1` → bypass; `false`/`no`/`off`/`0` → auto)
 2. **`--yolo` CLI flag** (normalized into `PAN_YOLO` before commander parses)
-3. **`claude.permissionMode` in config** (`~/.overdeck/config.yaml`, then `.overdeck.yaml`)
+3. **`claude.permissionMode` in config** (`~/.overdeck/config.yaml` only; a project file cannot set it)
 4. **Default**: `auto` (new installations)
 
 ### Existing installations

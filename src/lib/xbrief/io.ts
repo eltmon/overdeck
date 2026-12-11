@@ -43,6 +43,7 @@ import { parseXBriefFilename } from './lifecycle.js';
 import { FsError } from '../errors.js';
 import { subItemsOf, type XBriefDocument, type XBriefInfo, type XBriefItemStatus } from './types.js';
 import {
+  continueStatePath,
   readItemStatuses,
   readItemStatusesAsync,
   setItemStatus,
@@ -329,10 +330,24 @@ function planHomeForWorkspace(workspacePath: string): string {
   return resolvePlanHome(planCheckoutFromWorkspace(workspacePath));
 }
 
+/**
+ * Plan home to read item status from (PAN-6315): the workspace's own when it
+ * has a continue file, else the main checkout's — a merged issue's workspace
+ * is deleted, and its progress lives on main. Mirrors the spec fallback in
+ * findPlanSync. Not lifecycle-io's readContinueStateForIssue: lifecycle-io
+ * imports this module.
+ */
+function continuePlanHomeForWorkspace(workspacePath: string, issueId: string): string {
+  const own = planHomeForWorkspace(workspacePath);
+  if (existsSync(continueStatePath(own, issueId))) return own;
+  const main = resolvePlanHome(mainCheckoutFromWorkspace(workspacePath));
+  return existsSync(continueStatePath(main, issueId)) ? main : own;
+}
+
 function readItemStatusesSync(workspacePath: string): Record<string, string> | undefined {
   const issueId = issueIdFromWorkspacePath(workspacePath);
   if (!issueId) return undefined;
-  return readItemStatuses(planHomeForWorkspace(workspacePath), issueId);
+  return readItemStatuses(continuePlanHomeForWorkspace(workspacePath, issueId), issueId);
 }
 
 export function readTierOverrides(workspacePath: string): TierOverridesMap {
@@ -539,7 +554,7 @@ export const readWorkspacePlan = (
     const issueId = issueIdFromWorkspacePath(workspacePath);
     const overrides = issueId
       ? yield* Effect.tryPromise({
-          try: () => readItemStatusesAsync(planHomeForWorkspace(workspacePath), issueId),
+          try: () => readItemStatusesAsync(continuePlanHomeForWorkspace(workspacePath, issueId), issueId),
           catch: (cause) => new FsError({ path: workspacePath, operation: 'readItemStatuses', cause }),
         })
       : undefined;

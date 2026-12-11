@@ -48,7 +48,7 @@ Counts are at the commit in the Source column. The add and update preview shows 
 
 ### Searching for packs
 
-Search on the Skills page matches a pack's id, its name, its author and its aliases, so you can find a pack by who wrote it: `poteto` finds `pstack`. A pack that matches this way is listed with every skill; a search that matches only some skills by name or description lists just those skills. The pack row shows the author and a one-line summary. The same search works in **Available packs**, in the **Add skills…** and **New conversation** skill lists, and for agents through the `list_skill_packs` MCP tool's `query` argument.
+Search on the Skills page matches a pack's id, its name, its author and its aliases, so you can find a pack by who wrote it: `poteto` finds `pstack`. A pack that matches this way is listed with every skill; a search that matches only some skills by name or description lists just those skills. The pack row shows the author and a one-line summary. The same search works in **Available packs**, in the **New conversation** skill list, and for agents through the `list_skill_packs` MCP tool's `query` argument. The **Skills** panel on a conversation or agent searches skill names, ids and descriptions only, so search there for `unslop`, not `poteto`.
 
 | id | Author | Aliases |
 |---|---|---|
@@ -122,7 +122,7 @@ You can add pack skills to a conversation that is already running, without losin
 
 - **CLI:** `pan skills add <conversation> --pack <id>` adds every non-opt-in skill of a pack, `--skill <pack/skill>` adds one skill, and `--off <pack/skill>` turns one off. Use `self` as the conversation name to mean the conversation you run the command in.
 - **MCP tool:** an agent calls `add_skills` with `packs` or `skills`. Without `conversation` it adds them to its own conversation.
-- **Dashboard:** **Add skills…** in the conversation tab menu and the conversation header menu opens the skill list with the conversation's current values selected. It sends only what you changed.
+- **Dashboard:** the conversation header's **Skills** button (or **Skills…** in the conversation tab menu and header menu) opens the **Skills** panel. Each switch sends one change: turning a pack skill or a whole pack on or off, with the outcome in plain words.
 
 Each way stores the new values on the conversation and then tries to load them. The answer is one of six outcomes:
 
@@ -145,7 +145,7 @@ An agent that adds skills to itself is mid-turn when it asks, so it gets `queued
 
 A change on the Skills page (turning a pack or a pack skill on or off) reaches new launches only. After each successful pack or pack-skill save, the page says "Running conversations get this change at their next launch." and, when Claude Code conversations in that scope are running, offers **Load into N running conversations now**. The global page lists every running conversation; a project or issue page lists only that project's or issue's.
 
-Accepting sends each listed Claude Code conversation a **refresh**: Overdeck rebuilds its pack mount from the current global, project and issue settings and reloads its plugins in place, as above. A refresh stores nothing on the conversation, unlike `pan skills add`, so the conversation keeps following later changes on the Skills page. It also loads a pack you turned off out of the conversation. Each conversation gets one result line; `unchanged` means the conversation already had exactly these skills, so nothing was reloaded. Codex conversations are listed with "needs a restart to load it" and are never restarted by the notice; restart one yourself, or use **Add skills…**.
+Accepting sends each listed Claude Code conversation a **refresh**: Overdeck rebuilds its pack mount from the current global, project and issue settings and reloads its plugins in place, as above. A refresh stores nothing on the conversation, unlike `pan skills add`, so the conversation keeps following later changes on the Skills page. It also loads a pack you turned off out of the conversation. Each conversation gets one result line; `unchanged` means the conversation already had exactly these skills, so nothing was reloaded. Codex conversations are listed with "needs a restart to load it" and are never restarted by the notice; restart one yourself, or use **Restart and load** in its **Skills** panel.
 
 ### Pack groups
 
@@ -216,7 +216,7 @@ The dashboard adds a known pack only when it has a default ref and adding it bui
 
 **Add…** opens a dialog that previews each pack in turn: source and commit, adapter, license, skills and opt-in skills, executables, MCP servers, the Not applied list, and the disclosure. Nothing is registered until you press **Trust and add**. The dashboard then adds each previewed pack at its previewed commit, one at a time. A pack that is already added is skipped. If a pack's ref moved since the preview, nothing is written for it; the dialog says "The pack changed since the preview.", previews it again and waits for another **Trust and add**. Adding turns nothing on: turn packs on with their switches under Skill packs.
 
-The new-conversation skills field (and **Add skills** on a running conversation) shows the same groups as rows such as `video · 4 packs not added`, with **Add…** opening the same dialog over it. After the add, the new packs appear in the field as groups.
+The new-conversation skills field shows the same groups as rows such as `video · 4 packs not added`, with **Add…** opening the same dialog over it. After the add, the new packs appear in the field as groups.
 
 An agent adds packs through the Overdeck MCP tools `list_skill_packs`, `preview_skill_pack`, `add_skill_pack` (at the previewed commit; turns nothing on) and `set_skill_pack`. It can add the same packs the dashboard can.
 
@@ -839,7 +839,7 @@ Packs apply to Overdeck-managed **Claude Code** and **Codex** sessions at their 
 
 A managed Claude Code or Codex session also starts with a **Skills you can load** list: the added packs whose skills are off in that session, with each skill's name and a short description. An agent asked for one of those skills finds it there instead of saying it does not exist. A conversation loads the pack with the `add_skills` MCP tool (or `pan skills add self --pack <id>`); other agents ask you to turn the pack on, and it loads at their next launch. The list is taken when the session starts and is not updated after a pack loads in place.
 
-In the dashboard, packs appear below the skill list on the Skills page, in project settings, and in the issue view. The dashboard turns packs on and off. On the Skills page it can also add the known packs listed under **Available packs** (see [Adding packs from the dashboard](#adding-packs-from-the-dashboard)); for any other pack it shows the `pan skills pack add` command. At project and issue level a pack and its skills keep the **Inherit / On / Off** control.
+In the dashboard, packs appear below the skill list on the Skills page, in project settings, and in the issue view. The dashboard turns packs on and off. On the Skills page it can also add the known packs listed under **Available packs** (see [Adding packs from the dashboard](#adding-packs-from-the-dashboard)); for any other pack it shows the `pan skills pack add` command. At project and issue level a pack and each of its skills show one switch for the state an agent launches with, the source beside it (for example `on · global` or `on · pack at project`), and **Pin** or **Reset**, the same control skill rows use.
 
 ## Troubleshooting
 

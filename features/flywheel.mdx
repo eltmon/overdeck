@@ -123,9 +123,9 @@ The right column holds the `conv-flywheel` conversation itself, with its own com
 
 Needs-you items come from the tick marker's `needs-you=` field, one item per `; `-separated part. The loop keeps an item's wording identical until it is resolved, because the page matches items by their exact text.
 
-Each card shows the question, why it came up, and when (`tick <n> · HH:MM · <age>`). An issue id opens that issue; text written as `owner/repo#<n>` links to the GitHub pull request or issue; an item ending in a URL inside angle brackets (for example `<https://...>`) renders as a link. A real control appears only where one applies: the test-removal waiver, **Start `<ID>`** then **Confirm start**, or **Open `<ID>`**.
+Each card shows the question. A card raised by the loop's tick also shows why it came up — the part of the message about that item when one matches, otherwise the message's last paragraph — and when (`tick <n> · HH:MM · <age>`). A card for an in-flight row's unnamed blocker action has neither: just the question, an issue id, and its action. An issue id opens that issue; text written as `owner/repo#<n>` links to the GitHub pull request or issue; an item ending in a URL inside angle brackets (for example `<https://...>`) renders as a link. A real control appears only where one applies: the test-removal waiver, **Start `<ID>`** then **Confirm start**, or **Open `<ID>`**.
 
-The **show message** link (labelled "Show where this was raised" for screen readers) opens the `conv-flywheel` conversation at the message that first raised the item, or reopens a pending question.
+The **show message** link (labelled "Show where this was raised" for screen readers) opens the `conv-flywheel` conversation at the message that first raised the item; when a part of that message names the item, it scrolls to that part and highlights it briefly, otherwise it just lands on the message. It can instead reopen a pending question.
 
 The top bar's `Needs you · N` button counts the one shared Needs-you list, which includes Flywheel items, and is always shown. See [Issue pipeline](/features/issue-pipeline) for Needs you in general.
 
@@ -133,7 +133,7 @@ The top bar's `Needs you · N` button counts the one shared Needs-you list, whic
 
 These are two different things, and the page keeps them apart.
 
-**The loop parks** an issue it cannot decide for itself, such as ambiguous scope or a destructive step outside the acceptance criteria, by listing it in `.pan/parked.md` with a one-line reason, then moves on to the next pick. It skips any issue that already carries the `parked` label or a `.pan/parked.md` listing. You can park an issue yourself with the **Park** toggle in the pickup controls, which sets the `parked` label; such an issue shows state `parked` in `pan show`. To unpark it, remove the label or delete its line from `.pan/parked.md`.
+**The loop parks** an issue it cannot decide for itself, such as ambiguous scope or a destructive step outside the acceptance criteria, by listing it in `.pan/parked.md` with a one-line reason, then moves on to the next pick. It skips any issue that already carries the `parked` label or a `.pan/parked.md` listing. You can park an issue yourself with the **Park** switch in the issue's Pickup panel (the Pickup chip in the issue header, or the Pickup section of the Overview tab), which sets the `parked` label; such an issue shows state `parked` in `pan show`. To unpark it, remove the label or delete its line from `.pan/parked.md`.
 
 **`pan parked`** lists a different set: issues stalled in one of three orbits, oldest first, each with why and how to release it:
 
@@ -147,9 +147,9 @@ These are two different things, and the page keeps them apart.
 
 The Backlog Sequencer page, at `/backlog` (open it from **More → Operations → Backlog**), ranks the open backlog in pickup order with dependency context and the gates that control pickup and planning.
 
-It has three views: **List**, **DAG** and **Forecast**. The List view's columns are rank, importance, the issue with status markers, a one-line why, size, condition, gate, a 0 to 100 score, and a **Ready** column showing the Definition-of-Ready `ready` label plus chips for planned, released or order-book membership, parked and vetoed. The DAG view draws the dependency graph, collapsing to the top issues plus their neighbors once the backlog gets large. The Forecast view shows a stat bar of counts (in flight, ready, planned, pickable, and more) and two sub-tabs: **Waves**, which groups pickable work into the order it would run, and **Lanes**, which shows the same work spread across a modeled number of parallel agents.
+It has three views: **List**, **DAG** and **Forecast**. The List view's columns are rank, importance, the issue with status markers, a one-line why, size, condition, a 0 to 100 score, and a **Pickup** column with one status: Not ready, Needs plan, Needs release, Pickable, Parked, Vetoed, Objection or In flight, plus a Blocks main badge when the label is on. These are the same words the issue view uses. Status chips with counts above the list filter it to one status. The DAG view draws the dependency graph, collapsing to the top issues plus their neighbors once the backlog gets large. The Forecast view shows a stat bar of counts (in flight, ready, planned, pickable, and more) and two sub-tabs: **Waves**, which groups pickable work into the order it would run, and **Lanes**, which shows the same work spread across a modeled number of parallel agents. Its cards and its empty state use the same status words as the list; when nothing is pickable, the empty state says what is missing and links to the list filtered to that status.
 
-Clicking a List column header sorts the table by that column; clicking it again reverses the order. Sorting by Ready puts ready-labeled issues first, then planned ones, then the rest, with ties breaking by rank. Sorting never changes the DAG or Forecast views.
+Clicking a List column header sorts the table by that column; clicking it again reverses the order. Sorting by Pickup puts ready-labeled issues first, then planned ones, then the rest, with ties breaking by rank. Sorting never changes the DAG or Forecast views.
 
 Clicking a List row opens a side panel with the issue's rationale, metrics and a full set of issue actions (Plan, Start work, and the rest of the registry) for that issue. Right-clicking a List row opens the same set of actions as a context menu, without leaving the page.
 
@@ -164,7 +164,7 @@ Four buttons run a sequencing pass, one at a time:
 
 The dashboard also starts an automatic incremental pass on its own, at most once every 30 minutes, whenever the backlog changes. Each pass runs a `sequencer-runner` agent on `roles.sequencer.model`; see [Model routing](/configuration/model-routing) for what that role resolves to.
 
-Hovering a row shows **+ Order book**, which adds the issue to the active order book's Lane A or Lane B; a row already in a book shows **Open order book** instead. Clicking a row opens its detail panel, with the same pickup controls also found in the issue cockpit and the issue drawer: **Release** moves a planned issue to released, **Recall** undoes it, **Promote** jumps an issue ahead of its rank, and **Vetoed** keeps it out of pickup, planning and the sequence's own ranking entirely.
+Hovering a row shows **+ Order book**, which adds the issue to the active order book's Lane A or Lane B; a row already in a book shows **Open order book** instead. Clicking a row opens its detail panel, with the same Pickup panel found in the issue view. It states a verdict (whether the Flywheel will pick the issue up, and why not), then "It needs all three": Ready, Planned and Released, with **Release** to move a planned issue to released and **Recall** to undo it. Under "Your call", **Its turn** sets **In order**, **First** (picked up ahead of its rank) or **Never** (kept out of pickup, planning and the sequence's own ranking entirely), and **Park** sets the issue aside. Under "When it merges", **Blocks main** makes its pull request merge on its own, without waiting for a merge batch.
 
 The sequence lives at `.pan/backlog/sequence.md` in the plan home, committed on `main`. `pan backlog write-sequence <file>` is how the sequencer agent writes it: it validates the file's fields (`issue`, `rank`, `size`, `importance`, `score`, `condition`, `dependsOn`, `why`, `gate`, `planning`), commits and pushes; see [Pipeline commands](/cli/pipeline-commands) for the full command. Never hand-edit the file.
 
@@ -180,7 +180,7 @@ The loop and the sequencer each keep their state in a few plain files under the 
 
 ## Known limits
 
-- The loop's author gate names fixed GitHub logins: it acts only on issues whose author is `eltmon` (the Overdeck maintainer) or `panopticon-agent[bot]`, or that are assigned to `eltmon`. On any other repo or account the loop skips your issues, and the current GitHub App bot (`overdeck-agent[bot]`) does not pass it either. See [issue #5544](https://github.com/eltmon/overdeck/issues/5544).
+- The loop's author gate names fixed GitHub logins: it acts only on issues whose author is `eltmon` (the Overdeck maintainer) or the Overdeck GitHub App bot `overdeck-agent[bot]`, or that are assigned to `eltmon`. On any other repo or account the loop skips your issues. See [issue #5544](https://github.com/eltmon/overdeck/issues/5544).
 - The Backlog page and its automatic pass read the sequence from the dashboard server's working directory, the Overdeck checkout or install it runs from. There is no project picker yet, and a pass ranks only issues whose id starts with `PAN-` (Overdeck's own tracker), so on any other project the sequencer has nothing to rank.
 - The agent cap (`roles.flywheel.maxAgents`) and the pickup rule are applied by the loop's own instructions; `pan start` checks neither on its own.
 - There is one Flywheel conversation per Overdeck install, `conv-flywheel`.

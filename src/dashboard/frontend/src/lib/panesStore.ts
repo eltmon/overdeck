@@ -34,6 +34,7 @@ export type PaneType =
   | 'browser'
   | 'editor'
   | 'code'
+  | 'wiki'
 
 export interface WorkspacePane {
   paneId: PaneId
@@ -90,6 +91,20 @@ export interface WorkspacePane {
   explorerRevealLine?: number
   explorerRevealColumn?: number
   explorerRevealNonce?: number
+  // code pane: the view shown; absent = the file's default (PAN-6389)
+  explorerView?: 'edit' | 'preview'
+  // code pane: the heading slug the Preview scrolls to; explorerRevealNonce re-triggers it (PAN-6389)
+  explorerRevealSlug?: string
+  // wiki pane (PAN-6388): the wiki's explorer root, its folder inside that root, the page shown
+  wikiRootId?: string
+  wikiBasePath?: string
+  wikiKind?: 'karpathy' | 'okf'
+  // true when the wiki is the project's configured OKF bundle (PAN-6405)
+  wikiBundle?: boolean
+  wikiPath?: string
+  // heading to scroll to; the nonce re-triggers the same heading
+  wikiFragment?: string
+  wikiNonce?: number
 }
 
 /** Fields a caller supplies when opening a pane; paneId/createdAt are generated. */
@@ -186,6 +201,11 @@ function readStoredPanes(workspaceId: WorkspaceId): WorkspacePane[] | null {
   }
   if (!Array.isArray(parsed)) return null
   return parsed.filter(isValidPane)
+}
+
+/** One stored pane of a deck, read straight from localStorage without loading the deck (PAN-6387). */
+export function readStoredPane(workspaceId: WorkspaceId, paneId: PaneId): WorkspacePane | null {
+  return readStoredPanes(workspaceId)?.find((p) => p.paneId === paneId) ?? null
 }
 
 function readActive(workspaceId: WorkspaceId): PaneId | null {
@@ -382,6 +402,7 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
     // conversation or an issue key on that owner (PAN-6038 D-11); floating ones
     // are exempt — several are legitimate.
     // Explorer panes key on their root, code panes on (root, path) (PAN-5186).
+    // Wiki panes key on (root, base path): one tab per wiki (PAN-6388 D4).
     const SINGLETON_TYPES: PaneType[] = ['commits', 'plan', 'docs']
     const existingPanes = get().panesByWorkspace[workspaceId] ?? []
     const dup = existingPanes.find(
@@ -391,6 +412,8 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
         (SINGLETON_TYPES.includes(spec.paneType) && p.paneType === spec.paneType && p.issueId === spec.issueId) ||
         (spec.paneType === 'browser' && p.paneType === 'browser' && !spec.browserPinnedTab && !p.browserPinnedTab &&
           sameOwnedBrowser(spec.browserOwner, p.browserOwner)) ||
+        (spec.paneType === 'wiki' && p.paneType === 'wiki' && !!spec.wikiRootId &&
+          p.wikiRootId === spec.wikiRootId && (p.wikiBasePath ?? '') === (spec.wikiBasePath ?? '')) ||
         (spec.paneType === 'files' && p.paneType === 'files' && !!spec.explorerRootId && p.explorerRootId === spec.explorerRootId) ||
         (spec.paneType === 'code' && p.paneType === 'code' && !!spec.explorerRootId && !!spec.explorerPath &&
           p.explorerRootId === spec.explorerRootId && p.explorerPath === spec.explorerPath),
@@ -500,13 +523,18 @@ export function sameOwnedBrowser(left: BrowserTabOwner | undefined, right: Brows
  * Opens a browser pane for an owner in a deck, or focuses the one already open for that
  * conversation or issue (PAN-6038 D-11). Returns the pane id.
  */
-export function openBrowserPane(deckKey: WorkspaceId, owner: BrowserTabOwner, url?: string): PaneId {
-  return usePanesStore.getState().addPane(deckKey, {
+/** PAN-6047: `tabId` shows that tab of the owner (one opened on its machine, D-24), in the owner's pane when one is open. */
+export function openBrowserPane(deckKey: WorkspaceId, owner: BrowserTabOwner, url?: string, tabId?: string): PaneId {
+  const store = usePanesStore.getState()
+  const paneId = store.addPane(deckKey, {
     paneType: 'browser',
     label: 'Browser',
     browserOwner: owner,
     ...(url ? { browserInitialUrl: url } : {}),
+    ...(tabId ? { browserTabId: tabId } : {}),
   })
+  if (tabId) store.updatePane(deckKey, paneId, { browserTabId: tabId })
+  return paneId
 }
 
 // ─── Selectors ──────────────────────────────────────────────────────────────────

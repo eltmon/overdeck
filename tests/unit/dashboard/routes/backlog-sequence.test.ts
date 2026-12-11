@@ -20,6 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   loadIssueStatesForProject: vi.fn(),
   execFile: vi.fn(),
+  isFlywheelAutoPickupBacklog: vi.fn(() => false),
 }));
 
 // Tripwire: the route must not derive per-issue FR-6 state. If the import and
@@ -50,7 +51,7 @@ vi.mock('../../../../src/lib/backlog/label-ops.js', () => ({
   applyIssueObjectionLabel: vi.fn(), removeIssueObjectionLabel: vi.fn(),
 }));
 vi.mock('../../../../src/lib/overdeck/control-settings.js', () => ({
-  isFlywheelAutoPickupBacklog: () => false,
+  isFlywheelAutoPickupBacklog: () => mocks.isFlywheelAutoPickupBacklog(),
 }));
 
 vi.mock('node:child_process', async (importOriginal) => ({
@@ -87,7 +88,7 @@ function writeSequence(root: string, issues: string[]): void {
   );
 }
 
-async function requestSequence(): Promise<{ status: number; body: { nodes: Array<Record<string, unknown>> } }> {
+async function requestSequence(): Promise<{ status: number; body: { nodes: Array<Record<string, unknown>>; autoPickupBacklog?: unknown } }> {
   const request = HttpServerRequest.fromWeb(new Request('http://localhost/api/backlog/sequence'));
   const response = await Effect.runPromise(
     Effect.scoped(
@@ -109,6 +110,7 @@ describe('GET /api/backlog/sequence', () => {
     cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(projectRoot);
     mocks.loadIssueStatesForProject.mockReset();
     mocks.execFile.mockReset();
+    mocks.isFlywheelAutoPickupBacklog.mockReset().mockReturnValue(false);
   });
 
   afterEach(() => {
@@ -163,5 +165,21 @@ describe('GET /api/backlog/sequence', () => {
     expect(mocks.loadIssueStatesForProject).not.toHaveBeenCalled();
     const gitCalls = mocks.execFile.mock.calls.filter((call) => call[0] === 'git');
     expect(gitCalls).toEqual([]);
+  });
+
+  it('returns autoPickupBacklog', async () => {
+    writeSequence(projectRoot, ['PAN-1']);
+    mocks.isFlywheelAutoPickupBacklog.mockReturnValue(true);
+    expect((await requestSequence()).body.autoPickupBacklog).toBe(true);
+
+    mocks.isFlywheelAutoPickupBacklog.mockReturnValue(false);
+    expect((await requestSequence()).body.autoPickupBacklog).toBe(false);
+
+    // With no sequence.md the empty response carries the field too.
+    rmSync(join(projectRoot, '.pan'), { recursive: true, force: true });
+    mocks.isFlywheelAutoPickupBacklog.mockReturnValue(true);
+    const empty = await requestSequence();
+    expect(empty.body.nodes).toEqual([]);
+    expect(empty.body.autoPickupBacklog).toBe(true);
   });
 });

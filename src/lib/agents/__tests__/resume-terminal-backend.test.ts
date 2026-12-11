@@ -34,7 +34,10 @@ const mocks = vi.hoisted(() => ({
   findRuntimePid: vi.fn(async () => null as number | null | 'indeterminate'),
   queryTmuxSession: vi.fn(async () => 'missing' as 'exists' | 'missing' | 'error'),
   markConversationRunning: vi.fn(),
+  ensureOnCurrentClaudeAccount: vi.fn(async (..._args: unknown[]) => ({ outcome: 'not-stranded' } as { outcome: string; error?: string })),
 }));
+
+vi.mock('../../claude-account-use.js', () => ({ ensureOnCurrentClaudeAccount: mocks.ensureOnCurrentClaudeAccount }));
 
 vi.mock('../../overdeck/conversations.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../overdeck/conversations.js')>();
@@ -161,6 +164,7 @@ beforeEach(() => {
   mocks.queryTmuxSession.mockResolvedValue('missing');
   mocks.deliverAgentMessage.mockResolvedValue({ ok: true, path: 'herdr' });
   mocks.waitForPromptReady.mockResolvedValue(true);
+  mocks.ensureOnCurrentClaudeAccount.mockReset().mockResolvedValue({ outcome: 'not-stranded' });
   // clearAllMocks keeps queued *Once values; drop them so no test leaks into the next.
   mocks.resolveHarness.mockReset().mockResolvedValue('claude-code');
   mocks.deliverInitialPromptWithRetry.mockReset().mockResolvedValue({ ok: true });
@@ -364,6 +368,53 @@ describe('resumeAgent on a Herdr host (review of #3992)', () => {
     expect(herdr.closes).toHaveLength(0);
     expect(tmux.closes).toHaveLength(0);
     expect(mocks.tmuxKillSession).not.toHaveBeenCalled();
+  });
+
+  describe('PAN-6360 trigger 3 (pipeline resume)', () => {
+    function liveHealthyAgent(agentId: string): void {
+      mocks.host = 'herdr';
+      writeStoppedAgent(agentId, 'tmux', 'running');
+      mocks.tmuxSessionExists.mockReturnValue(Effect.succeed(true));
+      mocks.queryTmuxSession.mockResolvedValue('exists');
+      mocks.tmuxListPaneValues.mockResolvedValue(['4242\t0']);
+      mocks.findRuntimePid.mockResolvedValue(4243);
+    }
+
+    it('moves a live stranded pane instead of refusing it as healthy, then delivers the message', async () => {
+      const agentId = 'agent-pan-6360-resume-stranded';
+      liveHealthyAgent(agentId);
+      mocks.ensureOnCurrentClaudeAccount.mockResolvedValue({ outcome: 'moved' });
+
+      const result = await resumeAgent(agentId, 'continue the review');
+
+      expect(mocks.ensureOnCurrentClaudeAccount).toHaveBeenCalledWith(agentId, 'resume');
+      expect(result).toEqual({ success: true, messageDelivered: true });
+      expect(mocks.deliverAgentMessage).toHaveBeenCalledWith(agentId, 'continue the review', 'resumeAgent:account-move');
+      // The move is the dashboard's; this resume launches nothing itself.
+      expect(herdr.starts).toHaveLength(0);
+      expect(tmux.starts).toHaveLength(0);
+    });
+
+    it('a failed move fails the resume with its error and delivers nothing', async () => {
+      const agentId = 'agent-pan-6360-resume-stranded-fail';
+      liveHealthyAgent(agentId);
+      mocks.ensureOnCurrentClaudeAccount.mockResolvedValue({ outcome: 'failed', error: 'Restart failed' });
+
+      const result = await resumeAgent(agentId, 'continue');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('moving it to the current Claude account failed: Restart failed');
+      expect(mocks.deliverAgentMessage).not.toHaveBeenCalled();
+    });
+
+    it('a healthy pane that is not stranded is still refused as before', async () => {
+      const agentId = 'agent-pan-6360-resume-current';
+      liveHealthyAgent(agentId);
+
+      const result = await resumeAgent(agentId);
+
+      expect(result.error).toMatch(/appears healthy/);
+    });
   });
 });
 

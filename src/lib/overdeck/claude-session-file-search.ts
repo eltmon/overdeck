@@ -2,7 +2,7 @@
  * By-id search for Claude Code transcripts under ~/.claude/projects/.
  *
  * Claude keys session files by the cwd AT RUNTIME, so when a repo directory is
- * renamed (e.g. Projects/panopticon-cli → Projects/overdeck) a conversation's
+ * renamed (e.g. a checkout folder renamed after the product rename) a conversation's
  * recorded cwd goes stale and the deterministic sessionFilePath(cwd, id)
  * points at a dir that no longer exists, while the JSONL itself lives under
  * the new encoded dir. A by-id search recovers it. It also resolves palette

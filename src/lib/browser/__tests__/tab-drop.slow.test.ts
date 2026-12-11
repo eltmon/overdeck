@@ -61,6 +61,7 @@ describe('dropping files against real Chromium (PAN-6039, CP-D)', () => {
             return context;
           },
           closeContext: (profileId) => pool.closeContext(profileId),
+          scratchPage: (options) => pool.scratchPage(options),
           close: () => pool.close(),
         };
       },

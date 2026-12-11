@@ -35,15 +35,23 @@ import { OpenRouterServiceLive } from './services/openrouter-service.js';
 import { PanOpenLive } from './services/open.js';
 import { layer as ServerBrowserLive } from '../../lib/browser/server-browser.js';
 import { layer as BrowserProfilesBaseLive } from '../../lib/browser/profiles.js';
+import { layer as BrowserCookieImportBaseLive } from '../../lib/browser/cookie-import/service.js';
+import { layer as BrowserExtensionsBaseLive } from '../../lib/browser/extensions/service.js';
+import { layer as BrowserPasswordsLive } from '../../lib/browser/passwords/service.js';
 import { setupTerminalWebSocket } from './ws-terminal.js';
 import { setupLinkedWebSocket } from './ws-linked.js';
 import { setupForwardWebSocket } from './ws-forward.js';
+import { setupBrowserTunnelWebSocket } from './ws-browser-tunnel.js';
+import { setupBrowserDeviceTunnelWebSocket } from './ws-browser-device-tunnel.js';
+import { setupBrowserDesktopTunnelWebSocket } from './ws-browser-desktop-tunnel.js';
+import { setupBrowserBridgeWebSocket } from './ws-browser-bridge.js';
 import { knowledgeViewerRouteLayer, setupKnowledgeViewerProxy } from './routes/knowledge-viewer.js';
 import { setupVoiceWebSocket } from './ws-voice.js';
 import { setupAutoPresoWebSocket } from './ws-autopreso.js';
 import { installChannelListener } from './channel-listener.js';
 import { installAgentApiSocket } from './agent-api-socket.js';
 import { plainHttpNavigationGuard } from './plain-http-guard.js';
+import { formerProjectKeyRedirectResponse } from './former-project-key-redirect.js';
 import { recordPairingExchangeFailure, takePairingById } from './pairing-credentials.js';
 import { currentApprovalService } from './services/directory-approval.js';
 import { getOverdeckVersion } from './routes/misc/shared.js';
@@ -68,6 +76,7 @@ import { selfLanesRouteLayer } from './routes/self-lanes.js'
 import { selfWorkersRouteLayer } from './routes/self-workers.js'
 import { selfWorkflowRouteLayer } from './routes/self-workflow.js'
 import { selfRequestsRouteLayer } from './routes/self-requests.js'
+import { botTasksRouteLayer } from './routes/bot-tasks.js'
 import { selfPullRequestsRouteLayer } from './routes/self-pull-requests.js'
 import { selfMemoryRouteLayer } from './routes/self-memory.js'
 import { agentRequestsRouteLayer } from './routes/agent-requests.js'
@@ -115,6 +124,7 @@ import { pushRouteLayer } from './routes/push.js'
 import { tailscaleRouteLayer } from './routes/tailscale.js'
 import { accessTokensRouteLayer } from './routes/access-tokens.js'
 import { mcpRouteLayer } from './routes/mcp.js'
+import { botTaskFileRouteLayer } from './routes/bot-task-file.js'
 import { mcpOAuthRouteLayer } from './routes/mcp-oauth.js'
 import { mcpOAuthAdminRouteLayer } from './routes/mcp-oauth-admin.js'
 import { mcpPublicRouteLayer } from './routes/mcp-public.js';
@@ -130,12 +140,24 @@ import { computerUseRouteLayer } from './routes/computer-use.js'
 import { agentIsolationRouteLayer } from './routes/agent-isolation.js'
 import { browserRouteLayer } from './routes/browser.js'
 import { browserAgentRouteLayer } from './routes/browser-agent.js'
+import { browserDevServersRouteLayer } from './routes/browser-dev-servers.js'
+import { machinesDevServersRouteLayer } from './routes/machines-dev-servers.js'
+import { browserAgentObserveRouteLayer } from './routes/browser-agent-observe.js'
+import { browserAgentExtensionsRouteLayer } from './routes/browser-agent-extensions.js'
 import { browserProfilesRouteLayer } from './routes/browser-profiles.js'
+import { browserCookieImportRouteLayer } from './routes/browser-cookie-import.js'
+import { browserExtensionsRouteLayer } from './routes/browser-extensions.js'
+import { browserPasswordsRouteLayer } from './routes/browser-passwords.js'
+import { browserPasswordImportRouteLayer } from './routes/browser-password-import.js'
 import { browserSitesRouteLayer } from './routes/browser-sites.js'
 import { browserHistoryRouteLayer } from './routes/browser-history.js'
 import { browserDownloadsRouteLayer } from './routes/browser-downloads.js'
 import { browserDropRouteLayer } from './routes/browser-drop.js'
+import { browserCapturesRouteLayer } from './routes/browser-captures.js'
+import { browserDocumentsRouteLayer } from './routes/browser-documents.js'
 import { browserStreamRouteLayer } from './routes/browser-stream.js'
+import { browserDevToolsRouteLayer } from './routes/browser-devtools.js'
+import { browserExtensionSurfaceRouteLayer } from './routes/browser-extension-surface.js'
 import { browserDesignRouteLayer } from './routes/browser-design.js'
 import { colorThemesRouteLayer } from './routes/color-themes.js'
 import { vaultRouteLayer } from './routes/vault.js'
@@ -178,6 +200,7 @@ import { cliproxyRouteLayer } from './routes/cliproxy.js';
 import { githubQuotaRouteLayer } from './routes/github-quota.js';
 import { planUsageRouteLayer } from './routes/plan-usage.js';
 import { planUsageAccountsRouteLayer } from './routes/plan-usage-accounts.js';
+import { claudeAccountSessionsRouteLayer } from './routes/claude-account-sessions.js';
 import { planUsageCreditsRouteLayer } from './routes/plan-usage-credits.js';
 import { planUsageReadoutsRouteLayer } from './routes/plan-usage-readouts.js';
 import { planUsageSetupRouteLayer } from './routes/plan-usage-setup.js';
@@ -185,6 +208,7 @@ import { githubIdentitiesRouteLayer } from './routes/github-identities.js';
 import { diskAlertRouteLayer } from './routes/disk-alert.js';
 import { backendRestartRecoveryRouteLayer } from './routes/backend-restart-recovery.js';
 import { usageLimitHoldRouteLayer } from './routes/usage-limit-hold.js';
+import { notificationsRouteLayer } from './routes/notifications.js';
 import { shutdownRouteLayer } from './routes/shutdown.js';
 import { harnessAutoUpdateRouteLayer } from './routes/harness-auto-update.js';
 import { telemetryClientConfigRouteLayer } from './routes/telemetry-client-config.js';
@@ -234,6 +258,10 @@ export function installRawNodeHandlers(nodeServer: NodeServer): void {
   setupTerminalWebSocket(nodeServer);
   setupLinkedWebSocket(nodeServer);
   setupForwardWebSocket(nodeServer);
+  setupBrowserTunnelWebSocket(nodeServer); // PAN-6047
+  setupBrowserDeviceTunnelWebSocket(nodeServer); // PAN-6051
+  setupBrowserDesktopTunnelWebSocket(nodeServer); // PAN-6050
+  setupBrowserBridgeWebSocket(nodeServer); // PAN-6047
   setupKnowledgeViewerProxy(nodeServer);
   setupVoiceWebSocket(nodeServer);
   setupAutoPresoWebSocket(nodeServer);
@@ -402,6 +430,10 @@ const staticRouteLayer = HttpRouter.add(
         return HttpServerResponse.text('Not Found', { status: 404 });
       }
 
+      // PAN-6230: a page load under a former project key redirects to the current key.
+      const formerKey = yield* formerProjectKeyRedirectResponse(url.value.pathname, url.value.search);
+      if (formerKey) return formerKey;
+
       // SPA fallback: serve index.html for client-side routes
       const indexPath = pathService.resolve(staticRoot, 'index.html');
       const indexInfo = yield* fileSystem
@@ -468,6 +500,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   selfLanesRouteLayer,
   selfWorkflowRouteLayer,
   selfRequestsRouteLayer,
+  botTasksRouteLayer,
   selfPullRequestsRouteLayer,
   selfMemoryRouteLayer,
   agentRequestsRouteLayer,
@@ -489,12 +522,24 @@ export const makeRoutesLayer = Layer.mergeAll(
   agentIsolationRouteLayer,
   browserRouteLayer,
   browserAgentRouteLayer,
+  browserDevServersRouteLayer, // PAN-6047
+  machinesDevServersRouteLayer, // PAN-6047
+  browserAgentObserveRouteLayer, // PAN-6043
+  browserAgentExtensionsRouteLayer, // PAN-6048
   browserProfilesRouteLayer, // PAN-6044
+  browserCookieImportRouteLayer, // PAN-6045
+  browserExtensionsRouteLayer, // PAN-6048
+  browserPasswordsRouteLayer, // PAN-6046
+  browserPasswordImportRouteLayer, // PAN-6046
   browserSitesRouteLayer, // PAN-6044
   browserHistoryRouteLayer, // PAN-6039
   browserDownloadsRouteLayer, // PAN-6039
   browserDropRouteLayer, // PAN-6039
+  browserCapturesRouteLayer, // PAN-6052
+  browserDocumentsRouteLayer, // PAN-6052
   browserStreamRouteLayer,
+  browserDevToolsRouteLayer, // PAN-6049
+  browserExtensionSurfaceRouteLayer, // PAN-6048
   browserDesignRouteLayer,
   colorThemesRouteLayer,
   vaultRouteLayer,
@@ -537,6 +582,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   githubQuotaRouteLayer,
   planUsageRouteLayer,
   planUsageAccountsRouteLayer,
+  claudeAccountSessionsRouteLayer,
   planUsageCreditsRouteLayer,
   planUsageReadoutsRouteLayer,
   planUsageSetupRouteLayer,
@@ -544,6 +590,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   diskAlertRouteLayer,
   backendRestartRecoveryRouteLayer,
   usageLimitHoldRouteLayer,
+  notificationsRouteLayer,
   shutdownRouteLayer,
   harnessAutoUpdateRouteLayer,
   telemetryClientConfigRouteLayer,
@@ -607,6 +654,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   tailscaleRouteLayer,
   accessTokensRouteLayer,
   mcpRouteLayer,
+  botTaskFileRouteLayer,
   mcpOAuthRouteLayer,
   mcpOAuthAdminRouteLayer,
   mcpPublicRouteLayer,
@@ -654,6 +702,12 @@ const IssueLifecycleServiceLive = IssueLifecycleLive.pipe(
 
 // PAN-6044: BrowserProfiles reads the same ServerBrowser instance (layers are memoized).
 const BrowserProfilesLive = BrowserProfilesBaseLive.pipe(Layer.provide(ServerBrowserLive));
+// PAN-6045: cookie import over the same host and profiles.
+const BrowserCookieImportLive = BrowserCookieImportBaseLive.pipe(
+  Layer.provide(Layer.mergeAll(ServerBrowserLive, BrowserProfilesLive)),
+);
+// PAN-6048: browser extensions over the same host and profiles.
+const BrowserExtensionsLive = BrowserExtensionsBaseLive.pipe(Layer.provide(Layer.mergeAll(ServerBrowserLive, BrowserProfilesLive)));
 
 const DomainServicesLive = Layer.mergeAll(
   ReadModelWithOverdeckLive,
@@ -669,6 +723,9 @@ const DomainServicesLive = Layer.mergeAll(
   OverdeckCostResolverLive,
   ServerBrowserLive, // PAN-6037: browser host; construction never launches Chromium
   BrowserProfilesLive, // PAN-6044: browser profiles over the host
+  BrowserCookieImportLive, // PAN-6045: cookie import from installed browsers and JSON files
+  BrowserExtensionsLive, // PAN-6048: Manifest V3 extensions in browser profiles
+  BrowserPasswordsLive, // PAN-6046: saved passwords; construction touches no key store
 );
 
 // ─── Full server layer ────────────────────────────────────────────────────────

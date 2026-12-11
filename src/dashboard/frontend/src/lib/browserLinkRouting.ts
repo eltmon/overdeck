@@ -1,4 +1,7 @@
-/** Routes transcript and terminal web links into Overdeck's browser or the system browser (PAN-6039, D-17). */
+/**
+ * Routes transcript and terminal web links into Overdeck's browser or the system browser (PAN-6039,
+ * D-17), and links the OS opens with the desktop app as the default browser (PAN-6050 D-17).
+ */
 import type { BrowserOpenLinksIn, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts'
 
 import { sameBrowserTabOwner } from '@overdeck/contracts'
@@ -54,7 +57,8 @@ async function openSystem(url: string): Promise<void> {
 
 const DEFAULT_DEPS: BrowserLinkRoutingDeps = { readOpenLinksIn, listOwnerTabs, openBrowserTab, openSystem }
 
-function ownerPane(deckKey: string, owner: BrowserTabOwner): WorkspacePane | undefined {
+/** The deck's browser pane that shows `owner`'s tabs (not a pinned-tab pane), if any. */
+export function ownerPane(deckKey: string, owner: BrowserTabOwner): WorkspacePane | undefined {
   return (usePanesStore.getState().panesByWorkspace[deckKey] ?? []).find(
     (pane) => pane.paneType === 'browser' && !pane.browserPinnedTab && sameBrowserTabOwner(pane.browserOwner ?? { kind: 'floating' }, owner),
   )
@@ -106,5 +110,42 @@ export async function routeBrowserLink(
   }
 
   input.deck.openBrowserBeside({ owner: input.owner, url })
+  return true
+}
+
+const desktopWebLinkUrl = (url: string): string | null => {
+  try {
+    const parsed = new URL(url)
+    return ['http:', 'https:', 'file:'].includes(parsed.protocol) ? parsed.href : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * PAN-6050 D-17: a link macOS opened with the desktop app opens as a host tab: in the shown
+ * browser pane (its owner) when the active pane is one, else as a floating tab beside the active
+ * pane. Returns false for a URL that is not http(s) or file.
+ */
+export async function openDesktopWebLink(
+  url: string,
+  deck: (BrowserLinkDeck & { readonly activePaneId: string | null }) | null,
+  deps: Pick<BrowserLinkRoutingDeps, 'openBrowserTab'> = DEFAULT_DEPS,
+): Promise<boolean> {
+  const href = desktopWebLinkUrl(url)
+  if (href === null) return false
+  const floating: BrowserTabOwner = { kind: 'floating' }
+  if (!deck) {
+    await deps.openBrowserTab({ owner: floating, url: href })
+    return true
+  }
+  const active = (usePanesStore.getState().panesByWorkspace[deck.deckKey] ?? []).find((pane) => pane.paneId === deck.activePaneId)
+  if (active?.paneType === 'browser' && !active.browserPinnedTab) {
+    const opened = await deps.openBrowserTab({ owner: active.browserOwner ?? floating, url: href })
+    usePanesStore.getState().updatePane(deck.deckKey, active.paneId, { browserTabId: opened.tabId })
+    deck.revealPane?.(active.paneId)
+    return true
+  }
+  deck.openBrowserBeside({ owner: floating, url: href })
   return true
 }

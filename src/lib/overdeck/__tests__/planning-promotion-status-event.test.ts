@@ -114,6 +114,7 @@ vi.mock('../issue-reads.js', () => ({
 }));
 
 import { getAgentState } from '../../agents.js';
+import { isAlive } from '../../agents/liveness.js';
 import { saveAgentStateAndEmitEvent } from '../../../dashboard/server/services/agent-projection.js';
 import { readPipelineJournal } from '../../cloister/pipeline-journal.js';
 import { recordPlanningFinalized } from '../../planning/planner-handoff.js';
@@ -431,6 +432,63 @@ describe('completePlanningForIssue status event (PAN-3338)', () => {
     }
   });
 
+  // PAN-6320: the operator or the Flywheel started the work agent before
+  // finalize's auto-start reached the start gate. The gate's 409 says the
+  // record is running: no retry, no planning.failed, no stall on the board.
+  it('stands down, without a failure or a retry, when the start gate says the work agent is already running', async () => {
+    const { workspacePath } = createWorkspace();
+    const originalFetch = global.fetch;
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      error: 'Agent agent-pan-3230 is already running. Use \'pan tell\' to message it.',
+      lifecycle: { agentId: 'agent-pan-3230', agentStatus: 'running', hasLivePane: true, canStartFresh: false },
+    }), { status: 409 }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    try {
+      const deps = serviceDependencies();
+      deps.body = { noPrd: false, skipKill: false, autoSpawn: true };
+
+      const response = await completePlanningForIssue(deps);
+
+      expect(response.status).toBe(200);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const body = responseJson(response as never);
+      expect(body).toMatchObject({ workAgentSkipReason: 'already-running', message: 'Planning complete; a work agent is already running for this issue' });
+      const entries = readPipelineJournal(workspacePath).filter((entry) => entry.type.startsWith('handoff.'));
+      expect(entries.map((entry) => entry.type)).toEqual(['handoff.requested', 'handoff.abandoned']);
+      expect(entries[1]).toMatchObject({ data: { outcome: 'stood-down' } });
+      const appended = deps.eventStore.append.mock.calls.map((call) => (call as unknown as [{ type: string }])[0].type);
+      expect(appended).not.toContain('planning.failed');
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  // PAN-6320: a live pane with no running record is deferred to deacon-lite,
+  // which retries after the finalize response is sent.
+  it('defers a live-pane start-gate refusal to deacon-lite instead of failing it', async () => {
+    const { workspacePath } = createWorkspace();
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn(async () => new Response(JSON.stringify({
+      error: 'Agent agent-pan-3230 cannot start fresh: its pane is still live (no agent record).',
+      lifecycle: { agentId: 'agent-pan-3230', agentStatus: 'unknown', hasLivePane: true, canStartFresh: false },
+    }), { status: 409 })) as unknown as typeof fetch;
+    try {
+      const deps = serviceDependencies();
+      deps.body = { noPrd: false, skipKill: false, autoSpawn: true };
+
+      const response = await completePlanningForIssue(deps);
+
+      expect(responseJson(response as never)).toMatchObject({ workAgentSkipReason: 'start-blocked', workAgentDeferred: true });
+      const entries = readPipelineJournal(workspacePath).filter((entry) => entry.type.startsWith('handoff.'));
+      expect(entries.map((entry) => entry.type)).toEqual(['handoff.requested', 'handoff.deferred']);
+      expect(entries[1]).toMatchObject({ data: { reason: 'start-blocked' } });
+      const appended = deps.eventStore.append.mock.calls.map((call) => (call as unknown as [{ type: string }])[0].type);
+      expect(appended).not.toContain('planning.failed');
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
   /**
    * [correctness] review finding — the deferred-kill path (autoSpawn:false,
    * skipKill:false) kills the session 1.5s after the HTTP response, outside
@@ -559,5 +617,48 @@ describe('completePlanningForIssue planned label (PAN-3953)', () => {
 
     expect(response.status).toBe(422);
     expect(deps.lifecycle.addLabel).not.toHaveBeenCalled();
+  });
+});
+
+// PAN-6320: "work agent already running" skips the reset to Planned. An
+// indeterminate probe counts as running only when the work agent's own record
+// says starting or running.
+describe('completePlanningForIssue work-agent-already-running check (PAN-6320)', () => {
+  const planningRecord = () => testState.agentState;
+  beforeEach(() => {
+    vi.mocked(isAlive).mockImplementation(async (agentId: string) => (agentId === 'agent-pan-3230'
+      ? { alive: false, reason: 'runtime-indeterminate' }
+      : { alive: false, reason: 'no-session' }));
+  });
+  afterEach(() => {
+    // Put back the file-level mocks' implementations for any later describe.
+    vi.mocked(isAlive).mockImplementation(async () => ({ alive: false, reason: 'no-session' }));
+    vi.mocked(getAgentState).mockImplementation((() => testState.agentState) as never);
+  });
+
+  it('resets the issue to Planned when the probe is indeterminate and no work-agent record exists', async () => {
+    createWorkspace();
+    vi.mocked(getAgentState).mockImplementation(((id: string) => (id === 'agent-pan-3230' ? null : planningRecord())) as never);
+    const deps = serviceDependencies();
+
+    const response = await completePlanningForIssue(deps);
+
+    expect(response.status).toBe(200);
+    expect(responseJson(response as never)['newState']).toBe('Planned');
+    expect(deps.lifecycle.removeLabel).toHaveBeenCalledWith('PAN-3230', 'planning');
+  });
+
+  it('skips the reset when the probe is indeterminate and the work-agent record says running', async () => {
+    createWorkspace();
+    vi.mocked(getAgentState).mockImplementation(((id: string) => (id === 'agent-pan-3230'
+      ? { id, issueId: 'PAN-3230', workspace: '/tmp/x', role: 'work', model: 'test-model', status: 'running', startedAt: '2026-08-01T00:00:00.000Z' }
+      : planningRecord())) as never);
+    const deps = serviceDependencies();
+
+    const response = await completePlanningForIssue(deps);
+
+    expect(response.status).toBe(200);
+    expect(responseJson(response as never)['newState']).toBe('Skipped (already in progress)');
+    expect(deps.lifecycle.removeLabel).not.toHaveBeenCalled();
   });
 });

@@ -48,12 +48,15 @@ const VALID_INPUTS: ReadonlyArray<Record<string, unknown>> = [
   { type: "reload", ignoreCache: true },
   { type: "selectMenu", id: "select-1", index: 0 },
   { type: "externalApp", id: "app-1", open: false },
+  // PAN-6051 (P15): the phone's editable probe.
+  { type: "probe", x: 1, y: 2 },
 ]
 
 const INVALID_INPUTS: ReadonlyArray<[string, unknown]> = [
   ["text over the limit", { type: "text", text: "x".repeat(BROWSER_STREAM_TEXT_LIMIT + 1) }],
   ["empty text", { type: "text", text: "" }],
-  ["unknown type", { type: "probe", x: 1, y: 1 }],
+  ["unknown type", { type: "teleport", x: 1, y: 1 }],
+  ["probe without a finite point", { type: "probe", x: Number.POSITIVE_INFINITY, y: 1 }],
   ["no type", { accept: true }],
   [
     "mouse modifiers 16",
@@ -80,6 +83,7 @@ const snapshot = {
   tabId: "tab-1",
   owner: { kind: "conversation", name: "conv-browser" },
   profileId: "default",
+  executionHost: { kind: "local" },
   navStatus: { _tag: "Success", url: "https://example.com/", title: "Example" },
   lifecycle: { _tag: "Live" },
   canGoBack: false,
@@ -144,6 +148,7 @@ const OUTPUTS: ReadonlyArray<Record<string, unknown>> = [
   { type: "stats", latencyMs: 42 },
   { type: "pointer", phase: "move", x: 120.5, y: 40, sequence: 1 },
   { type: "pointer", phase: "click", x: 0, y: 0, sequence: 2 },
+  { type: "probe", x: 12.5, y: 40, editable: true },
   {
     type: "unavailable",
     reason: "engine_not_installed",
@@ -185,6 +190,7 @@ describe("BrowserStreamInput", () => {
         "stopLoading",
         "selectMenu",
         "externalApp",
+        "probe",
       ]),
     )
   })

@@ -16,13 +16,28 @@ const defaultManifestOutputPath = join(
   'composer-commands.generated.ts',
 );
 
-function parseOutputPath(args) {
-  if (args.length === 0) return defaultManifestOutputPath;
-  if (args.length === 2 && args[0] === '--manifest-out' && args[1]) {
-    return resolve(projectRoot, args[1]);
-  }
-  console.error('usage: node scripts/generate-slash-commands.mjs [--manifest-out <path>]');
+function usageError() {
+  console.error('usage: node scripts/generate-slash-commands.mjs [--from-source] [--manifest-out <path>]');
   process.exit(2);
+}
+
+function parseArgs(args) {
+  let fromSource = false;
+  let manifestOutputPath = defaultManifestOutputPath;
+  let i = 0;
+  while (i < args.length) {
+    const arg = args[i];
+    if (arg === '--from-source') {
+      fromSource = true;
+      i += 1;
+    } else if (arg === '--manifest-out' && args[i + 1]) {
+      manifestOutputPath = resolve(projectRoot, args[i + 1]);
+      i += 2;
+    } else {
+      usageError();
+    }
+  }
+  return { fromSource, manifestOutputPath };
 }
 
 function portableSyntax(value) {
@@ -49,14 +64,18 @@ function renderManifestModule(entries, insertOverrides, variants) {
   ].join('\n');
 }
 
-const manifestOutputPath = parseOutputPath(process.argv.slice(2));
+const { fromSource, manifestOutputPath } = parseArgs(process.argv.slice(2));
 
-if (!existsSync(cliEntry)) {
-  console.error("dist/cli/index.js not found — run 'npm run build:cli' first");
+const sourceEntry = join(projectRoot, 'src', 'cli', 'index.ts');
+if (!fromSource && !existsSync(cliEntry)) {
+  console.error("dist/cli/index.js not found — run 'npm run build:cli' first, or pass --from-source");
   process.exit(1);
 }
 
-const result = spawnSync('node', [cliEntry, 'admin', 'commands', '--json'], {
+const registryArgs = fromSource
+  ? ['--import', 'tsx', sourceEntry, 'admin', 'commands', '--json']
+  : [cliEntry, 'admin', 'commands', '--json'];
+const result = spawnSync(fromSource ? process.execPath : 'node', registryArgs, {
   cwd: projectRoot,
   encoding: 'utf8',
 });

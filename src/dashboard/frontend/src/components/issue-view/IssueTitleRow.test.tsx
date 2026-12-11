@@ -30,27 +30,35 @@ function root(container: HTMLElement): HTMLElement {
 }
 
 describe('IssueTitleRow (PAN-5246)', () => {
-  it('renders the id, the title with its title attribute, the badge, the cost and the three slots in order', () => {
+  it('renders the id, the state badge, the cost, the actions and the trailing chrome in the meta row', () => {
     const { container } = renderRow();
 
-    const heading = screen.getByRole('heading', { name: 'A real title' });
-    expect(heading).toHaveAttribute('title', 'A real title');
-
+    const meta = root(container).querySelector<HTMLElement>('[data-row="meta"]');
+    if (!meta) throw new Error('meta row missing');
     const order = [
       screen.getByTestId('slot-leading'),
       screen.getByText('PAN-1'),
-      heading,
       screen.getByTestId('mock-badge'),
       screen.getByTestId('mock-cost'),
       screen.getByTestId('slot-actions'),
       screen.getByTestId('slot-trailing'),
     ];
-    const rowEl = root(container);
-    for (const el of order) expect(rowEl.contains(el)).toBe(true);
+    for (const el of order) expect(meta.contains(el)).toBe(true);
     for (let i = 1; i < order.length; i += 1) {
       // DOCUMENT_POSITION_FOLLOWING: order[i] comes after order[i - 1].
       expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
+    expect(meta.contains(screen.getByRole('heading', { name: 'A real title' }))).toBe(false);
+  });
+
+  it('puts the title on its own row after the meta row', () => {
+    const { container } = renderRow();
+
+    const meta = root(container).querySelector<HTMLElement>('[data-row="meta"]');
+    const heading = screen.getByRole('heading', { name: 'A real title' });
+    expect(meta?.parentElement).toBe(root(container));
+    expect(heading.parentElement).toBe(root(container));
+    expect(meta?.nextElementSibling).toBe(heading);
   });
 
   it('uses an h2 by default and an h1 when asked', () => {
@@ -70,34 +78,18 @@ describe('IssueTitleRow (PAN-5246)', () => {
     expect(screen.getByTestId('issue-title-skeleton')).toBeInTheDocument();
   });
 
-  it('wraps only when asked', () => {
-    const plain = renderRow();
-    expect(root(plain.container)).toHaveClass('h-[46px]');
-    expect(root(plain.container)).not.toHaveClass('flex-wrap');
-    plain.unmount();
-
-    const wrapped = renderRow({ wrap: true });
-    expect(root(wrapped.container)).toHaveClass('flex-wrap');
-    expect(root(wrapped.container)).not.toHaveClass('h-[46px]');
-  });
-
-  // PAN-5279: the Stage header title wraps instead of ending in an ellipsis.
+  // PAN-5279 / PAN-6327: both shells clamp the title at two lines; the full title is in its title attribute.
   const LONG = 'Merge trains restored: one MergeTrain component on the Flywheel page, the Command Deck and the issue view';
 
-  it('wrap renders the full title without truncate', () => {
-    renderRow({ wrap: true, heading: 'h1', title: LONG });
-    const heading = screen.getByRole('heading', { name: LONG });
-    expect(heading).not.toHaveClass('truncate');
-    expect(heading).toHaveClass('line-clamp-3');
-    expect(heading).toHaveClass('break-words');
-    expect(heading).toHaveAttribute('title', LONG);
-  });
-
-  it('the drawer row keeps truncate', () => {
-    renderRow({ title: LONG });
-    const heading = screen.getByRole('heading', { name: LONG });
-    expect(heading).toHaveClass('truncate');
-    expect(heading).not.toHaveClass('line-clamp-3');
-    expect(heading).toHaveAttribute('title', LONG);
+  it('clamps the title to two lines and keeps the full title in the title attribute', () => {
+    for (const heading of ['h1', 'h2'] as const) {
+      const { unmount } = renderRow({ heading, title: LONG });
+      const el = screen.getByRole('heading', { name: LONG });
+      expect(el).toHaveClass('line-clamp-2');
+      expect(el).toHaveClass('break-words');
+      expect(el).not.toHaveClass('truncate');
+      expect(el).toHaveAttribute('title', LONG);
+      unmount();
+    }
   });
 });

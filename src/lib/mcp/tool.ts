@@ -3,7 +3,11 @@
  * argument helpers the tool files use. Kept apart from `server.ts` so the tool
  * files and the server do not import each other. Also carries the visibility
  * fields (PAN-4927 W-MCP1): a tool's `scope` and `audience`, and the caller's
- * `isAgent` flag.
+ * `isAgent` flag. PAN-6304 adds `fencedForIsolated` and the caller's `isolated`
+ * flag: a tool marked this way calls only routes `isolatedAgentFence` always
+ * refuses for an isolated token, so `tools/list` drops it instead of offering
+ * a tool that can only ever answer 403. PAN-6363 adds the `bot` audience and
+ * the caller's `isBot` flag: the bot task inbox tools are listed only to a bot.
  */
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
 
@@ -16,17 +20,33 @@ export interface McpToolContext {
   scopes: readonly string[];
   /** True when the token belongs to a managed agent (`hasAgentId`, PAN-4927 D-14). */
   isAgent: boolean;
+  /** PAN-6304: true when the caller is an isolated agent token and isolation is on. */
+  isolated?: boolean;
+  /** PAN-6363 D-11: true when the token belongs to a connected bot (it carries an OAuth client id). */
+  isBot?: boolean;
 }
 
 export interface OverdeckTool {
   name: string;
+  /** Display name for catalogs and clients (PAN-6237 D-2); emitted as Tool.title and annotations.title. */
+  title: string;
   description: string;
   inputSchema: Tool['inputSchema'];
   /** The scope of the route this tool calls; tools/list hides the tool from tokens without it (PAN-4927 D-14). */
   scope: AccessTokenScope;
-  /** `'agent'`: listed only to agent tokens. */
-  audience: 'any' | 'agent';
+  /** `'agent'`: listed only to agent tokens. `'bot'`: listed only to a connected bot (PAN-6363 D-11). */
+  audience: 'any' | 'agent' | 'bot';
+  /** PAN-6244 D-C1: true when the tool reaches arbitrary web pages (the `browser_*` tools); tools/list emits it as annotations.openWorldHint. */
+  openWorld?: true;
+  /** PAN-6304: true when every route this tool calls is always refused for an isolated agent token; `tools/list` drops it for an isolated caller. */
+  fencedForIsolated?: true;
   run(args: Record<string, unknown>, ctx: McpToolContext): Promise<CallToolResult>;
+}
+
+/** PAN-6237 D-1: read scopes are read-only; every other scope may modify or delete data. */
+export function toolHints(scope: AccessTokenScope): { readOnlyHint: boolean; destructiveHint: boolean } {
+  const readOnly = scope.startsWith('read:');
+  return { readOnlyHint: readOnly, destructiveHint: !readOnly };
 }
 
 /** PAN-4927 D-12: no wait route or wait tool blocks longer than this. */

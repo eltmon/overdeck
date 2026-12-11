@@ -22,6 +22,8 @@ function itemId(item: NeedsYouItem): string {
 
 export interface HomeNeedsYouProps {
   items: readonly NeedsYouItem[]
+  /** Open an item; absent = the item opens itself (a pane window forwards it, PAN-6404). */
+  onOpen?: (item: NeedsYouItem) => void
 }
 
 /**
@@ -29,7 +31,7 @@ export interface HomeNeedsYouProps {
  * card with a row per item (id, title, kind tag, the ask, one action). It
  * renders nothing when nothing is waiting.
  */
-export const HomeNeedsYou = forwardRef<HTMLElement, HomeNeedsYouProps>(function HomeNeedsYou({ items }, ref) {
+export const HomeNeedsYou = forwardRef<HTMLElement, HomeNeedsYouProps>(function HomeNeedsYou({ items, onOpen }, ref) {
   if (items.length === 0) return null
 
   return (
@@ -70,7 +72,7 @@ export const HomeNeedsYou = forwardRef<HTMLElement, HomeNeedsYouProps>(function 
               )}
               <button
                 type="button"
-                onClick={() => item.open()}
+                onClick={() => (onOpen ? onOpen(item) : item.open())}
                 className="inline-flex h-7 items-center rounded-md border border-border bg-card px-2.5 text-[12px] text-foreground hover:bg-accent"
               >
                 {ACTION[item.kind]}

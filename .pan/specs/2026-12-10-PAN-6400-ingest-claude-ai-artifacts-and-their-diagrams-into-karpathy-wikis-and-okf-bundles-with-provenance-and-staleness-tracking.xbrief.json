@@ -1,0 +1,1478 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-10T18:20:09Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6400: Ingest claude.ai artifacts and their diagrams into Karpathy wikis and OKF bundles, with provenance and staleness tracking",
+    "updated": "2026-12-10T18:23:46.612Z"
+  },
+  "plan": {
+    "id": "pan-6400",
+    "title": "Ingest claude.ai artifacts and their diagrams into Karpathy wikis and OKF bundles, with provenance and staleness tracking",
+    "status": "running",
+    "uid": "df6f8d5c-ef79-4eb6-b88c-76bd7f7ea09e",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-10T18:20:09Z",
+    "updated": "2026-12-10T18:23:46.612Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6400",
+        "label": "PAN-6400",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6400/.pan/drafts/pan-6400.md",
+        "label": "PRD draft (.pan/drafts/pan-6400.md)",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/pan-6387-6390-strategy.md",
+        "label": "Strategy for PAN-6387/6388/6389/6390/6400",
+        "type": "doc"
+      }
+    ],
+    "tags": [
+      "wiki",
+      "knowledge",
+      "artifacts",
+      "diagrams",
+      "cli",
+      "markdown-preview"
+    ],
+    "metadata": {
+      "sizeJustification": "Snapshot, extraction, the manifest and the lint rules are one data flow that is only testable end to end, and the strategy document (D-S1) keeps this issue as one PRD; about half of the ~47 files are tests, and the items are split into small vertical slices linked only by real output-to-input or shared-file edges so a foreman can run them in waves.",
+      "canonicalFilename": "2026-12-10-PAN-6400-ingest-claude-ai-artifacts-and-their-diagrams-into-karpathy-wikis-and-okf-bundles-with-provenance-and-staleness-tracking.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A wiki built from conversations has no pictures, while claude.ai artifacts from the same work hold the diagrams. A hand pilot of one artifact cost about 6 plan-usage points because the content passed through the model, left throwaway scripts, and recorded no provenance, so nothing can tell when a diagram's source artifact has changed.",
+      "Proposal": "Deterministic TypeScript under src/lib/wiki/artifacts/, exposed as `pan wiki artifact snapshot|extract|observe|pages|gallery`: immutable snapshots under raw/artifacts/<slug>@<version>/, script extraction of inline SVG (copied), track-and-segment CSS bar charts (rebuilt SVG + JSON) and Mermaid text (source), a provenance manifest <assets>/diagrams.yaml with stable ids matched by content hash, observed live versions in raw/artifacts/live.yaml, eleven new `pan wiki lint` rules including staleness and caption-version checks, and a generated gallery page. The /wiki skill gains `/wiki ingest --artifacts` and `/wiki refresh`, fetching content first via the artifact tool's read_file with paths (saved to disk by Claude Code, no model context), then URL, then a small-model subagent behind a cost checkpoint; a model is used only for placement (pages, alt text, captions, mismatch notes). The located Markdown preview renders fenced mermaid blocks and opens images in the lightbox on click; the PAN-6388 wiki tab inherits both.",
+      "NonGoals": "- No change to sync-sources/skills/okf/ (/okf convert, /okf lint, validate.py): that is eltmon/okf#13\n- No cookie, token or session handling to download private claude.ai artifacts over HTTP\n- No extraction of charts other than the track-and-segment pattern, canvas drawings, or images referenced by URL (reported as unsupported)\n- No Claude Docs chart-block exporter: a Docs artifact is exported as HTML or Markdown and snapshotted like any other\n- No server-side Mermaid rendering and no browser needed to produce a wiki\n- No model-free placement, alt text or captions\n- No new caption syntax or figure component; the embedding is plain Markdown\n- No snapshot of the other files of a multi-file artifact (images, CSS)\n- No code change in the PAN-6388 wiki browse view; it inherits the preview changes\n- No re-export of artifacts/* from src/lib/wiki/index.ts (keeps parse5 out of the dashboard server)\n- No edits to any file under raw/artifacts/ after it is written\n- No private artifact content, real slugs or token-shaped literals in committed files",
+      "Verification": "Test role browser UAT (PRD AC-11 step 5), in an isolated Playwright profile against the branch build, with no dependence on another agent's browser session: in a scratch git repo registered with `pan project add`, build the AC-11 synthetic wiki with `pan wiki artifact` verbs, open the page from the Files tree and click Preview. The copied SVG and the rebuilt chart render as images with their caption lines; the marked mermaid fence renders as a diagram image; a click on an image opens it enlarged in the lightbox."
+    },
+    "autoDecisions": [
+      {
+        "summary": "OKF-side support (/okf convert, /okf lint, validate.py) is out of this plan",
+        "rationale": "The issue body itself moves it to eltmon/okf#13 and the okf skill is vendored; CI fails in-place edits. pan wiki lint already runs on an OKF bundle, so a bundle can carry the assets folder and manifest today."
+      },
+      {
+        "summary": "Rendering diagrams in the #6388 browse view is delivered by the preview change and verified by PAN-6388's acceptance step 7",
+        "rationale": "PAN-6388 is still open and renders pages through MarkdownTab -> ChatMarkdown with docLocation, so it inherits WI-8 with no code of its own."
+      },
+      {
+        "summary": "The artifact tool read_file with paths is the first fetch route for the user's own artifacts",
+        "rationale": "Probed during planning: Claude Code saved a 22,925-byte artifact index.html to the scratchpad, unwrapped and byte-exact, and returned only the path, which removes the main cost driver the issue names."
+      },
+      {
+        "summary": "Claude Docs charts are not exported block by block",
+        "rationale": "The Docs export tool returns a whole tab as HTML or Markdown; treating that as a snapshot reuses the same pipeline. A block exporter is a separate feature."
+      },
+      {
+        "summary": "Diagram ids stay stable across versions by matching on content hash, then title, then order",
+        "rationale": "Positional ids would shift on an insertion and attach old alt text and pages to a different picture, breaking 'refresh updates only those'."
+      },
+      {
+        "summary": "Caption versions are kept in step by lint plus `pan wiki artifact pages`",
+        "rationale": "After a refresh an unchanged diagram's manifest version moves forward while its caption still names the old version; a deterministic rewrite avoids a model call for a token change."
+      },
+      {
+        "summary": "The PRD at .pan/drafts/pan-6400.md was kept and corrected in place rather than rewritten",
+        "rationale": "It was written to the PRD standard on the same day; the planning session verified it against the merged PAN-6390 code and fixed the drifted references and four design gaps."
+      }
+    ],
+    "items": [
+      {
+        "id": "types-manifest",
+        "title": "Add artifact types and the diagrams.yaml manifest module",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:20:09Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6400",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/wiki/artifacts/types.ts",
+            "src/lib/wiki/artifacts/manifest.ts",
+            "src/lib/wiki/artifacts/__tests__/manifest.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/wiki/artifacts/__tests__/manifest.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "manifest.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-6",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "artifact-snapshot",
+            "artifact-observe",
+            "extract-svg",
+            "extract-charts",
+            "extract-mermaid",
+            "extract-run",
+            "embeddings",
+            "gallery",
+            "lint-rules"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement WI-1's types.ts (DiagramMethod, DiagramEntry, DiagramManifest, ArtifactMeta, ArtifactRef, ExtractedDiagram, Unsupported) and manifest.ts (assetsDir, galleryPath, readManifest, writeManifest, hashContent) exactly as in PRD .pan/drafts/pan-6400.md WI-1 and 'The on-disk format'. node:fs/promises only, no Effect, 'yaml' stringify/parse. writeManifest sorts by id, writes keys in the format-section order, omits undefined data. Tests: the manifest/assetsDir/hashContent tests named in WI-1. Verify first that PAN-6390 is merged (WI checkpoint at the top of the PRD)."
+        },
+        "items": [
+          {
+            "id": "types-manifest.ac1",
+            "title": "Given entries written out of id order, when writeManifest then readManifest run, then the entries come back sorted by id with keys in the format-section order and no data key on entries without data",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "types-manifest.ac2",
+            "title": "Given no diagrams.yaml, readManifest returns { version: 1, diagrams: [] }; given version 2, it rejects with 'Unsupported diagrams.yaml version'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "types-manifest.ac3",
+            "title": "Given a wiki root that has a wiki/ folder, assetsDir returns 'wiki/assets' and galleryPath returns 'wiki/diagrams.md'; without wiki/ they return 'assets' and 'diagrams.md'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "types-manifest.ac4",
+            "title": "hashContent returns 'sha256:' plus the same hex for equal string and Buffer input",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "artifact-snapshot",
+        "title": "Add immutable artifact snapshots",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:20:09Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6400",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/wiki/artifacts/snapshot.ts",
+            "src/lib/wiki/artifacts/__tests__/snapshot.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/wiki/artifacts/__tests__/snapshot.test.ts"
+          ],
+          "expected_outputs": [
+            "snapshot.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2",
+            "D3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement snapshot.ts (parseArtifactRef, snapshotDir, snapshotArtifact, readSnapshot) per PRD .pan/drafts/pan-6400.md WI-1 rules and D3: slug/version limited to [A-Za-z0-9._-]; content file named by kind; byte-identical re-snapshot returns created:false; different content throws; content containing '<untrusted-document-' throws the D3 wrapper error and writes nothing."
+        },
+        "items": [
+          {
+            "id": "artifact-snapshot.ac1",
+            "title": "Given an existing snapshot, when snapshotArtifact runs again with byte-identical content, then it returns created:false and no stored byte changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "artifact-snapshot.ac2",
+            "title": "Given an existing snapshot, when snapshotArtifact runs with different content, then it rejects with the 'snapshots are immutable' error and the stored content file is byte-identical to before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "artifact-snapshot.ac3",
+            "title": "Given content containing '<untrusted-document-', snapshotArtifact rejects with the wrapper error and creates no folder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "artifact-snapshot.ac4",
+            "title": "snapshotArtifact rejects a slug containing '/' with 'Invalid artifact slug or version', and parseArtifactRef('abc@v2') returns { slug: 'abc', version: 'v2' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "artifact-observe",
+        "title": "Record observed live artifact versions in raw/artifacts/live.yaml",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:20:09Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6400",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/wiki/artifacts/observe.ts",
+            "src/lib/wiki/artifacts/__tests__/observe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/wiki/artifacts/__tests__/observe.test.ts"
+          ],
+          "expected_outputs": [
+            "observe.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "D7"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement observe.ts (Observation, readObservations, recordObservation) per PRD .pan/drafts/pan-6400.md WI-1 and the live.yaml format: recordObservation keeps other slugs and sorts slugs; readObservations returns {} when the file is absent."
+        },
+        "items": [
+          {
+            "id": "artifact-observe.ac1",
+            "title": "Given live.yaml holding slug a, when recordObservation records slug b, then live.yaml holds both a and b sorted by slug and a's entry is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "artifact-observe.ac2",
+            "title": "Given no live.yaml, readObservations returns an empty object",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "artifact-observe.ac3",
+            "title": "recordObservation persists version, updated_at and an observed_at equal to the injected now",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "html-css-helpers",
+        "title": "Add parse5 and the HTML and CSS-variable helpers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:20:09Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6400",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "src/lib/wiki/artifacts/html.ts",
+            "src/lib/wiki/artifacts/css-vars.ts",
+            "src/lib/wiki/artifacts/__tests__/html.test.ts",
+            "src/lib/wiki/artifacts/__tests__/css-vars.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/wiki/artifacts/__tests__/html.test.ts src/lib/wiki/artifacts/__tests__/css-vars.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "D12",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Add \"parse5\": \"^8.0.1\" to root package.json dependencies, run bun install, commit bun.lock. Implement html.ts (parseHtml, walk, attr, hasClass, textOf, serializeOuter, styleTexts, elementTitle) and css-vars.ts (collectCssVariables, resolveCssVars, inlineStyle) per PRD .pan/drafts/pan-6400.md WI-2, including the elementTitle order and the dark color-scheme exclusion."
+        },
+        "items": [
+          {
+            "id": "html-css-helpers.ac1",
+            "title": "package.json lists parse5 ^8.0.1 in dependencies and bun.lock resolves the root parse5 to 8.0.1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "html-css-helpers.ac2",
+            "title": "collectCssVariables returns variables from :root, html and body rules, ignores declarations inside a prefers-color-scheme: dark @media block, and keeps the first definition of a repeated name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "html-css-helpers.ac3",
+            "title": "resolveCssVars resolves a variable, a fallback and a variable that references a variable, and defaults an unknown variable with no fallback to currentColor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "html-css-helpers.ac4",
+            "title": "elementTitle prefers the element's title child, then aria-label, then the nearest figure's figcaption, then the nearest preceding heading, then the fallback",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "extract-svg",
+        "title": "Extract and clean inline SVG diagrams",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:20:09Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6400",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/wiki/artifacts/extract-svg.ts",
+            "src/lib/wiki/artifacts/__tests__/extract-svg.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/wiki/artifacts/__tests__/extract-svg.test.ts"
+          ],
+          "expected_outputs": [
+            "extract-svg.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement extractSvgs(root, vars) per PRD .pan/drafts/pan-6400.md WI-3 steps 1-6: skip icons and aria-hidden svgs, title via elementTitle, strip scripts/on* attributes/javascript: hrefs, resolve CSS variables in attributes and style text, ensure xmlns and viewBox, insert title and background rect. Synthetic HTML fixtures only."
+        },
+        "items": [
+          {
+            "id": "extract-svg.ac1",
+            "title": "Given an svg with fill=\"var(--accent)\" and --accent defined on :root, the copied SVG contains the literal colour and no 'var('",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-svg.ac2",
+            "title": "Given an svg holding a <script> and an onclick attribute, the copied SVG contains no '<script' and no on* attribute",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-svg.ac3",
+            "title": "Given an svg with width and height but no viewBox, the output has xmlns, viewBox=\"0 0 <w> <h>\", a <title> and a background rect as first children",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-svg.ac4",
+            "title": "Given an icon-sized svg and an aria-hidden svg, extractSvgs returns no diagram for either; given an svg with no size, it returns an unsupported entry with reason 'no size'; given a nested svg, it returns one diagram, not two",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "extract-charts",
+        "title": "Rebuild track-and-segment bar charts as SVG with JSON data",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:20:09Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6400",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/wiki/artifacts/extract-charts.ts",
+            "src/lib/wiki/artifacts/__tests__/extract-charts.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/wiki/artifacts/__tests__/extract-charts.test.ts"
+          ],
+          "expected_outputs": [
+            "extract-charts.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "D4"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement extractCharts(root, vars) and renderBarChartSvg(data) per PRD .pan/drafts/pan-6400.md WI-4 'Bar charts': only figure[role=img] with .track/.seg; percent widths or flex scaled to 100; colours from inline background else the fixed palette; the exact layout numbers; data JSON shape. Unsupported reasons as written."
+        },
+        "items": [
+          {
+            "id": "extract-charts.ac1",
+            "title": "Given a two-row figure with percent-width segments, extractCharts produces data JSON with two rows and segment values matching the widths, and an SVG with one rect per segment of width value/100*440",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-charts.ac2",
+            "title": "Given flex segments, the values are scaled so each row sums to 100",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-charts.ac3",
+            "title": "Given a figure with a segment that has no numeric size, extractCharts returns an unsupported entry with reason 'segment with no numeric size'; given a role=img figure with no track, it returns reason 'figure is not a track-and-segment chart'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-charts.ac4",
+            "title": "renderBarChartSvg returns the identical string on two calls with the same data",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "extract-mermaid",
+        "title": "Keep Mermaid diagram text as .mmd sources",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:20:09Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6400",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/wiki/artifacts/extract-mermaid.ts",
+            "src/lib/wiki/artifacts/__tests__/extract-mermaid.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/wiki/artifacts/__tests__/extract-mermaid.test.ts"
+          ],
+          "expected_outputs": [
+            "extract-mermaid.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "D5"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement extractMermaid(root) per PRD .pan/drafts/pan-6400.md WI-4 'Mermaid': pre.mermaid, div.mermaid and code.language-mermaid, raw text with line breaks preserved plus a trailing newline, title via elementTitle, method 'source', ext 'mmd', no element taken twice."
+        },
+        "items": [
+          {
+            "id": "extract-mermaid.ac1",
+            "title": "Given a pre.mermaid block with three lines, the extracted content preserves the three line breaks and ends with one newline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-mermaid.ac2",
+            "title": "Given a <pre><code class=\"language-mermaid\"> block, the code element is taken once, not twice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-mermaid.ac3",
+            "title": "Every diagram extractMermaid returns has method 'source' and ext 'mmd'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "extract-run",
+        "title": "Run extraction and update the manifest with stable ids",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:20:09Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6400",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/wiki/artifacts/extract.ts",
+            "src/lib/wiki/artifacts/__tests__/extract.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/wiki/artifacts/__tests__/extract.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "extract.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-7",
+            "D8",
+            "D14",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement extractArtifact(rootDir, ref) per PRD .pan/drafts/pan-6400.md WI-5 algorithm (single walk in document order, three-pass matching A content hash / B title / C order within method, next free index for new ids, supersede unmatched non-screenshot entries, never touch screenshot entries or the snapshot folder) No barrel file in artifacts/; do NOT add artifacts/* to src/lib/wiki/index.ts."
+        },
+        "items": [
+          {
+            "id": "extract-run.ac1",
+            "title": "Given a first snapshot with two svgs, one chart and one mermaid block, extractArtifact writes four files and four manifest entries whose ids end -01..-04 in document order, and the chart entry has a data file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-run.ac2",
+            "title": "Given a newer snapshot where one svg changed, exactly one file is rewritten (other files keep their mtimeMs), that entry keeps its id, pages and alt and gets needs_review true, and every entry carries the new source_version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-run.ac3",
+            "title": "Given a newer snapshot with an svg inserted before the others, every previous id is kept and reported unchanged and the new svg gets the next free index",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-run.ac4",
+            "title": "Given a previous diagram missing from the newer snapshot, extractArtifact marks it superseded and preserves its file, and a screenshot entry of the same artifact stays current and byte-identical",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-run.ac5",
+            "title": "A non-HTML snapshot returns one unsupported entry with reason 'only HTML snapshots are extracted', and the snapshot folder is byte-identical after any run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "embeddings",
+        "title": "Parse diagram embeddings and sync manifest pages and caption versions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:20:09Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6400",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/wiki/artifacts/embeddings.ts",
+            "src/lib/wiki/artifacts/__tests__/embeddings.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/wiki/artifacts/__tests__/embeddings.test.ts"
+          ],
+          "expected_outputs": [
+            "embeddings.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-8",
+            "D10",
+            "D15"
+          ],
+          "foundationFor": [
+            "lint-rules",
+            "cli-verbs",
+            "artifact-flow-e2e"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement findEmbeddings and syncManifestPages per PRD .pan/drafts/pan-6400.md WI-6 step 1 and D10/D15: image form and marked mermaid fence form, the caption regex with captionVersion, gallery page excluded, pages lists rewritten as sorted sets, caption version token rewritten only when it differs. embeddings.ts must not import html.ts, css-vars.ts or extract-*."
+        },
+        "items": [
+          {
+            "id": "embeddings.ac1",
+            "title": "Given an image embedding followed by a valid caption line, findEmbeddings returns its alt, the wiki-root-relative target, the caption, its line and captionVersion",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "embeddings.ac2",
+            "title": "Given an image with no caption line, findEmbeddings returns caption null; given an unmarked mermaid fence, it returns no embedding; given a marker with an unknown id, it returns an empty target",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "embeddings.ac3",
+            "title": "Given a marker line, a mermaid fence and a caption after the closing fence, findEmbeddings returns a fence embedding with that id and caption",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "embeddings.ac4",
+            "title": "Given an entry whose source_version moved to v2 and a caption saying v1, syncManifestPages rewrites only the version token on that caption line, reports the id in captionsChanged, and leaves every other line of the page byte-identical",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gallery",
+        "title": "Generate the diagrams gallery page from the manifest",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:20:09Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6400",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/wiki/artifacts/gallery.ts",
+            "src/lib/wiki/artifacts/__tests__/gallery.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/wiki/artifacts/__tests__/gallery.test.ts"
+          ],
+          "expected_outputs": [
+            "gallery.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement syncGallery(rootDir) per PRD .pan/drafts/pan-6400.md WI-6 step 2: front matter, heading, one generated-page sentence, GALLERY:BEGIN/END markers, one section per current entry sorted by source_title then id, D10 embedding (marker + fence for source), Used on line; keep text outside the markers and a nav footer."
+        },
+        "items": [
+          {
+            "id": "gallery.ac1",
+            "title": "Given two current entries and one superseded entry, syncGallery writes one section per current entry inside the GALLERY markers and none for the superseded one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gallery.ac2",
+            "title": "Given a gallery page with hand-written text outside the markers and a nav footer, syncGallery preserves both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gallery.ac3",
+            "title": "A second syncGallery run with no manifest change returns changed false and leaves the file byte-identical",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lint-rules",
+        "title": "Add the twelve asset lint rules to pan wiki lint",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:20:09Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6400",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/wiki/lint.ts",
+            "src/lib/wiki/__tests__/lint.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/wiki/__tests__/lint.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "lint.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "D7",
+            "D15"
+          ]
+        },
+        "narrative": {
+          "Action": "Extend WikiFindingCode and lintWiki with the twelve codes of PRD .pan/drafts/pan-6400.md WI-6 step 3 table (asset-missing-file, asset-untracked, asset-unused, asset-pages-mismatch, asset-no-alt, asset-no-caption, asset-caption-version, asset-needs-review, asset-superseded-embedded, asset-stale, asset-observation-old, gallery-missing), emitted only when the manifest exists. lint.ts imports only artifacts/manifest.ts, embeddings.ts and observe.ts."
+        },
+        "items": [
+          {
+            "id": "lint-rules.ac1",
+            "title": "Given a wiki with no diagrams.yaml, lintWiki returns no asset-* or gallery-missing finding",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lint-rules.ac2",
+            "title": "lint.test.ts contains one test per new code (twelve) that produces exactly that code with the severity in the WI-6 table, including asset-superseded-embedded for a page that embeds a superseded entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lint-rules.ac3",
+            "title": "Given an observation whose version differs from an entry's source_version, lintWiki emits asset-stale naming both versions; given an observation older than 7 days, it emits one asset-observation-old on raw/artifacts/live.yaml",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lint-rules.ac4",
+            "title": "Given a wiki whose diagrams are placed, captioned with the manifest version, current, reviewed and in a gallery page on the reading path, lintWiki returns no asset finding",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-verbs",
+        "title": "Add the pan wiki artifact snapshot, extract, observe, pages and gallery verbs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:20:09Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6400",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/wiki.ts",
+            "src/cli/commands/__tests__/wiki.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/wiki.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "wiki.test.ts passes",
+            "lint-slash-commands exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Add the `artifact` subgroup to configureWikiCommand with the five verbs of PRD .pan/drafts/pan-6400.md WI-7 table, [dir] resolved by resolveWikiRoot. --from-url: https only, fetch with a 30 s AbortSignal.timeout, non-2xx prints the status and exits 1; tests stub fetch with vi.stubGlobal and never use real timers. Regenerate the slash-command manifest with node scripts/generate-slash-commands.mjs --from-source in the same commit. Run the WI-7 implementation checkpoint once and record the outcome in the commit message."
+        },
+        "items": [
+          {
+            "id": "cli-verbs.ac1",
+            "title": "`pan wiki artifact snapshot demo --version v1 ... --file page.html` creates raw/artifacts/demo@v1/ with content.html and a meta.yaml whose version is v1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-verbs.ac2",
+            "title": "snapshot rejects both --file and --from-url together, rejects an http: URL, stores the body of a stubbed 200 response and exits 1 on a stubbed 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-verbs.ac3",
+            "title": "`pan wiki artifact observe` followed by `pan wiki lint` prints asset-stale for the observed slug",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-verbs.ac4",
+            "title": "packages/contracts/src/composer-commands.generated.ts contains entries with path [\"wiki\",\"artifact\",\"snapshot\"] and the other four verbs, and lint-slash-commands --from-source exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "artifact-flow-e2e",
+        "title": "End-to-end CLI test of snapshot, extract, placement, staleness and refresh",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:20:09Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6400",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/__tests__/wiki-artifact-flow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/wiki-artifact-flow.test.ts"
+          ],
+          "expected_outputs": [
+            "wiki-artifact-flow.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Write the end-to-end test described under WI-7 of PRD .pan/drafts/pan-6400.md (AC-11 steps 1-4 through configureWikiCommand, synthetic page, temp dir removed with fs.rm). No network, no real timers."
+        },
+        "items": [
+          {
+            "id": "artifact-flow-e2e.ac1",
+            "title": "Given the synthetic page, after snapshot v1, extract, placement edits, pages, gallery, toc and nav, `pan wiki lint` exits with code 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "artifact-flow-e2e.ac2",
+            "title": "After observe v2, lint prints asset-stale for all four diagram ids",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "artifact-flow-e2e.ac3",
+            "title": "After snapshot and extract of a v2 page with one changed svg, the extract output lists one written id and three unchanged ids, and lint prints asset-needs-review for one id and asset-caption-version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "artifact-flow-e2e.ac4",
+            "title": "After `pan wiki artifact pages`, every caption says version v2 and lint prints no asset-caption-version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mermaid-render-extract",
+        "title": "Extract the Mermaid viewer's guard and strict render into renderMermaid.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:20:09Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6400",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/explorer/viewers/mermaid/renderMermaid.ts",
+            "src/dashboard/frontend/src/components/explorer/viewers/mermaid/MermaidViewer.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/explorer/viewers/mermaid/__tests__/MermaidViewer.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "MermaidViewer.test.tsx passes unchanged",
+            "react compiler coverage check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-6"
+          ],
+          "foundationFor": [
+            "mermaid-fence"
+          ]
+        },
+        "narrative": {
+          "Action": "Create renderMermaid.ts exporting MERMAID_GUARD (the viewer's GUARD moved verbatim), isGuardedMermaid, renderMermaid(id, text, theme) holding the dynamic import and the exact initialize options, and mermaidDataUrl; make MermaidViewer.tsx use them with unchanged behaviour (PRD .pan/drafts/pan-6400.md WI-8 step 1, NFR-6). Do not raise the viewer's react-compiler-skip-baseline row or allowlist entry."
+        },
+        "items": [
+          {
+            "id": "mermaid-render-extract.ac1",
+            "title": "renderMermaid.ts exports MERMAID_GUARD with exactly the source text of the viewer's former GUARD regex, and MermaidViewer.tsx contains no GUARD declaration of its own",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mermaid-render-extract.ac2",
+            "title": "When renderMermaid runs, it applies mermaid.initialize with startOnLoad false, securityLevel 'strict', htmlLabels false, flowchart.htmlLabels false, maxTextSize 50000 and suppressErrorRendering true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mermaid-render-extract.ac3",
+            "title": "MermaidViewer.test.tsx produces the same results with an unmodified test file, and scripts/react-compiler-skip-baseline.txt preserves its MermaidViewer row at 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mermaid-fence",
+        "title": "Render fenced mermaid blocks as diagrams in a located preview",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:20:09Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6400",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/MermaidBlock.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MermaidBlock.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ChatMarkdown.doc-html.test.tsx",
+            "src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/MermaidBlock.test.tsx src/components/chat/__tests__/ChatMarkdown.doc-html.test.tsx",
+            "npm run lint:manual-memo",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "manual-memo lint exits 0",
+            "react compiler coverage check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-5",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Add MermaidBlock.tsx and the docLocation-only branch in ChatMarkdown makeComponents().pre exactly as PRD .pan/drafts/pan-6400.md WI-8 steps 2-3 (React.lazy at module level, React.Suspense and the error boundary with the source as fallback, no dangerouslySetInnerHTML, no useMemo/useCallback/memo, no synchronous setState in an effect). Add the new test file to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "mermaid-fence.ac1",
+            "title": "Given a mocked renderMermaid that resolves an svg, MermaidBlock renders an img with data-testid mermaid-block whose src starts with data:image/svg+xml",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mermaid-fence.ac2",
+            "title": "Given renderMermaid rejects, MermaidBlock renders the source text in a pre/code block",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mermaid-fence.ac3",
+            "title": "Given code containing '<img src=x>', MermaidBlock never calls renderMermaid and renders the source as text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mermaid-fence.ac4",
+            "title": "Given a mermaid fence, ChatMarkdown with docLocation renders the mermaid-block image and ChatMarkdown without docLocation renders it through CodeBlock (ChatMarkdown.doc-html.test.tsx), and ChatMarkdown.tsx grows by at most 15 lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mermaid-fence.ac5",
+            "title": "scripts/frontend-test-subset.txt contains src/components/chat/__tests__/MermaidBlock.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "image-lightbox-click",
+        "title": "Open located preview images in the lightbox on click",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:20:09Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6400",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/MarkdownDocAssets.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MarkdownDocAssets.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/MarkdownDocAssets.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "MarkdownDocAssets.test.tsx passes",
+            "react compiler coverage check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "Change MarkdownDocImage per PRD .pan/drafts/pan-6400.md WI-8 step 4: when the resolved url exists add cursor-zoom-in, title 'Click to enlarge' and the single onClick rule (return when inside an <a>, else openImageLightbox(url, alt))."
+        },
+        "items": [
+          {
+            "id": "image-lightbox-click.ac1",
+            "title": "Given a located image with a resolvable src, a click sets useImageLightboxStore image to { src: <resolved url>, alt }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "image-lightbox-click.ac2",
+            "title": "Given an image inside a link, a click leaves useImageLightboxStore image null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "image-lightbox-click.ac3",
+            "title": "Given an image whose src does not resolve, the rendered img has no cursor-zoom-in class and no title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skill-artifacts",
+        "title": "Teach the wiki skill /wiki ingest --artifacts, /wiki refresh and the placement brief",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:20:09Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6400",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/wiki/SKILL.md",
+            "sync-sources/skills/wiki/references/placement-brief.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash scripts/lint-skills.sh",
+            "wc -l sync-sources/skills/wiki/SKILL.md"
+          ],
+          "expected_outputs": [
+            "lint-skills exits 0",
+            "SKILL.md has fewer than 500 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "D9"
+          ]
+        },
+        "narrative": {
+          "Action": "Edit SKILL.md and add references/placement-brief.md per PRD .pan/drafts/pan-6400.md WI-9 steps 1-2: command-table rows, the seven numbered /wiki ingest --artifacts steps with the four fetch routes of D2 (read_file with paths first for own artifacts; skip existing snapshot folders), /wiki refresh, the guardrail line, the twelve lint-code rows, the screenshot id rule (-s<nn>) in step 5, the D14 screenshot retake in /wiki refresh and the cost-checkpoint line. Do not edit sync-sources/skills/okf/."
+        },
+        "items": [
+          {
+            "id": "skill-artifacts.ac1",
+            "title": "SKILL.md's command table contains rows for `/wiki ingest --artifacts [--query <text> | --slugs <a,b>]` and `/wiki refresh`, and lint-skills exits 0 against the built CLI's help",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-artifacts.ac2",
+            "title": "SKILL.md's ingest steps contains read_file with paths: [\"index.html\"] as the first route for the user's own artifacts and the rule to skip an artifact whose raw/artifacts/<slug>@<version>/ folder exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-artifacts.ac3",
+            "title": "SKILL.md's /wiki lint table contains a row with a fix for each of the twelve new codes, and its /wiki refresh steps retake screenshot entries and give new screenshots an -s<nn> id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-artifacts.ac4",
+            "title": "references/placement-brief.md contains the two-line D10 embedding format and the marker-fence-caption format, and refuses edits to diagram files and raw/ (mismatches go in the caption as 'Note: …')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-artifacts.ac5",
+            "title": "`git diff --stat origin/main -- sync-sources/skills/okf` prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-pages",
+        "title": "Document artifacts, diagrams and the preview changes, with a changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T18:20:09Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6400",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/knowledge.mdx",
+            "cli/memory-commands.mdx",
+            "features/file-explorer.mdx",
+            "changelog.d/pan-6400.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-12",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD .pan/drafts/pan-6400.md WI-9 steps 3-6: knowledge.mdx command-table rows plus '### Artifacts and diagrams'; memory-commands.mdx '## pan wiki' table rows for the five verbs; file-explorer.mdx '## Markdown preview' two sentences; changelog.d/pan-6400.md with the given text."
+        },
+        "items": [
+          {
+            "id": "docs-pages.ac1",
+            "title": "configuration/knowledge.mdx contains a '### Artifacts and diagrams' subsection under '## Karpathy wikis and the /wiki skill' covering raw/artifacts/<slug>@<version>/, diagrams.yaml, asset-stale and /wiki refresh, and states that only the subagent fallback costs plan usage",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-pages.ac2",
+            "title": "cli/memory-commands.mdx's '## pan wiki' table contains one row per pan wiki artifact verb with its options",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-pages.ac3",
+            "title": "features/file-explorer.mdx's '## Markdown preview' section contains the statement that a fenced mermaid block renders as a diagram and that a click on an image opens it enlarged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-pages.ac4",
+            "title": "changelog.d/pan-6400.md contains a '#### New' and a '#### Improved' entry linking #6400, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "types-manifest",
+        "to": "artifact-snapshot",
+        "type": "blocks"
+      },
+      {
+        "from": "types-manifest",
+        "to": "artifact-observe",
+        "type": "blocks"
+      },
+      {
+        "from": "types-manifest",
+        "to": "extract-svg",
+        "type": "blocks"
+      },
+      {
+        "from": "types-manifest",
+        "to": "extract-charts",
+        "type": "blocks"
+      },
+      {
+        "from": "types-manifest",
+        "to": "extract-mermaid",
+        "type": "blocks"
+      },
+      {
+        "from": "types-manifest",
+        "to": "embeddings",
+        "type": "blocks"
+      },
+      {
+        "from": "types-manifest",
+        "to": "gallery",
+        "type": "blocks"
+      },
+      {
+        "from": "html-css-helpers",
+        "to": "extract-svg",
+        "type": "blocks"
+      },
+      {
+        "from": "html-css-helpers",
+        "to": "extract-charts",
+        "type": "blocks"
+      },
+      {
+        "from": "html-css-helpers",
+        "to": "extract-mermaid",
+        "type": "blocks"
+      },
+      {
+        "from": "artifact-snapshot",
+        "to": "extract-run",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-svg",
+        "to": "extract-run",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-charts",
+        "to": "extract-run",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-mermaid",
+        "to": "extract-run",
+        "type": "blocks"
+      },
+      {
+        "from": "embeddings",
+        "to": "lint-rules",
+        "type": "blocks"
+      },
+      {
+        "from": "artifact-observe",
+        "to": "lint-rules",
+        "type": "blocks"
+      },
+      {
+        "from": "gallery",
+        "to": "lint-rules",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-run",
+        "to": "cli-verbs",
+        "type": "blocks"
+      },
+      {
+        "from": "lint-rules",
+        "to": "cli-verbs",
+        "type": "blocks"
+      },
+      {
+        "from": "embeddings",
+        "to": "cli-verbs",
+        "type": "blocks"
+      },
+      {
+        "from": "gallery",
+        "to": "cli-verbs",
+        "type": "blocks"
+      },
+      {
+        "from": "artifact-snapshot",
+        "to": "cli-verbs",
+        "type": "blocks"
+      },
+      {
+        "from": "artifact-observe",
+        "to": "cli-verbs",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-verbs",
+        "to": "artifact-flow-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "mermaid-render-extract",
+        "to": "mermaid-fence",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-verbs",
+        "to": "skill-artifacts",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

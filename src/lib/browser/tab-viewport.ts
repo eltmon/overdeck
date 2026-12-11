@@ -20,12 +20,14 @@ import { Effect } from 'effect';
 
 import { pushChromeOutput } from './chrome-output.js';
 import type { BrowserHostInternals, ServerTab, TabChromeFeature, ViewerHandle } from './host-types.js';
+import { nativeViewerSize } from './desktop/native-chrome.js';
 import { applyZoom } from './site-display.js';
 import { DEFAULT_TAB_VIEWPORT } from './tab-manager.js';
 
-type ViewportTab = Pick<ServerTab, 'page' | 'cdp' | 'zoomFactor' | 'viewerSet' | 'closing' | 'control'> & {
-  readonly chrome: Pick<ServerTab['chrome'], 'viewportSetting'>;
-};
+type ViewportTab = Pick<ServerTab, 'page' | 'cdp' | 'zoomFactor' | 'viewerSet' | 'closing' | 'control'> &
+  Partial<Pick<ServerTab, 'tabId' | 'render'>> & {
+    readonly chrome: Pick<ServerTab['chrome'], 'viewportSetting'>;
+  };
 
 /** The controller's latest Fill size per page, kept while a fixed setting is on. */
 const fillSizes = new WeakMap<object, BrowserViewportSize>();
@@ -53,6 +55,8 @@ const touchFor = (setting: BrowserViewportSetting): boolean => {
 
 /** D-6: viewport, touch, zoom, then the layout size to every viewer. */
 export async function applyViewportSize(tab: ViewportTab, size: BrowserViewportSize): Promise<void> {
+  // PAN-6050 D-12: a native tab's guest is sized in the desktop (Fill: its slot); no emulation.
+  if (nativeViewerSize(tab, tab.chrome.viewportSetting._tag === 'Fill' ? null : size)) return;
   await tab.page.setViewportSize(size);
   const touch = touchFor(tab.chrome.viewportSetting);
   await tab.cdp.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
@@ -89,6 +93,8 @@ async function applySetting(tab: ServerTab, setting: BrowserViewportSetting, int
 export async function resizeToFill(tab: ServerTab, size: BrowserViewportSize): Promise<BrowserViewportSize | null> {
   fillSizes.set(tab, size);
   if (tab.chrome.viewportSetting._tag !== 'Fill') return null;
+  // PAN-6050: the size a viewer asks for; the guest takes it only while no desktop pane shows it.
+  if (nativeViewerSize(tab, size)) return size;
   const current = tab.page.viewportSize();
   if (current?.width === size.width && current.height === size.height) return null;
   await applyViewportSize(tab, size);

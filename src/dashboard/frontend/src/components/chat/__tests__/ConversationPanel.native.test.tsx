@@ -9,6 +9,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock';
 import { ConversationPanel } from '../ConversationPanel';
 
+// PAN-6239: the header Skills button fetches the session's skills; these tests cover other header parts.
+vi.mock('../../skills/SkillsButton', () => ({ SkillsButton: () => null }));
 vi.mock('../../../lib/wsTransport', () => ({
   getTransport: () => ({
     request: () => new Promise(() => {}),
@@ -61,6 +63,8 @@ function defaultResponse(method: string, url: string): Response | undefined {
     return Response.json({ supported: true, limit: null, messages: [] });
   }
   if (method === 'GET' && url === '/api/agent-requests') return Response.json({ requests: [] });
+  // PAN-6385: ConversationHeader reads registered projects for the status line's project chip.
+  if (method === 'GET' && url === '/api/registered-projects') return Response.json([]);
   return undefined;
 }
 

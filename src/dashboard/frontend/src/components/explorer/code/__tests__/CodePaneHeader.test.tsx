@@ -124,4 +124,25 @@ describe('CodePaneHeader', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reveal in files' }))
     expect(onReveal).toHaveBeenCalledTimes(1)
   })
+
+  it('shows no history buttons without history', () => {
+    renderHeader({ history: { canBack: false, canForward: false, onBack: vi.fn(), onForward: vi.fn() } })
+    expect(screen.queryByTestId('code-pane-history')).toBeNull()
+  })
+
+  it('shows Back enabled and Forward disabled', () => {
+    renderHeader({ history: { canBack: true, canForward: false, onBack: vi.fn(), onForward: vi.fn() } })
+    expect(screen.getByRole('button', { name: 'Back' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Forward' })).toBeDisabled()
+  })
+
+  it('Back and Forward call their handlers', () => {
+    const onBack = vi.fn()
+    const onForward = vi.fn()
+    renderHeader({ history: { canBack: true, canForward: true, onBack, onForward } })
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(onBack).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Forward' }))
+    expect(onForward).toHaveBeenCalledTimes(1)
+  })
 })

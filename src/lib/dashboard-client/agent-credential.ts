@@ -50,6 +50,8 @@ export function dashboardAuthHeaders(env: NodeJS.ProcessEnv = process.env): Reco
 /** PAN-6042 D-3: the agent identity header the browser agent routes read from a root caller. */
 export const BROWSER_AGENT_HEADER = 'x-overdeck-browser-agent';
 const BROWSER_AGENT_PATH = '/api/browser/agent/';
+/** PAN-6047: the dev-server list (not its stop route) also answers an agent for its own owner. */
+const BROWSER_DEV_SERVERS_PATH = '/api/browser/dev-servers';
 
 /**
  * `x-overdeck-browser-agent: <OVERDECK_AGENT_ID>` for a browser agent route called outside an
@@ -58,7 +60,8 @@ const BROWSER_AGENT_PATH = '/api/browser/agent/';
  */
 export function browserAgentHeaders(path: string, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const agentId = env.OVERDECK_AGENT_ID?.trim();
-  if (!agentId || isIsolatedAgentContext(env) || !path.startsWith(BROWSER_AGENT_PATH)) return {};
+  const devServerList = path === BROWSER_DEV_SERVERS_PATH || path.startsWith(`${BROWSER_DEV_SERVERS_PATH}?`);
+  if (!agentId || isIsolatedAgentContext(env) || !(path.startsWith(BROWSER_AGENT_PATH) || devServerList)) return {};
   return { [BROWSER_AGENT_HEADER]: agentId };
 }
 

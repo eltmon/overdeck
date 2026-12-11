@@ -46,6 +46,8 @@ export interface MachineFacts {
   relayAddon: RelayAddon;
   publicMcp: PublicMcpStatus | null;
   relay: McpRelayStatus | null;
+  /** PAN-6240: the saved shared-address switch (mcp.public.relay.shared). */
+  shared: boolean;
 }
 
 /** D-5: the relay add-on from the Anywhere status, or from a refused relay turn-on in this tab. */
@@ -68,6 +70,7 @@ export function machineFacts(input: {
     relayAddon,
     publicMcp: input.publicMcp ?? null,
     relay: input.relay ?? null,
+    shared: input.relay?.shared ?? false,
   };
 }
 
@@ -158,7 +161,7 @@ export function connectAction(platform: BotPlatform, facts: MachineFacts): { act
 export type StatusTone = 'neutral' | 'need' | 'ok';
 
 export interface StatusItem {
-  id: 'signin' | 'addon' | 'address';
+  id: 'signin' | 'addon' | 'address' | 'shared';
   tone: StatusTone;
   text: string;
   /** Only on "Public address on". */
@@ -190,6 +193,10 @@ export function statusItems(facts: MachineFacts): StatusItem[] {
     items.push({ id: 'address', tone: 'neutral', text: 'Public address turning on' });
   } else if (relay?.state === 'error') items.push({ id: 'address', tone: 'need', text: 'Public address failed' });
   else items.push({ id: 'address', tone: 'neutral', text: 'Public address off' });
+  // PAN-6240 D-23: the shared address only while the relay is on and offers it (or it is saved on).
+  if (relay?.enabled && (relay.sharedAvailable || relay.shared)) {
+    items.push({ id: 'shared', tone: 'neutral', text: facts.shared ? 'Shared address on' : 'Shared address off' });
+  }
 
   let needSeen = false;
   const anyNeed = items.some((item) => item.tone === 'need');

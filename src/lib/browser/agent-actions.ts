@@ -21,6 +21,7 @@ import {
 import type { CDPSession, Locator, Page } from 'playwright-core';
 
 import { BrowserAgentError, noPointer, targetLocator, targetPoint, type PointerReporter } from './agent-refs.js';
+import type { BrowserUploadFile } from './file-chooser.js';
 import { BrowserControlInterrupted } from './session-control.js';
 
 export const MAX_EVALUATION_BYTES = BROWSER_AUTOMATION_MAX_EVALUATION_BYTES;
@@ -51,6 +52,10 @@ export const toOperationError = (cause: unknown, timeoutMs?: number): BrowserAge
     return new BrowserAgentError('browser_interrupted', 'Browser control changed. Take a new snapshot.', { reason: cause.reason });
   }
   if (cause instanceof BrowserAgentError) return cause;
+  // PAN-6050 D-4: the page went away mid-call (a crash, or a desktop guest that detached).
+  if (cause instanceof Error && cause.name === 'TargetClosedError') {
+    return new BrowserAgentError('browser_interrupted', 'The page closed while acting. Take a new snapshot.');
+  }
   const message = cause instanceof Error ? cause.message : String(cause);
   const firstLine = message.split('\n')[0] ?? message;
   if (cause instanceof Error && cause.name === 'TimeoutError') {
@@ -311,10 +316,13 @@ export const drag = async (
 };
 
 /** Sets files on an `<input type=file>` target; false when there is no target (the open picker answers). */
-export const setInputFiles = async (page: Page, input: Step & { readonly target?: BrowserAutomationTarget | undefined; readonly paths: readonly string[] }) => {
+export const setInputFiles = async (
+  page: Page,
+  input: Step & { readonly target?: BrowserAutomationTarget | undefined; readonly files: readonly BrowserUploadFile[] },
+) => {
   const locator = targetLocator(page, input.target);
   if (locator === null) return false;
-  await locator.setInputFiles([...input.paths], { timeout: input.timeoutMs ?? DEFAULT_TIMEOUT_MS });
+  await locator.setInputFiles([...input.files], { timeout: input.timeoutMs ?? DEFAULT_TIMEOUT_MS });
   return true;
 };
 

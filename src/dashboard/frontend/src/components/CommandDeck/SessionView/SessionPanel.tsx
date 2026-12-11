@@ -20,6 +20,7 @@ import { SessionResumeButton } from './SessionResumeButton';
 import { VerificationGatesPanel } from './VerificationGatesPanel';
 import { useResolvedModels, resolveWorkTypeKey } from '../../../lib/useResolvedModels';
 import { useConversationUiState } from '../../../hooks/useConversationUiState';
+import { SkillsButton } from '../../skills/SkillsButton';
 import styles from '../styles/command-deck.module.css';
 
 // PAN-1523: branch/worktree chip in the SessionPanel header. Mirrors the
@@ -398,6 +399,10 @@ export function SessionPanel({ session, issueId, roundMarkers, reviewers }: Sess
           <Wrench size={14} />
           <span>Tools</span>
         </button>
+        {/* PAN-6239 FR-1: the agent's skills; a session with no agent state answers 404 and hides it. */}
+        {session.type !== 'lint' && session.presence !== 'ended' && (
+          <SkillsButton target={{ kind: 'agent', id: session.sessionId, label: `${session.type} agent` }} />
+        )}
         {session.deliveryMethod !== undefined && (
           <DeliveryMethodToggle sessionId={session.sessionId} deliveryMethod={session.deliveryMethod} />
         )}

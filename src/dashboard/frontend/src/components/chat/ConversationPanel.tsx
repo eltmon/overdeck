@@ -37,10 +37,12 @@ import { ConversationBookmarksProvider } from './bookmarks/ConversationBookmarks
 import { ConversationChangesScope, useConversationChangesContext } from './conversationChanges/ConversationChangesScope';
 import { turnChangesByAnchor } from './messagesTimeline/turnChanges';
 import { BookmarksDrawer } from './bookmarks/BookmarksDrawer';
+import { EmbeddedBookmarksBar } from './bookmarks/BookmarksButton';
+import { BookmarkShortcuts } from './bookmarks/BookmarkShortcuts';
+import { clearActiveConversationPanelIfCurrent, markActiveConversationPanel } from './bookmarks/bookmarkShortcutTargets';
 import { isNativeShell } from '../../lib/nativeShell';
 import { useConversationMutations } from '../CommandDeck/useConversationMutations';
 import { ForkModal } from '../CommandDeck/ForkModal';
-import { AddSkillsModal } from '../CommandDeck/AddSkillsModal';
 import { conversationMessagesQueryKey, useConversationMessagesStream } from './useConversationMessagesStream';
 import { buildMessagesQueryFn, type MessagesResponse } from './messagesQuery';
 import { useOlderHistory } from './useOlderHistory';
@@ -58,6 +60,7 @@ import { isWithinSpawnWindow, useSessionStartedConversation } from './sessionSta
 import styles from '../CommandDeck/styles/command-deck.module.css';
 import { useConversationUsageLimitEntry } from '../../lib/useUsageLimitHoldEntry';
 import { UsageLimitConversationContext } from './UsageLimitActions';
+import { BackgroundTasksContext } from './messagesTimeline/backgroundTaskOutput';
 
 // PAN-1635: a turn that has shown no transcript progress for this long is
 // stalled, not working. Covers a slow compaction + response (a Claude-native
@@ -359,6 +362,9 @@ export function ConversationPanel({
 
   const archivePending = convMutations.isArchivePending(conversation.name);
   const native = isNativeShell(); // The phone app (PAN-4837): hide what its phone token cannot do.
+  const panelRootRef = useRef<HTMLDivElement>(null);
+  const markThisPanelActive = () => markActiveConversationPanel(panelRootRef.current);
+  useEffect(() => () => clearActiveConversationPanelIfCurrent(panelRootRef.current), []);
   const handleArchive = useCallback(() => {
     convMutations.archive(conversation.name, { onSuccess: onArchived });
   }, [convMutations, conversation.name, onArchived]);
@@ -404,7 +410,19 @@ export function ConversationPanel({
   const { color: statusColor, label: statusLabel, hollow: statusHollow } = conversationHeaderStatus(conversation, { forking: isForkingHeader, spawning: isSpawningHeader, failed: isForkFailedHeader || isSpawnFailed });
   const machineState = conversationMachineState(conversation); // PAN-4650: which machine runs it (D-6 title bar states)
   return (
-    <ConversationPullRequestProvider conversation={conversation}><ConversationBookmarksProvider conversationName={conversation.name}><ConversationChangesScope conversation={conversation}><div className={styles.conversationTerminal}>
+    <ConversationPullRequestProvider conversation={conversation}><ConversationBookmarksProvider conversationName={conversation.name}><ConversationChangesScope conversation={conversation}><div
+      ref={panelRootRef}
+      className={styles.conversationTerminal}
+      data-conversation-panel=""
+      onPointerDownCapture={markThisPanelActive}
+      onFocusCapture={markThisPanelActive}
+    >
+      <BookmarkShortcuts
+        rootRef={panelRootRef}
+        messages={headerMessages}
+        streaming={isWorking}
+        canAdd={!native && !selectedSubagent && (viewMode === 'conversation' || !showTerminal)}
+      />
       {!embedded && (
         <ConversationHeader
           conversation={conversation} agentId={agentId}
@@ -436,7 +454,8 @@ export function ConversationPanel({
         />
       )}
 
-      {!embedded && <BookmarksDrawer />}
+      {embedded && <EmbeddedBookmarksBar />}
+      <BookmarksDrawer />
 
       <div data-testid="conversation-pane-row" className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <div className={styles.conversationTerminalBody}>
@@ -526,9 +545,6 @@ export function ConversationPanel({
             convMutations.submitFork(conv, launchModel, summaryModel, forkMode, localSummaryOnly, includeThinkingInSummary, title, launchHarness, summaryHarness, focus, handoffAuthor, handoffAuthorModel, handoffAuthorHarness, projectKey);
           }}
         />
-      )}
-      {convMutations.addSkillsTarget && (
-        <AddSkillsModal conversation={convMutations.addSkillsTarget} onClose={convMutations.closeAddSkillsModal} />
       )}
     </div></ConversationChangesScope></ConversationBookmarksProvider></ConversationPullRequestProvider>
   );
@@ -862,6 +878,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
         </div>
       ) : (
         <ToolBodyLoaderContext.Provider value={toolBodyLoader}>
+        <BackgroundTasksContext.Provider value={data?.backgroundTasks}>
         <UsageLimitConversationContext.Provider value={conversation}>
         <MessagesTimeline
           messages={messages}
@@ -903,6 +920,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           onLoadOlderUntil={olderHistory.loadOlderUntil}
         />
         </UsageLimitConversationContext.Provider>
+        </BackgroundTasksContext.Provider>
         </ToolBodyLoaderContext.Provider>
       )}
       <EditFromHereHost conversationName={conversation.name} />

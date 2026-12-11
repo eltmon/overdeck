@@ -31,12 +31,16 @@ function deckValue(): StageDeckContextValue {
   };
 }
 
-function renderTab(body: string, docLocation?: { rootId: string; path: string }) {
+function renderTab(
+  body: string,
+  docLocation?: { rootId: string; path: string },
+  frontMatter?: 'list' | 'hidden',
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <StageDeckProvider value={deckValue()}>
-        <MarkdownTab body={body} docLocation={docLocation} />
+        <MarkdownTab body={body} docLocation={docLocation} frontMatter={frontMatter} />
       </StageDeckProvider>
     </QueryClientProvider>,
   );
@@ -68,6 +72,20 @@ describe('MarkdownTab document location (PAN-5337)', () => {
 
     const link = await screen.findByRole('link', { name: 'Fort' });
     expect(link).toHaveAttribute('data-doc-link-state', 'file');
+  });
+});
+
+describe('MarkdownTab large body (PAN-6382)', () => {
+  it('renders a body over 50,000 characters as markdown, not the large-message fallback', () => {
+    const head = '# Large PRD heading\n\n| Col A | Col B |\n| --- | --- |\n| a1 | b1 |\n\n';
+    const para = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor.\n\n';
+    const body = head + para.repeat(Math.ceil((60_000 - head.length) / para.length) + 1);
+
+    renderTab(body);
+
+    expect(screen.getByRole('heading', { name: 'Large PRD heading' })).toBeInTheDocument();
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.queryByText(/Large message/)).toBeNull();
   });
 });
 
@@ -111,6 +129,13 @@ describe('MarkdownTab front matter (PAN-5427)', () => {
       expect(p.textContent).not.toContain('title: Mission Control');
     }
     expect(document.querySelector('hr')).toBeNull();
+  });
+
+  it('frontMatter hidden renders the body without the front matter list', () => {
+    renderTab(MISSION_CONTROL_BODY, undefined, 'hidden');
+
+    expect(screen.queryByTestId('markdown-front-matter')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Mission Control' })).toBeInTheDocument();
   });
 
   it('still renders a mid-document "---" as an hr and skips the front matter list', () => {

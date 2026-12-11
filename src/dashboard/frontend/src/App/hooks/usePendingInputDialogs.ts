@@ -157,7 +157,7 @@ export function usePendingInputDialogs() {
     queryKey: ['conv-ask-user-question'],
     queryFn: async ({ signal }): Promise<ConvAskUserQuestionRow[]> => {
       const res = await fetchWithTimeout('/api/conversations/pending-input', { signal });
-      if (!res.ok) return [];
+      if (!res.ok) throw new Error(`pending-input fetch failed: ${res.status}`);
       return res.json();
     },
     refetchInterval: 4000,

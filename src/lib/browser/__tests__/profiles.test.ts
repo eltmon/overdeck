@@ -1,14 +1,19 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_NORMALIZED_BROWSER, type NormalizedBrowserConfig } from '../../config-yaml/browser.js';
 import { closeOverdeckDatabase } from '../../overdeck/infra.js';
+import { LOCAL_EXECUTION_HOST, partitionDirectory } from '../partitions.js';
 import { createSqliteProfileStore, type ProfileStore } from '../profile-store.js';
+import { SESSION_COOKIE_FILE } from '../session-cookies.js';
 import { createSqliteSiteStore } from '../site-store.js';
+import { createSqliteExtensionInstallStore } from '../extensions/install-store.js';
+import { createOsSeal } from '../passwords/os-seal.js';
+import { createPasswordVaults, vaultFilePath } from '../passwords/vaults.js';
 import {
   BrowserProfileLimitError,
   BrowserProfileNameError,
@@ -53,11 +58,15 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
     },
     readConfig: config,
     readSettings: async () => settings,
+    // PAN-6050: a fixed preview-tunnel decision keeps the machine's managed policy out of the test.
+    previewTunnel: async () => ({ allowed: true, locked: false, reason: null }),
     saveSettings: vi.fn(async (input: unknown) => {
       settings = { ...settings, ...(input as Partial<BrowserProfileSettings>) };
       return settings;
     }),
     profilesDir: () => '/test/browser/profiles',
+    extensions: createSqliteExtensionInstallStore(),
+    extensionsDir: () => '/test/browser/extensions',
     linkedEnvironmentIds: async () => [],
     readdir: async () => entries,
     rm: async (path) => void removed.push(path),
@@ -66,6 +75,7 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
     newProfileId: () => `p-${String(nextId++).padStart(8, '0')}`,
     now: () => Date.parse('2026-12-05T00:00:00.000Z'),
     warn: () => undefined,
+    forgetPasswordVault: async () => true,
     ...overrides,
   });
 
@@ -78,7 +88,7 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
     process.env.OVERDECK_HOME = home;
     closeOverdeckDatabase();
     profiles = createSqliteProfileStore();
-    settings = { defaultProfile: 'default', profileScope: 'shared', identity: 'standard' };
+    settings = { defaultProfile: 'default', profileScope: 'shared', identity: 'standard', desktop: { nativeRender: true, previewTunnel: true, previewTunnelSet: false } } as BrowserProfileSettings;
     removed = [];
     entries = [];
     workspaces = new Set();
@@ -115,6 +125,36 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
     // A partition that is not open has no cookie count.
     expect(list.profiles[1]!.cookies).toBeNull();
     expect(list).toMatchObject({ defaultProfileId: 'default', scope: 'shared', identity: 'standard', limits: { maxProfiles: 24, nameMaxLength: 48 } });
+  });
+
+  it('creates an imported profile that records its source (PAN-6045)', async () => {
+    const profilesService = await service();
+    const source = { browserFamily: 'Chrome', profileName: 'Personal', importedAt: '2026-12-06T12:00:00.000Z' };
+    const created = await runP(profilesService.create({ name: 'ACME', source }));
+    expect(created).toMatchObject({ name: 'ACME', kind: 'imported', source });
+    expect(await profiles.getProfile(created.id)).toMatchObject({ kind: 'imported', source });
+  });
+
+  it('rewrites the session-cookie snapshot when cookies are cleared (PAN-6045 H-4)', async () => {
+    const profilesDir = join(home, 'profiles');
+    harness = hostHarness({ config: {}, deps: { profilesDir: () => profilesDir } });
+    const profilesService = await service();
+    const work = await runP(profilesService.create({ name: 'Work' }));
+    await runP((await harness.host()).openTab({ owner: { kind: 'floating' }, profileId: work.id }));
+    const context = harness.contexts.get(work.id)!;
+    const session = (name: string, domain: string) => ({ name, value: `${name}-v`, domain, path: '/', expires: -1 });
+    context.cookieJar = [session('g', '.google.com'), session('s', 'a.test')];
+    // The fake pool does not run onContextOpen itself; attach the keeper the way the real pool does.
+    await harness.contextsOptions()!.onContextOpen!(context as never, work.id, undefined);
+    const snapshot = join(partitionDirectory(profilesDir, work.id, LOCAL_EXECUTION_HOST), SESSION_COOKIE_FILE);
+    mkdirSync(dirname(snapshot), { recursive: true });
+
+    await runP(profilesService.clearCookies(work.id, 'google'));
+    const saved = JSON.parse(readFileSync(snapshot, 'utf8')) as { cookies: Array<{ domain: string }> };
+    expect(saved.cookies.map((cookie) => cookie.domain)).toEqual(['a.test']);
+
+    await runP(profilesService.clearCookies(work.id, 'all'));
+    expect(existsSync(snapshot)).toBe(false);
   });
 
   it('refuses a 25th user profile', async () => {
@@ -162,12 +202,55 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
 
     expect(await runP(profilesService.remove('p-00000001'))).toEqual({ closedTabs: 2 });
     await settle();
-    expect(removed).toEqual(['/test/browser/profiles/p-00000001', '/test/browser/profiles/p-00000001@0123456789abcdef']);
+    expect(removed).toEqual([
+      '/test/browser/profiles/p-00000001',
+      '/test/browser/profiles/p-00000001@0123456789abcdef',
+      '/test/browser/extensions/prepared/p-00000001',
+    ]);
     expect(save).toHaveBeenCalledWith({ defaultProfile: 'default' });
     expect(settings.defaultProfile).toBe('default');
     expect(await profiles.getProfile('p-00000001')).toBeNull();
     expect(await profiles.listBindings()).toEqual([]);
     expect((await runP(host.listTabs({ includeHidden: true }))).tabs).toEqual([]);
+  });
+
+  it('deleting a profile removes its extension rows and prepared folder and keeps other profiles (PAN-6048)', async () => {
+    const extensions = createSqliteExtensionInstallStore({ warn: () => undefined });
+    const profilesService = await service({ extensions });
+    await runP(profilesService.create({ name: 'Work' }));
+    await extensions.setProfileState('p-00000001', 'cjpalhdlnbpafiamejdnhcphjbkeiagm', { enabled: true });
+    await extensions.setProfileState('p-00000001', 'nngceckbapebfimnlniiiahkandclblb', { pinned: true });
+    await extensions.setProfileState('default', 'cjpalhdlnbpafiamejdnhcphjbkeiagm', { enabled: true });
+
+    await runP(profilesService.remove('p-00000001'));
+    await settle();
+
+    expect(await extensions.listProfileStates('p-00000001')).toEqual([]);
+    expect((await extensions.listProfileStates()).map((row) => row.profileId)).toEqual(['default']);
+    expect(removed).toContain('/test/browser/extensions/prepared/p-00000001');
+  });
+
+  it('deletes the profile\'s saved-password vault with it (PAN-6046 D-20)', async () => {
+    const seal = createOsSeal({ platform: 'linux', passwordsDir: '/unused', homeTag: 't', machine: 'm', keyProvider: () => Buffer.alloc(32, 1) });
+    await seal.availability();
+    const vaults = createPasswordVaults({ passwordsDir: join(home, 'browser', 'passwords'), seal, machine: 'm' });
+    const profilesService = await service({ forgetPasswordVault: (profileId) => vaults.forget(profileId) });
+    await runP(profilesService.create({ name: 'Work' }));
+    await vaults.vaultFor('p-00000001')!.add({ origin: 'https://a.test', username: 'u', password: ['p', 'w'].join('') });
+    const file = vaultFilePath(join(home, 'browser', 'passwords'), 'p-00000001');
+    expect(existsSync(file)).toBe(true);
+
+    await runP(profilesService.remove('p-00000001'));
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it('still deletes the profile when its vault cannot be deleted, warning with the profile id only', async () => {
+    const warn = vi.fn();
+    const profilesService = await service({ warn, forgetPasswordVault: () => Promise.reject(new Error('EBUSY secret detail')) });
+    await runP(profilesService.create({ name: 'Work' }));
+    await runP(profilesService.remove('p-00000001'));
+    expect(await profiles.getProfile('p-00000001')).toBeNull();
+    expect(warn).toHaveBeenCalledWith('[browser] could not delete saved passwords for profile p-00000001');
   });
 
   it('GC deletes a managed profile whose workspace is gone and keeps one that has tabs', async () => {
@@ -253,11 +336,12 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
 
   it('reads and writes settings with the route names', async () => {
     const profilesService = await service();
-    expect(await runP(profilesService.readSettings)).toEqual({ defaultProfileId: 'default', scope: 'shared', identity: 'standard' });
+    expect(await runP(profilesService.readSettings)).toEqual({ defaultProfileId: 'default', scope: 'shared', identity: 'standard', desktop: { nativeRender: true, previewTunnel: true, previewTunnelLocked: false, previewTunnelReason: null, platform: process.platform } });
     expect(await runP(profilesService.writeSettings({ scope: 'project', identity: 'chrome' }))).toEqual({
       defaultProfileId: 'default',
       scope: 'project',
       identity: 'chrome',
+      desktop: { nativeRender: true, previewTunnel: true, previewTunnelLocked: false, previewTunnelReason: null, platform: process.platform },
     });
     expect(await failure(profilesService.writeSettings({ defaultProfileId: 'p-nope' }))).toBeInstanceOf(BrowserProfileNotFoundError);
   });

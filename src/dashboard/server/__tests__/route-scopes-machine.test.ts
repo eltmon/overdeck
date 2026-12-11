@@ -70,10 +70,9 @@ function request(method: string, path: string, token: string) {
   })).modify({ remoteAddress: Option.some(`link:${KEY.slice(0, 16)}`) });
 }
 
-// PAN-4650 D-4650-7: an agent actor (the fenced link's operator included) never changes conversations
-// it did not start; PAN-4651 D-4651-2: nor starts lanes outside the work doors.
+// PAN-4650 D-4650-7, PAN-6231: an agent actor (the fenced link's operator included) reads here and
+// writes only through the fence's open doors, none of which is in the rows below.
 const AGENT_FENCED = { status: 403, code: 'agent-fenced' } as const;
-const fencedOr = <T>(path: string, otherwise: T) => (path.startsWith('/api/conversations') || path === '/api/lanes' ? AGENT_FENCED : otherwise);
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'pan-4645-route-scopes-'));
@@ -119,17 +118,18 @@ describe('route-scope rows for machine credentials (PAN-4645 WI-5)', () => {
 
   it.each(OPERATE_ROWS)('lets a machine credential over its channel through %s %s', (method, path) => {
     expect(remoteGateRejection(request(method, path, operatorToken), LINK)).toBeNull();
-    expect(remoteGateRejection(request(method, path, fencedToken), LINK)).toEqual(fencedOr(path, null));
+    expect(remoteGateRejection(request(method, path, fencedToken), LINK)).toEqual(AGENT_FENCED);
   });
 
   it.each(APPROVE_ROWS)('lets only an operator-level machine credential answer prompts on %s %s', (method, path) => {
     expect(remoteGateRejection(request(method, path, operatorToken), LINK)).toBeNull();
-    expect(remoteGateRejection(request(method, path, fencedToken), LINK)).toEqual(fencedOr(path, { status: 403, missingScope: 'approve' }));
+    expect(remoteGateRejection(request(method, path, fencedToken), LINK)).toEqual(AGENT_FENCED);
   });
 
-  it.each(ADMIN_ONLY)('answers 403 insufficient_scope admin for a machine credential on %s %s', (method, path) => {
+  it.each(ADMIN_ONLY)('refuses a machine credential on %s %s: insufficient_scope admin, or agent-fenced for an agent actor\'s write', (method, path) => {
     expect(remoteGateRejection(request(method, path, operatorToken), LINK)).toEqual({ status: 403, missingScope: 'admin' });
-    expect(remoteGateRejection(request(method, path, fencedToken), LINK)).toEqual({ status: 403, missingScope: 'admin' });
+    // The fence judges an agent actor's write before the scope table does.
+    expect(remoteGateRejection(request(method, path, fencedToken), LINK)).toEqual(method === 'GET' ? { status: 403, missingScope: 'admin' } : AGENT_FENCED);
   });
 
   it('keeps the existing token kind in step: operate on a token now covers the same rows', async () => {

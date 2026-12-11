@@ -1,0 +1,680 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-07T22:34:37Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6315: Planning and task flow: wrong finalize message, missing criteria badges, PRD case mismatch, closed-issue progress, doc drift",
+    "updated": "2026-12-07T23:08:37.959Z"
+  },
+  "plan": {
+    "id": "pan-6315",
+    "title": "Planning and task flow: wrong finalize message, missing criteria badges, PRD case mismatch, closed-issue progress, doc drift",
+    "status": "running",
+    "uid": "ae130855-03f6-4015-acd7-167795cf1bd6",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 4,
+    "created": "2026-12-07T22:34:37Z",
+    "updated": "2026-12-07T23:08:37.959Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6315",
+        "label": "PAN-6315",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6315.md",
+        "label": "PRD draft (.pan/drafts/PAN-6315.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "planning",
+      "xbrief",
+      "dashboard",
+      "docs",
+      "bugfix"
+    ],
+    "metadata": {
+      "sizeJustification": "Five small, independent defects filed as one issue; each fix is a few lines plus a test. The plan spans more than six path subsystems only because docs, changelog, tests and src each count separately. Splitting into sibling issues would run five full review/test pipelines for about 200 lines of diff, and the items already run in parallel inside one issue (only finalize-message blocks prd-case-finalize).",
+      "canonicalFilename": "2026-12-07-PAN-6315-planning-and-task-flow-wrong-finalize-message-missing-criteria-badges-prd-case-mismatch-closed-issue-progress-doc-drift.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "pan plan finalize says the plan was promoted to main although it is committed on the feature branch. Readers of plan-item acceptance criteria use item.subItems, so the Tasks tab, UAT context, review manifest, story context and pan scope show miss criteria on v0.8 specs, which nest them under items. Finalize's trace-coverage lint reads only an uppercase PRD filename, and the order-book PRD check reads only lowercase. A merged issue whose workspace is gone shows every task pending because the status overlay reads only the workspace continue file. Docs say claim writes running, merge sets completed and continue files are lowercase; verification feedback tells agents to run the nonexistent pan task close.",
+      "Proposal": "Fix each defect at its source, per .pan/drafts/PAN-6315.md: reword the finalize output; read criteria through subItemsOf (inline items ?? subItems in the frontend); make PRD readers case-tolerant; make the io.ts status overlay fall back to the main checkout continue file when the workspace has none, mirroring the existing spec fallback; move the AC-failure instructions into verification-feedback.ts with correct commit-push-task-done steps; and correct features/planning.mdx and docs/XBRIEF.md to match the code.",
+      "NonGoals": "- Changing the planning template or roles/plan.md PRD filename ({{ISSUE_ID}}.md stays)\n- Making merge or close-out write plan.status completed\n- Changing pan task claim to write running instead of in_progress\n- The Kanban Tasks N/M chip for issues whose workspace is gone, and its cache key reading .pan/continue.json\n- Writing item status to the main checkout; writers keep targeting the workspace\n- Rewording continue-filename placeholders in docs other than features/planning.mdx and docs/XBRIEF.md\n- Editing historical PRDs under docs/prds/completed/"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep the planning template's uppercase {{ISSUE_ID}}.md PRD filename; make every reader accept both cases instead",
+        "rationale": "791 uppercase and 265 lowercase drafts exist; case-tolerant readers fix the bug for both without churning role prompts that need a Prompt-Change trailer"
+      },
+      {
+        "summary": "Fix the claim-status drift in the docs, not the code",
+        "rationale": "in_progress is read by dashboard, swarm and dispatch code; the issue asks the docs to match the code"
+      },
+      {
+        "summary": "Fix the merge-completes-plan drift in the docs; do not add a merge-time plan.status write",
+        "rationale": "The issue asks docs to match code; a merge-time write is a behaviour change with its own design questions (commits on main, close-out ordering)"
+      },
+      {
+        "summary": "Item-status fallback reads the main checkout continue file only when the workspace has none",
+        "rationale": "Mirrors findPlanSync's existing spec fallback; live workspaces read exactly as today"
+      },
+      {
+        "summary": "Sweep every non-test .subItems reader, not only the two files the issue names",
+        "rationale": "The issue asks to check each consumer; review-context, work-agent-prompt and scope show have the same bug and the same one-line fix"
+      },
+      {
+        "summary": "Keep the Kanban task chip for workspace-less issues out of scope",
+        "rationale": "It shows no chip rather than a wrong count; the reported 0/22 comes from /api/issues/:id/tasks, verified live"
+      },
+      {
+        "summary": "Ship as one issue with sizeJustification rather than five siblings",
+        "rationale": "Each defect is a few lines; sibling issues would multiply pipeline cost for a ~200-line diff"
+      }
+    ],
+    "items": [
+      {
+        "id": "finalize-message",
+        "title": "Finalize success output says the plan was committed on the feature branch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T22:34:37Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6315",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/plan-finalize.ts",
+            "tests/unit/cli/plan-finalize-success-message.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/plan-finalize-success-message.test.ts",
+            "git grep -n \"promoted to main\" -- src"
+          ],
+          "expected_outputs": [
+            "plan-finalize-success-message.test.ts passes",
+            "git grep prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1: replace the success line at plan-finalize.ts:492 with the feature-branch wording, fix the header comment at line 528, and add a new test file that stubs a 200 complete-planning response and checks the printed lines."
+        },
+        "items": [
+          {
+            "id": "finalize-message.ac1",
+            "title": "Given complete-planning returns 200 with success true, when pan plan finalize runs, then it prints a line containing 'committed on the feature branch' and 'feature/pan-9999'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-message.ac2",
+            "title": "Given the same run, no printed line matches /promoted to main/i and the command exits without calling exitCli",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-message.ac3",
+            "title": "git grep -n 'promoted to main' -- src prints no lines after the change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "prd-case-finalize",
+        "title": "Finalize reads a lowercase or uppercase workspace PRD and names the lowercase path",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T22:34:37Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6315",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/plan-finalize.ts",
+            "tests/unit/cli/plan-finalize-prd-text.test.ts",
+            "tests/unit/cli/plan-finalize-prd-gate-message.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/plan-finalize-prd-text.test.ts tests/unit/cli/plan-finalize-prd-gate-message.test.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2: export readPrdDraftText and make it check pan-123.md then PAN-123.md in the workspace drafts dir without importing plan-critique-io, lowercase the PRD paths in the gate-failure fallback and critique refusal messages, update the gate-message test, and add the prd-text test."
+        },
+        "items": [
+          {
+            "id": "prd-case-finalize.ac1",
+            "title": "Given only .pan/drafts/pan-9.md exists, readPrdDraftText(ws, 'PAN-9') returns its text; given only PAN-9.md exists, it returns that text; given neither, it returns undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prd-case-finalize.ac2",
+            "title": "Given a lowercase PRD declaring FR-1 and a plan with no traces, evaluatePlanFinalizeQualityGate with that prdText produces an issue whose code is 'trace-uncovered'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prd-case-finalize.ac3",
+            "title": "formatPrdGateFailureMessage('PAN-9', missing, null) returns text containing '.pan/drafts/pan-9.md'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "prd-case-orders",
+        "title": "Order-book PRD check accepts uppercase and lowercase draft names",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T22:34:37Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6315",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/validate.ts",
+            "tests/unit/lib/orders/orders-validate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/orders-validate.test.ts"
+          ],
+          "expected_outputs": [
+            "orders-validate.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3: make hasOrderIssuePrd check both the lowercase and uppercase draft filename under drafts and .pan/drafts, and add tests for each case."
+        },
+        "items": [
+          {
+            "id": "prd-case-orders.ac1",
+            "title": "Given a non-empty .pan/drafts/PAN-77.md, hasOrderIssuePrd(root, 'PAN-77') returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prd-case-orders.ac2",
+            "title": "Given a non-empty .pan/drafts/pan-78.md, hasOrderIssuePrd(root, 'PAN-78') returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prd-case-orders.ac3",
+            "title": "Given no draft and no spec, hasOrderIssuePrd returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tasks-panel-acs",
+        "title": "Tasks panel shows acceptance-criteria badges for criteria nested under items",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T22:34:37Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6315",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/TasksPanel.tsx",
+            "src/dashboard/frontend/src/components/TasksDialog.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/TasksDialog.test.tsx"
+          ],
+          "expected_outputs": [
+            "TasksDialog.test.tsx passes including the items-nested case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4: read ACs as item.items ?? item.subItems ?? [] at TasksPanel.tsx lines 228 and 340, add an items-nested fixture case to TasksDialog.test.tsx, and list that test in scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "tasks-panel-acs.ac1",
+            "title": "Given a plan item whose two ACs sit under items (one completed), the task row renders the badge text '1/2 AC'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tasks-panel-acs.ac2",
+            "title": "Given the existing subItems fixture, the row still renders its AC badge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tasks-panel-acs.ac3",
+            "title": "scripts/frontend-test-subset.txt contains the line src/components/TasksDialog.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "uat-context-acs",
+        "title": "UAT context returns acceptance criteria nested under items",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T22:34:37Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6315",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/workspace-data.ts",
+            "src/dashboard/server/routes/__tests__/workspaces-uat-context.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/workspaces-uat-context.test.ts"
+          ],
+          "expected_outputs": [
+            "workspaces-uat-context.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5: replace item.subItems at workspace-data.ts:264 with subItemsOf(item) from lib/xbrief/types and add a test with items-nested ACs."
+        },
+        "items": [
+          {
+            "id": "uat-context-acs.ac1",
+            "title": "Given a plan item with ACs under items, assembleUatContextPlanFields returns those ACs in acceptanceCriteria with their itemId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-context-acs.ac2",
+            "title": "Given a legacy item with tagged ACs under subItems, assembleUatContextPlanFields still returns those ACs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "review-context-acs",
+        "title": "Review manifest lists acceptance criteria nested under items",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T22:34:37Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6315",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/review-context.ts",
+            "src/lib/cloister/__tests__/review-context.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/review-context.test.ts"
+          ],
+          "expected_outputs": [
+            "review-context.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6: make flattenAC iterate item.items ?? item.subItems ?? [], add items to the local PanItem type, and add a buildReviewContext test with items-nested ACs."
+        },
+        "items": [
+          {
+            "id": "review-context-acs.ac1",
+            "title": "Given a spec item with items: [{title: 'Given X when Y then Z', kind acceptance_criterion}], buildReviewContext returns manifest.acceptanceCriteria containing that title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-context-acs.ac2",
+            "title": "Given a legacy subItems spec, flattenAC still returns its titles",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "prompt-and-scope-acs",
+        "title": "Story feature context and pan scope show read criteria nested under items",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T22:34:37Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6315",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/work-agent-prompt.ts",
+            "src/cli/commands/scope.ts",
+            "src/lib/cloister/__tests__/feature-context.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/feature-context.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "feature-context.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7: use subItemsOf in work-agent-prompt.ts:480 and in every it.subItems read inside showCommand in scope.ts, and add a feature-context test whose parent item nests an AC under items."
+        },
+        "items": [
+          {
+            "id": "prompt-and-scope-acs.ac1",
+            "title": "Given a parent feature spec whose story item nests 'Widget renders' under items, writeStoryFeatureContext writes a context file containing 'Widget renders'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prompt-and-scope-acs.ac2",
+            "title": "git grep for .subItems in non-test src files prints only type declarations and items ?? subItems fallbacks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "closed-issue-status",
+        "title": "Plan status overlay falls back to the main checkout continue file when the workspace has none",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T22:34:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6315",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/io.ts",
+            "tests/unit/lib/xbrief/io-continue-overlay.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/xbrief/io-continue-overlay.test.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "io-continue-overlay.test.ts passes including the two new cases",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-8: add the private continuePlanHomeForWorkspace helper to io.ts and use it in readItemStatusesSync and in readWorkspacePlan's async overlay, keep writers on planHomeForWorkspace, and add the deleted-workspace, workspace-wins and live-workspace-without-file tests."
+        },
+        "items": [
+          {
+            "id": "closed-issue-status.ac1",
+            "title": "Given a deleted workspace and a main-checkout continue file marking i1 and i1.a completed, readWorkspacePlanSync and readWorkspacePlan both return i1 and i1.a as completed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-issue-status.ac2",
+            "title": "Given a workspace continue file with i1 pending and a main file with i1 completed, both readers return pending",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-issue-status.ac3",
+            "title": "When updateItemStatus runs for a workspace whose main checkout has a continue file, it creates the file in the workspace plan home and the main checkout file stays byte-identical",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-issue-status.ac4",
+            "title": "Given a live workspace directory with no continue file and no main-checkout continue file, both readers return the spec statuses unchanged (pending)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ac-failure-feedback",
+        "title": "Verification AC-failure feedback names pan task done, never pan task close",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T22:34:37Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6315",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/verification-feedback.ts",
+            "src/lib/cloister/verification-runner.ts",
+            "src/cli/commands/admin/index.ts",
+            "tests/unit/lib/cloister/verification-feedback.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/verification-feedback.test.ts",
+            "git grep -n \"pan task close\" -- src roles sync-sources docs features"
+          ],
+          "expected_outputs": [
+            "verification-feedback.test.ts passes",
+            "git grep prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-9: add buildAcFailureInstructions to verification-feedback.ts with the commit-push-then-task-done steps, call it from verification-runner.ts:747, fix the admin/index.ts comment, and test the function output."
+        },
+        "items": [
+          {
+            "id": "ac-failure-feedback.ac1",
+            "title": "buildAcFailureInstructions('PAN-2597') returns text containing 'pan task done PAN-2597' and 'Item: <item-id>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ac-failure-feedback.ac2",
+            "title": "Given that text, the push step index is lower than the pan task done step index, and the text contains no 'pan task close'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ac-failure-feedback.ac3",
+            "title": "git grep -n 'pan task close' over src, roles, sync-sources, docs and features prints no lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Planning docs state the real claim status, merge behaviour and continue filenames",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T22:34:37Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6315",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/planning.mdx",
+            "docs/XBRIEF.md",
+            "changelog.d/pan-6315.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'issue-lowercase' docs/XBRIEF.md"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "grep prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-10 step by step: fix the claim row and continue filename in features/planning.mdx, fix the continue filename, status enum note, merge rows and read-fallback sentence in docs/XBRIEF.md, and add changelog.d/pan-6315.md with Fixed bullets."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/planning.mdx contains a pan task table row saying claim sets the status to in_progress, and its artifact list names .pan/continues/<ISSUE>.xbrief.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/XBRIEF.md contains no '<issue-lowercase>' and its transition table says only pan scope complete sets completed, with merging leaving plan.status alone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/XBRIEF.md says readers use the main checkout's continue file when the issue workspace has none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6315.md has a '#### Fixed' section linking issue #6315 and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "finalize-message",
+        "to": "prd-case-finalize",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

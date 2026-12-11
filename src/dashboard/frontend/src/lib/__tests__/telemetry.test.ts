@@ -193,6 +193,59 @@ describe('frontend telemetry wrapper', () => {
     expect(JSON.stringify(sanitized)).not.toContain('ghp_secret');
   });
 
+  it('strips the URL, path, referrer and title that the SDK adds to a $pageview (PAN-6357)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ telemetry: { enabled: true, installId: 'install-id' } }),
+    })));
+    const { initTelemetry } = await import('../telemetry');
+    await initTelemetry();
+    const config = posthogMock.init.mock.calls[0]?.[1] as {
+      before_send: (event: unknown) => unknown;
+    };
+
+    const sanitized = config.before_send({
+      uuid: 'event-uuid',
+      event: '$pageview',
+      properties: {
+        tab: 'home',
+        title: 'PAN-2599 private-repo | private-conversation-id',
+        $current_url: 'https://overdeck.localhost/issues/PAN-2599',
+        $pathname: '/command-deck/private-repo/PAN-2599',
+        $prev_pageview_pathname: '/conv/private-conversation-id',
+        $referrer: 'https://overdeck.localhost/conv/private-conversation-id',
+        $referring_domain: 'overdeck.localhost',
+        $pageview_id: 'pageview-uuid',
+      },
+    }) as Record<string, unknown>;
+
+    expect(sanitized).toMatchObject({ properties: { tab: 'home', $pageview_id: 'pageview-uuid' } });
+    expect(Object.keys(sanitized.properties as Record<string, unknown>).sort()).toEqual(['$pageview_id', 'tab']);
+    expect(JSON.stringify(sanitized)).not.toContain('PAN-2599');
+    expect(JSON.stringify(sanitized)).not.toContain('private-repo');
+    expect(JSON.stringify(sanitized)).not.toContain('private-conversation-id');
+  });
+
+  it('preserves a title property on a non-$pageview event', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ telemetry: { enabled: true, installId: 'install-id' } }),
+    })));
+    const { initTelemetry } = await import('../telemetry');
+    await initTelemetry();
+    const config = posthogMock.init.mock.calls[0]?.[1] as {
+      before_send: (event: unknown) => unknown;
+    };
+
+    const sanitized = config.before_send({
+      uuid: 'event-uuid',
+      event: 'dashboard_tab_viewed',
+      properties: { title: 'kept', tab: 'home' },
+    }) as Record<string, unknown>;
+
+    expect(sanitized).toMatchObject({ properties: { title: 'kept', tab: 'home' } });
+  });
+
   it('removes private messages and stack frames from captured exceptions', async () => {
     const { sanitizeTelemetryException } = await import('../telemetry');
     const original = new Error(
@@ -424,6 +477,89 @@ describe('frontend telemetry wrapper', () => {
 
       expect(() => capture('project_created', { mode: 'new' })).not.toThrow();
       expect(() => captureException(new Error('boom'), { action: 'merge' })).not.toThrow();
+    });
+  });
+
+  describe('capturePageview (PAN-6357)', () => {
+    const CONTEXT = {
+      client: 'desktop' as const,
+      platform: 'web' as const,
+      posthogKey: 'phc_test',
+      posthogHost: 'https://us.i.posthog.com',
+    };
+
+    it('sends one $pageview whose only explicit property is tab once consent is on', async () => {
+      const { initTelemetryFromConfig, capturePageview } = await import('../telemetry');
+      vi.stubEnv('MODE', 'production');
+      initTelemetryFromConfig({ enabled: true }, CONTEXT);
+
+      capturePageview('pipeline');
+
+      expect(posthogMock.capture).toHaveBeenCalledTimes(1);
+      expect(posthogMock.capture).toHaveBeenCalledWith('$pageview', { tab: 'pipeline' });
+      expect(Object.keys(posthogMock.capture.mock.calls[0]?.[1] as Record<string, unknown>)).toEqual(['tab']);
+    });
+
+    it('sends only the latest pageview queued before consent, once, after super properties', async () => {
+      const { initTelemetryFromConfig, capturePageview } = await import('../telemetry');
+      vi.stubEnv('MODE', 'production');
+
+      capturePageview('home');
+      capturePageview('pipeline');
+      initTelemetryFromConfig({ enabled: true }, CONTEXT);
+
+      expect(posthogMock.capture).toHaveBeenCalledTimes(1);
+      expect(posthogMock.capture).toHaveBeenCalledWith('$pageview', { tab: 'pipeline' });
+      const registerOrder = posthogMock.register.mock.invocationCallOrder[0] ?? 0;
+      const captureOrder = posthogMock.capture.mock.invocationCallOrder[0] ?? 0;
+      expect(registerOrder).toBeLessThan(captureOrder);
+    });
+
+    it('sends no $pageview with telemetry off', async () => {
+      const { initTelemetryFromConfig, capturePageview } = await import('../telemetry');
+      vi.stubEnv('MODE', 'production');
+      initTelemetryFromConfig({ effectiveEnabled: false }, CONTEXT);
+
+      capturePageview('pipeline');
+
+      expect(posthogMock.capture).not.toHaveBeenCalled();
+    });
+
+    it('drops a queued pageview when consent turns off', async () => {
+      const offModule = await import('../telemetry');
+      vi.stubEnv('MODE', 'production');
+      offModule.capturePageview('home');
+      offModule.initTelemetryFromConfig({ effectiveEnabled: false }, CONTEXT);
+      offModule.initTelemetryFromConfig({ enabled: true }, CONTEXT);
+      expect(posthogMock.capture).not.toHaveBeenCalled();
+
+      vi.resetModules();
+      vi.clearAllMocks();
+      posthogMock.has_opted_out_capturing.mockReturnValue(false);
+      const disableModule = await import('../telemetry');
+      vi.stubEnv('MODE', 'production');
+      disableModule.capturePageview('home');
+      disableModule.disableTelemetry();
+      disableModule.initTelemetryFromConfig({ enabled: true }, CONTEXT);
+      expect(posthogMock.capture).not.toHaveBeenCalled();
+    });
+
+    it('does not send in test mode', async () => {
+      const { initTelemetryFromConfig, capturePageview } = await import('../telemetry');
+      initTelemetryFromConfig({ enabled: true }, CONTEXT);
+
+      capturePageview('home');
+
+      expect(posthogMock.capture).not.toHaveBeenCalled();
+    });
+
+    it('returns when the SDK throws', async () => {
+      posthogMock.capture.mockImplementation(() => { throw new Error('sdk failure'); });
+      const { initTelemetryFromConfig, capturePageview } = await import('../telemetry');
+      vi.stubEnv('MODE', 'production');
+      initTelemetryFromConfig({ enabled: true }, CONTEXT);
+
+      expect(() => capturePageview('home')).not.toThrow();
     });
   });
 });

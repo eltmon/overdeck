@@ -35,12 +35,20 @@ import {
 } from '@overdeck/contracts'
 import { saveSnapshotToCache } from './snapshotCache'
 import type { PermissionPromptView } from './permissionPromptView'
+import { openingIssueTab, resolveIssueTab, type OpeningTabInput } from '../components/issue-detail/issueTabs'
 
 // ─── State shape ──────────────────────────────────────────────────────────────
 
 export type DrawerState = {
   issueId: string | null
   tab: string
+  /**
+   * PAN-6326: how `tab` was chosen when the rule chose it. `auto`: the opening-tab rule chose it;
+   * the URL carries no tab. `pending`: the store was not bootstrapped at open, `tab` is the interim
+   * `conversation`, and the rule has not run yet. Absent: the URL, a caller or a click named the
+   * tab, and the URL carries it (D-9).
+   */
+  tabSource?: 'auto' | 'pending'
   // PAN-4717: fallback tracker URL for issues absent from the dashboard snapshot.
   trackerUrl?: string
   // Agent to select in the Conversation/Terminal panes (`?agent=` deep link).
@@ -82,6 +90,7 @@ export interface DashboardStore extends DashboardState {
   closeXbriefViewer(): void
   setDrawerTab(tab: string): void
   syncDrawerFromUrl(): void
+  resolvePendingDrawerTab(): void
 }
 
 export type DashboardDomainEventListener = (events: readonly DomainEvent[]) => void
@@ -162,8 +171,10 @@ function replaceDrawerUrl(drawer: DrawerState) {
   const url = new URL(window.location.href)
   if (drawer.issueId) {
     url.searchParams.set('issue', drawer.issueId)
-    url.searchParams.set('tab', drawer.tab)
-    if (drawer.agentId) url.searchParams.set('agent', drawer.agentId)
+    const named = drawer.tabSource !== 'auto' && drawer.tabSource !== 'pending'
+    if (named) url.searchParams.set('tab', drawer.tab)
+    else url.searchParams.delete('tab')
+    if (drawer.agentId && named) url.searchParams.set('agent', drawer.agentId)
     else url.searchParams.delete('agent')
   } else {
     url.searchParams.delete('issue')
@@ -173,23 +184,30 @@ function replaceDrawerUrl(drawer: DrawerState) {
   window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
 }
 
-function readDrawerFromUrl(): DrawerState {
+/** Choose the drawer's tab for an open with no usable named tab (PAN-6326). */
+function openingDrawerFields(state: DashboardState, issueId: string): Pick<DrawerState, 'tab' | 'tabSource' | 'agentId'> {
+  if (!state.bootstrapComplete) return { tab: 'conversation', tabSource: 'pending' }
+  const opening = openingIssueTab(openingTabInputFor(state, issueId))
+  return { tab: opening.value, tabSource: 'auto', ...(opening.agentId ? { agentId: opening.agentId } : {}) }
+}
+
+function readDrawerFromUrl(state: DashboardState): DrawerState {
   if (typeof window === 'undefined') return { issueId: null, tab: 'overview' }
 
   const params = new URLSearchParams(window.location.search)
   const agentId = params.get('agent')
   const issueId = params.get('issue')
-  return {
-    issueId,
-    // PAN-5244: a link without ?tab= opens conversation-first, like openIssue().
-    tab: params.get('tab') || (issueId ? 'conversation' : 'overview'),
-    ...(agentId ? { agentId } : {}),
-  }
+  if (!issueId) return { issueId: null, tab: 'overview' }
+  // A named, known ?tab= wins; otherwise the opening-tab rule chooses (PAN-6326).
+  const named = resolveIssueTab(params.get('tab'))?.value
+  const chosen = named ? { tab: named } : openingDrawerFields(state, issueId)
+  // A URL `agent` wins over the rule's waiting agent.
+  return { issueId, ...chosen, ...(agentId ? { agentId } : {}) }
 }
 
 let directIssueRoute: { parentPath: string; routePath: string } | null = null
 
-export const useDashboardStore = create<DashboardStore>((set) => ({
+export const useDashboardStore = create<DashboardStore>((set, get) => ({
   ...initialState,
 
   syncSnapshot: (snapshot) => {
@@ -224,21 +242,27 @@ export const useDashboardStore = create<DashboardStore>((set) => ({
       return { recentActivity: merged }
     }),
 
-  openIssue: (issueId, tab = 'conversation', trackerUrl) => {
+  openIssue: (issueId, tab, trackerUrl) => {
     directIssueRoute = null
-    const drawer = trackerUrl ? { issueId, tab, trackerUrl } : { issueId, tab }
+    const named = resolveIssueTab(tab)?.value
+    const drawer: DrawerState = {
+      issueId,
+      ...(named ? { tab: named } : openingDrawerFields(get(), issueId)),
+      ...(trackerUrl ? { trackerUrl } : {}),
+    }
     replaceDrawerUrl(drawer)
     set({ drawer })
   },
 
   openIssueFromRoute: (issueId, parentPath, routePath) => {
     directIssueRoute = { parentPath, routePath }
-    // PAN-2908 C-DETAIL: the drawer opens conversation-first — but an explicit
-    // ?tab= in the URL is a deep-link and always wins; ?agent= selects the agent.
+    // A named, known ?tab= wins; otherwise the opening-tab rule chooses (PAN-6326).
     const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null
     const urlTab = params?.get('tab')
     const agentId = params?.get('agent')
-    set({ drawer: { issueId, tab: urlTab || 'conversation', ...(agentId ? { agentId } : {}) } })
+    const named = resolveIssueTab(urlTab)?.value
+    const chosen = named ? { tab: named } : openingDrawerFields(get(), issueId)
+    set({ drawer: { issueId, ...chosen, ...(agentId ? { agentId } : {}) } })
   },
 
   closeIssue: () => {
@@ -271,9 +295,22 @@ export const useDashboardStore = create<DashboardStore>((set) => ({
     }),
 
   syncDrawerFromUrl: () =>
-    set(() => {
+    set((state) => {
       directIssueRoute = null
-      return { drawer: readDrawerFromUrl() }
+      const next = readDrawerFromUrl(state)
+      const current = state.drawer
+      // Same issue, and the URL names no tab: keep the tab already chosen for this open.
+      const keep = next.issueId !== null && next.issueId === current.issueId
+        && next.tabSource !== undefined && current.tabSource !== 'pending'
+      return { drawer: keep ? current : next }
+    }),
+
+  resolvePendingDrawerTab: () =>
+    set((state) => {
+      const { drawer } = state
+      if (!drawer.issueId || drawer.tabSource !== 'pending' || !state.bootstrapComplete) return {}
+      const chosen = openingDrawerFields(state, drawer.issueId)
+      return { drawer: { ...drawer, ...chosen, ...(drawer.agentId ? { agentId: drawer.agentId } : {}) } }
     }),
 }))
 
@@ -329,6 +366,32 @@ export const selectDerivedIssueState =
 /** React hook form of `selectDerivedIssueState` — the issue read model. */
 export function useDerivedIssueState(issueId: string | null | undefined): DerivedIssueState | undefined {
   return useDashboardStore((s) => (issueId ? s.derivedIssueStateByIssueId[issueId] : undefined))
+}
+
+// PAN-6326: deliberately not `isEndedAgent` from `./agentConversation`. That module
+// type-imports `ConversationList.tsx`, which imports this store, and madge counts type
+// imports, so the import would add a cycle that `npm run lint:circular` rejects.
+// Mirrors agentConversation.ts's own check, as useSessionOutcome.ts does.
+const ENDED_AGENT_STATUSES = new Set(['stopped', 'dead', 'failed'])
+
+/** The opening-tab rule's input from an issue's derived state and agents (PAN-6326). */
+export function openingTabInputFrom(
+  derived: DerivedIssueState | undefined,
+  agents: ReadonlyArray<{ id: string; status: string; hasPendingQuestion?: boolean | undefined }>,
+): OpeningTabInput {
+  return {
+    state: derived?.state ?? null,
+    attention: derived?.attention ?? null,
+    agents: agents.map((agent) => ({ id: agent.id, ended: ENDED_AGENT_STATUSES.has(agent.status), hasPendingQuestion: agent.hasPendingQuestion === true })),
+  }
+}
+
+/** The opening-tab rule's input for one issue, read from a store state (PAN-6326). */
+export function openingTabInputFor(state: DashboardState, issueId: string): OpeningTabInput {
+  // The map is keyed by the tracker identifier; a route can carry another case (see WorkspacesSection.tsx line 53).
+  const derived = state.derivedIssueStateByIssueId[issueId] ?? state.derivedIssueStateByIssueId[issueId.toUpperCase()]
+  const wanted = issueId.toLowerCase()
+  return openingTabInputFrom(derived, selectAgents(state).filter((agent) => agent.issueId?.toLowerCase() === wanted))
 }
 
 /** React hook form of `selectBackendPanes` — the issue's rows in the issue tree. */

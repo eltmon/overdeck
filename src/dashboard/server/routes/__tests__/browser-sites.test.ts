@@ -57,6 +57,8 @@ const profilesService = async () => {
       return settings;
     },
     profilesDir: () => '/test/browser/profiles',
+    extensions: { deleteProfileRows: async () => undefined },
+    extensionsDir: () => '/test/browser/extensions',
     linkedEnvironmentIds: async () => [],
     readdir: async () => [],
     rm: async () => undefined,
@@ -65,6 +67,7 @@ const profilesService = async () => {
     newProfileId: () => `p-${String(++next).padStart(8, '0')}`,
     now: Date.now,
     warn: () => undefined,
+    forgetPasswordVault: async () => true,
   });
   return service;
 };

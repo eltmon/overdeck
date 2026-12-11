@@ -12,9 +12,12 @@ import { extname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 import { validateOrigin, validateOriginHeaders, getHeaderFromMap, type HeaderMap } from './origin-validation.js';
+import { resolveRequestCredential } from './dashboard-auth.js';
+import { isolatedCallerOf, stripPendingQuestionForIsolated } from '../isolated-agent-fence.js';
 import { authorizeControlAck } from './self-or-internal.js';
 import * as self from './conversations.js';
 import { crossSiteWriteRefusal } from '../linked-conversation-proxy.js';
+import { composerCommandAuthorizerForRequest } from '../composer-command-authorization.js';
 import { conversationStartOriginForRequest } from '../conversation-start-origin.js';
 import { withConversationMessageReceipt } from '../services/conversation-message-receipts.js';
 import { resurfaceIdleSettleAfterMessage } from '../services/conversation-idle-resurface.js';
@@ -214,6 +217,10 @@ const getConversationsRoute = HttpRouter.add(
     if (!originCheck.ok) {
       return jsonResponse({ error: originCheck.error }, { status: 403 });
     }
+    // PAN-6231: the list rows carry each conversation's pending AskUserQuestion/approval text. An
+    // isolated agent may list conversations (for its own tooling) but must not read that content
+    // for conversations that are not its own, so it is stripped from every row here.
+    const stripPending = isolatedCallerOf(resolveRequestCredential(request)) !== null;
     return yield* Effect.promise(async () => {
       try {
         const url = new URL(request.url, 'http://localhost');
@@ -222,7 +229,7 @@ const getConversationsRoute = HttpRouter.add(
         const limit = limitParam ? Math.min(parseInt(limitParam, 10), 1000) : 500;
         const offset = offsetParam ? Math.max(parseInt(offsetParam, 10), 0) : 0;
         const enriched = await getMergedConversationList(limit, offset, url.searchParams);
-        return jsonResponse(enriched);
+        return jsonResponse(stripPendingQuestionForIsolated(enriched, stripPending));
       } catch (error: unknown) {
         const msg = error instanceof Error ? error.message : String(error);
         console.error('[conversations] list conversations failed:', msg);
@@ -588,7 +595,9 @@ const postConversationMessageRoute = HttpRouter.add(
     return yield* Effect.promise(async () => {
       try {
         return await withConversationMessageReceipt(name, body, async (deliveryGate) => {
-          const response = await handleConversationMessage(name, body, { ...conversationMessageDependencies, deliveryGate });
+          // PAN-6231: composer commands run only for the sender this request's credential permits.
+          const authorizeComposerCommand = composerCommandAuthorizerForRequest(request);
+          const response = await handleConversationMessage(name, body, { ...conversationMessageDependencies, deliveryGate, authorizeComposerCommand });
           resurfaceIdleSettleAfterMessage(name, response.status); // PAN-5611 FR-1
           return response;
         });

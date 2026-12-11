@@ -24,6 +24,7 @@ import { RailCard, StatusBadge, ToggleSwitch } from '../components/flywheel/prim
 import { FLYWHEEL_CONVERSATION_NAME, formatDuration, useFlywheelStatus, useMergeTrainConfig, useMergeTrainConfigMutation } from '../lib/flywheelApi';
 import { consumePendingReveal, subscribeRevealNeedsYou } from '../lib/flywheelReveal';
 import { resolveNeedsYouAction } from '../lib/flywheelNeedsYou';
+import { requestNeedsYouPassage } from '../lib/needsYouPassage';
 import { fetchConversationPendingInput } from '../lib/useDecisions';
 import { useAskUserQuestionUiStore } from '../lib/askUserQuestionUiStore';
 
@@ -75,13 +76,14 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversati
     refetchInterval: 5_000,
   });
 
-  const handleNeedsYouClick = useCallback((messageId: string) => {
+  const handleNeedsYouClick = useCallback((messageId: string, itemText?: string) => {
     const ui = useAskUserQuestionUiStore.getState();
     const action = resolveNeedsYouAction(pendingInputQuery.data, ui.answeredToolUseIds);
     if (action.kind === 'reopen-question') {
       ui.requestReopen(FLYWHEEL_CONVERSATION_NAME);
       return;
     }
+    if (itemText) requestNeedsYouPassage(messageId, itemText);
     onOpenConversationMessage?.(FLYWHEEL_CONVERSATION_NAME, messageId);
   }, [pendingInputQuery.data, onOpenConversationMessage]);
 

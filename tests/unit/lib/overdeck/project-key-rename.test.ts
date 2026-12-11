@@ -1,0 +1,166 @@
+/**
+ * PAN-6230 FR-2 (W18): the overdeck.db + projects.yaml step of a key rename.
+ * A temp home holds a fully migrated overdeck.db seeded with one row per key
+ * column (PRD section 6.B) under the old key; nothing touches ~/.overdeck.
+ */
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { createOverdeckDatabase } from '../../../../scripts/create-overdeck-db.js';
+import { openDatabase, type SqliteDatabase } from '../../../../src/lib/database/driver.js';
+import { dbRenameStep, PROJECT_KEY_COLUMNS } from '../../../../src/lib/overdeck/project-key-rename.js';
+import { registryRewrite, type RegistryRewrite } from '../../../../src/lib/projects/rename-key/registry.js';
+import type { RenameKeyContext } from '../../../../src/lib/projects/rename-key/types.js';
+
+const OLD = 'old-key';
+const NEW = 'new-key';
+let home: string;
+let dbPath: string;
+
+/** Columns whose CHECK or filter needs a specific value. */
+const FIXED: Record<string, Record<string, string>> = {
+  workspaces: { kind: 'main' },
+  pinned_docs: { scope: 'project' },
+  browser_profiles: { owner_kind: 'project' },
+  browser_profile_bindings: { scope_kind: 'project' },
+};
+
+const LAZY_BROWSER_DDL = [
+  'CREATE TABLE IF NOT EXISTS `browser_history` (`entry_id` text PRIMARY KEY NOT NULL, `project_key` text, `profile_id` text NOT NULL, `url` text NOT NULL, `title` text NOT NULL DEFAULT \'\', `visit_count` integer NOT NULL DEFAULT 1, `last_visited_at` integer NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS `browser_profiles` (`profile_id` text PRIMARY KEY NOT NULL, `name` text NOT NULL, `kind` text NOT NULL, `owner_kind` text, `owner_ref` text, `source_json` text, `created_at` integer NOT NULL, `updated_at` integer NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS `browser_profile_bindings` (`scope_kind` text NOT NULL, `scope_ref` text NOT NULL, `profile_id` text NOT NULL, `updated_at` integer NOT NULL, PRIMARY KEY (`scope_kind`, `scope_ref`))',
+];
+
+interface ColumnInfo { name: string; type: string; notnull: number; dflt_value: unknown; pk: number }
+interface ForeignKey { table: string; from: string; to: string }
+
+/** Insert one row, filling NOT NULL columns and seeding any missing foreign-key parent first. */
+function seedRow(db: SqliteDatabase, table: string, values: Record<string, unknown>): void {
+  for (const fk of db.prepare(`PRAGMA foreign_key_list(\`${table}\`)`).all<ForeignKey>()) {
+    const value = values[fk.from];
+    if (value === undefined || value === null) continue;
+    const present = db.prepare(`SELECT 1 FROM \`${fk.table}\` WHERE \`${fk.to}\` = ?`).get(value as string);
+    if (!present) seedRow(db, fk.table, { [fk.to]: value });
+  }
+  const row: Record<string, unknown> = { ...(FIXED[table] ?? {}), ...values };
+  for (const column of db.prepare(`PRAGMA table_info(\`${table}\`)`).all<ColumnInfo>()) {
+    if (column.name in row) continue;
+    if (column.notnull === 1 && column.dflt_value === null && !(column.pk === 1 && /int/i.test(column.type))) {
+      row[column.name] = /int|real|num/i.test(column.type) ? 1 : `${table}-${column.name}`;
+    }
+  }
+  const names = Object.keys(row);
+  db.prepare(`INSERT INTO \`${table}\` (${names.map((n) => `\`${n}\``).join(', ')}) VALUES (${names.map(() => '?').join(', ')})`)
+    .run(...(names.map((n) => row[n]) as string[]));
+}
+
+function seedAll(key: string): void {
+  const db = openDatabase(dbPath);
+  try {
+    for (const ddl of LAZY_BROWSER_DDL) db.exec(ddl);
+    seedRow(db, 'projects', { id: key, primary_path: `/p/${key}` });
+    for (const column of PROJECT_KEY_COLUMNS) {
+      if (column.table === 'projects') continue;
+      seedRow(db, column.table, { [column.column]: key });
+    }
+    db.prepare('INSERT INTO events (type, timestamp, payload) VALUES (?, ?, ?)').run('ci', 1, JSON.stringify({ projectKey: OLD }));
+  } finally {
+    db.close();
+  }
+}
+
+function keyCounts(key: string): Record<string, number> {
+  const db = openDatabase(dbPath, { readOnly: true });
+  try {
+    return Object.fromEntries(PROJECT_KEY_COLUMNS.map((c) => [
+      `${c.table}.${c.column}`,
+      Number(db.prepare(`SELECT COUNT(*) AS n FROM \`${c.table}\` WHERE \`${c.column}\` = ?`).get<{ n: number }>(key)?.n ?? 0),
+    ]));
+  } finally {
+    db.close();
+  }
+}
+
+function readDb<T>(sql: string): T[] {
+  const db = openDatabase(dbPath, { readOnly: true });
+  try {
+    return db.prepare(sql).all<T & Record<string, unknown>>() as T[];
+  } finally {
+    db.close();
+  }
+}
+
+const REGISTRY = `# Overdeck project registry
+projects:
+  first:
+    name: First
+    path: /p/first
+  ${OLD}:
+    name: overdeck # the display name stays
+    path: /p/overdeck
+  last:
+    name: Last
+    path: /p/last
+    issue_prefix: LST
+`;
+
+function ctx(over: Partial<RenameKeyContext> = {}): RenameKeyContext {
+  return { oldKey: OLD, newKey: NEW, overdeckHome: home, resume: false, ...over };
+}
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'pan-rename-key-db-'));
+  dbPath = join(home, 'overdeck.db');
+  createOverdeckDatabase({ dbPath });
+  writeFileSync(join(home, 'projects.yaml'), REGISTRY, 'utf-8');
+});
+
+afterEach(() => {
+  rmSync(home, { recursive: true, force: true });
+});
+
+describe('dbRenameStep (PAN-6230 W18)', () => {
+  it('moves every key column to the new key, keeps foreign keys valid and leaves events alone', async () => {
+    seedAll(OLD);
+    const step = dbRenameStep(registryRewrite(ctx()));
+    const preflight = await step.preflight(ctx());
+    expect(preflight.refusal).toBeUndefined();
+    expect(preflight.count).toBe(PROJECT_KEY_COLUMNS.length);
+
+    await step.apply(ctx());
+
+    expect(Object.values(keyCounts(OLD)).every((n) => n === 0)).toBe(true);
+    expect(Object.values(keyCounts(NEW)).every((n) => n === 1)).toBe(true);
+    expect(readDb('PRAGMA foreign_key_check')).toEqual([]);
+    expect(readDb<{ payload: string }>('SELECT payload FROM events').map((row) => row.payload)).toEqual([JSON.stringify({ projectKey: OLD })]);
+    expect(readFileSync(join(home, 'projects.yaml'), 'utf-8')).toContain(`${NEW}:`);
+
+    // A second run (resume mode) changes nothing.
+    const yaml = readFileSync(join(home, 'projects.yaml'), 'utf-8');
+    await step.apply(ctx({ resume: true }));
+    expect(Object.values(keyCounts(NEW)).every((n) => n === 1)).toBe(true);
+    expect(readFileSync(join(home, 'projects.yaml'), 'utf-8')).toBe(yaml);
+  });
+
+  it('rolls every row back and leaves projects.yaml unchanged when the registry write throws', async () => {
+    seedAll(OLD);
+    const failing: RegistryRewrite = { write: async () => { throw new Error('disk full'); }, restore: async () => {} };
+    await expect(dbRenameStep(failing).apply(ctx())).rejects.toThrow('disk full');
+    expect(Object.values(keyCounts(OLD)).every((n) => n === 1)).toBe(true);
+    expect(readFileSync(join(home, 'projects.yaml'), 'utf-8')).toBe(REGISTRY);
+  });
+
+  it('refuses in preflight when projects.id already holds the new key, naming the row', async () => {
+    seedAll(OLD);
+    const db = openDatabase(dbPath);
+    try {
+      db.prepare('INSERT INTO projects (id, name, primary_path, created_at, last_accessed_at) VALUES (?, ?, ?, 1, 1)').run(NEW, 'stale', '/p/stale');
+    } finally {
+      db.close();
+    }
+    const preflight = await dbRenameStep(registryRewrite(ctx())).preflight(ctx());
+    expect(preflight.refusal).toContain(`projects.id already has rows for "${NEW}"`);
+  });
+});

@@ -340,7 +340,7 @@ describe('reconcileIdleWorkspaceStacks — full-stack tier (2026-07-25 container
       listContainerNames: async () => [],
       listComposeContainers: async () => [
         { name: 'myn-feature-min-899-fe-1' }, // no label — not matched
-        { name: 'traefik', composeProject: 'panopticon-traefik' },
+        { name: 'traefik', composeProject: 'overdeck-traefik' },
         { name: 'myn-main-fe-1', composeProject: 'myn-main' }, // not a feature stack
       ],
       listLiveAgentIds: async () => [],

@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import { pickupStatus, type PickupFacts } from '../pickupStatus';
+
+// PAN-6327 D-2: one test per row of the pickup status table, first match wins.
+
+function facts(overrides: Partial<PickupFacts> = {}): PickupFacts {
+  return {
+    ready: true, planned: true, parked: false, vetoed: false, blocksMain: false,
+    inPipeline: false, released: true, objection: false, gate: 'auto',
+    ...overrides,
+  };
+}
+
+describe('pickupStatus', () => {
+  it('row 1: Merged', () => {
+    expect(pickupStatus(facts({ vetoed: true }), { stage: 'finished' })).toEqual({
+      key: 'done', label: 'Merged', tone: 'outcome', verdict: 'Merged. There is nothing left to pick up.',
+    });
+  });
+
+  it('row 2: In flight', () => {
+    expect(pickupStatus(facts({ ready: false, vetoed: true }), { stage: 'picked-up' })).toEqual({
+      key: 'flight', label: 'In flight', tone: 'machine', verdict: 'Picked up. An agent has it.',
+    });
+  });
+
+  it('row 3: Vetoed', () => {
+    expect(pickupStatus(facts({ vetoed: true, gate: 'vetoed' }))).toEqual({
+      key: 'vetoed', label: 'Vetoed', tone: 'bad', verdict: 'Vetoed. The Flywheel never plans or starts it.',
+    });
+  });
+
+  it('row 4: Parked', () => {
+    expect(pickupStatus(facts({ parked: true }))).toEqual({
+      key: 'parked', label: 'Parked', tone: 'human', verdict: 'Parked. The Flywheel skips it until you unpark it.',
+    });
+  });
+
+  it('row 5: Objection', () => {
+    expect(pickupStatus(facts({ objection: true, planned: false }))).toEqual({
+      key: 'objection', label: 'Objection', tone: 'human', verdict: 'Held. The planner objected and waits for your decision.',
+    });
+  });
+
+  it('row 6: Not ready', () => {
+    expect(pickupStatus(facts({ ready: false }))).toEqual({
+      key: 'notready', label: 'Not ready', tone: 'rest', verdict: 'The Flywheel will not pick this up: it is not marked ready.',
+    });
+  });
+
+  it('row 7: Needs plan', () => {
+    expect(pickupStatus(facts({ planned: false, released: false }))).toEqual({
+      key: 'needsplan', label: 'Needs plan', tone: 'rest', verdict: 'Not pickable yet: it has no plan.',
+    });
+  });
+
+  it('row 8: Needs release', () => {
+    expect(pickupStatus(facts({ released: false }))).toEqual({
+      key: 'needsrelease', label: 'Needs release', tone: 'human', verdict: 'Not pickable yet: the plan waits for your release.',
+    });
+  });
+
+  it('row 9: Pickable, first', () => {
+    expect(pickupStatus(facts({ gate: 'promote' }), { rank: 4 })).toEqual({
+      key: 'pickable', label: 'Pickable, first', tone: 'outcome', verdict: 'The Flywheel picks it up first, ahead of its rank.',
+    });
+  });
+
+  it('row 10: Pickable', () => {
+    expect(pickupStatus(facts(), { rank: 6 })).toEqual({
+      key: 'pickable', label: 'Pickable', tone: 'outcome', verdict: 'The Flywheel picks it up in its turn. It is rank 6 in the queue.',
+    });
+  });
+
+  it('pickable without a rank says the sequencer has not ranked it', () => {
+    expect(pickupStatus(facts(), { rank: null }).verdict).toBe('The Flywheel picks it up once the sequencer has ranked it.');
+    expect(pickupStatus(facts()).verdict).toBe('The Flywheel picks it up once the sequencer has ranked it.');
+  });
+
+  it('auto-pickup counts as released', () => {
+    expect(pickupStatus(facts({ released: false }), { autoPickupBacklog: true }).key).toBe('pickable');
+  });
+
+  it('active order-book membership counts as released', () => {
+    expect(pickupStatus(facts({ released: false }), { activeBookMember: true }).key).toBe('pickable');
+  });
+
+  it('vetoed wins over parked, parked wins over objection', () => {
+    expect(pickupStatus(facts({ vetoed: true, parked: true, objection: true })).key).toBe('vetoed');
+    expect(pickupStatus(facts({ parked: true, objection: true })).key).toBe('parked');
+  });
+
+  it('an epic is not pickable', () => {
+    expect(pickupStatus(facts({ epic: true }), { rank: 1 })).toEqual({
+      key: 'notready', label: 'Epic', tone: 'rest', verdict: 'An epic is a container. The Flywheel picks up its child issues.',
+    });
+  });
+
+  it('a planned issue whose workspace exists still needs release in the open stage', () => {
+    // inPipeline only says a workspace folder exists; the stage comes from the derived state (D-14).
+    expect(pickupStatus(facts({ inPipeline: true, released: false }), { stage: 'open' }).key).toBe('needsrelease');
+    expect(pickupStatus(facts({ inPipeline: true, released: false })).key).toBe('needsrelease');
+  });
+});

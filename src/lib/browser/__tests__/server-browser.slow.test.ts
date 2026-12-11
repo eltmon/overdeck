@@ -61,6 +61,7 @@ describe('ServerBrowser against real Chromium (PAN-6037)', () => {
             return context;
           },
           closeContext: (profileId) => pool.closeContext(profileId),
+          scratchPage: (options) => pool.scratchPage(options),
           close: () => pool.close(),
         };
       },

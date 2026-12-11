@@ -13,6 +13,26 @@ function internalDashboardOrigin(): string {
   return process.env['OVERDECK_INTERNAL_DASHBOARD_URL'] ?? `http://127.0.0.1:${port}`;
 }
 
+/**
+ * PAN-6320: what the start gate refused (the 409 that `POST /api/agents`
+ * answers with `lifecycle` when `canStartFresh` is false; no other 409 carries
+ * it). `already-running`: the record says starting or running AND the pane is
+ * live, so the start the caller wanted exists. `live-pane`: a live pane with
+ * no running record, which can clear by waiting. `blocked`: anything else —
+ * a saved resumable session, or a crash (record says running, pane dead) —
+ * which waiting does not clear and which must stay visible, never a
+ * stand-down. Null for any other answer.
+ */
+export type StartGateRefusal = 'already-running' | 'live-pane' | 'blocked';
+
+export function classifyStartGateRefusal(status: number, body: Record<string, unknown>): StartGateRefusal | null {
+  const lifecycle = body['lifecycle'];
+  if (status !== 409 || !lifecycle || typeof lifecycle !== 'object') return null;
+  const { agentStatus, hasLivePane } = lifecycle as { agentStatus?: unknown; hasLivePane?: unknown };
+  if (hasLivePane !== true) return 'blocked';
+  return agentStatus === 'starting' || agentStatus === 'running' ? 'already-running' : 'live-pane';
+}
+
 function classifySpawnSkip(status: number, body: Record<string, unknown>): string {
   const error = typeof body['error'] === 'string' ? body['error'] : '';
   if (body['diskLow'] === true) return 'guardrails'; // PAN-4961: retryable once space returns
@@ -21,6 +41,8 @@ function classifySpawnSkip(status: number, body: Record<string, unknown>): strin
   if (body['paused'] === true) return 'paused';
   if (body['troubled'] === true) return 'troubled';
   if (body['code'] === 'AGENT_START_IN_FLIGHT') return 'already-running';
+  // PAN-6320: deacon-lite stands down on this instead of retrying a live agent's 409 for 2 hours.
+  if (classifyStartGateRefusal(status, body) === 'already-running') return 'already-running';
   if (body['guardrails'] || body['requiresAcknowledgement'] === true || status === 409) return 'guardrails';
   if (body['providerHealth']) return 'provider-down';
   if (status === 422 && /already closed|closed issue|cannot start an agent for a closed issue/i.test(error)) return 'closed-issue';

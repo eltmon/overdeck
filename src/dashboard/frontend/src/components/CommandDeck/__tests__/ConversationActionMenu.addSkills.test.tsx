@@ -1,13 +1,19 @@
-/** PAN-5465 WI-9: the Add skills… item in the conversation tab menu and the conversation header menu. */
+/**
+ * PAN-5465 WI-9 / PAN-6239 WI-13: the Skills… item in the conversation tab menu and the conversation
+ * header menu opens the Skills panel (it replaced Add skills…).
+ */
 import { createRef } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ConversationHeaderMenu } from '../../chat/header/ConversationHeaderMenu';
 import { ConversationActionMenu } from '../ConversationActionMenu';
 import type { Conversation } from '../ConversationList';
 import type { ConversationMutations } from '../useConversationMutations';
+import { useSkillsPanelStore } from '../../skills/sessionSkills';
+
+afterEach(() => useSkillsPanelStore.getState().close());
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../../DialogProvider', () => ({ useConfirm: () => vi.fn().mockResolvedValue(true) }));
@@ -53,9 +59,6 @@ function mutationsWith(overrides: Partial<ConversationMutations> = {}): Conversa
     forkTargetFocus: undefined,
     closeForkModal: vi.fn(),
     isForkPending: false,
-    addSkillsTarget: null,
-    openAddSkillsModal: vi.fn(),
-    closeAddSkillsModal: vi.fn(),
     ...overrides,
   };
 }
@@ -103,37 +106,38 @@ function renderHeaderMenu(harness: Conversation['harness']) {
   return { mutations, onClose, conversation };
 }
 
-describe('ConversationActionMenu Add skills… (PAN-5465)', () => {
-  it('renders for a Claude Code conversation and opens the dialog for it', async () => {
-    const { mutations, onClose, conversation } = renderTabMenu('claude-code');
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Add skills…' }));
-    expect(mutations.openAddSkillsModal).toHaveBeenCalledWith(conversation);
+describe('ConversationActionMenu Skills… (PAN-5465, PAN-6239)', () => {
+  it('renders for a Claude Code conversation and opens the Skills panel for it', async () => {
+    const { onClose, conversation } = renderTabMenu('claude-code');
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Skills…' }));
+    expect(useSkillsPanelStore.getState().target).toMatchObject({ kind: 'conversation', name: conversation.name });
     expect(onClose).toHaveBeenCalled();
+    expect(screen.queryByRole('menuitem', { name: 'Add skills…' })).toBeNull();
   });
 
   it('renders for a conversation without a recorded harness', async () => {
     renderTabMenu(null);
-    expect(await screen.findByRole('menuitem', { name: 'Add skills…' })).toBeTruthy();
+    expect(await screen.findByRole('menuitem', { name: 'Skills…' })).toBeTruthy();
   });
 
   it('is absent for a Pi conversation', async () => {
     renderTabMenu('pi');
     await screen.findByRole('menuitem', { name: 'Export transcript' });
-    expect(screen.queryByRole('menuitem', { name: 'Add skills…' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Skills…' })).toBeNull();
   });
 });
 
-describe('ConversationHeaderMenu Add skills… (PAN-5465)', () => {
-  it.each(['claude-code', 'codex'] as const)('renders for a %s conversation and opens the dialog', async (harness) => {
-    const { mutations, onClose, conversation } = renderHeaderMenu(harness);
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Add skills…' }));
-    expect(mutations.openAddSkillsModal).toHaveBeenCalledWith(conversation);
+describe('ConversationHeaderMenu Skills… (PAN-5465, PAN-6239)', () => {
+  it.each(['claude-code', 'codex'] as const)('renders for a %s conversation and opens the Skills panel', async (harness) => {
+    const { onClose, conversation } = renderHeaderMenu(harness);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Skills…' }));
+    expect(useSkillsPanelStore.getState().target).toMatchObject({ kind: 'conversation', name: conversation.name });
     expect(onClose).toHaveBeenCalled();
   });
 
   it('is absent for a Pi conversation', async () => {
     renderHeaderMenu('pi');
     await screen.findByRole('menuitem', { name: 'Export transcript' });
-    expect(screen.queryByRole('menuitem', { name: 'Add skills…' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Skills…' })).toBeNull();
   });
 });

@@ -11,10 +11,13 @@ import '../../../src/dashboard/frontend/src/index.css';
 import { installChannelShims } from '@overdeck/anywhere-channel/web';
 import { createRoot } from 'react-dom/client';
 
+import { installUrlParsePolyfill } from '../../../src/dashboard/frontend/src/lib/parseUrl';
 import { installRequestLog } from './shell/requestLog';
 import { currentMachine } from './shell/session';
 
 (globalThis as { __OVERDECK_NATIVE__?: boolean }).__OVERDECK_NATIVE__ = true;
+// PAN-6051: iOS WebKit before 18 has no URL.parse, which shared frontend code calls.
+installUrlParsePolyfill();
 
 installChannelShims({ currentMachine });
 if (import.meta.env.VITE_OVERDECK_REQUEST_LOG === '1') installRequestLog();

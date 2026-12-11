@@ -1,15 +1,35 @@
 import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
-import { fixedViewportSize, type BrowserAppearance, type BrowserTabOwner, type BrowserTabSnapshot, type BrowserViewportSetting } from '@overdeck/contracts';
+import {
+  BrowserAutomationOpenInput,
+  fixedViewportSize,
+  type BrowserAppearance,
+  type BrowserNote,
+  type BrowserTabOwner,
+  type BrowserTabSnapshot,
+  type BrowserViewportSetting,
+} from '@overdeck/contracts';
 
-import { AgentBrowser, type AgentBrowserHost } from '../agent-browser.js';
+import { Exit, Schema } from 'effect';
+
+import { AgentBrowser, environmentPortUrl, type AgentBrowserHost } from '../agent-browser.js';
 import type { BrowserCaller } from '../agent-caller.js';
 import { AgentSessions } from '../agent-sessions.js';
-import type { ServerTab } from '../host-types.js';
+import { emulate, environmentOf } from '../agent-environment.js';
+import { harCapture } from '../agent-har.js';
+import { intercept } from '../agent-intercept.js';
+import { setRecordingForTests } from '../captures/tab-recording.js';
+import type { BrowserHostInternals, ServerTab } from '../host-types.js';
+import { feature as tabDownloads, saveBufferAsDownload } from '../tab-downloads.js';
 import { buildNavigationPolicyInput } from '../navigation-policy.js';
 import { SessionControl } from '../session-control.js';
 import { claimForAgent } from '../tab-control.js';
+import { PASSKEY_BINDING, PASSKEY_CANCEL } from '../passkey-watch-script.js';
+import { feature as tabPasskeys } from '../tab-passkeys.js';
 
 // PAN-6042 WI-12: agent tab operations against a fake host with real control lanes.
 
@@ -67,16 +87,25 @@ function fakeTab(tabId: string) {
 }
 
 function fakeHost() {
+  const notesByTab = new Map<string, BrowserNote[]>();
   const snapshots = new Map<string, BrowserTabSnapshot>();
   const live = new Map<string, ReturnType<typeof fakeTab>>();
   const viewers = new Map<string, number>();
   let next = 0;
-  const add = (owner: BrowserTabOwner, profileId = 'agents', url = 'https://example.com/') => {
+  const add = (
+    owner: BrowserTabOwner,
+    profileId = 'agents',
+    url = 'https://example.com/',
+    executionHost?: BrowserTabSnapshot['executionHost'],
+    render?: BrowserTabSnapshot['render'],
+  ) => {
     const tabId = `tab-${++next}`;
     snapshots.set(tabId, {
       tabId,
       owner,
       profileId,
+      ...(executionHost ? { executionHost } : {}),
+      ...(render ? { render } : {}),
       navStatus: { _tag: 'Success', url, title: 'Example' },
       lifecycle: { _tag: 'Live' },
       canGoBack: false,
@@ -97,7 +126,8 @@ function fakeHost() {
       return { ...snapshot, agent: agentId === null ? null : { id: agentId, label: agentId } };
     }),
     viewerCounts: async () => viewers,
-    openTab: vi.fn(async (input: { owner: BrowserTabOwner; url?: string; profileId?: string }) => snapshots.get(add(input.owner, input.profileId ?? 'default', input.url))!),
+    openTab: vi.fn(async (input: { owner: BrowserTabOwner; url?: string; profileId?: string; executionHost?: BrowserTabSnapshot['executionHost'] }) =>
+      snapshots.get(add(input.owner, input.profileId ?? 'default', input.url, input.executionHost))!),
     closeTab: vi.fn(async (tabId: string) => {
       snapshots.delete(tabId);
       live.delete(tabId);
@@ -119,8 +149,8 @@ function fakeHost() {
     atTabLimit: async () => false,
   });
   const publishReveal = vi.fn();
-  const browser = new AgentBrowser({ host, sessions, policy: async () => POLICY, lookup: async () => ['93.184.215.14'], publishReveal, agentProfile: async () => 'agents' });
-  return { browser, host, sessions, live, viewers, add, publishReveal };
+  const browser = new AgentBrowser({ host, sessions, policy: async () => POLICY, lookup: async () => ['93.184.215.14'], publishReveal, agentProfile: async () => 'agents', listNotes: async (tabId) => notesByTab.get(tabId) ?? [] });
+  return { browser, host, sessions, live, viewers, add, publishReveal, notesByTab };
 }
 
 describe('open', () => {
@@ -134,7 +164,7 @@ describe('open', () => {
 
     const opened = await fake.browser.open(agentA, { url: 'https://example.org/', reuse: false });
     expect(opened.tabId).not.toBe(tabId);
-    expect(fake.host.openTab).toHaveBeenCalledWith({ owner: { kind: 'issue', issueId: 'PAN-1' }, url: 'https://example.org/', profileId: 'agents' });
+    expect(fake.host.openTab).toHaveBeenCalledWith({ owner: { kind: 'issue', issueId: 'PAN-1' }, url: 'https://example.org/', profileId: 'agents', opener: 'agent' });
     expect(opened.profileId).toBe('agents');
   });
 
@@ -149,7 +179,7 @@ describe('open', () => {
       agentProfile: async () => 'm-issue-PAN-1',
     })
     const opened = await managed.open(agentA, { reuse: false, show: false })
-    expect(fake.host.openTab).toHaveBeenCalledWith({ owner: { kind: 'issue', issueId: 'PAN-1' }, profileId: 'm-issue-PAN-1' })
+    expect(fake.host.openTab).toHaveBeenCalledWith({ owner: { kind: 'issue', issueId: 'PAN-1' }, profileId: 'm-issue-PAN-1', opener: 'agent' })
     expect(opened.profileId).toBe('m-issue-PAN-1')
   });
 
@@ -190,6 +220,17 @@ describe('control', () => {
 
     claimForAgent(live.tab, { agentId: 'agent-other', label: 'PAN-1 · review' });
     await expect(fake.browser.navigate(agentA, { tabId, url: 'https://example.org/' })).rejects.toMatchObject({ code: 'browser_agent_mismatch' });
+  });
+
+  it('runTeardown runs while a viewer controls the tab, without claiming it (PAN-6043 D-17)', async () => {
+    const fake = fakeHost();
+    const tabId = fake.add({ kind: 'issue', issueId: 'PAN-1' });
+    const live = fake.live.get(tabId)!;
+    await live.tab.control.take('viewer-1');
+    const target = await fake.browser.resolveTarget(agentA, tabId);
+    await expect(fake.browser.runTeardown(target, async (tab) => tab.tabId)).resolves.toBe(tabId);
+    expect(live.tab.control.agentId).toBeNull();
+    expect(fake.sessions.holds(agentA, tabId)).toBe(false);
   });
 
   it('hides out-of-scope tabs and unattended foreign-profile tabs', async () => {
@@ -254,5 +295,282 @@ describe('close and release', () => {
   it('reports no tab in status instead of failing', async () => {
     const fake = fakeHost();
     await expect(fake.browser.status(agentA)).resolves.toEqual({ tabId: null, url: null, title: null, loading: false, tabs: [] });
+  });
+});
+
+describe('status downloads and environment (PAN-6043 D-18)', () => {
+  const withEnvironment = (fake: ReturnType<typeof fakeHost>) =>
+    new AgentBrowser({
+      host: fake.host,
+      sessions: fake.sessions,
+      policy: async () => POLICY,
+      lookup: async () => ['93.184.215.14'],
+      publishReveal: vi.fn(),
+      agentProfile: async () => 'agents',
+      environmentOf,
+    });
+
+  it('lists the tab downloads, and omits them for an agent on a tab of another profile', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pan-6043-status-'));
+    try {
+      const fake = fakeHost();
+      const internals = { readConfig: () => ({ downloadsDir: dir }), now: Date.now, warn: () => undefined } as unknown as BrowserHostInternals;
+      const own = fake.add({ kind: 'issue', issueId: 'PAN-1' });
+      const foreign = fake.add({ kind: 'issue', issueId: 'PAN-1' }, 'default');
+      fake.viewers.set(foreign, 1);
+      for (const tabId of [own, foreign]) {
+        const { tab } = fake.live.get(tabId)!;
+        await tabDownloads.install!(tab, internals);
+        await saveBufferAsDownload(tab, internals, 'a.pdf', Buffer.from('a'));
+        await saveBufferAsDownload(tab, internals, 'b.pdf', Buffer.from('b'));
+      }
+      const status = await fake.browser.status(agentA, own);
+      expect(status.downloads?.map((item) => item.fileName)).toEqual(['a.pdf', 'b.pdf']);
+      expect((await fake.browser.status(agentA, foreign)).downloads).toBeUndefined();
+      expect((await fake.browser.status({ kind: 'operator', label: 'Operator' }, foreign)).downloads).toHaveLength(2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('reports what is live: header names and the credentials origin only', async () => {
+    const fake = fakeHost();
+    const browser = withEnvironment(fake);
+    const tabId = fake.add({ kind: 'issue', issueId: 'PAN-1' });
+    const live = fake.live.get(tabId)!;
+    Object.assign(live.page, { route: vi.fn(async () => undefined), unroute: vi.fn(async () => undefined) });
+    const rt = { browser, overdeckHome: () => '/unused' };
+    await emulate(rt, agentA, { offline: true, headers: { 'X-Test': 'header-secret' }, credentials: { username: 'u', password: 'pw-secret' } });
+    await intercept(rt, agentA, { action: 'enable', patterns: ['**/a', '**/b'] });
+    await harCapture(rt, agentA, { action: 'start' });
+    setRecordingForTests(live.tab, { by: 'agent', owner: 'agent-pan-1', encoder: { evaluate: async () => undefined } as never, startedAt: 'rec-start' });
+    const status = await browser.status(agentA, tabId);
+    expect(status.environment).toEqual({
+      offline: true,
+      headers: ['X-Test'],
+      geolocation: null,
+      credentials: { origin: 'https://example.com' },
+      media: null,
+      interceptRules: 2,
+      capture: { startedAt: expect.any(String), entries: 0 },
+      recording: { startedAt: 'rec-start' },
+    });
+    expect(JSON.stringify(status)).not.toMatch(/header-secret|pw-secret/);
+    setRecordingForTests(live.tab, null);
+  });
+
+  it('reports nothing live on an untouched tab', async () => {
+    const fake = fakeHost();
+    const tabId = fake.add({ kind: 'issue', issueId: 'PAN-1' });
+    expect((await withEnvironment(fake).status(agentA, tabId)).environment).toEqual({
+      offline: false,
+      headers: [],
+      geolocation: null,
+      credentials: null,
+      media: null,
+      interceptRules: 0,
+      capture: null,
+      recording: null,
+    });
+  });
+});
+
+describe('notes (PAN-6041)', () => {
+  const note = (id: string, tabId: string): BrowserNote => ({
+    id,
+    tabId,
+    kind: 'region',
+    page: {
+      sanitizedUrl: 'https://operator.example/orders',
+      title: 'Orders',
+      viewportWidth: 1280,
+      viewportHeight: 800,
+      scrollX: 0,
+      scrollY: 0,
+      devicePixelRatio: 1,
+      capturedAt: '2026-12-06T12:00:00.000Z',
+    },
+    comment: `fix ${id}`,
+    intent: 'change',
+    priority: 'suggestion',
+    elements: [],
+    regions: [{ x: 0, y: 0, width: 10, height: 10 }],
+    styleChanges: [],
+    screenshot: null,
+    screenshotFailed: false,
+    images: [],
+    createdAt: '2026-12-06T12:00:00.000Z',
+  });
+
+  it("reads an unattended foreign-profile tab's notes without changing the current tab", async () => {
+    const fake = fakeHost();
+    const mine = fake.add({ kind: 'issue', issueId: 'PAN-1' });
+    await fake.browser.status(agentA, mine);
+    const operatorTab = fake.add({ kind: 'issue', issueId: 'PAN-1' }, 'default', 'https://operator.example/orders');
+    fake.notesByTab.set(operatorTab, [note('n1', operatorTab), note('n2', operatorTab)]);
+    fake.add({ kind: 'issue', issueId: 'PAN-2' });
+
+    const read = await fake.browser.notes(agentA);
+    expect(read.tabs.map((tab) => tab.tabId)).toEqual([operatorTab]);
+    expect(read.tabs[0]).toMatchObject({ url: 'https://operator.example/orders', title: 'Example' });
+    expect(read.tabs[0]!.notes.map((entry) => entry.id)).toEqual(['n1', 'n2']);
+    expect(read.tabs[0]!.markdown.startsWith('## Design Feedback:')).toBe(true);
+    expect(read.tabs[0]!.markdown).toContain(`**Browser tab id:** ${operatorTab}`);
+    await expect(fake.browser.status(agentA)).resolves.toMatchObject({ tabId: mine });
+  });
+
+  it('returns a named tab even without notes, and refuses an out-of-scope tab as resolveTarget does', async () => {
+    const fake = fakeHost();
+    const mine = fake.add({ kind: 'issue', issueId: 'PAN-1' });
+    expect(await fake.browser.notes(agentA, mine)).toMatchObject({ tabs: [{ tabId: mine, notes: [] }] });
+    const other = fake.add({ kind: 'issue', issueId: 'PAN-2' });
+    fake.notesByTab.set(other, [note('n1', other)]);
+    await expect(fake.browser.notes(agentA, other)).rejects.toMatchObject({ code: 'tab_not_found' });
+    await expect(fake.browser.status(agentA, other)).rejects.toMatchObject({ code: 'tab_not_found' });
+  });
+
+describe('passkey requests (PAN-6046 FR-12)', () => {
+  /** Installs the passkey watch on a fake tab and reports a pending request from https://a.test. */
+  async function withPasskey() {
+    const fake = fakeHost();
+    const tabId = fake.add({ kind: 'issue', issueId: 'PAN-1' });
+    const live = fake.live.get(tabId)!;
+    const cdp = Object.assign(new EventEmitter(), { send: vi.fn(async () => ({})) });
+    Object.assign(live.tab, { cdp, closing: false });
+    await tabPasskeys.install!(live.tab, {} as BrowserHostInternals);
+    cdp.emit('Runtime.executionContextCreated', { context: { id: 5, origin: 'https://a.test', auxData: { isDefault: true } } });
+    const report = (pending: boolean) =>
+      cdp.emit('Runtime.bindingCalled', { name: PASSKEY_BINDING, payload: JSON.stringify({ pending, held: false }), executionContextId: 5 });
+    report(true);
+    return { fake, tabId, cdp, report };
+  }
+
+  it('reports the pending request in status with what to do about it', async () => {
+    const { fake, tabId } = await withPasskey();
+    const status = await fake.browser.status(agentA, tabId);
+    expect(status.passkeyRequest?.origin).toBe('https://a.test');
+    expect(status.passkeyRequest?.message).toContain('browser_dialog accept:false');
+  });
+
+  it('cancels it with dialog accept:false when no JavaScript dialog is open', async () => {
+    const { fake, tabId, cdp, report } = await withPasskey();
+    await fake.browser.dialog(agentA, { tabId, accept: false });
+    expect(cdp.send).toHaveBeenCalledWith('Runtime.evaluate', { expression: expect.stringContaining(`${PASSKEY_CANCEL}"](false)`), contextId: 5 });
+    report(false);
+    expect((await fake.browser.status(agentA, tabId)).passkeyRequest).toBeNull();
+  });
+
+  it('refuses accept:true with bad_request', async () => {
+    const { fake, tabId } = await withPasskey();
+    await expect(fake.browser.dialog(agentA, { tabId, accept: true })).rejects.toMatchObject({
+      code: 'bad_request',
+      message: expect.stringContaining("can't provide"),
+    });
+  });
+
+  it('adds the request to action effects', async () => {
+    const { fake, tabId } = await withPasskey();
+    const tab = fake.live.get(tabId)!.tab;
+    expect(fake.browser.effectsHost(tab).passkeyRequest?.()).toEqual({ origin: 'https://a.test', message: expect.stringContaining("can't provide") });
+  });
+});
+
+});
+
+describe('environment-port target and the owner default host (PAN-6047 WI-22, D-24)', () => {
+  const LINKED = { kind: 'linked', environmentId: 'env-laptop', label: 'laptop' } as const;
+  const withDefault = (fake: ReturnType<typeof fakeHost>, host: typeof LINKED | { kind: 'local' }) =>
+    new AgentBrowser({
+      host: fake.host,
+      sessions: fake.sessions,
+      policy: async () => POLICY,
+      lookup: async () => ['93.184.215.14'],
+      publishReveal: vi.fn(),
+      agentProfile: async () => 'agents',
+      defaultExecutionHost: () => host,
+    });
+
+  it('resolves { port: 5173, path: "/x" } to http://localhost:5173/x and opens it', async () => {
+    expect(environmentPortUrl({ kind: 'environment-port', port: 5173, path: '/x' })).toBe('http://localhost:5173/x');
+    expect(environmentPortUrl({ kind: 'environment-port', port: 8443, protocol: 'https' })).toBe('https://localhost:8443/');
+    const fake = fakeHost();
+    await withDefault(fake, { kind: 'local' }).open(agentA, { target: { kind: 'environment-port', port: 5173, path: '/x' }, reuse: false });
+    expect(fake.host.openTab).toHaveBeenCalledWith({ owner: { kind: 'issue', issueId: 'PAN-1' }, url: 'http://localhost:5173/x', profileId: 'agents', opener: 'agent' });
+  });
+
+  it('refuses url and target together with bad_request', async () => {
+    const fake = fakeHost();
+    const both = { url: 'https://example.org/', target: { kind: 'environment-port', port: 5173 } } as const;
+    await expect(fake.browser.open(agentA, both)).rejects.toMatchObject({ code: 'bad_request' });
+    expect(Exit.isFailure(Schema.decodeUnknownExit(BrowserAutomationOpenInput)(both))).toBe(true);
+    expect(fake.host.openTab).not.toHaveBeenCalled();
+  });
+
+  it('refuses a target on the dashboard API port as control_plane', async () => {
+    const fake = fakeHost();
+    await expect(fake.browser.open(agentA, { target: { kind: 'environment-port', port: 3011 }, reuse: false })).rejects.toMatchObject({
+      code: 'browser_url_blocked',
+      detail: { reason: 'control_plane' },
+    });
+  });
+
+  it("opens the target with the owner's linked execution host", async () => {
+    const fake = fakeHost();
+    await withDefault(fake, LINKED).open(agentA, { target: { kind: 'environment-port', port: 5173 }, reuse: false });
+    expect(fake.host.openTab).toHaveBeenCalledWith({
+      owner: { kind: 'issue', issueId: 'PAN-1' },
+      url: 'http://localhost:5173/',
+      profileId: 'agents',
+      executionHost: LINKED,
+      opener: 'agent',
+    });
+  });
+
+  it('opens a new linked tab instead of reusing a local current tab when the owner default is linked', async () => {
+    const fake = fakeHost();
+    const local = fake.add({ kind: 'issue', issueId: 'PAN-1' });
+    const status = await withDefault(fake, LINKED).open(agentA, { target: { kind: 'environment-port', port: 5173 } });
+    expect(status.tabId).not.toBe(local);
+    expect(fake.live.get(local)!.page.goto).not.toHaveBeenCalled();
+    expect(fake.host.openTab).toHaveBeenCalledWith(expect.objectContaining({ executionHost: LINKED }));
+    // The linked tab is reused once it is the current tab and its host is the owner's default.
+    const again = await withDefault(fake, LINKED).open(agentA, { url: 'https://example.org/next' });
+    expect(again.tabId).toBe(status.tabId);
+    expect(fake.live.get(again.tabId)!.page.goto).toHaveBeenCalledWith('https://example.org/next', expect.any(Object));
+  });
+});
+
+describe('bridged callers (PAN-6047 WI-20, D-25)', () => {
+  const FLY = { kind: 'linked', environmentId: 'env-fly-abc', label: 'fly-abc' } as const;
+  const bridged: BrowserCaller = { ...agentA, agentId: 'remote:env-fly-:conv-abc', label: 'Fix login on fly-abc', requiredHost: FLY } as BrowserCaller;
+
+  it('cannot reach a local tab of its own issue, and opens its tabs on its own machine', async () => {
+    const fake = fakeHost();
+    const local = fake.add({ kind: 'issue', issueId: 'PAN-1' });
+    await expect(fake.browser.status(bridged, local)).rejects.toMatchObject({ code: 'tab_not_found' });
+    await fake.browser.open(bridged, { url: 'https://example.org/' });
+    expect(fake.live.get(local)!.page.goto).not.toHaveBeenCalled();
+    expect(fake.host.openTab).toHaveBeenCalledWith({ owner: { kind: 'issue', issueId: 'PAN-1' }, url: 'https://example.org/', profileId: 'agents', executionHost: FLY, opener: 'agent' });
+    // Its own tab on its machine is reachable, and is reused by the next open.
+    const status = await fake.browser.open(bridged, { url: 'https://example.org/next' });
+    expect(fake.host.openTab).toHaveBeenCalledTimes(1);
+    expect(fake.live.get(status.tabId)!.page.goto).toHaveBeenCalledWith('https://example.org/next', expect.any(Object));
+  });
+});
+
+describe('render in browser_status (PAN-6050 WI-26)', () => {
+  it('reports render desktop for a native tab and server otherwise (ac3)', async () => {
+    const fake = fakeHost();
+    const native = fake.add({ kind: 'issue', issueId: 'PAN-1' }, 'agents', 'https://example.com/', undefined, 'desktop');
+    expect(await fake.browser.status(agentA, native)).toMatchObject({ tabId: native, render: 'desktop' });
+    const streamed = fake.add({ kind: 'issue', issueId: 'PAN-1' });
+    expect(await fake.browser.status(agentA, streamed)).toMatchObject({ tabId: streamed, render: 'server' });
+  });
+
+  it('does not reuse a desktop tab when the agent asks for a streamed one', async () => {
+    const fake = fakeHost();
+    fake.add({ kind: 'issue', issueId: 'PAN-1' }, 'agents', 'https://example.com/', undefined, 'desktop');
+    await fake.browser.open(agentA, { url: 'https://example.org/', render: 'server' });
+    expect(fake.host.openTab).toHaveBeenCalledWith(expect.objectContaining({ render: 'server', opener: 'agent' }));
   });
 });

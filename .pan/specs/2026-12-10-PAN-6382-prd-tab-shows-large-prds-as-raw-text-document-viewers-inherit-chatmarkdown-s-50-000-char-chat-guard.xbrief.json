@@ -1,0 +1,356 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-10T12:19:29Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6382: PRD tab shows large PRDs as raw text: document viewers inherit ChatMarkdown's 50,000-char chat guard",
+    "updated": "2026-12-10T12:26:15.252Z"
+  },
+  "plan": {
+    "id": "pan-6382",
+    "title": "PRD tab shows large PRDs as raw text: document viewers inherit ChatMarkdown's 50,000-char chat guard",
+    "status": "running",
+    "uid": "15f31260-5ebd-49d2-9308-6e1fae5dc4f9",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-10T12:19:29Z",
+    "updated": "2026-12-10T12:26:15.252Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6382",
+        "label": "PAN-6382",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6382.md",
+        "label": "PRD draft (.pan/drafts/pan-6382.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "markdown",
+      "prd-viewer"
+    ],
+    "narratives": {
+      "Problem": "ChatMarkdown's PAN-1866 chat guard renders any text over 50,000 characters as plain text. Document viewers (PrdBody for the Plan tab PRD view and PrdViewer dialog; MarkdownTab for the cockpit PRD/STATE tabs and file previews) reuse ChatMarkdown, so 211 of 1,098 PRDs, including PAN-6054 (83,612 bytes), show as raw markdown with a 'Large message' note.",
+      "Proposal": "Add `variant?: 'chat' | 'document'` to ChatMarkdown (default 'chat'). A document renders markdown up to LARGE_DOCUMENT_CHARS = 500,000 (covers every current draft, max 418,376) and falls back to a 'Large document (N KB)' plain-text block above that. Both guard sites (render and conversation-reference resolution) use one helper, largeTextLimit(variant). PrdBody and MarkdownTab pass variant=\"document\". Chat callers are untouched. New guard tests live in a new CI-listed test file; docs and a changelog entry describe the limit.",
+      "NonGoals": "- No change to the ~30 chat callers of ChatMarkdown (PlanCard, PlanApprovalDialog, SessionPanel, ReviewSummary, DiscussionsTab, AgentSection, IsolationMode, message and work-log rows, and the rest); they keep the 50,000 guard\n- No change to the chat guard value (50,000), its 'Large message' wording, or the 8,000-character preview length\n- No removal of the document limit (no unbounded markdown parsing)\n- No virtualization, chunked rendering or web-worker markdown parsing\n- No change to the PRD API (/api/issues/:id/prd) or the planning query\n- No change to Streamdown selection (useStreamdown) for any caller\n- No new exports from ChatMarkdown.tsx beyond the new prop on its props interface\n- The phone issue sheet's issue description (mobile/IssueSheetSections.tsx) keeps the chat guard; it shows tracker text, not a PRD"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Opt-in `variant?: 'chat' | 'document'` prop on ChatMarkdown, default 'chat'",
+        "rationale": "The issue proposes a prop for document callers; a default of 'chat' leaves every chat caller unchanged with no edits."
+      },
+      {
+        "summary": "Keep a finite document limit of 500,000 characters",
+        "rationale": "The issue names 500,000 as the fallback; it covers every current draft (max 418,376) while still guarding against a pathological file. Planning measured ~285 ms parse+render for the 418 KB draft in Node, but that excludes Shiki and the DOM, so a ceiling stays."
+      },
+      {
+        "summary": "Over-limit documents say 'Large document' and 'Show full document'",
+        "rationale": "'Large message' is wrong wording for a file; chat wording stays byte-identical."
+      },
+      {
+        "summary": "New guard tests in ChatMarkdown.large-text.test.tsx, added with PrdViewer.test.tsx to scripts/frontend-test-subset.txt",
+        "rationale": "ChatMarkdown.test.tsx and PrdViewer.test.tsx are not on the CI list, so tests added there would never run on CI."
+      },
+      {
+        "summary": "MarkdownTab passes variant=\"document\" for all of its callers",
+        "rationale": "Every MarkdownTab caller shows a file or planning artifact the operator opened on purpose."
+      }
+    ],
+    "items": [
+      {
+        "id": "chatmarkdown-document-variant",
+        "title": "Add the ChatMarkdown document variant with a 500,000-character limit",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T12:19:29Z",
+        "metadata": {
+          "issueLabel": "pan-6382",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ChatMarkdown.large-text.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/chat/__tests__/ChatMarkdown.large-text.test.tsx src/components/chat/__tests__/ChatMarkdown.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ChatMarkdown.large-text.test.tsx and ChatMarkdown.test.tsx pass with 0 failures",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/pan-6382.md). In ChatMarkdown.tsx add `variant?: 'chat' | 'document'` to ChatMarkdownProps (default 'chat'); add module-private `const LARGE_DOCUMENT_CHARS = 500_000;` and `function largeTextLimit(variant)` returning 500,000 for 'document' else LARGE_MESSAGE_CHARS (50,000, unchanged). Use `text.length > largeTextLimit(variant)` at guard site 1 (ChatMarkdownBody render short-circuit) and `text.length > largeTextLimit(rest.variant)` at guard site 2 (ChatMarkdownWithConversationRefs). LargeMessageBlock gains `noun: 'message' | 'document'`: document text says 'Large document (N KB) — rendered as plain text to keep the panel responsive.' and 'Show full document (N KB)'; chat strings stay byte-identical. Do not export the constants. Add the new test file ChatMarkdown.large-text.test.tsx (copy only the wsTransport and syntaxTheme vi.mock blocks and the QueryClientProvider render wrapper from ChatMarkdown.test.tsx, not its unused imports such as WS_METHODS or findNeedsYouPassageElement; runtime fixture largeDoc(minChars), useStreamdown={false}) with the four named tests in the PRD, and list it in scripts/frontend-test-subset.txt between ChatMarkdown.issue-links and ChatMarkdown.pull-request-links."
+        },
+        "items": [
+          {
+            "id": "chatmarkdown-document-variant.ac1",
+            "title": "Given a 60,000-character chat text with no variant, when ChatMarkdown renders it, then the DOM shows 'Large message (N KB)' and no heading 'Large PRD heading'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chatmarkdown-document-variant.ac2",
+            "title": "Given the same 60,000-character text with variant=\"document\", when ChatMarkdown renders it, then it renders an h1 'Large PRD heading', a table and the code text, and no 'Large message' or 'Large document' note",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chatmarkdown-document-variant.ac3",
+            "title": "Given a 510,000-character text with variant=\"document\", when ChatMarkdown renders it, then it falls back to plain text showing 'Large document (N KB)' and a 'Show full document' button, with no heading",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chatmarkdown-document-variant.ac4",
+            "title": "ChatMarkdown.tsx contains exactly 2 matches of 'text.length > largeTextLimit(' and 0 matches of 'text.length > LARGE_MESSAGE_CHARS', and still declares `const LARGE_MESSAGE_CHARS = 50_000;`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chatmarkdown-document-variant.ac5",
+            "title": "scripts/frontend-test-subset.txt contains src/components/chat/__tests__/ChatMarkdown.large-text.test.tsx, and npm run test:frontend-subset -- --dry-run prints a command that includes that path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "prd-body-document",
+        "title": "Render the PRD view as a document in PrdBody",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T12:19:29Z",
+        "metadata": {
+          "issueLabel": "pan-6382",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/PrdViewer.tsx",
+            "src/dashboard/frontend/src/components/PrdViewer.test.tsx",
+            "scripts/frontend-test-subset.txt",
+            "src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/PrdViewer.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "PrdViewer.test.tsx passes (5 or more tests, 0 failures)",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In PrdViewer.tsx line 52 pass `variant=\"document\"`: `<ChatMarkdown text={data.content} issueId={issueId} variant=\"document\" />`. In PrdViewer.test.tsx extend the ChatMarkdown mock with `data-variant={variant}` and assert `data-variant=\"document\"` in the PrdViewer and PrdBody render tests. Add src/components/PrdViewer.test.tsx to scripts/frontend-test-subset.txt in sorted position. Then run the PRD's NFR-1 implementation checkpoint if a branch-built dashboard is reachable (isolated Playwright browser; PAN-6054 PRD first h1 within 2 s, PAN-5504 within 5 s). If PAN-5504 fails the bar, lower LARGE_DOCUMENT_CHARS to 250_000 in ChatMarkdown.tsx and record the measurement in the PR description; if no branch-built dashboard is reachable, say so in the PR description and leave the check to UAT."
+        },
+        "items": [
+          {
+            "id": "prd-body-document.ac1",
+            "title": "PrdViewer.test.tsx asserts the mocked ChatMarkdown receives data-variant=\"document\" for both PrdViewer and PrdBody, and passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prd-body-document.ac2",
+            "title": "scripts/frontend-test-subset.txt contains src/components/PrdViewer.test.tsx, and npm run test:frontend-subset -- --dry-run prints a command that includes that path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prd-body-document.ac3",
+            "title": "Given a branch-built dashboard in an isolated Playwright browser, when the operator opens PAN-6054's issue view, Plan tab, PRD view, then it renders formatted headings, tables and code blocks with no 'Large message' note, and the first h1 shows within 2 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prd-body-document.ac4",
+            "title": "Given the same browser, when the operator opens PAN-5504's PRD view (418,376 bytes), then its first h1 renders within 5 s; if it does not, LARGE_DOCUMENT_CHARS falls back to 250_000 in ChatMarkdown.tsx and the PR description records the measured times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "markdown-tab-document",
+        "title": "Render MarkdownTab bodies as documents",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T12:19:29Z",
+        "metadata": {
+          "issueLabel": "pan-6382",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/MarkdownTab.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/__tests__/MarkdownTab.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/CommandDeck/ZoneCOverviewTabs/__tests__/MarkdownTab.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "MarkdownTab.test.tsx passes with 0 failures, including the new large-body test",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In MarkdownTab.tsx line 61 add `variant=\"document\"` to the ChatMarkdown call (keep docLocation and the useStreamdown spread unchanged) and add one header-comment sentence: 'Bodies render as a document (PAN-6382): markdown up to ChatMarkdown's LARGE_DOCUMENT_CHARS, not the 50,000-character chat guard.' (name the constant, not a number: the prd-body-document checkpoint may lower it) In MarkdownTab.test.tsx add test 'renders a body over 50,000 characters as markdown, not the large-message fallback' using renderTab(body) with no docLocation and a runtime fixture over 60,000 characters."
+        },
+        "items": [
+          {
+            "id": "markdown-tab-document.ac1",
+            "title": "Given a MarkdownTab body over 60,000 characters with a '# Large PRD heading' line and a table, when it renders, then the DOM has heading 'Large PRD heading' and a table, and no 'Large message' text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "markdown-tab-document.ac2",
+            "title": "MarkdownTab.tsx passes variant=\"document\" to ChatMarkdown while preserving the existing docLocation and useStreamdown props, and the existing MarkdownTab tests still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the large-document limit and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T12:19:29Z",
+        "metadata": {
+          "issueLabel": "pan-6382",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "files_scope": [
+            "docs/MARKDOWN-EDITOR-PANE.md",
+            "docs/ISSUE-VIEW.md",
+            "features/file-explorer.mdx",
+            "changelog.d/pan-6382.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add section '## Large documents (PAN-6382)' to docs/MARKDOWN-EDITOR-PANE.md after '## HTML in the Preview (PAN-5430)': MarkdownTab and PrdBody pass variant=\"document\"; chat text over 50,000 characters (LARGE_MESSAGE_CHARS, PAN-1866) renders as plain text; documents render as markdown up to 500,000 (LARGE_DOCUMENT_CHARS) and above that show 'Large document (N KB)'; both guard sites use largeTextLimit(variant); list the MarkdownTab callers. Append the PRD-view sentence to the Plan tab bullet in docs/ISSUE-VIEW.md (search '**Plan tab** — views Map'). Add the user paragraph to features/file-explorer.mdx after the 'HTML in a previewed file renders as HTML' paragraph. Create changelog.d/pan-6382.md with the '#### Fixed' bullet from the PRD. If the NFR-1 checkpoint lowered the limit to 250,000, use that number everywhere instead."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/MARKDOWN-EDITOR-PANE.md contains a '## Large documents (PAN-6382)' section that names variant=\"document\", the 50,000 chat limit and the 500,000 document limit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "features/file-explorer.mdx contains a paragraph stating that previewed markdown and the PRD view render as formatted markdown up to 500,000 characters and fall back to plain text with a Show full document button above that",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-6382.md exists with a '#### Fixed' heading and one bullet linking issue #6382, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "chatmarkdown-document-variant",
+        "to": "prd-body-document",
+        "type": "blocks"
+      },
+      {
+        "from": "chatmarkdown-document-variant",
+        "to": "markdown-tab-document",
+        "type": "blocks"
+      },
+      {
+        "from": "prd-body-document",
+        "to": "docs-changelog",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-10-PAN-6382-prd-tab-shows-large-prds-as-raw-text-document-viewers-inherit-chatmarkdown-s-50-000-char-chat-guard.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

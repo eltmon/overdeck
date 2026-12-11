@@ -17,11 +17,43 @@ const GATE_STATUS_LABEL: Record<VerificationGateModel['status'], string> = {
   pending: 'pending',
 };
 
+// PAN-6327: the rows variant, for the Overview tab's Verification section,
+// whose own heading frames it: no card, no label, one row per gate.
+const GATE_ROW_STATUS_CLASSES: Record<VerificationGateModel['status'], string> = {
+  passed: 'text-success-foreground',
+  failed: 'text-destructive-foreground',
+  running: 'text-muted-foreground',
+  pending: 'text-muted-foreground',
+};
+
 interface VerificationGatesProps {
   verification: IssueVerificationModel;
+  /** 'grid' (default): the card of gate tiles. 'rows': one plain row per gate (PAN-6327). */
+  variant?: 'grid' | 'rows';
 }
 
-function VerificationGatesGrid({ verification }: VerificationGatesProps) {
+function VerificationGatesGrid({ verification, variant = 'grid' }: VerificationGatesProps) {
+  if (variant === 'rows') {
+    return (
+      <section data-testid="verification-gates" data-section={VERIFICATION_GATES_SECTIONS[0]} data-variant="rows">
+        {verification.gates.map((gate) => (
+          <div
+            key={gate.id}
+            data-testid={`verification-gate-${gate.id}`}
+            data-section={VERIFICATION_GATES_SECTIONS[1]}
+            data-gate-id={gate.id}
+            data-gate-status={gate.status}
+            aria-label={`${gate.label}: ${GATE_STATUS_LABEL[gate.status]}`}
+            title={`${gate.label}: ${GATE_STATUS_LABEL[gate.status]}`}
+            className="flex items-center justify-between border-t border-border py-[6px] text-[13px]"
+          >
+            <span className="text-body-foreground">{gate.label}</span>
+            <span className={GATE_ROW_STATUS_CLASSES[gate.status]}>{GATE_STATUS_LABEL[gate.status]}</span>
+          </div>
+        ))}
+      </section>
+    );
+  }
   return (
     <section
       data-testid="verification-gates"
@@ -52,9 +84,9 @@ function VerificationGatesGrid({ verification }: VerificationGatesProps) {
   );
 }
 
-export function VerificationGates({ issueId }: { issueId: string }) {
+export function VerificationGates({ issueId, variant = 'grid' }: { issueId: string; variant?: 'grid' | 'rows' }) {
   const { verification } = useIssueView(issueId);
-  return <VerificationGatesGrid verification={verification} />;
+  return <VerificationGatesGrid verification={verification} variant={variant} />;
 }
 
 export { VerificationGatesGrid };

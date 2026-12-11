@@ -1005,3 +1005,56 @@ Filed today, not yet started: PAN-6111..6117 (CI/verification speed), PAN-6119, 
 - **Plan critic must be cross-family.** A GPT planner with the default `roles.plan.sub.critic.model: gpt-6-sol` blocks finalize. To finalize a GPT plan, set the critic to `claude-opus-5-5` for the duration, then restore `gpt-6-sol`. Expect thorough critics to run past the 540 s cap and retry once.
 
 - 2026-12-06 (Flywheel): merged #6207 (PAN-6202) while 6 checks were still IN_PROGRESS on its post-review head. The pre-merge check printed `notgreen=6`, but the merge was chained with `&&` on `gh pr view`'s exit status instead of on the count, so it ran anyway. Branch protection did not block it. Rule: gate a merge on the parsed count (`[ "$n" = 0 ] && gh pr merge …`), never on a command's exit code. Re-check checks after every approval, because review fixes push a new head with fresh CI.
+- 2026-12-07 (Flywheel): two browser-book PRs, #6265 (PAN-6045) and #6275 (PAN-6049), failed CI on tests/unit/telemetry-docs.test.ts after adding telemetry events in packages/contracts/src/telemetry.ts without updating the telemetry docs. Agents run only the tests they touched, so this test never ran locally. When a PR touches telemetry.ts, tell the agent up front to run that test. If it happens a third time, file a gate change that runs it whenever telemetry.ts changes.
+- 2026-12-07 (Flywheel): main went red when two PRs that merged in sequence (PAN-6237 added tests calling grokBotMcpJson, PAN-6236 removed that helper) each passed CI alone. The fix was a two-line test hotfix (#6267). Back-to-back merges from one lead conversation can clash this way; watch main CI after a burst of merges from one stream.
+- 2026-12-07 (Flywheel, operator: "a lot of stuff saying Needs You that doesn't actually need me"): 8 of the 10 Needs-you rows on the home page were this loop's own tick-marker items. Two were wrong: the "permission prompt" rows for conv-20261206-acf5 and conv-20261114-5931 were really the weekly usage-limit menu, which the dashboard already lists on its own. A third row was a fragment, because a `;` inside parentheses split one item in two. The rest were long-stale asks the operator had not acted on for a day. Rules: (1) put an item in needs-you only if it blocks work this loop is driving right now; (2) confirm the block type from /api/conversations/pending-input or the pane before naming it; (3) never use `;` inside an item, since it is the item separator; (4) don't repeat things the dashboard already surfaces by itself (usage-limit and AUQ rows); (5) drop an item the operator has left alone for a day, and record it in .pan/parked.md instead.
+
+## 2026-12-07: unsure liveness probes on start paths (PAN-6320)
+
+- PAN-6315's post-planning auto-start was blocked: `work-agent-lifecycle.ts:103` counts an indeterminate `isAlive` as live, so `canStartFresh` was false, and planning-promotion never retries a 409. A manual `pan start` worked a minute later. This is the same class as PAN-6316 (planning status route). Filed PAN-6320 with the label needs-handoff (agents runtime, TENET-10). Hand it off after PAN-6316 merges, so it can reuse that helper.
+- Until then, if a planned issue has no work agent, check `agent-<id>/lifecycle.log` for `agent.start_blocked` and re-run `pan start <id>`.
+
+## 2026-12-08: project key renamed panopticon-cli → overdeck
+
+- `pan project rename-key panopticon-cli overdeck` ran at 04:34 UTC (dashboard stopped with `pan down --skip-traefik`, then `pan up`). Use `--project overdeck` for order books and every other project-scoped verb. The old key reports "Unknown project".
+
+## 2026-12-08: an idle stop must use phase=stopping
+
+- The Deacon's Flywheel watchdog (`src/lib/cloister/flywheel-watchdog.ts:284,319`) stands down only after a tick with `phase=stopping`. A loop that stops "idle — nothing pickable" with `phase=idle` gets `/pan-flywheel` re-sent every 20 minutes for ever. When the pipeline is idle and the loop stops, end with `phase=stopping` (keep `needs-you=pipeline idle — nothing pickable`). The skill text's Phase 2 ("say so with phase=idle and stop the loop") contradicts this.
+
+- 2026-12-09 PAN-6356: the work agent died at launch. Planning finalized at 22:47:34 UTC and spawned `pan start --local`, but the dashboard restarted for the PAN-6352 deploy at 22:47:33-39. The launcher pinned a session, then no transcript appeared, and Herdr had no pane. Hypothesis: a deploy restart that lands at the same moment as a planning→work handoff kills the in-flight spawn. A plain `pan start` recovered it. If it happens again, file it as a class: reload should wait for in-flight spawns, or the handoff should retry.
+
+- 2026-12-09 PAN-6231: the audit agent replied "Close it" at 22:56 UTC, but I didn't see it for about 3 hours. A reply to a `pan tell` question comes back in the other conversation's own transcript, not in this one. When I'm waiting on a reply, read the other conversation's transcript tail every tick. An audit issue whose fixes shipped as separate PRs needs the `--accept-review/tests/verification/merged/post-merge` overrides on `pan close`.
+
+## 2026-12-10 — merging main into an approved PR re-opens review (PAN-6382, #6391)
+
+- A test fixture date expired on main (`src/lib/currency/__tests__/display.test.ts`, rate cached 2026-12-03, freshness 7 days) and failed every CI run from 2026-12-10. Fixed by pinning `Date` with fake timers (#6392). Dated fixtures + wall-clock code = time bomb; pin the clock.
+- Agents cannot push code to main (pre-push main-push guard); even a one-line test fix goes through a PR.
+- After `pan sync-main` moves an approved PR's head, the merge door refuses (`not approved at PR HEAD`) even though the merge-train board shows the car `ready`. Run `pan review request <id>` right after the sync, not after the checks finish.
+- `pan sync-main` auto-commits a dirty tree first: the work agent's own uncommitted copy of the same test fix conflicted with main. Revert it in the workspace, then re-sync.
+
+## 2026-12-10 — start gates for the wiki/viewer set (PAN-6387..6390, 6400, 6403)
+
+Order lives in `.pan/drafts/pan-6387-6390-strategy.md`. Start each only after its prerequisites have MERGED: 6389 + 6390 first; 6387 after 6389; 6400 after 6390; 6388 after 6387 + 6390 + 6400; 6403 after 6388. PAN-6403 touches `.github/workflows/release.yml`: the agent isolates that commit; the Flywheel pushes it over SSH (gh OAuth lacks `workflow` scope). After it merges, the first `@overdeck/okf` npm publish needs the operator's one-time sign-in (docs/RELEASING.md).
+- 2026-12-10 update: PAN-6405 (after 6388) and PAN-6404 (after 6387 + 6388 + 6405) joined the set; order book `2026-12-10-wiki-and-viewer-pan-6387-set` holds every prerequisite. 6403 and 6405 may run together (small WikiView.tsx conflict for the second to merge). Do not hold PAN-6404's merge for its live desktop check (AC-11). Operator authorised starting all of them without another go-ahead.
+- 2026-12-10 release plan (operator-authorised via conv-20261210-b037; no further approval needed):
+  - Release 1 = `pan release stable --version 0.95.0` once PAN-6403 is merged and main CI is green on that commit (PAN-6405 rides along if merged). Steps: `ls changelog.d`, `pan release check`, `pan release stable --version 0.95.0`, `git push origin main`, `git push origin v0.95.0`, watch release.yml, then the pan-release clean-install check for @overdeck/core@0.95.0.
+  - Release 2 = the next stable once PAN-6404 and the rest of the set merge.
+  - PAN-6403's release.yml commit must be on main before release 1. If it is refused for the `workflow` scope, push it over SSH.
+  - Tell conv-20261210-b037 when: PAN-6403 merges; the v0.95.0 tag is pushed, with the release.yml result; any workflow-scope refusal happens. The @overdeck/okf first publish (placeholder + Trusted Publisher) is theirs.
+  - Done = `npm view` shows 0.95.0 for @overdeck/core and @overdeck/okf.
+
+## 2026-12-10 — releasing: deploy first, keep test output (v0.95.0)
+
+- `pan` runs the deployed generation (`~/.overdeck/cli-bin/pan`), not the checkout. A PR that changes `src/cli/commands/release.ts` (PAN-6403 added packages/okf as a fourth manifest) has no effect on `pan release stable` until `pan reload` ships it. The first 0.95.0 cut left okf at 0.94.3; release.yml's tag guard would have failed. It was caught before the push. Run `pan reload` before cutting a release that includes release-path changes, and check every manifest version in the release commit.
+- A new workspace package needs `bun install` in the primary checkout before `pan release check` builds it (`vite: not found`, exit 127).
+- Local `npm test` inside the Flywheel conversation fails for environment reasons only: `OVERDECK_AGENT_ID`/`OVERDECK_CONVERSATION` leak into the guard and fixture tests; a machine-level DASHSCOPE base URL; the tsx worker module missing from the local bun store; ignored `sync-sources/hooks/*.map` files. Re-run the failures with `env -u OVERDECK_*` before deciding `--skip-tests` is honest. Never pipe the check through `| tail`; write it to a log.
+
+## 2026-12-11 — PAN-6404 stalled after CodeRabbit fixes (#6422)
+
+- The agent pushed its CodeRabbit fixes (50762d3ee, 01:55 UTC), but no `review.requested` followed the 01:42 verdict on the old head. The agent went idle (STUCK, last activity 02:07). Its tree held only server-written continue-file notes (`ci-monitor → FAILED — seq 2/3`, 01:56). Those are CI feedback for the earlier head.
+- Hypothesis (unconfirmed, single instance): the agent read the stale CI-failed feedback as its open task, found CI green, and ended its turn without `pan review request`. Also, the server-written continue notes leave the tree dirty, and the agent's strict review door (`review-dirty-check.ts`, PAN-5925) refuses on dirt. So even a request by the agent would need a commit first.
+- Action: committed the continue file, ran `pan review request PAN-6404` (verification already running). If a second issue stalls the same way, file the class: the server should not leave the agent's review door blocked by its own notes.
+- 2026-12-11 02:50 UTC: v0.95.0 release.yml run 48692253723 failed at the npm job: `@overdeck/core@0.95.0` is staged on npm and needs maintainer approval (2FA). conv-20261210-b037 owns it from here: the operator's approval, re-running the failed npm job, and contracts/desktop/okf. The Flywheel must not re-run that job or re-tag 0.95.0. Release 2 (after PAN-6404) is held until that conversation confirms 0.95.0 is fully on npm.
+- Correction (messages crossed): the final split is that the Flywheel polls `npm view @overdeck/core@0.95.0`, re-runs the failed npm job once it is visible, watches contracts/desktop for staging, and reports each result to conv-20261210-b037. That conversation handles the operator side, approvals and the hand publish of @overdeck/okf@0.95.0. Release 2 still waits until 0.95.0 is fully on npm.
+- Final word from conv-20261210-b037 (supersedes the correction above): that conversation owns the v0.95.0 npm job re-run and everything after it. The Flywheel's re-run watcher is stopped. The Flywheel owns PAN-6404 and release 2, held until it confirms 0.95.0 is fully on npm.

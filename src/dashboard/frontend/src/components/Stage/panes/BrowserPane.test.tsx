@@ -401,3 +401,31 @@ describe('chrome shell (PAN-6039, §6.6)', () => {
     await waitFor(() => expect(next.sent.map((data) => JSON.parse(data))).toContainEqual({ type: 'adjust', muted: true }))
   })
 })
+
+describe('native desktop tabs (PAN-6050 WI-9)', () => {
+  const nativeSnapshot = () => ({ ...snapshot('tab-7', 'x'), render: 'desktop' })
+  const showNative = async () => {
+    routes = (call) => (call.url === '/api/browser/tabs/tab-7' ? { status: 200, body: nativeSnapshot() } : { status: 404, body: {} })
+    const pane = addPane({ browserOwner: { kind: 'floating' }, browserTabId: 'tab-7' })
+    const view = render(<BrowserPane pane={pane} ctx={ctx} />)
+    await waitFor(() => expect(FakeWebSocket.urls.some((url) => url.includes('tabId=tab-7'))).toBe(true))
+    act(() => socketFor('tab-7').emit('message', { data: JSON.stringify({ type: 'tab', snapshot: nativeSnapshot() }) }))
+    return view
+  }
+
+  it('shows the native slot instead of the stream in the desktop app (ac3)', async () => {
+    const browser = { onCreateTab: () => () => {}, onCloseTab: () => () => {}, onPointer: () => () => {}, onViewerSize: () => () => {}, onPainting: () => () => {}, reportHostReady: () => {}, registerGuest: () => {}, reportShown: () => {} }
+    vi.stubGlobal('overdeckBridge', { isDesktopApp: () => true, browser, onMenuAction: () => () => undefined })
+    const { container } = await showNative()
+    await waitFor(() => expect(container.querySelector('[data-native-slot="tab-7"]')).not.toBeNull())
+    expect(container.querySelector('canvas')).toBeNull()
+    // WI-10: the pane keeps its outputs through an outputs-only viewer.
+    await waitFor(() => expect(FakeWebSocket.urls.some((url) => url.includes('tabId=tab-7') && url.includes('frames=0'))).toBe(true))
+  })
+
+  it('keeps streaming a native tab outside the desktop app (ac3)', async () => {
+    const { container } = await showNative()
+    expect(container.querySelector('[data-native-slot]')).toBeNull()
+    expect(container.querySelector('canvas')).not.toBeNull()
+  })
+})

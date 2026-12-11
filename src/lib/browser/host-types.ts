@@ -12,17 +12,21 @@
  * P3 (PAN-6039) adds the tab's chrome state and the chrome feature seam (tab-chrome.ts).
  * P4 (PAN-6040) adds the Design Mode session (`design`, run by design/design-session.ts).
  */
+import type { LinkedFailure } from './network/linked-failures.js';
 import type {
   BrowserAutomationConsoleEntry,
   BrowserAutomationNetworkEntry,
   BrowserDesignStateOutput,
   BrowserDesignTheme,
   BrowserDesignTool,
+  BrowserExecutionHost,
   BrowserNavStatus,
+  BrowserPasswordsAvailability,
   BrowserStreamDialog,
   BrowserStreamInput,
   BrowserTabOwner,
   BrowserTabPdf,
+  BrowserTabRender,
   BrowserTabSnapshot,
   BrowserViewerOutput,
   BrowserViewportSetting,
@@ -34,6 +38,7 @@ import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
 import type { BrowserEngineFailure } from './engine.js';
 
 import type { RestoredHistory } from './restored-history.js';
+import type { BrowserPasswordStore } from './passwords/vault-store.js';
 import type { SiteDisplayValue } from './site-store.js';
 import type { HistoryPageVisit } from './history-store.js';
 import type { SessionControl } from './session-control.js';
@@ -70,10 +75,16 @@ export interface ViewerHandle {
   readonly id: string;
   /** False for a read-only viewer; it never controls the tab. */
   readonly canOperate: boolean;
+  /** PAN-6046 (D-8): a person's dashboard session (root session, device, phone), never an agent or CLI token. */
+  readonly person: boolean;
+  /** PAN-6050: an outputs-only viewer (`frames=0`), as the desktop app's own pane of a native tab opens. */
+  readonly framesOff?: boolean;
   /** Queues an output; a full queue drops frames and compacts to the latest state. */
   readonly push: (output: ViewerOutput) => void;
   /** The `<select>` menu this viewer was last offered, if still open. */
   selectMenu: OfferedSelect | null;
+  /** PAN-6049 (D-11): the last right-button press this viewer sent, in top-frame CSS px. */
+  contextPoint: { readonly x: number; readonly y: number } | null;
 }
 
 /** A viewer as the control and input modules see it (viewer.ts makes it). */
@@ -165,10 +176,16 @@ export interface ServerTab {
   readonly tabId: string;
   readonly owner: BrowserTabOwner;
   readonly profileId: string;
+  /** PAN-6047: where the tab's traffic leaves from; fixed at open, like the profile. */
+  readonly executionHost: BrowserExecutionHost;
   readonly hidden: boolean;
   readonly openerTabId: string | undefined;
   readonly page: Page;
   readonly cdp: CDPSession;
+  /** PAN-6050 D-1: `desktop` when the page is a guest in the desktop app, reached through the relay. */
+  readonly render: BrowserTabRender;
+  /** PAN-6050: closes a native page's relay connection and its guest in the desktop app. */
+  readonly native?: { readonly close: () => Promise<void> };
   /** Counts the pages that have backed this tab; Memory Saver's guest id. */
   readonly pageGeneration: number;
   /** The renderer crash this page died of, or the one the page it replaced died of. */
@@ -266,6 +283,8 @@ export interface BrowserHostInternals {
   readonly rememberDormant: (tabId: string, state: { readonly history: RestoredHistory | null; readonly scroll: { readonly x: number; readonly y: number } | null }) => void;
   /** Adds a newly opened tab to the restore list. */
   readonly persistNewTab: (snapshot: BrowserTabSnapshot, url: string | null) => void;
+  /** PAN-6050: starts a live tab's navigation the way an open or load does (site settings first). */
+  readonly startNavigation?: (tab: ServerTab, url: string) => Promise<unknown>;
   readonly warn: (message: string, error?: unknown) => void;
   /** PAN-6039: the browser config (default viewport, zoom, appearance) the chrome features read. */
   readonly readConfig: () => NormalizedBrowserConfig;
@@ -277,6 +296,24 @@ export interface BrowserHostInternals {
   /** PAN-6039 FR-13: an origin's stored favicon, and its writer. */
   readonly faviconFor: (origin: string) => Promise<string | null>;
   readonly storeFavicon: (origin: string, dataUrl: string) => Promise<void>;
+  /** PAN-6046 (§5.4): saved passwords; absent (tests that do not pass it) installs nothing. */
+  readonly passwords?: BrowserPasswordHostPort;
+  /** PAN-6047 §5.8: the tunnel failure recorded for a linked environment's host and port. */
+  readonly linkedFailureFor?: (environmentId: string, host: string, port: number) => LinkedFailure | null;
+}
+
+/**
+ * PAN-6046 (§5.4): what the tab passwords feature needs from the host. Lazy: building it touches no
+ * key store and spawns nothing; the first `availability()` does.
+ */
+export interface BrowserPasswordHostPort {
+  readonly availability: () => Promise<BrowserPasswordsAvailability>;
+  /** The profile's vault; null for Incognito. */
+  readonly vaultFor: (profileId: string) => BrowserPasswordStore | null;
+  readonly settings: () => { readonly offerToSave: boolean; readonly fillRequiresReauth: boolean };
+  /** Consumes a one-time fill ticket from a `purpose: 'fill'` re-auth; true only for this tab. */
+  readonly takeFillTicket: (ticket: string | undefined, tabId: string) => boolean;
+  readonly profileName: (profileId: string) => Promise<string>;
 }
 
 /** Hooks the host core calls; later modules supply them (popups, recovery, Memory Saver). */
@@ -300,7 +337,28 @@ export interface BrowserHostHooks {
 }
 
 /** PAN-6039: the `/ws/browser` inputs the chrome features handle; P2's dispatch handles every other type. */
-export type ChromeInputType = 'adjust' | 'dropStart' | 'find' | 'findStop' | 'editCommand' | 'contextAction' | 'paste';
+export type ChromeInputType =
+  | 'adjust'
+  | 'dropStart'
+  | 'find'
+  | 'findStop'
+  | 'editCommand'
+  | 'contextAction'
+  | 'paste'
+  // PAN-6048: extension inputs (tab-extensions.ts).
+  | 'extensionAction'
+  | 'extensionSidePanel'
+  | 'extensionOptions'
+  | 'extensionPin'
+  | 'extensionMenuAction'
+  | 'extensionCommand'
+  | 'extensionPromptAnswer'
+  | 'extensionNotificationClick'
+  // PAN-6046: saved passwords and passkeys (tab-passwords.ts, tab-passkeys.ts).
+  | 'passwordSaveAnswer'
+  | 'passwordFill'
+  | 'passwordFieldDismiss'
+  | 'passkeyCancel';
 export type ChromeInput = Extract<BrowserStreamInput, { readonly type: ChromeInputType }>;
 
 /**

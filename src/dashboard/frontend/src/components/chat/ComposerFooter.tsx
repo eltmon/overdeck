@@ -49,6 +49,15 @@ import { useComposerAttachments } from './useComposerAttachments';
 import { usePendingComposerCommand } from './usePendingComposerCommand';
 import { isPortableComposerCommand } from '../../lib/composerCommandText';
 import { CitationChips } from './citations/CitationChips';
+import { ContextChips } from './citations/ContextChips';
+import {
+  CHIP_MESSAGE_MAX_LENGTH,
+  chipMessageTooLongText,
+  composeChipMessage,
+  deliverContextChips,
+  getContextChips,
+  useContextChips,
+} from '../../lib/composerContextChips';
 import { consumeCitations, getConversationCitations, useConversationCitations } from '../../lib/composerCitations';
 import { composePromptWithCitations } from '../../lib/citationFormat';
 import { useHandoffNotice } from './continueOnDevice/handoffNoticeStore';
@@ -155,6 +164,8 @@ function ComposerFooterInput({
   // attachments follow their conversation and survive a switch away and back.
   const sending = useConversationSending(conversation.name);
   const citationCount = useConversationCitations(conversation.name).length;
+  // PAN-6041: attached notes (context chips) make an empty composer sendable, like citations.
+  const chipCount = useContextChips(conversation.name).length;
   const setSendingFor = useComposerStore((s) => s.setSending);
   const consumeAttachmentsForConversation = useComposerStore((s) => s.consumeAttachments);
   const addCommandResult = useComposerStore((s) => s.addCommandResult);
@@ -299,7 +310,7 @@ function ComposerFooterInput({
       return;
     }
     // PAN-6057 D-16: Compact chosen on an idle large conversation — /compact first, then this message.
-    if (compactBeforeSend && messageText && !schedule && !messageText.startsWith('/') && pendingAttachments.length === 0) {
+    if (compactBeforeSend && messageText && !schedule && !messageText.startsWith('/') && pendingAttachments.length === 0 && getContextChips(conversation.name).length === 0) {
       const failure = await compactAndSend(messageText);
       if (failure) { toast.error(`Compact and send failed: ${failure}`); return; }
       editor.update(() => { $getRoot().clear(); });
@@ -366,12 +377,19 @@ function ComposerFooterInput({
     const uploadedAttachments = currentPendingAttachments.filter((attachment) => attachment.serverPath);
     // PAN-4642 D5: slash text (commands) never carries citations; they stay pending.
     const citations = messageText.startsWith('/') ? [] : getConversationCitations(submitConversationName);
-    if (!messageText && uploadedAttachments.length === 0 && citations.length === 0) return;
+    // PAN-6041: context chips follow the citation rule: slash text never carries them.
+    const chips = messageText.startsWith('/') ? [] : getContextChips(submitConversationName);
+    if (!messageText && uploadedAttachments.length === 0 && citations.length === 0 && chips.length === 0) return;
 
-    const attachmentPrefix = uploadedAttachments
-      .map((attachment) => `@${attachment.serverPath}`)
-      .join('\n');
-    const composedMessage = [attachmentPrefix, composePromptWithCitations(messageText, citations)].filter(Boolean).join('\n');
+    const composedMessage = composeChipMessage(
+      uploadedAttachments.map((attachment) => attachment.serverPath!),
+      composePromptWithCitations(messageText, citations),
+      chips,
+    );
+    if (chips.length > 0 && composedMessage.length > CHIP_MESSAGE_MAX_LENGTH) {
+      toast.error(chipMessageTooLongText(composedMessage.length));
+      return;
+    }
     const isPortableCommand = isPortableComposerCommand(messageText);
     // Attachments belong to the prompt lane. Portable commands stay in the
     // control-plane lane and leave any uploaded attachments pending.
@@ -382,6 +400,7 @@ function ComposerFooterInput({
       try {
         await scheduleMessage(submissionMessage);
         if (!isPortableCommand) consumeAttachmentsForConversation(submitConversationName);
+        if (!isPortableCommand && chips.length > 0) void deliverContextChips(submitConversationName);
         if (submitConversationName === currentConversationNameRef.current) {
           editor.update(() => { $getRoot().clear(); });
           setText('');
@@ -416,6 +435,8 @@ function ComposerFooterInput({
     // PAN-4642 D6: the composed text now carries the citations into whichever
     // store takes it (bubble, hold, offline hold, or outbox), so the chips go.
     if (citations.length > 0) consumeCitations(submitConversationName);
+    // PAN-6041 D-6: the message carrying the chips is handed off, so their notes leave the tray.
+    if (chips.length > 0) void deliverContextChips(submitConversationName);
 
     // Degraded mode (PAN-4279): while the server is unreachable a prompt is
     // held and sent on reconnect; a command needs a live round trip, so it
@@ -604,11 +625,11 @@ function ComposerFooterInput({
       let editorText = '';
       editorRef.current?.read(() => { editorText = $getRoot().getTextContent(); });
       if (key === 'SteerEnter' && steerKind === 'send-now-keys' && conversation.sessionAlive && editorRef.current
-        && editorText.trim() === '' && pendingAttachments.length === 0 && citationCount === 0) void sendNowQueued(conversation.name, agentId);
+        && editorText.trim() === '' && pendingAttachments.length === 0 && citationCount === 0 && chipCount === 0) void sendNowQueued(conversation.name, agentId);
       else if (key === 'SteerEnter') void handleSubmit(undefined, showDeliverySelector ? 'steer' : undefined);
       else void handleSubmit();
     },
-    [agentId, citationCount, conversation.name, conversation.sessionAlive, handleSubmit, pendingAttachments.length, showDeliverySelector, steerKind],
+    [agentId, chipCount, citationCount, conversation.name, conversation.sessionAlive, handleSubmit, pendingAttachments.length, showDeliverySelector, steerKind],
   );
 
   return (
@@ -632,6 +653,7 @@ function ComposerFooterInput({
       {/* Single unified container — T3Chat style */}
       <div className={styles.composerBox} onDrop={handleDrop} onDragOver={handleDragOver}>
         <CitationChips conversationName={conversation.name} />
+        <ContextChips conversationName={conversation.name} />
         <ComposerAttachmentStrip
           attachments={pendingAttachments}
           onOpenImage={(attachment) => {
@@ -661,7 +683,7 @@ function ComposerFooterInput({
                 <button
                   type="button"
                   onClick={() => void handleSubmit()}
-                  disabled={(isEmpty && pendingAttachments.filter((attachment) => !!attachment.serverPath).length === 0 && citationCount === 0) || isDisabled}
+                  disabled={(isEmpty && pendingAttachments.filter((attachment) => !!attachment.serverPath).length === 0 && citationCount === 0 && chipCount === 0) || isDisabled}
                   title="Switches Claude Code back to the main agent, then sends your draft"
                 >
                   Send to main
@@ -710,7 +732,7 @@ function ComposerFooterInput({
           isVoiceWidgetOpen={isVoiceWidgetOpen}
           setIsVoiceWidgetOpen={setIsVoiceWidgetOpen}
           voiceState={voiceState}
-          sendDisabled={(isEmpty && pendingAttachments.filter((attachment) => !!attachment.serverPath).length === 0 && citationCount === 0) || isDisabled || rewinding}
+          sendDisabled={(isEmpty && pendingAttachments.filter((attachment) => !!attachment.serverPath).length === 0 && citationCount === 0 && chipCount === 0) || isDisabled || rewinding}
           sendTitle={rewinding ? 'Rewinding conversation' : compactSend.compact ? 'Compact and send' : undefined}
           onSend={() => void handleSubmit()}
         />

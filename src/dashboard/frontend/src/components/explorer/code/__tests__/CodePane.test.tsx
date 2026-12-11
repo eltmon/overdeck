@@ -67,6 +67,7 @@ const { CREATING_EDIT_NOTE, MAIN_CHECKOUT_SENTENCE } = await import('../../edit/
 const { useEditWorkspaceStore } = await import('../../edit/edit-workspace-store')
 const { draftKey, useCodeDrafts } = await import('../code-drafts')
 const { CodePaneSlot } = await import('../CodePaneSlot')
+const { setPendingPreviewScroll, takePendingPreviewScroll } = await import('../preview-scroll')
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query')
 const { installStrictFetchMock } = await import('../../../../test-utils/strictFetchMock')
 
@@ -243,6 +244,33 @@ describe('CodePane', () => {
     expect(mocks.editor.restoreViewState.mock.invocationCallOrder[0]).toBeLessThan(mocks.editor.focus.mock.invocationCallOrder[0]!)
   })
 
+  it('restores a stashed view state on mount (PAN-6404 D11)', async () => {
+    const viewState = { cursorState: [{ position: { lineNumber: 12, column: 4 } }] }
+    localStorage.setItem('overdeck.pane-view-state:p1', JSON.stringify({ viewState, focused: false }))
+    mocks.readFile.mockResolvedValue(textRead())
+
+    render(<CodePane pane={pane()} ctx={ctx} />)
+    await screen.findByTestId('monaco')
+
+    await waitFor(() => expect(mocks.editor.restoreViewState).toHaveBeenCalledWith(viewState))
+    expect(mocks.editor.focus).not.toHaveBeenCalled()
+    expect(localStorage.getItem('overdeck.pane-view-state:p1')).toBeNull()
+  })
+
+  it('restores the view state of a tab the dashboard adopted under a new pane id', async () => {
+    const viewState = { cursorState: [{ position: { lineNumber: 8, column: 1 } }] }
+    localStorage.setItem(
+      `overdeck.pane-view-state:adopt:${draftKey('issue:PAN-1', 'src/a.ts')}`,
+      JSON.stringify({ viewState, focused: false, savedAt: Date.now() }),
+    )
+    mocks.readFile.mockResolvedValue(textRead())
+
+    render(<CodePane pane={pane({ paneId: 'adopted-1' })} ctx={ctx} />)
+    await screen.findByTestId('monaco')
+
+    await waitFor(() => expect(mocks.editor.restoreViewState).toHaveBeenCalledWith(viewState))
+  })
+
   it('reveals the requested line on mount and again on a new nonce', async () => {
     mocks.readFile.mockResolvedValue(textRead())
     const { rerender } = render(
@@ -257,6 +285,25 @@ describe('CodePane', () => {
       rerender(<CodePane pane={pane({ explorerRevealLine: 40, explorerRevealColumn: 3, explorerRevealNonce: 2 })} ctx={ctx} />)
     })
     await waitFor(() => expect(mocks.editor.revealLineInCenter).toHaveBeenCalledTimes(2))
+  })
+
+  it('a line reveal with explorerView edit (openCodePane D3) mounts Monaco and reveals the line', async () => {
+    mocks.readFile.mockResolvedValue(textRead({ text: '# Title\n' }))
+    render(
+      <CodePane
+        pane={pane({
+          explorerPath: 'docs/README.md',
+          label: 'README.md',
+          explorerView: 'edit',
+          explorerRevealLine: 12,
+          explorerRevealNonce: 1,
+        })}
+        ctx={ctx}
+      />,
+    )
+    await screen.findByTestId('monaco')
+    expect(screen.queryByTestId('code-pane-markdown')).toBeNull()
+    await waitFor(() => expect(mocks.editor.revealLineInCenter).toHaveBeenCalledWith(12))
   })
 })
 
@@ -331,6 +378,46 @@ describe('CodePane header', () => {
     expect(useWorkDockStore.getState().byDeck['PAN-1']).toMatchObject({ rootOverride: 'issue:PAN-1', rootOverrideAnchor: 'p1' })
     expect(openDock).toHaveBeenCalledWith({ tab: 'files', reveal: { rootId: 'issue:PAN-1', path: 'src/a.ts' } })
     useWorkDockStore.setState({ byDeck: {} })
+  })
+
+  it('the Preview choice is written to the pane spec', async () => {
+    mocks.readFile.mockResolvedValue(textRead({ text: '# Title\n' }))
+    const theirPane = pane({ explorerPath: 'docs/README.md', label: 'README.md' })
+    usePanesStore.setState({ panesByWorkspace: { 'PAN-1': [theirPane] }, activePaneByWorkspace: {} })
+    render(<CodePane pane={theirPane} ctx={ctx} />)
+    await screen.findByTestId('monaco')
+    fireEvent.click(screen.getByRole('tab', { name: 'Preview' }))
+    await screen.findByTestId('code-pane-markdown')
+    const stored = usePanesStore.getState().panesByWorkspace['PAN-1']!.find((p) => p.paneId === 'p1')
+    expect(stored?.explorerView).toBe('preview')
+    usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} })
+  })
+
+  it('a pane that opens with explorerView preview renders Preview first', async () => {
+    mocks.readFile.mockResolvedValue(textRead({ text: '# Title\n' }))
+    render(
+      <CodePane pane={pane({ explorerPath: 'docs/README.md', label: 'README.md', explorerView: 'preview' })} ctx={ctx} />,
+    )
+    const preview = await screen.findByTestId('code-pane-markdown')
+    expect(preview.textContent).toContain('Title')
+    expect(screen.queryByTestId('monaco')).toBeNull()
+  })
+
+  it('a Preview consumes the scroll ratio a pane window handed over (PAN-6387 D10)', async () => {
+    mocks.readFile.mockResolvedValue(textRead({ text: '# Title\n' }))
+    setPendingPreviewScroll('p1', 0.5)
+    render(
+      <CodePane pane={pane({ explorerPath: 'docs/README.md', label: 'README.md', explorerView: 'preview' })} ctx={ctx} />,
+    )
+    await screen.findByTestId('code-pane-markdown')
+    // One read only: take() consumes, so a retrying waitFor would pass without the effect.
+    expect(takePendingPreviewScroll('p1')).toBeUndefined()
+  })
+
+  it('a pane with no view opens Markdown in Edit', async () => {
+    mocks.readFile.mockResolvedValue(textRead({ text: '# Title\n' }))
+    render(<CodePane pane={pane({ explorerPath: 'docs/README.md', label: 'README.md' })} ctx={ctx} />)
+    expect(await screen.findByTestId('monaco')).toBeTruthy()
   })
 })
 

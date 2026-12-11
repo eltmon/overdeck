@@ -1,0 +1,93 @@
+/* PAN-6049: the docked DevTools of a browser pane (divider, header, frame). */
+
+.divider {
+  flex: 0 0 auto;
+  background: var(--border);
+  touch-action: none;
+  z-index: 2;
+}
+
+.divider[data-side='bottom'] {
+  height: 4px;
+  cursor: row-resize;
+}
+
+.divider[data-side='right'] {
+  width: 4px;
+  cursor: col-resize;
+}
+
+.divider:hover,
+.divider:focus-visible {
+  background: var(--muted-foreground);
+  outline: none;
+}
+
+/* Over the stream and the frame while the divider drags, so neither swallows the pointer. */
+.dragCover {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+}
+
+.dragCover[data-side='bottom'] {
+  cursor: row-resize;
+}
+
+.dragCover[data-side='right'] {
+  cursor: col-resize;
+}
+
+.dock {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--background);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  flex-shrink: 0;
+  padding: 0 4px 0 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.title {
+  margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--background);
+}
+
+.message {
+  margin: 0;
+  padding: 12px;
+  font-size: 13px;
+  color: var(--foreground);
+}
+
+.message p {
+  margin: 0 0 8px;
+}

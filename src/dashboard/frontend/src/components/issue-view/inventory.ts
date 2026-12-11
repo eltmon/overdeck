@@ -33,7 +33,15 @@ export const ISSUE_VIEW_INVENTORY: readonly IssueViewInventoryEntry[] = [
   { section: 'DrawerPickupSection / PickupGateControls', view: 'console', home: 'src/dashboard/frontend/src/components/backlog/PickupGateControls.tsx' },
   { section: 'DrawerWorkspaceSection', view: 'console', home: 'src/dashboard/frontend/src/components/issue-detail/IssueDetailSections.tsx' },
   { section: 'UatEnvironmentPanel', view: 'console', home: 'src/dashboard/frontend/src/components/CommandDeck/UatEnvironmentPanel.tsx' },
-  { section: 'DrawerActiveAgent', view: 'console', home: 'src/dashboard/frontend/src/components/issue-view/ActiveAgentPanel.tsx' },
+  {
+    section: 'DrawerActiveAgent',
+    view: 'console',
+    home: 'src/dashboard/frontend/src/components/drawer/DrawerAgentSession.tsx',
+    actionRelocation: {
+      surface: 'Conversation header and composer; Resume in the Actions menu',
+      home: 'src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.tsx',
+    },
+  },
   { section: 'DrawerPausedBanner', view: 'console', home: 'src/dashboard/frontend/src/components/issue-detail/IssueDetailSections.tsx' },
   { section: 'DrawerVerificationGates', view: 'console', home: 'src/dashboard/frontend/src/components/issue-view/VerificationGates.tsx' },
   { section: 'DrawerReviewSpecialists', view: 'console', home: 'src/dashboard/frontend/src/components/issue-detail/SpecialistStrip.tsx' },

@@ -38,6 +38,7 @@ import {
   type PaneViewport,
 } from '../pane-composer.js';
 import { PTY_TOKEN_HEADER, readPtyToken } from '../pty-token.js';
+import { sanitizePanePasteText } from '../terminal-backends/pane-paste-text.js';
 import { STEER_PTY_BYTES, SUPERVISOR_STEER_ACK, type SubmitMode } from '../terminal-backends/steer-keys.js';
 import {
   INPUT_ECHO_CONFIRM_INTERVAL_MS,
@@ -516,7 +517,9 @@ export async function injectPtyMessage(
   // box but is never submitted. Mirror the tmux fallback's proven pattern:
   // paste content, wait ~300ms for Claude to fully process the paste, then
   // send `\r` as a standalone Enter keystroke arriving in its own read.
-  const trimmed = payload.content.replace(/\n+$/, '');
+  // PAN-6231: the content reaches the child PTY as typed input, so it is sanitized first.
+  // The submit bytes and the purge below are written by this module, never taken from the payload.
+  const trimmed = sanitizePanePasteText(payload.content).replace(/\n+$/, '');
   const prefix = confirmationPrefix(trimmed);
   let observedOutput = '';
   const subscription = child.onData((data) => {

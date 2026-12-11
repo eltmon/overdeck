@@ -18,6 +18,8 @@ const streamTransportMock = vi.hoisted(() => ({
   initialEvents: new Map<string, unknown>(),
 }));
 
+// PAN-6239: the header Skills button fetches the session's skills; these tests cover other header parts.
+vi.mock('../../skills/SkillsButton', () => ({ SkillsButton: () => null }));
 vi.mock('../../../lib/wsTransport', () => ({
   getTransport: () => ({
     request: () => new Promise(() => {}),
@@ -186,6 +188,8 @@ function defaultConversationResponse(method: string, url: string): Response | un
   }
   // PAN-5541 — PendingAgentRequestCards polls the shared agent-requests feed.
   if (method === 'GET' && url === '/api/agent-requests') return Response.json({ requests: [] });
+  // PAN-6385 — ConversationHeader reads registered projects for the status line's project chip.
+  if (method === 'GET' && url === '/api/registered-projects') return Response.json([]);
   return undefined;
 }
 
@@ -251,6 +255,7 @@ describe('ConversationPanel rename flow', () => {
     vi.clearAllMocks();
     localStorage.clear();
     vi.stubGlobal('navigator', {
+      platform: 'Linux x86_64',
       clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
     });
   });
@@ -278,9 +283,11 @@ describe('ConversationPanel rename flow', () => {
     expect(screen.queryByRole('button', { name: /^Changes/ })).not.toBeInTheDocument();
     // D2-3: the turn cards still need the changes outside a Stage, so the panel
     // makes exactly one /changes?scope=conversation request and resolves no root.
+    // PAN-6385: the header's own registered-projects/workspace-registry requests
+    // are unrelated to this assertion, so only /changes requests are checked.
     await waitFor(() => {
       const urls = fetchControl.fetchMock.mock.calls.map(([input]) => String(input));
-      expect(urls.filter((url) => url.includes('/changes') || url === '/api/registered-projects' || url === '/api/workspace-registry'))
+      expect(urls.filter((url) => url.includes('/changes')))
         .toEqual(['/api/conversations/test-conv/changes?scope=conversation']);
     });
   });
@@ -449,10 +456,15 @@ describe('ConversationPanel rename flow', () => {
 
   it('keeps About, Tools and Bookmarks out of row 1 (PAN-5291)', () => {
     renderPanel();
-    for (const name of ['Show about this conversation', 'Hide tool calls', 'Show tool calls', 'Show bookmarks']) {
+    for (const name of ['Show about this conversation', 'Hide tool calls', 'Show tool calls']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
     expect(screen.getByRole('button', { name: 'More conversation actions' })).toHaveAttribute('aria-haspopup', 'menu');
+  });
+
+  it('a non-embedded panel renders the header Bookmarks button', async () => {
+    renderPanel();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Bookmarks/ })).toBeInTheDocument());
   });
 
   it('shows a pi Stop button during a running turn and posts abort', async () => {
@@ -827,6 +839,40 @@ describe('ConversationPanel rename flow', () => {
     renderPanel(mockConversation, { embedded: true });
     expect(screen.queryByRole('button', { name: 'More conversation actions' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Detach conversation' })).toBeNull();
+  });
+
+  it('an embedded panel with one bookmark renders the embedded Bookmarks bar and opens the list on click', async () => {
+    fetchControl = installStrictFetchMock(({ method, url }) => {
+      if (method === 'GET' && /^\/api\/conversations\/[^/]+\/bookmarks$/.test(url)) {
+        return Response.json({
+          bookmarks: [{ messageId: 'm1', label: 'Saved', messageCreatedAt: null, createdAt: 'a', updatedAt: 'a' }],
+        });
+      }
+      return defaultConversationResponse(method, url);
+    });
+    renderPanel(mockConversation, { embedded: true });
+    const button = await screen.findByRole('button', { name: /^Bookmarks, 1 saved/ });
+
+    fireEvent.click(button);
+
+    expect(screen.getByRole('list', { name: 'Bookmarks' })).toBeInTheDocument();
+  });
+
+  it('an embedded panel with zero bookmarks renders no Bookmarks button', async () => {
+    renderPanel(mockConversation, { embedded: true });
+    await waitFor(() => expect(fetchControl.fetchMock).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: /^Bookmarks/ })).not.toBeInTheDocument();
+  });
+
+  it('a panel whose bookmarks GET answers 404 renders no button whose name matches /Bookmark/', async () => {
+    fetchControl = installStrictFetchMock(({ method, url }) => {
+      if (method === 'GET' && /^\/api\/conversations\/[^/]+\/bookmarks$/.test(url)) {
+        return new Response('{}', { status: 404 });
+      }
+      return defaultConversationResponse(method, url);
+    });
+    renderPanel();
+    await waitFor(() => expect(screen.queryAllByRole('button', { name: /Bookmark/ })).toHaveLength(0));
   });
 
   it('copies the conversation id and the link from the ⋯ menu (PAN-5291)', async () => {

@@ -160,7 +160,7 @@ harness, model, effort, cwd and permission flags; the channels bridge (message
 delivery); and the observing hooks: activity/liveness events, the session
 index and `ready.json` in `session-start-hook`, title capture and activity
 events in `user-prompt-submit-hook`, `pre-tool-hook`, `heartbeat-hook`,
-`stop-hook`, `notification-hook`, `permission-event-hook`, the compaction
+`stop-hook`, `subagent-stop-hook`, `notification-hook`, `permission-event-hook`, the compaction
 hooks, and `ask-user-question-hook` (its deny message is what lets the
 dashboard surface AskUserQuestion; since PAN-4514 it first rejects
 non-decision calls — empty, placeholder, or status-only questions — with a

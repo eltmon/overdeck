@@ -42,6 +42,9 @@ at once. Revisit this if the steady-state heap passes 1 GiB.
 - `/ws/browser?tabId=<id>` — Effect route (`routes/browser-stream.ts`, PAN-6038): one server
   browser tab as JPEG frames (binary) plus JSON control, tab and prompt messages; viewer input
   back. Needs the `admin` scope. See [BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md#stream-protocol).
+- `/ws/browser-devtools?tabId=<id>` — Effect route (`routes/browser-devtools.ts`, PAN-6049): the
+  CDP relay for docked DevTools, between the DevTools frontend and the tab's page. Needs the
+  `admin` scope. See [BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md#devtools-p13).
 
 Every upgrade passes `authorizeDashboardUpgrade` (`ws-auth.ts`): trusted-or-absent
 Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBOARD-AUTH.md).
@@ -116,13 +119,25 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   (`routes/conversation-companion-terminal.ts`) and rendered by `ConversationTerminalView.tsx`.
   The browser names only the conversation. See "Companion terminals" in
   [TERMINAL-BACKENDS.md](TERMINAL-BACKENDS.md).
-- Conversation bookmarks (PAN-4498): operator annotations on transcript messages, stored in
+- Conversation bookmarks (PAN-4498, PAN-6351): operator annotations on transcript messages, stored in
   `conversation_bookmarks` (`overdeck.db`) behind the door `src/lib/overdeck/conversation-bookmarks.ts`
   — the only module that touches the table. Routes: `GET /api/conversations/:name/bookmarks` and
-  `PUT|DELETE /api/conversations/:name/bookmarks/:messageId` (`routes/conversation-bookmarks.ts`).
-  The client lives under `components/chat/bookmarks/` (`ConversationBookmarksProvider`, the role-icon
-  button/marker, the drawer). The main timeline opts in by passing `bookmarksEnabled` to
-  `MessagesTimeline`; every other `MessagesTimeline` mount (subagent transcript, etc.) never does.
+  `PUT|DELETE /api/conversations/:name/bookmarks/:messageId` (`routes/conversation-bookmarks.ts`). A
+  404 from the GET (no conversation record, e.g. a work agent's session in the issue drawer) makes
+  `fetchBookmarks` throw `BookmarksUnavailableError` internally and resolve to a `null` *data*
+  sentinel, not a thrown query error — TanStack Query resets `error` to `null` on every refetch of
+  a query whose `data` has never resolved, which would otherwise flicker every bookmark control
+  back on for one round trip on each periodic or window-focus refetch. `ConversationBookmarksProvider`
+  reads that sentinel and hands out a `null` context everywhere, which is how every bookmark
+  control hides itself, across refetches too. The client lives under
+  `components/chat/bookmarks/` (`ConversationBookmarksProvider`, the role-icon hover
+  button/marker, the drawer, `BookmarksButton`/`EmbeddedBookmarksBar` for the header and embedded
+  entry points, and `BookmarkShortcuts` for the two keyboard shortcuts). The main timeline opts in
+  by passing `bookmarksEnabled` to `MessagesTimeline`; every other `MessagesTimeline` mount
+  (subagent transcript, etc.) never does. `BookmarkShortcuts` targets one conversation panel among
+  several mounted at once via `data-conversation-panel` plus the panel most recently clicked or
+  focused (`bookmarkShortcutTargets.ts`), and registers both shortcuts under the shortcut registry's
+  `Conversation` group.
 
 **Frontend data flow:**
 - `EventRouter.tsx` → connects to `/ws/rpc`, fetches snapshot via `getSnapshot` RPC,
@@ -502,6 +517,8 @@ door that does not exist; a real record read door would be a separate change.
   reorder) is windowed too, and explicit resets replace history after
   truncation/replacement; metadata snapshots clear removed plans or compact boundaries.
   Selection lives in `services/conversation/window.ts` and keeps full rows server-side.
+  The Claude stream also emits `backgroundTasks` events for the main transcript's background
+  Bash commands; see [docs/CONVERSATION-BACKGROUND-TASKS.md](CONVERSATION-BACKGROUND-TASKS.md).
   - **Bounded transcript memory (PAN-5211).** One Codex rollout once held about 1.2 GB of
     tool output (base64 screenshots) in the dashboard heap. Parsing is now bounded both in
     what it reads and in what it keeps:
@@ -975,7 +992,8 @@ door that does not exist; a real record read door would be a separate change.
   clears a bubble whose full text is contained in a later user record (a merged
   queued prompt with extra content) — the red "Not found in transcript" state now
   appears only when no landed or queued record matches or contains the bubble's text
-  at all. Composer delivery still pastes the raw, unwrapped text: every delivery path
+  at all. Composer delivery still pastes the unwrapped text, with control characters other than tab
+  and newline replaced by U+FFFD first (PAN-6231): every delivery path
   (tmux `paste-buffer -p`, Herdr `pane.send_text`, Herdr `agent.prompt` for non-Claude
   harnesses) submits with bracketed paste because raw typed bytes submit a multi-line
   message at its first newline, so the agent sees a long composer message inside
@@ -1162,6 +1180,8 @@ npm --prefix src/dashboard/frontend run build:profile     # writes .tmp/dashboar
 npm --prefix src/dashboard/frontend run preview:profile   # serves it on :3010 (port must be free), proxied to the dashboard on :3011
 cd src/dashboard/frontend && PROFILE_LABEL=baseline npx playwright test tests/profiling/render-profile.spec.ts
 ```
+
+The dashboard on `:3011` must trust the preview origin. A `pan up` dashboard does not trust port 3010 by itself (PAN-6231), so start it with `OVERDECK_TRUSTED_ORIGINS=http://localhost:3010` in its environment.
 
 The spec installs a bippy-based probe (`tests/profiling/render-probe.ts`) before React loads and runs four scenarios: a streaming conversation (40 synthetic deltas through the profile-only `window.__overdeckQueryClient`), a domain-event burst with no conversation open (20 batches applied through `window.useDashboardStore`, each carrying the store's current sequence so replay is unaffected), composer typing, and 65 s of idle tickers. S2 and S4 open the project home `/command-deck/<PROFILE_PROJECT>` (default `overdeck`), because a bare `/command-deck` auto-selects the first conversation. It is read-only: it never clicks a control that changes server state. Results go to `.tmp/pan-4560-profile/<label>.json` and `<label>.md`; each scenario table starts with the watched surfaces, then the top 15 components by updates.
 
@@ -1440,7 +1460,15 @@ kind instead of `paneChoice`. The conversation list read does no pane read, so t
 folds the feed's pane choices into the rows (`withPendingPaneChoices`); the row then shows the
 awaiting-input indicator and sorts into Needs you. `PaneChoiceCard` renders the usage-limit
 variant with one button per option. `POST /api/conversations/:id/pane-choice` answers through
-`resolveAgentPaneIo`, so a Herdr pane is answered with `pane.send_keys`.
+`resolveAgentPaneIo`, so a Herdr pane is answered with `pane.send_keys`. The exact-label parsers
+(folder trust, PAN-4242; Claude Code's account dialog and copy confirmation, PAN-6224) run
+whenever the numbered parse finds no menu, including below a stray numbered run in the
+transcript. Anchors: the folder-trust dialog matches on its "Yes, I trust this folder" label;
+the account dialog on a title starting "This session belongs to another " plus a first row of
+exactly "Exit Claude Code"; the copy confirmation on a "Copy this session to …?" / "Continue
+this session as …?" title with "Continue" and "Go Back" rows. No automatic Overdeck path
+answers the account dialog or the copy confirmation — Change login swaps the machine's login
+under every session, and Copy shares the conversation's history with another account.
 
 **Usage-limit hold (PAN-5856).** `services/usage-limit-hold.ts` runs in the primary dashboard
 only (started from `main.ts`). Every 30 s it reads each live Claude Code agent and conversation
@@ -2317,7 +2345,18 @@ running, `idle`/`done`/`unknown` = idle, `exited` = gone), plus the work agent
 records (`workAgentByIssue`, with a 5-minute launch grace for `starting`
 records), `Issue.planningComplete` and the `released` label. The lane still
 comes from the derived state alone; `src/lib/agents/liveness.ts` is
-server-only and the frontend never imports it.
+server-only and the frontend never imports it. The Ship lane verb comes from
+`shipRowStatus` in `lib/pipeline-state.ts` instead (PAN-6349), for a row
+`getPipelineIssuePhase` actually places in `ship`: post-merge limbo
+membership → needs close-out, derived `ready` → ready to merge, derived
+`closed` → closed, anything else → needs close-out. The project tree's meta
+line (`featureRowMetaParts`) uses the same helper, so the two surfaces cannot
+disagree about a ship-lane row's status. The Pipeline page's Blocked/No PR
+chips separately force an unmerged open-PR row into the ship group for
+display (`isBlockedFromMerge` / `isOpenMergeRequest` in `PipelineView.tsx`);
+`verbBadgeForPhase` detects that case before calling `shipRowStatus` and
+renders the review verb (or `CI BLOCKED` / `MERGE BLOCKED`) instead, so a
+still-open PR is never shown as merged.
 
 **Pipeline Spend tile (PAN-6098).** The tile reads `useRollingSpend`
 (`hooks/useRollingSpend.ts`), which fetches `GET /api/costs/rolling?window=day`
@@ -2424,9 +2463,12 @@ PAN-5287 added. Use these instead of adding a second copy of any of them.
 `StageDeckContext` (`components/Stage/StageDeckContext.tsx`) carries two more
 functions, implemented in `components/Stage/index.tsx`:
 
-- `openBeside({ rootId, path, line?, preview?, besidePaneId? })` opens a code
-  pane beside `besidePaneId` (default: the active pane) and returns its pane id.
-  An unsplit deck splits into a row, the beside pane left and the file right.
+- `openBeside({ rootId, path, line?, preview?, view?, fragment?, besidePaneId? })`
+  opens a code pane beside `besidePaneId` (default: the active pane) and
+  returns its pane id. An unsplit deck splits into a row, the beside pane left
+  and the file right. `view` sets the code pane's Edit/Preview view
+  (`WorkspacePane.explorerView`, PAN-6389); `fragment` scrolls a Preview to a
+  heading.
 - In a split deck, a region that already shows a code pane is reused before any
   other region, so the chat keeps its region. With no explicit `besidePaneId`,
   an active code pane counts as that region.
@@ -2435,6 +2477,62 @@ functions, implemented in `components/Stage/index.tsx`:
 
 `openDock({ tab, reveal?, diff?, changesScope? })` writes `workDockStore` only.
 Nothing renders the dock until child B builds it.
+
+**Pane windows (PAN-6387).** A tab opens in its own OS window on
+`/popout/pane?deck=<deckKey>&pane=<paneId>` (`App/StandalonePaneRoute.tsx`).
+The window copies the tab, verbatim and with the same pane id, from the
+dashboard's stored deck into a private popout deck `popout:<paneId>`, so every
+pane component works unchanged and the window never writes the dashboard's
+`pan-panes:<deckKey>`: the panes store rewrites a whole deck on each change, so
+two windows sharing one deck would overwrite each other. The window holds the
+Web Lock `overdeck.pane-window:<deckKey>:<paneId>` for its lifetime; the
+Stage's `usePaneWindowHost` derives a tab's detached state from that lock
+(nothing is stored) and renders `DetachedPanePlaceholder` for it. Messages
+travel on the BroadcastChannel `overdeck.pane-windows`
+(`components/Stage/paneWindows/messages.ts`): `hello`, `spec`, `closed`, `bye`,
+`adopt`, `open-beside`, `open-agent` and `open-editor` from the pane window,
+and `dock` from the dashboard. `PaneWindowInbox`, mounted once in App's
+dashboard branch, applies them to the panes store even while the deck's Stage
+is unmounted (it loads the deck first); it must never mount in a pane window,
+where it would load and persist dashboard decks. A new pane type opts in
+through `POPPABLE_PANE_TYPES` (`paneWindows/poppable.ts`) and a case in
+`components/Stage/renderPane.tsx`.
+
+**Pane windows for deck tabs (PAN-6404).** Home, issue and pipeline agent tabs
+(`needsDeckData()` in `poppable.ts`) render in the pane window through
+`paneWindows/PaneWindowDeckBody.tsx`, loaded lazily so other pane windows do not
+download it. It mounts `DeckDataHost` (the live session tree) and computes the
+tab's props from the same queries and stores as the Command Deck. The rule (D1):
+an action that would change a deck or navigate the dashboard runs in the
+dashboard window, which comes to the front, and the pane window keeps showing
+its tab. So the body hands its tab a `remoteStageApi` whose calls post
+`stage-api` messages (a `StageApiCall`: `openPane`, `openTypedPane`,
+`openIssue`, `toggleTerminal`, `openTerminalDrawer`, `openDock`;
+`openOrFocusAgentPane` posts the existing `open-agent`), and posts
+`created-conversation` (after it creates the conversation itself),
+`select-feature`, `plan-dialog`, `xbrief` and `needs-you`. Its path forwarder
+(`paneWindows/pathForwarder.ts`) turns a same-origin `pushState` or
+`replaceState` to another path, and a click on a same-origin link, into an
+`open-path` message; writes that keep `/popout/pane` apply as usual. Every new
+message carries `deckKey` and `paneId`. `PaneWindowInbox` carries out
+`stage-api` through the deck's mounted `StageApi` (registered by
+`usePaneWindowHost` as `DeckOpenHandlers.api`) or, when the deck's Stage is not
+mounted, at store level; `toggleTerminal` only ever opens the drawer. The
+dashboard-action kinds only raise the window: showing the deck after them would
+replace the route they just wrote. `open-path` is refused unless the path
+starts with one `/` and not with `/popout/`. The window keeps its tab in the
+URL as `?spec=` (`paneWindows/paneUrlSpec.ts`): an allowlist of read-only tab
+types (`code`, `editor`, `docs`, `plan`, `commits`, `wiki`, `home`, `issue`,
+`agent`) and of primitive fields, never a Browser or terminal tab, a
+conversation, a view mode or a reveal nonce. When the stored deck does not
+hold the tab (a desktop restart moved the window to a new origin), the window
+seeds it from `?spec=`. Such a restored tab is in no deck, and it joins one only
+through **Return to dashboard**, which posts `return-adopt` and closes the window
+only when the dashboard answers `adopted`; with no dashboard open it stays and
+says so. A restored Home posts nothing, because the deck always has its Home. A code tab's cursor and scroll
+travel through `localStorage` key `overdeck.pane-view-state:<paneId>`, written
+when the tab opens in a window and on the window's `pagehide`, and read once
+by the `CodePane` that mounts next.
 
 ### Dock store
 
@@ -2471,7 +2569,7 @@ maps a conversation to an explorer root id. The first matching rule wins:
 5. A cwd at or under a project path → `project:<key>`; the longest path wins.
 6. Otherwise `null`.
 
-`useRootLabel(rootId)` returns the project name (never `panopticon-cli` when a
+`useRootLabel(rootId)` returns the project name (never a key such as `od-registry` when a
 name exists), `<ID> · <title cut to 40 chars>` for an issue, the workspace row
 name or `Edit workspace`, and `null` for a `null` root.
 
@@ -2731,7 +2829,14 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    In the All projects deck it reads "All projects / <pane label>", "All
    projects / N conversations side by side" with two or more leaves, and just
    "All projects" with no active pane. Every other route shows
-   `TAB_TITLES[activeTab]` alone.
+   `TAB_TITLES[activeTab]` alone. PAN-6385: on a project deck or the No-project
+   deck, when the active pane is an agent pane whose conversation is in
+   `['conversations']`, the first segment is that conversation's effective
+   project name (`resolveEffectiveProjectKey`, from `projectsData.ts`) or "No
+   project" instead of the deck label, so the crumb agrees with the header's
+   project chip and changes when the conversation is moved. It falls back to
+   the deck label when the conversation or the registered projects are not
+   resolvable yet. The All projects crumb is unchanged.
 2. **Search box.** It opens the command palette (scope `all`), the same as
    `Ctrl K` / `⌘K`; `/` still opens the search modal. Its text is
    `PALETTE_SEARCH_PLACEHOLDER` and its keycap is `paletteKeycap()`, both in
@@ -2775,7 +2880,10 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    resume), **N stopped** (`StoppedAgentsBanner variant="pill"`), **Low-cost
    mode** (`LowCostModePill`, while cheap mode is on), **Build behind main**
    (`StaleBuildChip`, while the server build misses build-input commits on
-   origin/main; its title names `pan reload`), and **Indexing N/M**
+   origin/main; its title names `pan reload`), **Old account · N**
+   (`ClaudeAccountBanner variant="pill"`, PAN-6362, while sessions are still
+   on the old Claude account; click for a popover that lists each session as
+   a link with **Move now** and **Move all**), and **Indexing N/M**
    (`ConversationSearchIndexingIndicator`, while conversation search is
    indexing; hover for a summary, click for details and a link to Settings).
 7. **Health dot** (`components/SystemHealthPill.tsx`): a 9 px dot whose color
@@ -2785,12 +2893,15 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    the System-health section, then the sections AppChrome passes as children:
    GitHub quota (`GitHubQuotaSection`), Auto-resume (`DeaconPauseToggle`),
    Stopped agents (`StoppedAgentsBanner variant="section"`, only when some
-   exist) and System controls (`CloisterStatusBar`).
+   exist), Old Claude account (`ClaudeAccountBanner variant="section"`, only
+   while sessions are listed; the same list as the chip's popover) and System
+   controls (`CloisterStatusBar`).
 8. **Theme toggle.**
 
 **Phone width (PAN-5585).** Below 640 px (`max-sm:`) the wordmark, the crumb,
 the search box's placeholder text and keycap, and the exception chips
-are hidden. The Agents, Needs-you and Resume triggers keep their accessible
+are hidden. The old-account notice stays reachable there: its section in the
+health popover shows at every width. The Agents, Needs-you and Resume triggers keep their accessible
 name/text content (the Agents trigger's accessible name stays
 `"N agents working"`) but show only a dot and a number. The System-health
 popover anchors to the bar instead of overflowing the viewport: its wrapper
@@ -2805,8 +2916,9 @@ Home's status line reads the same two selectors for its "need you" and
 store selector: each count lives in its own leaf component.
 
 **Health-dot close rule.** The popover closes on Escape, a second click on the
-dot, a click inside it that changes the URL (a stopped-agent row, Cloister's
-Settings), and a pointer-down outside the dot's wrapper. A pointer-down is
+dot, a click inside it that changes the URL (a stopped-agent row, an
+old-account session row, Cloister's Settings), and a pointer-down outside the
+dot's wrapper. A pointer-down is
 ignored while any `[role="alertdialog"]` is mounted, and when its target is
 inside a `[role="dialog"]` or `[role="alertdialog"]` outside the wrapper, which
 covers Cloister's portaled restart popover and its restart-config modal.
@@ -3050,6 +3162,91 @@ The snapshot gains `resetCredits` and `needsSignIn` per account and
 
   `GET /api/plan-usage?passive=1` answers the snapshot without recording client
   interest, so another machine's read never keeps this poller awake.
+
+### Claude account switch (PAN-6352)
+
+A `/login` to another Claude account leaves every running Claude Code pane
+on its old sign-in; Claude Code stops each one at its next turn with
+"This session belongs to another account". Overdeck launches Claude Code
+with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` (`claudeLaunchEnv` in
+`src/lib/terminal-backends/launch.ts`, spread last into `launchAgentPane`'s
+`startAgent` env) so a resumed session never blocks on that menu.
+
+- **Launch account stamp.** `launchAgentPane`'s `place()` calls
+  `stampClaudeLaunchAccount` right before `startAgent`, for every
+  `claude-code` pane: `writeClaudeLaunchAccount(agentId, readClaudeSignInIdentity())`
+  writes `~/.overdeck/claude-launch-accounts/<pane>.json` =
+  `{ accountUuid, organizationUuid, launchedAt }`, mode `0600`; a null
+  identity removes the file instead. Failures are logged and never fail the
+  launch (`src/lib/claude-account.ts`, `src/lib/terminal-backends/launch.ts`).
+- **Detection.** `listStrandedSessions`
+  (`src/dashboard/server/services/claude-account-sessions.ts`) unions the
+  live agent and conversation inventories, then per pane: launch account =
+  the stamp, else the transcript's `session-owner` record
+  (`readTranscriptAccountEvidence`). Reason is `refused` when the
+  transcript's newest `stored_login_refused` record is at or after the
+  stamp, else `launched-on-old-account` when the launch account differs
+  from the current sign-in, else the pane is not listed. A module-level
+  failure map adds `move-failed` rows (and a `lastError`) for a key the
+  live inventory no longer lists.
+- **Move.** `moveStrandedSessions` processes rows one at a time: a
+  conversation goes through `restartConversationSession` (a 10 s alive
+  check after `'restarted'`); the sequencer runner and any other agent kind
+  go through `stopAgent`/`resumeAgent` (the runner is never resumed); a
+  busy row joins a 15 s self-rescheduling retry queue and expires after 30
+  minutes as a failure ("click Move now to retry"). The failure map and queue persist to
+  `~/.overdeck/claude-account-moves.json`, mode `0600`, no uuid or email.
+- **Use triggers (PAN-6360).** A stranded session moves when it is next
+  used, never all at once. Every trigger calls `ensureOnCurrentClaudeAccount`
+  (`src/lib/claude-account-use.ts`). In the primary dashboard,
+  `startClaudeAccountUseTriggers` (started from `main.ts`) registers
+  `moveStrandedSessionForUse` as the mover. It looks the key up in the 5 s
+  cached list, never interrupts a busy row, waits at most 30 s for a running
+  move, then calls `moveStrandedSessions([key])`. A moved conversation must
+  show its composer (`waitForClaudeResumeSurface`) before anything is typed.
+  Other processes ask the dashboard over HTTP, but only when the pane's launch
+  stamp names another account. A move runs inside `runInsideAccountMove`
+  (an `AsyncLocalStorage` flag), so a delivery made by the move itself never
+  starts another. The four triggers:
+  1. composer send: `deliverConversationMessage`
+     (`src/lib/overdeck/conversation-message.ts`), before any pane work; a
+     failed move answers 502 `not-delivered`, so the composer offers Resend;
+  2. agent messages: `messageAgent` (`src/lib/agents/messaging.ts`), before
+     the live-pane delivery, covering `pan tell` and pipeline feedback; a
+     failed move queues the text to mail. `deliverAgentMessage` is not hooked,
+     because its fan-out callers would bulk-move idle sessions;
+  3. pipeline resume: `resumeAgent` (`src/lib/agents/resume.ts`) moves a live
+     stranded pane instead of refusing it as healthy. Review dispatch and the
+     warm-idle reap already relaunch on the current sign-in;
+  4. refusal: a 15 s watcher moves each live `refused` row without a
+     `lastError`. It re-drives a conversation with one continue note; an agent
+     is re-driven by `resumeAgent`'s continue prompt. A key refused again
+     within 30 minutes of an automatic move becomes a failure, not a loop.
+- **Routes.** `GET /api/plan-usage/accounts/stranded`,
+  `POST /api/plan-usage/accounts/move-stranded` (`{ keys?: string[] }`,
+  1–100 entries; `null` moves every row) and
+  `POST /api/plan-usage/accounts/move-for-use` (`{ key, trigger }` →
+  `{ outcome, error? }`, PAN-6360) are all admin-only — deliberately
+  absent from `ROUTE_SCOPES` — and need a trusted Origin or the internal
+  token; a concurrent move-stranded answers 409. None depends on the
+  plan-usage service above.
+- **Chip (PAN-6362).** `ClaudeAccountBanner.tsx` polls the GET every 15 s and,
+  while any session is listed, renders the app bar's **Old account · N**
+  exception chip; its popover holds the sentence "N sessions are on the old
+  account. Each moves the next time it is used.", a secondary **Move all
+  now** button, and one row per session (the PAN-6359 link, the busy/error
+  note, and a per-row **Move now** posting `{ keys: [key] }`, PAN-6360). The
+  same list renders as the **Old Claude account** section of the health
+  popover, so phones (where the chips are hidden) still see it. There is no
+  full-width banner. Each listed row is a link (PAN-6359): a conversation
+  opens `/conv/<conversationId>`, an agent opens its issue view
+  `/issues/<issueId>`, an agent with no issue (the sequencer runner) opens
+  its own conversation, and a row with no target opens `/agents`. The
+  server fills `conversationId` and `agentId` on every row, including
+  move-failed rows, which resolve them from the key at read time; the
+  persisted move file is unchanged. Links go through
+  `decisionSubjectPath`/`navigateToDecisionSubject`, because `AppChrome`
+  renders outside `DeckNavigationProvider`.
 
 ## Usage page (PAN-6056)
 
@@ -3322,7 +3519,7 @@ the differences below.
   (`conversationProjectGroups.tsx`) renders a button for a real project when
   `ConversationList` gets `onOpenProject`; `ConversationsSection` supplies it and
   calls `selectProject(projectDeckKey(project))`, because the header carries the
-  registry key (`panopticon-cli`) while the deck key is the project's name
+  registry key (`od-registry`) while the deck key is the project's name
   (`overdeck`). The **No project** header has no button.
 
 ### Home-less decks in `panesStore`
@@ -3939,6 +4136,82 @@ t3code).
 | `pan.explorerDelete` | write | PAN-5187 | Move paths to the Overdeck trash |
 | `pan.explorerRestore` | write | PAN-5187 | Move a trash entry back to its path |
 | `pan.explorerBeginEdit` | write | PAN-5191 | Reuse the project's open edit workspace or create `scratch/edit-<slug>` |
+| `pan.wikiRoots` | read | PAN-6388 | The wikis under a root, three folder levels deep; a project root also lists its OKF bundle |
+| `pan.wikiIndex` | read | PAN-6388 | One wiki's kind, pages with front matter, links and reading path; `NOT_FOUND` for a folder that is not a wiki |
+
+**Wiki browse (PAN-6388).** A wiki is addressed as `{ rootId, basePath }`: an
+explorer root and the wiki folder's root-relative path (`''` is the root
+itself), so the wiki tab reads pages, images, link targets, search results and
+change events through the explorer methods above. The handlers live in
+`ws-rpc-wiki.ts` and call the async scan in `src/lib/wiki/`, the same module
+the `pan wiki` verbs use. A project's OKF bundle that lies outside the project
+folder is reached through a fourth root kind, `knowledge:<projectKey>`:
+read-only (`resolveInsideRoot` refuses writes with `EDIT_WORKSPACE_REQUIRED`)
+and never shown in the Files tree. `resolveProjectBundle` (`roots.ts`) is its
+one resolver, shared with `pan.wikiRoots`: it takes the realpath of the bundle
+from `resolveKnowledgeBundleRoot` and returns it only when the folder is a wiki
+root (`index.md` and `log.md`) inside the operator's real home directory;
+otherwise the root is `ROOT_NOT_FOUND`. Neither method has an
+`RPC_METHOD_SCOPES` row, so only `admin` credentials reach them, like every
+`pan.explorer*` method. On the frontend the `wiki` pane type carries
+`wikiRootId`, `wikiBasePath`, `wikiKind`, `wikiPath`, `wikiFragment` and
+`wikiNonce`; one wiki tab per wiki per deck, and it can open in a pane window.
+`WikiView` reads a wiki only through the `WikiSource` interface
+(`components/wiki/wikiSource.ts`), whose dashboard implementation is backed by
+the explorer methods, so the view does not depend on the Stage or the pane
+store.
+
+**Wiki Extract (PAN-6405).** `pan.wikiRoots` sets `bundle: true` on the
+project's configured OKF bundle, and the `wiki` pane spec carries it as
+`wikiBundle` (refreshed by `openWikiPane` on every open, because panes
+persist). `WikiView` takes extra toolbar controls through `toolbarExtra`,
+which `WikiPane` fills with `WikiExtractControl` only for a bundle tab in a
+deck with `conversationBeside`; the control sends `/okf extract "<title>"`
+through the conversation send door, or creates a conversation with
+`postNewConversation` (`components/frame/deck/postNewConversation.ts`), which
+POSTs `/api/conversations` without opening the conversation, and opens it
+with `openConversationBeside`. `useCreateConversation.create` uses the same
+helper and then opens the conversation; `planNewConversation` reports what
+`postNewConversation` would send.
+
+**Standalone wiki viewer (PAN-6403).** The same `WikiView` also runs with no
+dashboard. The server is one module, `src/lib/wiki/viewer/` (`target.ts`
+resolves the path argument, `paths.ts` contains paths, `search.ts` is a plain
+substring scan, `server.ts` is `startWikiViewer`), with two entry points:
+`pan knowledge open --native` calls it in-process, and the `@overdeck/okf`
+package (`packages/okf`) bundles it with tsdown into one `dist/cli.js` with
+`yaml` inlined and no dependencies. It imports `../scan.js`,
+`../okf-pointer.js` and `../types.js` directly, never the wiki barrel module,
+and `src/lib/http/download-headers.ts` for asset headers, the policy the
+explorer download route uses. Its routes, all `GET`/`HEAD`: `/api/info`
+(label and kind), `/api/index` (a fresh `scanWiki` each call), `/api/page`
+(text; 413 above 5 MB, 415 for a NUL byte), `/api/stat` (file, dir or missing),
+`/api/asset` (bytes with the passive download headers), `/api/search`, and the
+page's `index.html` for `/` and `/p/*`, then its static files. Three guards
+keep it local and read-only: it binds `127.0.0.1` only; it answers `403` to a
+`Host` that is not `127.0.0.1:<port>`, `localhost:<port>` or `[::1]:<port>`
+(DNS rebinding); and `resolveInsideWiki` refuses an absolute path, `..`, any
+segment starting with `.`, and a realpath (symlink) that leaves the root or
+enters a dot folder. The HTML carries a CSP (`default-src 'self' data: blob:`,
+no frames, no objects, no forms) whose purpose is network confinement: the
+page may reach only its own origin, which holds no session and offers only
+reads. On the frontend, the renderer's three explorer call sites go through a
+doc host seam, `components/chat/docHost.tsx`: a `DocHost` has `linkTarget`
+(what a root-relative path is), `assetUrl` (the URL for `<img>`/`<source>`),
+`externalAssets` (false drops `http(s)` images) and `resolvesFilePaths` (false
+renders absolute file paths as text). `useDocLinkTarget`, `docAssetUrl` and
+`useFilePathExists` consult it; with no provider they keep the explorer routes,
+so the dashboard is unchanged. `components/wiki/standalone/` holds the page:
+`httpWikiSource` and `viewerDocHost` (everything from `/api/*`, every page
+located at `viewer:wiki`), `viewerLocation` (the URL as an external store over
+`history.pushState`) and `StandaloneWikiApp`, which passes `WikiView` an
+`onOpenFile` that opens a non-page file from `/api/asset` in a new tab. That
+folder never imports `lib/wsTransport`, `explorer-rpc`, the Stage or the pane
+store, and its test fails if the transport is touched. Build path:
+`packages/okf/web` (a Vite app modelled on `apps/mobile`) → `dist/okf-viewer`
+on every `npm run build` (kept across the CLI's tsdown clean) →
+`packages/okf/web-dist` at publish, where `build-for-publish.mjs` also checks
+the tarball against its budget: 8 MB packed, 32 MB unpacked.
 
 Errors are `PanRpcError`s whose `code` is one of `EXPLORER_ERROR_CODES`:
 `ROOT_NOT_FOUND`, `PATH_OUTSIDE_ROOT`, `PATH_IN_GIT_DIR`, `NOT_FOUND`,
@@ -4312,7 +4585,7 @@ commands touches the primary checkout's working tree or index.
 
 **Downloads are never active content.** Repo files are served from the
 dashboard origin, so a file that ran script would run with the operator's
-session. `services/explorer/download-headers.ts` picks the content type by
+session. `src/lib/http/download-headers.ts` picks the content type by
 extension: HTML, XHTML and XML files go out as `text/plain; charset=utf-8`, and
 SVG goes out as `image/svg+xml` but always as an attachment. `inline=1` gives
 `Content-Disposition: inline` only for the passive allow-list (raster images,
@@ -4560,3 +4833,30 @@ folder is recognized by `webkitGetAsEntry().isDirectory` and skipped, and
 nothing walks its contents. Files over 100 MiB are skipped before sending. An
 existing name is refused with a toast and never overwritten. The files of one
 drop form one undo op.
+
+## Overlays inside the issue drawer (PAN-6321)
+
+Any CSS `transform` on an ancestor, even an identity `scale-100`, makes that
+ancestor the containing block for every `position: fixed` descendant — the
+fixed element positions against the ancestor's box instead of the viewport.
+The issue drawer's `<aside>` carried `scale-100` at rest for exactly this
+reason among front-end authors (it reads as a no-op), which silently turned
+the drawer into the containing block for anything fixed-positioned inside it:
+`PlanDialog`'s overlay, the terminal's right-click menu, and the composer's
+slash/trigger menu. The drawer aside now carries no transform utility at rest
+(`relative isolate` instead of `scale-100`); only its 200 ms slide-in
+animation transforms it, and only for that animation's duration.
+
+Full-window dialogs render through the shared `Modal` component or
+`createPortal(..., document.body)` directly, never as a plain `fixed` div
+nested in ordinary component output — a portal always positions against the
+viewport, regardless of what transforms sit between its call site and
+`document.body`. `PlanDialog` uses `createPortal` at `z-[100]`.
+
+**Layering rule:** the drawer scrim and the shared `Modal` scrim are both
+`z-index` 100. A portaled dialog that must cover the drawer also uses
+`z-[100]`, relying on later DOM append order (not a higher z-index) to sit on
+top — document order among equal z-index siblings is what puts a confirm
+dialog opened from the drawer above it. Giving such a dialog a higher z-index
+than 100 would hide any confirm it later opens, since the confirm renders at
+the same `z-[100]` tier.

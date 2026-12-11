@@ -1,6 +1,6 @@
 #!/bin/sh
 # Pre-push guard: refuse to push a vX.Y.Z tag unless it was produced by
-# `pan release stable` — i.e. all three package.json versions match the tag
+# `pan release stable` — i.e. all four package.json versions match the tag
 # AND .release/<tag>.md is committed at the tagged commit.
 #
 # Bypass with `git push --no-verify` if you really know what you're doing.
@@ -94,6 +94,7 @@ while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
       root_v=$(read_version "$tag_commit" "package.json")
       desktop_v=$(read_version "$tag_commit" "apps/desktop/package.json")
       contracts_v=$(read_version "$tag_commit" "packages/contracts/package.json")
+      okf_v=$(read_version "$tag_commit" "packages/okf/package.json")
       notes_path=".release/${tag}.md"
 
       fail=0
@@ -107,6 +108,10 @@ while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
       fi
       if [ "$contracts_v" != "$expected" ]; then
         echo "  packages/contracts/package.json version at $tag is $contracts_v, expected $expected" >&2
+        fail=1
+      fi
+      if [ "$okf_v" != "$expected" ]; then
+        echo "  packages/okf/package.json version at $tag is $okf_v, expected $expected" >&2
         fail=1
       fi
       if ! git cat-file -e "${tag_commit}:${notes_path}" 2>/dev/null; then

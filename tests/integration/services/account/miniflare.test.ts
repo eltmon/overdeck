@@ -162,11 +162,20 @@ async function pkceStart(ip?: string): Promise<Response> {
   return req(`/auth/start?${q.toString()}`, { ip });
 }
 
+/** Start → GitHub callback → the Authorize step (confirmed same-origin) → the client redirect URL (PAN-6231). */
+async function pkceSignIn(ip?: string): Promise<URL> {
+  const cb = await githubCallback(stateFrom(await pkceStart(ip)), ip);
+  if (cb.status === 302) return new URL(cb.headers.get('Location') ?? '');
+  const token = /name="confirm_token" value="([0-9a-f]{64})"/.exec(await cb.text())?.[1] ?? '';
+  const done = await req('/auth/confirm', { ...browserForm({ confirm_token: token }), ip });
+  return new URL((/content="0; url=([^"]+)"/.exec(await done.text())?.[1] ?? '').replace(/&amp;/g, '&'));
+}
+
 describe('account service on real workerd (PAN-4293 account-miniflare-integration)', () => {
   it('GET /healthz reports configured: true', async () => {
     const res = await req('/healthz');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, configured: true, mcpRelay: false, gtsEab: false });
+    expect(await res.json()).toEqual({ ok: true, configured: true, mcpRelay: false, gtsEab: false, mcpGateway: false });
     expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
   }, SLOW);
 
@@ -178,9 +187,19 @@ describe('account service on real workerd (PAN-4293 account-miniflare-integratio
     const state = stateFrom(start);
     expect(state).toHaveLength(64);
 
+    // A local sign-in now stops at the Authorize step (PAN-6231): the callback renders it rather than minting.
     const cb = await githubCallback(state);
-    expect(cb.status).toBe(302);
-    const back = new URL(cb.headers.get('Location') ?? '');
+    expect(cb.status).toBe(200);
+    const confirmPage = await cb.text();
+    expect(confirmPage).toContain('>Authorize</button>');
+    const confirmToken = /name="confirm_token" value="([0-9a-f]{64})"/.exec(confirmPage)?.[1] ?? '';
+    expect(confirmToken).toHaveLength(64);
+
+    // A cross-site confirm is refused; the same-origin Authorize mints the code and the completion page navigates to the client.
+    expect((await req('/auth/confirm', formBody({ confirm_token: confirmToken }))).status).toBe(403);
+    const confirmed = await req('/auth/confirm', browserForm({ confirm_token: confirmToken }));
+    expect(confirmed.status).toBe(200);
+    const back = new URL((/content="0; url=([^"]+)"/.exec(await confirmed.text())?.[1] ?? '').replace(/&amp;/g, '&'));
     expect(back.origin + back.pathname).toBe('http://127.0.0.1:4567/cb');
     expect(back.searchParams.get('state')).toBe('client-state');
     const code = back.searchParams.get('code') ?? '';
@@ -200,7 +219,7 @@ describe('account service on real workerd (PAN-4293 account-miniflare-integratio
   it('after the PKCE flow no table holds the stubbed GitHub token', async () => {
     const db = await mf.getD1Database('DB');
     const tables = (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'").all<{ name: string }>()).results;
-    expect(tables.length).toBe(17); // 0001 creates ten, 0002 adds user_sessions (PAN-4959), 0004 adds four billing tables (PAN-4294), 0007 adds blocked_accounts (PAN-5455), 0009 adds mcp_hostnames (PAN-5490)
+    expect(tables.length).toBe(19); // 0001 creates ten, 0002 adds user_sessions (PAN-4959), 0004 adds four billing tables (PAN-4294), 0007 adds blocked_accounts (PAN-5455), 0009 adds mcp_hostnames (PAN-5490), 0011 adds gateway_codes (PAN-6242), 0012 adds sign_in_confirmations (PAN-6231)
     let dump = '';
     for (const { name } of tables) dump += JSON.stringify((await db.prepare(`SELECT * FROM "${name}"`).all()).results);
     expect(dump).toContain('"github_login":"owner"');
@@ -271,7 +290,7 @@ describe('account service on real workerd (PAN-4293 account-miniflare-integratio
 
   it('a signed subscription.paid makes the owner anywhere through crypto.subtle and the D1 subquery (PAN-4294)', async () => {
     githubIdentity = { id: OWNER_ID, login: 'owner' };
-    const back = new URL((await githubCallback(stateFrom(await pkceStart()))).headers.get('Location') ?? '');
+    const back = await pkceSignIn();
     const token = await req(
       '/oauth/token',
       // A current client sends current_token ('' with no token held): this second sign-in for the same environment

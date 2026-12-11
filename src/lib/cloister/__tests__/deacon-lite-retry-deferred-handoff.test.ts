@@ -319,4 +319,62 @@ describe('retryDeferredHandoffs', () => {
       }));
     });
   });
+
+  // PAN-6320: complete-planning defers a start-gate refusal over a live pane
+  // with no running record. deacon-lite carries the reason, starts the agent
+  // once the pane clears, and a give-up is still a visible stall.
+  describe('a start-blocked deferral', () => {
+    beforeEach(() => {
+      deferred.recordHandoffDeferred({
+        workspacePath: workspace,
+        issueId: ISSUE,
+        error: 'Agent agent-pan-4155 cannot start fresh: its pane is still live (no agent record).',
+        httpStatus: 409,
+        reason: 'start-blocked',
+      });
+    });
+
+    it('starts the work agent once the live pane clears and names it', async () => {
+      spawn.mockResolvedValueOnce({ spawned: true, agentId: 'agent-pan-4155' });
+
+      await tick(2);
+
+      expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.started', data: { attempt: 1 } });
+      expect(emitActivity).toHaveBeenCalledWith(expect.objectContaining({
+        message: expect.stringContaining('after the live pane that blocked it cleared'),
+      }));
+    });
+
+    // The deferral exists because agent-<issue> has a live pane with no
+    // running record, so the inventory listing that pane must not end it.
+    it('keeps retrying while the inventory lists agent-<issue> and no record says running', async () => {
+      liveAgentInventory.mockResolvedValue({ backend: 'herdr', panes: [{ agentId: 'agent-pan-4155' }] });
+
+      await tick(2);
+
+      expect(spawn).toHaveBeenCalledTimes(1);
+      expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.retried', data: { attempt: 1, reason: 'start-blocked' } });
+    });
+
+    it('stands down when the inventory lists the pane and the record says running', async () => {
+      liveAgentInventory.mockResolvedValue({ backend: 'herdr', panes: [{ agentId: 'agent-pan-4155' }] });
+      getAgentState.mockImplementation((id: string) => (id === 'agent-pan-4155' ? { id, status: 'running', startedAt: '2026-09-24T09:00:00.000Z' } : null));
+
+      await tick(2);
+
+      expect(spawn).not.toHaveBeenCalled();
+      expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'stood-down' } });
+    });
+
+    it('gives up after two hours as gave-up, even with the pane listed the whole time', async () => {
+      liveAgentInventory.mockResolvedValue({ backend: 'herdr', panes: [{ agentId: 'agent-pan-4155' }] });
+      spawn.mockResolvedValue({ spawned: false, skippedReason: 'guardrails', error: 'its pane is still live' });
+
+      for (let minute = 0; minute < 125; minute += 1) await tick(1);
+
+      const abandoned = handoffEntries().at(-1)!;
+      expect(abandoned).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'gave-up' } });
+      expect(appended.map((event) => event.type)).toContain('planning.failed');
+    });
+  });
 });

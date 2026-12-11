@@ -43,6 +43,10 @@ export interface BrowserViewerInput {
   readonly maxHeight: number;
   /** JPEG quality 1..100. */
   readonly quality: number;
+  /** PAN-6046 (D-8): a person's dashboard session; only these get password outputs. Default false. */
+  readonly person?: boolean;
+  /** PAN-6050 (WI-10): false sends every output but no frames, for a native desktop tab's pane. Default true. */
+  readonly frames?: boolean;
 }
 
 export interface BrowserViewer {
@@ -79,10 +83,19 @@ const COMPACTING: ReadonlySet<ViewerOutput['type']> = new Set([
   'dropTicket',
   // PAN-6040: the latest Design Mode state always survives a full queue.
   'designState',
+  // PAN-6052: the tab's recording and local document are latest-only state too.
+  'recordingState',
+  'documentPage',
+  // PAN-6046: the save prompt, focused field and passkey request are latest-only; a fill answer is one-time.
+  'passwordSavePrompt',
+  'passwordField',
+  'passwordFillResult',
+  'passkeyRequest',
 ]);
 /**
  * Without its latest size, control and tab the viewer cannot draw or map input at all; the
- * owner's tabs, downloads, hovered link and Design Mode state are also latest-only.
+ * owner's tabs, downloads, hovered link, Design Mode state, recording state and document page
+ * (PAN-6052) are also latest-only.
  */
 const STATE: ReadonlyArray<ViewerOutput['type']> = [
   'control',
@@ -92,6 +105,11 @@ const STATE: ReadonlyArray<ViewerOutput['type']> = [
   'downloads',
   'linkHover',
   'designState',
+  'recordingState',
+  'documentPage',
+  'passwordSavePrompt',
+  'passwordField',
+  'passkeyRequest',
 ];
 
 /** The viewer's own CDP session could not be opened; the host reports it as an operation error. */
@@ -195,10 +213,13 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
     const viewer: ViewerState = {
       id: randomUUID(),
       canOperate: input.canOperate,
+      person: input.person ?? false,
+      framesOff: input.frames === false,
       session,
       scrolledAt: 0,
       activatedAt: 0,
       selectMenu: null,
+      contextPoint: null,
       pressedKeys: new Map(),
       pressedButtons: new Map(),
       selectPress: null,
@@ -333,10 +354,13 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
         ),
       });
     });
-    yield* Effect.promise(() => startScreencast(1));
-    // An idle page does not repaint for a new screencast, so the viewer starts from a still
-    // unless a live frame beat it.
-    if (!screencastStarted) yield* Effect.forkScoped(Effect.promise(pushStill));
+    // PAN-6050: an outputs-only viewer (a native tab's own pane) starts no screencast and gets no stills.
+    if (input.frames !== false) {
+      yield* Effect.promise(() => startScreencast(1));
+      // An idle page does not repaint for a new screencast, so the viewer starts from a still
+      // unless a live frame beat it.
+      if (!screencastStarted) yield* Effect.forkScoped(Effect.promise(pushStill));
+    }
 
     return {
       output,

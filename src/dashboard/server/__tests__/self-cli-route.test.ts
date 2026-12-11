@@ -129,6 +129,11 @@ describe('POST /api/self/cli (PAN-5754 D-7)', () => {
     expect(runs[0]!.timeoutMs).toBe(SELF_CLI_LONG_JOB_TIMEOUT_MS);
   });
 
+  it('forwards done with longRunning true, so a contract-gate admission wait gets the 24 h job timeout (PAN-6299 done-job-timeout.ac2)', async () => {
+    await handleSelfCli(token('work'), { argv: ['done', 'PAN-1'] }, undefined, deps());
+    expect(runs[0]!.timeoutMs).toBe(SELF_CLI_LONG_JOB_TIMEOUT_MS);
+  });
+
   it('refuses an oversized or malformed argv', async () => {
     expect(await handleSelfCli(token('work'), { argv: [] }, undefined, deps())).toMatchObject({ status: 400 });
     expect(await handleSelfCli(token('work'), { argv: Array(65).fill('x') }, undefined, deps())).toMatchObject({ status: 400 });

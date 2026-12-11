@@ -14,7 +14,10 @@ spend to issues and projects, and where to read it from the dashboard and the te
 
 Claude Code sessions record a cost event after each tool call: a `PostToolUse` hook
 (`heartbeat-hook`) reads new assistant messages from the session transcript and prices their
-tokens. Pi and Codex sessions do not run this hook, so Overdeck sweeps their transcripts instead,
+tokens. It also reads the transcripts of the session's subagents and workflow agents
+(`<session>/subagents/`), so their requests are recorded as they run, under the session that
+started them. A `SubagentStop` hook (`subagent-stop-hook`) records each subagent's final reply
+when it finishes. Pi and Codex sessions do not run this hook, so Overdeck sweeps their transcripts instead,
 once when the dashboard starts and then every 5 minutes while it keeps running; their spend can
 lag the sweep by up to five minutes, and nothing is swept while the dashboard is down.
 
@@ -23,7 +26,8 @@ and the `cost_events` table in `~/.overdeck/overdeck.db`. If history is missing 
 `pan cost backfill` can reconstruct events from the stored Claude Code, Pi and Codex transcripts.
 For Claude Code it reads each session's main transcript and the transcripts of its subagents
 and workflow agents (`<session>/subagents/`), and counts subagent spend under the session that
-started it. It reads transcripts line by line, so transcript files larger than 512 MB are
+started it. Use the backfill to recover subagent spend from before live capture covered
+subagents, or from sessions where the hooks did not run. It reads transcripts line by line, so transcript files larger than 512 MB are
 imported. A single line longer than about 512 MB cannot be read; the command reports it as an
 error for that file.
 Run on its own, it only prints what it would import, as a dry run. Run

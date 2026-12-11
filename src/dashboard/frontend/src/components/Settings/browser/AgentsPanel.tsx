@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { fetchRegisteredProjects } from '../../CommandDeck/UnknownProjectState';
 import { Toggle } from '../Shared/Toggle';
 import { useAgentAccessSettings, useWriteAgentAccess } from './agentAccessApi';
+import { CapturesSection } from './CapturesSection';
 import { Segmented } from './Segmented';
 
 const CONTROL_CLASS = 'h-8 min-w-48 rounded-md border border-border bg-background px-2.5 text-sm text-foreground';
@@ -44,6 +45,9 @@ export function AgentsPanel() {
           <span className="text-sm font-medium text-foreground">Let agents use the browser</span>
           <p className="text-xs text-muted-foreground mt-0.5">
             Agents read and drive the same tabs you see. Takes effect on their next browser call.
+          </p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Agents can read notes you have not sent yet (<code>browser_annotations</code>, <code>pan browser annotations</code>).
           </p>
           {locked ? (
             <p className="text-xs text-muted-foreground mt-0.5" data-agent-access-lock>
@@ -137,6 +141,8 @@ export function AgentsPanel() {
         </select>
       </div>
       {(error ?? write.error) && <p className="text-xs text-destructive">{(error ?? write.error)!.message}</p>}
+      {/* PAN-6052 (SPEC row 48): screenshots and recordings. */}
+      <CapturesSection />
     </div>
   );
 }

@@ -74,4 +74,15 @@ describe('routeBrowserLink', () => {
     expect(deps.openSystem).toHaveBeenCalledWith('https://system.test/')
     expect(deps.readOpenLinksIn).not.toHaveBeenCalled()
   })
+
+  // PAN-6047 WI-13 (D-11): a linked conversation's links open in that linked owner's browser.
+  it('opens a link clicked in a linked conversation in a tab owned by that linked conversation', async () => {
+    const linked = { kind: 'conversation' as const, name: '@env-1/abc' }
+    await routeBrowserLink({ url: 'http://localhost:5173/', owner: linked, modifiers: { shift: false, mod: false }, deck }, deps)
+    expect(openBrowserBeside).toHaveBeenCalledWith({ owner: linked, url: 'http://localhost:5173/' })
+    usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} })
+    usePanesStore.getState().addPane(DECK, { paneType: 'browser', label: 'Browser', browserOwner: linked })
+    await routeBrowserLink({ url: 'http://localhost:3000/', owner: linked, modifiers: { shift: false, mod: false }, deck }, deps)
+    expect(deps.openBrowserTab).toHaveBeenLastCalledWith({ owner: linked, url: 'http://localhost:3000/' })
+  })
 })

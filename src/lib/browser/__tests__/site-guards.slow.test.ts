@@ -69,6 +69,7 @@ describe('P8 site guards against real Chromium (PAN-6044)', () => {
           return context;
         },
         closeContext: (profileId) => pool.closeContext(profileId),
+        scratchPage: (options) => pool.scratchPage(options),
         close: () => pool.close(),
       };
     },

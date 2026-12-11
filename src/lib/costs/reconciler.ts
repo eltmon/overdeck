@@ -1,10 +1,12 @@
 /**
  * Cost Reconciler — Periodic catch-up sweep for cost tracking
  *
- * The live recording hook (heartbeat-hook → record-cost-event.js) captures costs
- * in real time, but can miss events due to hook failures, process crashes, or
- * system reboots. The reconciler ensures completeness by periodically sweeping
- * ALL Claude transcript files and importing any events not yet in SQLite.
+ * The live recording hook (heartbeat-hook and subagent-stop-hook →
+ * record-cost-event.js) records main and subagent transcripts in real time
+ * (subagents since PAN-6221). The reconciler is the catch-up path: it recovers
+ * events the hook missed through hook failures, process crashes or system
+ * reboots, and older history, by sweeping ALL Claude transcript files and
+ * importing any events not yet in SQLite.
  *
  * v2 Architecture: Scans ~/.claude/projects/ directly instead of going through
  * agent state.json files. This catches everything:

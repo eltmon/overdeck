@@ -7,10 +7,24 @@
 // or "All projects / N conversations side by side" while N ≥ 2 panes show.
 // With no pane active, PAN-5414 reads just "All projects" with no separator.
 // The project name comes from the registered project (`overdeck`), never its
-// key (`panopticon-cli`).
+// key (for example `od-registry`). PAN-6385: on a project deck or the
+// No-project deck, when the active pane is a conversation whose conversation
+// is in `['conversations']`, the crumb's first segment is that conversation's
+// effective project name (or "No project") instead of the deck label — so the
+// crumb agrees with the header's project chip and changes when the
+// conversation is moved. The All projects crumb never changes.
 
+import { useQuery } from '@tanstack/react-query';
 import type { Tab } from '../../components/Header';
-import { ALL_PROJECTS_KEY, ALL_PROJECTS_LABEL, NO_PROJECT_KEY } from '../../components/CommandDeck/projectsData';
+import { fetchConversations } from '../../components/CommandDeck/ConversationList';
+import {
+  ALL_PROJECTS_KEY,
+  ALL_PROJECTS_LABEL,
+  NO_PROJECT_KEY,
+  NO_PROJECT_LABEL,
+  resolveEffectiveProjectKey,
+} from '../../components/CommandDeck/projectsData';
+import { fetchRegisteredProjects } from '../../components/CommandDeck/UnknownProjectState';
 import { selectDeckLayout, useDeckLayoutStore } from '../../lib/deckLayoutStore';
 import { leafCount } from '../../lib/paneLayout';
 import { useRootLabel } from '../../components/explorer/rootForConversation';
@@ -19,14 +33,29 @@ import { projectCrumbLabel, TAB_TITLES } from '../appChromeLabels';
 
 const CRUMB_CLASS = 'flex min-w-0 shrink items-center gap-1.5 text-sm max-sm:hidden';
 
+/** PAN-6385: the project label of the conversation in the active pane; undefined = not a resolvable conversation pane. */
+function useConversationCrumbProject(conversationId: string | undefined): string | undefined {
+  const { data: conversations } = useQuery({ queryKey: ['conversations'], queryFn: fetchConversations, refetchInterval: 10000 });
+  const { data: projects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
+  if (!conversationId || !Array.isArray(conversations) || !Array.isArray(projects)) return undefined;
+  const conv = conversations.find((c) => c.name === conversationId);
+  if (!conv) return undefined;
+  const key = resolveEffectiveProjectKey(conv, projects);
+  const project = key ? projects.find((p) => p.key === key) : undefined;
+  return project ? project.name || project.key : NO_PROJECT_LABEL;
+}
+
 function DeckCrumb({ projectKey }: { projectKey: string }) {
   const isNoProject = projectKey === NO_PROJECT_KEY;
   const projectName = useRootLabel(isNoProject ? null : `project:${projectKey}`);
-  const paneLabel = usePanesStore(selectActivePane(projectKey))?.label ?? 'Home';
+  const activePane = usePanesStore(selectActivePane(projectKey));
+  const paneLabel = activePane?.label ?? 'Home';
+  const conversationProject = useConversationCrumbProject(activePane?.paneType === 'agent' ? activePane.conversationId : undefined);
+  const deckLabel = isNoProject ? projectCrumbLabel(projectKey) : projectName ?? projectKey;
   return (
     <div className={CRUMB_CLASS} data-testid="topbar-crumb">
       <span className="shrink-0 font-medium text-foreground">
-        {isNoProject ? projectCrumbLabel(projectKey) : projectName ?? projectKey}
+        {conversationProject ?? deckLabel}
       </span>
       <span className="shrink-0 text-muted-foreground" aria-hidden="true">/</span>
       <span className="min-w-0 truncate text-muted-foreground">{paneLabel}</span>

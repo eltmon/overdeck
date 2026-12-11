@@ -46,6 +46,7 @@ const CRASHED: BrowserTabSnapshot = {
   viewport: { width: 1280, height: 800 },
   hidden: false,
   agent: null,
+  executionHost: { kind: 'local' },
   createdAt: '2026-12-05T00:00:00.000Z',
   updatedAt: '2026-12-05T00:00:01.000Z',
 };
@@ -262,7 +263,13 @@ describe('GET /ws/browser auth and errors', () => {
 describe('GET /ws/browser streaming', () => {
   it('passes the size and quality query to attachViewer, clamped', async () => {
     await connect(await adminToken(), 'tabId=tab-9&maxWidth=1920&maxHeight=99999&quality=55');
-    expect(attachedWith).toEqual({ tabId: 'tab-9', canOperate: true, maxWidth: 1920, maxHeight: 4320, quality: 55 });
+    // PAN-6046 (D-8): an access token is not a person's session.
+    expect(attachedWith).toEqual({ tabId: 'tab-9', canOperate: true, maxWidth: 1920, maxHeight: 4320, quality: 55, person: false, frames: true });
+  });
+
+  it('PAN-6050: frames=0 asks for an outputs-only viewer', async () => {
+    await connect(await adminToken(), 'tabId=tab-9&frames=0');
+    expect(attachedWith).toMatchObject({ tabId: 'tab-9', frames: false });
   });
 
   it('sends frames as binary behind a 0-byte probe and releases the next frame only on acks', async () => {
@@ -313,7 +320,8 @@ describe('GET /ws/browser streaming', () => {
   it('drops malformed and unknown input without closing, and passes valid input on', async () => {
     const client = await connect(await adminToken());
     client.ws.send('not json');
-    client.ws.send(JSON.stringify({ type: 'probe', x: 1, y: 1 }));
+    // `probe` became a real input in P15 (PAN-6051); an unknown type stands in.
+    client.ws.send(JSON.stringify({ type: 'teleport', x: 1, y: 1 }));
     client.ws.send(JSON.stringify({ type: 'text', text: '' }));
     client.ws.send(JSON.stringify({ type: 'takeControl' }));
     await quiet();

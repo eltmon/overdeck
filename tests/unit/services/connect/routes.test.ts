@@ -143,8 +143,11 @@ describe('connect routes (PAN-2356 WI-3)', () => {
     expect(dir.calls[0]?.name).toBe('u-1');
     expect(dir.calls[0]?.path).toBe('/socket');
     const identity = JSON.parse(dir.calls[0]?.headers.get(HDR_IDENTITY) ?? '{}') as ConnectIdentity;
+    // PAN-6231: the forwarded identity carries the sha256-hex hash of the verified token, so the DO
+    // can detect an in-place token rotation. Computed here independently from the token.
+    const tokenHash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(TOKEN)))].map((b) => b.toString(16).padStart(2, '0')).join('');
     // PAN-5700: environmentId is null here because the fake account binding records none.
-    expect(identity).toEqual({ userId: 'u-1', githubId: 1, deviceId: 'd-1', environmentId: null, plan: 'tester', maxDevices: null });
+    expect(identity).toEqual({ userId: 'u-1', githubId: 1, deviceId: 'd-1', environmentId: null, plan: 'tester', maxDevices: null, tokenHash });
   });
 
   it('answers 503 when PUBLIC_BASE_URL is unset, except /healthz', async () => {

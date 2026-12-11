@@ -5,9 +5,11 @@
  * row when the provider is not configured, and the context with its
  * auto-compact tick. Mockup state c-readout. Hidden when the conversation has
  * no plan-usage provider or the viewer turned it off in Settings → Usage.
+ * PAN-6223: the icon is `CircleGauge`, whose circle is closed at the bottom;
+ * the open-bottomed `Gauge` read as clipped at 12 px.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Gauge } from 'lucide-react';
+import { CircleGauge } from 'lucide-react';
 import { planUsageProviderForModel } from '@overdeck/contracts';
 import { autoCompactThresholdTokens, formatContextWindowTokens, type ContextWindowSnapshot } from '../../lib/contextWindow';
 import { openSettingsSection } from '../../lib/settingsSection';
@@ -77,13 +79,13 @@ export function LimitsReadout({ model, harness, contextUsage }: LimitsReadoutPro
     <span ref={wrapperRef} className="relative inline-flex">
       <button
         type="button"
-        className="list-row inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11.5px]"
+        className="list-row inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[12px]"
         title={`${provider.name} plan limits for this conversation`}
         aria-expanded={open}
         data-testid="limits-readout"
         onClick={() => setOpen((value) => !value)}
       >
-        <Gauge size={12} className="text-muted-foreground" aria-hidden />
+        <CircleGauge size={12} className="text-muted-foreground" aria-hidden />
         {notConfigured ? (
           <span className="text-muted-foreground">Limits</span>
         ) : (

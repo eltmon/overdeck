@@ -49,7 +49,7 @@ export function PrdBody({ issueId }: { issueId: string }) {
           No PRD draft for this issue.
         </div>
       )}
-      {data && <ChatMarkdown text={data.content} issueId={issueId} />}
+      {data && <ChatMarkdown text={data.content} issueId={issueId} variant="document" />}
     </>
   );
 }

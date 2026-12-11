@@ -76,21 +76,30 @@ describe('ConversationBookmarksProvider', () => {
     expect(result.current?.byMessageId.get('m2')?.label).toBe('Second');
   });
 
-  it('a failed GET yields an empty list and no toast', async () => {
+  it('a failed GET yields a non-null context with an empty list and no toast', async () => {
     fetchMock.mockResolvedValue(new Response('{}', { status: 500 }));
     const { result } = setup('conv-b');
     await waitFor(() => expect(result.current?.bookmarks).toEqual([]));
+    expect(result.current).not.toBeNull();
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it('a rejected fetch yields an empty list and no toast', async () => {
+  it('a rejected fetch yields a non-null context with an empty list and no toast', async () => {
     fetchMock.mockRejectedValue(new Error('network down'));
     const { result } = setup('conv-c');
     await waitFor(() => expect(result.current?.bookmarks).toEqual([]));
+    expect(result.current).not.toBeNull();
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it('add PUTs the encoded message id and updates the list', async () => {
+  it('a 404 GET makes useConversationBookmarks() null after it settles, with no retry', async () => {
+    fetchMock.mockResolvedValue(new Response('{}', { status: 404 }));
+    const { result } = setup('conv-404');
+    await waitFor(() => expect(result.current).toBeNull());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('add PUTs the encoded message id, updates the list and resolves true', async () => {
     const stored: Array<{ messageId: string; label: string; messageCreatedAt: string | null; createdAt: string; updatedAt: string }> = [];
     fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -107,15 +116,37 @@ describe('ConversationBookmarksProvider', () => {
     const { result } = setup('conv-d');
     await waitFor(() => expect(result.current?.bookmarks).toEqual([]));
 
+    let addResult: boolean | undefined;
     await act(async () => {
-      await result.current?.add('msg a/b', 'Label', null);
+      addResult = await result.current?.add('msg a/b', 'Label', null);
     });
 
+    expect(addResult).toBe(true);
     await waitFor(() => expect(result.current?.bookmarks).toHaveLength(1));
     expect(result.current?.byMessageId.get('msg a/b')?.label).toBe('Label');
     expect(toast.error).not.toHaveBeenCalled();
     const putCall = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'PUT');
     expect(String(putCall?.[0])).toBe('/api/conversations/conv-d/bookmarks/msg%20a%2Fb');
+  });
+
+  it('add resolves false and toasts once on a 500 PUT', async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (method === 'GET') return Promise.resolve(new Response(JSON.stringify({ bookmarks: [] }), { status: 200 }));
+      if (method === 'PUT') return Promise.resolve(new Response(JSON.stringify({ error: 'boom' }), { status: 500 }));
+      throw new Error(`unexpected ${method} ${String(input)}`);
+    });
+
+    const { result } = setup('conv-f');
+    await waitFor(() => expect(result.current?.bookmarks).toEqual([]));
+
+    let addResult: boolean | undefined;
+    await act(async () => {
+      addResult = await result.current?.add('m1', 'Label', null);
+    });
+
+    expect(addResult).toBe(false);
+    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 
   it('jumpTo increments the nonce and resolveJump(false) sets missingMessageId', async () => {

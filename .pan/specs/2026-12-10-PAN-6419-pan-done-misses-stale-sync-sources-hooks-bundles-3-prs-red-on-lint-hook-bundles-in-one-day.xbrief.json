@@ -1,0 +1,430 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-10T23:35:26Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6419: pan done misses stale sync-sources/hooks bundles: 3 PRs red on lint:hook-bundles in one day",
+    "updated": "2026-12-10T23:45:19.772Z"
+  },
+  "plan": {
+    "id": "pan-6419",
+    "title": "pan done misses stale sync-sources/hooks bundles: 3 PRs red on lint:hook-bundles in one day",
+    "status": "running",
+    "uid": "93461ac9-6bc0-42f3-a491-35a408e35f0f",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-10T23:35:26Z",
+    "updated": "2026-12-10T23:45:19.772Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6419",
+        "label": "PAN-6419",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6419.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "pan-done",
+      "contract-gates",
+      "hook-bundles",
+      "ci"
+    ],
+    "narratives": {
+      "Problem": "Three PRs on 2026-12-10 (PAN-6386, PAN-6388, PAN-6405) went red in CI on lint:hook-bundles because they changed src/lib or packages/contracts/src code that sync-sources/hooks/record-cost-event.js inlines, without rebuilding the committed bundle. The pre-push guard (scripts/guard-hook-bundle-freshness.sh) only reacts to a hook's own .ts file, and scripts/contract-gates.json has no hook-bundle row, so pan done never runs scripts/check-hook-bundles.mjs and only CI catches the stale bundle.",
+      "Proposal": "Append a sixth contract-gate row, id hook-bundles, to scripts/contract-gates.json: paths packages/contracts/src/**, src/lib/**, sync-sources/hooks/*.ts, sync-sources/hooks/*.js, scripts/check-hook-bundles.mjs, package.json, bun.lock; command 'export PATH=\"$HOME/.bun/bin:$PATH\" && bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs' (install from the committed lockfile, then compare); hint starting 'Run npm run build:scripts and commit sync-sources/hooks/*'. Update tests/unit/contract-gates-table.test.ts for the new row and add a runContractGateCheck refusal test. Document the row in docs/PIPELINE-GATES.md (fixing its stale row count), CLAUDE.md line 30, both script header comments, and changelog.d/pan-6419.md. The PRD at .pan/drafts/PAN-6419.md carries exact before/after text for every edit.",
+      "NonGoals": "- No change to scripts/guard-hook-bundle-freshness.sh behavior (only its header comment changes)\n- No change to src/lib/work/contract-gates.ts or to how scripts/check-hook-bundles.mjs builds and compares (only its header comment changes)\n- No rebuild of the committed sync-sources/hooks bundles unless node scripts/check-hook-bundles.mjs reports them stale on the branch\n- No narrowing of the row to an enumerated list of inlined files\n- No change to CI's lint:hook-bundles step"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use broad globs packages/contracts/src/** and src/lib/** rather than an exact inlined-file list.",
+        "rationale": "The issue asks for at least these globs; an exact list from the bundle's //#region comments goes stale when an inlined file gains an import; the check measured 5.7 s, so firing on most branches is affordable."
+      },
+      {
+        "summary": "Match hook files with sync-sources/hooks/*.ts and sync-sources/hooks/*.js, not sync-sources/hooks/**.",
+        "rationale": "Those two globs cover every tsdown input (hook sources, tsdown.config.ts) and output (.js, .d.ts); shell hooks and git-hooks/ are in no bundle, and * does not cross '/'."
+      },
+      {
+        "summary": "Include package.json and bun.lock in the row's paths.",
+        "rationale": "record-cost-event.js inlines effect, drizzle-orm, yaml and js-yaml, and tsdown's version shapes output, so a dependency bump can stale the bundle with no src change; bun.lock is the repo's only lockfile."
+      },
+      {
+        "summary": "Include scripts/check-hook-bundles.mjs in the row's paths.",
+        "rationale": "Matches the precedent of telemetry-docs and http-route-lists, which list their own checkers so a checker change runs the check."
+      },
+      {
+        "summary": "Hint = the issue's sentence plus 'After a rebase or pan sync-main, rebuild again; never resolve a bundle conflict by hand.'",
+        "rationale": "The acceptance requires the issue's hint text; bundles are generated, so a hand-merged conflict is wrong by construction."
+      },
+      {
+        "summary": "Do not widen the pre-push guard (the issue's optional item).",
+        "rationale": "A path-only widening refuses most src/lib pushes falsely; a rebuild in pre-push adds ~6 s to every push and duplicates the new gate. The issue makes it optional and conditional on staying fast."
+      },
+      {
+        "summary": "Also add the missing delivery-no-loss-audit row to the docs/PIPELINE-GATES.md table and correct 'four current rows' to 'six'.",
+        "rationale": "The doc count is already wrong (JSON has five rows); adding only hook-bundles would leave the section inaccurate."
+      },
+      {
+        "summary": "Add changelog.d/pan-6419.md under #### Improved.",
+        "rationale": "PAN-6299 and PAN-6343, the previous contract-gate changes, each added an Improved changelog entry."
+      },
+      {
+        "summary": "The row's command runs bun install --frozen-lockfile before node scripts/check-hook-bundles.mjs (plan-critic finding, accepted).",
+        "rationale": "The checker builds with the installed node_modules; pan done installs nothing first, while the verification runner and CI do, so without the install a dependency bump or a bun.lock pulled from main would be compared against old packages. Same install as the project's install quality gate; gates run sequentially via sh -c."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Small: one JSON row, one test file, four doc/comment files, one changelog file.",
+      "canonicalFilename": "2026-12-10-PAN-6419-pan-done-misses-stale-sync-sources-hooks-bundles-3-prs-red-on-lint-hook-bundles-in-one-day.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "gate-row",
+        "title": "Add the hook-bundles row to scripts/contract-gates.json with its table-test updates",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T23:35:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6419",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/contract-gates.json",
+            "tests/unit/contract-gates-table.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/contract-gates-table.test.ts",
+            "node -e \"JSON.parse(require('fs').readFileSync('scripts/contract-gates.json','utf8'))\""
+          ],
+          "expected_outputs": [
+            "tests/unit/contract-gates-table.test.ts passes, including 'maps hook-bundle inputs to hook-bundles (PAN-6419)'",
+            "the JSON parse command exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. Append the hook-bundles object (id, description, the seven paths, command 'export PATH=\"$HOME/.bun/bin:$PATH\" && bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs', the three-sentence hint from PRD D5) as the last element of gates in scripts/contract-gates.json. In tests/unit/contract-gates-table.test.ts: rename the 'five overdeck rows' test to 'six' and append 'hook-bundles' to its id list; change the telemetry.ts expectation to ['telemetry-docs', 'http-route-lists', 'hook-bundles']; split the README.md/done-preflight.ts assertion into README.md -> [] and src/lib/work/done-preflight.ts -> ['hook-bundles']; change rpc.ts to ['http-route-lists', 'hook-bundles']; add the new test 'maps hook-bundle inputs to hook-bundles (PAN-6419)' as written in the PRD. Commit with trailer 'Item: gate-row'."
+        },
+        "items": [
+          {
+            "id": "gate-row.ac1",
+            "title": "Given scripts/contract-gates.json, when parseContractGateTable reads it, then it returns ok: true and row ids in order telemetry-docs, react-compiler-coverage, slash-command-manifest, http-route-lists, delivery-no-loss-audit, hook-bundles",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-row.ac2",
+            "title": "Given the real table, matchContractGates returns ['hook-bundles'] for each of packages/contracts/src/types.ts, src/lib/cost.ts, sync-sources/hooks/record-cost-event.ts, .js, .d.ts, sync-sources/hooks/tsdown.config.ts, scripts/check-hook-bundles.mjs, package.json and bun.lock",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-row.ac3",
+            "title": "Given the real table, matchContractGates returns [] for sync-sources/hooks/stop-hook, sync-sources/hooks/git-hooks/post-checkout, packages/contracts/package.json and README.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-row.ac4",
+            "title": "The hook-bundles row's command equals 'export PATH=\"$HOME/.bun/bin:$PATH\" && bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs' and its hint contains 'Run npm run build:scripts and commit sync-sources/hooks/*' and 'run bun install and commit bun.lock', asserted in tests/unit/contract-gates-table.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-row.ac5",
+            "title": "npx vitest run tests/unit/contract-gates-table.test.ts exits 0 with the updated telemetry.ts, rpc.ts and done-preflight.ts expectations that now include hook-bundles",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "refusal-test",
+        "title": "Test that runContractGateCheck refuses an inlined contracts change with the hook-bundles hint",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T23:35:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6419",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/contract-gates-table.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/contract-gates-table.test.ts"
+          ],
+          "expected_outputs": [
+            "'refuses pan done with the hook-bundles hint when an inlined contracts file changes (PAN-6419)' passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In tests/unit/contract-gates-table.test.ts import runContractGateCheck (same module as the existing imports), vi from vitest and the QualityGateResult type from ../../src/lib/cloister/validation.js. Add the test from the PRD: call runContractGateCheck with root { repoKey: 'overdeck', dir: repoRoot, targetBranch: 'main' }, a changedFiles stub returning ['packages/contracts/src/types.ts'], and a runGates stub that asserts it received only the hook-bundles gate and returns a failed result whose output names record-cost-event.js as stale. Stub killGateGroups, exit (throws), warn and log. Never run the real gate command in the test. Then run the PRD WI-2 implementation checkpoint: change the AgentStatus literal \"unknown\" to \"unknown-probe\" in packages/contracts/src/types.ts, time bun install --frozen-lockfile, require node scripts/check-hook-bundles.mjs to exit 1 printing 'record-cost-event.js is stale', git restore the file, require the check to pass again, and record exit codes, the stale line and the install time in the commit message body. If the probe check exits 0, stop and report instead of continuing. Commit with trailer 'Item: refusal-test'."
+        },
+        "items": [
+          {
+            "id": "refusal-test.ac1",
+            "title": "Given a changed packages/contracts/src/types.ts and a failing hook-bundles result, when runContractGateCheck runs against the real table, then runGates is called once with exactly the hook-bundles gate, whose command contains 'bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refusal-test.ac2",
+            "title": "runContractGateCheck returns failure lines that contain 'Contract gate failed: hook-bundles', 'Triggered by: packages/contracts/src/types.ts' and 'Fix: Run npm run build:scripts and commit sync-sources/hooks/*'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refusal-test.ac3",
+            "title": "The test spawns no child process: runGates and changedFiles are stubs passed through ContractGateDeps, and npx vitest run tests/unit/contract-gates-table.test.ts exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refusal-test.ac4",
+            "title": "The item's commit leaves packages/contracts/src/types.ts unchanged (git diff origin/main -- packages/contracts/src/types.ts produces no output)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refusal-test.ac5",
+            "title": "The refusal-test commit message records that node scripts/check-hook-bundles.mjs exits 1 and prints 'record-cost-event.js is stale' after the AgentStatus probe edit, and exits 0 after git restore",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-pipeline-gates",
+        "title": "Document the hook-bundles row in docs/PIPELINE-GATES.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:35:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6419",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c 'six current rows' docs/PIPELINE-GATES.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints 1"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3 in the '## Contract gates in `pan done` (PAN-6299)' section: extend the intro sentence's surface list with 'the message-delivery call sites, the code the committed hook bundles inline'; change 'four current rows' to 'six current rows'; append the delivery-no-loss-audit and hook-bundles table rows exactly as written in the PRD after the http-route-lists row; add the PRD's paragraph explaining the broad match before 'To add a contract gate:'. Commit with trailer 'Item: docs-pipeline-gates'. The hook-bundles row and the paragraph must use the install-then-check command and wording from the PRD as revised by its Critique response."
+        },
+        "items": [
+          {
+            "id": "docs-pipeline-gates.ac1",
+            "title": "docs/PIPELINE-GATES.md reads 'The overdeck repo's six current rows:' and no longer contains 'four current rows'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-pipeline-gates.ac2",
+            "title": "The section's table renders a hook-bundles row listing all seven trigger paths, the command 'bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs' and the fix 'Run npm run build:scripts and commit sync-sources/hooks/*'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-pipeline-gates.ac3",
+            "title": "The section's table renders a delivery-no-loss-audit row whose trigger paths and command match that row in scripts/contract-gates.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-pipeline-gates.ac4",
+            "title": "A paragraph before 'To add a contract gate:' explains that hook-bundles matches src/lib/** on purpose, costs about 6 s, and that the pre-push guard stays path-based; npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pointer-comments",
+        "title": "Name the hook-bundles gate in CLAUDE.md and the two hook-bundle script headers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:35:26Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6419",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "CLAUDE.md",
+            "scripts/check-hook-bundles.mjs",
+            "scripts/guard-hook-bundle-freshness.sh"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash -n scripts/guard-hook-bundle-freshness.sh",
+            "node scripts/check-hook-bundles.mjs",
+            "npx vitest run tests/unit/scripts/check-hook-bundles.test.ts tests/unit/scripts/pre-push-hook.test.ts"
+          ],
+          "expected_outputs": [
+            "bash -n exits 0",
+            "check prints '✓ hook bundles match a fresh build'",
+            "both script test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4 verbatim: in CLAUDE.md line 30 extend the parenthetical to '(telemetry docs, React Compiler baseline, slash-command manifest, HTTP route lists, delivery call-site audit, hook bundles)'; in scripts/check-hook-bundles.mjs replace the line-28 comment with the three-line comment naming the hook-bundles row of scripts/contract-gates.json (PAN-6419); in scripts/guard-hook-bundle-freshness.sh replace the lines 9-10 comment with the three-line comment naming the hook-bundles contract gate. Comments and prose only; no code change. Commit with trailer 'Item: pointer-comments'."
+        },
+        "items": [
+          {
+            "id": "pointer-comments.ac1",
+            "title": "CLAUDE.md's Quality gates bullet contains 'hook bundles' in its list of contract checks pan done runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pointer-comments.ac2",
+            "title": "The header comment of scripts/check-hook-bundles.mjs contains 'hook-bundles' and 'PAN-6419', and so does the header comment of scripts/guard-hook-bundle-freshness.sh",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pointer-comments.ac3",
+            "title": "node scripts/check-hook-bundles.mjs exits 0 printing '✓ hook bundles match a fresh build', and bash -n scripts/guard-hook-bundle-freshness.sh exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changelog",
+        "title": "Add changelog.d/pan-6419.md",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-10T23:35:26Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6419",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-6419.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Create changelog.d/pan-6419.md with exactly the '#### Improved' heading and the single bullet given in PRD WI-5. Commit with trailer 'Item: changelog'."
+        },
+        "items": [
+          {
+            "id": "changelog.ac1",
+            "title": "changelog.d/pan-6419.md contains one '#### Improved' heading and one bullet linking https://github.com/eltmon/overdeck/issues/6419",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changelog.ac2",
+            "title": "npm run lint:docs exits 0 with the new changelog file present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "gate-row",
+        "to": "refusal-test",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

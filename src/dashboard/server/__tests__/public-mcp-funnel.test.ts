@@ -17,6 +17,7 @@ import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAcc
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
 import { invalidatePublicMcpConfig, PUBLIC_MCP_SURFACES } from '../../../lib/mcp/public-mcp.js';
 import { invalidateRemoteAccessConfig } from '../../../lib/remote-access/config.js';
+import { noteMcpRefusal, type McpRefusalNote } from '../mcp-refusal-note.js';
 import { markRelaySocket } from '../public-ingress.js';
 import { makePublicMcpFunnelLayer } from '../public-mcp-funnel.js';
 import { createFixedWindowLimiter } from '../public-mcp-rate-limit.js';
@@ -129,6 +130,19 @@ describe('public MCP Funnel middleware (PAN-4947)', () => {
     expect((await send('POST', '/oauth/mcp/token')).status).toBe(200);
   });
 
+  it('gives bot task file downloads their own 60-per-minute bucket and never audits the token (PAN-6363)', async () => {
+    const token = 'T'.repeat(43);
+    for (let i = 0; i < 60; i += 1) expect((await send('GET', `/mcp/bot-file?t=${token}`)).status).toBe(200);
+    expect((await send('GET', `/mcp/bot-file?t=${token}`)).status).toBe(429);
+    // The address bucket for the other surfaces is untouched.
+    expect((await send('POST', '/oauth/mcp/token')).status).toBe(200);
+    expect(audit.mock.calls[0]?.[0]).toEqual({
+      source: 'dashboard', level: 'info', message: 'Public MCP GET /mcp/bot-file 200',
+      details: JSON.stringify({ clientId: null, ingress: 'funnel' }),
+    });
+    expect(JSON.stringify(audit.mock.calls)).not.toContain(token);
+  });
+
   it('limits POST /mcp per OAuth token, 60 per minute', async () => {
     const first = await oauthToken('1');
     const second = await oauthToken('2');
@@ -211,6 +225,39 @@ describe('public MCP Funnel middleware (PAN-4947)', () => {
     expect(outcome === 500 || outcome === 'rejected').toBe(true);
     expect(audit).toHaveBeenCalledOnce();
     expect(audit.mock.calls[0]?.[0].message).toBe('Public MCP POST /oauth/mcp/revoke 500');
+  });
+
+  // PAN-6291 FR-4: a POST /mcp the transport refused names the reason the route noted.
+  function refusingMcpRoute(note: McpRefusalNote) {
+    return HttpRouter.add('POST', '/mcp', Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      noteMcpRefusal(request, note);
+      return HttpServerResponse.text('{}', { status: 400 });
+    }));
+  }
+
+  it('names an expected version probe on the POST /mcp entry (PAN-6291)', async () => {
+    const token = await oauthToken('5');
+    const layer = makeApp(refusingMcpRoute({ reason: 'unsupported-protocol-version', expectedProbe: true }));
+    expect((await send('POST', '/mcp', { ...FUNNEL, authorization: `Bearer ${token}` }, layer)).status).toBe(400);
+    expect(audit).toHaveBeenCalledOnce();
+    const entry = audit.mock.calls[0]![0];
+    expect(entry.level).toBe('info');
+    expect(entry.message).toBe('Public MCP POST /mcp 400 (version probe)');
+    expect(entry.details).toContain('"reason":"unsupported-protocol-version"');
+    expect(entry.details).toContain('"expected":"version-probe"');
+    expect(entry.details).not.toContain(token);
+  });
+
+  it('names a refusal reason on the POST /mcp entry (PAN-6291)', async () => {
+    const layer = makeApp(refusingMcpRoute({ reason: 'invalid-json', expectedProbe: false }));
+    expect((await send('POST', '/mcp', FUNNEL, layer)).status).toBe(400);
+    expect(audit).toHaveBeenCalledOnce();
+    const entry = audit.mock.calls[0]![0];
+    expect(entry.level).toBe('info');
+    expect(entry.message).toBe('Public MCP POST /mcp 400 (refused: invalid-json)');
+    expect(JSON.parse(entry.details ?? '{}')).toMatchObject({ reason: 'invalid-json' });
+    expect(JSON.parse(entry.details ?? '{}')).not.toHaveProperty('expected');
   });
 });
 

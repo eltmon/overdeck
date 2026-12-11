@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const rpc = vi.hoisted(() => ({ gitStage: vi.fn() }))
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
@@ -174,5 +174,85 @@ describe('ExplorerContextMenu', () => {
       fireEvent.click(item('Delete'))
       expect(props.onDelete).toHaveBeenCalledWith(['src/a.ts', 'src/b.ts'])
     })
+  })
+})
+
+describe('Open in browser (PAN-6052)', () => {
+  it('shows for a single .html, .pdf or .svg file and opens it', () => {
+    for (const path of ['site/a.html', 'docs/a.pdf', 'img/a.svg']) {
+      const props = renderMenu({ targets: [{ path, kind: 'file', absPath: `/ws/${path}` }], onOpenInBrowser: vi.fn() })
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Open in browser' }))
+      expect(props.onOpenInBrowser).toHaveBeenCalledWith(path)
+      cleanup()
+    }
+  })
+
+  it('is hidden for a .ts file, a folder and several files', () => {
+    renderMenu({ targets: [FILE_A], onOpenInBrowser: vi.fn() })
+    expect(screen.queryByRole('menuitem', { name: 'Open in browser' })).toBeNull()
+    cleanup()
+    renderMenu({ targets: [{ path: 'site', kind: 'dir', absPath: '/ws/site' }], onOpenInBrowser: vi.fn() })
+    expect(screen.queryByRole('menuitem', { name: 'Open in browser' })).toBeNull()
+    cleanup()
+    renderMenu({
+      targets: [
+        { path: 'a.html', kind: 'file', absPath: '/ws/a.html' },
+        { path: 'b.html', kind: 'file', absPath: '/ws/b.html' },
+      ],
+      onOpenInBrowser: vi.fn(),
+    })
+    expect(screen.queryByRole('menuitem', { name: 'Open in browser' })).toBeNull()
+  })
+})
+
+describe('Browse as wiki (PAN-6388)', () => {
+  const PAGE: ExplorerMenuTarget = { path: 'docs/wiki/a.md', kind: 'file', absPath: '/ws/docs/wiki/a.md' }
+  const karpathy = () => ({ kind: 'karpathy' as const })
+
+  it('offers Browse as wiki for a Markdown file in a karpathy wiki', () => {
+    renderMenu({ targets: [PAGE], wikiFor: vi.fn(karpathy), onBrowseWiki: vi.fn() })
+    expect(item('Browse as wiki')).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Browse in OKF' })).toBeNull()
+  })
+
+  it('offers Browse in OKF for a file in an okf wiki', () => {
+    renderMenu({ targets: [PAGE], wikiFor: () => ({ kind: 'okf' }), onBrowseWiki: vi.fn() })
+    expect(item('Browse in OKF')).toBeInTheDocument()
+  })
+
+  it('offers it for a folder', () => {
+    const props = renderMenu({
+      targets: [{ path: 'docs/wiki', kind: 'dir', absPath: '/ws/docs/wiki' }],
+      wikiFor: vi.fn(karpathy),
+      onBrowseWiki: vi.fn(),
+    })
+    fireEvent.click(item('Browse as wiki'))
+    expect(props.onBrowseWiki).toHaveBeenCalledWith('docs/wiki', 'dir')
+  })
+
+  it('offers nothing for a non-Markdown file', () => {
+    renderMenu({ targets: [FILE_A], wikiFor: vi.fn(karpathy), onBrowseWiki: vi.fn() })
+    expect(screen.queryByRole('menuitem', { name: 'Browse as wiki' })).toBeNull()
+  })
+
+  it('offers nothing outside a wiki', () => {
+    renderMenu({ targets: [PAGE], wikiFor: () => null, onBrowseWiki: vi.fn() })
+    expect(screen.queryByRole('menuitem', { name: 'Browse as wiki' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Browse in OKF' })).toBeNull()
+  })
+
+  it('selecting it calls onBrowseWiki with the path and kind', () => {
+    const props = renderMenu({ targets: [PAGE], wikiFor: vi.fn(karpathy), onBrowseWiki: vi.fn() })
+    fireEvent.click(item('Browse as wiki'))
+    expect(props.onBrowseWiki).toHaveBeenCalledWith('docs/wiki/a.md', 'file')
+  })
+
+  it('offers nothing for a multi-selection', () => {
+    renderMenu({
+      targets: [PAGE, { path: 'docs/wiki/b.md', kind: 'file', absPath: '/ws/docs/wiki/b.md' }],
+      wikiFor: vi.fn(karpathy),
+      onBrowseWiki: vi.fn(),
+    })
+    expect(screen.queryByRole('menuitem', { name: 'Browse as wiki' })).toBeNull()
   })
 })

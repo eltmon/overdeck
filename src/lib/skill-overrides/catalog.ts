@@ -39,6 +39,8 @@ export interface SkillCatalogEntry {
   origin: SkillOrigin;
   /** True when the skill exists only under `<projectRoot>/.pan/skills` (a "project skill"). */
   projectSkill?: boolean;
+  /** SKILL.md sets `disable-model-invocation: true`: only a person can run it (PAN-6239). */
+  userInvoked?: boolean;
 }
 
 /** First line of the SKILL.md frontmatter `description`, or '' when absent or unparseable. */
@@ -63,7 +65,9 @@ async function readRoot(root: string, origin: SkillOrigin): Promise<SkillCatalog
         } catch {
           return null;
         }
-        const entry: SkillCatalogEntry = { name: dirent.name, description: parseSkillDescription(content), origin };
+        const frontmatter = readSkillFrontmatter(content);
+        const entry: SkillCatalogEntry = { name: dirent.name, description: frontmatter.description, origin };
+        if (frontmatter.userInvoked) entry.userInvoked = true;
         if (origin === 'project') entry.projectSkill = true;
         return entry;
       }),

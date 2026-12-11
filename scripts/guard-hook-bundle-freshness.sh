@@ -7,7 +7,8 @@
 # touch its built bundle. Deliberately path-based (no rebuild): cheap and
 # deterministic. It cannot see changes to the src/lib code a bundle inlines;
 # `npm run lint:hook-bundles` (scripts/check-hook-bundles.mjs, PAN-5879)
-# rebuilds and compares in CI to cover that.
+# rebuilds and compares to cover that: CI's lint job runs it, and `pan done`
+# runs it as the `hook-bundles` contract gate (PAN-6419).
 set -euo pipefail
 
 range="${1:-}"

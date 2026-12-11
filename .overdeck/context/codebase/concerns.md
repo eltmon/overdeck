@@ -315,7 +315,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   row, and projects imported before PAN-1990 (mind-your-now, lexerra,
   papers-please, …) have no `kind='main'` row (only `finishProjectSetup` creates
   one). Two identity keyings coexist: agents use folder names (`overdeck/feature-x`),
-  conversations use workspace rows (`panopticon-cli/<uuid>`), and
+  conversations use workspace rows (`<projectKey>/<workspaceUuid>`), and
   `resolveWorkspaceForCwd` does not skip archived rows. Every inject call appends a
   `rag-decision` line to `rag-runs/<date>.jsonl`, so the logs show whether a
   conversation is reached.
@@ -514,8 +514,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 
 - **The whole-document settings save is lossy** — `saveSettingsApi` →
   `writeYamlConfigPreservingComments` (`src/lib/settings-api.ts`) replaces
-  `workhorses`/`roles` wholesale, writes env-derived `api_keys` back in plaintext
-  (there is no server-side key masking), drops `tts.summarizer.batch_window_seconds`
+  `workhorses`/`roles` wholesale (API keys are masked on read and env-only keys are
+  never written back, PAN-5695/5746), drops `tts.summarizer.batch_window_seconds`
   and `memory.features.knowledge_index`, and copies project `.pan.yaml` values into the
   global file. Writers that must touch only named keys use a path-scoped
   `parseDocument` + `setIn` edit instead (PAN-4400 model presets).
@@ -554,6 +554,14 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   for `request_id`, `cost_source_file_idx` for `source_file`. An unindexed
   lookup scans about 1M rows inside `BEGIN IMMEDIATE` and starves the
   dashboard (PAN-6201).
+- **The Claude Code cost hook appends to `events.jsonl` without archive dedup** —
+  `appendCostEvent` (`costs/events.ts`) appends unconditionally, and
+  `GET /api/costs/summary` sums `readEventsSince` lines without a request-id
+  dedup, so a hook line for a request the backfill already archived is counted
+  twice. Only `CostArchiveLive` (the `CostWriter` door) dedups the archive, and
+  its seen set is loaded once per process. `cost_events` has a UNIQUE partial
+  index on `request_id` (`drizzle/overdeck/0000_overdeck_init.sql`), so an
+  indexed `SELECT 1 … WHERE request_id = ?` is the cross-process check.
 - **Never load `~/.overdeck/costs/events.jsonl` with `readFileSync`** — it
   passed 500 MB in December 2026 and V8 cannot build a string over
   536,870,888 characters. Read it with `scanJsonlLinesSync`
@@ -779,6 +787,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `relayIceServers` (`src/lib/anywhere/channel/relay-ice-servers.ts`: TLS 443 first, no STUN) on both ends.
   The Shared Sessions host hub (`src/dashboard/server/sharing/peer-hub.ts`) does not reorder: it passes the
   share Worker's TURN list to werift as-is, so its relay path has the same UDP-blocked exposure.
+- **werift internals in `rtc-duplex.ts`** — `dropQueuedMessages` reads `channel.sctp.dataChannelQueue` of
+  werift 0.25.1 (PAN-6220); a werift upgrade must keep the guard test in `rtc-duplex.test.ts` green or move
+  the fix.
 - **Fly VMs and SSH hosts must run home's exact `pan` version from npm** (PAN-4882) —
   `provisionFlyMachine` (`src/lib/anywhere/fly/provision.ts`) runs `npm install -g @overdeck/core@<home
   version>` and throws `version-mismatch` when that fails; the SSH-machine add answers 409
@@ -817,6 +828,11 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   the `/mcp` URL the client used. Any OAuth issuer for `/mcp` must be derived from the request's host
   (checked against `getTrustedOrigins()`), never a fixed `127.0.0.1`. A stock SDK client also requests
   every `scopes_supported` value at once (`auth.js:229`) and may send no `state` (`auth.js:732`).
+- **2026-07-28 MCP clients probe `/mcp` first and expect a 400 from us** (PAN-6291 planning) — claude.ai
+  sends `server/discover` with `MCP-Protocol-Version: 2026-07-28`; SDK 1.x (1.30.1 to 1.32.2) supports
+  only up to `2025-11-25`, so the transport answers 400 (-32000) and the client falls back to
+  `initialize`. That 400 is correct, not a bug. Only SDK v2 (`@modelcontextprotocol/server`, PAN-5082)
+  serves `server/discover`. Don't answer the probe 200 by hand.
 - **One merge path per feature (PAN-4970)** — the UAT reconciler drops features
   `mergePathOwner` (`src/dashboard/server/services/merge-path-owner.ts`) assigns to the
   per-PR train from its ready set before it ever assembles a batch; any new merge path
@@ -846,7 +862,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **Codex blocks un-annotated MCP tools** (PAN-4933 planning, Codex CLI 0.159.0) — an MCP tool without a
   `readOnlyHint` annotation needs approval: under `approval_policy = "never"` the call fails with "MCP tool call
   requires approval, but approval policy is never" (observed through `codex exec`), and under `on-request` the TUI
-  would prompt (inferred; `codex exec` forces `never`), which wedges an unattended agent. Overdeck's tools carry no annotations, so a server Overdeck provisions into a Codex
+  would prompt (inferred; `codex exec` forces `never`), which wedges an unattended agent. Overdeck's read tools carry `readOnlyHint: true` and its write tools `readOnlyHint: false` (PAN-6237), so write calls still need approval and a server Overdeck provisions into a Codex
   `config.toml` must set `default_tools_approval_mode = "approve"` in its `[mcp_servers.<name>]` table. Codex
   refuses the whole config (the agent never starts) if that key holds anything but `auto`, `prompt`, `writes` or
   `approve`; unknown keys in the table are ignored.
@@ -1115,4 +1131,14 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   settled-TTL, single-flight read (`createSettledTtlPromiseCache`, `src/lib/concurrency.ts`) keyed
   by repo or issue, through `execFile`; stash lists are per common git dir, not per worktree.
   Background jobs that stamp due times from one tick (the disk collector) re-burst every cycle.
+- **Indeterminate liveness means "not dead", never "exists"** (found planning PAN-6316) —
+  `isConfirmedDead` treats `runtime-indeterminate` as not dead, which is right for guards that
+  must not kill or relaunch. A display path that reads `!isConfirmedDead` as "a session exists"
+  shows phantom sessions whenever a Herdr/tmux probe times out under load (the Plan dialog's
+  status route did). Display paths need positive evidence: `alive`, a launch window, or an
+  agent record that says the agent was started.
+- **`logAgentLifecycle` creates `agents/<id>/`** (found planning PAN-6316) — any read path that
+  logs through it for an id that never ran grows a phantom agent folder; the transcript
+  resolver's failure line made ~800 of them (`agent-*-test`, `agent-*-review`, `planning-*-state`).
+  Read paths log only to agent folders that already exist.
 <!-- last-verified: 2026-11-04 -->

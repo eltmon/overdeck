@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, ClipboardList, GitBranchPlus, Loader2, Pencil, Split } from 'lucide-react';
 import { toast } from 'sonner';
-import { isReviewerContextMessage, isSummaryForkMessage, parseSlashCommandMessage } from '@overdeck/contracts';
+import { isReviewerContextMessage, isSummaryForkMessage, parseSlashCommandMessage, splitContextEnvelope } from '@overdeck/contracts';
 import type { ChatMessage } from '../chat-types';
 import { ChatMarkdown } from '../ChatMarkdown';
 import { TurnChangesCard } from './TurnChangesCard';
@@ -17,6 +17,7 @@ import { type AttachmentImageRef, extractAttachmentImageRefs, formatElapsed, for
 import { SlashCommandDivider } from './dividers';
 import { MessageRoleIcon } from '../bookmarks/MessageRoleIcon';
 import { ScheduledMessageRow } from './ScheduledMessageRow';
+import { ContextEnvelopeBlock } from './ContextEnvelopeBlock';
 import { useCitationHighlight } from '../citations/citationHighlight';
 import { useChannelMediaSrc } from '../../../lib/useChannelMediaSrc';
 
@@ -158,21 +159,24 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
         : message.deliveryState === 'unknown' ? 'Delivery not confirmed' : 'Sending…';
   const pendingSpinner = message.cancelState !== 'too-late' && message.cancelState !== 'unconfirmed';
   const isCitable = !!citeConversationName && !isPending && !isOptimistic;
-  const userMessageText = <ChatMarkdown text={message.text} cwd={cwd} issueId={issueId} />;
+  // PAN-6041: notes sent in a context envelope render as collapsed blocks after the text.
+  const { text: visibleText, entries: contextEntries } = splitContextEnvelope(message.text);
+  const userMessageText = visibleText.trim() ? <ChatMarkdown text={visibleText} cwd={cwd} issueId={issueId} /> : null;
   return (
-    <div className={styles.userMessageRow}>
+    <div className={`${styles.userMessageRow} group/msg`} data-message-id={message.id}>
       <div
         className={styles.userMessageBubble}
         style={isPending ? { opacity: 0.6 } : undefined}
         title={isPending ? 'Pending — waiting for agent to process' : undefined}
       >
         {isCitable ? (
-          <CitableText conversationName={citeConversationName!} messageId={message.id} text={message.text} role="user" className={styles.userMessageText}>
+          <CitableText conversationName={citeConversationName!} messageId={message.id} text={visibleText} role="user" className={styles.userMessageText}>
             {userMessageText}
           </CitableText>
         ) : (
           <div className={styles.userMessageText}>{userMessageText}</div>
         )}
+        <ContextEnvelopeBlock entries={contextEntries} />
         <AttachmentThumbnails text={message.text} />
         <span className={styles.messageTimestamp}>
           {message.author && (
@@ -384,7 +388,7 @@ export function AssistantMessageRow({
   const turnBody = <TurnBody text={message.text} streaming={stillStreaming} cwd={cwd} issueId={issueId} />;
 
   return (
-    <div className={styles.assistantMessageRow}>
+    <div className={`${styles.assistantMessageRow} group/msg`} data-message-id={message.id}>
       <MessageRoleIcon
         message={message}
         role="assistant"

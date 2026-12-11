@@ -41,7 +41,7 @@ import {
   usernsRestricted,
 } from './preview-browser-host.js';
 
-const FONT_PACKAGES = ['fontconfig', 'fonts-liberation'];
+export const FONT_PACKAGES = ['fontconfig', 'fonts-liberation'];
 
 export interface BrowserSetupDeps {
   readonly config: NormalizedBrowserConfig;
@@ -204,10 +204,34 @@ async function invokingUserHome(deps: BrowserSetupDeps): Promise<string | null> 
   return entry.trim().split(':')[5] || null;
 }
 
-async function aptOffers(deps: BrowserSetupDeps, name: string): Promise<boolean> {
+async function aptOffers(deps: Pick<BrowserSetupDeps, 'capture'>, name: string): Promise<boolean> {
   const policy = await deps.capture('apt-cache', ['policy', name], { LC_ALL: 'C' });
   const candidate = /Candidate:\s*(\S+)/.exec(policy)?.[1];
   return candidate !== undefined && candidate !== '(none)';
+}
+
+/**
+ * Whether Overdeck writes its AppArmor profile: none on disk, or Overdeck's own profile naming
+ * another binary. An administrator's profile (no Overdeck header) is only reloaded (PAN-6336).
+ */
+export function profileNeedsWrite(onDisk: string | null, wanted: string): boolean {
+  return onDisk === null || (onDisk.startsWith(APPARMOR_PROFILE_HEADER) && onDisk !== wanted);
+}
+
+/** The Debian package for each needed library: the first name apt offers, else the first name (PAN-6336). */
+export async function chooseDebianPackages(deps: Pick<BrowserSetupDeps, 'capture'>): Promise<string[]> {
+  const packages: string[] = [];
+  for (const names of DEBIAN_PACKAGES) {
+    let chosen = names[0]!;
+    for (const name of names) {
+      if (await aptOffers(deps, name)) {
+        chosen = name;
+        break;
+      }
+    }
+    packages.push(chosen);
+  }
+  return packages;
 }
 
 /**
@@ -343,7 +367,7 @@ export async function runSetup(deps: BrowserSetupDeps): Promise<BrowserSetupResu
       const wanted = apparmorProfile(executable);
       const onDisk = await deps.readFile(APPARMOR_PROFILE_PATH);
       // An administrator's profile is reloaded as is; ours is rewritten when it names another binary.
-      const write = onDisk === null || (onDisk.startsWith(APPARMOR_PROFILE_HEADER) && onDisk !== wanted);
+      const write = profileNeedsWrite(onDisk, wanted);
       if (write) {
         try {
           await deps.writeFile(APPARMOR_PROFILE_PATH, wanted);
@@ -371,17 +395,7 @@ export async function runSetup(deps: BrowserSetupDeps): Promise<BrowserSetupResu
     if (missing.length > 0 || needsFonts) await runStep(deps, 'refresh the package lists', 'apt-get', ['update']);
 
     if (missing.length > 0) {
-      const packages: string[] = [];
-      for (const names of DEBIAN_PACKAGES) {
-        let chosen = names[0]!;
-        for (const name of names) {
-          if (await aptOffers(deps, name)) {
-            chosen = name;
-            break;
-          }
-        }
-        packages.push(chosen);
-      }
+      const packages = await chooseDebianPackages(deps);
       await runStep(deps, "install the browser's libraries", 'apt-get', ['install', '-y', '--no-install-recommends', ...packages]);
       deps.log("Installed the browser's libraries.");
     }

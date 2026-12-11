@@ -13,6 +13,7 @@ function conversationPullRequestsPath(name: string): string {
 
 const linkPullRequest: OverdeckTool = {
   name: 'link_pull_request',
+  title: 'Link pull request',
   description:
     'Link a pull or merge request to a conversation. Pass conversation for any conversation (@<machine>/<name> for one on a linked machine); an Overdeck agent may omit it to link to its own conversation.',
   scope: 'tell',
@@ -43,6 +44,7 @@ export const PR_LINK_TOOLS: readonly OverdeckTool[] = [linkPullRequest];
 
 const watchPullRequest: OverdeckTool = {
   name: 'watch_pull_request',
+  title: 'Watch pull request',
   description:
     "Get a message in this conversation when a GitHub pull request's checks fail or pass, its review changes, it gets merge conflicts, or it is merged or closed. Overdeck checks about once a minute; merged or closed ends the watch. Do not poll the PR yourself.",
   scope: 'tell',
@@ -61,6 +63,7 @@ const watchPullRequest: OverdeckTool = {
 
 const listPullRequestWatches: OverdeckTool = {
   name: 'list_pull_request_watches',
+  title: 'List pull request watches',
   description: 'List your own pull request watches.',
   scope: 'read:state',
   audience: 'agent',
@@ -72,6 +75,7 @@ const listPullRequestWatches: OverdeckTool = {
 
 const unwatchPullRequest: OverdeckTool = {
   name: 'unwatch_pull_request',
+  title: 'Stop watching pull request',
   description: 'Stop watching a pull request you are watching, by its watch id (from watch_pull_request or list_pull_request_watches).',
   scope: 'tell',
   audience: 'agent',

@@ -3,7 +3,7 @@
 # guard-workspace-doors.sh — PAN-1990: the projects/workspaces/project_targets/
 # pinned_docs tables have exactly one read door (src/lib/workspaces/resolver.ts)
 # and one write door (src/lib/workspaces/writer.ts); src/lib/overdeck/infra.ts
-# owns their DDL (an idempotent overdeck.db runtime top-up, not panopticon.db's
+# owns their DDL (an idempotent overdeck.db runtime top-up, not the legacy database's
 # schema.ts — see PAN-1990's workspace-doors item). Any other file issuing SQL
 # against these tables is a violation of the two-doors tenet
 # (docs/PIPELINE-MEMBERSHIP.md).

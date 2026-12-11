@@ -365,13 +365,13 @@ describe('SharedConversationView composer (PAN-4476 WI-13)', () => {
     expect(submitPrompt).toHaveBeenCalledTimes(1);
     rerender(<SharedConversationView {...connected({ myDraft: '/clear', submitPrompt }, true)} />);
     expect((button('Send prompt') as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('Prompts cannot start with /, ! or #.')).toBeTruthy();
+    expect(screen.getByText('Prompts cannot start with /, ! or #, or contain control characters.')).toBeTruthy();
   });
 
   it('shows no prefix hint for a blank box and a plain failure line for a rejected status without a reason', () => {
     render(<SharedConversationView {...connected({ myDraft: '   ', submitStatus: { clientId: 'c1', status: 'rejected' } }, true)} />);
     expect((button('Send prompt') as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.queryByText('Prompts cannot start with /, ! or #.')).toBeNull();
+    expect(screen.queryByText('Prompts cannot start with /, ! or #, or contain control characters.')).toBeNull();
     expect(screen.getByText('Your prompt was not sent.')).toBeTruthy();
   });
 

@@ -9,7 +9,7 @@ Command Deck is where you work with a project's agents: the project's conversati
 
 ## Layout
 
-The top bar spans the full window width. It starts with the Overdeck brand, which opens Home. Below it, Command Deck uses a two-panel layout:
+The top bar spans the full window width. It starts with the Overdeck brand, which opens Home. On a project's deck or the No-project deck the top bar reads the project and the open tab's label. When the open tab is a conversation, the project is that conversation's project, so it changes when you move the conversation. Below it, Command Deck uses a two-panel layout:
 
 - **Left column**: the project switcher, navigation, and the selected project's conversations, issues and workspaces
 - **Main panel (right)**: the Stage, with the project's Home pane, conversations, issues and code files in tabs
@@ -59,9 +59,23 @@ The **All projects** deck lists the conversations of every project in one place 
 
 The deck, its open conversations and its layout survive a reload, including a reload on a conversation's own `/conv/<id>` address.
 
+### A tab in its own window
+
+To read a tab on another monitor, right-click it and choose **Open in new window**, or click the window icon in a split pane's header. The tab opens in its own browser window with only a one-line header: the tab's name and a **Return to dashboard** button.
+
+These tabs can open this way: Home; issue tabs; pipeline agent tabs; file tabs in Edit, Preview or Changes; wiki tabs; an issue's Docs, Plan and Commits tabs; and Browser tabs. In the desktop app a Browser tab's window shows a live, interactive stream of the page, which stays loaded in the dashboard window and is not reloaded. A conversation tab's **Open in new window** opens its conversation window as before; the conversation also stays live in the dashboard, and nothing below applies to it.
+
+What you start from a tab's window happens in the dashboard window, which comes to the front: opening another tab, the terminal or the work dock, a dialog such as Plan, a link to another dashboard page, or a new conversation, which opens as a tab in the dashboard. The tab's window keeps showing its tab. A file tab in the code editor keeps its cursor and scroll position when it moves to its window and back.
+
+While a tab's window is open, the tab stays in the tab bar and reads "… is open in another window". Close the window, or click **Return to dashboard** in either window, and the tab comes back on the same file and view. A link you follow in the window is kept: the tab comes back on the file you ended on, even if you switched to another project meanwhile.
+
+A file with unsaved changes must be saved first. **Open in new window** shows "Save … before opening it in a new window." and opens nothing, and a window that holds unsaved changes stays open on **Return to dashboard** and asks before it closes.
+
+The first time, your browser may block the new window: allow pop-ups for the dashboard's address, then try again. In the desktop app, a tab's window follows the dashboard when it restarts on another port and shows the same tab; a Browser tab's window does not, because the browser tab ends with the restart.
+
 ## Project Tree
 
-The Issues section lists the selected project's issues in the pipeline. A collapsed row shows the issue ID, its title and its spend, then a meta line: the stage word (`Not started`, `Planning`, `Building`, `Ready`, `In review` or `Ready to merge`, or `Needs you` when it waits on you), the model of the newest active agent, and task progress such as `3 of 7 items`. Expand the row for its badges, pull request and sessions.
+The Issues section lists the selected project's issues in the pipeline. A collapsed row shows the issue ID, its title and its spend, then a meta line: the stage word (`Not started`, `Planning`, `Building`, `Ready` or `In review`, or `Needs you` when it waits on you), the model of the newest active agent, and task progress such as `3 of 7 items`. A ship-lane row's stage word instead distinguishes `Ready to merge` (an approved, green pull request), `Merged · needs close-out` (the pull request merged but the issue is still open) and `Closed`. Expand the row for its badges, pull request and sessions.
 
 ## Project home
 

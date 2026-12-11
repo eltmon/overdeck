@@ -74,7 +74,45 @@ export const controlMessage = (tab: ServerTab, viewer: ViewerHandle): BrowserVie
 /** Sends every viewer its own view of who controls the tab and the pending dialog. */
 export const broadcastControl = (tab: ServerTab) => {
   for (const viewer of tab.viewerSet) viewer.push(controlMessage(tab, viewer));
+  noticeAgentLead(tab);
 };
+
+const agentLeadListeners = new Set<(tab: ServerTab, lead: boolean) => void>();
+const lastAgentLead = new WeakMap<ServerTab, boolean>();
+
+/** PAN-6046 (D-13): an agent leads the tab when one is assigned and no viewer controls it. */
+export const agentLeads = (tab: ServerTab): boolean => tab.control.agentId !== null && tab.control.controller === null;
+
+/**
+ * PAN-6046 (D-13): `listener` runs when the tab's agent lead starts or ends (the passkey watch holds
+ * requests meanwhile). Every path that changes the controller or the agent calls `broadcastControl`,
+ * which compares the lead with the last one seen for the tab, so a lead that starts when a viewer
+ * releases or disconnects while an agent is assigned is caught too. Returns the unsubscribe.
+ */
+export const onAgentLeadChanged = (listener: (tab: ServerTab, lead: boolean) => void): (() => void) => {
+  agentLeadListeners.add(listener);
+  return () => {
+    agentLeadListeners.delete(listener);
+  };
+};
+
+function noticeAgentLead(tab: ServerTab): void {
+  let lead: boolean;
+  try {
+    lead = agentLeads(tab);
+  } catch {
+    return;
+  }
+  if ((lastAgentLead.get(tab) ?? false) === lead) return;
+  lastAgentLead.set(tab, lead);
+  for (const listener of agentLeadListeners) {
+    try {
+      listener(tab, lead);
+    } catch {
+      // One listener's failure must not stop the others or the broadcast.
+    }
+  }
+}
 
 /** The viewer that controls the tab, if it is attached. */
 export const controllingViewer = (tab: ServerTab): ViewerHandle | undefined =>
@@ -116,6 +154,20 @@ export const offerPendingPrompts = (tab: ServerTab) => {
   }
 };
 
+const controlTakenListeners = new Set<(tab: ServerTab) => void>();
+
+/**
+ * PAN-6043 D-17: `listener` runs when a viewer takes control of a tab that has an assigned
+ * agent (the observe routes end the agent's environment and request rules there). A registry,
+ * not an import, so this module depends on no P7 module. Returns the unsubscribe.
+ */
+export const onControlTaken = (listener: (tab: ServerTab) => void): (() => void) => {
+  controlTakenListeners.add(listener);
+  return () => {
+    controlTakenListeners.delete(listener);
+  };
+};
+
 /**
  * Makes the viewer the controller (from nobody, an agent or another viewer). The owner changes at
  * once; the returned promise settles when running work drains. Viewers are told, and pending
@@ -126,6 +178,15 @@ export const takeControl = async (tab: ServerTab, viewer: ViewerHandle) => {
   if (!viewer.canOperate) return;
   const previous = controllingViewer(tab);
   const taking = tab.control.take(viewer.id);
+  if (tab.control.agentId !== null) {
+    for (const listener of controlTakenListeners) {
+      try {
+        listener(tab);
+      } catch {
+        // A listener's failure must not stop the person taking control.
+      }
+    }
+  }
   if (previous && previous !== viewer) withdrawSelectMenu(previous);
   broadcastControl(tab);
   offerPendingPrompts(tab);

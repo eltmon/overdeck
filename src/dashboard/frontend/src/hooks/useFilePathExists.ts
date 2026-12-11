@@ -16,6 +16,7 @@ import { useEffect, useState } from 'react';
 import { WS_METHODS } from '@overdeck/contracts';
 import { getTransport, type PanRpcProtocolClient } from '../lib/wsTransport';
 import { isNativeShell } from '../lib/nativeShell';
+import { useDocHost } from '../components/chat/docHost';
 import {
   getCachedExists,
   setCachedExists,
@@ -40,8 +41,8 @@ function canResolve(cwd: string | undefined, path: string | undefined): path is 
   return Boolean(cwd) || path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\');
 }
 
-function readCacheState(cwd: string | undefined, path: string | undefined): FilePathExistsState {
-  if (isNativeShell() || !canResolve(cwd, path)) return { state: 'missing' };
+function readCacheState(serverless: boolean, cwd: string | undefined, path: string | undefined): FilePathExistsState {
+  if (serverless || !canResolve(cwd, path)) return { state: 'missing' };
   const cached = getCachedExists(cwd, path);
   if (!cached) return { state: 'loading' };
   return cached.exists
@@ -53,11 +54,14 @@ export function useFilePathExists(
   cwd: string | undefined,
   path: string | undefined,
 ): FilePathExistsState {
-  const [state, setState] = useState<FilePathExistsState>(() => readCacheState(cwd, path));
+  const host = useDocHost();
+  // No server can check a path in the phone app (PAN-4837) or in a standalone viewer (PAN-6403).
+  const serverless = isNativeShell() || host?.resolvesFilePaths === false;
+  const [state, setState] = useState<FilePathExistsState>(() => readCacheState(serverless, cwd, path));
 
   useEffect(() => {
     // The phone app (PAN-4837) cannot call resolveFilePathExists: file links render as text.
-    if (isNativeShell() || !canResolve(cwd, path)) {
+    if (serverless || !canResolve(cwd, path)) {
       setState({ state: 'missing' });
       return;
     }
@@ -106,7 +110,7 @@ export function useFilePathExists(
     return () => {
       cancelled = true;
     };
-  }, [cwd, path]);
+  }, [cwd, path, serverless]);
 
   return state;
 }

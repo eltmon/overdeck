@@ -11,7 +11,7 @@ vi.mock('../../../../lib/wsTransport', () => ({
 const settings = {
   defaultProfileId: 'default', scope: 'shared', identity: 'standard', executable: null,
   searchEngine: 'duckduckgo', customSearchUrl: '', openLinksIn: 'overdeck', homePage: null,
-  defaultZoom: 100, defaultAppearance: 'system', defaultViewport: { _tag: 'Fill' }, downloadsDir: '/home/user/Downloads',
+  defaultZoom: 100, defaultAppearance: 'system', defaultViewport: { _tag: 'Fill' }, downloadsDir: '/home/user/Downloads', keepSessionCookies: true, offerToSavePasswords: true, passwordFillReauth: false,
 };
 
 function renderPanel(engine: Record<string, unknown>, writes: unknown[] = []) {
@@ -40,13 +40,29 @@ afterEach(() => {
 });
 
 describe('EnginePanel (PAN-6039 WI-40)', () => {
-  it('shows the setup command and Copy button when the engine is missing', async () => {
-    renderPanel({ ok: false, reason: 'engine_not_installed', message: 'Missing', fixCommand: 'pan browser setup' });
+  // PAN-6336: Overdeck installs the engine itself; Settings shows a button, never a command.
+  it('shows Install browser engine and no setup command when the engine is missing', async () => {
+    renderPanel({ ok: false, reason: 'engine_not_installed', message: 'Missing', fixCommand: null });
 
     expect(await screen.findByText('The browser engine is not installed on this machine.')).toBeInTheDocument();
-    expect(screen.getByText('pan browser setup')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Install browser engine' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
+    expect(document.body.textContent).not.toContain('pan browser setup');
     expect(screen.getByText('3 of 32')).toBeInTheDocument();
+  });
+
+  it('shows the version of a ready engine', async () => {
+    renderPanel({ ok: true, provider: 'bundled', executablePath: '/engine', version: '153.0', running: false, sandbox: true });
+
+    expect(await screen.findByText(/Chromium 153\.0/)).toBeInTheDocument();
+    expect(screen.getByText('Leave empty to use the browser engine Overdeck installs.')).toBeInTheDocument();
+  });
+
+  it("shows the server's message for an engine failure no install fixes", async () => {
+    renderPanel({ ok: false, reason: 'sandbox_blocked', message: 'This host blocks the sandbox.', fixCommand: 'sudo pan browser setup' });
+
+    expect(await screen.findByText('This host blocks the sandbox.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Install browser engine' })).toBeNull();
   });
 
   it('autosaves an executable override', async () => {

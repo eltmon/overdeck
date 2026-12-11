@@ -147,6 +147,7 @@ describe('issue session tab no-loss audit', () => {
 
   it('keeps every non-session section as a literal tab entry', () => {
     expect(ISSUE_DETAIL_TABS.map((entry) => entry.id)).toEqual([
+      'overview',
       'session',
       'tasks',
       'plan',
@@ -155,7 +156,6 @@ describe('issue session tab no-loss audit', () => {
       'decisions',
       'discussion',
       'skills',
-      'overview',
     ]);
   });
 });

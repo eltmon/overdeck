@@ -24,18 +24,34 @@
  * An authenticated request is labelled `dashboard_http`, or `public_http` over
  * either public ingress, and noted for MCP usage telemetry before the SDK transport runs, so a
  * protocol revision the transport refuses is still recorded (PAN-5083).
+ *
+ * When the transport refuses a request (a 4xx answer), the route writes one activity entry,
+ * `MCP POST /mcp <status> refused: <reason>`, whose details give the reason code, the request's
+ * shape (`mcp-refusal.ts`), the ingress and the OAuth client id (PAN-6236 FR-8). The details also
+ * say whether `Mcp-Session-Id` and `Accept` were sent (`hasSessionId`, `hasAccept`) and give the
+ * JSON-RPC error code of the answer (`rpcErrorCode`) (PAN-6291 FR-1). A newer-revision client's
+ * `server/discover` version probe is expected: its entry is `info`, reads
+ * `MCP POST /mcp 400 expected version probe: server/discover <version>` and carries
+ * `expected: 'version-probe'` (PAN-6291 FR-3). The route also leaves a refusal note for the public
+ * MCP funnel entry (`mcp-refusal-note.ts`). No entry carries the SDK's message, a header value or a
+ * value from the body (NFR-1).
  */
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
+import { emitActivityEntry, type EmitActivityOptions } from '../../../lib/activity-logger.js';
 import { getDashboardLoopbackApiUrl } from '../../../lib/config.js';
 import { getInternalToken } from '../../../lib/internal-token.js';
 import { createFetchDashboardApi, type DashboardApi } from '../../../lib/mcp/dashboard-api.js';
+import { isVersionProbe, mcpHeaderPresence, mcpRequestShape, refusalReason, rpcErrorCodeOf } from '../../../lib/mcp/mcp-refusal.js';
+import { gatewayBindingRefused } from '../../../lib/mcp/public-mcp.js';
 import { createOverdeckMcpServer, hasAgentId } from '../../../lib/mcp/server.js';
 import { mcpUsageTelemetry, type McpUsageLabel, type McpUsageTelemetry } from '../../../lib/telemetry/mcp.js';
 import { mcpAuthForToken } from '../../../lib/telemetry/mcp-classify.js';
 import { jsonResponse } from '../http-helpers.js';
+import { isolatedCallerOf } from '../isolated-agent-fence.js';
+import { noteMcpRefusal, type McpRefusalNote } from '../mcp-refusal-note.js';
 import { publicIngressOf } from '../public-ingress.js';
 import { httpHandler } from './http-handler.js';
 import { credentialScopes, dashboardDeviceTokenFromHeaders, resolveDashboardCredential } from './dashboard-auth.js';
@@ -46,6 +62,14 @@ export interface McpRouteDeps {
   makeApi(token: string): DashboardApi;
   /** PAN-5083: MCP usage telemetry; defaults to the process tracker. */
   usage?: McpUsageTelemetry;
+  /** PAN-6236 FR-8: where the refusal entry goes; defaults to the activity feed. */
+  audit?: (entry: EmitActivityOptions) => void;
+}
+
+/** Who sent the request, for the refusal entry. */
+interface McpRequestOrigin {
+  ingress: string;
+  clientId: string | null;
 }
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
@@ -67,22 +91,47 @@ async function serveMcpRequest(
   token: string,
   scopes: readonly string[],
   isAgent: boolean,
+  isolated: boolean,
+  isBot: boolean,
   headers: Headers,
   body: string,
   label: McpUsageLabel,
+  origin: McpRequestOrigin,
+  onRefusal: (note: McpRefusalNote) => void,
 ) {
   const usage = deps.usage ?? mcpUsageTelemetry;
+  const audit = deps.audit ?? emitActivityEntry;
   try {
     usage.noteRequest(label, JSON.parse(body), headers.get('mcp-protocol-version') ?? undefined);
   } catch {
     // An unparsable body is the transport's to refuse; telemetry skips it.
   }
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-  const server = createOverdeckMcpServer({ api: deps.makeApi(token), scopes, isAgent }, undefined, { label, telemetry: usage });
+  const server = createOverdeckMcpServer({ api: deps.makeApi(token), scopes, isAgent, isolated, isBot }, undefined, { label, telemetry: usage });
+  // Set before connect, so the server's own handler wraps it rather than replacing it.
+  let sdkError: string | undefined;
+  transport.onerror = (error) => {
+    sdkError ??= error.message;
+  };
   try {
     await server.connect(transport);
     const webResponse = await transport.handleRequest(new Request('http://localhost/mcp', { method: 'POST', headers, body }));
     const text = await webResponse.text();
+    if (webResponse.status >= 400 && webResponse.status < 500) {
+      const reason = refusalReason(sdkError);
+      const shape = mcpRequestShape(body, headers.get('mcp-protocol-version'));
+      const probe = isVersionProbe(webResponse.status, reason, shape);
+      const details = { reason, ...(probe ? { expected: 'version-probe' } : {}), ...shape, ...mcpHeaderPresence(headers), rpcErrorCode: rpcErrorCodeOf(text), ...origin };
+      audit({
+        source: 'dashboard',
+        level: probe ? 'info' : 'warn',
+        message: probe
+          ? `MCP POST /mcp 400 expected version probe: server/discover ${shape.protocolVersion}`
+          : `MCP POST /mcp ${webResponse.status} refused: ${reason}`,
+        details: JSON.stringify(details),
+      });
+      onRefusal({ reason, expectedProbe: probe });
+    }
     const responseHeaders: Record<string, string> = { ...NO_STORE };
     webResponse.headers.forEach((value, name) => {
       if (name !== 'content-type' && name !== 'content-length') responseHeaders[name] = value;
@@ -119,12 +168,16 @@ export function makeMcpRouteLayer(deps: McpRouteDeps) {
         const challenge: Record<string, string> = issuer ? { 'WWW-Authenticate': `Bearer resource_metadata="${issuer}/.well-known/oauth-protected-resource/mcp"` } : {};
         return jsonResponse({ error: 'unauthorized' }, { status: 401, headers: { ...NO_STORE, ...challenge } });
       }
+      // PAN-6240 D-8: a gateway sign-in's token only on gateway ingress, and only such a token there.
+      const ingress = publicIngressOf(request);
+      if (gatewayBindingRefused(ingress, credential.kind === 'token' ? credential.publicIngress : undefined)) {
+        return jsonResponse({ error: 'invalid_token' }, { status: 401, headers: { ...NO_STORE, 'WWW-Authenticate': 'Bearer error="invalid_token"' } });
+      }
       const token = dashboardDeviceTokenFromHeaders(headers);
       if (credential.kind !== 'token' || !token || credentialScopes(credential).includes('admin')) {
         return jsonResponse({ error: FENCED_ERROR }, { status: 403, headers: NO_STORE });
       }
       // PAN-4947 FR-3, PAN-5492 FR-6: over a public ingress (Funnel or the relay) only an OAuth sign-in may use MCP.
-      const ingress = publicIngressOf(request);
       if (ingress !== null && !credential.oauthClientId) {
         return jsonResponse({ error: PUBLIC_OAUTH_ONLY }, { status: 403, headers: NO_STORE });
       }
@@ -134,7 +187,9 @@ export function makeMcpRouteLayer(deps: McpRouteDeps) {
         callerKey: credential.oauthClientId ?? credential.tokenId,
       };
       const body = yield* request.text;
-      return yield* Effect.promise(() => serveMcpRequest(deps, token, credential.scopes, hasAgentId(credential), headersOf(request), body, label));
+      const origin: McpRequestOrigin = { ingress: ingress ?? 'local', clientId: credential.oauthClientId ?? null };
+      const isolated = isolatedCallerOf(credential) !== null;
+      return yield* Effect.promise(() => serveMcpRequest(deps, token, credential.scopes, hasAgentId(credential), isolated, Boolean(credential.oauthClientId), headersOf(request), body, label, origin, (note) => noteMcpRefusal(request, note)));
     })),
   );
 

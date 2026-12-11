@@ -288,7 +288,12 @@ panel shows the held handoff again instead of a fork spinner. A resume never
 sends a kickoff whose fork request asked for a hold (`hold: true`, from
 `pan handoff --hold`; `forkRequestedHold`); only Start sends that one. Resumes
 started without a deliverer (message auto-resume, scheduled messages, the
-Flywheel) send the resume notice and leave the kickoff held.
+Flywheel) send the resume notice and leave the kickoff held. For a Claude
+harness, `deliverResumeNoticeOrKickoff` first waits for the resume surface to
+settle (PAN-6224): a resume whose pane shows a blocking dialog (the
+resume-summary gate, folder trust, the account dialog) or never settles
+within 20 s skips the delivery outright — neither the kickoff nor the notice
+is sent, and a held kickoff stays held for the next resume or Start.
 
 `pan handoff --skill <name>` / `--pack <id>` write only the successor's
 `conversations.skill_overrides` (PAN-4486's per-conversation skill layer) —

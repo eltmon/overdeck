@@ -65,6 +65,7 @@ function optionalLane(args: Record<string, unknown>, field = 'lane'): ArgResult<
 
 const listOrderBooks: OverdeckTool = {
   name: 'list_order_books',
+  title: 'List order books',
   description: 'List a project\'s order books with their progress and problems.',
   scope: 'read:state',
   audience: 'any',
@@ -81,6 +82,7 @@ const listOrderBooks: OverdeckTool = {
 
 const getOrderBook: OverdeckTool = {
   name: 'get_order_book',
+  title: 'Get order book',
   description: 'Read one order book: its issues, lanes, progress and the problems that block it.',
   scope: 'read:state',
   audience: 'any',
@@ -100,6 +102,7 @@ const getOrderBook: OverdeckTool = {
 
 const listOrderBookCandidates: OverdeckTool = {
   name: 'list_order_book_candidates',
+  title: 'List order book candidates',
   description: 'List the top backlog issues that are in no order book.',
   scope: 'read:state',
   audience: 'any',
@@ -121,6 +124,7 @@ const listOrderBookCandidates: OverdeckTool = {
 
 const previewOrderBookBrief: OverdeckTool = {
   name: 'preview_order_book_brief',
+  title: 'Preview order book brief',
   description: 'Show the brief the Flywheel receives for an order book.',
   scope: 'read:state',
   audience: 'any',
@@ -140,9 +144,11 @@ const previewOrderBookBrief: OverdeckTool = {
 
 const createOrderBook: OverdeckTool = {
   name: 'create_order_book',
+  title: 'Create order book',
   description: 'Create a draft order book. Nothing starts from a draft.',
   scope: 'operate',
   audience: 'any',
+  fencedForIsolated: true,
   inputSchema: {
     type: 'object',
     properties: { name: { type: 'string', description: 'The order book name.' }, project: PROJECT_PROPERTY },
@@ -159,9 +165,11 @@ const createOrderBook: OverdeckTool = {
 
 const updateOrderBook: OverdeckTool = {
   name: 'update_order_book',
+  title: 'Update order book',
   description: 'Rename an order book, change its parallel limit or extra instructions file, pause or resume pickup, or change its status (ready queues it, draft unqueues it, complete archives it).',
   scope: 'operate',
   audience: 'any',
+  fencedForIsolated: true,
   inputSchema: {
     type: 'object',
     properties: {
@@ -221,9 +229,11 @@ const updateOrderBook: OverdeckTool = {
 
 const addOrderBookIssues: OverdeckTool = {
   name: 'add_order_book_issues',
+  title: 'Add issues to order book',
   description: 'Add issues to an order book lane. Lane A runs in parallel, lane B one at a time.',
   scope: 'operate',
   audience: 'any',
+  fencedForIsolated: true,
   inputSchema: {
     type: 'object',
     properties: {
@@ -268,9 +278,11 @@ const addOrderBookIssues: OverdeckTool = {
 
 const updateOrderBookIssue: OverdeckTool = {
   name: 'update_order_book_issue',
+  title: 'Update order book issue',
   description: 'Move an issue within or between lanes, or change what it waits for.',
   scope: 'operate',
   audience: 'any',
+  fencedForIsolated: true,
   inputSchema: {
     type: 'object',
     properties: {
@@ -320,9 +332,11 @@ const updateOrderBookIssue: OverdeckTool = {
 
 const removeOrderBookIssue: OverdeckTool = {
   name: 'remove_order_book_issue',
+  title: 'Remove issue from order book',
   description: 'Remove an issue from an order book.',
   scope: 'operate',
   audience: 'any',
+  fencedForIsolated: true,
   inputSchema: {
     type: 'object',
     properties: { book: BOOK_PROPERTY, issue: ISSUE_PROPERTY, project: PROJECT_PROPERTY },
@@ -345,9 +359,11 @@ const removeOrderBookIssue: OverdeckTool = {
 
 const startOrderBook: OverdeckTool = {
   name: 'start_order_book',
+  title: 'Start order book',
   description: 'Start the Flywheel on an order book. Refused when the book has blocking problems.',
   scope: 'operate',
   audience: 'any',
+  fencedForIsolated: true,
   inputSchema: {
     type: 'object',
     properties: { book: BOOK_PROPERTY, project: PROJECT_PROPERTY },

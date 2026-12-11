@@ -25,7 +25,9 @@
 // in the output cannot resolve at ~/.overdeck/bin/. This is how a missing
 // `@overdeck/contracts` alias would show up.
 //
-// Wired into `npm run lint` as `lint:hook-bundles`, so CI's lint job runs it.
+// Wired into `npm run lint` as `lint:hook-bundles`, so CI's lint job runs it,
+// and into `pan done` as the `hook-bundles` row of scripts/contract-gates.json
+// (PAN-6419), so a stale bundle is refused before it is pushed.
 //
 // Usage: node scripts/check-hook-bundles.mjs
 

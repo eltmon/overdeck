@@ -78,6 +78,8 @@ vi.mock('fs/promises', async () => {
       throw error;
     }),
     writeFile: vi.fn(),
+    // PAN-6367: the save chmods config.yaml to 0600; the file here is never written.
+    chmod: vi.fn(async () => undefined),
   };
 });
 

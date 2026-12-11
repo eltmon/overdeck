@@ -15,6 +15,18 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { UpdateSnapshot } from '@overdeck/contracts';
 
+import { NATIVE_BROWSER_IPC, PREVIEW_TUNNEL_IPC, REMOTE_DASHBOARD_ARGUMENT, WEB_LINK_IPC, type NativeBrowserRendererTab } from "./browser/native-ipc-channels.js";
+import type { ForwardedShortcut } from "./browser/guest-shortcuts.js";
+
+/** WI-19: one forwarded port, as port-forwards.ts lists it (type-only, so the preload stays small). */
+interface PortForwardView {
+  readonly id: string;
+  readonly environmentId: string;
+  readonly remotePort: number;
+  readonly localPort: number;
+}
+type PortForwardAnswer = { readonly ok: true; readonly forward: PortForwardView } | { readonly ok: false; readonly message: string };
+
 // ─── IPC channel names (must match main.ts IPC constants) ────────────────────
 
 const IPC = {
@@ -90,6 +102,15 @@ export interface OverdeckBridge {
    *          "auto-start-nag:<count>:<max>", ...
    */
   onMenuAction(listener: (action: string) => void): () => void;
+  onWebLinkOpen(listener: (url: string) => void): () => void;
+  readonly previewTunnel: {
+    readonly available: boolean;
+    open(tabId: string, url: string): void;
+    listForwards(): Promise<PortForwardView[]>;
+    forward(port: number): Promise<PortForwardAnswer>;
+    stopForward(id: string): void;
+    onForwardsChanged(listener: (forwards: PortForwardView[]) => void): () => void;
+  };
 
   /** Gets all desktop-specific settings */
   getDesktopSettings(): Promise<DesktopSettings>;
@@ -115,6 +136,37 @@ export interface OverdeckBridge {
 
   /** Shows and focuses this window, after it acted on a UI command (PAN-5349). */
   raiseWindow(): void;
+
+  /** PAN-6050: the webview host layer of native browser tabs (local mode main window only; absent in remote mode). */
+  browser?: NativeBrowserBridge;
+}
+
+/** PAN-6050 WI-9: main ↔ the renderer's webview host layer (DesktopWebviewHost). */
+export interface NativeBrowserBridge {
+  onCreateTab(listener: (tab: NativeBrowserRendererTab) => void): () => void;
+  onCloseTab(listener: (tabId: string) => void): () => void;
+  onPointer(listener: (pointer: { tabId: string; phase: "move" | "click"; x: number; y: number }) => void): () => void;
+  onViewerSize(listener: (change: { tabId: string; size: { width: number; height: number } | null }) => void): () => void;
+  onPainting(listener: (change: { tabId: string; active: boolean }) => void): () => void;
+  reportHostReady(ready: boolean): void;
+  registerGuest(tabId: string, webContentsId: number): void;
+  reportShown(tabId: string, shown: boolean): void;
+  /** WI-15: a right-click in a guest, with its misspelled word and suggestions. */
+  onContextMenu(listener: (spelling: { tabId: string; misspelledWord: string; suggestions: string[] }) => void): () => void;
+  /** WI-15: replaces the misspelled word, or adds it to the dictionary. */
+  chooseSpelling(tabId: string, action: "replace" | "addToDictionary", word: string): void;
+  /** WI-16: opens or closes a native tab's picture-in-picture window. */
+  openPictureInPicture(tabId: string): void;
+  closePictureInPicture(tabId: string): void;
+  /** WI-14: the shortcuts a focused guest forwards as `browser-shortcut:<id>` menu actions. */
+  setForwardedShortcuts(shortcuts: ReadonlyArray<ForwardedShortcut>): void;
+}
+
+/** Subscribes to one main → renderer channel; returns the unsubscribe. */
+function listen<T>(channel: string, listener: (value: T) => void): () => void {
+  const wrapped = (_event: Electron.IpcRendererEvent, value: T) => listener(value);
+  ipcRenderer.on(channel, wrapped);
+  return () => ipcRenderer.removeListener(channel, wrapped);
 }
 
 // ─── Bridge implementation ────────────────────────────────────────────────────
@@ -144,6 +196,34 @@ const bridge: OverdeckBridge = {
 
   setAlwaysOnTop: (value: boolean) => {
     ipcRenderer.send(IPC.SET_ALWAYS_ON_TOP, value);
+  },
+
+  /** PAN-6050 D-13: Open on this computer, offered only on a remote machine's dashboard. */
+  previewTunnel: {
+    available: process.argv.includes(REMOTE_DASHBOARD_ARGUMENT),
+    open: (tabId: string, url: string) => ipcRenderer.send(PREVIEW_TUNNEL_IPC.OPEN, tabId, url),
+    /** WI-19: forwarded ports of the remote machine. */
+    listForwards: () => ipcRenderer.invoke(PREVIEW_TUNNEL_IPC.LIST_FORWARDS) as Promise<PortForwardView[]>,
+    forward: (port: number) => ipcRenderer.invoke(PREVIEW_TUNNEL_IPC.FORWARD, port) as Promise<PortForwardAnswer>,
+    stopForward: (id: string) => ipcRenderer.send(PREVIEW_TUNNEL_IPC.STOP_FORWARD, id),
+    onForwardsChanged: (listener: (forwards: PortForwardView[]) => void) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, forwards: unknown) => {
+        if (Array.isArray(forwards)) listener(forwards as PortForwardView[]);
+      };
+      ipcRenderer.on(PREVIEW_TUNNEL_IPC.FORWARDS_CHANGED, wrapped);
+      return () => ipcRenderer.removeListener(PREVIEW_TUNNEL_IPC.FORWARDS_CHANGED, wrapped);
+    },
+  },
+
+  /** PAN-6050 D-17: a link the OS opened with Overdeck; subscribing tells main the dashboard listens. */
+  onWebLinkOpen: (listener: (url: string) => void) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, payload: unknown) => {
+      const url = (payload as { url?: unknown } | null)?.url;
+      if (typeof url === "string") listener(url);
+    };
+    ipcRenderer.on(WEB_LINK_IPC.OPEN, wrapped);
+    ipcRenderer.send(WEB_LINK_IPC.READY);
+    return () => ipcRenderer.removeListener(WEB_LINK_IPC.OPEN, wrapped);
   },
 
   onMenuAction: (listener: (action: string) => void) => {
@@ -176,7 +256,26 @@ const bridge: OverdeckBridge = {
     return () => ipcRenderer.removeListener('update-status', wrapped);
   },
   raiseWindow: () => { ipcRenderer.send(IPC.RAISE_WINDOW); },
+  browser: {
+    onCreateTab: (listener) => listen(NATIVE_BROWSER_IPC.CREATE_TAB, listener),
+    onCloseTab: (listener) => listen(NATIVE_BROWSER_IPC.CLOSE_TAB, listener),
+    onPointer: (listener) => listen(NATIVE_BROWSER_IPC.POINTER, listener),
+    onViewerSize: (listener) => listen(NATIVE_BROWSER_IPC.VIEWER_SIZE, listener),
+    onPainting: (listener) => listen(NATIVE_BROWSER_IPC.PAINTING, listener),
+    reportHostReady: (ready) => ipcRenderer.send(NATIVE_BROWSER_IPC.HOST_READY, ready),
+    registerGuest: (tabId, webContentsId) => ipcRenderer.send(NATIVE_BROWSER_IPC.REGISTER_GUEST, tabId, webContentsId),
+    reportShown: (tabId, shown) => ipcRenderer.send(NATIVE_BROWSER_IPC.SHOWN, tabId, shown),
+    setForwardedShortcuts: (shortcuts) => ipcRenderer.send(NATIVE_BROWSER_IPC.SET_FORWARDED_SHORTCUTS, shortcuts),
+    onContextMenu: (listener) => listen(NATIVE_BROWSER_IPC.CONTEXT_MENU, listener),
+    chooseSpelling: (tabId, action, word) => ipcRenderer.send(NATIVE_BROWSER_IPC.SPELLING, tabId, action, word),
+    openPictureInPicture: (tabId) => ipcRenderer.send(NATIVE_BROWSER_IPC.OPEN_PICTURE_IN_PICTURE, tabId),
+    closePictureInPicture: (tabId) => ipcRenderer.send(NATIVE_BROWSER_IPC.CLOSE_PICTURE_IN_PICTURE, tabId),
+  },
 };
+
+// PAN-6050: a remote machine's dashboard has no native tabs (no webviewTag), so it gets no `browser`;
+// the dashboard then keeps every tab streamed and offers no Render natively.
+if (process.argv.includes(REMOTE_DASHBOARD_ARGUMENT)) delete bridge.browser;
 
 contextBridge.exposeInMainWorld("overdeckBridge", bridge);
 

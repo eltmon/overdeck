@@ -175,7 +175,8 @@ The Electron preload script exposes `window.overdeckBridge` to the renderer via 
 The dashboard and terminal windows are hardened (`apps/desktop/src/window-security.ts`, PAN-5756):
 
 - **Sandbox:** both run with `sandbox: true` and `contextIsolation: true`. The preload bundle may require nothing but `electron`.
-- **Navigation:** in local and remote mode, navigation, redirects and `window.open` stay on the dashboard the window shows, matched by exact origin. Any other `http(s)` or `mailto:` URL opens in the browser or mail client, and other schemes are dropped. The `overdeck://` fallback page is matched by scheme and host, never by its `null` origin. A loopback alias is not the dashboard, because the embedded server binds `127.0.0.1` only and `[::1]:<port>` can be another process. The server is given its exact origin (`DASHBOARD_URL=http://127.0.0.1:<port>`), and after a crash restart moves it to the next port, terminal windows are moved to the new origin along with the main window.
+- **Navigation:** in local and remote mode, navigation, redirects and `window.open` stay on the dashboard the window shows, matched by exact origin. Any other `http(s)` or `mailto:` URL opens in the browser or mail client, and other schemes are dropped. The `overdeck://` fallback page is matched by scheme and host, never by its `null` origin. A loopback alias is not the dashboard, because the embedded server binds `127.0.0.1` only and `[::1]:<port>` can be another process. The server is given its exact origin (`DASHBOARD_URL=http://127.0.0.1:<port>`), and after a restart moves it to another port (a crash restart moves it to the next port; a manual **Restart Dashboard** returns it to 7825), terminal windows are moved to the new origin along with the main window. Since PAN-6404 a manual restart goes through the same ready handler as a crash restart, so it reloads the main window and moves terminal and child windows too.
+- **Child windows:** pane windows (`/popout/pane`, PAN-6387) and the conversation and diff pop-outs are child windows that `window.open` creates. Since PAN-6404 the main process tracks them (`apps/desktop/src/child-windows.ts`, fed by `guardNavigation`'s `onChild` for every window a dashboard or child window opens), moves them to the new origin with the terminal windows after any restart, crash or manual, and closes them when the main window closes on Windows and Linux (macOS hides the main window instead, so they stay open there, like terminal windows). They are opened with `outlivesOpener`, so a reload of their opener does not close them. A pane window carries its tab in its URL (`?spec=`), so after the move it shows the same tab even though the new origin's storage does not hold it. A Browser tab's pane window does not survive a restart, because the server's browser tab ends with the server.
 - **Bridge senders:** every `overdeckBridge` channel answers only the dashboard's main frame, checked against the dashboard URL at the time of the call. A refused call is rejected, and a refused synchronous call returns `""`.
 - **Permissions:** a window's session grants only `media`, `clipboard-read`, `clipboard-sanitized-write`, `notifications` and `fullscreen`, and only to the dashboard's main frame.
 - **Content security policy** (PAN-5759): the local dashboard's HTML documents get a `Content-Security-Policy` response header, added by `installDashboardCsp` in `window-security.ts` with the policy that `apps/desktop/src/csp-policy.ts` builds:
@@ -205,6 +206,29 @@ Available methods:
 | `downloadUpdate()` | Downloads and verifies the native update |
 | `quitAndInstall()` | Restarts into an update that has finished downloading |
 | `onUpdateStatus(listener)` | Subscribes to update lifecycle and progress changes |
+| `browser` | Native browser tabs (PAN-6050): the webview host layer's channels (create, close, register guest, shown, viewer size, spelling, picture in picture) |
+| `onWebLinkOpen(listener)` | Links macOS opens with Overdeck as the default browser; subscribing tells main the dashboard listens (PAN-6050 D-17) |
+| `previewTunnel` | Remote mode only (`available`): Open on this computer and forwarded ports (PAN-6050 D-13) |
+
+### Native browser tabs (PAN-6050)
+
+In local mode the dashboard window has `webviewTag: true`, so it can host native browser tabs.
+`webview-guard.ts` hardens every `will-attach-webview`: only a partition minted by
+`browser-sessions.ts` (`persist:overdeck-browser-<hex20>`) may attach, the guest gets
+`contextIsolation`, `sandbox` and no `nodeIntegration` whatever the page asked for, and its preload is
+`guest-preload.js`. Remote mode has no `webviewTag`.
+
+The embedded server inherits two extra pipes besides stdio: the desktop writes browser events on
+fd 3 and reads the server's commands on fd 4 (`OVERDECK_DESKTOP_BROWSER_EVENTS_FD`,
+`OVERDECK_DESKTOP_BROWSER_COMMANDS_FD`), one JSON object per line. The server drives each guest's
+debugger through `cdp-relay.ts`. See "Desktop native render (P14)" in
+[BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md).
+
+tsdown builds two more preloads: `guest-preload.js` (every native guest: forwarded shortcuts, thumb
+buttons, primary paste) and `pip-preload.js` (a native tab's picture-in-picture window). The
+packaged server ships `playwright-core` (the driver, no browser binary). The mac build registers
+`http`/`https` and HTML documents, so Overdeck can be the default browser; a signed build that
+carries `overdeckWebAuthn.touchIdKeychainAccessGroup` in its package.json gets Touch ID passkeys.
 
 ---
 
@@ -355,6 +379,7 @@ apps/desktop/
 │   ├── notifications.ts # Native OS notifications
 │   ├── autostart.ts     # Login item + nag flow
 │   ├── protocol.ts      # overdeck:// file protocol
+│   ├── browser/         # Native browser tabs, the preview tunnel, forwards, passkeys, web links (PAN-6050)
 │   └── settings.ts      # Desktop settings persistence
 ├── tests/
 │   ├── settings.test.ts # Settings load/save/update unit tests

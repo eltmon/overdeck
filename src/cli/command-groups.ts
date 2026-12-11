@@ -46,6 +46,11 @@ export const COMMAND_GROUPS = {
     load: () => import('./commands/knowledge.js'),
     register: (mod, program) => { mod.configureKnowledgeCommand(program); },
   }),
+  wiki: group({
+    names: ['wiki'],
+    load: () => import('./commands/wiki.js'),
+    register: (mod, program) => { mod.configureWikiCommand(program); },
+  }),
   swarm: group({
     names: ['swarm'],
     load: () => import('./commands/swarm.js'),
@@ -195,6 +200,11 @@ export const COMMAND_GROUPS = {
     names: ['artifacts'],
     load: () => import('./commands/artifacts.js'),
     register: (mod, program) => mod.registerArtifactCommands(program),
+  }),
+  bot: group({
+    names: ['bot'],
+    load: () => import('./commands/bot.js'),
+    register: (mod, program) => mod.registerBotCommands(program),
   }),
   project: group({
     names: ['project', 'projects'],

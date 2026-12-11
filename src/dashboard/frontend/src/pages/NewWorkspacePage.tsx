@@ -56,11 +56,15 @@ export function NewWorkspacePage({ onCancel, onCreated }: NewWorkspacePageProps)
   const intent = useWorkspaceCreateIntent({ initialProjectKey: projectPreset, onCreated });
   const registeredProjectsQuery = useQuery({
     queryKey: ['registered-projects'],
+    // PAN-6385: throw on failure rather than caching `[]` — every other
+    // producer of this shared query key (fetchRegisteredProjects) does the
+    // same, so a failed fetch here can't be read elsewhere as "no projects".
     queryFn: async (): Promise<RegisteredProject[]> => {
       const response = await fetchWithTimeout('/api/registered-projects', { credentials: 'include' });
-      if (!response.ok) return [];
+      if (!response.ok) throw new Error('Failed to fetch registered projects');
       const data = await response.json();
-      return Array.isArray(data) ? data : [];
+      if (!Array.isArray(data)) throw new Error('Invalid registered projects response');
+      return data;
     },
     staleTime: 60_000,
   });

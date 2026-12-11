@@ -7,10 +7,12 @@
  * client functions the Needs-you cards call, so there is one approval path; the request leaves
  * only when its query refetches (no optimistic hide). A viewer that is not this machine's
  * browser (D-16) sees the rows with no buttons.
+ * PAN-6365: each sign-in's client gets Send a task and Tasks in Manage (`BotTaskControls`).
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Loader2, Plug, X } from 'lucide-react';
+import { mcpClientLabel } from '@overdeck/contracts';
 
 import { useNow } from '../../hooks/useNow';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
@@ -28,7 +30,8 @@ import {
 } from '../Settings/anywhere/anywhereApi';
 import {
   BOT_PLATFORMS,
-  grokBotMcpJson,
+  GROK_BOT_PUBLIC_LIVE_STATUS,
+  grokBotSteps,
   HOSTED_APP_DEFAULT_NAME,
   HOSTED_APPS,
   hostedAppSteps,
@@ -37,6 +40,8 @@ import {
   xaiExample,
   type BotPlatform,
 } from '../Settings/anywhere/botSnippets';
+import { BotTasksSetup } from '../Settings/anywhere/BotTasksSetup';
+import { HostedAppActions } from '../Settings/anywhere/HostedAppActions';
 import {
   BOTS_ACCESS_REQUESTS_QUERY_KEY,
   BOTS_CONNECTORS_QUERY_KEY,
@@ -60,6 +65,8 @@ import {
   type OfferedAccessLevel,
 } from './botModel';
 import { connectedText, COPY_FAILED, STEP_ANNOUNCEMENTS, useBotsFlowStore, type Flow, type FlowStep } from './botsFlowStore';
+import { BotTaskControls, BotTaskDialogHost, useBotTaskState, type BotTaskState } from './BotTaskControls';
+import { taskTargetFamilies } from './botTaskModel';
 
 export interface BotRowProps {
   platform: BotPlatform;
@@ -170,6 +177,9 @@ function AddressPanel({ platform, flow }: { platform: BotPlatform; flow: Flow })
       </div>
       {isHostedApp(platform) && (
         <>
+          <div className="mt-3">
+            <HostedAppActions app={platform} url={url} name={HOSTED_APP_DEFAULT_NAME} />
+          </div>
           <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-foreground">
             {hostedAppSteps({ app: platform, url, name: HOSTED_APP_DEFAULT_NAME })
               .slice(0, -1)
@@ -179,13 +189,25 @@ function AddressPanel({ platform, flow }: { platform: BotPlatform; flow: Flow })
           </ol>
           <p className="mt-2 text-xs text-muted-foreground">{HOSTED_APPS[platform].note}</p>
           <p className="mt-1 text-xs text-muted-foreground">{HOSTED_APPS[platform].liveStatus}</p>
+          <div className="mt-3">
+            <BotTasksSetup platform={platform} />
+          </div>
         </>
       )}
       {platform === 'grok-bot' && (
         <>
-          <Block text={grokBotMcpJson({ url })} />
+          <ol aria-label="Grok Bot steps" className="mt-3 list-decimal space-y-1 pl-5 text-sm text-foreground">
+            {grokBotSteps({ url, name: HOSTED_APP_DEFAULT_NAME })
+              .slice(0, -1)
+              .map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+          </ol>
           <p className="mt-2 text-sm text-foreground">Grok Bot signs in with OAuth on first use. Approve it here.</p>
-          <p className="mt-1 text-xs text-muted-foreground">Public MCP with Grok Bot has not been verified live yet.</p>
+          <p className="mt-1 text-xs text-muted-foreground">{GROK_BOT_PUBLIC_LIVE_STATUS}</p>
+          <div className="mt-3">
+            <BotTasksSetup platform={platform} />
+          </div>
         </>
       )}
       {platform === 'xai-api' && (
@@ -219,13 +241,19 @@ function ApprovalPanel({ platform, pending, forbidden }: { platform: BotPlatform
   const markDecided = useBotsFlowStore((state) => state.markDecided);
   const now = useNow();
   const [level, setLevel] = useState<OfferedAccessLevel>('read');
+  const [mcpCode, setMcpCode] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const label = labelOf(platform);
   const app = appName(platform);
   const isConnector = pending.kind === 'connector-request';
-  const name = isConnector ? pending.row.name : pending.row.clientName;
-  const code = isConnector ? pending.row.code : pending.row.approvalCode;
+  const name = pending.kind === 'connector-request' ? pending.row.name : pending.row.clientName;
+  // Display only: `name` stays the raw client name, which markDecided matches against the server's connection.
+  const title = isConnector ? name : mcpClientLabel(name);
+  // PAN-6231: a connector-request shows its pairing code; an MCP sign-in no longer does — the
+  // operator types the code the client's own page shows (see the MCP branch below).
+  const connectorCode = pending.kind === 'connector-request' ? pending.row.code : null;
+  const mcpApproval = pending.kind === 'mcp-approval' ? pending.row : null;
 
   async function decide(decision: 'approve' | 'deny') {
     setSending(true);
@@ -237,7 +265,7 @@ function ApprovalPanel({ platform, pending, forbidden }: { platform: BotPlatform
     try {
       const result: ApiResult<object> = isConnector
         ? await decideConnectorAccessRequest(pending.row.id, decision, decision === 'approve' ? scopesForLevel(level) : undefined)
-        : await decideMcpSignIn(pending.row.id, decision, decision === 'approve' ? level : undefined);
+        : await decideMcpSignIn(pending.row.id, decision, decision === 'approve' ? level : undefined, decision === 'approve' ? mcpCode : undefined);
       if (!isOk(result)) failure = `HTTP ${result.status}: ${apiError(result)}`;
     } catch {
       failure = 'Could not reach the dashboard';
@@ -255,11 +283,43 @@ function ApprovalPanel({ platform, pending, forbidden }: { platform: BotPlatform
 
   return (
     <div data-testid="bot-row-approval">
-      <h3 className="text-sm font-medium text-foreground">{name} wants to connect</h3>
-      <p className="mt-1 text-sm text-foreground">Approve only if {app} shows this code:</p>
-      <p data-testid="bot-row-approval-code" className="my-1 font-mono text-2xl font-medium tracking-wider text-foreground">
-        {code}
-      </p>
+      <h3 className="text-sm font-medium text-foreground">{title} wants to connect</h3>
+      {connectorCode !== null ? (
+        <>
+          <p className="mt-1 text-sm text-foreground">Approve only if {app} shows this code:</p>
+          <p data-testid="bot-row-approval-code" className="my-1 font-mono text-2xl font-medium tracking-wider text-foreground">
+            {connectorCode}
+          </p>
+        </>
+      ) : (
+        <>
+          {/* PAN-6231: the operator types the code the client's own page shows. */}
+          <p className="mt-1 text-sm text-foreground">
+            Type the code {app} shows on its sign-in page. Approve only if you opened it yourself.
+          </p>
+          <input
+            type="text"
+            inputMode="text"
+            autoComplete="off"
+            aria-label="Code from the sign-in page"
+            data-testid="bot-row-code-input"
+            className="my-1 w-40 rounded border border-border bg-background px-2 py-1 font-mono text-lg tracking-wider text-foreground"
+            placeholder="code"
+            value={mcpCode}
+            disabled={forbidden || sending}
+            onChange={(event) => setMcpCode(event.target.value)}
+          />
+          {mcpApproval && (
+            <p data-testid="bot-row-origin" className="text-xs text-muted-foreground">
+              {mcpApproval.ingress === 'funnel' ? 'Over Tailscale Funnel'
+                : mcpApproval.ingress === 'relay' ? 'Over the overdeck.ai relay'
+                : mcpApproval.ingress === 'gateway' ? 'Over the shared address'
+                : 'From this machine'}
+              {mcpApproval.clientIp && mcpApproval.clientIp !== 'unknown' ? ` (${mcpApproval.clientIp})` : ''}
+            </p>
+          )}
+        </>
+      )}
       <p className="text-xs text-muted-foreground">
         Asked {formatRelativeTime(pending.row.createdAt, now)} · expires {expiresInText(pending.row.expiresAt, now)}
       </p>
@@ -280,7 +340,7 @@ function ApprovalPanel({ platform, pending, forbidden }: { platform: BotPlatform
           <button type="button" className={formStyles.button} disabled={sending} onClick={() => void decide('deny')}>
             Deny
           </button>
-          <button type="button" className={formStyles.primaryButton} disabled={sending} onClick={() => void decide('approve')}>
+          <button type="button" className={formStyles.primaryButton} disabled={sending || (mcpApproval !== null && mcpCode.trim() === '')} onClick={() => void decide('approve')}>
             Approve
           </button>
         </div>
@@ -294,8 +354,9 @@ function ApprovalPanel({ platform, pending, forbidden }: { platform: BotPlatform
   );
 }
 
-function ManagePanel({ connections, forbidden }: { connections: BotConnection[]; forbidden: boolean }) {
+function ManagePanel({ connections, forbidden, taskState }: { connections: BotConnection[]; forbidden: boolean; taskState: BotTaskState }) {
   const queryClient = useQueryClient();
+  const targets = taskTargetFamilies(connections);
   const confirm = useConfirm();
   const announce = useBotsFlowStore((state) => state.announce);
   const now = useNow();
@@ -331,17 +392,22 @@ function ManagePanel({ connections, forbidden }: { connections: BotConnection[];
           const key = connection.kind === 'connector' ? connection.row.id : connection.row.familyId;
           const lastUsed = connection.row.lastUsedAt ? `last used ${formatRelativeTime(connection.row.lastUsedAt, now)}` : 'not used yet';
           return (
-            <li key={key} className="flex items-center justify-between gap-3 py-2">
-              <span className="min-w-0">
-                <span className="block text-sm text-foreground">{connectionName(connection)}</span>
-                <span className="block text-xs text-muted-foreground">
-                  {ACCESS_LEVEL_TEXT[connectionLevel(connection)]} · {lastUsed}
+            <li key={key} className="py-2">
+              <div className="flex items-center justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="block text-sm text-foreground">{connectionName(connection)}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {ACCESS_LEVEL_TEXT[connectionLevel(connection)]} · {lastUsed}
+                  </span>
                 </span>
-              </span>
-              {!forbidden && (
-                <button type="button" className={formStyles.button} onClick={() => void disconnect(connection)}>
-                  Disconnect
-                </button>
+                {!forbidden && (
+                  <button type="button" className={formStyles.button} onClick={() => void disconnect(connection)}>
+                    Disconnect
+                  </button>
+                )}
+              </div>
+              {!forbidden && connection.kind === 'sign-in' && targets.has(connection.row.familyId) && (
+                <BotTaskControls signIn={connection.row} state={taskState} />
               )}
             </li>
           );
@@ -364,6 +430,8 @@ export function BotRow({ platform, facts, group, flow, forbidden, ready = true, 
   const label = labelOf(platform);
   const pending = group.pending[0];
   const connections = group.connections;
+  // Owned by the row, not by Manage: an approval that replaces the panel keeps the dialog and its draft.
+  const taskState = useBotTaskState();
   const connected = connections.length > 0;
   const phase = flow?.phase;
 
@@ -423,7 +491,7 @@ export function BotRow({ platform, facts, group, flow, forbidden, ready = true, 
         ? `Approved. Waiting for ${appName(platform)} to finish signing in.`
         : `Approved. Tell ${appName(platform)} to run the command again; it connects then.`;
     panel = <p className="text-sm text-foreground">{text}</p>;
-  } else if (connected && manageOpen) panel = <ManagePanel connections={connections} forbidden={forbidden} />;
+  } else if (connected && manageOpen) panel = <ManagePanel connections={connections} forbidden={forbidden} taskState={taskState} />;
   else if (justConnected) panel = <p className="text-sm text-foreground">{connectedText(platform)}</p>;
 
   return (
@@ -460,6 +528,7 @@ export function BotRow({ platform, facts, group, flow, forbidden, ready = true, 
           {panel}
         </div>
       )}
+      {!forbidden && <BotTaskDialogHost connections={connections} facts={facts} state={taskState} />}
     </li>
   );
 }

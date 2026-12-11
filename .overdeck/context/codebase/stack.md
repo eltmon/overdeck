@@ -3,10 +3,10 @@
 - **Language:** TypeScript (strict), ESM throughout.
 - **Runtime:** Node.js 22 for everything that ships (CLI, dashboard server,
   PTY supervisor). Bun is the *package manager / dev scratchpad* only
-  (`bun install`; root plus 14 bun workspaces: `packages/{contracts,effect-acp,
-  anywhere-channel,moonshine-linux-x64,qwen-tts-linux-x64,pi-extension,ohmypi-extension}`,
+  (`bun install`; root plus 16 bun workspaces: `packages/{contracts,effect-acp,
+  anywhere-channel,moonshine-linux-x64,qwen-tts-linux-x64,pi-extension,ohmypi-extension,okf}`,
   `src/dashboard/server`, `src/dashboard/frontend`, `apps/desktop`, `apps/mobile`,
-  `services/{account,share,connect}`).
+  `services/{account,share,connect,mcp-relay}`).
 - **Build:** tsdown (rolldown) for CLI / server / contracts (`tsdown.config.ts`
   at root, `src/dashboard/server/`, `packages/contracts/`, `scripts/`); Vite for
   the frontend. `npm run build` builds all.

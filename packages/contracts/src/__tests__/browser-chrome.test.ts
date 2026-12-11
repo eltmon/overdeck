@@ -45,9 +45,11 @@ describe("resolveAddressInput", () => {
   })
 
   it("never returns a non-web scheme as a URL", () => {
-    for (const text of ["javascript:alert(1)", "data:text/html,hi", "file:///etc/passwd", "mailto:a@b.c", "ftp://x.y"]) {
+    for (const text of ["javascript:alert(1)", "data:text/html,hi", "mailto:a@b.c", "ftp://x.y"]) {
       expect(resolveAddressInput(text, DDG).kind, text).toBe("search")
     }
+    // PAN-6052: a file address is a document, which opens only through the tab routes (never a stream URL).
+    expect(resolveAddressInput("file:///etc/passwd", DDG).kind).toBe("document")
   })
 
   it("resolves blank input and a bare `?` to about:blank", () => {
@@ -57,6 +59,24 @@ describe("resolveAddressInput", () => {
 
   it("is exported from the package entry", () => {
     expect(resolveAddressInputFromPackage).toBe(resolveAddressInput)
+  })
+})
+
+describe("resolveAddressInput documents (PAN-6052)", () => {
+  it("turns file:// input, POSIX absolute paths and Windows drive paths into file:/// documents", () => {
+    expect(resolveAddressInput("/home/u/p/site/index.html")).toEqual({ kind: "document", url: "file:///home/u/p/site/index.html" })
+    expect(resolveAddressInput("C:\\p\\a.pdf")).toEqual({ kind: "document", url: "file:///C:/p/a.pdf" })
+    expect(resolveAddressInput("file:///p/site/index.html")).toEqual({ kind: "document", url: "file:///p/site/index.html" })
+    expect(resolveAddressInput("/home/u/my docs/a b.html").url).toBe("file:///home/u/my%20docs/a%20b.html")
+  })
+
+  it("leaves URLs and searches alone", () => {
+    expect(resolveAddressInput("localhost:5173").kind).toBe("url")
+    expect(resolveAddressInput("//cdn.example.com/x").kind).not.toBe("document")
+    expect(resolveAddressInput("? /home/u").kind).toBe("search")
+    // A bare path without a document extension is not a document (review finding).
+    expect(resolveAddressInput("/r/programming").kind).toBe("search")
+    expect(resolveAddressInput("/usr/share/doc").kind).toBe("search")
   })
 })
 
@@ -144,6 +164,7 @@ const BASE_SNAPSHOT = {
   tabId: "tab-1",
   owner: { kind: "issue", issueId: "PAN-6039" },
   profileId: "default",
+  executionHost: { kind: "local" },
   navStatus: { _tag: "Success", url: "https://example.com/", title: "Example" },
   lifecycle: { _tag: "Live" },
   canGoBack: false,
@@ -294,6 +315,9 @@ describe("general settings", () => {
       defaultAppearance: "system",
       defaultViewport: { _tag: "Fill" },
       downloadsDir: "/home/user/Downloads",
+      keepSessionCookies: true,
+      offerToSavePasswords: true,
+      passwordFillReauth: false,
     }
     expect(Schema.decodeUnknownSync(BrowserGeneralSettings)(settings)).toEqual(settings)
     expect(Option.isNone(Schema.decodeUnknownOption(BrowserGeneralSettings)({ ...settings, defaultZoom: 105 }))).toBe(

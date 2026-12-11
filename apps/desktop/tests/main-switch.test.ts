@@ -107,7 +107,7 @@ vi.mock("../src/settings.js", () => ({
   getDesktopSettings: vi.fn(),
   updateDesktopSetting: vi.fn(),
 }));
-vi.mock("../src/server.js", () => ({ startServer: mocks.startServer, stopServer: mocks.stopServer }));
+vi.mock("../src/server.js", () => ({ startServer: mocks.startServer, stopServer: mocks.stopServer, setDesktopBrowserHost: vi.fn() }));
 vi.mock("../src/menu.js", () => ({ configureApplicationMenu: vi.fn(), refreshApplicationMenu: vi.fn() }));
 vi.mock("../src/notifications.js", () => ({ initializeNotifications: vi.fn(), registerNotificationHandlers: vi.fn() }));
 vi.mock("../src/autostart.js", () => ({ handleAutoStartNag: vi.fn() }));
@@ -178,6 +178,13 @@ describe("main process on a chosen machine", () => {
 
   it("PAN-5756: runs the dashboard windows sandboxed", () => {
     expect(remoteMainWindow()!.options.webPreferences?.sandbox).toBe(true);
+  });
+
+  it("PAN-6050: hosts no native browser tabs in remote mode", () => {
+    const preferences = remoteMainWindow()!.options.webPreferences as { webviewTag?: boolean };
+    expect(preferences.webviewTag).toBe(false);
+    const events = remoteMainWindow()!.webContents.on.mock.calls.map(([name]) => name);
+    expect(events).not.toContain("will-attach-webview");
   });
 
   it("PAN-5756: a privileged bridge channel answers only the dashboard's main frame", async () => {

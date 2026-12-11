@@ -10,6 +10,9 @@ kill_timeout = 10
   MCP_RELAY_LISTEN_PORT = "8443"
   MCP_RELAY_PROXY_PROTOCOL = "v2"
   MCP_RELAY_DATA_DIR = "/data"
+  # PAN-6243: set MCP_GATEWAY_HOSTNAME = "mcp.overdeck.ai" to run the shared-address
+  # gateway (docs/MCP-RELAY.md "Gateway deploy"). MCP_GATEWAY_KEY and
+  # MCP_GATEWAY_SECRET are Fly secrets (fly secrets import), never [env].
 
 [[mounts]]
   source = "mcp_relay_data"

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { Toaster, toast } from 'sonner';
-import { capture } from './lib/telemetry';
+import { capture, capturePageview } from './lib/telemetry';
 import { useVisualViewportVars } from './lib/visualViewport';
 import { fetchWithTimeout } from './lib/apiFetch';
 import { dashboardMutationJsonHeaders } from './lib/wsTransport';
@@ -12,6 +12,9 @@ import { sharedRouteCode } from './components/chat/sharing/joinApi';
 import { SharedConversationRoute } from './components/chat/sharing/SharedConversationView';
 import { SearchModal } from './components/search/SearchModal';
 import { CommandPalette, type ConversationPaletteOpenRequest } from './components/CommandPalette';
+import { CookieImportWizardHost } from './components/browser-import/CookieImportWizardHost';
+import { DesktopWebviewHost } from './components/Stage/panes/browser/native/DesktopWebviewHost'
+import { useDesktopWebLinks } from './lib/desktopWebLinks';
 import { NO_PROJECT_KEY } from './components/CommandDeck/projectsData';
 import { clearLastProjectKey, initialProjectKey, isKnownProjectKey, readAllProjectsDeck, readLastProjectKey, rememberDeckSelection } from './lib/lastProject';
 import { IssueDrawer } from './components/drawer/IssueDrawer';
@@ -67,6 +70,7 @@ import {
   StandaloneFlywheelPopoutRoute,
   StandaloneTerminalRoute,
 } from './App/StandaloneRoutes';
+import { StandalonePaneRoute } from './App/StandalonePaneRoute';
 import { AppRoutes, type PendingConversationTarget } from './App/AppRoutes';
 import { useAppShortcuts } from './App/hooks/useAppShortcuts';
 import { ShortcutsSheet } from './lib/shortcuts/ShortcutsSheet';
@@ -77,6 +81,7 @@ import { OpenPathHost } from './components/open/OpenPathHost';
 import { ConversationLinkOpenerProvider } from './components/chat/ConversationLinkOpener';
 import { useUiMode } from './lib/simple/uiMode';
 import { AppLiveStoreHost, countRunningAgents } from './App/AppLiveStoreHost';
+import { PaneWindowInbox } from './components/Stage/paneWindows/PaneWindowInbox';
 
 export {
   buildConversationUrl,
@@ -145,8 +150,13 @@ export default function App() {
   if (terminalPath === '/popout/diff') {
     return <StandaloneDiffPopoutRoute />;
   }
+  if (terminalPath === '/popout/pane') return <StandalonePaneRoute />;
 
-  if (terminalPath === '/m' || terminalPath === '/m/' || terminalPath === '/m/pipeline' || terminalPath === '/m/pipeline/') {
+  // PAN-6051: /m/browser is the phone browser (D-3).
+  if (
+    terminalPath === '/m' || terminalPath === '/m/' || terminalPath === '/m/pipeline' || terminalPath === '/m/pipeline/'
+    || terminalPath === '/m/browser' || terminalPath === '/m/browser/'
+  ) {
     return <Suspense fallback={null}><MobileApp /></Suspense>;
   }
 
@@ -420,14 +430,19 @@ export default function App() {
     const denyExperimental = experimentalFeaturesKnown && !experimentalFeaturesEnabled;
     const nextTab = denyExperimental && isExperimentalTab(tab) ? 'home' : tab;
     setActiveTabState(nextTab);
-    // PAN-6143, PAN-6218: 'loop' and 'bots' are not in the telemetry contract's dashboard_tab
-    // list, and neither issue changes packages/; their views go uncounted.
-    if (nextTab !== 'loop' && nextTab !== 'bots') capture('dashboard_tab_viewed', { tab: nextTab });
+    capture('dashboard_tab_viewed', { tab: nextTab });
+    capturePageview(nextTab);
     const path = TAB_PATHS[nextTab];
     if (window.location.pathname !== path) {
       window.history.pushState({ tab: nextTab }, '', path);
     }
   }, [experimentalFeaturesEnabled, experimentalFeaturesKnown]);
+
+  // PAN-6357: setActiveTab does not run on first load; count the initial tab once.
+  const initialTabRef = useRef(activeTab);
+  useEffect(() => {
+    capturePageview(initialTabRef.current);
+  }, []);
 
   useEffect(() => {
     if (!experimentalFeaturesKnown) return;
@@ -740,8 +755,8 @@ export default function App() {
   }, [openIssue, setActiveTab]);
 
   // Registered projects (deck keys) — shared cache with CommandDeck. Used to map an
-  // issue's tracker repo (e.g. "eltmon/panopticon-cli") to the dashboard deck key
-  // (e.g. "panopticon-cli") so the cockpit opens in the deck whose conversations/tree
+  // issue's tracker repo (e.g. "eltmon/overdeck") to the dashboard deck key
+  // (e.g. "od-registry") so the cockpit opens in the deck whose conversations/tree
   // actually match (PAN-2005).
   const { data: registeredProjects = [], isSuccess: registeredProjectsLoaded, isError: registeredProjectsErrored } = useQuery<Array<{ key: string; name: string; path: string }>>({
     queryKey: ['registered-projects'],
@@ -844,6 +859,7 @@ export default function App() {
 
       <div className="min-h-0 flex flex-1 overflow-hidden">
         <DeckNavigationProvider value={deckNavigation}>
+        <PaneWindowInbox />
         <LeftColumn
           activeTab={activeTab}
           selectedProject={selectedProjectKey}
@@ -920,6 +936,13 @@ export default function App() {
         projectPrefix={activeTab === 'command-deck' ? searchProjectPrefix : null}
       />
 
+      {/* PAN-6045: the cookie-import wizard, opened from Settings, the palette, the new-tab page and New profile. */}
+      <CookieImportWizardHost onNavigate={(tab) => setActiveTab(tab as Tab)} />
+
+      {/* PAN-6050: native browser tabs' guests, mounted once so deck and pane switches keep them alive. */}
+      <DesktopWebviewHost />
+      <DesktopWebLinks />
+
       {/* Command Palette — Cmd+K / Ctrl+K */}
       <CommandPalette
         isOpen={isPaletteOpen}
@@ -944,4 +967,10 @@ export default function App() {
     </div>
     </IssueDrawerAvailableContext.Provider>
   );
+}
+
+/** PAN-6050 D-17: links macOS opens with the desktop app become host tabs. */
+function DesktopWebLinks() {
+  useDesktopWebLinks()
+  return null
 }

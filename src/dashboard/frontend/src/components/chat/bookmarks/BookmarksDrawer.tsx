@@ -8,6 +8,8 @@ import { formatTimestamp } from '../messagesTimeline/helpers';
 import { useConversationBookmarks } from './ConversationBookmarks';
 import { isNativeShell } from '../../../lib/nativeShell';
 import { MenuItemButton } from '../../shared/ContextMenu';
+import { BOOKMARK_MESSAGE_KEYS } from './bookmarkShortcutTargets';
+import { currentPlatform, formatSpec } from '../../../lib/shortcuts/keys';
 
 /** The ⋯ menu's Bookmarks item: toggles the bookmarks drawer, then closes the menu. */
 export function BookmarksMenuItem({ onDone }: { onDone: () => void }) {
@@ -105,12 +107,17 @@ function BookmarkRow({ messageId, label, messageCreatedAt, createdAt }: {
 export function BookmarksDrawer() {
   const ctx = useConversationBookmarks();
   if (!ctx || !ctx.listOpen) return null;
+  const native = isNativeShell();
+  const platform = currentPlatform();
+  const keys = formatSpec(BOOKMARK_MESSAGE_KEYS[platform] ?? '', platform);
 
   return (
     <div className="max-h-60 overflow-y-auto border-b border-border px-3 py-1.5">
       {ctx.bookmarks.length === 0 ? (
         <p className="text-[11px] text-muted-foreground">
-          No bookmarks yet. Click the icon beside a message to bookmark it.
+          {native
+            ? 'No bookmarks yet.'
+            : `No bookmarks yet. Hover a message and click the bookmark icon beside it, or press ${keys} to bookmark the last message.`}
         </p>
       ) : (
         <ul role="list" aria-label="Bookmarks" className="flex flex-col gap-1">

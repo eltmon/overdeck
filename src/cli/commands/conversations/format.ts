@@ -4,6 +4,7 @@
 
 import chalk from 'chalk';
 import { formatDisplayCost } from '../../../lib/currency/display.js';
+import type { ConversationProject } from '../../../lib/conversations/effective-project.js';
 import type { DiscoveredSession } from '../../../lib/overdeck/discovered-sessions.js';
 
 /**
@@ -76,4 +77,14 @@ function formatDate(iso: string): string {
   } catch {
     return iso;
   }
+}
+
+/** The `Project` line value for `pan conversations show`/`current` (PAN-6385); null → caller prints `—`. */
+export function formatProjectLine(project: ConversationProject | null): string | null {
+  if (!project) return null;
+  if (!project.registered) return `${project.key} (not registered) · assigned`;
+  const label = project.name && project.name !== project.key ? `${project.name} (${project.key})` : project.key;
+  const parts = [label, project.source === 'assigned' ? 'assigned' : 'from folder'];
+  if (project.folderOutsideProject && project.path) parts.push(`folder outside project (${project.path})`);
+  return parts.join(' · ');
 }

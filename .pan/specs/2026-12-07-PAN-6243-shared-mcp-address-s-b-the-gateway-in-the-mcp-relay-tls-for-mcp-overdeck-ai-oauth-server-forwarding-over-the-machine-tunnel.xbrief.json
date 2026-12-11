@@ -1,0 +1,1850 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-07T14:36:16Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6243: Shared MCP address S-B: the gateway in the MCP relay",
+    "updated": "2026-12-07T14:37:44.351Z"
+  },
+  "plan": {
+    "id": "pan-6243",
+    "title": "Shared MCP address S-B: the gateway in the MCP relay (TLS for mcp.overdeck.ai, OAuth server, forwarding over the machine tunnel)",
+    "status": "running",
+    "uid": "2122c798-125a-412c-94d5-54905a298575",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-07T14:36:16Z",
+    "updated": "2026-12-07T14:37:44.351Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6243",
+        "label": "PAN-6243",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6240",
+        "label": "PAN-6240 (parent design)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "mcp-relay",
+      "gateway",
+      "oauth",
+      "shared-mcp-address",
+      "services"
+    ],
+    "metadata": {
+      "sizeJustification": "This is already the S-B slice of the parent's split (PAN-6240 D-2: S-A account Worker, S-B relay gateway, S-C plugin). Every file sits in services/mcp-relay/ or its tests and docs; the many files are small single-purpose gateway modules (each under 400 lines) and their own test files, chosen so items run in parallel. No part of the gateway is observable on its own: nothing answers on mcp.overdeck.ai until the server, routes and wiring all exist and the loopback sign-in passes, and the gateway is off unless MCP_GATEWAY_HOSTNAME is set, so filing further sibling issues would ship dead code per issue with no end-to-end proof.",
+      "canonicalFilename": "2026-12-07-PAN-6243-shared-mcp-address-s-b-the-gateway-in-the-mcp-relay-tls-for-mcp-overdeck-ai-oauth-server-forwarding-over-the-machine-tunnel.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The shared address https://mcp.overdeck.ai/mcp is needed for catalog listings (ChatGPT and Codex directory), and #6240 shipped every machine-side piece and the wire contract. Nothing answers on mcp.overdeck.ai yet: dispatch.ts closes any connection with that SNI. The relay needs a gateway that terminates TLS for the gateway host, runs an OAuth 2.1 / OpenID Connect server with overdeck.ai identity and a machine picker, signs in through the chosen machine's own approval, and forwards /mcp over that machine's tunnel.",
+      "Proposal": "Build the gateway in services/mcp-relay/src/gateway/ as small modules behind one interface module (context.ts): seal (stateless sealed client ids and tokens wrapping machine tokens), limits, in-memory flows and codes, discovery metadata, a machine fetch that opens a via:gateway stream and a TLS client connection to the machine's own certificate per request, an ES256 id_token signer, the S-A identity client, HTML pages, and route modules for sign-in, the machine leg, registration, token/revoke and /mcp. server.ts assembles them with a route table, rate limits and one gateway_request log line per request. The registry keeps each tunnel's ticket userId and hello.shared; the control server advertises ready.gateway; dispatch terminates TLS for MCP_GATEWAY_HOSTNAME with a second ControlTls. Full detail: .pan/drafts/PAN-6243.md.",
+      "NonGoals": "- Any change under src/ (dashboard) or packages/contracts/: #6240 shipped the machine side and the wire fields\n- The account service endpoints GET /auth/mcp-gateway and POST /v1/mcp-gateway/identity (S-A #6242); tests use a fake\n- The ChatGPT plugin, openWorldHint and the submission kit (S-C #6244)\n- Deploying, DNS, Fly secrets, and running CP-L, CP-T or CP-R (operator steps)\n- Rotating MCP_GATEWAY_KEY without signing clients out; keeping flows across a relay restart\n- Connection pooling to machines; metering gateway bytes\n- CORS headers; Client ID Metadata Documents\n- Chosen labels\n- Changes to the control host's /healthz\n- New npm dependencies in services/mcp-relay"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep S-B as one issue with plan.metadata.sizeJustification instead of filing more siblings",
+        "rationale": "The parent already split the feature (D-2); the gateway is not observable until the whole loop passes the loopback test, and it is off unless MCP_GATEWAY_HOSTNAME is set (G-20)."
+      },
+      {
+        "summary": "All route-facing interfaces live in gateway/context.ts",
+        "rationale": "Lets infrastructure and route modules be built in parallel with fakes; only server.ts imports them all (G-1)."
+      },
+      {
+        "summary": "Issuer and machine callback derive from MCP_GATEWAY_HOSTNAME",
+        "rationale": "Equals SHARED_MACHINE_CALLBACK_URL in production and keeps tests on the same code path (G-2)."
+      },
+      {
+        "summary": "One seal rule typ|payload[|tail], client ids prefixed odgc_, cid stored as a 22-char hash",
+        "rationale": "Only the gateway reads these values; the hash keeps tokens short (G-3, G-4)."
+      },
+      {
+        "summary": "Machine tokens are validated as opaque [A-Za-z0-9_-]{1,512} without dots",
+        "rationale": "A machine-side token format change must not break the gateway (G-5)."
+      },
+      {
+        "summary": "Flow cookie value is <flow id>.<nonce>; a second sign-in in one browser replaces the first",
+        "rationale": "The status poll has no flow id in its URL, so the cookie must name the flow (G-6)."
+      },
+      {
+        "summary": "The authorize-page proxy rebuilds the machine query from the flow",
+        "rationale": "The browser cannot inject client_id or redirect_uri into the machine leg (G-7)."
+      },
+      {
+        "summary": "Gateway streams carry the end client's IP and port in the open frame",
+        "rationale": "The machine's per-IP limits then count real callers, not the relay (G-8)."
+      },
+      {
+        "summary": "The proxied status poll gets its own 60/min per-IP bucket",
+        "rationale": "The page polls every 2 s, which the 30 per 10 min sign-in bucket would block (G-9)."
+      },
+      {
+        "summary": "The 16-stream cap counts every gateway machine fetch per hostname",
+        "rationale": "Keeps half of the registry's 32 streams for passthrough whatever the gateway does (G-10)."
+      },
+      {
+        "summary": "Refresh requires client_id and re-issues id_token when openid was granted",
+        "rationale": "Matches the machine's own refresh rule; the oi claim keeps scope stable (G-11, G-12)."
+      },
+      {
+        "summary": "Revoke answers 503 when the machine is unreachable",
+        "rationale": "RFC 7009 allows it, and the client can retry instead of believing the token is revoked (G-13)."
+      },
+      {
+        "summary": "UserInfo answers from the seal without a machine fetch",
+        "rationale": "It exposes only the account's own email and login; a machine round trip per call adds nothing (G-14)."
+      },
+      {
+        "summary": "A refresh ticket with a different userId closes the tunnel with bad_ticket",
+        "rationale": "The gateway's account check relies on a tunnel's account never changing (G-17)."
+      },
+      {
+        "summary": "GET /oauth/pick added for the picker's Check again link",
+        "rationale": "The parent's route list had no way to re-render the picker (G-16)."
+      },
+      {
+        "summary": "Serve the machine's own authorize page under the gateway origin with the machine's CSP",
+        "rationale": "Only the signed-in account's shared machines are proxied, the page has no form, set-cookie is never copied and the flow cookie is HttpOnly (G-22)."
+      },
+      {
+        "summary": "MCP_GATEWAY_* variables are ignored when MCP_GATEWAY_HOSTNAME is unset; no CORS headers",
+        "rationale": "Off by default exactly as today; catalog clients call from their servers (G-18, G-19)."
+      }
+    ],
+    "items": [
+      {
+        "id": "registry-account-shared",
+        "title": "Registry and control server keep each tunnel's account and shared declaration (PRD WI-1)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/tunnels.ts",
+            "services/mcp-relay/src/control-server.ts",
+            "tests/unit/services/mcp-relay/tunnels.test.ts",
+            "tests/unit/services/mcp-relay/control-server.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:mcp-relay",
+            "npx vitest run tests/unit/services/mcp-relay/tunnels.test.ts",
+            "npx vitest run tests/unit/services/mcp-relay/control-server.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:mcp-relay completes without errors",
+            "tests/unit/services/mcp-relay/tunnels.test.ts passes",
+            "tests/unit/services/mcp-relay/control-server.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6243.md WI-1 exactly. tunnels.ts: TunnelState gains userId and shared; openTunnel takes an owner {userId, shared}; refresh takes userId and returns 'wrong_account' on a mismatch; requestStream takes opts {via?: 'gateway'} and adds via to the open frame only when asked; new tunnelFor(hostname) and sharedTunnelsFor(userId) (sorted by label then hostname). control-server.ts: ControlServerOptions.gateway (default false) adds gateway:true to every ready frame; verify() returns the ticket userId; hello passes {userId, shared: frame.shared ?? null}; a refresh with another userId shuts with bad_ticket. Update every existing openTunnel( and refresh( call in the two test files to the new signatures."
+        },
+        "items": [
+          {
+            "id": "registry-account-shared.ac1",
+            "title": "Given two open tunnels for user-1 where only one declared shared, when sharedTunnelsFor('user-1') is called, then it returns exactly that tunnel's hostname and display label, and another user's shared tunnel is not listed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "registry-account-shared.ac2",
+            "title": "Given a tunnel, when requestStream is called with {via: 'gateway'}, then the peer receives an open frame with via \"gateway\", and without opts the open frame has no via key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "registry-account-shared.ac3",
+            "title": "Given an open tunnel for user-1, when a refresh ticket for the same hostname carries userId user-2, then the control server sends error frame bad_ticket and closes with 1008",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "registry-account-shared.ac4",
+            "title": "Given createControlServer with gateway: true, when a hello verifies, then the ready frame contains \"gateway\":true; with gateway unset the ready frame has no gateway key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gateway-config",
+        "title": "Parse and validate the MCP_GATEWAY_* environment variables (PRD WI-2)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/config.ts",
+            "tests/unit/services/mcp-relay/config.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:mcp-relay",
+            "npx vitest run tests/unit/services/mcp-relay/config.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:mcp-relay completes without errors",
+            "tests/unit/services/mcp-relay/config.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2: add GatewayConfig, ReviewLoginConfig and DEFAULT_GATEWAY_ACCOUNT_URL to services/mcp-relay/src/config.ts and RelayConfig.gateway. Unset MCP_GATEWAY_HOSTNAME means gateway null and no other gateway variable is checked (G-18). Each rule and problem text is in the PRD table; problems never contain the supplied value."
+        },
+        "items": [
+          {
+            "id": "gateway-config.ac1",
+            "title": "Given MCP_GATEWAY_HOSTNAME unset and MCP_GATEWAY_KEY set to 'bad', when loadRelayConfig runs, then it returns ok true with gateway null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-config.ac2",
+            "title": "Given MCP_GATEWAY_HOSTNAME=mcp.overdeck.ai with valid key, secret and review login JSON, when loadRelayConfig runs, then gateway has hostname mcp.overdeck.ai, accountUrl https://account.overdeck.ai and the parsed reviewLogin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-config.ac3",
+            "title": "Given each invalid gateway variable in turn, when loadRelayConfig runs, then it returns exactly the PRD problem text for that variable and no problem line contains the supplied value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-config.ac4",
+            "title": "Given MCP_GATEWAY_HOSTNAME set to mcp-relay.overdeck.ai or abcdefghijk2.mcp.overdeck.ai, when loadRelayConfig runs, then it rejects the hostname with the MCP_GATEWAY_HOSTNAME problem",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "control-tls-subdir",
+        "title": "ControlTls stores each terminated hostname's certificate in its own subdirectory (PRD WI-3)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/control-tls.ts",
+            "tests/unit/services/mcp-relay/control-tls.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:mcp-relay",
+            "npx vitest run tests/unit/services/mcp-relay/control-tls.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:mcp-relay completes without errors",
+            "tests/unit/services/mcp-relay/control-tls.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3: the ControlTls constructor gains subdir?: string (default 'control'); this.dir = join(dataDir, subdir). Update the header comment. No other behavior changes."
+        },
+        "items": [
+          {
+            "id": "control-tls-subdir.ac1",
+            "title": "Given a ControlTls with subdir 'gateway-host' and hostname mcp.overdeck.ai and a fake issuer, when start() completes an order, then key.pem and cert.pem exist under <data>/gateway-host/ with mode 0600",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "control-tls-subdir.ac2",
+            "title": "Given a ControlTls without subdir, when start() completes an order, then the files are written under <data>/control/ as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gateway-context",
+        "title": "Gateway context module: shared interfaces and HTTP helpers (PRD WI-4)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6243",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "services/mcp-relay/src/gateway/context.ts",
+            "tests/unit/services/mcp-relay/gateway/context.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:mcp-relay",
+            "npx vitest run tests/unit/services/mcp-relay/gateway/context.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:mcp-relay completes without errors",
+            "tests/unit/services/mcp-relay/gateway/context.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-10",
+            "NFR-12"
+          ],
+          "foundationFor": [
+            "gateway-limits",
+            "gateway-flows",
+            "gateway-upstream",
+            "gateway-id-token",
+            "gateway-identity",
+            "route-sign-in",
+            "route-machine-leg",
+            "route-register",
+            "route-token",
+            "route-mcp-forward",
+            "gateway-server"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/mcp-relay/src/gateway/context.ts exactly as PRD WI-4 prints it (G-1), copying the Flow, CodeEntry and FlowStore declarations from PRD WI-7 into it. Implement the helpers sendJson, sendHtml (CSP with nonce, form-action 'self'), sendRedirect, readBody, oauthError, redirectWith, bearerOf, isSameOrigin, readFlowCookie, flowCookie and CLEAR_FLOW_COOKIE. Every helper that writes a response reports bytesOut through note. Imports: node:* types, contracts types and ../tunnels.ts types only."
+        },
+        "items": [
+          {
+            "id": "gateway-context.ac1",
+            "title": "Given a request with content-length larger than maxBytes, when readBody runs, then it returns 'too_large' without reading the body, and an undeclared body past maxBytes also returns 'too_large'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-context.ac2",
+            "title": "Given a cookie header with __Host-odg_flow whose flow id or nonce is not 32 lowercase hex, when readFlowCookie runs, then it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-context.ac3",
+            "title": "Given a request without an Origin header, when isSameOrigin runs, then it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-context.ac4",
+            "title": "Given sendHtml with nonce n, when the response is written, then content-security-policy contains style-src 'nonce-n' and form-action 'self' and x-frame-options is DENY",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gateway-seal",
+        "title": "Sealed client ids and wrapped access and refresh tokens (PRD WI-5)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6243",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "services/mcp-relay/src/gateway/seal.ts",
+            "tests/unit/services/mcp-relay/gateway/seal.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:mcp-relay",
+            "npx vitest run tests/unit/services/mcp-relay/gateway/seal.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:mcp-relay completes without errors",
+            "tests/unit/services/mcp-relay/gateway/seal.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-12"
+          ],
+          "foundationFor": [
+            "route-sign-in",
+            "route-register",
+            "route-token",
+            "route-mcp-forward",
+            "gateway-server",
+            "gateway-no-body-log"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/mcp-relay/src/gateway/seal.ts per the PRD 'Seal format' section and WI-5 (G-3, G-4, G-5): sealClient, verifyClient, clientIdHash, wrapToken, unwrapToken, MAX_CLIENT_ID_CHARS. MAC = HMAC-SHA256(key, typ|payload[|tail]) compared with timingSafeEqual. verify functions return null on any failure and never throw. Uses node:crypto only."
+        },
+        "items": [
+          {
+            "id": "gateway-seal.ac1",
+            "title": "Given a sealed client id, access token and refresh token, when each is verified with the same key, then the original fields, claims and machine token are returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-seal.ac2",
+            "title": "Given any one character flipped in the payload, MAC or machine token, or a different key, when verified, then the result is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-seal.ac3",
+            "title": "Given an access token, when unwrapToken is called with kind 'refresh', then it returns null, and a client id passed to unwrapToken returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-seal.ac4",
+            "title": "Given a machine token containing '.', when wrapToken is called, then it throws, and unwrapToken of a value with an extra '.' part returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gateway-limits",
+        "title": "Fixed-window rate limits and per-hostname concurrency (PRD WI-6)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/gateway/limits.ts",
+            "tests/unit/services/mcp-relay/gateway/limits.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:mcp-relay",
+            "npx vitest run tests/unit/services/mcp-relay/gateway/limits.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:mcp-relay completes without errors",
+            "tests/unit/services/mcp-relay/gateway/limits.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/mcp-relay/src/gateway/limits.ts per PRD WI-6: createGatewayLimits with the six buckets and defaults from the PRD table (GATEWAY_LIMITS), at most 10,000 keys per bucket (fail closed when full after sweeping expired windows), and createConcurrency(max) with acquire/release. Time comes only from the injected Scheduler."
+        },
+        "items": [
+          {
+            "id": "gateway-limits.ac1",
+            "title": "Given the register bucket with a fake scheduler, when one IP makes 21 hits within 10 minutes, then the 21st is refused with a positive retryAfterSeconds and a hit after the window is allowed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-limits.ac2",
+            "title": "Given hits in the register bucket, when the same key hits the token bucket, then the token bucket count is independent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-limits.ac3",
+            "title": "Given a bucket holding maxKeys live keys, when a new key hits, then it is refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-limits.ac4",
+            "title": "Given createConcurrency(16), when acquire is called 17 times for one hostname, then the 17th returns false and succeeds again after one release",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gateway-flows",
+        "title": "In-memory sign-in flows and single-use gateway codes (PRD WI-7)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/gateway/flows.ts",
+            "tests/unit/services/mcp-relay/gateway/flows.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:mcp-relay",
+            "npx vitest run tests/unit/services/mcp-relay/gateway/flows.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:mcp-relay completes without errors",
+            "tests/unit/services/mcp-relay/gateway/flows.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/mcp-relay/src/gateway/flows.ts implementing createFlowStore per PRD WI-7 (types come from context.ts). Flows live 15 minutes (max 10,000), codes 60 s (max 10,000), lazy expiry against scheduler.now(), cookie nonce stored only as SHA-256 and compared in constant time. No per-entry timers."
+        },
+        "items": [
+          {
+            "id": "gateway-flows.ac1",
+            "title": "Given a created flow, when get is called with its cookie nonce, then the flow is returned, and with another nonce it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-flows.ac2",
+            "title": "Given a created flow and a fake scheduler, when 15 minutes pass, then get returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-flows.ac3",
+            "title": "Given 10,000 live flows, when create is called, then it returns null, and after they expire create succeeds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-flows.ac4",
+            "title": "Given a code from putCode, when takeCode is called twice, then the first returns the entry and the second returns null, and a code older than 60 s returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gateway-metadata",
+        "title": "OAuth and OpenID discovery metadata bodies (PRD WI-8)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/gateway/metadata.ts",
+            "tests/unit/services/mcp-relay/gateway/metadata.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:mcp-relay",
+            "npx vitest run tests/unit/services/mcp-relay/gateway/metadata.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:mcp-relay completes without errors",
+            "tests/unit/services/mcp-relay/gateway/metadata.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/mcp-relay/src/gateway/metadata.ts with GATEWAY_SCOPES, protectedResourceMetadata(origin) and authorizationServerMetadata(origin) exactly as printed in PRD WI-8. Pure functions with no imports."
+        },
+        "items": [
+          {
+            "id": "gateway-metadata.ac1",
+            "title": "Given origin https://mcp.overdeck.ai, when authorizationServerMetadata runs, then issuer equals the origin, every endpoint URL starts with it and authorization_response_iss_parameter_supported is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-metadata.ac2",
+            "title": "Given origin https://mcp.overdeck.ai, when protectedResourceMetadata runs, then resource is https://mcp.overdeck.ai/mcp and authorization_servers is [origin]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gateway-upstream",
+        "title": "Machine fetch: one gateway stream and one TLS client connection per request (PRD WI-9)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6243",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "services/mcp-relay/src/gateway/upstream.ts",
+            "tests/unit/services/mcp-relay/gateway/upstream.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:mcp-relay",
+            "npx vitest run tests/unit/services/mcp-relay/gateway/upstream.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:mcp-relay completes without errors",
+            "tests/unit/services/mcp-relay/gateway/upstream.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-11"
+          ],
+          "foundationFor": [
+            "gateway-server",
+            "relay-wiring",
+            "gateway-loopback"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/mcp-relay/src/gateway/upstream.ts per PRD WI-9: createMachineFetch with duplexPair, both pair ends linked so either close destroys the other (Node 22 does not propagate destroy; NFR-11), registry.requestStream(..., {via: 'gateway'}), tls.connect with servername = hostname and optional test ca, a 10 s deadline to secureConnect, http.request over the TLS socket with host = hostname and connection: close, idempotent release(), and at most 16 in-flight fetches per hostname via createConcurrency (G-10). The open frame carries the caller's client address (G-8)."
+        },
+        "items": [
+          {
+            "id": "gateway-upstream.ac1",
+            "title": "Given a real TunnelRegistry and a fake machine peer serving TLS with a test-CA certificate for abcdefghijk2.mcp.overdeck.ai, when a machine fetch runs, then it returns the machine's status and body and the captured open frame has via \"gateway\" and the caller's IP",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-upstream.ac2",
+            "title": "Given a registry with maxStreamsPerHostname 1 and a fake machine that claims the stream and runs the real splice() with onEnd -> registry.endStream, when a fetch completes and release() runs, then a second fetch to the same hostname succeeds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-upstream.ac3",
+            "title": "Given a machine certificate for another name, when a fetch runs, then it returns {ok: false, reason: 'unreachable'}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-upstream.ac4",
+            "title": "Given a machine that never dials the stream, when the connect deadline passes, then the fetch returns unreachable, and given 16 in-flight fetches the 17th returns busy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gateway-id-token",
+        "title": "ES256 id_token signer with a key file on the relay volume (PRD WI-10)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/gateway/id-token.ts",
+            "tests/unit/services/mcp-relay/gateway/id-token.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:mcp-relay",
+            "npx vitest run tests/unit/services/mcp-relay/gateway/id-token.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:mcp-relay completes without errors",
+            "tests/unit/services/mcp-relay/gateway/id-token.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/mcp-relay/src/gateway/id-token.ts per PRD WI-10: loadIdTokenSigner(path) reads or generates a P-256 PKCS#8 key (written with writeSecretFile from ../control-tls.ts), kid = RFC 7638 thumbprint, jwks() and sign(claims) producing a compact ES256 JWS with ieee-p1363 signatures. Async fs only."
+        },
+        "items": [
+          {
+            "id": "gateway-id-token.ac1",
+            "title": "Given an empty temporary directory, when loadIdTokenSigner runs twice on the same path, then both signers report the same kid and the key file mode is 0600",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-id-token.ac2",
+            "title": "Given a signed id_token, when its signature is verified with crypto.verify against the public key built from jwks().keys[0], then verification returns true and the header alg is ES256 with that kid",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gateway-identity",
+        "title": "Account service identity client for the S-A contract (PRD WI-11)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/gateway/identity.ts",
+            "tests/unit/services/mcp-relay/gateway/identity.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:mcp-relay",
+            "npx vitest run tests/unit/services/mcp-relay/gateway/identity.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:mcp-relay completes without errors",
+            "tests/unit/services/mcp-relay/gateway/identity.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/mcp-relay/src/gateway/identity.ts per PRD WI-11: createIdentityClient with startUrl(flowId, codeChallenge) and redeem(code, verifier) calling POST <accountUrl>/v1/mcp-gateway/identity with the bearer secret, a 10 s AbortController + setTimeout timeout (not AbortSignal.timeout), strict response shape checks, and the s256 helper. Nothing from the response is logged."
+        },
+        "items": [
+          {
+            "id": "gateway-identity.ac1",
+            "title": "Given an injected fetch, when redeem runs, then the request carries Authorization: Bearer <secret>, form fields code and code_verifier and redirect_uri https://mcp.overdeck.ai/oauth/account-callback",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-identity.ac2",
+            "title": "Given the account service answers 400 {error: 'access_denied'}, when redeem runs, then it returns reason access_denied, and any other 400 returns invalid_grant",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-identity.ac3",
+            "title": "Given a 200 body with emailVerified false or a missing userId, when redeem runs, then it returns reason unavailable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-identity.ac4",
+            "title": "Given a fetch that never resolves and fake timers, when 10 s pass, then redeem resolves with reason unavailable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gateway-pages",
+        "title": "Gateway HTML pages: landing, machine picker, reviewer sign-in, error (PRD WI-12)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/gateway/pages.ts",
+            "tests/unit/services/mcp-relay/gateway/pages.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:mcp-relay",
+            "npx vitest run tests/unit/services/mcp-relay/gateway/pages.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:mcp-relay completes without errors",
+            "tests/unit/services/mcp-relay/gateway/pages.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/mcp-relay/src/gateway/pages.ts per PRD WI-12 with the exact user-facing text. Every inserted value is escaped; one nonce'd style element; no script element."
+        },
+        "items": [
+          {
+            "id": "gateway-pages.ac1",
+            "title": "Given a client name '<script>alert(1)</script>', when renderLandingPage runs, then the output contains the escaped name and no '<script' element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-pages.ac2",
+            "title": "Given two machines, when renderPickerPage runs, then the first radio input is checked and the page contains 'overdeck.ai can read the MCP traffic of this connection.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-pages.ac3",
+            "title": "Given no machines, when renderPickerPage runs, then the page contains the 'No machine of yours is reachable through mcp.overdeck.ai' text and a 'Check again' link to /oauth/pick?flow=<id>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-sign-in",
+        "title": "Sign-in routes: authorize, account callback, reviewer sign-in and machine picker (PRD WI-13)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/gateway/sign-in.ts",
+            "tests/unit/services/mcp-relay/gateway/sign-in.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:mcp-relay",
+            "npx vitest run tests/unit/services/mcp-relay/gateway/sign-in.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:mcp-relay completes without errors",
+            "tests/unit/services/mcp-relay/gateway/sign-in.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-12",
+            "FR-13",
+            "NFR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/mcp-relay/src/gateway/sign-in.ts per PRD WI-13: handlers authorize, accountCallback, reviewLogin (GET/POST) and pick (GET/POST, G-16). Authorize checks the sealed client and redirect URI before any redirect; later errors redirect with error, state and iss (FR-12). Pick requires the flow cookie, Origin equal to the gateway origin and a host label from sharedTunnelsFor(identity.userId), then registers a machine client through MachineFetch and answers 303 to /m/<host label>/oauth/mcp/authorize?flow=<id>."
+        },
+        "items": [
+          {
+            "id": "route-sign-in.ac1",
+            "title": "Given an unknown client_id, when GET /oauth/authorize runs, then it answers 400 with an error page and no Location header, and given a bad code_challenge it answers 302 to the client with error=invalid_request, the state and iss=https://mcp.overdeck.ai",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-sign-in.ac2",
+            "title": "Given a valid authorize request, when it runs, then the response sets the __Host-odg_flow cookie and the page links to the identity client's start URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-sign-in.ac3",
+            "title": "Given POST /oauth/pick without an Origin header, or with a host label the user does not own, when it runs, then it answers 403 or 409 and the fake MachineFetch records no call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-sign-in.ac4",
+            "title": "Given a successful pick, when it runs, then the machine registration body has redirect_uris [\"https://mcp.overdeck.ai/oauth/machine-callback\"] and the response is 303 to /m/<host label>/oauth/mcp/authorize?flow=<flow id>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-sign-in.ac5",
+            "title": "Given the reviewer sign-in is configured, when POST /oauth/review-login sends the right password, then the picker renders, and a wrong password answers 401",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-machine-leg",
+        "title": "Machine leg routes: proxied authorize page, status poll and machine callback (PRD WI-14)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/gateway/machine-leg.ts",
+            "tests/unit/services/mcp-relay/gateway/machine-leg.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:mcp-relay",
+            "npx vitest run tests/unit/services/mcp-relay/gateway/machine-leg.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:mcp-relay completes without errors",
+            "tests/unit/services/mcp-relay/gateway/machine-leg.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-12",
+            "NFR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/mcp-relay/src/gateway/machine-leg.ts per PRD WI-14 (security rationale G-22) with handlers machinePage, machineStatus and machineCallback. The proxy rebuilds the machine query from the flow and ignores browser parameters (G-7); copies only the listed response headers and never set-cookie; passes a 302 only when it targets <origin>/oauth/machine-callback; machine-callback stores a 60 s gateway code and redirects to the client with code, state and iss."
+        },
+        "items": [
+          {
+            "id": "route-machine-leg.ac1",
+            "title": "Given a flow with a machine client, when GET /m/<host label>/oauth/mcp/authorize?flow=<id>&client_id=evil runs, then the machine request carries the flow's code_challenge, state=<flow id> and the machine client id, not evil",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-machine-leg.ac2",
+            "title": "Given a path host label different from the flow's, when the page or status route runs, then it answers 400 or 404 and the fake MachineFetch records no call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-machine-leg.ac3",
+            "title": "Given the machine page response has a set-cookie header or a 302 to another origin, when proxied, then set-cookie is not copied and the off-origin 302 becomes a 502 error page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-machine-leg.ac4",
+            "title": "Given GET /oauth/machine-callback with a machine code and the flow cookie, when it runs, then it answers 302 to the client's redirect_uri with a 32-hex code, the client's state and iss, and the flow no longer exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-register",
+        "title": "Dynamic client registration route with sealed client ids (PRD WI-15)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/gateway/register.ts",
+            "tests/unit/services/mcp-relay/gateway/register.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:mcp-relay",
+            "npx vitest run tests/unit/services/mcp-relay/gateway/register.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:mcp-relay completes without errors",
+            "tests/unit/services/mcp-relay/gateway/register.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/mcp-relay/src/gateway/register.ts per PRD WI-15: validate like the machine's validateRegistration, seal the client with sealClient, refuse an id over 2,048 characters."
+        },
+        "items": [
+          {
+            "id": "route-register.ac1",
+            "title": "Given redirect URIs https://chatgpt.com/connector_platform_oauth_redirect, https://chatgpt.com/connector/oauth/abc and https://claude.ai/api/mcp/auth_callback, when POST /oauth/register runs for each, then it answers 201 with a client_id that verifyClient accepts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-register.ac2",
+            "title": "Given redirect_uris [\"http://example.com/cb\"], when registration runs, then it answers 400 with error invalid_redirect_uri",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-register.ac3",
+            "title": "Given a 20 KiB body, when registration runs, then it answers 400 invalid_client_metadata",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-token",
+        "title": "Token endpoint (both grants) and revocation route (PRD WI-16)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/gateway/token.ts",
+            "tests/unit/services/mcp-relay/gateway/token.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:mcp-relay",
+            "npx vitest run tests/unit/services/mcp-relay/gateway/token.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:mcp-relay completes without errors",
+            "tests/unit/services/mcp-relay/gateway/token.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/mcp-relay/src/gateway/token.ts per PRD WI-16: authorization_code takes the gateway code first (single use), checks client_id and redirect_uri, checks the tunnel, exchanges at the machine with the client's code_verifier and answers wrapped odga_/odgr_ tokens plus an id_token when openid was granted; refresh_token requires client_id (G-11) and re-issues id_token when oi is 1 (G-12); revoke forwards the machine token and answers 503 when the machine is unreachable (G-13). Offline is always 503 temporarily_unavailable, never 401."
+        },
+        "items": [
+          {
+            "id": "route-token.ac1",
+            "title": "Given a gateway code, when POST /oauth/token uses it twice, then the first answers 200 with tokens starting odga_ and odgr_ that unwrap to the machine's tokens, and the second answers 400 invalid_grant without a machine call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-token.ac2",
+            "title": "Given a valid code, when the token request runs, then the form sent to the machine contains the machine code, the machine client id, redirect_uri https://mcp.overdeck.ai/oauth/machine-callback and the client's code_verifier",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-token.ac3",
+            "title": "Given a flow that requested openid with a nonce, when the code is exchanged, then the response has an id_token whose aud is the client_id and whose nonce equals the flow's",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-token.ac4",
+            "title": "Given the machine fetch returns unreachable, when a token or refresh request runs, then it answers 503 with error temporarily_unavailable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-token.ac5",
+            "title": "Given a refresh token, when it is presented with another client_id, then the response is 400 invalid_grant",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-mcp-forward",
+        "title": "POST /mcp forwarder over the machine's tunnel (PRD WI-17)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/gateway/mcp-forward.ts",
+            "tests/unit/services/mcp-relay/gateway/mcp-forward.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:mcp-relay",
+            "npx vitest run tests/unit/services/mcp-relay/gateway/mcp-forward.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:mcp-relay completes without errors",
+            "tests/unit/services/mcp-relay/gateway/mcp-forward.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/mcp-relay/src/gateway/mcp-forward.ts per PRD WI-17 in the order of G-21: method, sealed bearer, tunnel checks (no_tunnel, not_shared, wrong_account: 503 with retry-after 30 and the exact JSON-RPC texts), per-hostname rate limit, 1 MiB body cap, machine fetch with only the allow-listed request headers and authorization rewritten to the machine token, machine 401 mapped to the gateway 401, streamed response with allow-listed headers."
+        },
+        "items": [
+          {
+            "id": "route-mcp-forward.ac1",
+            "title": "Given a request with cookie and x-forwarded-for headers, when it is forwarded, then the machine request has neither header and its authorization header is Bearer <machine token>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-mcp-forward.ac2",
+            "title": "Given each of no_tunnel, not_shared and wrong_account, when POST /mcp runs, then it answers 503 with retry-after 30 and the PRD message text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-mcp-forward.ac3",
+            "title": "Given the machine answers 401, when POST /mcp runs, then the gateway answers 401 with a www-authenticate header containing error=\"invalid_token\" and resource_metadata",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-mcp-forward.ac4",
+            "title": "Given a text/event-stream machine response, when it is forwarded, then the first event reaches the client before the machine ends the response",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-mcp-forward.ac5",
+            "title": "Given content-length 2 MiB, when POST /mcp runs, then it answers 413 and no machine fetch happens, and given 120 requests in a minute the 121st answers 429",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gateway-server",
+        "title": "Gateway HTTP server, route table, OIDC endpoints and gateway_request log line (PRD WI-18)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/gateway/server.ts",
+            "services/mcp-relay/src/log.ts",
+            "tests/unit/services/mcp-relay/gateway/server.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:mcp-relay",
+            "npx vitest run tests/unit/services/mcp-relay/gateway/server.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:mcp-relay completes without errors",
+            "tests/unit/services/mcp-relay/gateway/server.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "FR-8",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/mcp-relay/src/gateway/server.ts per PRD WI-18 (createGateway building real deps, createGatewayServer for tests, the route table with limit buckets, userinfo and jwks, the challenge route, 404 default, one gateway_request log line per request on res close). Extend services/mcp-relay/src/log.ts with the gateway_request event and the route, status and accountId fields."
+        },
+        "items": [
+          {
+            "id": "gateway-server.ac1",
+            "title": "Given the gateway server, when each request is served, then exactly one gateway_request log line is written with its fixed route name and status, and an unknown path answers 404 with route not_found",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-server.ac2",
+            "title": "Given GET /.well-known/openid-configuration, when served, then its JSON equals GET /.well-known/oauth-authorization-server",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-server.ac3",
+            "title": "Given openaiChallenge 'abc', when GET /.well-known/openai-apps-challenge runs, then it answers 200 text/plain 'abc', and with openaiChallenge null it answers 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-server.ac4",
+            "title": "Given a sealed access token, when GET /oauth/userinfo runs, then it answers {sub, email, email_verified: true, preferred_username}, and the 31st GET /oauth/authorize from one IP within 10 minutes answers 429",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "relay-wiring",
+        "title": "Route the gateway hostname in dispatch and start the gateway from startRelay and main.ts (PRD WI-19)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/dispatch.ts",
+            "services/mcp-relay/src/relay.ts",
+            "services/mcp-relay/src/main.ts",
+            "tests/unit/services/mcp-relay/passthrough.test.ts",
+            "tests/unit/services/mcp-relay/main.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:mcp-relay",
+            "npx vitest run tests/unit/services/mcp-relay/passthrough.test.ts",
+            "npx vitest run tests/unit/services/mcp-relay/main.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:mcp-relay completes without errors",
+            "tests/unit/services/mcp-relay/passthrough.test.ts passes",
+            "tests/unit/services/mcp-relay/main.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-10",
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-19: dispatch.ts gains a gateway context and a generic serveTerminated used by the control host and the gateway host; relay.ts StartRelayOptions.gateway starts gateway certs, createGateway and createControlServer({gateway: true}) and closes them; main.ts builds a second ControlTls (subdir 'gateway-host') with the same ACME issuer and passes the id-token key path <data>/gateway/id-token-key.pem. The gateway option also accepts limits overrides (G-23). Without the gateway the relay is unchanged (FR-14)."
+        },
+        "items": [
+          {
+            "id": "relay-wiring.ac1",
+            "title": "Given startRelay with a gateway for mcp.overdeck.ai, when a TLS client connects with SNI mcp.overdeck.ai, then it receives the gateway certificate and GET /.well-known/oauth-authorization-server returns issuer https://mcp.overdeck.ai",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-wiring.ac2",
+            "title": "Given startRelay without a gateway, when a client connects with SNI mcp.overdeck.ai, then the connection closes without a byte and conn_refused with outcome unknown_host is logged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-wiring.ac3",
+            "title": "Given a relay with a gateway, when a tunnel's hello verifies, then its ready frame contains gateway true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-wiring.ac4",
+            "title": "Given MCP_GATEWAY_HOSTNAME set with an invalid MCP_GATEWAY_KEY, when main.ts starts, then it exits 1 and prints the MCP_GATEWAY_KEY problem line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gateway-no-body-log",
+        "title": "Test: no body, token, email, code or client IP in any gateway log line (PRD WI-20)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/services/mcp-relay/gateway/gateway-no-body-log.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/mcp-relay/gateway/gateway-no-body-log.test.ts"
+          ],
+          "expected_outputs": [
+            "gateway-no-body-log.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Write tests/unit/services/mcp-relay/gateway/gateway-no-body-log.test.ts per PRD WI-20 against createGatewayServer with a capturing log, real seal/flows/limits and a fake MachineFetch. No source change unless the test finds a leak; then fix the leaking module."
+        },
+        "items": [
+          {
+            "id": "gateway-no-body-log.ac1",
+            "title": "Given a POST /mcp whose request and machine response bodies contain a random marker, when it is served, then no captured log line contains the marker, the access token, the machine token, the email or the client IP",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-no-body-log.ac2",
+            "title": "Given a failing POST /oauth/token with a random code, when it is served, then no log line contains the code and exactly one gateway_request line exists for each request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gateway-loopback",
+        "title": "Integration test: full sign-in and /mcp through the gateway on loopback (PRD WI-21)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-6243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/mcp-relay/gateway-loopback.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/mcp-relay/gateway-loopback.test.ts"
+          ],
+          "expected_outputs": [
+            "gateway-loopback.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-11",
+            "FR-12",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Write tests/integration/mcp-relay/gateway-loopback.test.ts per PRD WI-21, modelled on tests/integration/mcp-relay/loopback.test.ts: real relay with the gateway (test-CA certificate for mcp.overdeck.ai, upstreamCa), real machine with relay and shared on and startMcpRelayTunnel given environmentIdentity (McpRelayServiceDeps, line ~82) so hello carries shared, a fake account server checking the PKCE verifier, SDK discovery/registration/exchange, manual browser steps with a cookie jar, approval through the machine API. Real timers; waits only on events or vi.waitFor; 60 s timeout."
+        },
+        "items": [
+          {
+            "id": "gateway-loopback.ac1",
+            "title": "Given the shared switch on, when a client signs in through https://mcp.overdeck.ai and calls initialize and tools/list on /mcp, then both answer 200 and the tool list is not empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-loopback.ac2",
+            "title": "Given the completed sign-in, when the client exchanges the code, then access_token starts with odga_, the redirect carried iss=https://mcp.overdeck.ai and the id_token verifies against /oauth/jwks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-loopback.ac3",
+            "title": "Given the shared switch is turned off on the machine, when the same token calls /mcp, then the gateway answers 503 with retry-after 30",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-loopback.ac4",
+            "title": "Given a token sealed for another account and the same host label, when it calls /mcp, then the gateway answers 503 with the wrong_account text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gateway-docs",
+        "title": "Document the gateway: relay reference, user page, changelog, fly.toml and codebase map (PRD WI-22)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T14:36:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6243",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/MCP-RELAY.md",
+            "configuration/mcp.mdx",
+            "changelog.d/pan-6243.md",
+            "services/mcp-relay/fly.toml",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-22: docs/MCP-RELAY.md gains '## Gateway (PAN-6243)' (routes, seal formats, flows, /mcp rules, id-token key, gateway-host certificate files, restart behavior), configuration rows for all six MCP_GATEWAY_* variables, limits rows, log route names and outcomes, routing case, deploy step for the gateway secrets, CP-T and CP-L; configuration/mcp.mdx gains 'Connecting an assistant'; changelog.d/pan-6243.md; a fly.toml comment; the services/mcp-relay/ row in .overdeck/context/codebase/architecture.md (last-verified line unchanged)."
+        },
+        "items": [
+          {
+            "id": "gateway-docs.ac1",
+            "title": "docs/MCP-RELAY.md contains a '## Gateway (PAN-6243)' heading and its Configuration table lists MCP_GATEWAY_HOSTNAME, MCP_GATEWAY_KEY, MCP_GATEWAY_SECRET, MCP_GATEWAY_ACCOUNT_URL, MCP_GATEWAY_OPENAI_CHALLENGE and MCP_GATEWAY_REVIEW_LOGIN",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-docs.ac2",
+            "title": "configuration/mcp.mdx shows the user the steps 'sign in to overdeck.ai', 'choose the machine' and 'approve the code in the dashboard' under a 'Connecting an assistant' paragraph",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-docs.ac3",
+            "title": "changelog.d/pan-6243.md exists with a #### New heading and one bullet linking #6243, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gateway-docs.ac4",
+            "title": "services/mcp-relay/fly.toml contains a comment that names MCP_GATEWAY_HOSTNAME and says MCP_GATEWAY_KEY and MCP_GATEWAY_SECRET are Fly secrets",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "gateway-context",
+        "to": "gateway-limits",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-context",
+        "to": "gateway-flows",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-context",
+        "to": "gateway-upstream",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-limits",
+        "to": "gateway-upstream",
+        "type": "blocks"
+      },
+      {
+        "from": "registry-account-shared",
+        "to": "gateway-upstream",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-context",
+        "to": "gateway-id-token",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-context",
+        "to": "gateway-identity",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-context",
+        "to": "route-sign-in",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-seal",
+        "to": "route-sign-in",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-flows",
+        "to": "route-sign-in",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-pages",
+        "to": "route-sign-in",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-identity",
+        "to": "route-sign-in",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-context",
+        "to": "route-machine-leg",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-flows",
+        "to": "route-machine-leg",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-pages",
+        "to": "route-machine-leg",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-context",
+        "to": "route-register",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-seal",
+        "to": "route-register",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-context",
+        "to": "route-token",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-seal",
+        "to": "route-token",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-flows",
+        "to": "route-token",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-context",
+        "to": "route-mcp-forward",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-seal",
+        "to": "route-mcp-forward",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-limits",
+        "to": "route-mcp-forward",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-context",
+        "to": "gateway-server",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-seal",
+        "to": "gateway-server",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-limits",
+        "to": "gateway-server",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-flows",
+        "to": "gateway-server",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-metadata",
+        "to": "gateway-server",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-upstream",
+        "to": "gateway-server",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-id-token",
+        "to": "gateway-server",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-identity",
+        "to": "gateway-server",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-pages",
+        "to": "gateway-server",
+        "type": "blocks"
+      },
+      {
+        "from": "route-sign-in",
+        "to": "gateway-server",
+        "type": "blocks"
+      },
+      {
+        "from": "route-machine-leg",
+        "to": "gateway-server",
+        "type": "blocks"
+      },
+      {
+        "from": "route-register",
+        "to": "gateway-server",
+        "type": "blocks"
+      },
+      {
+        "from": "route-token",
+        "to": "gateway-server",
+        "type": "blocks"
+      },
+      {
+        "from": "route-mcp-forward",
+        "to": "gateway-server",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-config",
+        "to": "gateway-server",
+        "type": "blocks"
+      },
+      {
+        "from": "registry-account-shared",
+        "to": "gateway-server",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-server",
+        "to": "relay-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-config",
+        "to": "relay-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "control-tls-subdir",
+        "to": "relay-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "registry-account-shared",
+        "to": "relay-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "gateway-server",
+        "to": "gateway-no-body-log",
+        "type": "blocks"
+      },
+      {
+        "from": "relay-wiring",
+        "to": "gateway-loopback",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -13,6 +13,7 @@ import { isScrollInsideMenu, MenuItemButton, MenuOverlay, MenuSeparator, MenuSur
 import { PullRequestMenuItems } from './PullRequestMenuItems';
 import { ScheduleMenuItem } from '../chat/ConversationScheduleDialog';
 import { TriageMenuItems } from './TriageMenuItems';
+import { useSkillsPanelStore } from '../skills/sessionSkills';
 import styles from './styles/command-deck.module.css';
 
 interface ConversationActionMenuProps {
@@ -248,7 +249,7 @@ export function ConversationActionMenu({ conversation, mutations, position, onCl
                   onClick={() => { window.open(`/popout/conversation/${conversation.id}`, '_blank', 'popup=yes,width=920,height=1040'); onClose(); }}
                 >
                   <ExternalLink size={14} />
-                  Pop out to window
+                  Open in new window
                 </MenuItemButton>
                 {onCloseOthers && (
                   <MenuItemButton onClick={() => { onCloseOthers(); onClose(); }}>
@@ -290,10 +291,13 @@ export function ConversationActionMenu({ conversation, mutations, position, onCl
             )}
             {getHarnessBehavior(conversation.harness).capabilities.conversationSkillApply !== null && (
               <MenuItemButton
-                onClick={() => { mutations.openAddSkillsModal(conversation); onClose(); }}
+                onClick={() => {
+                  useSkillsPanelStore.getState().open({ kind: 'conversation', name: conversation.name, label: conversation.title ?? conversation.name });
+                  onClose();
+                }}
               >
                 <PackagePlus size={14} />
-                Add skills…
+                Skills…
               </MenuItemButton>
             )}
             <MenuItemButton onClick={handleExport}>

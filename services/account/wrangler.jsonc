@@ -22,7 +22,9 @@
     "PUBLIC_BASE_URL": "https://account.overdeck.ai",
     "SHARE_BASE_URL": "https://share.overdeck.ai",
     // Creem live API (PAN-4294 D-3). Test deployments use https://test-api.creem.io.
-    "CREEM_API_BASE": "https://api.creem.io"
+    "CREEM_API_BASE": "https://api.creem.io",
+    // PAN-6242: the mcp.overdeck.ai gateway. MCP_GATEWAY_SECRET (Worker secret) turns the gateway sign-in on; docs/ACCOUNT-SERVICE.md "Deploy".
+    "MCP_GATEWAY_BASE_URL": "https://mcp.overdeck.ai"
   }
   // SIGNUP_MODE (PAN-5455): unset or "invite" keeps sign-up invite-only; "open" opens it. The operator adds "SIGNUP_MODE": "open"
   // to vars at launch, after PAN-5828 ships (docs/ACCOUNT-SERVICE.md "Opening sign-up"). A var set only in the Cloudflare

@@ -120,6 +120,8 @@ describe('GET /api/machines/conversations (PAN-4650 WI-2)', () => {
       isWorking: false,
       lastActivityAt: '2026-11-01T12:00:00.000Z',
       projectKey: 'overdeck',
+      // PAN-6230 FR-3: the owner sends its display name for the key.
+      projectName: 'Overdeck',
       gitOrigin: 'github.com/eltmon/overdeck',
       cwd: join(root, 'overdeck', 'src'),
       issueId: 'PAN-4650',

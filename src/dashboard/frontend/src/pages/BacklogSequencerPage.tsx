@@ -1,10 +1,12 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import type { OrderBook } from '@overdeck/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ListOrdered, GitFork, RefreshCw, Filter, Play, Trash2 } from 'lucide-react';
+import { ListOrdered, GitFork, RefreshCw, Filter, Play, Trash2, TriangleAlert, FileText, Check } from 'lucide-react';
 import { BacklogDAG, RationaleSidePanel, type SequenceNode } from '../components/backlog/BacklogDAG';
 import { BacklogForecast } from '../components/backlog/BacklogForecast';
-import { BacklogReadyCell } from '../components/backlog/BacklogReadyCell';
+import { BacklogPickupCell } from '../components/backlog/BacklogPickupCell';
+import { pickupStageFor, pickupStatus, type PickupStatus, type PickupStatusKey } from '../components/backlog/pickupStatus';
+import { useDashboardStore } from '../lib/store';
 import { BacklogRowContextMenu } from '../components/backlog/BacklogRowContextMenu';
 import { SortableHeader } from '../components/backlog/SortableHeader';
 import { DEFAULT_BACKLOG_SORT, nextSort, sortBacklogNodes, type BacklogSort } from '../components/backlog/backlogTableSort';
@@ -20,6 +22,8 @@ interface SequenceEdge {
 interface SequenceResponse {
   nodes: SequenceNode[];
   edges: SequenceEdge[];
+  /** PAN-6327: the Flywheel auto-pickup setting; it counts as released. */
+  autoPickupBacklog?: boolean;
 }
 
 type View = 'list' | 'dag' | 'forecast';
@@ -35,12 +39,6 @@ const CONDITION_BADGE_CLASS: Record<string, string> = {
   ok:                  'border border-success/32 bg-success/8 text-success-foreground',
   'needs-refinement':  'border border-warning/32 bg-warning/8 text-warning-foreground',
   stale:               'border border-border bg-[var(--accent)] text-[var(--muted-foreground)] line-through opacity-70',
-};
-
-const GATE_BADGE_CLASS: Record<string, string> = {
-  ready:   'border border-success/32 bg-success/8 text-success-foreground',
-  blocked: 'border border-destructive/32 bg-destructive/8 text-destructive-foreground',
-  auto:    'border border-border bg-[var(--accent)] text-[var(--muted-foreground)]',
 };
 
 const IMPORTANCE_DOT: Record<string, string> = {
@@ -71,6 +69,20 @@ const CHIP_DOT = {
 
 const DAG_NODE_BUDGET = 150;
 
+// PAN-6327: one filter chip per pickup status, in the issue view's words.
+type PickupFilter = PickupStatusKey | 'all';
+const PICKUP_FILTERS: Array<{ key: PickupFilter; label: string; tone: keyof typeof CHIP_ON }> = [
+  { key: 'all', label: 'All', tone: 'neutral' },
+  { key: 'flight', label: 'In flight', tone: 'info' },
+  { key: 'pickable', label: 'Pickable', tone: 'success' },
+  { key: 'needsrelease', label: 'Needs release', tone: 'warning' },
+  { key: 'needsplan', label: 'Needs plan', tone: 'neutral' },
+  { key: 'notready', label: 'Not ready', tone: 'neutral' },
+  { key: 'parked', label: 'Parked', tone: 'warning' },
+  { key: 'vetoed', label: 'Vetoed', tone: 'neutral' },
+  { key: 'objection', label: 'Objection', tone: 'warning' },
+];
+
 export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProps = {}) {
   const queryClient = useQueryClient();
   const [view, setView] = useState<View>('list');
@@ -86,6 +98,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   const [spawnError, setSpawnError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [hasPrdOnly, setHasPrdOnly] = useState(false);
+  const [pickupFilter, setPickupFilter] = useState<PickupFilter>('all');
   const [selectedNode, setSelectedNode] = useState<SequenceNode | null>(null);
   const [promotionIssueId, setPromotionIssueId] = useState<string | null>(null);
   const [promotingIssueId, setPromotingIssueId] = useState<string | null>(null);
@@ -153,6 +166,24 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   const seqElapsed = seqStatus?.startedAt ? Math.max(0, Math.floor((nowTs - new Date(seqStatus.startedAt).getTime()) / 1000)) : 0;
 
   const allNodes = data?.nodes ?? [];
+  const autoPickupBacklog = data?.autoPickupBacklog ?? false;
+  // PAN-6327: every node's pickup status, computed once per render. The Pickup
+  // column, the status chips, their counts and the forecast all read this map.
+  // The stage comes from the derived issue state (D-14), never from inPipeline.
+  // No useMemo (manual-memo ratchet): the map is a cheap pass over the nodes.
+  const derivedById = useDashboardStore((s) => s.derivedIssueStateByIssueId);
+  const pickupById = new Map<string, PickupStatus>();
+  for (const node of allNodes) {
+    if (!node.state) continue;
+    const id = node.issueId.toUpperCase();
+    const derived = derivedById[node.issueId] ?? derivedById[id];
+    pickupById.set(id, pickupStatus({ ...node.state, epic: node.isEpic === true || node.state.epic === true }, {
+      stage: pickupStageFor(derived?.state),
+      rank: node.rank,
+      autoPickupBacklog,
+      activeBookMember: bookByIssue.has(id) || promotedIssues.has(id),
+    }));
+  }
   const staleNodes = useMemo(() => allNodes.filter((n) => n.condition === 'stale'), [allNodes]);
   const refineNodes = useMemo(() => allNodes.filter((n) => n.condition === 'needs-refinement'), [allNodes]);
 
@@ -169,13 +200,20 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
       // promote gate. (The old check compared gate==='ready', so it filtered nothing.)
       if (readyOnly && !(n.state?.ready ?? false)) return false;
       if (hasPrdOnly && !n.hasPrd) return false;
+      if (pickupFilter !== 'all' && pickupById.get(n.issueId.toUpperCase())?.key !== pickupFilter) return false;
       if (searchQuery) {
         const q = searchQuery.toLowerCase();
         if (!n.issueId.toLowerCase().includes(q) && !n.why.toLowerCase().includes(q)) return false;
       }
       return true;
     });
-  }, [allNodes, importanceFilter, conditionFilter, inPipelineOnly, readyOnly, hasPrdOnly, searchQuery]);
+  }, [allNodes, importanceFilter, conditionFilter, inPipelineOnly, readyOnly, hasPrdOnly, pickupFilter, pickupById, searchQuery]);
+
+  // Counts per pickup status; "Pickable" counts both of its labels (one key).
+  const pickupCounts: Record<PickupFilter, number> = {
+    all: allNodes.length, done: 0, flight: 0, vetoed: 0, parked: 0, objection: 0, notready: 0, needsplan: 0, needsrelease: 0, pickable: 0,
+  };
+  for (const status of pickupById.values()) pickupCounts[status.key] += 1;
 
   const [sort, setSort] = useState<BacklogSort>(DEFAULT_BACKLOG_SORT);
   const sortedListNodes = sortBacklogNodes(filteredNodes, sort);
@@ -314,8 +352,6 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
 
   const conditionBadge = (condition: string) =>
     CONDITION_BADGE_CLASS[condition] ?? 'border border-border bg-[var(--accent)] text-[var(--muted-foreground)]';
-  const gateBadge = (gate: string) =>
-    GATE_BADGE_CLASS[gate] ?? 'border border-border bg-[var(--accent)] text-[var(--muted-foreground)]';
 
   return (
     <div className="flex flex-col h-full overflow-hidden bg-background text-foreground">
@@ -524,7 +560,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
       {/* Needs-refinement banner */}
       {refineNodes.length > 0 && (
         <div className="shrink-0 flex items-center gap-2 px-5 py-1.5 bg-warning/8 border-b border-warning/32 text-xs">
-          <span className="text-warning-foreground font-medium">⚠ {refineNodes.length} need refinement</span>
+          <span className="text-warning-foreground font-medium">{refineNodes.length} need refinement</span>
           <span className="text-muted-foreground">{refineNodes.slice(0, 5).map((n) => n.issueId).join(', ')}{refineNodes.length > 5 ? ` +${refineNodes.length - 5}` : ''}</span>
           <button
             onClick={() => handleDraftPrd(refineNodes[0]!.issueId)}
@@ -562,6 +598,24 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
             <span className={`w-2 h-2 rounded-full shrink-0 ${CHIP_DOT.neutral}`} />
             Has PRD <b className="font-mono font-medium text-foreground">{hasPrdCount}</b>
           </button>
+          <div role="group" aria-label="Pickup status" className="flex flex-wrap gap-2">
+            {PICKUP_FILTERS.map((chip) => {
+              const selected = pickupFilter === chip.key;
+              const count = pickupCounts[chip.key];
+              return (
+                <button
+                  key={chip.key}
+                  type="button"
+                  aria-pressed={selected}
+                  data-testid={`backlog-pickup-filter-${chip.key}`}
+                  onClick={() => setPickupFilter(chip.key)}
+                  className={`${CHIP_BASE} ${selected ? CHIP_ON[chip.tone] : CHIP_OFF} ${count === 0 ? 'opacity-60' : ''}`}
+                >
+                  {chip.label} <b className="font-mono font-medium text-foreground">{count}</b>
+                </button>
+              );
+            })}
+          </div>
           {refineNodes.length > 0 && (
             <button
               onClick={() => setConditionFilter((p) => (p === 'needs-refinement' ? 'all' : 'needs-refinement'))}
@@ -635,7 +689,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                       sort={sort}
                       onSort={(key) => setSort((current) => nextSort(current, key))}
                       className="text-left px-2 py-2 font-medium w-28 cursor-help"
-                      title="Issue ID. Markers: ▶ in pipeline · ⚠ needs refinement · P has PRD · ✓ planned (spec + tasks)"
+                      title="Issue ID. Markers: in pipeline · needs refinement · has PRD · planned (spec + tasks)"
                     />
                     <SortableHeader
                       label="Why"
@@ -662,14 +716,6 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                       title="AI condition: ok · needs-refinement (vague spec) · stale (likely close)"
                     />
                     <SortableHeader
-                      label="Gate"
-                      sortKey="gate"
-                      sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
-                      className="text-center px-2 py-2 font-medium w-20 cursor-help"
-                      title="Operator pickup gate: auto (normal) · promote (jump queue) · vetoed (never pick)"
-                    />
-                    <SortableHeader
                       label="Score"
                       sortKey="score"
                       sort={sort}
@@ -678,12 +724,12 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                       title="Impact score (0–100) the sequencer assigned"
                     />
                     <SortableHeader
-                      label="Ready"
+                      label="Pickup"
                       sortKey="ready"
                       sort={sort}
                       onSort={(key) => setSort((current) => nextSort(current, key))}
-                      className="text-center px-2 py-2 font-medium w-40 cursor-help"
-                      title="Pickup readiness: the ready label, plus planned · released or order book · parked · vetoed"
+                      className="text-left px-2 py-2 font-medium w-36 cursor-help"
+                      title="Where the issue stands with pickup: the same words the issue view uses"
                     />
                     <th className="px-2 py-2 font-medium w-28"><span className="sr-only">Order book</span></th>
                   </tr>
@@ -726,16 +772,16 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                         <td className="px-2 py-2 font-mono text-primary">
                           {node.issueId}
                           {node.inPipeline && (
-                            <span className="ml-1 text-[9px] text-[var(--info-foreground)] align-top" title="In pipeline — active work / review / test">▶</span>
+                            <span className="ml-1 inline-flex align-top text-[var(--info-foreground)]" title="In pipeline — active work / review / test"><Play aria-hidden className="h-[10px] w-[10px]" /></span>
                           )}
                           {isRefine && (
-                            <span className="ml-1 text-[9px] text-[var(--warning-foreground)] align-top" title="Needs refinement — vague/underspecified">⚠</span>
+                            <span className="ml-1 inline-flex align-top text-[var(--warning-foreground)]" title="Needs refinement — vague/underspecified"><TriangleAlert aria-hidden className="h-[10px] w-[10px]" /></span>
                           )}
                           {node.hasPrd && (
-                            <span className="ml-1 text-[9px] text-[var(--info-foreground)] align-top" title="Has PRD">P</span>
+                            <span className="ml-1 inline-flex align-top text-[var(--info-foreground)]" title="Has PRD"><FileText aria-hidden className="h-[10px] w-[10px]" /></span>
                           )}
                           {node.ready && (
-                            <span className="ml-1 text-[9px] text-[var(--success-foreground)] align-top" title="Has spec — planned">✓</span>
+                            <span className="ml-1 inline-flex align-top text-[var(--success-foreground)]" title="Has spec — planned"><Check aria-hidden className="h-[10px] w-[10px]" /></span>
                           )}
                         </td>
                         <td className={`px-2 py-2 text-foreground max-w-xs truncate ${isStale ? 'line-through' : ''}`}>
@@ -749,25 +795,14 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                             className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${conditionBadge(node.condition)}`}
                             title={node.condition === 'needs-refinement' ? 'Needs refinement — vague/underspecified' : node.condition === 'stale' ? 'Stale — likely a candidate to close' : 'OK — well-specified'}
                           >
-                            {node.condition === 'needs-refinement' ? '⚠ refine' : node.condition === 'stale' ? '⊘ stale' : node.condition}
-                          </span>
-                        </td>
-                        <td className="px-2 py-2 text-center">
-                          <span
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${gateBadge(node.gate)}`}
-                            title={node.gate === 'ready' ? (node.inPipeline ? 'Auto (in-pipeline pin)' : 'Promoted — jumps the queue') : node.gate === 'blocked' ? 'Vetoed — never auto-picked' : 'Auto — normal eligibility'}
-                          >
-                            {node.gate === 'ready' ? (node.inPipeline ? 'auto' : '📌') : node.gate === 'blocked' ? '⛔' : node.gate}
+                            {node.condition === 'needs-refinement' ? 'refine' : node.condition === 'stale' ? 'stale' : node.condition}
                           </span>
                         </td>
                         <td className="px-2 py-2 text-center text-muted-foreground tabular-nums">
                           {node.score}
                         </td>
-                        <td className="px-2 py-2 text-center">
-                          <BacklogReadyCell
-                            state={node.state}
-                            bookMember={bookByIssue.has(node.issueId.toUpperCase()) || promotedIssues.has(node.issueId.toUpperCase())}
-                          />
+                        <td className="px-2 py-2">
+                          <BacklogPickupCell status={pickupById.get(node.issueId.toUpperCase())} blocksMain={node.state?.blocksMain === true} />
                         </td>
                         <td className="relative px-2 py-2 text-right" onClick={(event) => event.stopPropagation()}>
                           {bookByIssue.has(node.issueId.toUpperCase()) || promotedIssues.has(node.issueId.toUpperCase()) ? (
@@ -834,6 +869,9 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
               <BacklogForecast
                 className="w-full h-full"
                 onSelectIssue={(id) => setSelectedNode(allNodes.find((nn) => nn.issueId === id) ?? null)}
+                statusOf={(id) => pickupById.get(id.toUpperCase())}
+                counts={{ needsrelease: pickupCounts.needsrelease, needsplan: pickupCounts.needsplan }}
+                onShowStatus={(status) => { setPickupFilter(status); setView('list'); }}
               />
             </div>
           )}

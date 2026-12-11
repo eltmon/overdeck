@@ -19,8 +19,19 @@ const electron = vi.hoisted(() => {
     }
     destroyed = false;
     url = "";
+    /** PAN-6404: handlers by event, so tests can emit closed and did-create-window. */
+    handlers = new Map<string, Array<(...args: unknown[]) => void>>();
+    wcHandlers = new Map<string, Array<(...args: unknown[]) => void>>();
+    emit(event: string, ...args: unknown[]) {
+      for (const handler of this.handlers.get(event) ?? []) handler(...args);
+    }
+    emitWebContents(event: string, ...args: unknown[]) {
+      for (const handler of this.wcHandlers.get(event) ?? []) handler(...args);
+    }
     webContents = {
-      on: vi.fn(),
+      on: vi.fn((event: string, handler: (...args: unknown[]) => void) => {
+        this.wcHandlers.set(event, [...(this.wcHandlers.get(event) ?? []), handler]);
+      }),
       setWindowOpenHandler: vi.fn(),
       // PAN-5756: each dashboard window installs permission handlers on its session.
       session: { setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn() },
@@ -31,7 +42,10 @@ const electron = vi.hoisted(() => {
       FakeBrowserWindow.all.push(this);
     }
     once() {}
-    on() {}
+    on(event: string, handler: (...args: unknown[]) => void) {
+      this.handlers.set(event, [...(this.handlers.get(event) ?? []), handler]);
+      return this;
+    }
     loadURL = vi.fn((url: string) => {
       this.url = url;
       return Promise.resolve();
@@ -96,7 +110,7 @@ vi.mock("../src/settings.js", () => ({
   getDesktopSettings: vi.fn(),
   updateDesktopSetting: vi.fn(),
 }));
-vi.mock("../src/server.js", () => ({ startServer: mocks.startServer, stopServer: mocks.stopServer }));
+vi.mock("../src/server.js", () => ({ startServer: mocks.startServer, stopServer: mocks.stopServer, setDesktopBrowserHost: vi.fn() }));
 vi.mock("../src/menu.js", () => ({ configureApplicationMenu: vi.fn(), refreshApplicationMenu: vi.fn() }));
 vi.mock("../src/notifications.js", () => ({ initializeNotifications: vi.fn(), registerNotificationHandlers: vi.fn() }));
 vi.mock("../src/autostart.js", () => ({ handleAutoStartNag: vi.fn() }));
@@ -157,5 +171,68 @@ describe("terminal windows after a crash restart (PAN-5756)", () => {
     await handler(sender, "javascript:alert(1)");
     await handler(sender, "file:///etc/passwd");
     expect(vi.mocked(shell.openExternal).mock.calls).toEqual([["mailto:ops@example.com"]]);
+  });
+});
+
+describe("child windows (PAN-6404)", () => {
+  type Ready = (port: number, wsUrl: string) => void;
+  const newestReady = () => mocks.startServer.mock.calls.at(-1)![0] as Ready;
+  const mainWindow = () => electron.FakeBrowserWindow.all[0]!;
+
+  /** A window the dashboard opened with window.open, created by Electron on `url`. */
+  function openChild(from: InstanceType<typeof electron.FakeBrowserWindow>, url: string) {
+    const child = new electron.FakeBrowserWindow({});
+    child.url = url;
+    from.emitWebContents("did-create-window", child);
+    return child;
+  }
+
+  let child: InstanceType<typeof electron.FakeBrowserWindow>;
+  let grandchild: InstanceType<typeof electron.FakeBrowserWindow>;
+
+  it("a child window opened from the dashboard moves to the new origin after a crash restart", () => {
+    const onReady = newestReady();
+    onReady(7826, "ws://127.0.0.1:7826");
+    expect(mainWindow().url).not.toContain("terminal=");
+    child = openChild(mainWindow(), "http://127.0.0.1:7826/popout/pane?deck=p&pane=x#h");
+    onReady(7827, "ws://127.0.0.1:7827");
+    expect(child.loadURL).toHaveBeenCalledWith("http://127.0.0.1:7827/popout/pane?deck=p&pane=x#h");
+  });
+
+  it("a window opened from a child window is tracked and moves too", () => {
+    grandchild = openChild(child, "http://127.0.0.1:7827/popout/conversation/7");
+    newestReady()(7828, "ws://127.0.0.1:7828");
+    expect(grandchild.url).toBe("http://127.0.0.1:7828/popout/conversation/7");
+    expect(child.url).toBe("http://127.0.0.1:7828/popout/pane?deck=p&pane=x#h");
+  });
+
+  it("after a manual restart, a later crash restart still moves terminal and child windows", async () => {
+    const { ipcMain } = await import("electron");
+    const restart = vi.mocked(ipcMain.handle).mock.calls.find(([channel]) => channel === "pan:restart-dashboard")![1] as (
+      ...args: unknown[]
+    ) => Promise<void>;
+    const terminal = electron.FakeBrowserWindow.all.find((w) => w.url.includes("terminal=agent-pan-1"))!;
+    const callsBefore = mocks.startServer.mock.calls.length;
+    vi.useFakeTimers();
+    try {
+      const done = restart({ senderFrame: { url: "http://127.0.0.1:7828/", parent: null } });
+      await vi.advanceTimersByTimeAsync(500);
+      await done;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(mocks.startServer.mock.calls.length).toBe(callsBefore + 1);
+    newestReady()(7825, "ws://127.0.0.1:7825");
+    expect(mainWindow().url).toBe("http://127.0.0.1:7825");
+    newestReady()(7826, "ws://127.0.0.1:7826");
+    expect(terminal.url).toBe("http://127.0.0.1:7826/?terminal=agent-pan-1&title=PAN-1");
+    expect(child.url).toBe("http://127.0.0.1:7826/popout/pane?deck=p&pane=x#h");
+    expect(grandchild.url).toBe("http://127.0.0.1:7826/popout/conversation/7");
+  });
+
+  it("closing the main window destroys its child windows", () => {
+    mainWindow().emit("closed");
+    expect(child.isDestroyed()).toBe(true);
+    expect(grandchild.isDestroyed()).toBe(true);
   });
 });

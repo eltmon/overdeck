@@ -5,17 +5,19 @@ import * as Path from "node:path";
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   protocol,
   session,
   shell,
+  webContents,
 } from "electron";
 
 import { createTray, destroyTray, refreshTrayMode } from "./tray.js";
 import { loadDesktopSettings, getDesktopSettings, updateDesktopSetting } from "./settings.js";
-import { startServer, stopServer } from "./server.js";
+import { setDesktopBrowserHost, startServer, stopServer } from "./server.js";
 import { configureApplicationMenu, refreshApplicationMenu } from "./menu.js";
 import { initializeNotifications, registerNotificationHandlers } from "./notifications.js";
 import { handleAutoStartNag } from "./autostart.js";
@@ -23,6 +25,22 @@ import { registerDesktopProtocol } from "./protocol.js";
 import { initializeAutoUpdater, checkForUpdates, downloadUpdate, quitAndInstall, getUpdateStatus, onUpdateStatusChange } from "./updater.js";
 import { planBoot } from "./boot.js";
 import { guardNavigation, installDashboardCsp, installPermissionHandlers, isTrustedSender } from "./window-security.js";
+import { createChildWindowRegistry, repointWindow } from "./child-windows.js";
+import { createBrowserSessions, nativePartitionName, useChromeUserAgentForGuests } from "./browser/browser-sessions.js";
+import { createDesktopBrowserHost } from "./browser/desktop-browser-host.js";
+import { createGuestCookies } from "./browser/guest-cookies.js";
+import { handleGuestDownload } from "./browser/guest-downloads.js";
+import { PRIMARY_PASTE_DISABLED_ARGUMENT } from "./browser/guest-channels.js";
+import { installGuestShortcuts, type ForwardedShortcut } from "./browser/guest-shortcuts.js";
+import { readPrimaryPasteEnabled } from "./browser/primary-paste.js";
+import { spellCheckerLanguages } from "./browser/guest-context-menu.js";
+import { createPipWindows } from "./browser/pip-window.js";
+import { installNativeBrowserIpc, nativeRendererPort, watchHostLayer } from "./browser/native-browser-ipc.js";
+import { REMOTE_DASHBOARD_ARGUMENT } from "./browser/native-ipc-channels.js";
+import { configureTouchIdPasskeys, installAccountPicker, touchIdKeychainGroup } from "./browser/passkeys.js";
+import { installPreviewTunnel } from "./browser/preview-tunnel-main.js";
+import { createWebLinkInbox, installWebLinks, WEB_LINK_IPC } from "./browser/web-links.js";
+import { installWebviewGuard } from "./browser/webview-guard.js";
 import { servedFileEtag } from "./csp-policy.js";
 import {
   type MachineRecord,
@@ -90,6 +108,8 @@ export let serverUrl = "";
 export let serverWsUrl = "";
 export let isQuitting = false;
 const terminalWindows = new Map<string, BrowserWindow>();
+/** PAN-6404: pane windows and pop-outs the dashboard opened with window.open. */
+const childWindows = createChildWindowRegistry();
 let localServerStarted = false;
 let autoStartNagHandled = false;
 /** Set by Use This Computer: close the connect window once the local window opens. */
@@ -113,6 +133,10 @@ if (!app.requestSingleInstanceLock()) {
 // (PAN-5349 O-D11): the running instance loads the `/open` link for it.
 app.on("second-instance", (_event: unknown, argv: readonly string[] = []) => handleSecondInstance(argv));
 
+// PAN-6050 D-17: links macOS opens with Overdeck as the default browser; before `ready`, as macOS requires.
+const webLinks = createWebLinkInbox({ reveal: () => app.isReady() && showOrCreateWindow() });
+installWebLinks(app, webLinks);
+
 /** The value after `--open`, or null when the flag is absent or has no value. */
 export function parseOpenArg(argv: readonly string[]): string | null {
   const index = argv.indexOf("--open");
@@ -131,6 +155,15 @@ export function handleSecondInstance(argv: readonly string[]): void {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+/** The packaged app's package.json text (D-15 reads `overdeckWebAuthn` from it), or null. */
+function readAppPackageJson(): string | null {
+  try {
+    return FS.readFileSync(Path.join(app.getAppPath(), "package.json"), "utf8");
+  } catch {
+    return null;
+  }
+}
 
 export function resolveResourcePath(fileName: string): string | null {
   const candidates = [
@@ -244,6 +277,52 @@ function createTerminalWindow(sessionName: string, title: string): BrowserWindow
 // ─── IPC: basic handlers ──────────────────────────────────────────────────────
 
 function registerIpcHandlers(): void {
+  // PAN-6050 D-13: Open on this computer (remote mode); Open in Overdeck browser sends the page back.
+  installPreviewTunnel({
+    onTrusted,
+    handleTrusted,
+    sendToDashboard: (channel, payload) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
+    },
+    remote: () => {
+      const active = getActiveDashboard();
+      return active.kind === "remote" ? active : null;
+    },
+    openInOverdeck: (tabId, url) => {
+      callServerApi(`/api/browser/tabs/${encodeURIComponent(tabId)}/navigate`, "POST", { url });
+      showOrCreateWindow();
+    },
+  });
+  // Only the main window takes links; a terminal or popout window never becomes the target.
+  onTrusted(WEB_LINK_IPC.READY, (event) => {
+    if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) webLinks.ready(event.sender);
+  });
+  // PAN-6050: the webview host layer's channels (native browser tabs).
+  installNativeBrowserIpc({
+    host: desktopBrowserHost,
+    mainWindow: () => mainWindow,
+    onTrusted,
+    guestById: (id) => webContents.fromId(id) ?? undefined,
+    isNativeGuest: (guest) => browserSessions.ownsSession(guest.session),
+    guestOf: desktopBrowserHost.guestOf,
+    pictureInPicture: createPipWindows({
+      platform: process.platform,
+      preloadPath: Path.join(__dirname, "pip-preload.js"),
+      createWindow: (options) => new BrowserWindow(options),
+      guestOf: desktopBrowserHost.guestOf,
+    }),
+    onGuest: (guest) =>
+      installGuestShortcuts(guest, {
+        platform: process.platform,
+        shortcuts: () => forwardedShortcuts,
+        sendMenuAction: (action) => {
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.MENU_ACTION, action);
+        },
+      }),
+    setForwardedShortcuts: (shortcuts) => {
+      if (Array.isArray(shortcuts)) forwardedShortcuts = shortcuts.filter(isForwardedShortcut).slice(0, 200);
+    },
+  });
   onTrusted(IPC.GET_SERVER_URL, (event) => {
     event.returnValue = serverUrl;
   }, "");
@@ -339,11 +418,9 @@ function registerIpcHandlers(): void {
     stopServer();
     // Brief delay so SIGTERM has a chance to land before we re-spawn.
     await new Promise((resolve) => setTimeout(resolve, 500));
+    // PAN-6404: the one ready handler, so a later crash restart still moves every window.
     startServer((port, wsUrl) => {
-      serverPort = port;
-      serverUrl = `http://127.0.0.1:${port}`;
-      serverWsUrl = wsUrl;
-      setLocalDashboard(serverUrl);
+      onLocalServerReady(port, wsUrl);
       console.log(`[main] dashboard restarted on ${serverUrl}`);
     });
   });
@@ -386,9 +463,86 @@ async function openExternalSafe(url: string): Promise<void> {
   await shell.openExternal(parsed.toString());
 }
 
-function remotePartitionPreference(): { partition?: string } {
+function remotePartitionPreference(): { partition?: string; additionalArguments?: string[] } {
   const active = getActiveDashboard();
-  return active.kind === "remote" ? { partition: active.partition } : {};
+  // WI-18: the preload offers Open on this computer only to a remote machine's dashboard.
+  return active.kind === "remote" ? { partition: active.partition, additionalArguments: [REMOTE_DASHBOARD_ARGUMENT] } : {};
+}
+
+// ─── Native browser tabs (PAN-6050 P14) ───────────────────────────────────────
+
+/** The server's answer to a guest's permission request; the desktop host (WI-4) replaces it. */
+let askServerPermission: (requester: Electron.WebContents, origin: string, permission: string) => Promise<boolean> = async () => false;
+let guestUserAgentSet = false;
+/** D-15: set after `ready` when Touch ID passkeys were configured (packaged, signed macOS build). */
+let touchIdPasskeys = false;
+const passkeyPicker = { showMessageBox: (options: Electron.MessageBoxOptions) => dialog.showMessageBox(options) };
+
+/** D-5: one session per (profile, execution host); only these back a `<webview>`. */
+export const browserSessions = createBrowserSessions({
+  fromPartition: (name) => {
+    if (!guestUserAgentSet) {
+      guestUserAgentSet = true;
+      useChromeUserAgentForGuests(app, session.defaultSession, process.versions.chrome ?? "0");
+    }
+    return session.fromPartition(name);
+  },
+  chromeVersion: process.versions.chrome ?? "0",
+  platform: process.platform,
+  askServer: (requester, origin, permission) => askServerPermission(requester, origin, permission),
+  onSession: (nativeSession) => installAccountPicker(nativeSession, passkeyPicker),
+  // D-16: macOS spell-checks in the system's languages itself.
+  ...(process.platform === "darwin" ? {} : { spellCheckerLanguages: (available: readonly string[]) => spellCheckerLanguages(app.getPreferredSystemLanguages(), available) }),
+  onWillDownload: (item, source) =>
+    handleGuestDownload(
+      {
+        placeForPlaywright: desktopBrowserHost.placeForPlaywright,
+        tabIdOf: desktopBrowserHost.tabIdOf,
+        downloadsDirOf: desktopBrowserHost.downloadsDirOf,
+        emit: desktopBrowserHost.emit,
+      },
+      item,
+      source,
+    ),
+});
+
+/** Lets the desktop host answer guests' permission requests through the server (D-10). */
+export function setNativePermissionAsker(asker: typeof askServerPermission): void {
+  askServerPermission = asker;
+}
+
+/** D-3: the desktop end of the browser channel; server.ts connects it to each server child. */
+export const desktopBrowserHost = createDesktopBrowserHost({
+  renderer: nativeRendererPort(() => mainWindow),
+  preparePartition: (partition, proxy) => browserSessions.prepare(partition, { proxy }),
+  touchIdPasskeys: () => touchIdPasskeys,
+  permissions: (name, action, params) => browserSessions.permissions(name, action, params),
+  cookies: createGuestCookies({
+    storeFor: (partition) => {
+      const name = nativePartitionName(partition);
+      return browserSessions.isMinted(name) ? session.fromPartition(name).cookies : null;
+    },
+    // A closure: the host exists by the time a cookie changes.
+    emit: (event) => desktopBrowserHost.emit(event),
+  }),
+});
+setNativePermissionAsker(desktopBrowserHost.askPermission);
+setDesktopBrowserHost(desktopBrowserHost);
+
+/** WI-14: Linux primary paste (resolved at startup) and the shortcuts guests forward. */
+let primaryPasteEnabled = true;
+let forwardedShortcuts: ReadonlyArray<ForwardedShortcut> = [];
+
+const isForwardedShortcut = (value: unknown): value is ForwardedShortcut => {
+  if (typeof value !== "object" || value === null) return false;
+  const shortcut = value as Record<string, unknown>;
+  return typeof shortcut["id"] === "string" && typeof shortcut["key"] === "string" && typeof shortcut["mod"] === "boolean"
+    && typeof shortcut["shift"] === "boolean" && typeof shortcut["alt"] === "boolean";
+};
+
+/** NFR-5: only the main window in local mode may host native tabs. */
+export function nativeBrowserPreference(): { webviewTag: boolean } {
+  return { webviewTag: getActiveDashboard().kind !== "remote" };
 }
 
 /**
@@ -397,7 +551,7 @@ function remotePartitionPreference(): { partition?: string } {
  * permissions the dashboard uses, and a preload or renderer failure is logged with its cause.
  */
 function hardenDashboardWindow(win: BrowserWindow): void {
-  guardNavigation(win, resolveWindowUrl, (url) => void openExternalSafe(url));
+  guardNavigation(win, resolveWindowUrl, (url) => void openExternalSafe(url), (child) => childWindows.track(child));
   installPermissionHandlers(win.webContents.session, resolveWindowUrl);
   win.webContents.on("preload-error", (_event, preloadPath, error) => {
     console.error(`[desktop] preload ${preloadPath} failed:`, error);
@@ -436,18 +590,7 @@ function onTrusted(channel: string, listener: (event: IpcMainEvent, ...args: any
  * its path and query (the session it shows).
  */
 function repointTerminalWindows(dashboardUrl: string): void {
-  const origin = new URL(dashboardUrl).origin;
-  for (const win of terminalWindows.values()) {
-    if (win.isDestroyed()) continue;
-    let current: URL;
-    try {
-      current = new URL(win.webContents.getURL());
-    } catch {
-      continue;
-    }
-    if (current.origin === origin || (current.protocol !== "http:" && current.protocol !== "https:")) continue;
-    void win.loadURL(`${origin}${current.pathname}${current.search}${current.hash}`);
-  }
+  for (const win of terminalWindows.values()) repointWindow(win, dashboardUrl);
 }
 
 /** A window's partition cannot change, so a mode switch recreates every dashboard window (H-4). */
@@ -458,6 +601,7 @@ function destroyDashboardWindows(): void {
     if (!win.isDestroyed()) win.destroy();
   }
   terminalWindows.clear();
+  childWindows.destroyAll();
 }
 
 function refreshModeUi(): void {
@@ -492,6 +636,7 @@ function onLocalServerReady(port: number, wsUrl: string): void {
   // window per callback multiplied windows under a crash loop (PAN-2570) —
   // reuse the existing window and repoint it at the current server URL.
   repointTerminalWindows(serverUrl);
+  childWindows.repointAll(serverUrl);
   if (mainWindow && !mainWindow.isDestroyed()) {
     void mainWindow.loadURL(resolveWindowUrl());
     return;
@@ -603,11 +748,22 @@ export function createWindow(): BrowserWindow {
       nodeIntegration: false,
       sandbox: true, // PAN-5756: the preload needs only electron's contextBridge and ipcRenderer
       ...remotePartitionPreference(),
+      ...nativeBrowserPreference(),
     },
     show: false,
   });
 
   hardenDashboardWindow(win);
+  // PAN-6404: pane windows close with the main window (macOS hides it on close, so they stay there).
+  win.on("closed", () => childWindows.destroyAll());
+  if (getActiveDashboard().kind !== "remote") {
+    installWebviewGuard(win.webContents, {
+      isMinted: browserSessions.isMinted,
+      guestPreloadPath: Path.join(__dirname, "guest-preload.js"),
+      additionalArguments: () => (primaryPasteEnabled ? [] : [PRIMARY_PASTE_DISABLED_ARGUMENT]),
+    });
+    watchHostLayer(win, desktopBrowserHost);
+  }
   win.once("ready-to-show", () => win.show());
 
   win.on("close", (event) => {
@@ -654,9 +810,10 @@ export function dispatchMenuAction(action: string): void {
 
 // ─── Server API helper ────────────────────────────────────────────────────────
 
-export function callServerApi(path: string, method: string): void {
+export function callServerApi(path: string, method: string, body?: unknown): void {
   if (!getActiveDashboard().baseUrl) return;
-  dashboardFetch(path, { method }).catch((err: unknown) => {
+  const init: RequestInit = body === undefined ? { method } : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
+  dashboardFetch(path, init).catch((err: unknown) => {
     console.error("[desktop] server API call failed:", err);
   });
 }
@@ -682,6 +839,12 @@ if (process.platform === "linux") {
 // ─── App Lifecycle ────────────────────────────────────────────────────────────
 
 app.on("ready", () => {
+  // WI-14: asked once before any guest exists, so the first guest gets the right argument.
+  void readPrimaryPasteEnabled({ platform: process.platform, env: process.env }).then((enabled) => {
+    primaryPasteEnabled = enabled;
+  });
+  // D-15: Touch ID passkeys for native tabs, before the embedded server's channel says hello.
+  touchIdPasskeys = configureTouchIdPasskeys(app, touchIdKeychainGroup({ platform: process.platform, isPackaged: app.isPackaged, readPackageJson: () => readAppPackageJson() }));
   loadDesktopSettings();
   registerIpcHandlers();
   registerNotificationHandlers();

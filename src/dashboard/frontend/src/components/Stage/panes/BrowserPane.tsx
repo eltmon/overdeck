@@ -13,10 +13,13 @@
  * strip changes it. A popup the shown tab opens becomes the shown tab (it is in the strip, beside
  * its opener); a shown tab that goes away hands over to its opener or another of the owner's tabs.
  *
+ * PAN-6049: the body sits in a split with the docked DevTools (BrowserDevToolsDock), below or to
+ * the right of the page; the body's flex comes from the dock layout while DevTools are open.
+ *
  * Design Mode (PAN-6040, §5.6) is held by useDesignMode. The pane root catches its keys before
  * the stream, and DesignLayer draws over the page. Switching tabs stops the current session.
  */
-import type { BrowserTabOwner, BrowserTabSnapshot, BrowserViewerOutput } from '@overdeck/contracts'
+import { fixedViewportSize, type BrowserTabOwner, type BrowserTabSnapshot, type BrowserViewerOutput } from '@overdeck/contracts'
 import { Globe, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
@@ -24,9 +27,12 @@ import type { BrowserStreamControl } from '../../../lib/browserStream'
 import { usePanesStore } from '../../../lib/panesStore'
 import type { PaneWrapperProps } from '../types'
 import { BrowserChromeContext } from './browser/browserChromeContext'
+import { BrowserSendContext, useBrowserSendContextValue } from './browser/browserSendContext'
 import { BrowserContextMenu } from './browser/BrowserContextMenu'
 import { BrowserAgentStrip, BrowserControlStrip } from './browser/BrowserControlStrip'
 import { BrowserDeviceToolbar } from './browser/BrowserDeviceToolbar'
+import { BrowserDevToolsDock } from './browser/devtools/BrowserDevToolsDock'
+import { browserDevToolsDockFraction } from './browser/devtools/browserDevToolsDockLayout'
 import { BrowserDictation } from './browser/BrowserDictation'
 import { BrowserDownloadsShelf } from './browser/BrowserDownloadsShelf'
 import { BrowserDropOverlay } from './browser/BrowserDropOverlay'
@@ -45,12 +51,21 @@ import { BrowserPaneMessage, type BrowserPaneMessageState } from './browser/Brow
 import { BrowserPdfView } from './browser/BrowserPdfView'
 import { BrowserSelectMenu, type BrowserSelectMenuOffer } from './browser/BrowserSelectMenu'
 import { BrowserStreamView, type BrowserStreamHandle, type StreamBox } from './browser/BrowserStreamView'
+import { isNativeBrowserHost } from '../../../lib/desktopBrowserBridge'
+import { NativeUnsupportedNotice, RenderFallbackNotice } from './browser/NativeUnsupportedNotice'
 import { BrowserTabStrip } from './browser/BrowserTabStrip'
 import { BrowserToolbar } from './browser/BrowserToolbar'
+import { BrowserCredentialLayer } from './browser/passwords/BrowserCredentialLayer'
+import { BrowserPasskeyBanner } from './browser/passwords/BrowserPasskeyBanner'
+import { BrowserCredentialsContext, useBrowserCredentials } from './browser/passwords/useBrowserCredentials'
 import { DesignLayer } from './browser/design/DesignLayer'
 import { useDesignMode } from './browser/design/useDesignMode'
 import { BrowserViewportResizeHandles } from './browser/BrowserViewportResizeHandles'
 import { BrowserZoomIndicator } from './browser/BrowserZoomIndicator'
+import { BrowserExtensionPrompts } from './browser/extensions/BrowserExtensionPrompts'
+import extensionStyles from './browser/extensions/BrowserExtensions.module.css'
+import { BrowserExtensionSidePanel } from './browser/extensions/BrowserExtensionSidePanel'
+import { BrowserExtensionStoreBar } from './browser/extensions/BrowserExtensionStoreBar'
 import { useBrowserChrome } from './browser/useBrowserChrome'
 import { useBrowserClipboard } from './browser/useBrowserClipboard'
 import { useBrowserDrop } from './browser/useBrowserDrop'
@@ -80,7 +95,12 @@ const pageMessage = (snapshot: BrowserTabSnapshot | null): BrowserPaneMessageSta
   if (!snapshot) return null
   if (snapshot.lifecycle._tag === 'Crashed') return { kind: 'crashed', crashCount: snapshot.lifecycle.crashCount }
   if (snapshot.lifecycle._tag === 'Unavailable') {
-    return { kind: 'tab-unavailable', message: snapshot.lifecycle.message, fixCommand: snapshot.lifecycle.fixCommand ?? null }
+    return {
+      kind: 'tab-unavailable',
+      reason: snapshot.lifecycle.reason,
+      message: snapshot.lifecycle.message,
+      fixCommand: snapshot.lifecycle.fixCommand ?? null,
+    }
   }
   if (snapshot.navStatus._tag === 'LoadFailed') return { kind: 'load-failed', url: snapshot.navStatus.url, description: snapshot.navStatus.description }
   return null
@@ -142,8 +162,14 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   const drop = useBrowserDrop(chrome.value)
   useBrowserShortcuts(chrome.value)
   const { actions, ui } = chrome.value
+  // PAN-6049: the shown tab's docked DevTools share the body with the page.
+  const devtoolsOpen = shownTabId !== null && ui.devtools.tabIds.has(shownTabId)
   const send = chrome.value.send
   const design = useDesignMode({ tabId: shownTabId, send, canOperate: chrome.value.canOperate, rootRef })
+  // PAN-6041: where this pane's notes can be sent or attached (D-10).
+  const sendContext = useBrowserSendContextValue(owner, ctx.workspaceId, design.on)
+  // PAN-6046: saved passwords and passkeys on the shown tab (D-16).
+  const credentials = useBrowserCredentials({ send, control, tabId: shownTabId })
   useEffect(() => {
     beforeTabChangeRef.current = design.stop
   }, [design.stop])
@@ -180,6 +206,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   const onOutput = (output: BrowserViewerOutput) => {
     chrome.handleOutput(output)
     design.onOutput(output)
+    credentials.onOutput(output)
     if (output.type === 'tab') setSnapshot(output.snapshot)
     else if (output.type === 'popup') {
       if (!pinned) actions.activateTab(output.tabId)
@@ -209,9 +236,12 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   }
 
   const cover = snapshot?.pdf ? 'pdf' : snapshot?.navStatus._tag === 'Idle' ? 'newtab' : null
+  // PAN-6050: a native tab shows its desktop guest over a slot; every other viewer streams it.
+  const native = snapshot?.render === 'desktop' && isNativeBrowserHost()
 
   return (
     <BrowserChromeContext.Provider value={chrome.value}>
+      <BrowserCredentialsContext.Provider value={credentials}>
       <div
         ref={rootRef}
         className={styles.pane}
@@ -238,8 +268,15 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
         {pinned ? null : <BrowserTabStrip />}
         <BrowserToolbar designMode={{ on: design.on, canOperate: chrome.value.canOperate, onStart: design.start, onStop: design.stop }} />
         <BrowserAgentStrip control={control} onTake={() => send({ type: 'takeControl' })} />
+        <BrowserPasskeyBanner credentials={credentials} pageUrl={!snapshot || snapshot.navStatus._tag === 'Idle' ? '' : snapshot.navStatus.url} />
         {ui.panel === 'find' ? <BrowserFindBar /> : ui.panel === 'device' ? <BrowserDeviceToolbar /> : null}
-        <div className={styles.body}>
+        {/* PAN-6048: the Web Store bar and the extension prompts. */}
+        <BrowserExtensionStoreBar />
+        <BrowserExtensionPrompts />
+        {/* PAN-6048 (D-15): an extension side panel docks on the right of the page and DevTools. */}
+        <div className={extensionStyles.dockRow}>
+        <div className={styles.bodySplit} data-devtools-side={ui.devtools.layout.side}>
+        <div className={styles.body} style={devtoolsOpen ? { flex: `${1 - browserDevToolsDockFraction(ui.devtools.layout)} 1 0%` } : undefined}>
           {fullMessage ? (
             <BrowserPaneMessage
               state={fullMessage}
@@ -247,6 +284,9 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
               onRetry={retryFull}
               onReloadPage={() => send({ type: 'reload' })}
               onTabClosed={closeThisPane}
+              owner={owner}
+              {...(snapshot ? { executionHost: snapshot.executionHost } : {})}
+              onShowTab={chrome.value.actions.activateTab}
             />
           ) : shownTabId ? (
             <>
@@ -257,6 +297,8 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
               ) : null}
               <BrowserStreamView
                 key={`${shownTabId}:${streamGeneration}`}
+                native={native}
+                nativeSize={native && snapshot?.viewportSetting ? fixedViewportSize(snapshot.viewportSetting) : null}
                 ref={streamRef}
                 tabId={shownTabId}
                 onOutput={onOutput}
@@ -287,7 +329,9 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                 onEditShortcut={clipboard.onEditShortcut}
                 onRichPaste={clipboard.onRichPaste}
                 onDropFiles={drop.onDropFiles}
+                onDropExplorer={drop.onDropExplorer}
                 onDragState={drop.onDragState}
+                onKeyIntercept={credentials.onKeyIntercept}
                 overlay={
                   <>
                     {overlayMessage ? (
@@ -297,6 +341,9 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                         onRetry={() => setStreamGeneration((value) => value + 1)}
                         onReloadPage={() => send({ type: 'reload' })}
                         onTabClosed={closeThisPane}
+                        owner={owner}
+                        {...(snapshot ? { executionHost: snapshot.executionHost } : {})}
+                        onShowTab={chrome.value.actions.activateTab}
                       />
                     ) : null}
                     {selectMenu ? (
@@ -311,11 +358,13 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                         onClose={() => setSelectMenu(null)}
                       />
                     ) : null}
-                    <DesignLayer
-                      design={design}
-                      toLocal={(box) => streamRef.current?.pageBoxToLocal(box) ?? null}
-                      viewport={snapshot?.viewport ?? null}
-                    />
+                    <BrowserSendContext.Provider value={sendContext}>
+                      <DesignLayer
+                        design={design}
+                        toLocal={(box) => streamRef.current?.pageBoxToLocal(box) ?? null}
+                        viewport={snapshot?.viewport ?? null}
+                      />
+                    </BrowserSendContext.Provider>
                     <BrowserPagePrompt
                       tabId={shownTabId}
                       control={control}
@@ -328,6 +377,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                       onDashboardHandoffDone={() => setDashboardHandoff(null)}
                       onError={setPromptError}
                     />
+                    <BrowserCredentialLayer credentials={credentials} toLocal={(box) => streamRef.current?.pageBoxToLocal(box) ?? null} />
                     <BrowserNavStatus />
                     <BrowserZoomIndicator />
                     <BrowserDropOverlay />
@@ -345,8 +395,14 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
             </div>
           )}
         </div>
+        <BrowserDevToolsDock />
+        </div>
+        <BrowserExtensionSidePanel />
+        </div>
         {ui.panel === 'history' ? <BrowserHistoryDialog /> : null}
         {ui.downloadsOpen ? <BrowserDownloadsShelf /> : null}
+        {shownTabId ? <NativeUnsupportedNotice tabId={shownTabId} /> : null}
+        {shownTabId ? <RenderFallbackNotice key={shownTabId} notice={snapshot?.renderNotice} /> : null}
         {promptError ? (
           <div className={styles.promptError} role="alert">
             {promptError}
@@ -362,6 +418,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
           onRelease={() => send({ type: 'releaseControl' })}
         />
       </div>
+      </BrowserCredentialsContext.Provider>
     </BrowserChromeContext.Provider>
   )
 }

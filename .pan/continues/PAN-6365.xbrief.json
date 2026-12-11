@@ -1,0 +1,203 @@
+{
+  "version": "1",
+  "issueId": "PAN-6365",
+  "created": "2026-12-10T02:32:56.928Z",
+  "updated": "2026-12-10T04:27:51.098Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-10T03:18Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-10T03:18:19.613Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-10T03:25:21.218Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-10T03:58Z] verification-gate → FAILED — seq 2",
+      "timestamp": "2026-12-10T03:58:21.930Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-10T04:21:08.833Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-10T04:27Z] coderabbit → FINDINGS — seq 3",
+      "timestamp": "2026-12-10T04:27:51.098Z"
+    }
+  ],
+  "items": {
+    "wi1-client-model": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6365",
+      "claimedAt": "2026-12-10T02:32:56.927Z",
+      "doneAt": "2026-12-10T02:34:56.686Z"
+    },
+    "wi1-client-model.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:34:56.686Z"
+    },
+    "wi1-client-model.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:34:56.686Z"
+    },
+    "wi1-client-model.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:34:56.686Z"
+    },
+    "wi1-client-model.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:34:56.686Z"
+    },
+    "wi1-client-model.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:34:56.686Z"
+    },
+    "wi2-send-dialog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6365",
+      "claimedAt": "2026-12-10T02:35:03.240Z",
+      "doneAt": "2026-12-10T02:36:40.393Z"
+    },
+    "wi2-send-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:37:19.438Z"
+    },
+    "wi2-send-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:37:19.438Z"
+    },
+    "wi2-send-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:37:19.438Z"
+    },
+    "wi2-send-dialog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:37:19.438Z"
+    },
+    "wi2-send-dialog.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:37:19.438Z"
+    },
+    "wi3-task-list": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6365",
+      "claimedAt": "2026-12-10T02:37:20.632Z",
+      "doneAt": "2026-12-10T02:38:35.336Z"
+    },
+    "wi3-task-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:38:35.336Z"
+    },
+    "wi3-task-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:38:35.336Z"
+    },
+    "wi3-task-list.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:38:35.336Z"
+    },
+    "wi3-task-list.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:38:35.336Z"
+    },
+    "wi4-wire-controls": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6365",
+      "claimedAt": "2026-12-10T02:38:36.421Z",
+      "doneAt": "2026-12-10T02:41:10.824Z"
+    },
+    "wi4-wire-controls.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:41:10.824Z"
+    },
+    "wi4-wire-controls.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:41:10.824Z"
+    },
+    "wi4-wire-controls.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:41:10.824Z"
+    },
+    "wi4-wire-controls.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:41:10.824Z"
+    },
+    "wi4-wire-controls.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:41:10.824Z"
+    },
+    "wi5-playwright-uat": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6365",
+      "claimedAt": "2026-12-10T02:41:15.973Z",
+      "doneAt": "2026-12-10T02:43:46.552Z"
+    },
+    "wi5-playwright-uat.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:43:46.552Z"
+    },
+    "wi5-playwright-uat.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:43:46.552Z"
+    },
+    "wi5-playwright-uat.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:43:46.552Z"
+    },
+    "wi6-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6365",
+      "claimedAt": "2026-12-10T02:43:47.919Z",
+      "doneAt": "2026-12-10T02:44:57.466Z"
+    },
+    "wi6-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:44:57.466Z"
+    },
+    "wi6-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:44:57.466Z"
+    },
+    "wi6-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:44:57.466Z"
+    },
+    "wi6-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T02:44:57.466Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-10T03:18:19Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6365 (PR #6378)\n\nCodeRabbit posted 3 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4866991175 · src/dashboard/frontend/src/components/bots/BotRow.tsx:403 [Minor]: Preserve task state when the selected family changes.\n  https://github.com/eltmon/overdeck/pull/6378#discussion_r4866991175\n- Thread 4866991181 · src/dashboard/frontend/src/components/bots/BotTaskDialog.tsx:60 [Minor]: Prevent an earlier send from closing a new dialog.\n  https://github.com/eltmon/overdeck/pull/6378#discussion_r4866991181\n- Thread 4866991190 · src/dashboard/frontend/src/components/bots/BotTaskDialog.tsx:90 [Minor]: Associate the path error with the Files input.\n  https://github.com/eltmon/overdeck/pull/6378#discussion_r4866991190\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6378/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6365 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6378 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 2,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-10T03:58:21Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-6365 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with main FAILED — merge conflicts detected:\n\nMerge conflicts with main:\n  - configuration/bots.mdx\n\n## REQUIRED: Resolve merge conflicts BEFORE resubmitting\n\n1. Run: `git fetch origin main && git merge origin/main`\n2. Resolve all conflicts in the listed files\n3. Run the project's build and tests to verify nothing broke\n4. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-6365 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
+    },
+    {
+      "seq": 3,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-10T04:27:51Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6365 (PR #6378)\n\nCodeRabbit posted 2 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4867460173 · src/dashboard/frontend/src/components/bots/BotRow.tsx:417 [Minor]: Keep the task dialog mounted when an approval arrives.\n  https://github.com/eltmon/overdeck/pull/6378#discussion_r4867460173\n- Thread 4867460179 · src/dashboard/frontend/src/components/bots/BotTaskDialog.tsx:92 [Minor]: Disable draft fields while sending.\n  https://github.com/eltmon/overdeck/pull/6378#discussion_r4867460179\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6378/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6365 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6378 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}

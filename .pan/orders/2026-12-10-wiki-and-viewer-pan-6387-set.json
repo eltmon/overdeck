@@ -1,0 +1,79 @@
+{
+  "id": "2026-12-10-wiki-and-viewer-pan-6387-set",
+  "name": "Wiki and viewer (PAN-6387 set)",
+  "status": "complete",
+  "settings": {
+    "laneAConcurrency": 2,
+    "posture": "open"
+  },
+  "items": [
+    {
+      "issue": "PAN-6387",
+      "lane": "A",
+      "order": 1,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-10T18:40:17.461Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6400",
+      "lane": "A",
+      "order": 2,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-10T18:40:17.461Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6388",
+      "lane": "A",
+      "order": 3,
+      "prereqs": [
+        "PAN-6387",
+        "PAN-6390",
+        "PAN-6400"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-10T18:40:17.461Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6403",
+      "lane": "A",
+      "order": 4,
+      "prereqs": [
+        "PAN-6388"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-10T18:40:17.461Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6405",
+      "lane": "A",
+      "order": 5,
+      "prereqs": [
+        "PAN-6388"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-10T19:24:10.784Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6404",
+      "lane": "A",
+      "order": 6,
+      "prereqs": [
+        "PAN-6387",
+        "PAN-6388",
+        "PAN-6405"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-10T19:24:10.784Z",
+      "addedBy": "conv-flywheel"
+    }
+  ],
+  "createdAt": "2026-12-10T18:39:50.723Z",
+  "updatedAt": "2026-12-11T03:54:54.106Z"
+}

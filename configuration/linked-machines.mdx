@@ -513,9 +513,10 @@ the phone at `/m?conversation=@<environment-id>/<name>`. Its
 transcript streams live through this machine's server, and you can send, answer
 questions and approvals, stop, abort, switch model, compact and open its terminal, as if
 it were local. Images load from the owner. The owner's own access rules decide what is
-allowed: an **agent-fenced** link, and an agent on a linked machine, can read but not
-change the other machine's conversations (`agent-fenced`). The one exception is work this
-machine started there, which it may message and stop (see
+allowed: an **agent-fenced** link, and an agent on a linked machine, can read the other
+machine but not change anything on it (`agent-fenced`): not its conversations, agents,
+order books, shared skills or recovery holds. The one exception is work this machine
+started there, which it may message and stop (see
 [Start work on another machine](#start-work-on-another-machine)).
 
 From the CLI, `pan tell @<machine>/<conv> "<message>"` delivers to a conversation on a
@@ -655,7 +656,8 @@ applies only to this machine and is kept if you switch back.
 Work started this way is **link-started**: the other machine records which machine asked
 for it. An agent on your machine may then message and stop that work, and only that work.
 It can never open terminals or port forwards there, create conversations or workers outside
-the work doors, add projects, pair devices, mint tokens or change settings.
+the work doors, message or answer any other conversation or agent, add projects, pair
+devices, mint tokens or change settings. Every other change there is refused as well.
 
 ## Delegation
 

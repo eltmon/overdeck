@@ -12,6 +12,7 @@ vi.mock('../../terminal-backends/herdr-api.js', async (importOriginal) => {
 import type { Role } from '../role.js';
 import { prepareAutonomousAgentResumePane } from '../resume-pane-choice.js';
 import type { AgentPaneRef } from '../../terminal-backends/types.js';
+import { CLAUDE_ACCOUNT_DIALOG, CLAUDE_COPY_CONFIRMATION } from '../../../../tests/fixtures/claude-account-dialog.js';
 
 const RESUME_GATE_MENU = [
   'This session is 4h 5m old and 146.9k tokens.',
@@ -107,6 +108,30 @@ describe('prepareAutonomousAgentResumePane (PAN-3636)', () => {
     expect(result).toEqual({
       ready: false,
       reason: 'pane is blocked on a choice menu that role=plan may not answer automatically',
+    });
+    expect(deps.sendKey).not.toHaveBeenCalled();
+  });
+
+  it('does not auto-answer the account dialog (PAN-6224)', async () => {
+    const deps = paneDeps(CLAUDE_ACCOUNT_DIALOG);
+
+    const result = await prepareAutonomousAgentResumePane('agent-pan-3411', 'work', deps);
+
+    expect(result).toEqual({
+      ready: false,
+      reason: 'pane is blocked on a choice menu other than the Claude resume-summary gate',
+    });
+    expect(deps.sendKey).not.toHaveBeenCalled();
+  });
+
+  it('does not auto-answer the copy confirmation (PAN-6224)', async () => {
+    const deps = paneDeps(CLAUDE_COPY_CONFIRMATION);
+
+    const result = await prepareAutonomousAgentResumePane('agent-pan-3411', 'work', deps);
+
+    expect(result).toEqual({
+      ready: false,
+      reason: 'pane is blocked on a choice menu other than the Claude resume-summary gate',
     });
     expect(deps.sendKey).not.toHaveBeenCalled();
   });

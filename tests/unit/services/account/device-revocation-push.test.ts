@@ -4,6 +4,7 @@
  * Workers' periodic re-check.
  */
 import { describe, expect, it } from 'vitest';
+import { sha256Hex } from '../../../../services/account/src/crypto.ts';
 import { deviceStatus, mintDevice, revokeAllForUser, revokeDevice } from '../../../../services/account/src/devices.ts';
 import { revokeGrant } from '../../../../services/account/src/grants.ts';
 import { makeDeps, makeEnv, makeRc } from './helpers/harness.ts';
@@ -78,7 +79,8 @@ describe('deviceStatus (PAN-5701)', () => {
   it('reports active, revoked, unknown and deleted-account devices', async () => {
     const { rc } = await setup();
     const device = await mintDevice(rc, 'u-1', 'linux-x64', ENV_A);
-    expect(await deviceStatus(rc, device.deviceId)).toEqual({ active: true });
+    // PAN-6231: the active result also carries the device's current token hash.
+    expect(await deviceStatus(rc, device.deviceId)).toEqual({ active: true, tokenHash: await sha256Hex(device.token) });
     expect(await deviceStatus(rc, 'no-such-device')).toEqual({ active: false, reason: 'unknown_device' });
     await rc.env.DB.prepare('UPDATE users SET deleted_at = ? WHERE user_id = ?').bind(rc.deps.now(), 'u-1').run();
     expect(await deviceStatus(rc, device.deviceId)).toEqual({ active: false, reason: 'account_deleted' });

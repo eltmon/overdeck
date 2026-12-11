@@ -1,0 +1,654 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-10T13:53:40Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6385: Conversation's project is never shown after pan conversations move (dashboard and CLI)",
+    "updated": "2026-12-10T14:04:24.514Z"
+  },
+  "plan": {
+    "id": "pan-6385",
+    "title": "Conversation's project is never shown after pan conversations move (dashboard and CLI)",
+    "status": "running",
+    "uid": "4554d974-0fec-431b-85ae-2aca1bb70c02",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-10T13:53:40Z",
+    "updated": "2026-12-10T14:04:24.514Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6385",
+        "label": "PAN-6385",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6385.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "conversations",
+      "cli",
+      "dashboard",
+      "projects",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "pan conversations move persists conversations.project_key and the dashboard receives it (conversation.moved bumps conversationsListRevision, and /api/conversations rows carry projectKey), but nothing displays it. The conversation header status line has no project part, the top-bar crumb names the deck (sidebar scope) instead of the active conversation's project, and pan conversations show/current print no Project line. pan conversations show also parseInt()s its argument, so the full name 20261208-3568 becomes 20261208 and fails. The effective-project rule is copied three times on the Node side (move.ts, conversation-reads.ts, conversation-pull-request-commands.ts).",
+      "Proposal": "Extract one pure Node-side resolver (src/lib/conversations/effective-project.ts) that returns the effective project, its source (assigned or folder) and whether the folder lies outside the project, and replace the three copies. Use it for a Project line (and JSON fields) in pan conversations show and current, and make show resolve a full conversation name before an all-digit id. In the dashboard, ConversationHeader resolves the conversation's project from the shared registered-projects query and passes it to ConversationStatusLine, which renders a ProjectMark + name chip (or muted 'No project') before the folder and a 'folder outside project' hint after it. The crumb's first segment follows the active conversation pane's effective project on project and No-project decks. Display only: no tab relocation, no deck switching. Full detail, before/after code and exact strings: .pan/drafts/pan-6385.md.",
+      "NonGoals": "- Moving an open conversation tab to the new project's deck, or switching the deck/sidebar project switcher on a move\n- Making the header project chip clickable or navigable\n- Changing the All projects deck crumb\n- Adding conv/<n>, conv:<n> or dashboard-URL input forms to pan conversations show\n- Changing pan conversations jsonl (it already rejects non-digit input with 'Invalid conversation ID')\n- Changing the effective-project rule itself (override, then cwd-in-path) or the frontend resolveEffectiveProjectKey\n- A project column in pan conversations list/search\n- Any new HTTP route, RPC method, event type or database column\n- Removing or renaming any existing JSON key in show/current --json output"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Display-only fix: show the project in header, crumb and CLI; never relocate the open tab or change the deck on a move.",
+        "rationale": "The dashboard's own Move (useConversationMutations moveMutation) never relocates a tab either; yanking the operator's view because a CLI move ran elsewhere would be worse than a deck that still says No project. The issue's suggested fixes are all display changes."
+      },
+      {
+        "summary": "The crumb's first segment names the active conversation pane's effective project (or No project) on project and No-project decks; the All projects crumb is unchanged.",
+        "rationale": "Issue suggested fix 1: make the breadcrumb follow the conversation's project_key, not the sidebar scope. The All-deck crumb is a deliberate PAN-5343 H-D4 design."
+      },
+      {
+        "summary": "pan conversations show resolves an exact conversation name first, then an all-digit id; any other input exits 1 with 'No conversation found named \"<id>\".'",
+        "rationale": "Issue suggested fix 3. The pan tell resolver (src/cli/agent-target.ts) returns agent ids and prefers issue agents for bare digits, which is not show's order, so it is not reused."
+      },
+      {
+        "summary": "Include the optional 'folder outside project' hint in both the CLI Project line and the header.",
+        "rationale": "Issue suggested fix 4; it is cheap and explains the missing CLAUDE.md the reporter hit."
+      },
+      {
+        "summary": "JSON changes are additive: show --json gains conversation.projectKey and conversation.project; current --json gains a top-level project.",
+        "rationale": "Scripts may read the existing keys; nothing is removed or renamed."
+      },
+      {
+        "summary": "The header always names a project or says a muted 'No project'; an override naming an unregistered project shows 'No project' in the header and '<key> (not registered)' in the CLI.",
+        "rationale": "Matches isUnscopedConversation in projectsData.ts; the CLI is the place to surface the raw stored key."
+      },
+      {
+        "summary": "Consolidate the three Node-side resolver copies into one module as part of this issue.",
+        "rationale": "show and current would otherwise add copies four and five of a rule whose comments say the copies must agree."
+      },
+      {
+        "summary": "The frontend project value is three-state: undefined while ['registered-projects'] has no array data (renders nothing in the header; the crumb falls back to the deck label), null for no registered project ('No project'), else a chip.",
+        "rationale": "Prevents a false 'No project' on first paint, in popout windows, and wherever /api/registered-projects is refused."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Code spans three source areas (src/lib, src/cli, src/dashboard); the other counted subsystems are required companions: the slash-command manifest regenerated from the show help string, the pan-conversations skill doc the lockstep lint requires, and the user/developer docs and changelog. Splitting CLI and dashboard into sibling issues would duplicate the docs and changelog work for one bug report whose reporter checked all three surfaces together, and both halves share the same effective-project rule.",
+      "canonicalFilename": "2026-12-10-PAN-6385-conversation-s-project-is-never-shown-after-pan-conversations-move-dashboard-and-cli.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "effective-project-resolver",
+        "title": "Extract one Node-side conversation-project resolver and CLI formatter",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T13:53:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6385",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "cli-show-project-line",
+            "cli-current-project-line"
+          ],
+          "files_scope": [
+            "src/lib/conversations/effective-project.ts",
+            "src/lib/conversations/__tests__/effective-project.test.ts",
+            "src/cli/commands/conversations/format.ts",
+            "src/cli/commands/conversations/move.ts",
+            "src/lib/overdeck/conversation-reads.ts",
+            "src/lib/overdeck/conversation-pull-request-commands.ts",
+            "src/cli/commands/conversations/__tests__/format.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversations/__tests__/effective-project.test.ts src/cli/commands/conversations/__tests__/move.test.ts src/lib/overdeck/__tests__/conversation-move.test.ts src/cli/commands/conversations/__tests__/format.test.ts",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "effective-project.test.ts, move.test.ts and conversation-move.test.ts pass",
+            "typecheck completes without errors",
+            "lint (including lint:circular and lint-file-size) completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 (.pan/drafts/pan-6385.md). Create src/lib/conversations/effective-project.ts exporting ProjectEntry, isPathInside, resolveEffectiveProjectKey(conv, projects) and describeConversationProject(conv, projects) -> { key, name, source: 'assigned'|'folder', registered, path, folderOutsideProject } | null, importing only `type { ProjectConfig }` from '../projects.js' (pure, no I/O). Delete the private copies in src/cli/commands/conversations/move.ts (resolveEffectiveProjectKey, lines 34-47), src/lib/overdeck/conversation-reads.ts (resolveEffectiveProjectKey, lines 826-844 incl. comment) and src/lib/overdeck/conversation-pull-request-commands.ts (effectiveProjectKey near line 226) and import the shared one. Add formatProjectLine(project) to src/cli/commands/conversations/format.ts returning '<name> (<key>) · assigned|from folder[ · folder outside project (<path>)]', '<key> (not registered) · assigned', or null. Resolver tests go in src/lib/conversations/__tests__/effective-project.test.ts; formatProjectLine tests go in a new src/cli/commands/conversations/__tests__/format.test.ts."
+        },
+        "items": [
+          {
+            "id": "effective-project-resolver.ac1",
+            "title": "Given the repo after this item, when running `grep -rn \"function resolveEffectiveProjectKey\\|function effectiveProjectKey\" src/lib src/cli`, then it returns exactly one match, in src/lib/conversations/effective-project.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effective-project-resolver.ac2",
+            "title": "Given an override 'eds' registered at /p/eds and cwd /p, describeConversationProject returns { key: 'eds', source: 'assigned', registered: true, folderOutsideProject: true }; given no override and cwd /p/app2 with a project at /p/app, resolveEffectiveProjectKey returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effective-project-resolver.ac3",
+            "title": "formatProjectLine returns 'EdsResearch (edsresearch) · assigned · folder outside project (/home/u/Projects/edsresearch)' for that description, 'ghost (not registered) · assigned' for an unregistered override, and null for null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effective-project-resolver.ac4",
+            "title": "When running the existing src/cli/commands/conversations/__tests__/move.test.ts and src/lib/overdeck/__tests__/conversation-move.test.ts unchanged, both pass (handleConversationMove still treats a move to the cwd-matched project as a no-op returning 200)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-show-accepts-name",
+        "title": "pan conversations show accepts a full conversation name",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T13:53:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6385",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/commands/conversations/show.ts",
+            "src/cli/commands/conversations/index.ts",
+            "src/cli/commands/conversations/__tests__/show.test.ts",
+            "sync-sources/skills/pan-conversations/SKILL.md",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/conversations/__tests__/show.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "show.test.ts passes including the new name and rejection cases",
+            "lint-slash-commands exits 0 after regenerating composer-commands.generated.ts",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In show.ts replace resolveShowTarget(id: number) with resolveShowTarget(input: string): getConversationByName(input) first; then only if /^\\d+$/ the existing conversation-id then discovered-session-id order; factor the transcript/session lookup into conversationTarget(conversation) with displayId = conversation.id. Remove the parseInt/'Invalid ID' path. Not-found output: all-digit input keeps the existing two lines; other input prints 'No conversation found named \"<id>\".' plus the gray hint '  Pass a conversation id (for example 48) or its full name (for example 20261208-3568).' and exits 1. Change the show description in index.ts (line 104) to 'Show details for a conversation by id or full name (falls back to a discovered-session id)', run `node scripts/generate-slash-commands.mjs --from-source` and commit packages/contracts/src/composer-commands.generated.ts. Update the `show <id>` note in sync-sources/skills/pan-conversations/SKILL.md in the same commit (skills lockstep)."
+        },
+        "items": [
+          {
+            "id": "cli-show-accepts-name.ac1",
+            "title": "Given a seeded conversation named 20261208-3568, when running showAction('20261208-3568', {}), then stdout contains 'Conversation #<its numeric id>' and it does not exit 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-show-accepts-name.ac2",
+            "title": "When running showAction('48abc', {}), it exits 1 and stderr contains 'No conversation found named \"48abc\".'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-show-accepts-name.ac3",
+            "title": "Given an all-digit id with no conversation, show still falls back to the discovered-session id and the existing numeric show.test.ts cases pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-show-accepts-name.ac4",
+            "title": "packages/contracts/src/composer-commands.generated.ts carries the new show description and `bash scripts/lint-slash-commands.sh --from-source` exits 0; SKILL.md's show note says a full name resolves first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-show-project-line",
+        "title": "pan conversations show prints a Project line and project JSON",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T13:53:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6385",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/commands/conversations/show.ts",
+            "src/cli/commands/conversations/__tests__/show.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/conversations/__tests__/show.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "show.test.ts passes including the Project line and JSON cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Compute describeConversationProject(conversation, listProjectsSync()) once per conversation-resolved show and carry it on Resolved as project. printHuman: right after field('CWD', …) add field('Project', formatProjectLine(project)) (field prints '—' for null). printJson: add projectKey: conversation.projectKey and project to the conversation object, keeping every existing key. In show.test.ts mock '../../../../lib/projects.js' listProjectsSync like move.test.ts does."
+        },
+        "items": [
+          {
+            "id": "cli-show-project-line.ac1",
+            "title": "Given listProjectsSync returns edsresearch (name EdsResearch, path /home/u/Projects/edsresearch) and a conversation with cwd /home/u/Projects and projectKey edsresearch, when running show, then stdout contains 'Project' and 'EdsResearch (edsresearch) · assigned · folder outside project (/home/u/Projects/edsresearch)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-show-project-line.ac2",
+            "title": "When running show with --json for that conversation, the output has conversation.projectKey === 'edsresearch' and conversation.project.folderOutsideProject === true, and every pre-existing conversation key is still present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-show-project-line.ac3",
+            "title": "Given a conversation with no override and a cwd under no registered project, show prints the Project line with '—' and --json returns conversation.project === null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-current-project-line",
+        "title": "pan conversations current prints a Project line and project JSON",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T13:53:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6385",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/commands/conversations/current.ts",
+            "src/cli/commands/conversations/__tests__/current.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/conversations/__tests__/current.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "current.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. In current.ts compute describeConversationProject(conv, listProjectsSync()); human output adds field('Project', formatProjectLine(project)) right after field('CWD', conv.cwd) (current.ts line 44); --json prints { ...conv, project } instead of conv. Create src/cli/commands/conversations/__tests__/current.test.ts mocking '../../../../lib/conversations/current.js' (resolveCurrentConversation, currentTmuxSession), '../../../../lib/projects.js' (listProjectsSync) and chalk (identity proxy, as show.test.ts does)."
+        },
+        "items": [
+          {
+            "id": "cli-current-project-line.ac1",
+            "title": "Given resolveCurrentConversation returns a conversation with projectKey edsresearch registered as EdsResearch, when running currentAction({}), stdout contains a Project line with 'EdsResearch (edsresearch) · assigned'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-current-project-line.ac2",
+            "title": "When running currentAction({ json: true }) for that conversation, the JSON has project.key === 'edsresearch' and still has name, cwd and projectKey",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-current-project-line.ac3",
+            "title": "Given resolveCurrentConversation returns null, currentAction({ json: true }) still prints { conversation: null, tmuxSession } and the human form still exits 1 with 'Could not determine the current conversation.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "header-project-chip",
+        "title": "Conversation header status line shows the project chip",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T13:53:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6385",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/projectsData.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/projectsData.origin.test.ts",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeader.tsx",
+            "src/dashboard/frontend/src/components/chat/header/ConversationStatusLine.tsx",
+            "src/dashboard/frontend/src/components/chat/header/__tests__/ConversationStatusLine.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/header/__tests__/ConversationStatusLine.test.tsx src/components/CommandDeck/__tests__/projectsData.origin.test.ts",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ConversationStatusLine.test.tsx and projectsData.origin.test.ts pass",
+            "React Compiler coverage check exits 0 with no new skip",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. Add describeConversationProject(conv, registeredProjects) -> ConversationProjectChip { key, name, path, folderOutsideProject } | null to projectsData.ts (uses resolveEffectiveProjectKey; null when the key is not a registered project; folderOutsideProject false for origin 'linked' or 'vault'). In ConversationHeader.tsx read ['registered-projects'] with useQuery(fetchRegisteredProjects, staleTime 60000) and compute the three-state value: `Array.isArray(registered) ? describeConversationProject(conversation, registered) : undefined`; pass project={…} to ConversationStatusLine (keep the status line hook-free: its test renders without a QueryClientProvider). In ConversationStatusLine.tsx add prop project?: ConversationProjectChip | null with no default: undefined renders no project part; null renders a muted 'No project'; a chip renders, after ConversationMachineChip and before the folder, a Sep plus a non-button span data-testid='conversation-project' with <ProjectMark size='sm' …/> and the name. Put describeConversationProject tests in the CI-listed src/dashboard/frontend/src/components/CommandDeck/__tests__/projectsData.origin.test.ts (CommandDeck/projectsData.test.ts is not in scripts/frontend-test-subset.txt)."
+        },
+        "items": [
+          {
+            "id": "header-project-chip.ac1",
+            "title": "Given project={ key: 'eds', name: 'EdsResearch', path: '/home/eltmon/Projects/eds', folderOutsideProject: false }, ConversationStatusLine renders text where 'Working' precedes 'EdsResearch' which precedes '~/Projects/dfai', and the chip element is not a button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-project-chip.ac2",
+            "title": "Given project={null}, ConversationStatusLine renders 'No project' in the [data-testid=conversation-project] element before the folder; given no project prop (projects not loaded), it renders no [data-testid=conversation-project] element, and the existing status line tests pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-project-chip.ac3",
+            "title": "describeConversationProject returns the override's project over a cwd match, returns null for an unregistered key, and returns folderOutsideProject false for a conversation with origin 'linked'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-project-chip.ac4",
+            "title": "In an isolated Playwright browser profile, after `pan conversations move <name> <project>` on an open no-project conversation, the header renders the project's name within 10 seconds without a page reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "header-folder-outside-hint",
+        "title": "Header shows 'folder outside project' when the cwd is outside the project",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T13:53:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6385",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/header/ConversationStatusLine.tsx",
+            "src/dashboard/frontend/src/components/chat/header/__tests__/ConversationStatusLine.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/header/__tests__/ConversationStatusLine.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "ConversationStatusLine.test.tsx passes including the folder-outside cases",
+            "React Compiler coverage check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6. In ConversationStatusLine.tsx, right after the folder part (button or span), when project?.folderOutsideProject render a Sep plus <span className='text-muted-foreground' data-testid='conversation-folder-outside-project' title={`The folder ${cwd} is outside ${project.name} (${project.path}). The agent does not load that project's instruction files, such as CLAUDE.md.`}>folder outside project</span>. Add tests for both states."
+        },
+        "items": [
+          {
+            "id": "header-folder-outside-hint.ac1",
+            "title": "Given a project chip with folderOutsideProject true, the status line renders 'folder outside project' after '~/Projects/dfai' and its title attribute contains both '/home/eltmon/Projects/dfai' and the project path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-folder-outside-hint.ac2",
+            "title": "Given folderOutsideProject false or no project, the status line renders no [data-testid=conversation-folder-outside-project] element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "crumb-follows-conversation-project",
+        "title": "Top-bar crumb names the active conversation's project",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-10T13:53:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6385",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/App/topbar/Breadcrumb.tsx",
+            "src/dashboard/frontend/src/App/topbar/Breadcrumb.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App/topbar/Breadcrumb.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "Breadcrumb.test.tsx passes including the new conversation-pane cases",
+            "React Compiler coverage check exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7. In Breadcrumb.tsx add useConversationCrumbProject(conversationId): reads ['conversations'] (fetchConversations from components/CommandDeck/ConversationList, refetchInterval 10000) and ['registered-projects'] (fetchRegisteredProjects); returns undefined when there is no id, the conversations list or the registered-projects list has no array data, or the conversation is not in the list, else the effective registered project's name (name || key) or NO_PROJECT_LABEL. In DeckCrumb, call it with activePane.conversationId only when activePane.paneType === 'agent', and render conversationProject ?? the existing deck label. AllProjectsCrumb is unchanged. Update the file's header comment with the new rule. Add the PRD's four test cases to Breadcrumb.test.tsx (seed ['conversations'] with setQueryData)."
+        },
+        "items": [
+          {
+            "id": "crumb-follows-conversation-project.ac1",
+            "title": "Given the No-project deck with an active agent pane { label: 'New conversation', conversationId: 'c-moved' } and a conversation c-moved with projectKey 'od-registry', the crumb renders text 'overdeck/New conversation'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "crumb-follows-conversation-project.ac2",
+            "title": "Given the od-registry deck with an agent pane whose conversation has projectKey null and cwd /tmp/x, the crumb renders 'No project/<pane label>'; given an agent pane whose conversation is not in the list, it renders 'overdeck/<pane label>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "crumb-follows-conversation-project.ac3",
+            "title": "When running the existing Breadcrumb tests unchanged, each passes: a terminal pane on the No-project deck renders 'No project/Terminal' and the All projects deck renders its existing strings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "crumb-follows-conversation-project.ac4",
+            "title": "Given an isolated Playwright browser profile with a conversation open on the No-project deck, when `pan conversations move <name> <project>` runs, then within 10 seconds and without a reload the crumb renders the project name as its first segment instead of 'No project'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "crumb-follows-conversation-project.ac5",
+            "title": "Given the No-project deck with the moved conversation's agent pane active but ['registered-projects'] not loaded (fetch rejects), the crumb renders 'No project/New conversation' (falls back to the deck label)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-project-display",
+        "title": "Document the project chip, folder hint, crumb rule and CLI Project line",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T13:53:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6385",
+          "requiresInspection": false,
+          "files_scope": [
+            "features/conversations.mdx",
+            "features/mission-control.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "sync-sources/skills/pan-conversations/SKILL.md",
+            "changelog.d/pan-6385.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'folder outside project' features/conversations.mdx sync-sources/skills/pan-conversations/SKILL.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0 with changelog.d/pan-6385.md present",
+            "grep finds 'folder outside project' in both files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-8 with its exact wording. features/conversations.mdx: in the status-line paragraph (starts 'The second row is the status line', near line 60) insert the project (mark and name, or No project) after the machine and before the folder, and add the 'folder outside project' sentence. features/mission-control.mdx: after the top-bar sentence near line 12, add that on a project or No-project deck the top bar reads the project and the open tab's label, and for a conversation tab the project is that conversation's project. docs/DASHBOARD-ARCHITECTURE.md: extend the Crumb list item (near line 2762) with the conversation-pane rule. SKILL.md: in the show and current notes, describe the Project line format and the --json project (and show's projectKey) fields. Create changelog.d/pan-6385.md with the PRD's '#### Fixed' entry."
+        },
+        "items": [
+          {
+            "id": "docs-project-display.ac1",
+            "title": "features/conversations.mdx's status-line paragraph lists the project between the machine and the folder and contains the phrase 'folder outside project'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-project-display.ac2",
+            "title": "features/mission-control.mdx and the Crumb item in docs/DASHBOARD-ARCHITECTURE.md each state that a conversation tab's crumb shows that conversation's project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-project-display.ac3",
+            "title": "sync-sources/skills/pan-conversations/SKILL.md contains, in both the show and current notes, the 'Project' line format and the --json 'project' field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-project-display.ac4",
+            "title": "changelog.d/pan-6385.md exists with a single '#### Fixed' section linking issue #6385, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "effective-project-resolver",
+        "to": "cli-show-project-line",
+        "type": "blocks"
+      },
+      {
+        "from": "effective-project-resolver",
+        "to": "cli-current-project-line",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-show-accepts-name",
+        "to": "cli-show-project-line",
+        "type": "blocks"
+      },
+      {
+        "from": "header-project-chip",
+        "to": "header-folder-outside-hint",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-show-accepts-name",
+        "to": "docs-project-display",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PrdBody, PrdViewer } from './PrdViewer';
 
 vi.mock('./chat/ChatMarkdown', () => ({
-  ChatMarkdown: ({ text, issueId }: { text: string; issueId: string }) => (
-    <article data-testid="chat-markdown" data-issue-id={issueId}>{text}</article>
+  ChatMarkdown: ({ text, issueId, variant }: { text: string; issueId: string; variant?: string }) => (
+    <article data-testid="chat-markdown" data-issue-id={issueId} data-variant={variant}>{text}</article>
   ),
 }));
 
@@ -41,6 +41,7 @@ describe('PrdViewer', () => {
     const markdown = await screen.findByTestId('chat-markdown');
     expect(markdown).toHaveTextContent('# Artifact viewers');
     expect(markdown).toHaveAttribute('data-issue-id', 'PAN-3231');
+    expect(markdown).toHaveAttribute('data-variant', 'document');
     expect(screen.getByText('/state/overdeck/drafts/pan-3231.md')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('/api/issues/PAN-3231/prd');
   });
@@ -82,6 +83,7 @@ describe('PrdViewer', () => {
 
     const markdown = await screen.findByTestId('chat-markdown');
     expect(markdown).toHaveTextContent('# Artifact viewers');
+    expect(markdown).toHaveAttribute('data-variant', 'document');
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

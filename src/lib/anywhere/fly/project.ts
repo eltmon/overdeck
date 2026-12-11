@@ -19,6 +19,7 @@
 import type { ProjectConfig } from '../../projects.js';
 import { getProjectSync } from '../../projects.js';
 import type { FlyApiClient, FlyExecResult } from '../../remote/fly-api.js';
+import { AGENT_GIT_IDENTITY } from '../agent-git-identity.js';
 import { detached, FlyMachineError, loadFlyApi, pollUntil } from './provision.js';
 
 const PROJECT_LOG = '/tmp/pan-project.log';
@@ -31,8 +32,6 @@ const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const PROJECT_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const ISSUE_PREFIX_RE = /^[A-Za-z][A-Za-z0-9]*$/;
 const ISSUE_ID_RE = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
-/** The git identity of a remote work agent (`remote-workspace.ts`). */
-const AGENT_GIT_IDENTITY = 'git config user.email "panopticon-agent[bot]@users.noreply.github.com" && git config user.name "panopticon-agent[bot]"';
 
 export interface FlyProjectDeps {
   api: Pick<FlyApiClient, 'execCommand'>;
