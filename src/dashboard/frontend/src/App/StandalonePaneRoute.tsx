@@ -14,7 +14,7 @@
  * PaneWindowInbox must never render here: it would load dashboard decks into
  * this window's store and persist them (NFR-2).
  */
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { toast, Toaster } from 'sonner';
 import { EventRouter } from '../components/EventRouter';
 import { NewBuildBanner } from '../components/NewBuildBanner';
@@ -26,8 +26,14 @@ import type { StageContext } from '../components/Stage/types';
 import { getPaneWindowLink, type PaneWindowLink } from '../components/Stage/paneWindows/link';
 import { paneSpecOf, paneWindowLock, popoutDeckKey } from '../components/Stage/paneWindows/messages';
 import { paneHasUnsavedText } from '../components/Stage/paneWindows/openPaneWindow';
+import { needsDeckData } from '../components/Stage/paneWindows/poppable';
 import { useCodexAutoRetry } from '../hooks/useCodexAutoRetry';
 import { flushPanesPersistence, readStoredPane, usePanesStore, type WorkspacePane } from '../lib/panesStore';
+
+// Home, issue and pipeline agent tabs need the deck's data (PAN-6404); other pane windows never load it.
+const PaneWindowDeckBody = lazy(() =>
+  import('../components/Stage/paneWindows/PaneWindowDeckBody').then((m) => ({ default: m.PaneWindowDeckBody })),
+);
 
 const MESSAGE_CLASS = 'flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground';
 
@@ -46,11 +52,13 @@ function seedPopoutDeck(deckKey: string, paneId: string): boolean {
   // D2: a crashed pane window may have left its copy; always start from the dashboard's spec.
   clearPopoutStorage(popoutDeck);
   const origin = readStoredPane(deckKey, paneId);
-  if (!origin || origin.paneType === 'home') return false;
+  if (!origin) return false;
+  // A Home tab is the deck's Home itself (PAN-6404); any other tab gets a Home beside it.
   const home: WorkspacePane = { paneId: `${paneId}-home`, paneType: 'home', label: 'Home', createdAt: origin.createdAt, isPermanent: true };
+  const panes = origin.paneType === 'home' ? [origin] : [home, origin];
   // Verbatim, same pane id, no addPane: addPane would regroup a floating browser pane.
   usePanesStore.setState((s) => ({
-    panesByWorkspace: { ...s.panesByWorkspace, [popoutDeck]: [home, origin] },
+    panesByWorkspace: { ...s.panesByWorkspace, [popoutDeck]: panes },
     activePaneByWorkspace: { ...s.activePaneByWorkspace, [popoutDeck]: paneId },
   }));
   return true;
@@ -253,7 +261,15 @@ function PaneWindow({ deckKey, paneId, scroll }: { deckKey: string; paneId: stri
         </button>
       </div>
       <StageDeckProvider value={deck}>
-        <div className="relative min-h-0 flex-1">{renderPane(local, ctx)}</div>
+        <div className="relative min-h-0 flex-1">
+          {needsDeckData(local) ? (
+            <Suspense fallback={null}>
+              <PaneWindowDeckBody pane={local} deckKey={deckKey} ctx={ctx} post={link.post} />
+            </Suspense>
+          ) : (
+            renderPane(local, ctx)
+          )}
+        </div>
         <BrowserFloatingPlayer deckKey={popoutDeck} />
       </StageDeckProvider>
       <Toaster />

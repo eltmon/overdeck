@@ -20,6 +20,13 @@ vi.mock('../../components/Stage/renderPane', () => ({
   renderPane: (pane: WorkspacePane) => <div data-testid="pane-body">{pane.label}</div>,
 }));
 vi.mock('../../components/Stage/paneWindows/PaneWindowInbox', () => ({ PaneWindowInbox: inboxSpy }));
+vi.mock('../../components/Stage/paneWindows/PaneWindowDeckBody', () => ({
+  PaneWindowDeckBody: ({ pane, deckKey }: { pane: WorkspacePane; deckKey: string }) => (
+    <div data-testid="deck-body" data-deck={deckKey}>
+      {pane.label}
+    </div>
+  ),
+}));
 
 import { StandalonePaneRoute } from '../StandalonePaneRoute';
 import { flushPanesPersistence, usePanesStore } from '../../lib/panesStore';
@@ -237,5 +244,30 @@ describe('StandalonePaneRoute (PAN-6387)', () => {
     expect(localStorage.getItem('pan-panes:popout:p1')).toBeNull();
     expect(localStorage.getItem('pan-active-pane:popout:p1')).toBeNull();
     expect(localStorage.getItem('pan-panes:proj')).toBe(SEEDED);
+  });
+});
+
+describe('StandalonePaneRoute deck-data tabs (PAN-6404)', () => {
+  it('a Home tab seeds the private deck with that pane alone and renders the deck body', async () => {
+    localStorage.setItem('pan-panes:proj', JSON.stringify([{ paneId: 'p1', paneType: 'home', label: 'Home', createdAt: 1, isPermanent: true }]));
+    await renderRoute();
+    expect(popoutPanes().map((p) => p.paneId)).toEqual(['p1']);
+    const body = await screen.findByTestId('deck-body');
+    expect(body.textContent).toBe('Home');
+    expect(body.dataset.deck).toBe('proj');
+    expect(screen.queryByTestId('pane-body')).toBeNull();
+  });
+
+  it('an issue tab renders the deck body', async () => {
+    localStorage.setItem('pan-panes:proj', JSON.stringify([HOME, { paneId: 'p1', paneType: 'issue', label: 'PAN-1', createdAt: 2, issueId: 'PAN-1' }]));
+    await renderRoute();
+    expect((await screen.findByTestId('deck-body')).textContent).toBe('PAN-1');
+    expect(screen.queryByTestId('pane-body')).toBeNull();
+  });
+
+  it('a code tab still renders through renderPane', async () => {
+    await renderRoute();
+    expect(screen.getByTestId('pane-body').textContent).toBe('overview.md');
+    expect(screen.queryByTestId('deck-body')).toBeNull();
   });
 });
