@@ -177,7 +177,7 @@ describe('canUseHarness', () => {
 
   // GPT-6 Sol/Luna publish API pricing and report supported_in_api true in the
   // Codex catalog, so (like gpt-6-astra) they are NOT subscription-only.
-  it.each(['gpt-6-sol', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol'] as const)(
+  it.each(['gpt-6-sol', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.3-astra'] as const)(
     'allows %s + api-key on the codex harness (published API model)',
     (model) => {
       expect(canUseHarness('codex', model, 'api-key')).toEqual({ allowed: true })
@@ -416,5 +416,17 @@ describe('codex model client-version floor (PAN-4363)', () => {
   it.each(['gpt-6.2-astra', 'gpt-6.2-sol'] as const)('allows %s at 0.170.0 and with api-key at any version (PAN-5522)', (model) => {
     expect(canUseHarness('codex', model, 'subscription', { codexCliVersion: '0.170.0' })).toEqual({ allowed: true })
     expect(canUseHarness('codex', model, 'api-key', { codexCliVersion: '0.153.4' })).toEqual({ allowed: true })
+  })
+
+  it('blocks gpt-6.3-astra under ChatGPT sign-in below 0.177.1 (PAN-6432)', () => {
+    const decision = canUseHarness('codex', 'gpt-6.3-astra', 'subscription', { codexCliVersion: '0.177.0' })
+    expect(decision.allowed).toBe(false)
+    expect(decision.reason).toContain('0.177.1')
+    expect(decision.reason).toContain('npm install -g @openai/codex')
+  })
+
+  it('allows gpt-6.3-astra at 0.177.1 and with api-key at any version (PAN-6432)', () => {
+    expect(canUseHarness('codex', 'gpt-6.3-astra', 'subscription', { codexCliVersion: '0.177.1' })).toEqual({ allowed: true })
+    expect(canUseHarness('codex', 'gpt-6.3-astra', 'api-key', { codexCliVersion: '0.153.4' })).toEqual({ allowed: true })
   })
 })

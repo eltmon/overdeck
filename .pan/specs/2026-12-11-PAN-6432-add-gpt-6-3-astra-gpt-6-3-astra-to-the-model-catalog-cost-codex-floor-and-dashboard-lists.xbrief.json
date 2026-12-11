@@ -1,0 +1,471 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-11T22:13:19Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6432: Add GPT-6.3 Astra (gpt-6.3-astra) to the model catalog, cost, Codex floor and dashboard lists",
+    "updated": "2026-12-11T22:17:25.675Z"
+  },
+  "plan": {
+    "id": "pan-6432",
+    "title": "Add GPT-6.3 Astra (gpt-6.3-astra) to the model catalog, cost, Codex floor and dashboard lists",
+    "status": "running",
+    "uid": "c4815ee2-65a7-4629-9e61-84b974c6222c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-11T22:13:19Z",
+    "updated": "2026-12-11T22:17:25.675Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6432",
+        "label": "PAN-6432",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/5530",
+        "label": "PAN-5522 precedent PR",
+        "type": "pull_request"
+      }
+    ],
+    "tags": [
+      "models",
+      "openai",
+      "codex",
+      "cost",
+      "catalog"
+    ],
+    "narratives": {
+      "Problem": "OpenAI released GPT-6.3 Astra (gpt-6.3-astra) on 2026-12-11. The Overdeck catalog stops at GPT-6.2 Astra, so the model cannot be picked in Settings, the model picker or role routing, it has no price, and Codex launches get no client-version floor check.",
+      "Proposal": "Replay the PAN-5522 diff for one model: capability entry (272K pin, efforts low..max, frontier, gpt-6.2-astra skills), every catalog/fallback/provider/settings list with gpt-6.3-astra first in the OpenAI order, a $8/$0.40/$40 cost row, Codex floor 0.177.1 (measured during planning), dashboard catalog/picker/friendly-name entries, docs and changelog, and a rebuilt cost hook bundle. CLIProxy 8.0.71 does not serve the model (measured), so the CLIProxy route is unchanged; the claude-code policy still pins 272K through the capability fallthrough.",
+      "NonGoals": "- No ultra or persistent effort levels\n- No [372k] variant and no modeling of the tier above 272K\n- No change to GPT_56_MODELS, CLIPROXY_RELEASE_VERSION or src/lib/cliproxy.ts comments (a CLIProxy pin bump is a separate issue)\n- No default model, tier model, preset, role routing or harness routing change\n- No maxOutputTokens value\n- No edit to changelog.mdx"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Codex floor for gpt-6.3-astra is 0.177.1",
+        "rationale": "Measured during planning: npx @openai/codex@<v> debug models on 0.175.0, 0.176.0, 0.176.1 and 0.177.0 does not list gpt-6.3-astra; 0.177.1 does. This is the issue's checkpoint 1 rule (oldest version that lists it), and it equals the issue's fallback."
+      },
+      {
+        "summary": "Leave GPT_56_MODELS and the CLIProxy pin and comments unchanged",
+        "rationale": "Measured during planning: CLIProxy 8.0.71 GET /v1/models omits gpt-6.3-astra and POST /v1/messages answers \"unknown provider for model gpt-6.3-astra\". The issue's checkpoint 2 says to leave them unchanged in that case. The claude-code context policy still resolves to 272K through the capability fallthrough, as for gpt-6-rosalind and gpt-6-astra-law."
+      },
+      {
+        "summary": "Assert pricing only in tests/lib/cost.test.ts, not in model-capabilities.test.ts",
+        "rationale": "Keeps catalog-entries and cost-row independent so they can run in parallel; the PAN-5522 combined assertion would create a false dependency."
+      },
+      {
+        "summary": "Include app-server-manager.test.ts and runtimes codex.test.ts although the issue AC list omits them",
+        "rationale": "The PAN-5522 precedent touched both for the same floor and Codex-home behavior; the issue says to follow that diff file for file."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Adding a model id is one inseparable change: the same id must land in every catalog, routing, pricing, floor, frontend and docs list at once, or the model is half-registered (pickable but unpriced, or priced but unroutable). The diff is about 120 lines spread thinly across 27 files, mirroring PAN-5522 (28 files, same justification). The generated hook bundle adds one file and one subsystem because it must be rebuilt in the same PR.",
+      "canonicalFilename": "2026-12-11-PAN-6432-add-gpt-6-3-astra-gpt-6-3-astra-to-the-model-catalog-cost-codex-floor-and-dashboard-lists.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "catalog-entries",
+        "title": "Register gpt-6.3-astra in the capability, class, fallback, provider, settings and settings-catalog tables",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-11T22:13:19Z",
+        "metadata": {
+          "issueLabel": "pan-6432",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "files_scope": [
+            "src/lib/model-capability-additions.ts",
+            "src/lib/model-capability-class.ts",
+            "src/lib/model-fallback.ts",
+            "src/lib/providers.ts",
+            "src/lib/settings.ts",
+            "src/lib/settings-model-catalog.ts",
+            "src/dashboard/server/routes/settings.ts",
+            "src/lib/__tests__/model-capabilities.test.ts",
+            "src/lib/__tests__/model-catalog-audit.test.ts",
+            "src/lib/__tests__/settings-model-catalog.test.ts",
+            "tests/lib/model-fallback.test.ts",
+            "tests/lib/settings.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/model-capabilities.test.ts src/lib/__tests__/model-catalog-audit.test.ts src/lib/__tests__/settings-model-catalog.test.ts src/lib/__tests__/model-capability-class.test.ts tests/lib/model-fallback.test.ts tests/lib/settings.test.ts",
+            "npm run typecheck",
+            "git diff --exit-code origin/main...HEAD -- src/lib/agents/provider-env.ts src/lib/cliproxy.ts src/lib/model-presets/presets.ts"
+          ],
+          "expected_outputs": [
+            "all six named vitest files pass",
+            "typecheck completes without errors",
+            "git diff exits 0 (no change to provider-env.ts, cliproxy.ts or presets.ts)"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/pan-6432.md work item 1 exactly. Add the gpt-6.3-astra capability entry (display name GPT-6.3 Astra, cost 24, contextWindow CLIPROXY_GPT56_CONTEXT_WINDOW, efforts low..max, minTier plus, skills copied from gpt-6.2-astra) above the GPT-6.2 block in model-capability-additions.ts; the frontier class row; MODEL_PROVIDERS, FALLBACK_MAP (claude-sonnet-5-5) and MODEL_TIER_RANK (3) rows; append to PROVIDERS.openai.models and the settings openaiModels list; prepend to the getProviderForModel OpenAI list and the OpenAIModel union; renumber openaiOrder with gpt-6.3-astra at 0; add the MODEL_API_IDS pair at the start of the existing line 69 of routes/settings.ts (no new line, the file is over the size ceiling). Update the tests listed in the PRD (counts 25->26, 49->50, 28->29; slice(0,7)->slice(0,8)). Do not touch provider-env.ts, cliproxy.ts, tierModels or presets. Commit with trailer Item: catalog-entries."
+        },
+        "items": [
+          {
+            "id": "catalog-entries.ac1",
+            "title": "Given the change, when model-capabilities.test.ts runs, then MODEL_CAPABILITIES[\"gpt-6.3-astra\"] returns displayName \"GPT-6.3 Astra\", costPer1MTokens 24, contextWindow 272000, effortLevels exactly [low, medium, high, xhigh, max] and the gpt-6.2-astra skills object",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catalog-entries.ac2",
+            "title": "getClaudeCodeContextPolicyForModel(\"gpt-6.3-astra\") returns autoCompactWindow 272000 and maxContextTokens 272000 through the capability fallthrough, asserted by the \"feeds the same window\" it.each row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catalog-entries.ac3",
+            "title": "getAvailableModelsApi sorts gpt-6.3-astra first in the OpenAI list, so settings-model-catalog.test.ts passes with slice(0, 8) starting gpt-6.3-astra, gpt-6.2-astra, gpt-6.2-sol",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catalog-entries.ac4",
+            "title": "getAvailableModels in model-fallback.ts and settings.ts returns lists that contain gpt-6.3-astra, and tests/lib/model-fallback.test.ts passes with the OpenAI counts raised by exactly one (26, 50, 29)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catalog-entries.ac5",
+            "title": "git diff --exit-code origin/main...HEAD on src/lib/agents/provider-env.ts, src/lib/cliproxy.ts and src/lib/model-presets/presets.ts returns no changes, and the branch adds no lines to src/dashboard/server/routes/settings.ts (git diff --numstat origin/main...HEAD shows equal added and deleted counts for it)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cost-row",
+        "title": "Price gpt-6.3-astra at $8 / $0.40 cached / $40 per 1M in getPricing",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-11T22:13:19Z",
+        "metadata": {
+          "issueLabel": "pan-6432",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "traces": [
+            "FR-3"
+          ],
+          "files_scope": [
+            "src/lib/cost.ts",
+            "tests/lib/cost.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/lib/cost.test.ts"
+          ],
+          "expected_outputs": [
+            "tests/lib/cost.test.ts passes including the new PAN-6432 case"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 2. Insert the gpt-6.3-astra DEFAULT_PRICING row (inputPer1k 0.008, outputPer1k 0.040, cacheReadPer1k 0.0004, currency USD) with its source comment above the gpt-6.2 comment in src/lib/cost.ts, and add the \"prices gpt-6.3-astra at the gpt-6.2-astra rate (PAN-6432)\" test after the PAN-5522 pricing test in tests/lib/cost.test.ts. Commit with trailer Item: cost-row."
+        },
+        "items": [
+          {
+            "id": "cost-row.ac1",
+            "title": "getPricing(\"openai\", \"gpt-6.3-astra\") returns a row with model \"gpt-6.3-astra\", inputPer1k 0.008, cacheReadPer1k 0.0004 and outputPer1k 0.040",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-row.ac2",
+            "title": "getPricing(\"openai\", \"gpt-6.2-astra\") still returns the gpt-6.2-astra row unchanged, so the existing PAN-5522 cost test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-floor",
+        "title": "Refuse gpt-6.3-astra on Codex below CLI 0.177.1 under ChatGPT sign-in and show a pan doctor floor row",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-11T22:13:19Z",
+        "metadata": {
+          "issueLabel": "pan-6432",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "traces": [
+            "FR-4"
+          ],
+          "files_scope": [
+            "src/lib/codex/model-floors.ts",
+            "src/lib/__tests__/harness-policy.test.ts",
+            "src/lib/codex/__tests__/app-server-manager.test.ts",
+            "src/lib/runtimes/__tests__/codex.test.ts",
+            "tests/unit/cli/doctor-codex-models.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/harness-policy.test.ts src/lib/codex/__tests__/app-server-manager.test.ts src/lib/runtimes/__tests__/codex.test.ts tests/unit/cli/doctor-codex-models.test.ts"
+          ],
+          "expected_outputs": [
+            "all four named vitest files pass"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 3. Add \"gpt-6.3-astra\": \"0.177.1\" to CODEX_MODEL_MINIMUM_VERSIONS and record the planning measurement in the header comment (0.175.0, 0.176.0, 0.176.1 and 0.177.0 do not list it; 0.177.1 does). Do not re-probe; the floor is decided. Update the four test files as the PRD lists (doctor row count 6->7, at-or-above readVersion 0.170.0->0.177.1, new block/allow harness-policy tests at 0.177.0/0.177.1). Commit with trailer Item: codex-floor."
+        },
+        "items": [
+          {
+            "id": "codex-floor.ac1",
+            "title": "canUseHarness(\"codex\", \"gpt-6.3-astra\", \"subscription\", { codexCliVersion: \"0.177.0\" }) returns allowed false with a reason that contains \"0.177.1\" and \"npm install -g @openai/codex\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-floor.ac2",
+            "title": "canUseHarness returns { allowed: true } for gpt-6.3-astra at codexCliVersion 0.177.1 under subscription and at 0.153.4 under api-key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-floor.ac3",
+            "title": "checkCodexModelFloors returns 7 rows, warns for gpt-6.3-astra at 0.153.4 with a message containing 0.177.1, and marks every row ok at 0.177.1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-floor.ac4",
+            "title": "codexModelMinimumVersion(\"gpt-6.3-astra\") returns \"0.177.1\" and initCodexHome writes model_context_window 272000 for gpt-6.3-astra at effort high",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-lists",
+        "title": "Show GPT-6.3 Astra first in the dashboard Settings catalog, chat model picker and friendly names",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-11T22:13:19Z",
+        "metadata": {
+          "issueLabel": "pan-6432",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "traces": [
+            "FR-6"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/modelCatalog.ts",
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/lib/dashboard-utils.ts",
+            "src/dashboard/frontend/src/lib/__tests__/dashboard-utils.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/lib/__tests__/dashboard-utils.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "dashboard-utils.test.ts passes including the PAN-6432 case",
+            "typecheck completes without errors"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 4. Add the gpt-6.3-astra entry above gpt-6.2-astra in MODELS_BY_PROVIDER (modelCatalog.ts) and FALLBACK_GROUPS (ModelPicker.tsx, costDisplay formatCost(24)), add the includes(\"gpt-6.3-astra\") -> \"GPT-6.3 Astra\" branch above the gpt-6.2-astra branch in getFriendlyModelName, and add the PAN-6432 test. Descriptions must not claim CLIProxy serves the model. Commit with trailer Item: frontend-lists."
+        },
+        "items": [
+          {
+            "id": "frontend-lists.ac1",
+            "title": "getFriendlyModelName(\"gpt-6.3-astra\") returns \"GPT-6.3 Astra\" and getFriendlyModelName(\"gpt-6.2-astra\") still returns \"GPT-6.2 Astra\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-lists.ac2",
+            "title": "MODELS_BY_PROVIDER.openai.models[0] and the OpenAI FALLBACK_GROUPS models[0] each contains id gpt-6.3-astra with costPer1MTokens 24, so the Settings catalog renders GPT-6.3 Astra (272K context) first in the OpenAI group",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document GPT-6.3 Astra in harnesses.mdx, MODEL-CONTEXT-AUDIT.md and changelog.d/pan-6432.md",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-11T22:13:19Z",
+        "metadata": {
+          "issueLabel": "pan-6432",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "docs",
+          "traces": [
+            "FR-7"
+          ],
+          "files_scope": [
+            "configuration/harnesses.mdx",
+            "docs/MODEL-CONTEXT-AUDIT.md",
+            "changelog.d/pan-6432.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "git grep -n \"gpt-6.3-astra\" -- configuration/harnesses.mdx docs/MODEL-CONTEXT-AUDIT.md changelog.d/pan-6432.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "git grep prints matches in all three files"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 5 with the exact wording given there: add gpt-6.3-astra to the no-[372k] list, the Codex model family list, the newest-and-most-capable sentence (which currently names gpt-6.2-astra), a new paragraph with price, 272K pin, efforts low..max and Codex floor 0.177.1, and a CLIProxy sentence saying v8.0.71 did not list or serve it on 2026-12-11; add the Sources bullet in MODEL-CONTEXT-AUDIT.md; create changelog.d/pan-6432.md with one #### New bullet using &#36; for dollars. Never edit changelog.mdx. Commit with trailer Item: docs-changelog."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "configuration/harnesses.mdx contains gpt-6.3-astra as the newest and most capable OpenAI model and shows its $8/$0.40/$40 per 1M price, the 272K pin and Codex CLI 0.177.1 as its ChatGPT sign-in floor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "configuration/harnesses.mdx states that CLIProxy v8.0.71 did not list or serve gpt-6.3-astra on 2026-12-11, and docs/MODEL-CONTEXT-AUDIT.md records the Codex 0.175.0 to 0.177.1 probe results",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-6432.md contains exactly one #### New heading with one bullet linking #6432, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hook-bundle",
+        "title": "Rebuild the record-cost-event hook bundle so it carries the gpt-6.3-astra tables",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-11T22:13:19Z",
+        "metadata": {
+          "issueLabel": "pan-6432",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "trivial",
+          "kind": "infra",
+          "traces": [
+            "FR-8"
+          ],
+          "files_scope": [
+            "sync-sources/hooks/record-cost-event.js"
+          ],
+          "verify_commands": [
+            "npm run build:scripts",
+            "node scripts/check-hook-bundles.mjs",
+            "git grep -c \"gpt-6.3-astra\" sync-sources/hooks/record-cost-event.js",
+            "npx vitest run tests/unit/hooks/record-cost-event-bundle.test.ts"
+          ],
+          "expected_outputs": [
+            "check-hook-bundles exits 0",
+            "git grep prints a count of at least 1",
+            "record-cost-event-bundle.test.ts passes"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 6. After catalog-entries, cost-row and codex-floor are committed, run npm run build:scripts and commit the changed sync-sources/hooks/* files (expected: record-cost-event.js only). Rebuild again after any rebase or pan sync-main; never resolve a bundle conflict by hand. Commit with trailer Item: hook-bundle."
+        },
+        "items": [
+          {
+            "id": "hook-bundle.ac1",
+            "title": "node scripts/check-hook-bundles.mjs exits 0 on the branch head, so the hook-bundles contract gate passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-bundle.ac2",
+            "title": "sync-sources/hooks/record-cost-event.js contains the gpt-6.3-astra capability entry, pricing row and 0.177.1 Codex floor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "catalog-entries",
+        "to": "codex-floor",
+        "type": "blocks"
+      },
+      {
+        "from": "catalog-entries",
+        "to": "hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "cost-row",
+        "to": "hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-floor",
+        "to": "hook-bundle",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
