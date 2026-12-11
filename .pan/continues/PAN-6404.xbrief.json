@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6404",
   "created": "2026-12-11T00:07:17.338Z",
-  "updated": "2026-12-11T00:27:16.154Z",
+  "updated": "2026-12-11T00:27:22.294Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -166,6 +166,11 @@
     "path-forwarder.ac4": {
       "status": "completed",
       "doneAt": "2026-12-11T00:27:16.153Z"
+    },
+    "deck-body-home": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6404",
+      "claimedAt": "2026-12-11T00:27:22.294Z"
     }
   }
 }
