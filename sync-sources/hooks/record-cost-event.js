@@ -26692,6 +26692,14 @@ const DEFAULT_PRICING = [
 	},
 	{
 		provider: "openai",
+		model: "gpt-6.3-astra",
+		inputPer1k: .008,
+		outputPer1k: .04,
+		cacheReadPer1k: 4e-4,
+		currency: "USD"
+	},
+	{
+		provider: "openai",
 		model: "gpt-6.2-astra",
 		inputPer1k: .008,
 		outputPer1k: .04,
@@ -33019,6 +33027,35 @@ const AUDITED_MODEL_ADDITIONS = {
 		},
 		notes: "OpenAI GPT-6.1 workhorse tier (October 26, 2026), below gpt-6.1-sol in the slot gpt-5.6-terra fills for GPT-5.6. Pinned to the 272K billing tier (CLIPROXY_GPT56_CONTEXT_WINDOW) — >272K input is billed 2x in / 1.5x out for the full request (PAN-3388). No [372k] variant. 1.05M marketing context. Codex under ChatGPT sign-in needs CLI 0.159.0+. The claude-code route through CLIProxy 7.3.16 was verified on 2026-11-11 (PAN-4634)."
 	},
+	"gpt-6.3-astra": {
+		model: "gpt-6.3-astra",
+		provider: "openai",
+		displayName: "GPT-6.3 Astra",
+		costPer1MTokens: 24,
+		contextWindow: CLIPROXY_GPT56_CONTEXT_WINDOW,
+		minTier: "plus",
+		effortLevels: [
+			"low",
+			"medium",
+			"high",
+			"xhigh",
+			"max"
+		],
+		skills: {
+			"code-generation": 99,
+			"code-review": 97,
+			debugging: 98,
+			planning: 98,
+			documentation: 95,
+			testing: 96,
+			security: 95,
+			performance: 95,
+			synthesis: 97,
+			speed: 55,
+			"context-length": 95
+		},
+		notes: "OpenAI GPT-6.3 flagship (December 11, 2026), successor to gpt-6.2-astra at the same API price. Pinned to the 272K billing tier (CLIPROXY_GPT56_CONTEXT_WINDOW) (PAN-3388). No [372k] variant. Codex under ChatGPT sign-in needs CLI 0.177.1+. Not served by CLIProxy 8.0.71 (checked 2026-12-11); use the Codex harness."
+	},
 	"gpt-6.2-astra": {
 		model: "gpt-6.2-astra",
 		provider: "openai",
@@ -35191,7 +35228,8 @@ const PROVIDERS = {
 			"gpt-6-rosalind",
 			"gpt-6-astra-law",
 			"gpt-6.2-astra",
-			"gpt-6.2-sol"
+			"gpt-6.2-sol",
+			"gpt-6.3-astra"
 		],
 		tierModels: {
 			opus: "gpt-5.6-sol",
@@ -35527,6 +35565,7 @@ function getProviderForModel(modelId) {
 		"claude-haiku-4-5"
 	].includes(modelId)) return PROVIDERS.anthropic;
 	if ([
+		"gpt-6.3-astra",
 		"gpt-6.2-astra",
 		"gpt-6.2-sol",
 		"gpt-6-astra",
@@ -35658,8 +35697,9 @@ function getProviderForModel(modelId) {
 * ChatGPT login answers 400, 0.159.0 succeeds. gpt-6.1-terra (PAN-4633,
 * measured 2026-10-26): 0.158.0 with a ChatGPT login answers 400
 * model_not_found, 0.159.0 succeeds. gpt-6.2-astra and gpt-6.2-sol (PAN-5522,
-* 2026-11-18): 0.170.0 is the version verified to list both. API-key auth
-* has no floor.
+* 2026-11-18): 0.170.0 is the version verified to list both. gpt-6.3-astra
+* (PAN-6432, measured 2026-12-11): `codex debug models` on 0.175.0, 0.176.0,
+* 0.176.1 and 0.177.0 does not list it; 0.177.1 does. API-key auth has no floor.
 */
 const CODEX_MODEL_MINIMUM_VERSIONS = {
 	"gpt-6-sol": "0.156.1",
@@ -35667,7 +35707,8 @@ const CODEX_MODEL_MINIMUM_VERSIONS = {
 	"gpt-6.1-sol": "0.159.0",
 	"gpt-6.1-terra": "0.159.0",
 	"gpt-6.2-astra": "0.170.0",
-	"gpt-6.2-sol": "0.170.0"
+	"gpt-6.2-sol": "0.170.0",
+	"gpt-6.3-astra": "0.177.1"
 };
 /** Copyable Codex CLI install/upgrade command; Overdeck never runs it. */
 const CODEX_CLI_INSTALL_COMMAND = "npm install -g @openai/codex";
