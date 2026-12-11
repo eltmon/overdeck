@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6404",
   "created": "2026-12-11T00:07:17.338Z",
-  "updated": "2026-12-11T00:42:59.889Z",
+  "updated": "2026-12-11T00:43:05.895Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -210,6 +210,11 @@
     "deck-body-issue-agent.ac3": {
       "status": "completed",
       "doneAt": "2026-12-11T00:42:59.888Z"
+    },
+    "route-deck-body": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6404",
+      "claimedAt": "2026-12-11T00:43:05.894Z"
     }
   }
 }
