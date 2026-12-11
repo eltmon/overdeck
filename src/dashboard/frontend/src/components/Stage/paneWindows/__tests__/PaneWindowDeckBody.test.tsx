@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WikiRef } from '@overdeck/contracts'
 import type { WorkspacePane } from '../../../../lib/panesStore'
@@ -8,8 +9,9 @@ import { useDashboardStore } from '../../../../lib/store'
 import type { Issue } from '../../../../types'
 import type { ProjectFeature } from '../../../CommandDeck/ProjectTree/ProjectNode'
 import { useDeckDialogs } from '../../../frame/deck/useIssueSessionActions'
+import type { IssueOverviewProps } from '../../IssueOverview'
 import type { ProjectHomeProps } from '../../ProjectHome'
-import type { StageContext } from '../../types'
+import type { PaneWrapperProps, StageContext } from '../../types'
 import type { PaneWindowMessage } from '../messages'
 import { PaneWindowDeckBody } from '../PaneWindowDeckBody'
 
@@ -17,6 +19,10 @@ const mocks = vi.hoisted(() => ({
   /** false: ProjectHome is a stub that records its props; true: the real component renders. */
   realHome: false,
   homeProps: null as ProjectHomeProps | null,
+  /** false: IssueOverview is a stub that records its props; true: the real component renders. */
+  realIssue: false,
+  issueProps: null as IssueOverviewProps | null,
+  agentProps: null as PaneWrapperProps | null,
 }))
 
 vi.mock('../../../frame/deck/DeckDataHost', () => ({ DeckDataHost: () => null }))
@@ -31,6 +37,32 @@ vi.mock('../../ProjectHome', async (importOriginal) => {
     },
   }
 })
+vi.mock('../../IssueOverview', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../IssueOverview')>()
+  return {
+    ...real,
+    IssueOverview: (props: IssueOverviewProps) => {
+      if (mocks.realIssue) return <real.IssueOverview {...props} />
+      mocks.issueProps = props
+      return <div data-testid="stub-issue">{props.title}</div>
+    },
+  }
+})
+vi.mock('../../panes/AgentPane', () => ({
+  AgentPane: (props: PaneWrapperProps) => {
+    mocks.agentProps = props
+    return <div data-testid="stub-agent" />
+  },
+}))
+// The real IssueOverview's cockpit frame, as IssueOverview.test.tsx stubs it: launcher and action dock pass through.
+vi.mock('../../cockpit/IssueMissionControl', () => ({
+  IssueMissionControl: ({ launcher, actionDock }: { launcher: ReactNode; actionDock: ReactNode }) => (
+    <>
+      {launcher}
+      {actionDock}
+    </>
+  ),
+}))
 // The real Home's children that need a socket or their own queries, as in ProjectHome.test.tsx.
 vi.mock('../../../workspace/openMainWorkspace', () => ({ useOpenMainCheckout: () => ({ open: vi.fn(), opening: false }) }))
 vi.mock('../../../../lib/selectors/agentsWorking', () => ({
@@ -84,9 +116,10 @@ function installFetch() {
   vi.stubGlobal('fetch', fetchMock)
 }
 
-function mount(pane: WorkspacePane = homePane()) {
+function mount(pane: WorkspacePane = homePane(), seed?: (client: QueryClient) => void) {
   const post = vi.fn<(message: PaneWindowMessage) => void>()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  seed?.(client)
   const view = render(
     <QueryClientProvider client={client}>
       <PaneWindowDeckBody pane={pane} deckKey={DECK} ctx={ctx} post={post} />
@@ -110,6 +143,9 @@ beforeEach(() => {
   history.replaceState(null, '', '/popout/pane?deck=proj&pane=p1')
   mocks.realHome = false
   mocks.homeProps = null
+  mocks.realIssue = false
+  mocks.issueProps = null
+  mocks.agentProps = null
   useDeckDialogs.setState({ planDialogIssue: null })
   useDashboardStore.setState({ xbriefViewerIssueId: null })
   installFetch()
@@ -274,6 +310,74 @@ describe('PaneWindowDeckBody: the real Home (PAN-6404)', () => {
       { method: 'openPane', spec: { paneType: 'browser', label: 'Browser', browserOwner: { kind: 'floating' } } },
       expect.objectContaining({ method: 'openPane', spec: expect.objectContaining({ paneType: 'wiki', wikiRootId: 'project:proj' }) }),
     ])
+    expect(localStorage.getItem(`pan-panes:${DECK}`)).toBe(STORED)
+  })
+})
+
+describe('PaneWindowDeckBody: issue and pipeline agent tabs (PAN-6404)', () => {
+  function issuePane(): WorkspacePane {
+    return { paneId: 'p1', paneType: 'issue', label: 'PAN-1', createdAt: 1, issueId: 'PAN-1' } as WorkspacePane
+  }
+
+  beforeEach(() => {
+    useDashboardStore.setState({
+      issuesRaw: [{ identifier: 'PAN-1', title: 'Fix it' }],
+      agentsById: { 'agent-pan-1': { id: 'agent-pan-1', issueId: 'PAN-1' } },
+    } as unknown as Parameters<typeof useDashboardStore.setState>[0])
+  })
+
+  it('an issue tab gets its title and agent from the store', () => {
+    const { post } = mount(issuePane())
+    expect(screen.getByTestId('stub-issue').textContent).toBe('Fix it')
+    const props = mocks.issueProps!
+    expect(props).toMatchObject({ issueId: 'PAN-1', title: 'Fix it', projectName: DECK, agentId: 'agent-pan-1' })
+    act(() => props.api.openPane({ paneType: 'commits', label: 'Commits', issueId: 'PAN-1' }))
+    expect(post).toHaveBeenCalledWith({
+      kind: 'stage-api',
+      deckKey: DECK,
+      paneId: 'p1',
+      call: { method: 'openPane', spec: { paneType: 'commits', label: 'Commits', issueId: 'PAN-1' } },
+    })
+  })
+
+  it('an issue tab creates conversations through the pane window', async () => {
+    const { post } = mount(issuePane())
+    await act(async () => {
+      await mocks.issueProps!.onCreateConversation?.('claude-code')
+    })
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ kind: 'created-conversation', name: 'conv-new' }))
+  })
+
+  it('a pipeline agent tab resolves its session from the session tree', async () => {
+    const session = { sessionId: 's1', type: 'work', presence: 'active' }
+    const pane = { paneId: 'p1', paneType: 'agent', label: 'Work', createdAt: 1, agentId: 's1', issueId: 'PAN-1' } as WorkspacePane
+    mount(pane, (client) =>
+      client.setQueryData(['command-deck-projects'], [
+        { key: DECK, name: DECK, path: '/home/someone/proj', features: [{ issueId: 'PAN-1', title: 'Fix it', sessions: [session] }] },
+      ]),
+    )
+    await waitFor(() => expect(mocks.agentProps?.ctx.resolveAgentPane?.(pane)).toEqual({ session }))
+    expect(mocks.agentProps?.pane).toBe(pane)
+    expect(mocks.agentProps?.ctx.workspaceId).toBe(ctx.workspaceId)
+  })
+
+  it('a pipeline agent tab whose session is unknown resolves to nothing', () => {
+    const pane = { paneId: 'p1', paneType: 'agent', label: 'Work', createdAt: 1, agentId: 'gone' } as WorkspacePane
+    mount(pane)
+    expect(mocks.agentProps?.ctx.resolveAgentPane?.(pane)).toBeUndefined()
+  })
+
+  it("the real issue overview's Plan action posts stage-api openPane and writes no deck storage", () => {
+    mocks.realIssue = true
+    const { post } = mount(issuePane())
+    fireEvent.click(screen.getByRole('button', { name: /Actions/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Plan/ }))
+    expect(post).toHaveBeenCalledWith({
+      kind: 'stage-api',
+      deckKey: DECK,
+      paneId: 'p1',
+      call: { method: 'openPane', spec: { paneType: 'plan', label: 'Plan', issueId: 'PAN-1', agentId: 'agent-pan-1' } },
+    })
     expect(localStorage.getItem(`pan-panes:${DECK}`)).toBe(STORED)
   })
 })

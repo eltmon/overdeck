@@ -11,19 +11,25 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { toast } from 'sonner'
+import { useShallow } from 'zustand/react/shallow'
 import { newConversationProjectKey } from '../../../lib/lastProject'
 import type { WorkspacePane } from '../../../lib/panesStore'
 import { useDashboardStore } from '../../../lib/store'
 import { useAgentSetInvalidation } from '../../../lib/useAgentSetInvalidation'
+import type { Issue } from '../../../types'
 import type { ViewMode } from '../../chat/ConversationPanel'
+import { agentIdsByIssueKey, issueTitlesByKey } from '../../CommandDeck/agentIdsByIssueKey'
 import { NO_PROJECT_KEY, NO_PROJECT_LABEL } from '../../CommandDeck/projectsData'
 import { DeckDataHost } from '../../frame/deck/DeckDataHost'
 import { postNewConversation } from '../../frame/deck/postNewConversation'
 import { harnessForAgent } from '../../frame/deck/useCreateConversation'
+import { useDeckProjects } from '../../frame/deck/useDeckProjects'
 import { useIssueCosts } from '../../frame/deck/useIssueCosts'
 import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
 import { fetchConversations, useProjectScope } from '../../frame/deck/useProjectScope'
 import { wikiPaneSpec } from '../../wiki/openWikiPane'
+import { IssueOverview } from '../IssueOverview'
+import { AgentPane } from '../panes/AgentPane'
 import { ProjectHome } from '../ProjectHome'
 import type { StageApi, StageContext } from '../types'
 import type { PaneWindowMessage } from './messages'
@@ -106,7 +112,36 @@ function HomeBody({ target, api }: { target: Target; api: StageApi }) {
   )
 }
 
-export function PaneWindowDeckBody({ pane, deckKey, post }: PaneWindowDeckBodyProps) {
+/** An issue tab: the cockpit, with the title and agent the Command Deck's resolveIssue reads (fact 8). */
+function IssueBody({ target, api, issueId }: { target: Target; api: StageApi; issueId: string }) {
+  const conversations = useConversations()
+  const agentIdByIssue = useDashboardStore(useShallow((s) => agentIdsByIssueKey(s.agentsById)))
+  const issueTitles = useDashboardStore(useShallow((s) => issueTitlesByKey(s.issuesRaw as Issue[])))
+  const key = issueId.toLowerCase()
+  return (
+    <IssueOverview
+      issueId={issueId}
+      title={issueTitles[key] || issueTitles[issueId] || issueId}
+      projectName={target.deckKey}
+      agentId={agentIdByIssue[key]}
+      conversations={conversations}
+      onCreateConversation={(agentId, message, viewMode) => createIn(target, { agentId, message, viewMode })}
+      api={api}
+    />
+  )
+}
+
+/** A pipeline agent tab: its session from the live session tree, as the Command Deck's resolveSession finds it. */
+function AgentBody({ pane, ctx }: { pane: WorkspacePane; ctx: StageContext }) {
+  const { projectsWithSessions } = useDeckProjects()
+  const session = projectsWithSessions
+    .flatMap((p) => p.features)
+    .flatMap((f) => f.sessions ?? [])
+    .find((s) => s.sessionId === pane.agentId)
+  return <AgentPane pane={pane} ctx={{ ...ctx, resolveAgentPane: () => (session ? { session } : undefined) }} />
+}
+
+export function PaneWindowDeckBody({ pane, deckKey, ctx, post }: PaneWindowDeckBodyProps) {
   const queryClient = useQueryClient()
   // PAN-2893: agent spawn/stop events refetch the session tree, as on the Command Deck.
   useAgentSetInvalidation(queryClient)
@@ -142,6 +177,8 @@ export function PaneWindowDeckBody({ pane, deckKey, post }: PaneWindowDeckBodyPr
     <>
       <DeckDataHost />
       {pane.paneType === 'home' && <HomeBody target={target} api={api} />}
+      {pane.paneType === 'issue' && <IssueBody target={target} api={api} issueId={pane.issueId ?? ''} />}
+      {pane.paneType === 'agent' && <AgentBody pane={pane} ctx={ctx} />}
     </>
   )
 }
