@@ -15,12 +15,31 @@ export const RESTORABLE_PANE_TYPES: ReadonlySet<PaneType> = new Set<PaneType>([
   'code', 'editor', 'docs', 'plan', 'commits', 'wiki', 'home', 'issue', 'agent',
 ])
 
-/** The only fields kept from an untrusted spec. */
+/**
+ * The only fields kept from an untrusted spec. `isPermanent` is never read from a
+ * URL: the route derives it from the type (only a Home tab is permanent).
+ */
 export const RESTORABLE_FIELDS = [
-  'paneType', 'label', 'isPermanent', 'issueId', 'agentId', 'docFilePath', 'editorFilePath',
+  'paneType', 'label', 'issueId', 'agentId', 'docFilePath', 'editorFilePath',
   'explorerRootId', 'explorerPath', 'explorerView', 'explorerRevealSlug',
   'wikiRootId', 'wikiBasePath', 'wikiKind', 'wikiPath', 'wikiBundle',
 ] as const satisfies readonly (keyof PaneSpec)[]
+
+type RestorableField = (typeof RESTORABLE_FIELDS)[number]
+
+/** What each field must be; a value of another type is dropped. Every field not listed is a string. */
+const FIELD_RULES: Partial<Record<RestorableField, 'boolean' | readonly string[]>> = {
+  wikiBundle: 'boolean',
+  explorerView: ['edit', 'preview'],
+  wikiKind: ['karpathy', 'okf'],
+}
+
+function acceptsValue(field: RestorableField, value: unknown): boolean {
+  const rule = FIELD_RULES[field]
+  if (rule === 'boolean') return typeof value === 'boolean'
+  if (typeof value !== 'string') return false
+  return rule === undefined || rule.includes(value)
+}
 
 const MAX_STRING = 2000
 /** These read `pane.issueId`; without it a restored tab would read the popout deck's key. */
@@ -38,15 +57,11 @@ export function restorablePaneSpec(raw: unknown): PaneSpec | null {
   const { paneType, label } = raw
   if (typeof paneType !== 'string' || !RESTORABLE_PANE_TYPES.has(paneType as PaneType)) return null
   if (typeof label !== 'string') return null
-  const spec: Record<string, string | number | boolean> = {}
+  const spec: Record<string, string | boolean> = {}
   for (const field of RESTORABLE_FIELDS) {
     const value = raw[field]
-    if (typeof value === 'string') {
-      if (value.length > MAX_STRING) return null
-      spec[field] = value
-    } else if (typeof value === 'number' || typeof value === 'boolean') {
-      spec[field] = value
-    }
+    if (typeof value === 'string' && value.length > MAX_STRING) return null
+    if (acceptsValue(field, value)) spec[field] = value as string | boolean
   }
   if (paneType === 'agent' && !spec.agentId) return null
   if (NEEDS_ISSUE.has(paneType as PaneType) && !spec.issueId) return null

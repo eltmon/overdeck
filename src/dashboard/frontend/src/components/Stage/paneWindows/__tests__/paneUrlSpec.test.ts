@@ -35,7 +35,7 @@ describe('paneUrlSpec (PAN-6404 D9)', () => {
   })
 
   it('home, issue and pipeline agent specs round-trip', () => {
-    const home = { paneType: 'home', label: 'Home', isPermanent: true } as PaneSpec
+    const home = { paneType: 'home', label: 'Home' } as PaneSpec
     const issue = { paneType: 'issue', label: 'PAN-1', issueId: 'PAN-1' } as PaneSpec
     const agent = { paneType: 'agent', label: 'Work', agentId: 's1', issueId: 'PAN-1' } as PaneSpec
     expect([home, issue, agent].map(roundTrip)).toEqual([home, issue, agent])
@@ -78,6 +78,25 @@ describe('paneUrlSpec (PAN-6404 D9)', () => {
     expect(restorablePaneSpec({ paneType: 'nope', label: 'x' })).toBeNull()
     expect(restorablePaneSpec([CODE])).toBeNull()
     expect(restorablePaneSpec(null)).toBeNull()
+  })
+
+  it('isPermanent is never taken from a URL', () => {
+    expect(restorablePaneSpec({ paneType: 'issue', label: 'PAN-1', issueId: 'PAN-1', isPermanent: true })).toEqual({
+      paneType: 'issue',
+      label: 'PAN-1',
+      issueId: 'PAN-1',
+    })
+    expect(restorablePaneSpec({ paneType: 'home', label: 'Home', isPermanent: true })).not.toHaveProperty('isPermanent')
+  })
+
+  it('each field must have its own type: strings, the wikiBundle boolean and the enum values', () => {
+    expect(restorablePaneSpec({ paneType: 'issue', label: 'x', issueId: true })).toBeNull()
+    expect(restorablePaneSpec({ paneType: 'agent', label: 'x', agentId: 7 })).toBeNull()
+    const spec = restorablePaneSpec({ ...CODE, explorerView: 'raw', explorerPath: 42, wikiBundle: 'true' })
+    expect(spec).not.toHaveProperty('explorerView')
+    expect(spec).not.toHaveProperty('explorerPath')
+    expect(spec).not.toHaveProperty('wikiBundle')
+    expect(restorablePaneSpec({ ...WIKI, wikiKind: 'other' })).not.toHaveProperty('wikiKind')
   })
 
   it('bad JSON gives null', () => {
