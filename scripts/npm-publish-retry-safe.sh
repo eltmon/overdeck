@@ -84,7 +84,7 @@ if [ -z "$name" ] || [ -z "$version" ]; then
   exit 1
 fi
 
-attempts="${NPM_VISIBILITY_POLL_ATTEMPTS:-40}"
+attempts="${NPM_VISIBILITY_POLL_ATTEMPTS:-90}"
 interval="${NPM_VISIBILITY_POLL_INTERVAL_SECONDS:-30}"
 
 is_visible() {
