@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6404",
   "created": "2026-12-11T00:07:17.338Z",
-  "updated": "2026-12-11T00:23:47.282Z",
+  "updated": "2026-12-11T00:25:28.842Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,9 +120,30 @@
       "doneAt": "2026-12-11T00:23:42.434Z"
     },
     "poppable-deck-tabs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6404",
-      "claimedAt": "2026-12-11T00:23:47.282Z"
+      "claimedAt": "2026-12-11T00:23:47.282Z",
+      "doneAt": "2026-12-11T00:25:28.841Z"
+    },
+    "poppable-deck-tabs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T00:25:28.841Z"
+    },
+    "poppable-deck-tabs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T00:25:28.841Z"
+    },
+    "poppable-deck-tabs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-11T00:25:28.841Z"
+    },
+    "poppable-deck-tabs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-11T00:25:28.841Z"
+    },
+    "poppable-deck-tabs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-11T00:25:28.841Z"
     }
   }
 }
