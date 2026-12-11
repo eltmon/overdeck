@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-11T02:29:34Z · model: claude-opus-5-5 · open: 806_
+_Last sequenced: 2026-12-11T03:55:56Z · model: claude-opus-5-5 · open: 806_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -618,11 +618,11 @@ _Last sequenced: 2026-12-11T02:29:34Z · model: claude-opus-5-5 · open: 806_
 | 594 | PAN-1748 | M | medium | ok |  |  | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
 | 596 | PAN-1685 | XS | medium | ok |  |  | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
 | 599 | PAN-1657 | M | medium | ok |  |  | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
-| 599 | PAN-6404 | L | low | ok |  |  | Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts. |
+| 599 | PAN-6404 | L | low | ok |  |  | Merged via PR #6422 at 2026-12-11T03:33Z and closed out; verifying on main. Nothing left to pick up. |
 | 600 | PAN-1656 | M | medium | ok |  |  | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
-| 600 | PAN-6420 | S | low | ok |  | PAN-6404 | Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message. |
+| 600 | PAN-6420 | S | low | ok |  |  | Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message. |
 | 601 | PAN-1655 | M | medium | ok |  |  | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
-| 601 | PAN-6424 | M | low | ok |  | PAN-6404 | Dirty pane window can't follow a dashboard restart to a new origin; carry drafts across or show a clear moved state. |
+| 601 | PAN-6424 | M | low | ok |  |  | Dirty pane window can't follow a dashboard restart to a new origin; carry drafts across or show a clear moved state. |
 | 602 | PAN-1654 | XS | medium | ok |  |  | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
 | 603 | PAN-1653 | XS | medium | ok |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
 | 604 | PAN-5309 | S | low | ok |  |  | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
@@ -1141,7 +1141,7 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-11T02:29:34Z",
+  "generatedAt": "2026-12-11T03:55:56Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 806,
@@ -8983,8 +8983,8 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "score": 32,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts.",
-      "rationale": "PAN-6388 is now closed, so only PAN-6405 still gates it; rank unchanged, still just after PAN-6405.",
+      "why": "Merged via PR #6422 at 2026-12-11T03:33Z and closed out; verifying on main. Nothing left to pick up.",
+      "rationale": "PR #6422 merged and the issue was closed out after the manifest snapshot; rank kept, nothing to pick up.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -9007,11 +9007,9 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "importance": "low",
       "score": 30,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6404"
-      ],
+      "dependsOn": [],
       "why": "Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message.",
-      "rationale": "New bug found while planning PAN-6404; ranked right after PAN-6404 because the fix reuses the created-conversation message that PAN-6404 adds.",
+      "rationale": "PAN-6404 merged (PR #6422), so this follow-up is unblocked; rank unchanged as a low-importance fix.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -9034,11 +9032,9 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "importance": "low",
       "score": 28,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6404"
-      ],
+      "dependsOn": [],
       "why": "Dirty pane window can't follow a dashboard restart to a new origin; carry drafts across or show a clear moved state.",
-      "rationale": "New issue from CodeRabbit on PAN-6404's PR #6422: an edge case of the pane-window repoint PAN-6404 adds, so it ranks just after PAN-6404 and PAN-6420.",
+      "rationale": "PAN-6404 merged (PR #6422), so this follow-up is unblocked; rank unchanged as a low-importance fix.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12724,20 +12720,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
-    },
-    {
-      "from": "PAN-6404",
-      "to": "PAN-6420",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-6404",
-      "to": "PAN-6424",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.85
     },
     {
       "from": "PAN-6423",
