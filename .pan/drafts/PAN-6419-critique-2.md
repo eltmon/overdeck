@@ -1,0 +1,13 @@
+plan-digest: e0d87b8f8d929867e9e1df712b69260385e91800c97632e87610755d2d3ab006
+
+## blocks-the-design: rebase can push an unchecked bundle
+
+The PRD itself says the gate runs before rebase ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6419/.pan/drafts/PAN-6419.md), line 325). The code confirms the order: `runPreflightChecks` runs at [done.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6419/src/cli/commands/done.ts), line 360; `rebaseAndPushRepos` runs at line 393; and [rebase-helper.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6419/src/lib/rebase-helper.ts), lines 89, 178 and 230–239, fetches main, rebases, then pushes without another gate. For example, a branch can rebuild its bundle against old main and pass preflight, then rebase onto a main commit that changes another inlined contract file. The pushed bundle is stale, and CI fails on the same check this issue aims to catch. The D9 install also precedes any `bun.lock` change received during that rebase. Smallest design change: check the rebased tree after fetch/rebase and before push, running the bundle comparison whenever that rebase changes an input, with dependencies installed from the rebased lockfile. Add an acceptance case for that sequence.
+
+## sharpens-framing: install failures are misdiagnosed
+
+D5's exact hint says every `bun install --frozen-lockfile` failure means `package.json` and `bun.lock` disagree ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6419/.pan/drafts/PAN-6419.md), line 41). The same PRD says a cold offline cache can make that command fail (line 329), and the command runs `postinstall` and `prepare` scripts ([package.json](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6419/package.json), lines 175–176). In those cases, the prescribed `bun install` and lockfile commit are the wrong fix. Change the hint to prescribe lockfile regeneration only when Bun reports a lockfile mismatch; otherwise direct the agent to the command output. Update the matching test and doc text.
+
+## sharpens-framing: build guide still says CI is the only comparison
+
+The existing hook-bundle guide says the comparison is part of CI's lint job and describes only the cheaper pre-push guard ([BUILD.md](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6419/docs/BUILD.md), lines 32–36). WI-3 updates [PIPELINE-GATES.md](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6419/docs/PIPELINE-GATES.md), but leaves that main build guide stale after the new `pan done` gate ships. Add a short sentence there explaining when `pan done` runs the fresh-build comparison and how to rebuild a stale bundle.

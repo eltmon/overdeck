@@ -66,6 +66,21 @@
       ],
       "command": "npx vitest run tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
       "hint": "A new or changed messageAgent(/deliverAgentMessage(/resumeAgent( call site needs its own line added to KNOWN_CALL_SITES in tests/unit/lib/agents/delivery-no-loss-audit.test.ts (file|exact source line), with a short comment explaining the delivery/resume path. Then commit."
+    },
+    {
+      "id": "hook-bundles",
+      "description": "The committed hook bundles in sync-sources/hooks/ (record-cost-event.js and its siblings) match a fresh npm run build:scripts (scripts/check-hook-bundles.mjs)",
+      "paths": [
+        "packages/contracts/src/**",
+        "src/lib/**",
+        "sync-sources/hooks/*.ts",
+        "sync-sources/hooks/*.js",
+        "scripts/check-hook-bundles.mjs",
+        "package.json",
+        "bun.lock"
+      ],
+      "command": "export PATH=\"$HOME/.bun/bin:$PATH\" && bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs",
+      "hint": "Run npm run build:scripts and commit sync-sources/hooks/*. After a rebase or pan sync-main, rebuild again; never resolve a bundle conflict by hand. If bun install --frozen-lockfile fails, package.json and bun.lock disagree: run bun install and commit bun.lock."
     }
   ]
 }
