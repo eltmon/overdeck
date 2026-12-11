@@ -225,7 +225,7 @@ The end-user launch command is **`npx @overdeck/core`** (or `npm i -g @overdeck/
 
 ### How CI authenticates (steady state)
 
-`.github/workflows/release.yml` publishes with **npm Trusted Publishing (OIDC)** — `npm publish --provenance --access public`, with **no `NODE_AUTH_TOKEN`**. The workflow's `id-token: write` permission lets npm verify the publisher against each package's trusted-publisher config (this repo + `release.yml`). Each publish step runs `scripts/npm-publish-retry-safe.sh` (PAN-5595): it skips a version that is already visible on npm, and after a successful `npm publish` it polls npm view for up to 20 minutes (40 checks, 30 s apart) waiting for the version to become visible. It treats a `npm publish` failure containing `previously staged version` (E409) as the version already being staged, not as an error, and goes straight into that same visibility poll instead of publishing a second time.
+`.github/workflows/release.yml` publishes with **npm Trusted Publishing (OIDC)** — `npm publish --provenance --access public`, with **no `NODE_AUTH_TOKEN`**. The workflow's `id-token: write` permission lets npm verify the publisher against each package's trusted-publisher config (this repo + `release.yml`). Each publish step runs `scripts/npm-publish-retry-safe.sh` (PAN-5595, PAN-6425). If npm already lists the version, it skips the publish. After a publish it polls for up to 45 minutes (90 checks, 30 s apart) until npm both lists the version (`npm view <pkg>@<version> version dist.tarball --json`) and serves its tarball (an HTTP HEAD request to the `dist.tarball` URL succeeds). npm's automated review usually holds a new version for about 30 minutes, and the tarball can return 404 for a few minutes after `npm view` lists the version. A `npm publish` failure containing `previously staged version` (E409) means npm already holds the version: the script does not publish again and goes into the same poll.
 
 So once Trusted Publishing is configured per package, publishing is hands-off: `pan release stable` → push tag → CI publishes. No tokens, no OTP.
 
@@ -248,7 +248,9 @@ Trusted Publishing can only be configured for a package that **already exists** 
    - Organization/user: `eltmon`
    - Repository: `overdeck`
    - Workflow filename: `release.yml`
-5. **Push the tag** to produce the binaries + GitHub Release: `git push origin vX.Y.Z`. CI sees the versions already on npm, skips the publishes, and still builds the desktop binaries + GitHub Release.
+   - Check **Allow npm publish**. As observed on 2026-12-11, the form allows only `npm stage publish` by default, and `release.yml` runs `npm publish`.
+   - A new Trusted Publisher shows **Pending validation**, and npm asks for one publish through it within 48 hours. Plan the next release tag inside that window.
+5. First wait until `npm view <pkg>@X.Y.Z version` prints `X.Y.Z` for every package you bootstrapped; a manual publish also goes through npm's automated review (about 10 minutes for `@overdeck/okf@0.96.0`). **Push the tag** to produce the binaries + GitHub Release: `git push origin vX.Y.Z`. CI sees the versions already on npm, skips the publishes, and still builds the desktop binaries + GitHub Release.
 
 `@overdeck/okf` was added after the first bootstrap (PAN-6403). While npm answers E404 for the package (it has never been published), the release workflow's last step (`npm-publish-retry-safe.sh --skip-unpublished`) prints a warning and skips it; the other three packages publish as usual. The skip covers only that case: once the bootstrap publish exists, the step publishes every release, so configure its Trusted Publisher (step 4) before you push the next release tag, or that publish fails.
 
@@ -300,26 +302,30 @@ Inspect the run in GitHub Actions for `.github/workflows/release.yml`. The relea
 
 ### The npm job failed: "<pkg>@<version> is not visible on npm"
 
-The version is most likely **staged**: npm accepted it but holds it back until a maintainer approves it. A staged version is invisible to `npm view`, its tarball URL returns 404, and a second publish fails with `E409 … Cannot publish over previously staged version`. Example: `@overdeck/core@0.90.0`, run 44976899182 (PAN-5595). The job is certain only when its log shows that E409. After a clean publish, a registry delay produces the same timeout, so confirm staging before you approve anything.
+npm accepted the publish but has not made the version public. In v0.95.0 (run 48692253723) and v0.96.0 (run 48710315188) the cause was npm's **automated review**: the package's Versions tab, `https://www.npmjs.com/package/<pkg>?activeTab=versions`, showed the version as **Validating** ("Automated review hasn't finished. The version will remain unavailable until review completes."). While it validates, `npm view` finds nothing, the tarball URL returns 404, and `npm stage list` shows no entry. The review ends on its own, with no maintainer action; it took about 30 minutes for `@overdeck/core` and `@overdeck/desktop`. The job waits 45 minutes, so this failure means the review took longer than that.
 
-CI cannot check or approve staging, because OIDC trust tokens cannot run `npm stage` subcommands.
+1. Open the Versions tab. If the version shows **Validating**, wait until `npm view <pkg>@<version> version` prints the version, then re-run the failed `npm` job (`gh run rerun <run-id> --failed`). The script sees the version, skips its publish, checks the tarball, and publishes the packages after it.
+2. If the Versions tab does not show it as Validating, check whether it is **staged** for a maintainer's approval (PAN-5595: `@overdeck/core@0.90.0`, run 44976899182, where a second publish failed with `E409 … Cannot publish over previously staged version`).
 
-As an `@overdeck` maintainer (2FA, npm 11.15 or later), confirm and approve:
+   CI cannot check or approve staging, because OIDC trust tokens cannot run `npm stage` subcommands.
 
-```bash
-npm login
-npx --yes npm@11 stage list @overdeck/core      # package name only; a version spec is a usage error
-npx --yes npm@11 stage view <stage-id>          # required: check the package name and exact version
-npx --yes npm@11 stage approve <stage-id>       # prompts for 2FA
-```
+   As an `@overdeck` maintainer (2FA, npm 11.15 or later), confirm and approve:
 
-A package can have several staged versions. Approve only the stage id whose `stage view` output shows the package and exact version the job named. You can also approve under Staged Packages in your npmjs.com account settings.
+   ```bash
+   npm login
+   npx --yes npm@11 stage list @overdeck/core      # package name only; a version spec is a usage error
+   npx --yes npm@11 stage view <stage-id>          # required: check the package name and exact version
+   npx --yes npm@11 stage approve <stage-id>       # prompts for 2FA
+   ```
 
-If `stage list` shows no staged entry for that version, it is not staged. Check registry visibility (`npm view <name>@<version> version`, npm's status page) instead of approving anything, and re-run the job once the version is visible.
+   A package can have several staged versions. Approve only the stage id whose `stage view` output shows the package and exact version the job named. You can also approve under Staged Packages in your npmjs.com account settings.
+3. If `stage list` shows no staged entry and the Versions tab shows no hold, approve nothing: check npm's status page and re-run the job once `npm view` prints the version.
 
-If you approve while the job is still polling, the job continues on its own. Otherwise re-run the failed `npm` job: the script sees the version, skips it, and publishes any packages that come after it.
+Never publish the same version again, and never cut a new tag just to get around a held version.
 
-Never publish the same version again, and never cut a new tag just to get around a staged version.
+### The npm job failed: "<pkg>@<version> is listed on npm, but its tarball did not download"
+
+`npm view` can list a version a few minutes before npm serves its tarball (on 2026-12-11 `npm view @overdeck/okf@0.96.0 version` answered at 13:11 UTC and the tarball URL returned 404 until about 13:15 UTC). The script checks the tarball with an HTTP HEAD request and fails only if it never succeeds within the same 45-minute poll. Wait until `curl --head --fail <tarball-url>` succeeds, then re-run the failed job. Do not publish again.
 
 ### Manual `npm publish` returns `404 Not Found` on the `PUT`
 

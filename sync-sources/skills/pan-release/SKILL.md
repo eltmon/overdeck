@@ -76,16 +76,19 @@ version's block already exists (a retag).
    ship a patch release the same day.
 
    If the `npm` job instead failed with `::error::<pkg>@<version> is not
-   visible on npm`, the version is most likely **staged** (PAN-5595): npm
-   accepted it but holds it back until a maintainer approves it. Confirm it
-   with `npx --yes npm@11 stage list <pkg>` and
+   visible on npm`, npm most likely still holds the version in **automated
+   review** (PAN-6425): its Versions tab on npmjs.com shows **Validating**,
+   and the hold ends on its own, usually in about 30 minutes. Wait until
+   `npm view <pkg>@<version> version` prints the version, then re-run the
+   failed `npm` job (`gh run rerun <run-id> --failed`). Only if the Versions
+   tab shows no hold, check for a **staged** version (PAN-5595) with
+   `npx --yes npm@11 stage list <pkg>` and
    `npx --yes npm@11 stage view <stage-id>`, and approve only the stage id
    whose output shows that exact package and version, with
-   `npx --yes npm@11 stage approve <stage-id>` (2FA, npm 11.15 or later). You
-   can also approve under Staged Packages in your npmjs.com account settings.
-   If no staged entry for that version exists, check registry visibility
-   instead of approving. Then re-run the failed `npm` job. Never publish the
-   same version again. See `docs/RELEASING.md` for details.
+   `npx --yes npm@11 stage approve <stage-id>` (2FA, npm 11.15 or later). If
+   the job failed with `is listed on npm, but its tarball did not download`,
+   wait until the tarball URL answers, then re-run. Never publish the same
+   version again. See `docs/RELEASING.md` for details.
 
 ## What the CLI does
 
@@ -109,8 +112,9 @@ the GitHub Release with desktop binaries — automatically**. There is **no manu
 - CI authenticates via **npm Trusted Publishing (OIDC)** — the workflow's
   `id-token: write` plus a Trusted Publisher configured on each package. The
   publish steps are retry-safe (skip a package if that version already exists)
-  and wait up to 20 minutes for the version to become visible on npm, failing
-  with approval instructions if npm holds it as staged (PAN-5595).
+  and wait up to 45 minutes for npm to list the version and serve its tarball
+  (npm's automated review usually holds a new version for about 30 minutes),
+  failing with recovery instructions otherwise (PAN-5595, PAN-6425).
 - **Do NOT add `registry-url` or a `NODE_AUTH_TOKEN` to the npm job's
   `setup-node`.** `registry-url` writes a dummy `_authToken` into `.npmrc` that
   shadows OIDC and makes `npm publish` fail with a 404. (This broke the

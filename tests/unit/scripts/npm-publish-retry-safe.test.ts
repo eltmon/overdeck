@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 // already visible, treats an E409 "previously staged version" as staged
 // rather than a failure, polls npm view for visibility, and times out with
 // maintainer approval instructions when the version never becomes visible.
+// PAN-6425: the poll also requires an HTTP HEAD of the listed dist.tarball
+// URL to succeed (via a curl stub) before it treats the version as done.
 const SCRIPT_SOURCE = new URL('../../../scripts/npm-publish-retry-safe.sh', import.meta.url);
 const tempRoots: string[] = [];
 
@@ -45,8 +47,9 @@ case "$1" in
     count=$((count + 1))
     echo "$count" > "$counter_file"
     threshold="\${FAKE_NPM_VISIBLE_FROM_VIEW:-0}"
-    if [ "$threshold" -gt 0 ] && [ "$count" -ge "$threshold" ]; then
-      echo "\${FAKE_NPM_VERSION}"
+    until_count="\${FAKE_NPM_VISIBLE_UNTIL_VIEW:-0}"
+    if [ "$threshold" -gt 0 ] && [ "$count" -ge "$threshold" ] && { [ "$until_count" -le 0 ] || [ "$count" -le "$until_count" ]; }; then
+      echo '{"version":"'"\${FAKE_NPM_VERSION}"'","dist.tarball":"https://registry.npmjs.org/@overdeck/core/-/core-'"\${FAKE_NPM_VERSION}"'.tgz"}'
     fi
     exit 0
     ;;
@@ -70,6 +73,25 @@ case "$1" in
     esac
     ;;
 esac
+`;
+
+const CURL_STUB = `#!/usr/bin/env bash
+set -euo pipefail
+root="\${STUB_ROOT:?}"
+echo "curl $*" >> "$root/calls.log"
+counter_file="$root/curl-count"
+count=0
+if [ -f "$counter_file" ]; then
+  count=$(cat "$counter_file")
+fi
+count=$((count + 1))
+echo "$count" > "$counter_file"
+threshold="\${FAKE_TARBALL_OK_FROM:-1}"
+if [ "$threshold" -gt 0 ] && [ "$count" -ge "$threshold" ]; then
+  exit 0
+fi
+echo 'curl: (22) The requested URL returned error: 404' >&2
+exit 22
 `;
 
 function runScript(
@@ -110,6 +132,8 @@ function installStubNpm(root: string): void {
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, 'npm'), NPM_STUB);
   chmodSync(join(bin, 'npm'), 0o755);
+  writeFileSync(join(bin, 'curl'), CURL_STUB);
+  chmodSync(join(bin, 'curl'), 0o755);
 }
 
 function buildPkgDir(root: string): string {
@@ -215,7 +239,7 @@ describe('npm-publish-retry-safe.sh', () => {
     expect(publishCalls).toHaveLength(1);
   });
 
-  it('fails with exit 3 and the approval steps when the poll times out', () => {
+  it('fails with exit 3 and the hold steps after an E409 when the poll times out', () => {
     const root = makeRoot();
     installStubNpm(root);
     const dir = buildPkgDir(root);
@@ -226,7 +250,11 @@ describe('npm-publish-retry-safe.sh', () => {
     });
 
     expect(result.status).toBe(3);
-    expect(result.output).toContain('::error::@overdeck/core@0.90.0 is not visible on npm after 3 checks');
+    expect(result.output).toContain(
+      '::error::@overdeck/core@0.90.0 is not visible on npm after 3 checks. npm refused a second publish (E409 previously staged version)',
+    );
+    expect(result.output).toContain('"Validating"');
+    expect(result.output).toContain('https://www.npmjs.com/package/@overdeck/core?activeTab=versions');
     expect(result.output).toContain('npx --yes npm@11 stage list @overdeck/core');
     expect(result.output).toContain('npx --yes npm@11 stage view <stage-id>');
     expect(result.output).toContain('shows @overdeck/core and version 0.90.0');
@@ -234,10 +262,50 @@ describe('npm-publish-retry-safe.sh', () => {
     expect(result.output).toContain('Staged Packages in your npmjs.com account settings');
     expect(result.output).toContain('If stage list shows no staged 0.90.0');
     expect(result.output).toContain('Do not publish @overdeck/core@0.90.0 again');
-    expect(result.output).not.toContain('https://www.npmjs.com/package/');
+    expect(result.output.indexOf('activeTab=versions')).toBeLessThan(
+      result.output.indexOf('npx --yes npm@11 stage list'),
+    );
     const calls = readCallsLog(root);
     const viewCalls = calls.filter((line) => line.startsWith('view'));
     expect(viewCalls).toHaveLength(1 + 3);
+  });
+
+  it('points at automated review first when a clean publish never becomes visible', () => {
+    const root = makeRoot();
+    installStubNpm(root);
+    const dir = buildPkgDir(root);
+
+    const result = runScript(root, ['--tag', 'latest', dir], {
+      ...baseEnv(root),
+      FAKE_NPM_PUBLISH: 'ok',
+    });
+
+    expect(result.status).toBe(3);
+    expect(result.output).toContain(
+      'npm most likely still holds it in automated review, which ends on its own without a maintainer',
+    );
+    expect(result.output).not.toContain('npm refused a second publish');
+    expect(result.output.indexOf('https://www.npmjs.com/package/@overdeck/core?activeTab=versions')).toBeLessThan(
+      result.output.indexOf('npx --yes npm@11 stage list'),
+    );
+  });
+
+  it('defaults to 90 checks when NPM_VISIBILITY_POLL_ATTEMPTS is unset', { timeout: 60_000 }, () => {
+    const root = makeRoot();
+    installStubNpm(root);
+    const dir = buildPkgDir(root);
+
+    const result = runScript(root, ['--tag', 'latest', dir], {
+      ...baseEnv(root),
+      NPM_VISIBILITY_POLL_ATTEMPTS: '',
+      FAKE_NPM_PUBLISH: 'ok',
+    });
+
+    expect(result.status).toBe(3);
+    expect(result.output).toContain('is not visible on npm after 90 checks');
+    const calls = readCallsLog(root);
+    const viewCalls = calls.filter((line) => line.startsWith('view'));
+    expect(viewCalls).toHaveLength(1 + 90);
   });
 
   it('propagates a real publish error without polling', () => {
@@ -271,6 +339,115 @@ describe('npm-publish-retry-safe.sh', () => {
     expect(publishCalls).toHaveLength(1);
     expect(publishCalls[0]).toContain(tarball);
     expect(publishCalls[0]).toContain('--tag canary');
+  });
+
+  it('waits for the tarball after npm view lists the version', () => {
+    const root = makeRoot();
+    installStubNpm(root);
+    const dir = buildPkgDir(root);
+
+    const result = runScript(root, ['--tag', 'latest', dir], {
+      ...baseEnv(root),
+      FAKE_NPM_PUBLISH: 'ok',
+      FAKE_NPM_VISIBLE_FROM_VIEW: '2',
+      FAKE_TARBALL_OK_FROM: '3',
+      NPM_VISIBILITY_POLL_ATTEMPTS: '5',
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.output).toContain('is visible on npm and its tarball downloads');
+    const calls = readCallsLog(root);
+    const curlCalls = calls.filter((line) => line.startsWith('curl'));
+    expect(curlCalls).toHaveLength(3);
+    for (const call of curlCalls) {
+      expect(call).toContain('--head');
+      expect(call).toContain('https://registry.npmjs.org/@overdeck/core/-/core-0.90.0.tgz');
+    }
+    const publishCalls = calls.filter((line) => line.startsWith('publish'));
+    expect(publishCalls).toHaveLength(1);
+  });
+
+  it('skips the publish but still checks the tarball when npm already lists the version', () => {
+    const root = makeRoot();
+    installStubNpm(root);
+    const dir = buildPkgDir(root);
+
+    const result = runScript(root, ['--tag', 'latest', dir], {
+      ...baseEnv(root),
+      FAKE_NPM_VISIBLE_FROM_VIEW: '1',
+      FAKE_TARBALL_OK_FROM: '2',
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.output).toContain('already visible');
+    const calls = readCallsLog(root);
+    expect(calls.some((line) => line.startsWith('publish'))).toBe(false);
+    const curlCalls = calls.filter((line) => line.startsWith('curl'));
+    expect(curlCalls).toHaveLength(2);
+  });
+
+  it('fails with exit 3 and the tarball message when the tarball never downloads', () => {
+    const root = makeRoot();
+    installStubNpm(root);
+    const dir = buildPkgDir(root);
+
+    const result = runScript(root, ['--tag', 'latest', dir], {
+      ...baseEnv(root),
+      FAKE_NPM_PUBLISH: 'ok',
+      FAKE_NPM_VISIBLE_FROM_VIEW: '2',
+      FAKE_TARBALL_OK_FROM: '0',
+    });
+
+    expect(result.status).toBe(3);
+    expect(result.output).toContain(
+      '::error::@overdeck/core@0.90.0 is listed on npm, but its tarball did not download after 3 checks: https://registry.npmjs.org/@overdeck/core/-/core-0.90.0.tgz',
+    );
+    expect(result.output).toContain('Do not publish @overdeck/core@0.90.0 again');
+    expect(result.output).not.toContain('stage approve');
+  });
+
+  it('reads version and tarball in one npm view call', () => {
+    const root = makeRoot();
+    installStubNpm(root);
+    const dir = buildPkgDir(root);
+
+    const result = runScript(root, ['--tag', 'latest', dir], {
+      ...baseEnv(root),
+      FAKE_NPM_PUBLISH: 'ok',
+      FAKE_NPM_VISIBLE_FROM_VIEW: '2',
+      FAKE_TARBALL_OK_FROM: '3',
+      NPM_VISIBILITY_POLL_ATTEMPTS: '5',
+    });
+
+    expect(result.status).toBe(0);
+    const calls = readCallsLog(root);
+    const viewCalls = calls.filter((line) => line.startsWith('view @overdeck/core@0.90.0'));
+    expect(viewCalls.length).toBeGreaterThan(0);
+    for (const call of viewCalls) {
+      expect(call).toContain('version dist.tarball --json --prefer-online');
+    }
+  });
+
+  it('keeps the tarball timeout message after a pre-publish listing that later flaps away', () => {
+    const root = makeRoot();
+    installStubNpm(root);
+    const dir = buildPkgDir(root);
+
+    const result = runScript(root, ['--tag', 'latest', dir], {
+      ...baseEnv(root),
+      FAKE_NPM_VISIBLE_FROM_VIEW: '1',
+      FAKE_NPM_VISIBLE_UNTIL_VIEW: '1',
+    });
+
+    expect(result.status).toBe(3);
+    expect(result.output).toContain('already visible');
+    expect(result.output).toContain(
+      '::error::@overdeck/core@0.90.0 is listed on npm, but its tarball did not download after 3 checks: https://registry.npmjs.org/@overdeck/core/-/core-0.90.0.tgz',
+    );
+    expect(result.output).not.toContain('automated review');
+    expect(result.output).not.toContain('"Validating"');
+    const calls = readCallsLog(root);
+    expect(calls.some((line) => line.startsWith('publish'))).toBe(false);
   });
 
   it('exits non-zero and does not skip when the tarball package.json is malformed', () => {
