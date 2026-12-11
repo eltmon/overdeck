@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6404",
   "created": "2026-12-11T00:07:17.338Z",
-  "updated": "2026-12-11T00:51:02.032Z",
+  "updated": "2026-12-11T00:51:07.691Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -308,6 +308,11 @@
     "desktop-window-security.ac2": {
       "status": "completed",
       "doneAt": "2026-12-11T00:51:02.031Z"
+    },
+    "desktop-main-wiring": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6404",
+      "claimedAt": "2026-12-11T00:51:07.691Z"
     }
   }
 }
