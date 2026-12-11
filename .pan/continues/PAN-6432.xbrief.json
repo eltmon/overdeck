@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6432",
   "created": "2026-12-11T22:17:42.714Z",
-  "updated": "2026-12-11T22:38:15.033Z",
+  "updated": "2026-12-11T22:38:18.769Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,6 +84,11 @@
     "frontend-lists.ac2": {
       "status": "completed",
       "doneAt": "2026-12-11T22:38:15.033Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6432",
+      "claimedAt": "2026-12-11T22:38:18.769Z"
     }
   }
 }
