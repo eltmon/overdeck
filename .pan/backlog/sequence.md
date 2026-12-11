@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-11T00:18:41Z · model: claude-opus-5-5 · open: 807_
+_Last sequenced: 2026-12-11T01:36:10Z · model: claude-opus-5-5 · open: 808_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -83,6 +83,7 @@ _Last sequenced: 2026-12-11T00:18:41Z · model: claude-opus-5-5 · open: 807_
 | 18 | PAN-6242 | M | high | ok |  |  | S-A of shared MCP address: overdeck.ai sign-in for mcp.overdeck.ai without a device, verified email, single-use code. |
 | 18 | PAN-6243 | L | high | ok |  |  | S-B of shared MCP address: gateway in the MCP relay (TLS, OAuth server, forwarding over the machine tunnel, no body logs). |
 | 18 | PAN-6244 | M | high | ok |  | PAN-6237 | S-C of shared MCP address: ChatGPT/Codex directory plugin, submission kit, openWorldHint on every MCP tool. |
+| 18 | PAN-6423 | S | high | ok |  |  | pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 19 | PAN-5969 | S | high | ok |  |  | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
 | 19 | PAN-5971 | S | high | ok |  |  | heartbeat-hook appends a sessions.json line per tool call (files up to 9 MB); dedupe while keeping the restart-recovery signal. |
@@ -1127,13 +1128,13 @@ PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside P
 
 PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PAN-6237 (tool titles and hints), so rank stays at 18.
 
+### PAN-6423 (rank 18)
+
+New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.
+
 ### PAN-4544 (rank 19)
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
-
-### PAN-5969 (rank 19)
-
-New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
 
 
 <!-- machine-readable; do not hand-edit below this line -->
@@ -1142,10 +1143,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-11T00:18:41Z",
+  "generatedAt": "2026-12-11T01:36:10Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 807,
+  "openCount": 808,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -2160,6 +2161,19 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       ],
       "why": "S-C of shared MCP address: ChatGPT/Codex directory plugin, submission kit, openWorldHint on every MCP tool.",
       "rationale": "PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PAN-6237 (tool titles and hints), so rank stays at 18.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6423",
+      "rank": 18,
+      "size": "S",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only.",
+      "rationale": "New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12752,6 +12766,13 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
+    },
+    {
+      "from": "PAN-6423",
+      "to": "PAN-5079",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
     },
     {
       "from": "PAN-750",
