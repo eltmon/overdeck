@@ -29,7 +29,7 @@ import { CodePaneHeader, isMarkdownPath, type CodePaneView } from './CodePaneHea
 import { ExternalChangeBanner } from './ExternalChangeBanner'
 import { useCodePaneSave } from './useCodePaneSave'
 import { ChangedLineMarks } from './useChangedLineMarks'
-import { registerCodeEditor, takeViewState } from './view-state-registry'
+import { registerCodeEditor, takeStashedViewState, takeViewState } from './view-state-registry'
 import { isRootNotFound, StaleCodeTab } from './StaleCodeTab'
 import { readDisk, useExternalChange } from './useExternalChange'
 import { findHeadingBySlug } from '../../../lib/remarkHeadingSlugs'
@@ -172,13 +172,14 @@ function CodePaneForFile({
   // register the editor so the next switch can carry them on.
   useEffect(() => {
     if (!editor) return
-    const carried = takeViewState(key)
+    // PAN-6404 D11: a tab that just moved windows brings its view state through storage.
+    const carried = takeViewState(key) ?? takeStashedViewState(pane.paneId)
     if (carried) {
       editor.restoreViewState(carried.viewState as Parameters<CodeEditorInstance['restoreViewState']>[0])
       if (carried.focused) editor.focus()
     }
     return registerCodeEditor(key, editor)
-  }, [editor, key])
+  }, [editor, key, pane.paneId])
   // While the diff is open its modified side is the live editor.
   const diffRegistration = useRef<(() => void) | null>(null)
   useEffect(() => () => diffRegistration.current?.(), [])

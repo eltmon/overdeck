@@ -45,6 +45,44 @@ export function takeViewState(key: string): { viewState: unknown; focused: boole
   return state
 }
 
+const STASH_PREFIX = 'overdeck.pane-view-state:'
+
+/**
+ * Save the live editor's view state for a tab that is about to change windows
+ * (PAN-6404 D11). The other window reads it with takeStashedViewState; storage
+ * is shared by same-origin windows, the in-memory carry map is not.
+ */
+export function stashViewStateForPane(paneId: string, key: string): void {
+  const editor = live.get(key)?.[0]
+  if (!editor) return
+  try {
+    localStorage.setItem(STASH_PREFIX + paneId, JSON.stringify({ viewState: editor.saveViewState(), focused: editor.hasTextFocus() }))
+  } catch {
+    // Storage full or unavailable: the tab opens at the top, as before.
+  }
+}
+
+/** The stashed view state of a tab, removed on read. */
+export function takeStashedViewState(paneId: string): { viewState: unknown; focused: boolean } | undefined {
+  let raw: string | null
+  try {
+    raw = localStorage.getItem(STASH_PREFIX + paneId)
+    if (raw === null) return undefined
+    localStorage.removeItem(STASH_PREFIX + paneId)
+  } catch {
+    return undefined
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (typeof parsed !== 'object' || parsed === null || !('viewState' in parsed) || !('focused' in parsed)) return undefined
+    const { viewState, focused } = parsed as { viewState: unknown; focused: unknown }
+    if (viewState === null || viewState === undefined || typeof focused !== 'boolean') return undefined
+    return { viewState, focused }
+  } catch {
+    return undefined
+  }
+}
+
 export function resetViewStateRegistryForTests(): void {
   live.clear()
   carried.clear()

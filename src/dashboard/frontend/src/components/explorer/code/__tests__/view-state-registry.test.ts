@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { draftKey } from '../code-drafts'
-import { carryViewStates, registerCodeEditor, resetViewStateRegistryForTests, takeViewState } from '../view-state-registry'
+import {
+  carryViewStates,
+  registerCodeEditor,
+  resetViewStateRegistryForTests,
+  stashViewStateForPane,
+  takeStashedViewState,
+  takeViewState,
+} from '../view-state-registry'
 
 function editor(state: unknown, focused = false) {
   return { saveViewState: vi.fn(() => state), restoreViewState: vi.fn(), hasTextFocus: vi.fn(() => focused), focus: vi.fn() } as unknown as Parameters<typeof registerCodeEditor>[1]
@@ -40,5 +47,38 @@ describe('view-state registry (PAN-5290 C-D12)', () => {
     registerCodeEditor(draftKey('project:p', 'a.ts'), editor({ cursor: 2 }))
     carryViewStates('project:p', 'workspace:w')
     expect(takeViewState(draftKey('workspace:w', 'a.ts'))).toEqual({ viewState: { cursor: 1 }, focused: true })
+  })
+})
+
+describe('view state across windows (PAN-6404 D11)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  it('stash then take returns the view state once', () => {
+    const key = draftKey('project:p', 'docs/a.md')
+    registerCodeEditor(key, editor({ cursor: 9 }, true))
+    stashViewStateForPane('p1', key)
+    expect(localStorage.getItem('overdeck.pane-view-state:p1')).not.toBeNull()
+    expect(takeStashedViewState('p1')).toEqual({ viewState: { cursor: 9 }, focused: true })
+    expect(takeStashedViewState('p1')).toBeUndefined()
+    expect(localStorage.getItem('overdeck.pane-view-state:p1')).toBeNull()
+  })
+
+  it('take with nothing stashed is undefined', () => {
+    expect(takeStashedViewState('p1')).toBeUndefined()
+  })
+
+  it('a corrupt item is undefined and is removed', () => {
+    for (const bad of ['{not json', '"text"', '{"viewState":{"a":1}}', '{"viewState":{"a":1},"focused":"yes"}', '{"focused":true}']) {
+      localStorage.setItem('overdeck.pane-view-state:p1', bad)
+      expect(takeStashedViewState('p1')).toBeUndefined()
+      expect(localStorage.getItem('overdeck.pane-view-state:p1')).toBeNull()
+    }
+  })
+
+  it('stash with no live editor writes nothing', () => {
+    stashViewStateForPane('p1', draftKey('project:p', 'docs/a.md'))
+    expect(localStorage.getItem('overdeck.pane-view-state:p1')).toBeNull()
   })
 })
