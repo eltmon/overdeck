@@ -248,7 +248,9 @@ Trusted Publishing can only be configured for a package that **already exists** 
    - Organization/user: `eltmon`
    - Repository: `overdeck`
    - Workflow filename: `release.yml`
-5. **Push the tag** to produce the binaries + GitHub Release: `git push origin vX.Y.Z`. CI sees the versions already on npm, skips the publishes, and still builds the desktop binaries + GitHub Release.
+   - Check **Allow npm publish**. As observed on 2026-12-11, the form allows only `npm stage publish` by default, and `release.yml` runs `npm publish`.
+   - A new Trusted Publisher shows **Pending validation**, and npm asks for one publish through it within 48 hours. Plan the next release tag inside that window.
+5. First wait until `npm view <pkg>@X.Y.Z version` prints `X.Y.Z` for every package you bootstrapped; a manual publish also goes through npm's automated review (about 10 minutes for `@overdeck/okf@0.96.0`). **Push the tag** to produce the binaries + GitHub Release: `git push origin vX.Y.Z`. CI sees the versions already on npm, skips the publishes, and still builds the desktop binaries + GitHub Release.
 
 `@overdeck/okf` was added after the first bootstrap (PAN-6403). While npm answers E404 for the package (it has never been published), the release workflow's last step (`npm-publish-retry-safe.sh --skip-unpublished`) prints a warning and skips it; the other three packages publish as usual. The skip covers only that case: once the bootstrap publish exists, the step publishes every release, so configure its Trusted Publisher (step 4) before you push the next release tag, or that publish fails.
 
