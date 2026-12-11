@@ -1,0 +1,119 @@
+{
+  "version": "1",
+  "issueId": "PAN-6419",
+  "created": "2026-12-10T23:45:32.119Z",
+  "updated": "2026-12-10T23:53:24.520Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "gate-row": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6419",
+      "claimedAt": "2026-12-10T23:45:32.119Z",
+      "doneAt": "2026-12-10T23:47:59.158Z"
+    },
+    "gate-row.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T23:47:59.158Z"
+    },
+    "gate-row.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T23:47:59.158Z"
+    },
+    "gate-row.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T23:47:59.158Z"
+    },
+    "gate-row.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T23:47:59.158Z"
+    },
+    "gate-row.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T23:47:59.158Z"
+    },
+    "refusal-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6419",
+      "claimedAt": "2026-12-10T23:48:06.803Z",
+      "doneAt": "2026-12-10T23:49:54.626Z"
+    },
+    "refusal-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T23:49:54.626Z"
+    },
+    "refusal-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T23:49:54.626Z"
+    },
+    "refusal-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T23:49:54.626Z"
+    },
+    "refusal-test.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T23:49:54.626Z"
+    },
+    "refusal-test.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-10T23:49:54.626Z"
+    },
+    "docs-pipeline-gates": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6419",
+      "claimedAt": "2026-12-10T23:49:59.046Z",
+      "doneAt": "2026-12-10T23:51:23.601Z"
+    },
+    "docs-pipeline-gates.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T23:51:23.601Z"
+    },
+    "docs-pipeline-gates.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T23:51:23.601Z"
+    },
+    "docs-pipeline-gates.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T23:51:23.601Z"
+    },
+    "docs-pipeline-gates.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-10T23:51:23.601Z"
+    },
+    "pointer-comments": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6419",
+      "claimedAt": "2026-12-10T23:51:28.255Z",
+      "doneAt": "2026-12-10T23:52:35.255Z"
+    },
+    "pointer-comments.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T23:52:35.255Z"
+    },
+    "pointer-comments.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T23:52:35.255Z"
+    },
+    "pointer-comments.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-10T23:52:35.255Z"
+    },
+    "changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6419",
+      "claimedAt": "2026-12-10T23:52:42.405Z",
+      "doneAt": "2026-12-10T23:53:24.520Z"
+    },
+    "changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-10T23:53:24.520Z"
+    },
+    "changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-10T23:53:24.520Z"
+    }
+  }
+}
