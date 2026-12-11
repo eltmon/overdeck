@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-10T23:48:23Z · model: claude-opus-5-5 · open: 806_
+_Last sequenced: 2026-12-11T00:18:41Z · model: claude-opus-5-5 · open: 807_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -622,6 +622,7 @@ _Last sequenced: 2026-12-10T23:48:23Z · model: claude-opus-5-5 · open: 806_
 | 599 | PAN-1657 | M | medium | ok |  |  | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
 | 599 | PAN-6404 | L | low | ok |  | PAN-6405 | Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts. |
 | 600 | PAN-1656 | M | medium | ok |  |  | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
+| 600 | PAN-6420 | S | low | ok |  | PAN-6404 | Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message. |
 | 601 | PAN-1655 | M | medium | ok |  |  | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
 | 602 | PAN-1654 | XS | medium | ok |  |  | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
 | 603 | PAN-1653 | XS | medium | ok |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
@@ -1141,10 +1142,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-10T23:48:23Z",
+  "generatedAt": "2026-12-11T00:18:41Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 806,
+  "openCount": 807,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -9029,6 +9030,21 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "planning": "auto"
     },
     {
+      "issue": "PAN-6420",
+      "rank": 600,
+      "size": "S",
+      "importance": "low",
+      "score": 30,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6404"
+      ],
+      "why": "Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message.",
+      "rationale": "New bug found while planning PAN-6404; ranked right after PAN-6404 because the fix reuses the created-conversation message that PAN-6404 adds.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1655",
       "rank": 601,
       "size": "M",
@@ -12722,6 +12738,13 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
+    },
+    {
+      "from": "PAN-6404",
+      "to": "PAN-6420",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.8
     },
     {
       "from": "PAN-6405",
