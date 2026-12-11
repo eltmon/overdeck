@@ -61,3 +61,9 @@ Learnings in state.md: a deploy restart that lands at the same moment as a plann
 Stopped idle: nothing in flight, nothing released, and auto-pickup is off.
 
 After the stop, I ran three reloads for the Bots Together lead's merges: PAN-6363 and PAN-6364 (a6a8e90d0), PAN-6367 (033766b00) and PAN-6365 (e4a259d4b). PAN-6365 looked stuck to the lead, but it was in the merge train's normal 5-minute cooldown after its last CI check finished. Stopped idle again at tick 698.
+
+## 2026-12-10/11 — wiki and viewer set, releases 0.95.0 and 0.96.0
+
+- Shipped and deployed: PAN-6382 (PRD tab renders large docs), PAN-6386 (live output for backgrounded Bash), PAN-6389, PAN-6390, PAN-6387, PAN-6400, PAN-6388, PAN-6403, PAN-6405, PAN-6404 (the eight-issue wiki/viewer set, PRDs by a Fable 5.2 handoff), plus substrate fixes PAN-6414 (`pan show --health` no longer calls planning issues DEAD) and PAN-6419 (`pan done` refuses stale sync-sources/hooks bundles), and #6392 (currency test date time bomb).
+- Released: v0.95.0 (core/contracts/desktop on npm after operator approval of staged versions; owned by conv-20261210-b037 after the first failure) and v0.96.0 (PAN-6404; desktop staged once, re-run once; clean install prints 0.96.0).
+- Open: @overdeck/okf is not yet registered on npm; its first publish waits on the operator's npm token (conv-20261210-b037).
