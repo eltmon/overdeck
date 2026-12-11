@@ -71,7 +71,21 @@ describe('openPaneWindow (PAN-6387)', () => {
       return {} as Window
     })
     openPaneWindow('proj', codePane(), { kind: 'pane' })
-    expect(JSON.parse(stashedAtOpen ?? 'null')).toEqual({ viewState: { cursor: 5 }, focused: true })
+    expect(JSON.parse(stashedAtOpen ?? 'null')).toMatchObject({ viewState: { cursor: 5 }, focused: true })
+    unregister()
+  })
+
+  it('a blocked pop-up leaves no view-state stash behind', () => {
+    resetViewStateRegistryForTests()
+    const unregister = registerCodeEditor(draftKey('issue:PAN-1', 'docs/a.md'), {
+      saveViewState: () => ({ cursor: 5 }),
+      restoreViewState: () => {},
+      hasTextFocus: () => false,
+      focus: () => {},
+    } as unknown as Parameters<typeof registerCodeEditor>[1])
+    openSpy.mockReturnValue(null)
+    expect(openPaneWindow('proj', codePane(), { kind: 'pane' })).toBe(false)
+    expect(localStorage.getItem('overdeck.pane-view-state:p1')).toBeNull()
     unregister()
   })
 

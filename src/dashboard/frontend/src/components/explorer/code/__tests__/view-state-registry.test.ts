@@ -77,6 +77,18 @@ describe('view state across windows (PAN-6404 D11)', () => {
     }
   })
 
+  it('with a maximum age, an old stash is removed and ignored', () => {
+    const at = (savedAt?: number) =>
+      localStorage.setItem('overdeck.pane-view-state:adopt:k', JSON.stringify({ viewState: { cursor: 1 }, focused: false, savedAt }))
+    at(Date.now() - 120_000)
+    expect(takeStashedViewState('adopt:k', 60_000)).toBeUndefined()
+    expect(localStorage.getItem('overdeck.pane-view-state:adopt:k')).toBeNull()
+    at(undefined)
+    expect(takeStashedViewState('adopt:k', 60_000)).toBeUndefined()
+    at(Date.now())
+    expect(takeStashedViewState('adopt:k', 60_000)).toEqual({ viewState: { cursor: 1 }, focused: false })
+  })
+
   it('stash with no live editor writes nothing', () => {
     stashViewStateForPane('p1', draftKey('project:p', 'docs/a.md'))
     expect(localStorage.getItem('overdeck.pane-view-state:p1')).toBeNull()

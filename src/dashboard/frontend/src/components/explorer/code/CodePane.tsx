@@ -29,7 +29,7 @@ import { CodePaneHeader, isMarkdownPath, type CodePaneView } from './CodePaneHea
 import { ExternalChangeBanner } from './ExternalChangeBanner'
 import { useCodePaneSave } from './useCodePaneSave'
 import { ChangedLineMarks } from './useChangedLineMarks'
-import { registerCodeEditor, takeStashedViewState, takeViewState } from './view-state-registry'
+import { adoptedStashId, ADOPTED_STASH_MAX_AGE_MS, registerCodeEditor, takeStashedViewState, takeViewState } from './view-state-registry'
 import { isRootNotFound, StaleCodeTab } from './StaleCodeTab'
 import { readDisk, useExternalChange } from './useExternalChange'
 import { findHeadingBySlug } from '../../../lib/remarkHeadingSlugs'
@@ -173,7 +173,10 @@ function CodePaneForFile({
   useEffect(() => {
     if (!editor) return
     // PAN-6404 D11: a tab that just moved windows brings its view state through storage.
-    const carried = takeViewState(key) ?? takeStashedViewState(pane.paneId)
+    const carried =
+      takeViewState(key) ??
+      takeStashedViewState(pane.paneId) ??
+      takeStashedViewState(adoptedStashId(key), ADOPTED_STASH_MAX_AGE_MS)
     if (carried) {
       editor.restoreViewState(carried.viewState as Parameters<CodeEditorInstance['restoreViewState']>[0])
       if (carried.focused) editor.focus()

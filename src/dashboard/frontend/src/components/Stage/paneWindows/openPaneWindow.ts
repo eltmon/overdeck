@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { flushPanesPersistence, usePanesStore, type WorkspacePane } from '../../../lib/panesStore'
 import { draftKey, isDraftDirty, useCodeDrafts } from '../../explorer/code/code-drafts'
 import { readPreviewScrollRatio } from '../../explorer/code/preview-scroll'
-import { stashViewStateForPane } from '../../explorer/code/view-state-registry'
+import { adoptedStashId, stashViewStateForPane, takeStashedViewState } from '../../explorer/code/view-state-registry'
 import { isPaneDirty } from './dirtyPanes'
 import { paneWindowName } from './messages'
 import type { PaneWindowTarget } from './poppable'
@@ -16,10 +16,13 @@ export function codePaneDraftKey(pane: WorkspacePane): string | null {
   return pane.paneType === 'code' && pane.explorerRootId && pane.explorerPath ? draftKey(pane.explorerRootId, pane.explorerPath) : null
 }
 
-/** Save a code pane's cursor and scroll for the window it moves to (PAN-6404 D11). */
-export function stashCodePaneViewState(pane: WorkspacePane): void {
+/**
+ * Save a code pane's cursor and scroll for the window it moves to (PAN-6404 D11).
+ * `forAdoption`: the dashboard adopts the tab under a new pane id, so it is saved under the file's key.
+ */
+export function stashCodePaneViewState(pane: WorkspacePane, forAdoption = false): void {
   const key = codePaneDraftKey(pane)
-  if (key) stashViewStateForPane(pane.paneId, key)
+  if (key) stashViewStateForPane(forAdoption ? adoptedStashId(key) : pane.paneId, key)
 }
 
 /** The pane's text differs from disk in this window (D7, D19). */
@@ -51,6 +54,8 @@ export function openPaneWindow(deckKey: string, pane: WorkspacePane, target: Pan
   stashCodePaneViewState(pane)
   const opened = window.open(paneWindowUrl(deckKey, pane.paneId, scroll), paneWindowName(pane.paneId), PANE_WINDOW_FEATURES)
   if (opened === null) {
+    // No window will read it; a later editor of this tab must not restore it.
+    takeStashedViewState(pane.paneId)
     toast.error('The browser blocked the new window. Allow pop-ups for this site, then try again.')
     return false
   }

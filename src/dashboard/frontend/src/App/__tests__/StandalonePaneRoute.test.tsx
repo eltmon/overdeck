@@ -245,7 +245,7 @@ describe('StandalonePaneRoute (PAN-6387)', () => {
     } as unknown as Parameters<typeof registerCodeEditor>[1]);
     await renderRoute();
     window.dispatchEvent(new Event('pagehide'));
-    expect(JSON.parse(localStorage.getItem('overdeck.pane-view-state:p1') ?? 'null')).toEqual({ viewState: { cursor: 3 }, focused: false });
+    expect(JSON.parse(localStorage.getItem('overdeck.pane-view-state:p1') ?? 'null')).toMatchObject({ viewState: { cursor: 3 }, focused: false });
     expect(link.posted).toContainEqual(expect.objectContaining({ kind: 'bye', deckKey: 'proj', paneId: 'p1' }));
     unregister();
   });
@@ -341,6 +341,26 @@ describe('StandalonePaneRoute restore from the URL (PAN-6404 D9, D10)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Return to dashboard' }));
     expect(postedAtClose).toContainEqual({ kind: 'adopt', deckKey: 'proj', spec: expect.objectContaining(DOCS) });
     expect(closeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('Return from a restored code window stashes its view state for the adopted tab, not under the old pane id', async () => {
+    const CODE_SPEC = { paneType: 'code', label: 'overview.md', explorerRootId: 'project:proj', explorerPath: 'wiki/overview.md' };
+    resetViewStateRegistryForTests();
+    const unregister = registerCodeEditor(draftKey('project:proj', 'wiki/overview.md'), {
+      saveViewState: () => ({ cursor: 4 }),
+      restoreViewState: () => {},
+      hasTextFocus: () => true,
+      focus: () => {},
+    } as unknown as Parameters<typeof registerCodeEditor>[1]);
+    openWithSpec(CODE_SPEC);
+    await renderRoute();
+    fireEvent.click(screen.getByRole('button', { name: 'Return to dashboard' }));
+    window.dispatchEvent(new Event('pagehide'));
+    const adopted = localStorage.getItem(`overdeck.pane-view-state:adopt:${draftKey('project:proj', 'wiki/overview.md')}`);
+    expect(JSON.parse(adopted ?? 'null')).toMatchObject({ viewState: { cursor: 4 }, focused: true });
+    expect(localStorage.getItem('overdeck.pane-view-state:p1')).toBeNull();
+    expect(link.posted).toContainEqual({ kind: 'adopt', deckKey: 'proj', spec: expect.objectContaining(CODE_SPEC) });
+    unregister();
   });
 
   it('Return from a restored Home window posts no adopt', async () => {

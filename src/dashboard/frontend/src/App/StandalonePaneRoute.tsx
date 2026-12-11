@@ -67,6 +67,7 @@ function paneFromUrl(paneId: string, specParam: string | null): WorkspacePane | 
  */
 function seedPopoutDeck(deckKey: string, paneId: string, specParam: string | null): Seed {
   const popoutDeck = popoutDeckKey(paneId);
+  adoptedOnReturn = false;
   // D2: a crashed pane window may have left its copy; always start from the dashboard's spec.
   clearPopoutStorage(popoutDeck);
   const stored = readStoredPane(deckKey, paneId);
@@ -118,6 +119,9 @@ function localPane(popoutDeck: string, paneId: string): WorkspacePane | undefine
   return usePanesStore.getState().panesByWorkspace[popoutDeck]?.find((p) => p.paneId === paneId);
 }
 
+/** Set when Return to dashboard adopted the tab: pagehide then has nothing to stash under the old pane id. */
+let adoptedOnReturn = false;
+
 /**
  * Close the window unless the pane holds unsaved text (D19). `adoptAs`: the tab
  * is in no deck (a window restored from its URL), so the dashboard adds it first (PAN-6404 D10).
@@ -128,7 +132,12 @@ function returnToDashboard(popoutDeck: string, paneId: string, adoptAs?: { deckK
     toast.error(`Save ${local.label} before returning it to the dashboard.`);
     return;
   }
-  if (adoptAs && local) getPaneWindowLink().post({ kind: 'adopt', deckKey: adoptAs.deckKey, spec: paneSpecOf(local) });
+  if (adoptAs && local) {
+    // The adopted tab gets a new pane id, so its cursor and scroll travel under the file's key.
+    stashCodePaneViewState(local, true);
+    adoptedOnReturn = true;
+    getPaneWindowLink().post({ kind: 'adopt', deckKey: adoptAs.deckKey, spec: paneSpecOf(local) });
+  }
   window.close();
 }
 
@@ -231,7 +240,7 @@ function PaneWindow({ deckKey, paneId, scroll, spec }: { deckKey: string; paneId
       if (!owner) return;
       // PAN-6404 D11: the dashboard's code pane, mounting again, restores this window's cursor and scroll.
       const current = localPane(popoutDeck, paneId);
-      if (current) stashCodePaneViewState(current);
+      if (current && !adoptedOnReturn) stashCodePaneViewState(current);
       link.post({ kind: 'bye', deckKey, paneId, previewScroll: readPreviewScrollRatio(document) });
       flushPanesPersistence();
       clearPopoutStorage(popoutDeck);

@@ -56,14 +56,29 @@ export function stashViewStateForPane(paneId: string, key: string): void {
   const editor = live.get(key)?.[0]
   if (!editor) return
   try {
-    localStorage.setItem(STASH_PREFIX + paneId, JSON.stringify({ viewState: editor.saveViewState(), focused: editor.hasTextFocus() }))
+    localStorage.setItem(
+      STASH_PREFIX + paneId,
+      JSON.stringify({ viewState: editor.saveViewState(), focused: editor.hasTextFocus(), savedAt: Date.now() }),
+    )
   } catch {
     // Storage full or unavailable: the tab opens at the top, as before.
   }
 }
 
-/** The stashed view state of a tab, removed on read. */
-export function takeStashedViewState(paneId: string): { viewState: unknown; focused: boolean } | undefined {
+/**
+ * The stash id for a tab the dashboard adopts from a pane window: adoption gives
+ * the tab a new pane id, so the state travels under the file's draft key instead.
+ */
+export const adoptedStashId = (key: string): string => `adopt:${key}`
+
+/** How long an adoption stash waits for its tab's editor; an older one belongs to no tab. */
+export const ADOPTED_STASH_MAX_AGE_MS = 60_000
+
+/**
+ * The stashed view state of a tab, removed on read. With `maxAgeMs`, a stash
+ * saved longer ago than that is removed and ignored.
+ */
+export function takeStashedViewState(paneId: string, maxAgeMs?: number): { viewState: unknown; focused: boolean } | undefined {
   let raw: string | null
   try {
     raw = localStorage.getItem(STASH_PREFIX + paneId)
@@ -75,8 +90,9 @@ export function takeStashedViewState(paneId: string): { viewState: unknown; focu
   try {
     const parsed: unknown = JSON.parse(raw)
     if (typeof parsed !== 'object' || parsed === null || !('viewState' in parsed) || !('focused' in parsed)) return undefined
-    const { viewState, focused } = parsed as { viewState: unknown; focused: unknown }
+    const { viewState, focused, savedAt } = parsed as { viewState: unknown; focused: unknown; savedAt?: unknown }
     if (viewState === null || viewState === undefined || typeof focused !== 'boolean') return undefined
+    if (maxAgeMs !== undefined && !(typeof savedAt === 'number' && Date.now() - savedAt <= maxAgeMs)) return undefined
     return { viewState, focused }
   } catch {
     return undefined
