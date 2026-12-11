@@ -24,7 +24,7 @@ connector needs Node 22.16 or later.
 Connect once, in a terminal:
 
 ```bash
-npx -y @overdeck/core@0.95.0 mcp connector connect --name "Antigravity CLI"
+npx -y @overdeck/core@0.96.0 mcp connector connect --name "Antigravity CLI"
 ```
 
 1. Open the sign-in link it prints and pick your Overdeck machine.
@@ -54,14 +54,14 @@ you start yourself.
 
 ## Version
 
-The plugin pins `@overdeck/core@0.95.0`. The release flow moves the pin and
+The plugin pins `@overdeck/core@0.96.0`. The release flow moves the pin and
 the plugin version together, and the install command above always takes the
 version on `main`. To install a fixed release, replace `main` with its tag,
 for example `…/tree/v<version>/integrations/antigravity`. The pinned version
 must be on npm before the connector can run:
 
 ```bash
-npm view @overdeck/core@0.95.0 version
+npm view @overdeck/core@0.96.0 version
 ```
 
 ## Uninstall
