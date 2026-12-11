@@ -96,11 +96,11 @@ describe('Stage pane windows (PAN-6387)', () => {
     expect(String(openSpy.mock.calls[0][0])).toContain(`pane=${codeId}`)
   })
 
-  it("the Home tab's menu has no Open in new window", async () => {
+  it("the Home tab's menu offers Open in new window (PAN-6404)", async () => {
     await mountStage()
     fireEvent.contextMenu(tab('Home'))
     expect(screen.getByRole('menuitem', { name: 'Split right' })).toBeTruthy()
-    expect(screen.queryByRole('menuitem', { name: 'Open in new window' })).toBeNull()
+    expect(screen.getByRole('menuitem', { name: 'Open in new window' })).toBeTruthy()
   })
 
   it('a hello from the pane window swaps the tab body for the placeholder', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PaneType, WorkspacePane } from '../../../../lib/panesStore'
-import { paneWindowTarget, type PoppableEnv } from '../poppable'
+import { needsDeckData, paneWindowTarget, type PoppableEnv } from '../poppable'
 
 function pane(paneType: PaneType, over: Partial<WorkspacePane> = {}): WorkspacePane {
   return { paneId: 'p1', paneType, label: 'Tab', createdAt: 0, ...over } as WorkspacePane
@@ -22,10 +22,43 @@ describe('paneWindowTarget (PAN-6387 D6)', () => {
     expect(paneWindowTarget(pane('wiki', { wikiRootId: 'project:p', wikiBasePath: 'knowledge' }), env)).toEqual({ kind: 'pane' })
   })
 
-  it('home, issue, terminal and files are not', () => {
-    for (const type of ['home', 'issue', 'terminal', 'files'] as const) {
+  it('terminal and files are not', () => {
+    for (const type of ['terminal', 'files'] as const) {
       expect(paneWindowTarget(pane(type), env)).toBeNull()
     }
+  })
+
+  it('a Home tab and an issue tab are poppable (PAN-6404)', () => {
+    expect(paneWindowTarget(pane('home'), env)).toEqual({ kind: 'pane' })
+    expect(paneWindowTarget(pane('issue', { issueId: 'PAN-1' }), env)).toEqual({ kind: 'pane' })
+  })
+
+  it('an issue tab with no issue id is not', () => {
+    expect(paneWindowTarget(pane('issue'), env)).toBeNull()
+  })
+
+  it('a pipeline agent tab opens as a pane window', () => {
+    expect(paneWindowTarget(pane('agent', { agentId: 's1', issueId: 'PAN-1' }), env)).toEqual({ kind: 'pane' })
+  })
+
+  it('an agent tab with a known conversation still opens the conversation route', () => {
+    expect(paneWindowTarget(pane('agent', { conversationId: 'conv-a', agentId: 's1' }), env)).toEqual({ kind: 'conversation', id: 42 })
+  })
+
+  it('an agent tab with neither is not poppable', () => {
+    expect(paneWindowTarget(pane('agent'), env)).toBeNull()
+  })
+
+  it('needsDeckData is true for home, issue and session tabs only', () => {
+    expect(
+      [
+        pane('home'),
+        pane('issue', { issueId: 'PAN-1' }),
+        pane('agent', { agentId: 's1' }),
+        pane('agent', { conversationId: 'conv-a' }),
+        pane('code'),
+      ].map(needsDeckData),
+    ).toEqual([true, true, true, false, false])
   })
 
   it('a docs pane needs an issue id', () => {
