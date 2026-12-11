@@ -26,6 +26,7 @@ import type { StageContext } from '../components/Stage/types';
 import { getPaneWindowLink, type PaneWindowLink } from '../components/Stage/paneWindows/link';
 import { paneSpecOf, paneWindowLock, popoutDeckKey } from '../components/Stage/paneWindows/messages';
 import { paneHasUnsavedText } from '../components/Stage/paneWindows/openPaneWindow';
+import { decodePaneSpec, encodePaneSpec } from '../components/Stage/paneWindows/paneUrlSpec';
 import { needsDeckData } from '../components/Stage/paneWindows/poppable';
 import { useCodexAutoRetry } from '../hooks/useCodexAutoRetry';
 import { flushPanesPersistence, readStoredPane, usePanesStore, type WorkspacePane } from '../lib/panesStore';
@@ -46,13 +47,31 @@ function clearPopoutStorage(popoutDeck: string): void {
   }
 }
 
-/** Seed the popout deck from the dashboard's stored deck; false when the tab is not stored (D2). */
-function seedPopoutDeck(deckKey: string, paneId: string): boolean {
+interface Seed {
+  ok: boolean;
+  /** Seeded from the URL's ?spec= because the dashboard's deck does not hold the tab (PAN-6404 D10). */
+  restored: boolean;
+}
+
+/** The tab a `?spec=` value restores, as a pane with the window's pane id; undefined when not restorable (D9). */
+function paneFromUrl(paneId: string, specParam: string | null): WorkspacePane | undefined {
+  const spec = decodePaneSpec(specParam);
+  if (!spec) return undefined;
+  return { ...spec, paneId, createdAt: Date.now(), ...(spec.paneType === 'home' ? { isPermanent: true } : {}) };
+}
+
+/**
+ * Seed the popout deck from the dashboard's stored deck (D2), or from the URL's
+ * spec when the store does not hold the tab, e.g. after the desktop app moved to
+ * a new origin (PAN-6404 D9). `ok` is false when neither gives a tab.
+ */
+function seedPopoutDeck(deckKey: string, paneId: string, specParam: string | null): Seed {
   const popoutDeck = popoutDeckKey(paneId);
   // D2: a crashed pane window may have left its copy; always start from the dashboard's spec.
   clearPopoutStorage(popoutDeck);
-  const origin = readStoredPane(deckKey, paneId);
-  if (!origin) return false;
+  const stored = readStoredPane(deckKey, paneId);
+  const origin = stored ?? paneFromUrl(paneId, specParam);
+  if (!origin) return { ok: false, restored: false };
   // A Home tab is the deck's Home itself (PAN-6404); any other tab gets a Home beside it.
   const home: WorkspacePane = { paneId: `${paneId}-home`, paneType: 'home', label: 'Home', createdAt: origin.createdAt, isPermanent: true };
   const panes = origin.paneType === 'home' ? [origin] : [home, origin];
@@ -61,7 +80,17 @@ function seedPopoutDeck(deckKey: string, paneId: string): boolean {
     panesByWorkspace: { ...s.panesByWorkspace, [popoutDeck]: panes },
     activePaneByWorkspace: { ...s.activePaneByWorkspace, [popoutDeck]: paneId },
   }));
-  return true;
+  return { ok: true, restored: !stored };
+}
+
+/** Keep the tab in the URL, so a reload on another origin can restore it (D9). The path never changes. */
+function writeSpecToUrl(pane: WorkspacePane): void {
+  const encoded = encodePaneSpec(paneSpecOf(pane));
+  if (encoded === null) return;
+  const url = new URL(window.location.href);
+  if (url.searchParams.get('spec') === encoded) return;
+  url.searchParams.set('spec', encoded);
+  window.history.replaceState(window.history.state, '', url);
 }
 
 const holdsByLink = new WeakMap<PaneWindowLink, Map<string, Promise<boolean>>>();
@@ -89,13 +118,17 @@ function localPane(popoutDeck: string, paneId: string): WorkspacePane | undefine
   return usePanesStore.getState().panesByWorkspace[popoutDeck]?.find((p) => p.paneId === paneId);
 }
 
-/** Close the window unless the pane holds unsaved text (D19). */
-function returnToDashboard(popoutDeck: string, paneId: string): void {
+/**
+ * Close the window unless the pane holds unsaved text (D19). `adoptAs`: the tab
+ * is in no deck (a window restored from its URL), so the dashboard adds it first (PAN-6404 D10).
+ */
+function returnToDashboard(popoutDeck: string, paneId: string, adoptAs?: { deckKey: string }): void {
   const local = localPane(popoutDeck, paneId);
   if (local && paneHasUnsavedText(local)) {
     toast.error(`Save ${local.label} before returning it to the dashboard.`);
     return;
   }
+  if (adoptAs && local) getPaneWindowLink().post({ kind: 'adopt', deckKey: adoptAs.deckKey, spec: paneSpecOf(local) });
   window.close();
 }
 
@@ -111,16 +144,16 @@ export function StandalonePaneRoute() {
       </div>
     );
   }
-  return <PaneWindow deckKey={deckKey} paneId={paneId} scroll={params.get('scroll')} />;
+  return <PaneWindow deckKey={deckKey} paneId={paneId} scroll={params.get('scroll')} spec={params.get('spec')} />;
 }
 
-function PaneWindow({ deckKey, paneId, scroll }: { deckKey: string; paneId: string; scroll: string | null }) {
+function PaneWindow({ deckKey, paneId, scroll, spec }: { deckKey: string; paneId: string; scroll: string | null; spec: string | null }) {
   const popoutDeck = popoutDeckKey(paneId);
-  const [seeded] = useState(() => {
-    const ok = seedPopoutDeck(deckKey, paneId);
+  const [{ ok: seeded, restored }] = useState(() => {
+    const seed = seedPopoutDeck(deckKey, paneId, spec);
     const ratio = scroll === null ? Number.NaN : Number(scroll);
-    if (ok && Number.isFinite(ratio)) setPendingPreviewScroll(paneId, ratio);
-    return ok;
+    if (seed.ok && Number.isFinite(ratio)) setPendingPreviewScroll(paneId, ratio);
+    return seed;
   });
   const [duplicate, setDuplicate] = useState(false);
   // The pane mounts only once this window holds the lock: a duplicate window
@@ -159,6 +192,7 @@ function PaneWindow({ deckKey, paneId, scroll }: { deckKey: string; paneId: stri
     };
 
     const seededPane = localPane(popoutDeck, paneId);
+    if (seededPane) writeSpecToUrl(seededPane);
     let lastSent = seededPane ? JSON.stringify(paneSpecOf(seededPane)) : '';
     let closed = false;
     const unsubscribeStore = usePanesStore.subscribe((state) => {
@@ -176,6 +210,7 @@ function PaneWindow({ deckKey, paneId, scroll }: { deckKey: string; paneId: stri
       if (json !== lastSent) {
         lastSent = json;
         link.post({ kind: 'spec', deckKey, paneId, spec });
+        writeSpecToUrl(current);
       }
       // A pane a component added: the dashboard opens it; this window shows one pane (D9).
       const extras = panes.filter((p) => p.paneId !== paneId && p.paneType !== 'home');
@@ -255,7 +290,8 @@ function PaneWindow({ deckKey, paneId, scroll }: { deckKey: string; paneId: stri
         <button
           type="button"
           className="rounded-md px-2 py-0.5 hover:bg-muted hover:text-foreground"
-          onClick={() => returnToDashboard(popoutDeck, paneId)}
+          // D14: the dashboard's deck always has its Home, so a restored Home is not adopted.
+          onClick={() => returnToDashboard(popoutDeck, paneId, restored && local.paneType !== 'home' ? { deckKey } : undefined)}
         >
           Return to dashboard
         </button>
