@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6432",
   "created": "2026-12-11T22:17:42.714Z",
-  "updated": "2026-12-11T22:39:49.413Z",
+  "updated": "2026-12-11T22:39:52.934Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,6 +102,11 @@
     "docs-changelog.ac3": {
       "status": "completed",
       "doneAt": "2026-12-11T22:39:49.413Z"
+    },
+    "hook-bundle": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6432",
+      "claimedAt": "2026-12-11T22:39:52.934Z"
     }
   }
 }
