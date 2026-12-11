@@ -1,5 +1,5 @@
 import { act, render } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { usePanesStore, type WorkspacePane } from '../../../../lib/panesStore'
 import { useDeckLayoutStore } from '../../../../lib/deckLayoutStore'
 import { collectLeafIds, presetLayout } from '../../../../lib/paneLayout'
@@ -7,6 +7,9 @@ import { takePendingPreviewScroll } from '../../../explorer/code/preview-scroll'
 import { TestDeckNavigationProvider, type DeckNavigationCall } from '../../../frame/deck/deckNavigation'
 import { setPaneWindowLinkForTests } from '../link'
 import { applyPaneWindowMessage, PaneWindowInbox, registerDeckOpenHandlers, type DeckOpenHandlers } from '../PaneWindowInbox'
+import { useWorkDockStore } from '../../../dock/workDockStore'
+import { selectThreadTerminalState, useTerminalStateStore } from '../../../terminal/terminalStateStore'
+import type { StageApi } from '../../types'
 import { createFakePaneWindowLink, type FakePaneWindowLink } from './fakeLink'
 
 const HOME = { paneId: 'h', paneType: 'home', label: 'Home', createdAt: 1, isPermanent: true }
@@ -24,8 +27,28 @@ function deckPanes(deckKey = 'proj'): WorkspacePane[] {
   return usePanesStore.getState().panesByWorkspace[deckKey] ?? []
 }
 
-function handlers(): DeckOpenHandlers & { [K in keyof DeckOpenHandlers]: ReturnType<typeof vi.fn> } {
-  return { openBeside: vi.fn(), openOrFocusAgentPane: vi.fn(), openOrFocusEditorPane: vi.fn() }
+type MockedApi = { deckKey: string } & { [K in Exclude<keyof StageApi, 'deckKey'>]-?: Mock<NonNullable<StageApi[K]>> }
+
+function mockApi(): MockedApi {
+  return {
+    deckKey: 'proj',
+    openPane: vi.fn<StageApi['openPane']>(),
+    openTypedPane: vi.fn<StageApi['openTypedPane']>(),
+    openIssue: vi.fn<StageApi['openIssue']>(),
+    openOrFocusAgentPane: vi.fn<StageApi['openOrFocusAgentPane']>(),
+    toggleTerminal: vi.fn<StageApi['toggleTerminal']>(),
+    openTerminalDrawer: vi.fn<StageApi['openTerminalDrawer']>(),
+    openDock: vi.fn<NonNullable<StageApi['openDock']>>(),
+  }
+}
+
+function handlers(): DeckOpenHandlers & { [K in Exclude<keyof DeckOpenHandlers, 'api'>]: ReturnType<typeof vi.fn> } & { api: MockedApi } {
+  return {
+    api: mockApi(),
+    openBeside: vi.fn(),
+    openOrFocusAgentPane: vi.fn(),
+    openOrFocusEditorPane: vi.fn(),
+  }
 }
 
 let link: FakePaneWindowLink
@@ -148,5 +171,77 @@ describe('PaneWindowInbox', () => {
     expect(calls).toEqual([{ method: 'openInDeck', target: { projectKey: 'proj' } }])
     unmount()
     expect(link.listenerCount()).toBe(0)
+  })
+})
+
+describe('applyPaneWindowMessage stage-api (PAN-6404)', () => {
+  const addr = { kind: 'stage-api', deckKey: 'proj', paneId: 'p9' } as const
+
+  it("stage-api openPane calls the mounted deck's api and reveals the dashboard", () => {
+    const h = handlers()
+    const unregister = registerDeckOpenHandlers('proj', h)
+    const show = vi.fn()
+    const focus = vi.spyOn(window, 'focus').mockImplementation(() => {})
+    applyPaneWindowMessage({ ...addr, call: { method: 'openPane', spec } }, show)
+    expect(h.api.openPane).toHaveBeenCalledWith(spec)
+    expect(focus).toHaveBeenCalled()
+    expect(show).not.toHaveBeenCalled()
+    focus.mockRestore()
+    unregister()
+  })
+
+  it('stage-api calls each mounted api method; toggleTerminal only opens the drawer', () => {
+    const h = handlers()
+    const unregister = registerDeckOpenHandlers('proj', h)
+    applyPaneWindowMessage({ ...addr, call: { method: 'openTypedPane', paneType: 'terminal', terminalId: 't1' } }, vi.fn())
+    applyPaneWindowMessage({ ...addr, call: { method: 'openIssue', issueId: 'PAN-1', label: 'PAN-1' } }, vi.fn())
+    applyPaneWindowMessage({ ...addr, call: { method: 'toggleTerminal' } }, vi.fn())
+    applyPaneWindowMessage({ ...addr, call: { method: 'openDock', input: { tab: 'search' } } }, vi.fn())
+    expect(h.api.openTypedPane).toHaveBeenCalledWith('terminal', { terminalId: 't1' })
+    expect(h.api.openIssue).toHaveBeenCalledWith('PAN-1', 'PAN-1')
+    expect(h.api.toggleTerminal).not.toHaveBeenCalled()
+    expect(h.api.openTerminalDrawer).toHaveBeenCalledTimes(1)
+    expect(h.api.openDock).toHaveBeenCalledWith({ tab: 'search' })
+    unregister()
+  })
+
+  it('stage-api openPane adds the pane to the store when the deck is not mounted', () => {
+    seedLoadedDeck()
+    const show = vi.fn()
+    applyPaneWindowMessage({ ...addr, call: { method: 'openPane', spec } }, show)
+    const added = deckPanes().find((p) => p.explorerPath === 'wiki/b.md')
+    expect(added).toMatchObject(spec)
+    expect(usePanesStore.getState().activePaneByWorkspace.proj).toBe(added?.paneId)
+    expect(show).toHaveBeenCalledWith('proj')
+  })
+
+  it('stage-api openTypedPane adds a terminal pane scoped to its terminal id when the deck is not mounted', () => {
+    seedLoadedDeck()
+    applyPaneWindowMessage({ ...addr, call: { method: 'openTypedPane', paneType: 'terminal', terminalId: 't1' } }, vi.fn())
+    expect(deckPanes().find((p) => p.paneType === 'terminal')).toMatchObject({ label: 'terminal', terminalId: 't1' })
+  })
+
+  it('stage-api openIssue opens the issue tab when the deck is not mounted', () => {
+    seedLoadedDeck()
+    applyPaneWindowMessage({ ...addr, call: { method: 'openIssue', issueId: 'PAN-7', label: 'PAN-7' } }, vi.fn())
+    expect(deckPanes().some((p) => p.issueId === 'PAN-7')).toBe(true)
+  })
+
+  it('stage-api toggleTerminal opens the drawer and never closes it', () => {
+    const open = () => selectThreadTerminalState(useTerminalStateStore.getState().terminalStateByThreadId, 'proj').terminalOpen
+    useTerminalStateStore.getState().setTerminalOpen('proj', false)
+    applyPaneWindowMessage({ ...addr, call: { method: 'toggleTerminal' } }, vi.fn())
+    expect(open()).toBe(true)
+    applyPaneWindowMessage({ ...addr, call: { method: 'toggleTerminal' } }, vi.fn())
+    expect(open()).toBe(true)
+    useTerminalStateStore.getState().setTerminalOpen('proj', false)
+    applyPaneWindowMessage({ ...addr, call: { method: 'openTerminalDrawer' } }, vi.fn())
+    expect(open()).toBe(true)
+  })
+
+  it('stage-api openDock opens the work dock', () => {
+    useWorkDockStore.setState({ byDeck: {} })
+    applyPaneWindowMessage({ ...addr, call: { method: 'openDock', input: { tab: 'files' } } }, vi.fn())
+    expect(useWorkDockStore.getState().byDeck.proj).toMatchObject({ open: true, tab: 'files' })
   })
 })

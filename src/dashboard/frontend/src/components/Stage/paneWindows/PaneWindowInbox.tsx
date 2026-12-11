@@ -10,17 +10,23 @@ import { ALL_PROJECTS_KEY } from '../../../lib/deckKeys'
 import { useDeckLayoutStore } from '../../../lib/deckLayoutStore'
 import { collectLeafIds, leafCount, replaceLeaf } from '../../../lib/paneLayout'
 import { usePanesStore, type PaneId } from '../../../lib/panesStore'
+import { useWorkDockStore } from '../../dock/workDockStore'
 import { openCodePane } from '../../explorer/openCodePane'
 import { setPendingPreviewScroll } from '../../explorer/code/preview-scroll'
 import { DeckNavigationContext } from '../../frame/deck/deckNavigation'
+import { openIssueTabIn } from '../../frame/deck/useIssueSessionActions'
+import { useTerminalStateStore } from '../../terminal/terminalStateStore'
 import { openOrFocusEditorInDeck } from '../openEditorInDeck'
 import { showConversation } from '../openConversationInDeck'
 import type { OpenBesideInput } from '../StageDeckContext'
+import type { StageApi } from '../types'
 import { getPaneWindowLink } from './link'
-import { specPatch, type PaneWindowMessage } from './messages'
+import { specPatch, type PaneWindowMessage, type StageApiCall } from './messages'
 
 /** What a mounted Stage does with a forwarded open; registered by usePaneWindowHost. */
 export interface DeckOpenHandlers {
+  /** The deck's StageApi: a pane window's stage-api calls run here (PAN-6404 D1). */
+  api: StageApi
   openBeside(input: OpenBesideInput): unknown
   openOrFocusAgentPane(conversationId: string, label: string): void
   openOrFocusEditorPane(filePath: string, label: string, citeConversationName?: string | null): void
@@ -54,6 +60,45 @@ function placeInSplit(deckKey: string, focusedBefore: PaneId | null, paneId: Pan
   if (leaves.includes(paneId)) return
   const target = focusedBefore && leaves.includes(focusedBefore) ? focusedBefore : leaves[0]
   if (target) useDeckLayoutStore.getState().setLayout(deckKey, replaceLeaf(layout, target, paneId))
+}
+
+/** Carries out a pane window's StageApi call (PAN-6404 D1). */
+function applyStageApiCall(deckKey: string, call: StageApiCall, handlers: DeckOpenHandlers | undefined): void {
+  if (handlers) {
+    const { api } = handlers
+    switch (call.method) {
+      case 'openPane': return api.openPane(call.spec)
+      case 'openTypedPane': return api.openTypedPane(call.paneType, { terminalId: call.terminalId })
+      case 'openIssue': return api.openIssue(call.issueId, call.label)
+      // A pane window cannot see the drawer, so it only ever opens it.
+      case 'toggleTerminal':
+      case 'openTerminalDrawer': return api.openTerminalDrawer()
+      case 'openDock': return api.openDock?.(call.input)
+    }
+  }
+  const store = loaded(deckKey)
+  switch (call.method) {
+    case 'openPane':
+      store.addPane(deckKey, call.spec)
+      return
+    case 'openIssue':
+      openIssueTabIn(deckKey, call.issueId, call.label)
+      return
+    case 'openTypedPane':
+      store.addPane(deckKey, {
+        paneType: call.paneType,
+        label: call.paneType,
+        ...(call.paneType === 'terminal' ? { terminalId: call.terminalId ?? null } : {}),
+      })
+      return
+    case 'toggleTerminal':
+    case 'openTerminalDrawer':
+      useTerminalStateStore.getState().setTerminalOpen(deckKey, true)
+      return
+    case 'openDock':
+      useWorkDockStore.getState().openDock(deckKey, call.input)
+      return
+  }
 }
 
 /** Applies one message; `show` brings the deck to the screen when no Stage shows it. */
@@ -110,6 +155,10 @@ export function applyPaneWindowMessage(message: PaneWindowMessage, show: (deckKe
       reveal()
       return
     }
+    case 'stage-api':
+      applyStageApiCall(deckKey, message.call, handlers)
+      reveal()
+      return
     case 'hello':
     case 'dock':
       return // presence: usePaneWindowHost and the pane window handle these

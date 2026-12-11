@@ -5,6 +5,7 @@ import { DetachedPanePlaceholder } from '../DetachedPanePlaceholder'
 import { setPaneWindowLinkForTests } from '../paneWindows/link'
 import { paneWindowLock } from '../paneWindows/messages'
 import { applyPaneWindowMessage } from '../paneWindows/PaneWindowInbox'
+import type { StageApi } from '../types'
 import { usePaneWindowHost, type PaneWindowHostHandlers } from '../usePaneWindowHost'
 import { createFakePaneWindowLink, type FakePaneWindowLink } from '../paneWindows/__tests__/fakeLink'
 import { setPaneDirty } from '../paneWindows/dirtyPanes'
@@ -17,6 +18,16 @@ let codeId: string
 
 function handlers(): PaneWindowHostHandlers & { openBeside: ReturnType<typeof vi.fn> } {
   return {
+    api: {
+      deckKey: 'proj',
+      openPane: vi.fn<StageApi['openPane']>(),
+      openTypedPane: vi.fn<StageApi['openTypedPane']>(),
+      openIssue: vi.fn<StageApi['openIssue']>(),
+      openOrFocusAgentPane: vi.fn<StageApi['openOrFocusAgentPane']>(),
+      toggleTerminal: vi.fn<StageApi['toggleTerminal']>(),
+      openTerminalDrawer: vi.fn<StageApi['openTerminalDrawer']>(),
+      openDock: vi.fn<NonNullable<StageApi['openDock']>>(),
+    },
     openBeside: vi.fn(),
     openOrFocusAgentPane: vi.fn(),
     openOrFocusEditorPane: vi.fn(),
