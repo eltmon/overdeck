@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6404",
   "created": "2026-12-11T00:07:17.338Z",
-  "updated": "2026-12-11T01:03:20.253Z",
+  "updated": "2026-12-11T01:03:26.307Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -462,6 +462,11 @@
     "changelog.ac2": {
       "status": "completed",
       "doneAt": "2026-12-11T01:03:20.252Z"
+    },
+    "verify-gates": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6404",
+      "claimedAt": "2026-12-11T01:03:26.307Z"
     }
   }
 }
