@@ -392,10 +392,9 @@ describe('applyPaneWindowMessage dashboard actions (PAN-6404)', () => {
     unmount()
   })
 
-  it('every new message reveals the dashboard', () => {
+  it('stage-api raises the dashboard and shows the deck; the dashboard actions only raise it', () => {
     seedLoadedDeck()
     const messages = [
-      { kind: 'stage-api', ...addr, call: { method: 'openTerminalDrawer' } },
       { kind: 'created-conversation', ...addr, name: 'c', routeKey: '1', label: 'C' },
       { kind: 'select-feature', ...addr, issueId: 'PAN-1' },
       { kind: 'open-path', ...addr, path: '/agents' },
@@ -403,13 +402,29 @@ describe('applyPaneWindowMessage dashboard actions (PAN-6404)', () => {
       { kind: 'xbrief', ...addr, issueId: 'PAN-1' },
       { kind: 'needs-you', ...addr, key: 'unknown' },
     ] as const
-    for (const message of messages) {
+    for (const message of [{ kind: 'stage-api', ...addr, call: { method: 'openTerminalDrawer' } } as const, ...messages]) {
       const focus = vi.spyOn(window, 'focus').mockImplementation(() => {})
       const show = vi.fn()
       applyPaneWindowMessage(message, show, deps().value)
       expect(focus, message.kind).toHaveBeenCalledTimes(1)
-      expect(show, message.kind).toHaveBeenCalledWith('proj')
+      if (message.kind === 'stage-api') expect(show).toHaveBeenCalledWith('proj')
+      else expect(show, message.kind).not.toHaveBeenCalled()
       focus.mockRestore()
     }
+  })
+
+  it('a forwarded path is not undone by showing the deck', () => {
+    const calls: DeckNavigationCall[] = []
+    const { unmount } = render(
+      withQueryClient(
+        <TestDeckNavigationProvider calls={calls}>
+          <PaneWindowInbox />
+        </TestDeckNavigationProvider>,
+      ),
+    )
+    act(() => link.deliver({ kind: 'open-path', ...addr, path: '/agents' }))
+    expect(window.location.pathname).toBe('/agents')
+    expect(calls).toEqual([])
+    unmount()
   })
 })

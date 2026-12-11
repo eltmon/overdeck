@@ -129,10 +129,15 @@ export function applyPaneWindowMessage(
 ): void {
   const { deckKey } = message
   const handlers = deckHandlers.get(deckKey)
-  const reveal = () => {
-    if (!handlers && deckKey !== ALL_PROJECTS_KEY) show(deckKey)
+  /** Bring the dashboard window to the front. */
+  const raise = () => {
     window.overdeckBridge?.raiseWindow?.()
     window.focus()
+  }
+  /** Raise the window and show the deck when no Stage shows it. */
+  const reveal = () => {
+    if (!handlers && deckKey !== ALL_PROJECTS_KEY) show(deckKey)
+    raise()
   }
   switch (message.kind) {
     case 'spec': {
@@ -183,6 +188,9 @@ export function applyPaneWindowMessage(
       applyStageApiCall(deckKey, message.call, handlers)
       reveal()
       return
+    // The dashboard-action kinds below navigate on their own or open a dialog the
+    // dashboard always mounts, so they only raise the window: showing the deck
+    // afterwards would replace the route they just wrote.
     case 'created-conversation': {
       const { name, routeKey, label, viewMode } = message
       useCommandDeckSelection.getState().setSelectedConversation(name)
@@ -193,7 +201,7 @@ export function applyPaneWindowMessage(
       } else openConversationTab(deckKey, name, label, undefined, viewMode)
       deps.navigation?.openInDeck({ projectKey: deckKey, conversationRouteKey: routeKey })
       deps.invalidateConversations()
-      reveal()
+      raise()
       return
     }
     case 'select-feature': {
@@ -203,25 +211,25 @@ export function applyPaneWindowMessage(
       openIssueTabIn(deckKey, message.issueId, message.issueId)
       deps.navigation?.openInDeck({ projectKey: deckKey, issueId: message.issueId })
       useCommandDeckSelection.getState().selectSession(message.issueId, null)
-      reveal()
+      raise()
       return
     }
     case 'open-path':
       if (!isDashboardPath(message.path)) return
       openPath(message.path)
-      reveal()
+      raise()
       return
     case 'plan-dialog':
       useDeckDialogs.getState().setPlanDialogIssue(message.issue)
-      reveal()
+      raise()
       return
     case 'xbrief':
       useDashboardStore.getState().openXbriefViewer(message.issueId)
-      reveal()
+      raise()
       return
     case 'needs-you':
       deps.needsYou().find((item) => item.key === message.key)?.open()
-      reveal()
+      raise()
       return
     case 'hello':
     case 'dock':
