@@ -20,11 +20,19 @@ vi.mock('../../components/Stage/renderPane', () => ({
   renderPane: (pane: WorkspacePane) => <div data-testid="pane-body">{pane.label}</div>,
 }));
 vi.mock('../../components/Stage/paneWindows/PaneWindowInbox', () => ({ PaneWindowInbox: inboxSpy }));
+vi.mock('../../components/Stage/paneWindows/PaneWindowDeckBody', () => ({
+  PaneWindowDeckBody: ({ pane, deckKey }: { pane: WorkspacePane; deckKey: string }) => (
+    <div data-testid="deck-body" data-deck={deckKey}>
+      {pane.label}
+    </div>
+  ),
+}));
 
-import { StandalonePaneRoute } from '../StandalonePaneRoute';
+import { ADOPT_CONFIRM_MS, StandalonePaneRoute } from '../StandalonePaneRoute';
 import { flushPanesPersistence, usePanesStore } from '../../lib/panesStore';
 import { draftKey, useCodeDrafts } from '../../components/explorer/code/code-drafts';
 import { takePendingPreviewScroll } from '../../components/explorer/code/preview-scroll';
+import { registerCodeEditor, resetViewStateRegistryForTests } from '../../components/explorer/code/view-state-registry';
 import { setPaneWindowLinkForTests } from '../../components/Stage/paneWindows/link';
 import { createFakePaneWindowLink, type FakePaneWindowLink } from '../../components/Stage/paneWindows/__tests__/fakeLink';
 
@@ -227,6 +235,21 @@ describe('StandalonePaneRoute (PAN-6387)', () => {
     expect(takePendingPreviewScroll('p1')).toBe(0.5);
   });
 
+  it("pagehide stashes a code tab's view state (PAN-6404 D11)", async () => {
+    resetViewStateRegistryForTests();
+    const unregister = registerCodeEditor(draftKey('project:proj', 'wiki/overview.md'), {
+      saveViewState: () => ({ cursor: 3 }),
+      restoreViewState: () => {},
+      hasTextFocus: () => false,
+      focus: () => {},
+    } as unknown as Parameters<typeof registerCodeEditor>[1]);
+    await renderRoute();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(JSON.parse(localStorage.getItem('overdeck.pane-view-state:p1') ?? 'null')).toMatchObject({ viewState: { cursor: 3 }, focused: false });
+    expect(link.posted).toContainEqual(expect.objectContaining({ kind: 'bye', deckKey: 'proj', paneId: 'p1' }));
+    unregister();
+  });
+
   it('pagehide posts bye and removes the popout keys', async () => {
     await renderRoute();
     act(() => usePanesStore.getState().updatePane('popout:p1', 'p1', { explorerPath: 'wiki/b.md' }));
@@ -237,5 +260,150 @@ describe('StandalonePaneRoute (PAN-6387)', () => {
     expect(localStorage.getItem('pan-panes:popout:p1')).toBeNull();
     expect(localStorage.getItem('pan-active-pane:popout:p1')).toBeNull();
     expect(localStorage.getItem('pan-panes:proj')).toBe(SEEDED);
+  });
+});
+
+describe('StandalonePaneRoute deck-data tabs (PAN-6404)', () => {
+  it('a Home tab seeds the private deck with that pane alone and renders the deck body', async () => {
+    localStorage.setItem('pan-panes:proj', JSON.stringify([{ paneId: 'p1', paneType: 'home', label: 'Home', createdAt: 1, isPermanent: true }]));
+    await renderRoute();
+    expect(popoutPanes().map((p) => p.paneId)).toEqual(['p1']);
+    const body = await screen.findByTestId('deck-body');
+    expect(body.textContent).toBe('Home');
+    expect(body.dataset.deck).toBe('proj');
+    expect(screen.queryByTestId('pane-body')).toBeNull();
+  });
+
+  it('an issue tab renders the deck body', async () => {
+    localStorage.setItem('pan-panes:proj', JSON.stringify([HOME, { paneId: 'p1', paneType: 'issue', label: 'PAN-1', createdAt: 2, issueId: 'PAN-1' }]));
+    await renderRoute();
+    expect((await screen.findByTestId('deck-body')).textContent).toBe('PAN-1');
+    expect(screen.queryByTestId('pane-body')).toBeNull();
+  });
+
+  it('a code tab still renders through renderPane', async () => {
+    await renderRoute();
+    expect(screen.getByTestId('pane-body').textContent).toBe('overview.md');
+    expect(screen.queryByTestId('deck-body')).toBeNull();
+  });
+});
+
+describe('StandalonePaneRoute restore from the URL (PAN-6404 D9, D10)', () => {
+  const DOCS = { paneType: 'docs', label: 'Docs', issueId: 'PAN-1' };
+
+  function openWithSpec(spec: unknown) {
+    localStorage.removeItem('pan-panes:proj');
+    window.history.replaceState({}, '', `/popout/pane?deck=proj&pane=p1&spec=${encodeURIComponent(JSON.stringify(spec))}`);
+  }
+
+  function urlSpec(): unknown {
+    const raw = new URLSearchParams(window.location.search).get('spec');
+    return raw === null ? null : JSON.parse(raw);
+  }
+
+  it('with no stored tab, a spec parameter seeds the tab', async () => {
+    openWithSpec(DOCS);
+    await renderRoute();
+    expect(screen.getByTestId('pane-body').textContent).toBe('Docs');
+    expect(popoutPanes().find((p) => p.paneId === 'p1')).toMatchObject(DOCS);
+    expect(localStorage.getItem('pan-panes:proj')).toBeNull();
+  });
+
+  it('a stored tab wins over the spec parameter', async () => {
+    window.history.replaceState({}, '', `/popout/pane?deck=proj&pane=p1&spec=${encodeURIComponent(JSON.stringify(DOCS))}`);
+    await renderRoute();
+    expect(screen.getByTestId('pane-body').textContent).toBe('overview.md');
+  });
+
+  it('a browser spec in the URL shows "no longer open"', async () => {
+    openWithSpec({ paneType: 'browser', label: 'Browser', browserInitialUrl: 'https://example.com' });
+    await renderRoute();
+    expect(screen.getByText('This tab is no longer open in the dashboard.')).toBeTruthy();
+    expect(popoutPanes()).toEqual([]);
+  });
+
+  it('the URL gets a spec parameter after seeding and after a spec change', async () => {
+    await renderRoute();
+    expect(window.location.pathname).toBe('/popout/pane');
+    expect(urlSpec()).toMatchObject({ paneType: 'code', explorerPath: 'wiki/overview.md' });
+    act(() => usePanesStore.getState().updatePane('popout:p1', 'p1', { explorerPath: 'wiki/b.md' }));
+    expect(urlSpec()).toMatchObject({ paneType: 'code', explorerPath: 'wiki/b.md' });
+    expect(new URLSearchParams(window.location.search).get('deck')).toBe('proj');
+  });
+
+  it('Return from a restored window posts return-adopt and closes only once the dashboard confirms', async () => {
+    openWithSpec(DOCS);
+    await renderRoute();
+    fireEvent.click(screen.getByRole('button', { name: 'Return to dashboard' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Return to dashboard' }));
+    const returns = link.posted.filter((m) => m.kind === 'return-adopt');
+    expect(returns).toEqual([{ kind: 'return-adopt', deckKey: 'proj', paneId: 'p1', spec: expect.objectContaining(DOCS) }]);
+    expect(closeSpy).not.toHaveBeenCalled();
+    act(() => link.deliver({ kind: 'adopted', deckKey: 'proj', paneId: 'other' }));
+    expect(closeSpy).not.toHaveBeenCalled();
+    act(() => link.deliver({ kind: 'adopted', deckKey: 'proj', paneId: 'p1' }));
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('with no dashboard to confirm, Return keeps the restored window open and says so', async () => {
+    vi.useFakeTimers();
+    try {
+      openWithSpec(DOCS);
+      await renderRoute();
+      fireEvent.click(screen.getByRole('button', { name: 'Return to dashboard' }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ADOPT_CONFIRM_MS);
+      });
+      expect(closeSpy).not.toHaveBeenCalled();
+      expect(toastMock.error).toHaveBeenCalledWith('The dashboard is not open. Open it, then click Return to dashboard again.');
+      fireEvent.click(screen.getByRole('button', { name: 'Return to dashboard' }));
+      expect(link.posted.filter((m) => m.kind === 'return-adopt')).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Return from a restored code window stashes its view state for the adopted tab, not under the old pane id', async () => {
+    const CODE_SPEC = { paneType: 'code', label: 'overview.md', explorerRootId: 'project:proj', explorerPath: 'wiki/overview.md' };
+    resetViewStateRegistryForTests();
+    const unregister = registerCodeEditor(draftKey('project:proj', 'wiki/overview.md'), {
+      saveViewState: () => ({ cursor: 4 }),
+      restoreViewState: () => {},
+      hasTextFocus: () => true,
+      focus: () => {},
+    } as unknown as Parameters<typeof registerCodeEditor>[1]);
+    openWithSpec(CODE_SPEC);
+    await renderRoute();
+    fireEvent.click(screen.getByRole('button', { name: 'Return to dashboard' }));
+    act(() => link.deliver({ kind: 'adopted', deckKey: 'proj', paneId: 'p1' }));
+    window.dispatchEvent(new Event('pagehide'));
+    const adopted = localStorage.getItem(`overdeck.pane-view-state:adopt:${draftKey('project:proj', 'wiki/overview.md')}`);
+    expect(JSON.parse(adopted ?? 'null')).toMatchObject({ viewState: { cursor: 4 }, focused: true });
+    expect(localStorage.getItem('overdeck.pane-view-state:p1')).toBeNull();
+    expect(link.posted).toContainEqual({ kind: 'return-adopt', deckKey: 'proj', paneId: 'p1', spec: expect.objectContaining(CODE_SPEC) });
+    unregister();
+  });
+
+  it('Return from a restored Home window posts no adopt', async () => {
+    openWithSpec({ paneType: 'home', label: 'Home' });
+    await renderRoute();
+    expect(popoutPanes()).toEqual([expect.objectContaining({ paneId: 'p1', paneType: 'home', isPermanent: true })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Return to dashboard' }));
+    expect(link.posted.some((m) => m.kind === 'adopt' || m.kind === 'return-adopt')).toBe(false);
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('Return from a normal window posts no adopt', async () => {
+    await renderRoute();
+    fireEvent.click(screen.getByRole('button', { name: 'Return to dashboard' }));
+    expect(link.posted.some((m) => m.kind === 'adopt' || m.kind === 'return-adopt')).toBe(false);
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('a restored window posts nothing to the channel that changes a deck until Return', async () => {
+    openWithSpec(DOCS);
+    await renderRoute();
+    act(() => usePanesStore.getState().updatePane('popout:p1', 'p1', { label: 'Docs 2' }));
+    expect(new Set(link.posted.map((m) => m.kind))).toEqual(new Set(['hello', 'spec']));
   });
 });

@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import type { WikiRef } from '@overdeck/contracts'
 import { useQuery } from '@tanstack/react-query'
 import type { ViewMode } from '../chat/ConversationPanel'
 import type { Conversation } from '../CommandDeck/ConversationList'
@@ -7,10 +8,9 @@ import { NO_PROJECT_KEY } from '../CommandDeck/projectsData'
 import { ProjectOverview, type IssueCostBreakdown } from '../CommandDeck/ProjectOverview'
 import { bucketFeaturePhase, groupPipelineEntries, type BucketedFeature } from '../CommandDeck/pipeline-helpers'
 import type { ProjectFeature } from '../CommandDeck/ProjectTree/ProjectNode'
-import { useCreateConversation } from '../frame/deck/useCreateConversation'
 import { useDashboardStore } from '../../lib/store'
 import { useAgentsWorking } from '../../lib/selectors/agentsWorking'
-import { useNeedsYouItems } from '../../lib/selectors/needsYou'
+import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou'
 import { MergeTrain } from '../merge-train/train/MergeTrain'
 import { navigateToIssue } from '../AgentPillPopoverRow'
 import type { DerivedIssueState } from '../../types'
@@ -52,6 +52,12 @@ export interface ProjectHomeProps {
   issueCostDetails?: Record<string, IssueCostBreakdown>
   /** Open an issue's cockpit tab when its pipeline row is clicked. */
   onSelectFeature?: (feature: ProjectFeature) => void
+  /** Start an empty conversation in this deck's project (PAN-6404: a prop, so Home needs no deck navigation). */
+  onNewConversation?: (projectKey: string | undefined) => void
+  /** Open a needs-you item; absent = the item opens itself. A pane window forwards it to the dashboard. */
+  onOpenNeedsYou?: (item: NeedsYouItem) => void
+  /** Open the knowledge card's wiki; absent = open its tab in this deck's store. A pane window opens it through `api`. */
+  onOpenWiki?: (wiki: WikiRef) => void
   api: StageApi
 }
 
@@ -93,6 +99,9 @@ export function ProjectHome({
   issueCosts,
   issueCostDetails,
   onSelectFeature,
+  onNewConversation,
+  onOpenNeedsYou,
+  onOpenWiki,
   api,
 }: ProjectHomeProps) {
   const [launchBusy, setLaunchBusy] = useState(false)
@@ -121,7 +130,6 @@ export function ProjectHome({
   const spend = useProjectSpend(projectKey ? prefix : null)
 
   const deckProjectKey = api.deckKey !== NO_PROJECT_KEY ? api.deckKey : undefined
-  const { create } = useCreateConversation(api.deckKey)
 
   const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId)
   const reviewEntries = useMemo(() => {
@@ -169,7 +177,7 @@ export function ProjectHome({
           hasIssuePrefix={Boolean(registered?.linearTeam)}
           busy={launchBusy}
           errorText={launchError ?? undefined}
-          onNewConversation={() => void create(deckProjectKey)}
+          onNewConversation={() => onNewConversation?.(deckProjectKey)}
           onSelectAgent={(id) => void onAgentSelected(id)}
           onFiles={() => api.openDock?.({ tab: 'files' })}
           onChanges={() => api.openDock?.({ tab: 'changes' })}
@@ -198,7 +206,7 @@ export function ProjectHome({
           />
         )}
 
-        {projectKey && needsYou.length > 0 && <HomeNeedsYou ref={needsYouRef} items={needsYou} />}
+        {projectKey && needsYou.length > 0 && <HomeNeedsYou ref={needsYouRef} items={needsYou} onOpen={onOpenNeedsYou} />}
 
         {showPipeline && (
           <ProjectOverview
@@ -246,7 +254,7 @@ export function ProjectHome({
         {projectKey && (
           <KnowledgeHomeCard
             projectKey={projectKey}
-            onBrowse={(wiki) => openWikiPane(api.deckKey, wiki)}
+            onBrowse={(wiki) => (onOpenWiki ? onOpenWiki(wiki) : openWikiPane(api.deckKey, wiki))}
           />
         )}
 

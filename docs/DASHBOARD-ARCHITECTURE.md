@@ -2498,6 +2498,42 @@ where it would load and persist dashboard decks. A new pane type opts in
 through `POPPABLE_PANE_TYPES` (`paneWindows/poppable.ts`) and a case in
 `components/Stage/renderPane.tsx`.
 
+**Pane windows for deck tabs (PAN-6404).** Home, issue and pipeline agent tabs
+(`needsDeckData()` in `poppable.ts`) render in the pane window through
+`paneWindows/PaneWindowDeckBody.tsx`, loaded lazily so other pane windows do not
+download it. It mounts `DeckDataHost` (the live session tree) and computes the
+tab's props from the same queries and stores as the Command Deck. The rule (D1):
+an action that would change a deck or navigate the dashboard runs in the
+dashboard window, which comes to the front, and the pane window keeps showing
+its tab. So the body hands its tab a `remoteStageApi` whose calls post
+`stage-api` messages (a `StageApiCall`: `openPane`, `openTypedPane`,
+`openIssue`, `toggleTerminal`, `openTerminalDrawer`, `openDock`;
+`openOrFocusAgentPane` posts the existing `open-agent`), and posts
+`created-conversation` (after it creates the conversation itself),
+`select-feature`, `plan-dialog`, `xbrief` and `needs-you`. Its path forwarder
+(`paneWindows/pathForwarder.ts`) turns a same-origin `pushState` or
+`replaceState` to another path, and a click on a same-origin link, into an
+`open-path` message; writes that keep `/popout/pane` apply as usual. Every new
+message carries `deckKey` and `paneId`. `PaneWindowInbox` carries out
+`stage-api` through the deck's mounted `StageApi` (registered by
+`usePaneWindowHost` as `DeckOpenHandlers.api`) or, when the deck's Stage is not
+mounted, at store level; `toggleTerminal` only ever opens the drawer. The
+dashboard-action kinds only raise the window: showing the deck after them would
+replace the route they just wrote. `open-path` is refused unless the path
+starts with one `/` and not with `/popout/`. The window keeps its tab in the
+URL as `?spec=` (`paneWindows/paneUrlSpec.ts`): an allowlist of read-only tab
+types (`code`, `editor`, `docs`, `plan`, `commits`, `wiki`, `home`, `issue`,
+`agent`) and of primitive fields, never a Browser or terminal tab, a
+conversation, a view mode or a reveal nonce. When the stored deck does not
+hold the tab (a desktop restart moved the window to a new origin), the window
+seeds it from `?spec=`. Such a restored tab is in no deck, and it joins one only
+through **Return to dashboard**, which posts `return-adopt` and closes the window
+only when the dashboard answers `adopted`; with no dashboard open it stays and
+says so. A restored Home posts nothing, because the deck always has its Home. A code tab's cursor and scroll
+travel through `localStorage` key `overdeck.pane-view-state:<paneId>`, written
+when the tab opens in a window and on the window's `pagehide`, and read once
+by the `CodePane` that mounts next.
+
 ### Dock store
 
 `components/dock/workDockStore.ts` holds per-deck dock state: `open`, `tab`

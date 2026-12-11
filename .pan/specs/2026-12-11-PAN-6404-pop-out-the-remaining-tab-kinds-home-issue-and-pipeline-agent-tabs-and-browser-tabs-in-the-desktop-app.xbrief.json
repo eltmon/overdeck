@@ -1,0 +1,2049 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-10T23:58:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6404: Pop out the remaining tab kinds: Home, issue and pipeline agent tabs, and Browser tabs in the desktop app",
+    "updated": "2026-12-11T00:07:12.891Z"
+  },
+  "plan": {
+    "id": "pan-6404",
+    "title": "Pop out the remaining tab kinds: Home, issue and pipeline agent tabs, and Browser tabs in the desktop app",
+    "status": "running",
+    "uid": "d9941e8c-8fe4-4667-b964-94312e01291b",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-10T23:58:00Z",
+    "updated": "2026-12-11T00:07:12.891Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6404",
+        "label": "PAN-6404",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6404/.pan/drafts/pan-6404.md",
+        "label": "PRD draft (.pan/drafts/pan-6404.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6420",
+        "label": "PAN-6420 follow-up (Send to in pane windows)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "desktop",
+      "pane-windows",
+      "stage",
+      "browser"
+    ],
+    "metadata": {
+      "sizeJustification": "Five leftovers of one feature share the pane-window route, channel and inbox; splitting them would make five issues edit the same three files (StandalonePaneRoute.tsx, PaneWindowInbox.tsx, poppable.ts). About half the files are tests and docs.",
+      "canonicalFilename": "2026-12-11-PAN-6404-pop-out-the-remaining-tab-kinds-home-issue-and-pipeline-agent-tabs-and-browser-tabs-in-the-desktop-app.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "PAN-6387 lets file, Docs, Plan, Commits, wiki, streamed Browser and conversation tabs open in their own OS window. Home and issue tabs cannot (they render only inside the Command Deck page), pipeline agent tabs cannot (they need the live session tree), desktop Browser tabs cannot at all, pane windows are stranded on the dead origin after a desktop restart on a new port, and the code editor loses its cursor and scroll position on the move.",
+      "Proposal": "Follow the PRD (.pan/drafts/pan-6404.md). A new PaneWindowDeckBody draws Home, issue and session tabs in the pane window from the same hooks as the Command Deck, with a remote StageApi and new channel messages so every action happens in the dashboard window (the pane window never writes the real deck). ProjectHome takes its new-conversation action as a prop. A path forwarder stops dashboard links at history.pushState. A pane window carries an allowlisted, untrusted pane spec in its URL for restoration. The desktop main process tracks child windows, repoints them on every restart and closes them with the main window. Desktop Browser tabs are streamed in the pane window (isNativeBrowserHost() is false on /popout/pane). Monaco view state travels through localStorage keyed by pane id.",
+      "NonGoals": "- Hosting a native browser <webview> guest in a pane window (it would reload the page on every move).\n- Keeping the dashboard's own tabs across a desktop origin change.\n- Restoring Browser or terminal pane windows from the URL spec parameter.\n- Drawing dashboard dialogs (plan dialog, plan viewer, needs-you answers) inside the pane window; they open in the dashboard window.\n- Cursor and scroll for the plain editor pane's textarea.\n- A second dashboard window, or two windows writing one deck.\n- Changes to conversation pop-outs beyond tracking them on desktop.\n- Fixing Design Mode 'Send to' in pane windows (SendToPopover.tsx); filed as #6420.\n- Editing ConversationPanel.tsx, SessionPanel.tsx, StandaloneRoutes.tsx, desktop-browser-host.ts, native-browser-ipc.ts, lib/panesStore.ts or App.tsx.\n- Raising any file-size allowlist row or React Compiler / manual-memo baseline row."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Lowered the existing PRD after correcting it in place against main at 50453e03e77 instead of rewriting it.",
+        "rationale": "All three prerequisites are merged and the PRD's design held; only references drifted."
+      },
+      {
+        "summary": "The path forwarder wraps history.pushState/replaceState (D13) instead of repairing the URL after popstate.",
+        "rationale": "Child effects register popstate listeners before PaneWindowDeckBody's, so a post-popstate repair would let other listeners see the dashboard path."
+      },
+      {
+        "summary": "Return from a URL-restored Home window posts no adopt (D14).",
+        "rationale": "addPane does not de-duplicate Home panes and every deck already has a permanent Home."
+      },
+      {
+        "summary": "The manual desktop restart uses onLocalServerReady and reloads the main window (D15).",
+        "rationale": "startServer resets the port to BASE_PORT, so the main window can otherwise be left on a dead origin; no test asserts the old behaviour."
+      },
+      {
+        "summary": "The three direct desktop-bridge callers (PiP, forwarded shortcuts, spelling) stay unchanged (D16); AC-11 checks PiP by hand.",
+        "rationale": "They act on the guest by tab id in the dashboard window, which is the tab the stream shows."
+      },
+      {
+        "summary": "Filed the SendToPopover pane-window crash as #6420 rather than fixing it here.",
+        "rationale": "It is a PAN-6387 gap in the Browser subtree; folding it into this already large plan adds risk without serving its acceptance."
+      },
+      {
+        "summary": "One item owns scripts/frontend-test-subset.txt.",
+        "rationale": "Five items add test files; one owner avoids parallel edits of one file."
+      }
+    ],
+    "items": [
+      {
+        "id": "msg-protocol",
+        "title": "Add the seven pane-window message kinds and the StageApiCall union",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6404",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/messages.ts",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/messages.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/paneWindows/__tests__/messages.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "messages.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ],
+          "foundationFor": [
+            "remote-api",
+            "inbox-stage-api",
+            "inbox-dashboard-actions",
+            "deck-body-home",
+            "deck-body-issue-agent"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 step 1. In src/dashboard/frontend/src/components/Stage/paneWindows/messages.ts add the exported `StageApiCall` union (openPane, openTypedPane, openIssue, toggleTerminal, openTerminalDrawer, openDock) and the window-to-dashboard message kinds `stage-api`, `created-conversation`, `select-feature`, `open-path`, `plan-dialog`, `xbrief`, `needs-you`, each with `deckKey` and `paneId` (the `Addressed` shape), exactly as the PRD snippet lists. Import `PaneType` from panesStore, `OpenDockInput` from components/dock/workDockStore, `Issue` from the type the dashboard store uses. Extend messages.test.ts so each new kind is constructed and typechecks; if the file has a validator by kind, add the kinds there. Do not change any existing kind's fields."
+        },
+        "items": [
+          {
+            "id": "msg-protocol.ac1",
+            "title": "Given messages.ts, when `PaneWindowMessage` is narrowed by `kind`, then the kinds stage-api, created-conversation, select-feature, open-path, plan-dialog, xbrief and needs-you each exist and each carries `deckKey` and `paneId`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "msg-protocol.ac2",
+            "title": "Given the existing kinds hello, spec, closed, bye, adopt, open-beside, open-agent, open-editor and dock, when the diff is read, then their fields are unchanged (open-agent and adopt still carry no paneId).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "msg-protocol.ac3",
+            "title": "Given messages.test.ts, when it runs, then it passes with a case per new kind.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote-api",
+        "title": "Add remoteStageApi: a StageApi whose every call posts to the dashboard window",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/remoteStageApi.ts",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/remoteStageApi.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/paneWindows/__tests__/remoteStageApi.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "remoteStageApi.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 step 2. New file src/dashboard/frontend/src/components/Stage/paneWindows/remoteStageApi.ts exporting `remoteStageApi(deckKey, paneId, post)` returning a full `StageApi` (components/Stage/types.ts). Each method posts a `stage-api` message with the matching `StageApiCall`, except `openOrFocusAgentPane`, which posts the existing `open-agent` message `{ kind: 'open-agent', deckKey, conversationId, label }` (no paneId). New test src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/remoteStageApi.test.ts with one case per method asserting the posted message. No React, no timers."
+        },
+        "items": [
+          {
+            "id": "remote-api.ac1",
+            "title": "Given remoteStageApi('proj','p1',post), when openPane(spec) is called, then post receives { kind: 'stage-api', deckKey: 'proj', paneId: 'p1', call: { method: 'openPane', spec } }.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remote-api.ac2",
+            "title": "Given the same api, when openOrFocusAgentPane('conv-a','A') is called, then post receives { kind: 'open-agent', deckKey: 'proj', conversationId: 'conv-a', label: 'A' } and no paneId field.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remote-api.ac3",
+            "title": "Given remoteStageApi.test.ts, when it runs, then one case per StageApi method passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "inbox-stage-api",
+        "title": "Dashboard inbox carries out stage-api calls through the deck's mounted StageApi or the store",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowInbox.tsx",
+            "src/dashboard/frontend/src/components/Stage/index.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowInbox.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/__tests__/usePaneWindowHost.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/paneWindows/__tests__/PaneWindowInbox.test.tsx src/components/Stage/__tests__/usePaneWindowHost.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "PaneWindowInbox.test.tsx and usePaneWindowHost.test.tsx pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 step 3 (first bullet and the stage-api case) and step 4. In src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowInbox.tsx add `api: StageApi` to `DeckOpenHandlers`. In `applyPaneWindowMessage` handle `stage-api`: with registered handlers call the matching `handlers.api` method (toggleTerminal maps to `handlers.api.openTerminalDrawer()`); without handlers call `loaded(deckKey)` then: openPane -> addPane; openIssue -> openIssueTabIn (components/frame/deck/useIssueSessionActions.ts); openTypedPane -> addPane with the terminalId rule of the PRD; toggleTerminal/openTerminalDrawer -> useTerminalStateStore.getState().setTerminalOpen(deckKey, true); openDock -> useWorkDockStore.getState().openDock(deckKey, input). End with reveal(). In src/dashboard/frontend/src/components/Stage/index.tsx add the single line `api,` to the object passed to `usePaneWindowHost(deckKey, {`. Update the `handlers()` stub of usePaneWindowHost.test.tsx with an `api` stub. Extend PaneWindowInbox.test.tsx with the PRD's stage-api cases."
+        },
+        "items": [
+          {
+            "id": "inbox-stage-api.ac1",
+            "title": "Given a deck 'proj' whose Stage registered handlers, when a stage-api openPane message arrives, then handlers.api.openPane is called with the spec and the dashboard is revealed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inbox-stage-api.ac2",
+            "title": "Given no Stage registered for 'proj', when a stage-api openPane message arrives, then usePanesStore holds a new pane with that spec in 'proj'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inbox-stage-api.ac3",
+            "title": "Given a stage-api toggleTerminal message, when it is applied, then the terminal drawer of the deck is open afterwards, also when it was already open (it never closes).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inbox-stage-api.ac4",
+            "title": "Given a stage-api openDock message for the files tab, when it is applied, then useWorkDockStore reports the dock open on 'files' for that deck.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inbox-stage-api.ac5",
+            "title": "Given `git diff origin/main -- src/dashboard/frontend/src/components/Stage/index.tsx`, when counted, then it adds at most 2 lines (NFR-4).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "inbox-dashboard-actions",
+        "title": "Dashboard inbox handles created-conversation, select-feature, open-path, plan-dialog, xbrief and needs-you",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowInbox.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowInbox.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/paneWindows/__tests__/PaneWindowInbox.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "PaneWindowInbox.test.tsx passes",
+            "typecheck completes without errors",
+            "lint:manual-memo passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 step 3 (remaining cases and the component change). Give `applyPaneWindowMessage` an optional third parameter `deps: { navigation: DeckNavigation | null; invalidateConversations(): void; needsYou(): readonly NeedsYouItem[] }` defaulting to `{ navigation: null, invalidateConversations: () => {}, needsYou: () => [] }`, so the existing two-argument callers keep working, and implement each case exactly as the PRD lists, each ending with reveal(). created-conversation also calls `useCommandDeckSelection.getState().setSelectedConversation(name)` first, as useCreateConversation does. open-path ignores any path that does not start with '/', starts with '//' or starts with '/popout/', then calls openPath (components/home/advanced/homeLinks.ts). In the `PaneWindowInbox` component take `useQueryClient()` and `useNeedsYouItems()` (lib/selectors/needsYou.ts), keep the latest needs-you list in a module-level variable assigned in an effect, and pass deps. Do not add useMemo/useCallback/memo. Extend PaneWindowInbox.test.tsx with the PRD's cases for these kinds."
+        },
+        "items": [
+          {
+            "id": "inbox-dashboard-actions.ac1",
+            "title": "Given a created-conversation message for deck 'proj', when it is applied, then a conversation tab with that name opens in 'proj', it is the selected conversation, navigation.openInDeck receives { projectKey: 'proj', conversationRouteKey: routeKey } and the ['conversations'] query is invalidated.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inbox-dashboard-actions.ac2",
+            "title": "Given open-path messages with paths '//evil.example', 'agents' and '/popout/pane?x=1', when they are applied, then location.pathname is unchanged; given '/agents', then location.pathname becomes '/agents'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inbox-dashboard-actions.ac3",
+            "title": "Given a plan-dialog message, when it is applied, then useDeckDialogs.getState().planDialogIssue equals the message's issue; given an xbrief message, then useDashboardStore.getState().xbriefViewerIssueId equals its issueId.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inbox-dashboard-actions.ac4",
+            "title": "Given a needs-you message whose key matches an item, when it is applied, then that item's open() runs once; given an unknown key, then no open() runs and nothing throws.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inbox-dashboard-actions.ac5",
+            "title": "Given a select-feature message, when it is applied, then an issue tab for that issue exists in the deck and navigation.openInDeck receives { projectKey, issueId }.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-props",
+        "title": "ProjectHome takes new-conversation and needs-you actions as props instead of calling useCreateConversation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeNeedsYou.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/index.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeNeedsYou.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/ProjectHome.test.tsx src/components/Stage/HomePane/HomeNeedsYou.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ProjectHome.test.tsx and HomeNeedsYou.test.tsx pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/dashboard/frontend/src/components/Stage/ProjectHome.tsx add the optional props `onNewConversation(projectKey)` and `onOpenNeedsYou(item)`, delete line 124 `const { create } = useCreateConversation(api.deckKey)` and its import, wire HomeActions' onNewConversation to the prop and pass `onOpen={onOpenNeedsYou}` to HomeNeedsYou. In HomePane/HomeNeedsYou.tsx add `onOpen?` and use it at line 73 when given. In components/CommandDeck/index.tsx take `create` from the existing useCreateConversation call at line 293 (as createInDeck) and pass `onNewConversation={(projectKey) => void createInDeck(projectKey)}` in renderHome. Tests per PRD WI-2."
+        },
+        "items": [
+          {
+            "id": "home-props.ac1",
+            "title": "Given ProjectHome.tsx, when grepped for `useCreateConversation`, then there is no match.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-props.ac2",
+            "title": "Given ProjectHome rendered with its usual test props and no DeckNavigationProvider, when it mounts, then it renders without throwing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-props.ac3",
+            "title": "Given ProjectHome with an onNewConversation spy, when New conversation is clicked, then the spy receives the deck's project key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-props.ac4",
+            "title": "Given HomeNeedsYou with an onOpen spy, when an item is clicked, then onOpen receives the item and item.open is not called; without onOpen, item.open is called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "poppable-deck-tabs",
+        "title": "Make Home, issue and pipeline agent tabs poppable and add needsDeckData",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/poppable.ts",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/poppable.test.ts",
+            "src/dashboard/frontend/src/components/Stage/__tests__/Stage.paneWindows.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/paneWindows/__tests__/poppable.test.ts src/components/Stage/__tests__/Stage.paneWindows.test.tsx"
+          ],
+          "expected_outputs": [
+            "poppable.test.ts and Stage.paneWindows.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 step 1. In src/dashboard/frontend/src/components/Stage/paneWindows/poppable.ts add 'home' and 'issue' to POPPABLE_PANE_TYPES and 'issue' to NEEDS_ISSUE; change the agent branch so a known conversation still returns { kind: 'conversation', id } and an agent pane with agentId and no conversationId returns { kind: 'pane' }; export `needsDeckData(pane)` true only for home, issue and session agent panes. Extend poppable.test.ts with the PRD's six cases. In src/dashboard/frontend/src/components/Stage/__tests__/Stage.paneWindows.test.tsx rewrite the case \"the Home tab's menu has no Open in new window\" so it asserts the Home tab's menu now offers Open in new window (rename it accordingly). Leave the native-browser line alone (desktop-browser-poppable removes it)."
+        },
+        "items": [
+          {
+            "id": "poppable-deck-tabs.ac1",
+            "title": "Given a home pane and an issue pane with issueId, when paneWindowTarget runs, then each returns { kind: 'pane' }; an issue pane with no issueId returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "poppable-deck-tabs.ac2",
+            "title": "Given an agent pane with agentId 's1' and no conversationId, when paneWindowTarget runs, then it returns { kind: 'pane' }; an agent pane whose conversationId resolves still returns { kind: 'conversation', id }.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "poppable-deck-tabs.ac3",
+            "title": "Given an agent pane with neither agentId nor a known conversation, when paneWindowTarget runs, then it returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "poppable-deck-tabs.ac4",
+            "title": "Given needsDeckData, when called for home, issue, session agent, conversation agent and code panes, then it returns true, true, true, false, false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "poppable-deck-tabs.ac5",
+            "title": "Given the mounted Stage of Stage.paneWindows.test.tsx, when the Home tab's context menu opens, then it contains a menuitem named 'Open in new window'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "path-forwarder",
+        "title": "Add the pane-window path forwarder that stops dashboard links at history and sends them to the dashboard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/pathForwarder.ts",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/pathForwarder.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/paneWindows/__tests__/pathForwarder.test.ts"
+          ],
+          "expected_outputs": [
+            "pathForwarder.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 step 2 and D13. New file src/dashboard/frontend/src/components/Stage/paneWindows/pathForwarder.ts exporting `installPathForwarder(forward)`: wrap history.pushState and history.replaceState so a same-origin URL with a different pathname is forwarded and not applied; same-path calls apply normally; install a capture-phase document click listener for same-origin <a href> links as the PRD specifies; uninstall restores both history methods and removes the listener. No React, no timers. New test src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/pathForwarder.test.ts with the PRD's six cases."
+        },
+        "items": [
+          {
+            "id": "path-forwarder.ac1",
+            "title": "Given the forwarder installed on /popout/pane?deck=proj&pane=p1, when history.pushState({}, '', '/agents') then a popstate event fire, then forward receives '/agents' and location.pathname is still '/popout/pane' inside every popstate listener.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "path-forwarder.ac2",
+            "title": "Given the forwarder installed, when history.replaceState(null, '', '/popout/pane?deck=proj&pane=p1&tab=files') runs, then location.search contains tab=files and forward is not called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "path-forwarder.ac3",
+            "title": "Given a same-origin <a href='/board'> clicked with the primary button and no modifier, when the click dispatches, then forward receives '/board' and the event's defaultPrevented is true; a target=_blank, cross-origin or ctrl-click link leaves forward uncalled.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "path-forwarder.ac4",
+            "title": "Given the uninstall function is called, when history.pushState is compared to the original, then it is the original again and clicks no longer forward.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "deck-body-home",
+        "title": "PaneWindowDeckBody renders a Home tab in a pane window with every action forwarded",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6404",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowDeckBody.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx",
+            "npm run typecheck",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "PaneWindowDeckBody.test.tsx passes",
+            "typecheck completes without errors",
+            "React Compiler coverage check passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "deck-body-issue-agent",
+            "route-deck-body"
+          ],
+          "parallelSafeReason": "It creates two new files no other item touches; its inputs (remote-api, path-forwarder, home-props) are blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD WI-3 step 3: shared parts and the Home body. New file src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowDeckBody.tsx (props { pane, deckKey, ctx, post }) that renders <DeckDataHost />, calls useAgentSetInvalidation(queryClient), builds `remoteStageApi(deckKey, pane.paneId, post)`, installs the path forwarder in an effect, subscribes to useDeckDialogs (forward plan-dialog, clear locally) and to useDashboardStore `xbriefViewerIssueId` (post xbrief, then closeXbriefViewer()), defines createConversation and createEmptyConversation with postNewConversation exactly as the PRD shows, and a `HomeBody` component that computes ProjectHome's props from the same hooks as CommandDeck/index.tsx and passes onSelectFeature/onOpenNeedsYou as posts. Split bodies into small components in this file. No useMemo/useCallback/memo; no setState in effect bodies. New test src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx with the PRD's Home cases, including the storage-unchanged case and the unmocked-ProjectHome describe."
+        },
+        "items": [
+          {
+            "id": "deck-body-home.ac1",
+            "title": "Given a Home pane rendered by PaneWindowDeckBody with no DeckNavigationProvider, when it mounts, then it renders without throwing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deck-body-home.ac2",
+            "title": "Given the mocked ProjectHome, when its api.openPane, onSelectFeature and onOpenNeedsYou are invoked, then post receives stage-api, select-feature and needs-you messages carrying deckKey and paneId.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deck-body-home.ac3",
+            "title": "Given fetch stubbed to answer POST /api/conversations with a conversation, when onCreateConversation('claude') runs, then the POST body's projectKey is the deck's key and post then receives created-conversation with that name; when the POST fails, then it returns { error } and posts nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deck-body-home.ac4",
+            "title": "Given useDeckDialogs.setPlanDialogIssue(issue) in the pane window, when it is set, then post receives plan-dialog with that issue and the local planDialogIssue is null afterwards.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deck-body-home.ac5",
+            "title": "Given localStorage['pan-panes:proj'] recorded before, when every exposed action of the real (unmocked) ProjectHome Files, Changes, Terminal and Browser buttons runs, then the stored value is identical after.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "deck-body-issue-agent",
+        "title": "PaneWindowDeckBody renders issue tabs and pipeline agent tabs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowDeckBody.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "PaneWindowDeckBody.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 step 3: the issue and pipeline-agent bodies, added to src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowDeckBody.tsx. IssueBody: conversations from the ['conversations'] query; title and agentId from the three useDashboardStore selectors of CommandDeck/index.tsx lines 116-118 and resolveIssue's lookups (lines 324-334), leaving out branch and createdAt; render IssueOverview with createConversation and the remote api. AgentBody: `useDeckProjects().projectsWithSessions`, find the session with sessionId === pane.agentId as resolveSession does, render AgentPane with ctx.resolveAgentPane returning { session }. Extend PaneWindowDeckBody.test.tsx with the PRD's issue and agent cases and the real-IssueOverview Plan case."
+        },
+        "items": [
+          {
+            "id": "deck-body-issue-agent.ac1",
+            "title": "Given an issue pane for PAN-1 and a dashboard store whose issues list gives it the title 'Fix it', when PaneWindowDeckBody renders, then the mocked IssueOverview receives title 'Fix it' and the agent id from the store.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deck-body-issue-agent.ac2",
+            "title": "Given a session agent pane with agentId 's1' and seeded useDeckProjects queries containing session 's1', when PaneWindowDeckBody renders, then the mocked AgentPane's ctx.resolveAgentPane returns { session } with sessionId 's1'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deck-body-issue-agent.ac3",
+            "title": "Given the real IssueOverview rendered in the pane window, when its Plan action is clicked, then post receives a stage-api openPane message and localStorage['pan-panes:proj'] is unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-deck-body",
+        "title": "Pane window route seeds a Home tab alone and renders deck tabs through PaneWindowDeckBody",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/StandalonePaneRoute.tsx",
+            "src/dashboard/frontend/src/App/__tests__/StandalonePaneRoute.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App/__tests__/StandalonePaneRoute.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "StandalonePaneRoute.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 step 4. In src/dashboard/frontend/src/App/StandalonePaneRoute.tsx: seedPopoutDeck refuses only a missing tab; a home tab seeds the private deck with [origin] alone; other tabs seed as before. Where it renders renderPane(local, ctx), render `needsDeckData(local) ? <PaneWindowDeckBody pane={local} deckKey={deckKey} ctx={ctx} post={link.post} /> : renderPane(local, ctx)`, loading PaneWindowDeckBody with lazy + Suspense. Extend App/__tests__/StandalonePaneRoute.test.tsx with the PRD's three cases."
+        },
+        "items": [
+          {
+            "id": "route-deck-body.ac1",
+            "title": "Given a stored deck whose pane p1 is a home pane, when /popout/pane?deck=proj&pane=p1 renders, then usePanesStore's popout:p1 deck holds exactly one pane, p1, and the deck body renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-deck-body.ac2",
+            "title": "Given a stored issue pane, when the route renders it, then PaneWindowDeckBody renders it (not renderPane).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-deck-body.ac3",
+            "title": "Given a stored code pane, when the route renders it, then renderPane renders it and PaneWindowDeckBody is not mounted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-url-spec",
+        "title": "Add the untrusted pane-spec URL codec with its allowlist of restorable types and fields",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6404",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/paneUrlSpec.ts",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/paneUrlSpec.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/paneWindows/__tests__/paneUrlSpec.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "paneUrlSpec.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "route-url-restore"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 step 1. New file src/dashboard/frontend/src/components/Stage/paneWindows/paneUrlSpec.ts exporting RESTORABLE_PANE_TYPES, RESTORABLE_FIELDS (exact lists of the PRD; drop `wikiBundle` only if WorkspacePane lacks it), restorablePaneSpec, encodePaneSpec and decodePaneSpec with the validation rules of the PRD (plain object, allowed type, string label, primitive values only, 2,000-character string cap, required agentId/issueId). New test src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/paneUrlSpec.test.ts with the PRD's eight cases."
+        },
+        "items": [
+          {
+            "id": "pane-url-spec.ac1",
+            "title": "Given JSON specs of paneType 'browser' and 'terminal', when decodePaneSpec runs, then it returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-url-spec.ac2",
+            "title": "Given a code spec with conversationId, viewMode, browserOwner and an object-valued field, when restorablePaneSpec runs, then the result keeps paneType, label and the explorer fields and contains none of those four keys.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-url-spec.ac3",
+            "title": "Given a spec with a 2,001-character label, or an agent spec with no agentId, or an issue spec with no issueId, when restorablePaneSpec runs, then it returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-url-spec.ac4",
+            "title": "Given a code spec and a wiki spec, when encodePaneSpec then decodePaneSpec run, then the result deep-equals the restorable part of the input; given 'not json', then decodePaneSpec returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-url-restore",
+        "title": "Pane window keeps its tab in a spec URL parameter, restores from it, and adopts on Return",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/StandalonePaneRoute.tsx",
+            "src/dashboard/frontend/src/App/__tests__/StandalonePaneRoute.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App/__tests__/StandalonePaneRoute.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "StandalonePaneRoute.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 step 2 with D10 and D14. In src/dashboard/frontend/src/App/StandalonePaneRoute.tsx: when readStoredPane finds nothing, seed from decodePaneSpec(params.get('spec')) ({ ...spec, paneId, createdAt: Date.now() }, home also isPermanent: true) and hold `restored` in the same useState value as the seeding result; after seeding and in the store subscription when the spec changes, write the encoded spec into the URL with history.replaceState; returnToDashboard gains `adoptAs?: { deckKey }` and posts { kind: 'adopt', deckKey, spec: paneSpecOf(local) } before window.close() when given; only the Return button passes it, and only when restored and the pane is not home. Extend StandalonePaneRoute.test.tsx with the PRD's eight cases."
+        },
+        "items": [
+          {
+            "id": "route-url-restore.ac1",
+            "title": "Given no stored pane p1 and a spec parameter for a docs pane, when /popout/pane?deck=proj&pane=p1&spec=… renders, then the Docs pane renders and localStorage['pan-panes:proj'] is unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-url-restore.ac2",
+            "title": "Given a stored pane p1 and a different spec parameter, when the route renders, then the stored pane wins.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-url-restore.ac3",
+            "title": "Given a spec parameter of paneType 'browser', when the route renders, then it shows 'This tab is no longer open in the dashboard.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-url-restore.ac4",
+            "title": "Given a restored docs window, when Return to dashboard is clicked, then the fake link records an adopt message for 'proj' before window.close; given a restored home window or a normal window, then no adopt is posted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-url-restore.ac5",
+            "title": "Given a seeded window, when the tab's spec changes, then location.search contains a spec parameter whose decoded value matches the new spec.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-child-registry",
+        "title": "Add the desktop child-window registry with repoint and destroy",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/child-windows.ts",
+            "apps/desktop/tests/child-windows.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/child-windows.test.ts"
+          ],
+          "expected_outputs": [
+            "child-windows.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 step 1. New file apps/desktop/src/child-windows.ts exporting repointWindow(win, dashboardUrl) (the per-window body of repointTerminalWindows, main.ts lines 591-604) and createChildWindowRegistry() with track, repointAll, destroyAll and size. New test apps/desktop/tests/child-windows.test.ts with plain fakes and the PRD's five cases. No electron import in the test."
+        },
+        "items": [
+          {
+            "id": "desktop-child-registry.ac1",
+            "title": "Given a fake window on http://127.0.0.1:7825/popout/pane?deck=p&pane=x#h, when repointWindow runs with http://127.0.0.1:7826, then loadURL receives http://127.0.0.1:7826/popout/pane?deck=p&pane=x#h.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-child-registry.ac2",
+            "title": "Given a window already on the new origin, a destroyed window and a window on a file: URL, when repointWindow runs, then loadURL is not called for any of them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-child-registry.ac3",
+            "title": "Given two tracked windows, when one emits 'closed', then size() is 1; when destroyAll runs, then the remaining live window's destroy is called and size() is 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-window-security",
+        "title": "guardNavigation reports every dashboard child window and lets it outlive its opener",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/window-security.ts",
+            "apps/desktop/tests/window-security.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/window-security.test.ts"
+          ],
+          "expected_outputs": [
+            "window-security.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 step 3. In apps/desktop/src/window-security.ts add the optional fourth parameter onChild to guardNavigation; in did-create-window call onChild?.(child) then guardNavigation(child, dashboardUrl, openExternal, onChild); the dashboard-URL branch of the open handler returns { action: 'allow', outlivesOpener: true }. Update apps/desktop/tests/window-security.test.ts (allow result) and add the onChild case for a child and a child of that child."
+        },
+        "items": [
+          {
+            "id": "desktop-window-security.ac1",
+            "title": "Given guardNavigation installed, when the open handler receives a dashboard URL, then it returns { action: 'allow', outlivesOpener: true }; for another http URL it still returns { action: 'deny' } and calls openExternal.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-window-security.ac2",
+            "title": "Given guardNavigation installed with an onChild spy, when did-create-window fires with a child and then the child's webContents fires did-create-window with a grandchild, then onChild is called with the child and then with the grandchild.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-main-wiring",
+        "title": "Desktop main tracks child windows, moves them on every restart and closes them with the main window",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/main.ts",
+            "apps/desktop/tests/main-restart.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/child-windows.test.ts tests/main-restart.test.ts tests/window-security.test.ts",
+            "wc -l apps/desktop/src/main.ts"
+          ],
+          "expected_outputs": [
+            "the three desktop test files pass",
+            "main.ts has fewer than 950 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-9",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 step 2 with D15. In apps/desktop/src/main.ts: create the registry next to terminalWindows; repointTerminalWindows uses repointWindow; onLocalServerReady calls childWindows.repointAll(serverUrl) after repointTerminalWindows; hardenDashboardWindow passes `(child) => childWindows.track(child)` to guardNavigation; createWindow adds win.on('closed', () => childWindows.destroyAll()); destroyDashboardWindows calls childWindows.destroyAll(); RESTART_DASHBOARD calls startServer with a callback that calls onLocalServerReady(port, wsUrl) and logs. Extend apps/desktop/tests/main-restart.test.ts: record handlers in FakeBrowserWindow.on and webContents.on, and add the PRD's four cases; the manual-restart case uses vi.useFakeTimers() and advanceTimersByTimeAsync(500). main.ts stays under 950 lines."
+        },
+        "items": [
+          {
+            "id": "desktop-main-wiring.ac1",
+            "title": "Given a child window created from the main window on the old origin, when the ready callback fires with a new port, then the child's loadURL receives the new origin with the child's old path and query.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-main-wiring.ac2",
+            "title": "Given the RESTART_DASHBOARD handler invoked and then the newest ready callback called twice with two ports, when the second call returns, then the terminal window and the child window are both on the second port's origin.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-main-wiring.ac3",
+            "title": "Given a child window and a grandchild window opened from it, when the main window emits 'closed', then both have destroy called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-main-wiring.ac4",
+            "title": "Given `wc -l apps/desktop/src/main.ts`, when run, then it prints a number below 950.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-browser-poppable",
+        "title": "Desktop Browser tabs open in a pane window as a stream",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/poppable.ts",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/poppable.test.ts",
+            "src/dashboard/frontend/src/components/Stage/usePaneWindowHost.ts",
+            "src/dashboard/frontend/src/components/Stage/__tests__/usePaneWindowHost.test.tsx",
+            "src/dashboard/frontend/src/lib/desktopBrowserBridge.ts",
+            "src/dashboard/frontend/src/lib/__tests__/desktopBrowserBridge.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/paneWindows/__tests__/poppable.test.ts src/components/Stage/__tests__/usePaneWindowHost.test.tsx src/lib/__tests__/desktopBrowserBridge.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In src/dashboard/frontend/src/components/Stage/paneWindows/poppable.ts delete the native-host refusal line and the nativeBrowserHost member of PoppableEnv; in src/dashboard/frontend/src/components/Stage/usePaneWindowHost.ts drop `nativeBrowserHost: isNativeBrowserHost(),` and the unused import; in src/dashboard/frontend/src/lib/desktopBrowserBridge.ts make isNativeBrowserHost() false when window.location.pathname is '/popout/pane'. Do not edit BrowserPane.tsx, BrowserStreamView.tsx or DesktopWebviewHost.tsx. Tests: poppable.test.ts (replace the native refusal case with 'a Browser tab is poppable'), usePaneWindowHost.test.tsx (env stub), new src/dashboard/frontend/src/lib/__tests__/desktopBrowserBridge.test.ts with the PRD's three cases."
+        },
+        "items": [
+          {
+            "id": "desktop-browser-poppable.ac1",
+            "title": "Given window.overdeckBridge with isDesktopApp() true and a browser bridge, when the path is '/command-deck', then isNativeBrowserHost() returns true; when the path is '/popout/pane', then it returns false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-browser-poppable.ac2",
+            "title": "Given no desktop bridge, when isNativeBrowserHost() runs on either path, then it returns false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-browser-poppable.ac3",
+            "title": "Given a browser pane, when paneWindowTarget runs, then it returns { kind: 'pane' } and PoppableEnv has no nativeBrowserHost member.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-browser-poppable.ac4",
+            "title": "Given `git diff --name-only origin/main...HEAD`, when read, then BrowserPane.tsx, BrowserStreamView.tsx and DesktopWebviewHost.tsx are not listed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "view-state-registry",
+        "title": "Code editor view state can be stashed per pane in localStorage and is restored on mount",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/explorer/code/view-state-registry.ts",
+            "src/dashboard/frontend/src/components/explorer/code/CodePane.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/view-state-registry.test.ts",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/CodePane.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/explorer/code/__tests__/view-state-registry.test.ts src/components/explorer/code/__tests__/CodePane.test.tsx"
+          ],
+          "expected_outputs": [
+            "view-state-registry.test.ts and CodePane.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 steps 1 and 4. In src/dashboard/frontend/src/components/explorer/code/view-state-registry.ts add stashViewStateForPane(paneId, key) and takeStashedViewState(paneId) with the 'overdeck.pane-view-state:' prefix, try/catch around storage, read-once semantics and shape validation. In src/dashboard/frontend/src/components/explorer/code/CodePane.tsx change `const carried = takeViewState(key)` to `const carried = takeViewState(key) ?? takeStashedViewState(pane.paneId)`; nothing else in that effect. Tests: extend components/explorer/code/__tests__/view-state-registry.test.ts and CodePane.test.tsx with the PRD's cases."
+        },
+        "items": [
+          {
+            "id": "view-state-registry.ac1",
+            "title": "Given a registered live editor for key k, when stashViewStateForPane('p1', k) then takeStashedViewState('p1') run, then the view state is returned once and a second take returns undefined.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "view-state-registry.ac2",
+            "title": "Given a corrupt 'overdeck.pane-view-state:p1' item, when takeStashedViewState('p1') runs, then it returns undefined and the item is removed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "view-state-registry.ac3",
+            "title": "Given a stashed item for the code pane's paneId, when CodePane mounts with its mocked editor, then restoreViewState is called with the stashed view state.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "view-state-on-move",
+        "title": "Stash the code editor's view state when a code tab opens in a window and when the window closes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/openPaneWindow.ts",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/openPaneWindow.test.ts",
+            "src/dashboard/frontend/src/App/StandalonePaneRoute.tsx",
+            "src/dashboard/frontend/src/App/__tests__/StandalonePaneRoute.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/paneWindows/__tests__/openPaneWindow.test.ts src/App/__tests__/StandalonePaneRoute.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "openPaneWindow.test.ts and StandalonePaneRoute.test.tsx pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 steps 2 and 3. In src/dashboard/frontend/src/components/Stage/paneWindows/openPaneWindow.ts, for a code pane, call stashViewStateForPane(pane.paneId, draftKey(rootId, path)) directly before window.open. In src/dashboard/frontend/src/App/StandalonePaneRoute.tsx's pagehide handler, before it posts bye, call stashViewStateForPane(paneId, draftKey(...)) when the local pane is a code pane. Tests: openPaneWindow.test.ts gains 'opening a code tab stashes its view state under the pane id'; StandalonePaneRoute.test.tsx gains 'pagehide stashes a code tab's view state'."
+        },
+        "items": [
+          {
+            "id": "view-state-on-move.ac1",
+            "title": "Given a code pane with a registered live editor, when openPaneWindow opens it, then localStorage holds 'overdeck.pane-view-state:<paneId>' before window.open is called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "view-state-on-move.ac2",
+            "title": "Given a pane window showing a code pane with a registered live editor, when pagehide fires, then localStorage holds 'overdeck.pane-view-state:<paneId>' and the bye message is still posted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "view-state-on-move.ac3",
+            "title": "Given a docs pane, when openPaneWindow opens it, then no 'overdeck.pane-view-state:' item is written.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "test-subset",
+        "title": "List every new frontend test file in the CI frontend test subset",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c 'remoteStageApi.test.ts\\|pathForwarder.test.ts\\|PaneWindowDeckBody.test.tsx\\|paneUrlSpec.test.ts\\|desktopBrowserBridge.test.ts' scripts/frontend-test-subset.txt",
+            "sort -c scripts/frontend-test-subset.txt"
+          ],
+          "expected_outputs": [
+            "grep prints 5",
+            "sort -c exits 0, or the file keeps its existing order around the new lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Add these lines, sorted in place, to scripts/frontend-test-subset.txt (paths relative to src/dashboard/frontend): src/components/Stage/paneWindows/__tests__/remoteStageApi.test.ts, src/components/Stage/paneWindows/__tests__/pathForwarder.test.ts, src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx, src/components/Stage/paneWindows/__tests__/paneUrlSpec.test.ts, src/lib/__tests__/desktopBrowserBridge.test.ts. One item owns this file so no two slots edit it at once."
+        },
+        "items": [
+          {
+            "id": "test-subset.ac1",
+            "title": "Given scripts/frontend-test-subset.txt, when grepped for the five new test paths, then each appears exactly once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-subset.ac2",
+            "title": "Given each listed path, when resolved from src/dashboard/frontend, then the file exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-user",
+        "title": "User docs: Home, issue, agent and desktop Browser tabs open in their own window",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/mission-control.mdx",
+            "features/browser.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 steps 1 and 4. In features/mission-control.mdx, section '### A tab in its own window': add Home, issue and pipeline agent tabs to the list; state that actions in such a window (opening a tab, the terminal, a dialog, starting a conversation) happen in the dashboard window, which comes to the front; state that the code editor keeps its cursor and scroll position across the move. In features/browser.mdx, the desktop section ('In the desktop app'), add one sentence: in the desktop app a Browser tab can open in its own window, shown as a live interactive stream of the page in the dashboard window, which is not reloaded."
+        },
+        "items": [
+          {
+            "id": "docs-user.ac1",
+            "title": "Given features/mission-control.mdx, when the section '### A tab in its own window' is read, then it names Home, issue and pipeline agent tabs and says their actions open in the dashboard window.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac2",
+            "title": "Given features/browser.mdx, when its desktop section is read, then it says a Browser tab opens in its own window as a live stream and the page is not reloaded.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac3",
+            "title": "Given `npm run lint:docs`, when it runs, then it exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-desktop",
+        "title": "DESKTOP-APP.md: child windows are tracked, follow restarts and close with the main window",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DESKTOP-APP.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'not tracked by the main process' docs/DESKTOP-APP.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 step 2. In docs/DESKTOP-APP.md replace the 'Pane windows:' bullet near line 179 (it says pane windows are not tracked and not moved after a crash restart) with: child windows (pane windows, conversation and diff pop-outs) are tracked by the main process, move to the new origin with the terminal windows after any restart (crash or manual), and close with the main window on Windows and Linux; a pane window carries its tab in its URL, so it shows the same tab afterwards; Browser pane windows do not survive a restart. Also state that terminal windows now follow a manual restart."
+        },
+        "items": [
+          {
+            "id": "docs-desktop.ac1",
+            "title": "Given docs/DESKTOP-APP.md, when grepped for 'not tracked by the main process', then there is no match.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-desktop.ac2",
+            "title": "Given docs/DESKTOP-APP.md, when its pane-window bullet is read, then it says child windows move to the new origin after a crash or manual restart and close with the main window, and that Browser pane windows do not survive a restart.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-architecture",
+        "title": "Architecture docs: pane-window messages, D1 rule, spec parameter, and streamed desktop Browser pane windows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/BROWSER-ARCHITECTURE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 steps 3 and 5. In docs/BROWSER-ARCHITECTURE.md, in the desktop native render section near the row 'Screencast to other viewers', add a paragraph '**Pane windows (PAN-6404).**' with the content of the PRD (streamed from the guest in the dashboard window; isNativeBrowserHost() false on /popout/pane; no reload; a <webview> guest belongs to one window; keep the dashboard window open, a minimized or hidden one can stop the picture). In docs/DASHBOARD-ARCHITECTURE.md, in the pane-window section (search 'overdeck.pane-windows'), add the new messages, the D1 rule, PaneWindowDeckBody, the path forwarder, the spec URL parameter with its allowlist and the Return-only adopt rule, and the 'overdeck.pane-view-state:' stash key."
+        },
+        "items": [
+          {
+            "id": "docs-architecture.ac1",
+            "title": "Given docs/BROWSER-ARCHITECTURE.md, when grepped for 'Pane windows (PAN-6404)', then one paragraph matches and it says the page is streamed and not reloaded.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-architecture.ac2",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when its pane-window section is read, then it lists stage-api, created-conversation, select-feature, open-path, plan-dialog, xbrief and needs-you and names the spec parameter and 'overdeck.pane-view-state:'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changelog",
+        "title": "Add the PAN-6404 changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-6404.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "test -f changelog.d/pan-6404.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the file exists",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 step 6. New file changelog.d/pan-6404.md with the exact New and Fixed text of the PRD (format per changelog.d/README.md). Do not edit changelog.mdx."
+        },
+        "items": [
+          {
+            "id": "changelog.ac1",
+            "title": "Given changelog.d/pan-6404.md, when read, then it has a '#### New' entry naming Home, issue, pipeline agent and desktop Browser tabs and a '#### Fixed' entry about pop-out windows following a desktop restart.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changelog.ac2",
+            "title": "Given `git diff --name-only origin/main...HEAD`, when read, then changelog.mdx is not listed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "verify-gates",
+        "title": "Repo gates, file ceilings and forbidden files hold for the whole branch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/StandalonePaneRoute.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowInbox.tsx",
+            "apps/desktop/src/main.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run typecheck",
+            "npm run lint",
+            "bash scripts/lint-file-size.sh",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "wc -l apps/desktop/src/main.ts src/dashboard/frontend/src/App/StandalonePaneRoute.tsx src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowInbox.tsx",
+            "git diff --name-only origin/main...HEAD"
+          ],
+          "expected_outputs": [
+            "typecheck and lint exit 0",
+            "lint-file-size passes",
+            "React Compiler coverage passes",
+            "main.ts < 950, StandalonePaneRoute.tsx < 400, PaneWindowInbox.tsx < 300 lines",
+            "diff lists no D12 forbidden file, no lib/panesStore.ts and no App.tsx"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD AC-9. After every code item lands, run npm run typecheck, npm run lint, bash scripts/lint-file-size.sh, npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check, npm run lint:manual-memo; check the NFR-4 limits with wc -l; check that git diff --name-only origin/main...HEAD lists none of the D12 forbidden files. Fix any failure in the item that caused it. Never raise an allowlist or baseline row. This item changes no file of its own: close it with `git commit --allow-empty` whose body has the line `Item: verify-gates`, push, then `pan task done`."
+        },
+        "items": [
+          {
+            "id": "verify-gates.ac1",
+            "title": "Given the branch, when npm run typecheck and npm run lint run, then both exit 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-gates.ac2",
+            "title": "Given `wc -l`, when run on main.ts, StandalonePaneRoute.tsx and PaneWindowInbox.tsx, then they print fewer than 950, 400 and 300 lines.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-gates.ac3",
+            "title": "Given `git diff --name-only origin/main...HEAD`, when read, then it lists none of ConversationPanel.tsx, SessionPanel.tsx, StandaloneRoutes.tsx, desktop-browser-host.ts, native-browser-ipc.ts, lib/panesStore.ts or App.tsx.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-gates.ac4",
+            "title": "Given scripts/react-compiler-skip-baseline.txt, scripts/manual-memo-baseline.txt and eslint-react-compiler-allowlist.json, when diffed against origin/main, then none gains or raises a row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "uat-browser",
+        "title": "Browser UAT of Home, issue, agent, code and URL-restored pane windows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/StandalonePaneRoute.tsx"
+          ],
+          "files_scope_confidence": "low",
+          "verify_commands": [
+            "Playwright UAT in an isolated profile per PRD AC-10"
+          ],
+          "expected_outputs": [
+            "each AC-10 step observed as described"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-7",
+            "FR-8",
+            "NFR-1"
+          ],
+          "acJustification": "AC-10 has eight independent browser steps; each is one criterion so the test role can report which step failed."
+        },
+        "narrative": {
+          "Action": "PRD AC-10, run by the test role in an isolated Playwright profile against the branch build, with the fixture the PRD names (a scratch project with one issue that has a workspace and a work session). Each step of AC-10 is one acceptance criterion below; the test role verifies them after `pan done`. The work agent's part: copy the eight steps and the fixture into the PR description under a heading 'UAT script (PAN-6404 AC-10)', confirm the unit tests that cover each step pass, then close the item with `git commit --allow-empty` whose body has the line `Item: uat-browser`, push, and `pan task done`. Use an isolated browser profile; never depend on another agent's Playwright session."
+        },
+        "items": [
+          {
+            "id": "uat-browser.ac1",
+            "title": "Given the Home tab opened with Open in new window, when the window loads, then it shows the project's Home title, actions and pipeline, and the dashboard's Home tab shows the detached notice with a Return button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-browser.ac2",
+            "title": "Given the Home window, when Files and then a pipeline issue are clicked, then the dashboard window opens the work dock on Files and then that issue's tab, and the Home window still renders Home at path /popout/pane.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-browser.ac3",
+            "title": "Given the Home window, when the agents count is clicked, then the dashboard shows the Agents page and the Home window still renders Home at path /popout/pane.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-browser.ac4",
+            "title": "Given the Home window, when a conversation is started from the launcher, then the dashboard opens it as a tab and the dashboard origin's localStorage['pan-panes:<project>'] lists it exactly once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-browser.ac5",
+            "title": "Given the issue tab opened in its own window, when Plan is clicked, then the window shows the issue's title and the dashboard opens the Plan tab for that issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-browser.ac6",
+            "title": "Given a pipeline agent tab opened with Open in new window, when the window loads, then it shows the session panel's transcript or terminal and not 'Starting...'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-browser.ac7",
+            "title": "Given a code tab with the cursor on line 40, when it opens in a window and that window is closed, then the window's editor and then the dashboard's editor are at line 40.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-browser.ac8",
+            "title": "Given /popout/pane?deck=<project>&pane=does-not-exist&spec=<docs spec>, when it loads, then the Docs tab renders and the deck is unchanged until Return to dashboard adds a Docs tab; with a browser spec the page says the tab is no longer open and no /ws/browser request is made.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-checkpoint",
+        "title": "Desktop checkpoint in a running Electron app, recorded in the PR description",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-10T23:58:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6404",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/main.ts"
+          ],
+          "files_scope_confidence": "low",
+          "verify_commands": [
+            "Manual Electron run per PRD AC-11, or a recorded 'no display' note"
+          ],
+          "expected_outputs": [
+            "the PR description lists AC-11 steps 1-5 as pass, fail, or not run with the reason"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD AC-11, run once by the work agent if its host can run Electron with a display (docs/DESKTOP-APP.md development section). Record pass, fail, or 'not run' with the reason for each step in the PR description, then close the item with `git commit --allow-empty` whose body has the line `Item: desktop-checkpoint`, push, and `pan task done`. If the host cannot run Electron with a display, say so in the PR description and the completion note; the mocked tests of desktop-main-wiring and desktop-browser-poppable then stand alone. If step 1 fails because the stream is blank, do not change Electron code: report it; the fallback is to restore the native-host refusal for Browser tabs in poppable.ts and keep the rest."
+        },
+        "items": [
+          {
+            "id": "desktop-checkpoint.ac1",
+            "title": "Given the PR description, when read, then it records AC-11 step 1 (a Browser tab opens in its own window, keeps a typed form value, and accepts a click and typed text) as pass, fail, or not run with the reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-checkpoint.ac2",
+            "title": "Given the PR description, when read, then it records AC-11 steps 2 and 3 (a code-tab pane window and a conversation pop-out reload on the new origin after a crash restart, and again after a manual restart then a crash) as pass, fail, or not run with the reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-checkpoint.ac3",
+            "title": "Given the PR description, when read, then it records AC-11 steps 4 and 5 (child windows close with the main window; picture-in-picture from a Browser pane window shows the page) as pass, fail, or not run with the reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-checkpoint.ac4",
+            "title": "Given AC-11 step 1 failed with a blank stream, when the work agent finishes, then no Electron file is changed for it and the report names the fallback (restore the native-host refusal for Browser tabs in poppable.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "msg-protocol",
+        "to": "remote-api",
+        "type": "blocks"
+      },
+      {
+        "from": "msg-protocol",
+        "to": "inbox-stage-api",
+        "type": "blocks"
+      },
+      {
+        "from": "inbox-stage-api",
+        "to": "inbox-dashboard-actions",
+        "type": "blocks"
+      },
+      {
+        "from": "msg-protocol",
+        "to": "inbox-dashboard-actions",
+        "type": "blocks"
+      },
+      {
+        "from": "remote-api",
+        "to": "deck-body-home",
+        "type": "blocks"
+      },
+      {
+        "from": "path-forwarder",
+        "to": "deck-body-home",
+        "type": "blocks"
+      },
+      {
+        "from": "home-props",
+        "to": "deck-body-home",
+        "type": "blocks"
+      },
+      {
+        "from": "deck-body-home",
+        "to": "deck-body-issue-agent",
+        "type": "blocks"
+      },
+      {
+        "from": "poppable-deck-tabs",
+        "to": "route-deck-body",
+        "type": "blocks"
+      },
+      {
+        "from": "deck-body-issue-agent",
+        "to": "route-deck-body",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-url-spec",
+        "to": "route-url-restore",
+        "type": "blocks"
+      },
+      {
+        "from": "route-deck-body",
+        "to": "route-url-restore",
+        "type": "blocks"
+      },
+      {
+        "from": "desktop-child-registry",
+        "to": "desktop-main-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "desktop-window-security",
+        "to": "desktop-main-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "poppable-deck-tabs",
+        "to": "desktop-browser-poppable",
+        "type": "blocks"
+      },
+      {
+        "from": "inbox-stage-api",
+        "to": "desktop-browser-poppable",
+        "type": "blocks"
+      },
+      {
+        "from": "view-state-registry",
+        "to": "view-state-on-move",
+        "type": "blocks"
+      },
+      {
+        "from": "route-url-restore",
+        "to": "view-state-on-move",
+        "type": "blocks"
+      },
+      {
+        "from": "remote-api",
+        "to": "test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "path-forwarder",
+        "to": "test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "deck-body-issue-agent",
+        "to": "test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-url-spec",
+        "to": "test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "desktop-browser-poppable",
+        "to": "test-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "inbox-stage-api",
+        "to": "verify-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "route-deck-body",
+        "to": "verify-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "route-deck-body",
+        "to": "view-state-on-move",
+        "type": "blocks"
+      },
+      {
+        "from": "route-deck-body",
+        "to": "uat-browser",
+        "type": "blocks"
+      },
+      {
+        "from": "route-url-restore",
+        "to": "uat-browser",
+        "type": "blocks"
+      },
+      {
+        "from": "view-state-on-move",
+        "to": "uat-browser",
+        "type": "blocks"
+      },
+      {
+        "from": "desktop-main-wiring",
+        "to": "desktop-checkpoint",
+        "type": "blocks"
+      },
+      {
+        "from": "inbox-dashboard-actions",
+        "to": "verify-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "route-url-restore",
+        "to": "verify-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "view-state-on-move",
+        "to": "verify-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "desktop-main-wiring",
+        "to": "verify-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "desktop-browser-poppable",
+        "to": "verify-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "test-subset",
+        "to": "verify-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-user",
+        "to": "verify-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-desktop",
+        "to": "verify-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-architecture",
+        "to": "verify-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "changelog",
+        "to": "verify-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "verify-gates",
+        "to": "uat-browser",
+        "type": "blocks"
+      },
+      {
+        "from": "verify-gates",
+        "to": "desktop-checkpoint",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

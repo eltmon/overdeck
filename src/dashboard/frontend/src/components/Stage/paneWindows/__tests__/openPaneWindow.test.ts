@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { usePanesStore, type WorkspacePane } from '../../../../lib/panesStore'
 import { draftKey, useCodeDrafts } from '../../../explorer/code/code-drafts'
+import { registerCodeEditor, resetViewStateRegistryForTests } from '../../../explorer/code/view-state-registry'
 import { setPaneDirty } from '../dirtyPanes'
 import { CONVERSATION_WINDOW_FEATURES, openPaneWindow, PANE_WINDOW_FEATURES } from '../openPaneWindow'
 
@@ -54,6 +55,43 @@ describe('openPaneWindow (PAN-6387)', () => {
 
     openPaneWindow('proj', codePane(), { kind: 'pane' })
     expect(String(openSpy.mock.calls[0][0])).toContain('scroll=0.5000')
+  })
+
+  it('opening a code tab stashes its view state under the pane id (PAN-6404 D11)', () => {
+    resetViewStateRegistryForTests()
+    const unregister = registerCodeEditor(draftKey('issue:PAN-1', 'docs/a.md'), {
+      saveViewState: () => ({ cursor: 5 }),
+      restoreViewState: () => {},
+      hasTextFocus: () => true,
+      focus: () => {},
+    } as unknown as Parameters<typeof registerCodeEditor>[1])
+    let stashedAtOpen: string | null = null
+    openSpy.mockImplementation(() => {
+      stashedAtOpen = localStorage.getItem('overdeck.pane-view-state:p1')
+      return {} as Window
+    })
+    openPaneWindow('proj', codePane(), { kind: 'pane' })
+    expect(JSON.parse(stashedAtOpen ?? 'null')).toMatchObject({ viewState: { cursor: 5 }, focused: true })
+    unregister()
+  })
+
+  it('a blocked pop-up leaves no view-state stash behind', () => {
+    resetViewStateRegistryForTests()
+    const unregister = registerCodeEditor(draftKey('issue:PAN-1', 'docs/a.md'), {
+      saveViewState: () => ({ cursor: 5 }),
+      restoreViewState: () => {},
+      hasTextFocus: () => false,
+      focus: () => {},
+    } as unknown as Parameters<typeof registerCodeEditor>[1])
+    openSpy.mockReturnValue(null)
+    expect(openPaneWindow('proj', codePane(), { kind: 'pane' })).toBe(false)
+    expect(localStorage.getItem('overdeck.pane-view-state:p1')).toBeNull()
+    unregister()
+  })
+
+  it('opening a docs tab stashes no view state', () => {
+    openPaneWindow('proj', { paneId: 'd1', paneType: 'docs', label: 'Docs', createdAt: 1, issueId: 'PAN-1' } as WorkspacePane, { kind: 'pane' })
+    expect(Object.keys(localStorage).some((key) => key.startsWith('overdeck.pane-view-state:'))).toBe(false)
   })
 
   it('refuses a code pane with a dirty draft', () => {

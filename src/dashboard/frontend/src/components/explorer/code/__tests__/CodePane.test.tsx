@@ -244,6 +244,33 @@ describe('CodePane', () => {
     expect(mocks.editor.restoreViewState.mock.invocationCallOrder[0]).toBeLessThan(mocks.editor.focus.mock.invocationCallOrder[0]!)
   })
 
+  it('restores a stashed view state on mount (PAN-6404 D11)', async () => {
+    const viewState = { cursorState: [{ position: { lineNumber: 12, column: 4 } }] }
+    localStorage.setItem('overdeck.pane-view-state:p1', JSON.stringify({ viewState, focused: false }))
+    mocks.readFile.mockResolvedValue(textRead())
+
+    render(<CodePane pane={pane()} ctx={ctx} />)
+    await screen.findByTestId('monaco')
+
+    await waitFor(() => expect(mocks.editor.restoreViewState).toHaveBeenCalledWith(viewState))
+    expect(mocks.editor.focus).not.toHaveBeenCalled()
+    expect(localStorage.getItem('overdeck.pane-view-state:p1')).toBeNull()
+  })
+
+  it('restores the view state of a tab the dashboard adopted under a new pane id', async () => {
+    const viewState = { cursorState: [{ position: { lineNumber: 8, column: 1 } }] }
+    localStorage.setItem(
+      `overdeck.pane-view-state:adopt:${draftKey('issue:PAN-1', 'src/a.ts')}`,
+      JSON.stringify({ viewState, focused: false, savedAt: Date.now() }),
+    )
+    mocks.readFile.mockResolvedValue(textRead())
+
+    render(<CodePane pane={pane({ paneId: 'adopted-1' })} ctx={ctx} />)
+    await screen.findByTestId('monaco')
+
+    await waitFor(() => expect(mocks.editor.restoreViewState).toHaveBeenCalledWith(viewState))
+  })
+
   it('reveals the requested line on mount and again on a new nonce', async () => {
     mocks.readFile.mockResolvedValue(textRead())
     const { rerender } = render(
