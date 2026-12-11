@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import type { WikiRef } from '@overdeck/contracts'
 import { useQuery } from '@tanstack/react-query'
 import type { ViewMode } from '../chat/ConversationPanel'
 import type { Conversation } from '../CommandDeck/ConversationList'
@@ -55,6 +56,8 @@ export interface ProjectHomeProps {
   onNewConversation?: (projectKey: string | undefined) => void
   /** Open a needs-you item; absent = the item opens itself. A pane window forwards it to the dashboard. */
   onOpenNeedsYou?: (item: NeedsYouItem) => void
+  /** Open the knowledge card's wiki; absent = open its tab in this deck's store. A pane window opens it through `api`. */
+  onOpenWiki?: (wiki: WikiRef) => void
   api: StageApi
 }
 
@@ -98,6 +101,7 @@ export function ProjectHome({
   onSelectFeature,
   onNewConversation,
   onOpenNeedsYou,
+  onOpenWiki,
   api,
 }: ProjectHomeProps) {
   const [launchBusy, setLaunchBusy] = useState(false)
@@ -250,7 +254,7 @@ export function ProjectHome({
         {projectKey && (
           <KnowledgeHomeCard
             projectKey={projectKey}
-            onBrowse={(wiki) => openWikiPane(api.deckKey, wiki)}
+            onBrowse={(wiki) => (onOpenWiki ? onOpenWiki(wiki) : openWikiPane(api.deckKey, wiki))}
           />
         )}
 

@@ -3,14 +3,13 @@
 // a requested page then moves that tab to it.
 
 import type { WikiRef } from '@overdeck/contracts'
-import { usePanesStore, type PaneId } from '../../lib/panesStore'
+import { usePanesStore, type PaneId, type PaneSpec } from '../../lib/panesStore'
 
 let nonceSeq = 0
 
-/** Open (or focus) the wiki tab for `wiki` in `deckKey`, on `wikiPath` when given. Returns the pane id. */
-export function openWikiPane(deckKey: string, wiki: WikiRef, wikiPath?: string): PaneId {
-  const store = usePanesStore.getState()
-  const paneId = store.addPane(deckKey, {
+/** The spec of the wiki tab for `wiki`, on `wikiPath` when given. */
+export function wikiPaneSpec(wiki: WikiRef, wikiPath?: string): PaneSpec {
+  return {
     paneType: 'wiki',
     label: wiki.label,
     wikiRootId: wiki.rootId,
@@ -18,7 +17,13 @@ export function openWikiPane(deckKey: string, wiki: WikiRef, wikiPath?: string):
     wikiKind: wiki.kind,
     wikiBundle: wiki.bundle === true,
     ...(wikiPath ? { wikiPath } : {}),
-  })
+  }
+}
+
+/** Open (or focus) the wiki tab for `wiki` in `deckKey`, on `wikiPath` when given. Returns the pane id. */
+export function openWikiPane(deckKey: string, wiki: WikiRef, wikiPath?: string): PaneId {
+  const store = usePanesStore.getState()
+  const paneId = store.addPane(deckKey, wikiPaneSpec(wiki, wikiPath))
   // addPane only focuses an existing tab for the same wiki, so a tab opened
   // before this flag existed (or whose bundle status changed) must be refreshed.
   store.updatePane(deckKey, paneId, { wikiBundle: wiki.bundle === true })
