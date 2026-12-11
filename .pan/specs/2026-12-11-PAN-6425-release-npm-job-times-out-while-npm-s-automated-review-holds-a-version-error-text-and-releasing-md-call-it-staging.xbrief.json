@@ -4,17 +4,17 @@
     "created": "2026-12-11T13:44:38Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6425: Release npm job times out while npm's automated review holds a version; error text and RELEASING.md call it staging",
-    "updated": "2026-12-11T13:48:43.535Z"
+    "updated": "2026-12-11T13:49:24.206Z"
   },
   "plan": {
     "id": "pan-6425",
     "title": "Release npm job times out while npm's automated review holds a version; error text and RELEASING.md call it staging",
-    "status": "proposed",
+    "status": "running",
     "uid": "dcd5cc78-80c2-4818-bf6f-dbb6d42a15b1",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-11T13:44:38Z",
-    "updated": "2026-12-11T13:48:43.535Z",
+    "updated": "2026-12-11T13:49:24.206Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6425",
@@ -447,5 +447,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
