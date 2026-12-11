@@ -65,6 +65,8 @@ export function guardNavigation(
   win: BrowserWindow,
   dashboardUrl: () => string,
   openExternal: (url: string) => void,
+  /** Called for every window this one opens, and for the windows those open (PAN-6404: main.ts tracks them). */
+  onChild?: (child: BrowserWindow) => void,
 ): void {
   const stayOnDashboard = (event: { url: string; preventDefault(): void }) => {
     if (isDashboardUrl(event.url, dashboardUrl())) return;
@@ -73,9 +75,14 @@ export function guardNavigation(
   };
   win.webContents.on("will-navigate", stayOnDashboard);
   win.webContents.on("will-redirect", stayOnDashboard);
-  win.webContents.on("did-create-window", (child) => guardNavigation(child, dashboardUrl, openExternal));
+  win.webContents.on("did-create-window", (child) => {
+    onChild?.(child);
+    guardNavigation(child, dashboardUrl, openExternal, onChild);
+  });
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isDashboardUrl(url, dashboardUrl())) return { action: "allow" };
+    // PAN-6404: a dashboard child must not be closed when its opener navigates to a new origin; main.ts
+    // tracks it and closes it with the main window.
+    if (isDashboardUrl(url, dashboardUrl())) return { action: "allow", outlivesOpener: true };
     openExternal(url);
     return { action: "deny" };
   });
