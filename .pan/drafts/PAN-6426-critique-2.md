@@ -1,0 +1,7 @@
+plan-digest: 5edd9f92c85a1889d00ec30ff00f03aa52e8a4c12f94e5f11c77298c72cdb2fc
+
+## blocks-the-design: Exact name can steal another session
+
+The W1 query always prefers `c.name = input`, even when that row's `tmux_session` names a different session. The repository permits that state: `createConversation` rejects only `vault-` names (`src/lib/overdeck/conversations.ts:707-753`), and the ordinary launch convention is `tmuxSession = `conv-${name}`` (`src/lib/overdeck/conversation-runtime.ts:1070-1080`). With rows `foo` / `conv-foo` and `conv-foo` / `conv-conv-foo`, input `conv-foo` currently resolves `foo` (`src/lib/overdeck/conversations.ts:631-639`), but W1 would resolve `conv-foo`. `resolveCurrentConversation` passes the launcher session straight to this lookup (`src/lib/conversations/current.ts:30-54`), so `self` inside `foo` would act on the other conversation; delivery harness lookup would likewise use the wrong row (`src/lib/agents/delivery.ts:59-64`). T5 gives both rows `conv-flywheel` as their session and therefore misses this case.
+
+Smallest change: prefer an exact-name row for a `conv-` input only when its stored `tmux_session` equals the input; otherwise keep the stripped-name result, then use the session fallback. Add a regression test with `foo` / `conv-foo` and `conv-foo` / `conv-conv-foo` asserting that `conv-foo` resolves `foo`. Keep T5 to prove the Flywheel tie still resolves to `conv-flywheel`.

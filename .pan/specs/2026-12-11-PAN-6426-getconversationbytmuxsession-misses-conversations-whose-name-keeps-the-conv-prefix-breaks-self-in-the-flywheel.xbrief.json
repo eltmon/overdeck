@@ -1,0 +1,262 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-11T13:44:21Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6426: getConversationByTmuxSession misses conversations whose name keeps the conv- prefix (breaks 'self' in the Flywheel)",
+    "updated": "2026-12-11T13:51:58.486Z"
+  },
+  "plan": {
+    "id": "pan-6426",
+    "title": "getConversationByTmuxSession misses conversations whose name keeps the conv- prefix (breaks 'self' in the Flywheel)",
+    "status": "proposed",
+    "uid": "8d840aa3-c001-46cb-a546-4d6d0ae6bbca",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-11T13:44:21Z",
+    "updated": "2026-12-11T13:51:58.486Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6426",
+        "label": "PAN-6426",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "conversations",
+      "flywheel",
+      "bugfix",
+      "sqlite"
+    ],
+    "narratives": {
+      "Problem": "getConversationByTmuxSession (src/lib/overdeck/conversations.ts, line 631) strips a leading conv- from the session name and matches only c.name. The Flywheel row is named conv-flywheel with tmux_session conv-flywheel, so the stripped name flywheel matches nothing and every caller gets null. Inside the Flywheel, pan conv schedule add self fails with 'Not running inside an Overdeck conversation', and the delivery harness lookup, token row, CPU class and hook memory identity also miss the Flywheel.",
+      "Proposal": "Replace the single name query with a three-tier lookup: (1) c.name = input as given, (2) c.name = stripped name, both in one unique-index query with the exact name winning, then (3) only on a miss, c.tmux_session = input, newest created_at then rowid. Every input that resolves today resolves to the same row, except conv-X when rows X and conv-X both exist (the exact-name row wins, so self inside the Flywheel never binds to an operator conversation named flywheel); the Flywheel resolves through tier 1. Prove it with one unit test per truth-table row (T1-T8 in the PRD), a resolveCurrentConversation test with OVERDECK_AGENT_ID=conv-flywheel, a changelog entry and a Flywheel doc paragraph.",
+      "NonGoals": "- Renaming the Flywheel row or changing how pan flywheel start names it\n- Changing getSupervisedConversationByTmuxSession\n- Making getConversationByTmuxSession prefer a post-/clear sibling over its cleared parent (it must keep returning the parent)\n- Adding an index on tmux_session or any schema migration\n- Editing any caller of getConversationByTmuxSession\n- Raising the file-size allowlist for src/lib/overdeck/conversations.ts\n- Preventing a flywheel/conv-flywheel name collision at creation time (createConversation, startFlywheel)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Name tiers run before the tmux_session tier, instead of the issue's literal 'match tmux_session first'; within the name tiers the exact name wins over the stripped name.",
+        "rationale": "Copying getSupervisedConversationByTmuxSession's WHERE clause would return null for bare-name inputs (it uses the name only when tmux_session IS NULL, and no live row has a null session) and would switch post-/clear lookups from the parent to the sibling for about a dozen callers. Name-first keeps every currently resolving input unchanged, still satisfies all three issue acceptance criteria, and keeps the hot path on the unique name index. The exact name wins (revised after plan critique round 1) so that self inside the Flywheel binds to conv-flywheel even if a conversation named flywheel exists; no live DB row pair is affected."
+      },
+      {
+        "summary": "Keep a tmux_session fallback tier that runs only when both name tiers miss.",
+        "rationale": "The issue asks for tmux_session matching; as a miss-only fallback it lets a row whose session differs from its name resolve without adding a table scan to the common path."
+      },
+      {
+        "summary": "Code and its unit tests ship as one item (W1); the resolveCurrentConversation test is a separate item.",
+        "rationale": "The fix and its truth-table tests touch the same two files, so splitting them would only add a shared-mutation edge. The Flywheel self test goes into the existing src/lib/conversations/__tests__/current.test.ts suite and proves the end-to-end self path."
+      },
+      {
+        "summary": "The live 'pan conv current inside the Flywheel' check is a post-deploy check, not a work-agent acceptance criterion.",
+        "rationale": "It needs pan reload of the merged change; the work agent proves the same path with resolveCurrentConversation against a test DB."
+      }
+    ],
+    "items": [
+      {
+        "id": "fix-lookup",
+        "title": "Three-tier session lookup in getConversationByTmuxSession with truth-table tests",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-11T13:44:21Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6426",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversations.ts",
+            "tests/unit/lib/overdeck/conversations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversations.test.ts",
+            "bash scripts/lint-file-size.sh",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversations.test.ts passes, including eight PAN-6426 tests (T1-T8) and the unchanged PAN-3962 tests",
+            "file-size guard passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/overdeck/conversations.ts replace the body of getConversationByTmuxSession (grep anchor 'export function getConversationByTmuxSession') with the PRD W1 'After' snippet: one query 'WHERE c.name IN (?, ?) AND c.archived_at IS NULL ORDER BY (c.name = ?) DESC LIMIT 1' bound to (input, stripped, input) so the exact name wins over the stripped name, and only when it returns nothing a second query 'WHERE c.tmux_session = ? AND c.archived_at IS NULL ORDER BY c.created_at DESC, c.rowid DESC LIMIT 1'. Add the PRD's JSDoc above the function. Do not touch getSupervisedConversationByTmuxSession or any caller. In tests/unit/lib/overdeck/conversations.test.ts add getConversationByTmuxSession to the import list and a describe block 'getConversationByTmuxSession — session-name tiers (PAN-6426)' using the file's setupOverdeckTestDb/teardownOverdeckTestDb beforeEach/afterEach shape (15_000 setup timeout), with one it() per truth-table row T1-T8 from the PRD (rows created with createConversation({ name, tmuxSession, cwd: '/tmp' }); T4 uses setClearedToConvId('parent', sibling.id) with both rows active; T8 uses archiveConversation)."
+        },
+        "items": [
+          {
+            "id": "fix-lookup.ac1",
+            "title": "Given an unarchived row named conv-flywheel with tmux_session conv-flywheel, getConversationByTmuxSession('conv-flywheel') returns that row (test T1)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fix-lookup.ac2",
+            "title": "Given a row foo with session conv-foo, getConversationByTmuxSession returns foo for both 'conv-foo' and 'foo', and returns agent-pan-1 for 'agent-pan-1' when that row's session is agent-pan-1 (tests T2, T3, T6)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fix-lookup.ac3",
+            "title": "Given an active post-/clear pair sharing session conv-parent, the lookup returns the parent row; given rows flywheel/conv-flywheel and conv-flywheel/conv-flywheel, 'conv-flywheel' returns the row named conv-flywheel because the exact name wins (tests T4, T5)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fix-lookup.ac4",
+            "title": "Given a row renamed with session conv-original, 'conv-original' returns renamed via the tmux_session fallback; an archived conv-flywheel row returns null (tests T7, T8)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fix-lookup.ac5",
+            "title": "bash scripts/lint-file-size.sh exits 0 with conversations.ts at or under its allowlist cap, and getSupervisedConversationByTmuxSession's body is byte-identical to origin/main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "current-flywheel-test",
+        "title": "Prove resolveCurrentConversation resolves the Flywheel from OVERDECK_AGENT_ID",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-11T13:44:21Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6426",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversations/__tests__/current.test.ts",
+            "src/lib/conversations/current.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversations/__tests__/current.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "current.test.ts passes, including the new PAN-6426 conv-flywheel test and the existing PAN-1520 tests",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Do not create a new test file. In the existing suite src/lib/conversations/__tests__/current.test.ts (its file-level beforeEach/afterEach already set up the test DB and clear and restore OVERDECK_AGENT_ID and TMUX), add inside describe('resolveCurrentConversation (PAN-1520)') one test 'resolves the Flywheel row, whose name keeps the conv- prefix (PAN-6426)': createConversation({ name: 'conv-flywheel', tmuxSession: 'conv-flywheel', cwd: '/cwd' }), set process.env.OVERDECK_AGENT_ID = 'conv-flywheel', dynamic-import '../current.js' like the neighbouring tests, and expect (await resolveCurrentConversation())?.name toBe 'conv-flywheel'. Then edit only the header comment of src/lib/conversations/current.ts: resolution step 1 must say the session is usually conv-<name>, that the Flywheel row keeps the prefix in its name (conv-flywheel), and that getConversationByTmuxSession resolves both (PAN-6426). No code change in current.ts."
+        },
+        "items": [
+          {
+            "id": "current-flywheel-test.ac1",
+            "title": "Given a conv-flywheel row and OVERDECK_AGENT_ID=conv-flywheel, resolveCurrentConversation() returns the row named conv-flywheel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "current-flywheel-test.ac2",
+            "title": "The existing PAN-1520 tests in src/lib/conversations/__tests__/current.test.ts still pass unchanged, including 'resolves the conversation named by OVERDECK_AGENT_ID' returning mine for conv-mine, and no new test file is created under tests/unit/lib/conversations/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "current-flywheel-test.ac3",
+            "title": "The header comment of src/lib/conversations/current.ts contains conv-flywheel as a row that keeps the conv- prefix, and git diff of that file contains only comment-line changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog-flywheel",
+        "title": "Changelog entry and Flywheel doc paragraph for the kept-prefix row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-11T13:44:21Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6426",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-6426.md",
+            "docs/FLYWHEEL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Create changelog.d/pan-6426.md with exactly the '#### Fixed' block from PRD W3. In docs/FLYWHEEL.md, directly after the Sources table (whose 'Run state' row contains 'The `conv-flywheel` row in the `conversations` table'), add one short paragraph: the Flywheel row is the one conversation whose name keeps the conv- prefix (name and tmux_session are both conv-flywheel); getConversationByTmuxSession tries the exact name before the stripped name, so it resolves this row even if a conversation named flywheel also exists, and self verbs (pan conv current, pan conv schedule add self, pan handoff self) and per-conversation lookups (delivery harness, token row, hook memory identity) find it (PAN-6426). Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-changelog-flywheel.ac1",
+            "title": "changelog.d/pan-6426.md contains a single '#### Fixed' heading and one bullet that names pan conv schedule add self and links issue #6426, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog-flywheel.ac2",
+            "title": "docs/FLYWHEEL.md contains a paragraph stating that the conv-flywheel row keeps the conv- prefix in its name and that getConversationByTmuxSession resolves it, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "fix-lookup",
+        "to": "current-flywheel-test",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-11-PAN-6426-getconversationbytmuxsession-misses-conversations-whose-name-keeps-the-conv-prefix-breaks-self-in-the-flywheel.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
