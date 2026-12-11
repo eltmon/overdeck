@@ -11,6 +11,14 @@ This page starts at v0.60.0, the release that removed Overdeck's state layer. Ol
 
 {/* RELEASE STEP: do not edit this page for an unreleased change. Each PR adds its bullets to changelog.d/<issue>.md (format: changelog.d/README.md), and pan release stable folds them into a dated <Update> block here. See docs/RELEASING.md "Update the public changelog". If a new model needs a newer Claude Code, say so in its entry and confirm its minClaudeCodeVersion is set. */}
 
+<Update label="v0.96.2" description="2026-12-11">
+  #### New
+
+  - **GPT-6.3 Astra:** you can pick `gpt-6.3-astra` in Settings and the model picker. It runs on the Codex harness (Codex CLI 0.177.1 or newer under ChatGPT sign-in), is pinned to the 272K window and is priced at &#36;8/&#36;40 per 1M input/output tokens. It is not served by CLIProxy, so a crew or tier already set to the Claude Code harness needs switching to Codex when you change its model to this one. ([#6432](https://github.com/eltmon/overdeck/issues/6432))
+
+  [Compare v0.96.1...v0.96.2](https://github.com/eltmon/overdeck/compare/v0.96.1...v0.96.2)
+</Update>
+
 <Update label="v0.96.1" description="2026-12-11">
   #### Fixed
 

@@ -93,7 +93,7 @@
     },
     "apps/desktop": {
       "name": "@overdeck/desktop",
-      "version": "0.96.1",
+      "version": "0.96.2",
       "bin": {
         "overdeck-desktop": "./bin/overdeck.mjs",
       },
@@ -167,7 +167,7 @@
     },
     "packages/contracts": {
       "name": "@overdeck/contracts",
-      "version": "0.96.1",
+      "version": "0.96.2",
       "dependencies": {
         "effect": "4.0.0-beta.73",
       },
@@ -207,7 +207,7 @@
     },
     "packages/okf": {
       "name": "@overdeck/okf",
-      "version": "0.96.1",
+      "version": "0.96.2",
       "bin": {
         "overdeck-okf": "./bin/overdeck-okf.mjs",
       },
