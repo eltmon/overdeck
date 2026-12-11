@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6404",
   "created": "2026-12-11T00:07:17.338Z",
-  "updated": "2026-12-11T00:38:36.896Z",
+  "updated": "2026-12-11T00:38:41.381Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -192,6 +192,11 @@
     "deck-body-home.ac5": {
       "status": "completed",
       "doneAt": "2026-12-11T00:38:36.896Z"
+    },
+    "deck-body-issue-agent": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6404",
+      "claimedAt": "2026-12-11T00:38:41.381Z"
     }
   }
 }
