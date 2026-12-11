@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6404",
   "created": "2026-12-11T00:07:17.338Z",
-  "updated": "2026-12-11T01:23:25.237Z",
+  "updated": "2026-12-11T01:24:41.453Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -484,6 +484,26 @@
     "verify-gates.ac4": {
       "status": "completed",
       "doneAt": "2026-12-11T01:23:25.236Z"
+    },
+    "desktop-checkpoint": {
+      "status": "completed",
+      "doneAt": "2026-12-11T01:24:41.452Z"
+    },
+    "desktop-checkpoint.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T01:24:41.452Z"
+    },
+    "desktop-checkpoint.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T01:24:41.452Z"
+    },
+    "desktop-checkpoint.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-11T01:24:41.452Z"
+    },
+    "desktop-checkpoint.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-11T01:24:41.452Z"
     }
   }
 }
