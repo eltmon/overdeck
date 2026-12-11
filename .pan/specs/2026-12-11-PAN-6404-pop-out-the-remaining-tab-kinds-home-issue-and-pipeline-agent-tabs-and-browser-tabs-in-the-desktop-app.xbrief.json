@@ -4,17 +4,17 @@
     "created": "2026-12-10T23:58:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6404: Pop out the remaining tab kinds: Home, issue and pipeline agent tabs, and Browser tabs in the desktop app",
-    "updated": "2026-12-11T00:05:53.919Z"
+    "updated": "2026-12-11T00:07:12.891Z"
   },
   "plan": {
     "id": "pan-6404",
     "title": "Pop out the remaining tab kinds: Home, issue and pipeline agent tabs, and Browser tabs in the desktop app",
-    "status": "proposed",
+    "status": "running",
     "uid": "d9941e8c-8fe4-4667-b964-94312e01291b",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-10T23:58:00Z",
-    "updated": "2026-12-11T00:05:53.919Z",
+    "updated": "2026-12-11T00:07:12.891Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6404",
@@ -2045,5 +2045,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
