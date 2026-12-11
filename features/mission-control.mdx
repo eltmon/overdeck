@@ -63,13 +63,15 @@ The deck, its open conversations and its layout survive a reload, including a re
 
 To read a tab on another monitor, right-click it and choose **Open in new window**, or click the window icon in a split pane's header. The tab opens in its own browser window with only a one-line header: the tab's name and a **Return to dashboard** button.
 
-These tabs can open this way: file tabs in Edit, Preview or Changes; wiki tabs; an issue's Docs, Plan and Commits tabs; and Browser tabs in the web dashboard. Some tabs cannot yet, and their menus have no **Open in new window**: Home, issue tabs, pipeline agent tabs, and Browser tabs in the desktop app. A conversation tab's **Open in new window** opens its conversation window as before; the conversation also stays live in the dashboard, and nothing below applies to it.
+These tabs can open this way: Home; issue tabs; pipeline agent tabs; file tabs in Edit, Preview or Changes; wiki tabs; an issue's Docs, Plan and Commits tabs; and Browser tabs. In the desktop app a Browser tab's window shows a live, interactive stream of the page, which stays loaded in the dashboard window and is not reloaded. A conversation tab's **Open in new window** opens its conversation window as before; the conversation also stays live in the dashboard, and nothing below applies to it.
+
+What you start from a tab's window happens in the dashboard window, which comes to the front: opening another tab, the terminal or the work dock, a dialog such as Plan, a link to another dashboard page, or a new conversation, which opens as a tab in the dashboard. The tab's window keeps showing its tab. A file tab in the code editor keeps its cursor and scroll position when it moves to its window and back.
 
 While a tab's window is open, the tab stays in the tab bar and reads "… is open in another window". Close the window, or click **Return to dashboard** in either window, and the tab comes back on the same file and view. A link you follow in the window is kept: the tab comes back on the file you ended on, even if you switched to another project meanwhile.
 
 A file with unsaved changes must be saved first. **Open in new window** shows "Save … before opening it in a new window." and opens nothing, and a window that holds unsaved changes stays open on **Return to dashboard** and asks before it closes.
 
-The first time, your browser may block the new window: allow pop-ups for the dashboard's address, then try again. In the desktop app, reopen a tab's window after the dashboard restarts.
+The first time, your browser may block the new window: allow pop-ups for the dashboard's address, then try again. In the desktop app, a tab's window follows the dashboard when it restarts on another port and shows the same tab; a Browser tab's window does not, because the browser tab ends with the restart.
 
 ## Project Tree
 
