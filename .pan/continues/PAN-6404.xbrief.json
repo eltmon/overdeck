@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6404",
   "created": "2026-12-11T00:07:17.338Z",
-  "updated": "2026-12-11T01:24:41.453Z",
+  "updated": "2026-12-11T01:25:12.179Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -504,6 +504,42 @@
     "desktop-checkpoint.ac4": {
       "status": "completed",
       "doneAt": "2026-12-11T01:24:41.452Z"
+    },
+    "uat-browser": {
+      "status": "completed",
+      "doneAt": "2026-12-11T01:25:12.179Z"
+    },
+    "uat-browser.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T01:25:12.179Z"
+    },
+    "uat-browser.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T01:25:12.179Z"
+    },
+    "uat-browser.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-11T01:25:12.179Z"
+    },
+    "uat-browser.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-11T01:25:12.179Z"
+    },
+    "uat-browser.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-11T01:25:12.179Z"
+    },
+    "uat-browser.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-11T01:25:12.179Z"
+    },
+    "uat-browser.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-11T01:25:12.179Z"
+    },
+    "uat-browser.ac8": {
+      "status": "completed",
+      "doneAt": "2026-12-11T01:25:12.179Z"
     }
   }
 }
