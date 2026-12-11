@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6404",
   "created": "2026-12-11T00:07:17.338Z",
-  "updated": "2026-12-11T00:15:48.771Z",
+  "updated": "2026-12-11T00:15:57.777Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "inbox-stage-api.ac5": {
       "status": "completed",
       "doneAt": "2026-12-11T00:15:48.771Z"
+    },
+    "inbox-dashboard-actions": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6404",
+      "claimedAt": "2026-12-11T00:15:57.776Z"
     }
   }
 }
