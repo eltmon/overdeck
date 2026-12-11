@@ -334,11 +334,15 @@ src/components/Stage/cockpit/StatusNarrative.render.test.tsx
 src/components/Stage/cockpit/StatusNarrative.test.ts
 src/components/Stage/launcherFocusStore.test.ts
 src/components/Stage/__tests__/usePaneWindowHost.test.tsx
+src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx
 src/components/Stage/paneWindows/__tests__/PaneWindowInbox.test.tsx
 src/components/Stage/paneWindows/__tests__/link.test.ts
 src/components/Stage/paneWindows/__tests__/messages.test.ts
 src/components/Stage/paneWindows/__tests__/openPaneWindow.test.ts
+src/components/Stage/paneWindows/__tests__/paneUrlSpec.test.ts
+src/components/Stage/paneWindows/__tests__/pathForwarder.test.ts
 src/components/Stage/paneWindows/__tests__/poppable.test.ts
+src/components/Stage/paneWindows/__tests__/remoteStageApi.test.ts
 src/components/Stage/BrowserFloatingPlayer.test.tsx
 src/components/Stage/HomePane/BrowserHomeCard.test.tsx
 src/components/Stage/panes/EditorPane.test.tsx
@@ -842,6 +846,7 @@ src/lib/__tests__/conversationRewind.test.ts
 src/lib/__tests__/conversationViewRequest.test.ts
 src/lib/__tests__/deckLayoutStore.test.ts
 src/lib/__tests__/deliveredToast.test.ts
+src/lib/__tests__/desktopBrowserBridge.test.ts
 src/lib/__tests__/diffReviewNotes.test.ts
 src/lib/__tests__/displayCurrency.test.ts
 src/lib/__tests__/docHistory.test.ts
