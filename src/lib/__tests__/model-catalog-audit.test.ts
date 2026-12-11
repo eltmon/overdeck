@@ -35,6 +35,7 @@ describe('September model catalog no-loss audit', () => {
     ['gpt-6-luna', 'openai', 272000],
     ['gpt-6.1-sol', 'openai', 272000],
     ['gpt-6.1-terra', 'openai', 272000],
+    ['gpt-6.3-astra', 'openai', 272000],
     ['gpt-6.2-astra', 'openai', 272000],
     ['gpt-6.2-sol', 'openai', 272000],
     ['gpt-6-rosalind', 'openai', 272000],
