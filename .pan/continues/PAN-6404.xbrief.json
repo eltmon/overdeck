@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6404",
   "created": "2026-12-11T00:07:17.338Z",
-  "updated": "2026-12-11T00:54:32.124Z",
+  "updated": "2026-12-11T00:54:38.010Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -352,6 +352,11 @@
     "desktop-browser-poppable.ac4": {
       "status": "completed",
       "doneAt": "2026-12-11T00:54:32.124Z"
+    },
+    "view-state-registry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6404",
+      "claimedAt": "2026-12-11T00:54:38.010Z"
     }
   }
 }
