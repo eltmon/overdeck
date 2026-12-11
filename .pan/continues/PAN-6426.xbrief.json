@@ -1,0 +1,71 @@
+{
+  "version": "1",
+  "issueId": "PAN-6426",
+  "created": "2026-12-11T13:53:04.444Z",
+  "updated": "2026-12-11T14:29:38.604Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "fix-lookup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6426",
+      "claimedAt": "2026-12-11T13:53:04.444Z",
+      "doneAt": "2026-12-11T14:10:33.878Z"
+    },
+    "fix-lookup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T14:10:33.878Z"
+    },
+    "fix-lookup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T14:10:33.878Z"
+    },
+    "fix-lookup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-11T14:10:33.878Z"
+    },
+    "fix-lookup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-11T14:10:33.878Z"
+    },
+    "fix-lookup.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-11T14:10:33.878Z"
+    },
+    "current-flywheel-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6426",
+      "claimedAt": "2026-12-11T14:10:39.560Z",
+      "doneAt": "2026-12-11T14:28:31.060Z"
+    },
+    "current-flywheel-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T14:28:31.060Z"
+    },
+    "current-flywheel-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T14:28:31.060Z"
+    },
+    "current-flywheel-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-11T14:28:31.060Z"
+    },
+    "docs-changelog-flywheel": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6426",
+      "claimedAt": "2026-12-11T14:28:39.220Z",
+      "doneAt": "2026-12-11T14:29:38.604Z"
+    },
+    "docs-changelog-flywheel.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T14:29:38.604Z"
+    },
+    "docs-changelog-flywheel.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T14:29:38.604Z"
+    }
+  }
+}
