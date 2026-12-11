@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-11T01:59:28Z · model: claude-opus-5-5 · open: 809_
+_Last sequenced: 2026-12-11T02:29:34Z · model: claude-opus-5-5 · open: 806_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6385 | S | medium | ok |  |  | pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names. |
-| 1 | PAN-6419 | S | high | ok |  |  | pan done lacks a hook-bundles contract gate, so stale sync-sources/hooks bundles reach PRs; 3 PRs went red on CI in one day. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -618,10 +617,8 @@ _Last sequenced: 2026-12-11T01:59:28Z · model: claude-opus-5-5 · open: 809_
 | 593 | PAN-1750 | M | medium | ok |  |  | UAT assembly/conflict agent |
 | 594 | PAN-1748 | M | medium | ok |  |  | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
 | 596 | PAN-1685 | XS | medium | ok |  |  | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
-| 597 | PAN-6403 | L | medium | ok |  |  | npx @overdeck/okf <path> serves a read-only standalone wiki/OKF viewer; reuses WikiView (#6388) and src/lib/wiki (#6390). |
-| 598 | PAN-6405 | S | low | ok |  |  | Extract button in the wiki browse tab running /okf extract into a chosen conversation; PRD now settles the open questions. |
 | 599 | PAN-1657 | M | medium | ok |  |  | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
-| 599 | PAN-6404 | L | low | ok |  | PAN-6405 | Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts. |
+| 599 | PAN-6404 | L | low | ok |  |  | Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts. |
 | 600 | PAN-1656 | M | medium | ok |  |  | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
 | 600 | PAN-6420 | S | low | ok |  | PAN-6404 | Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message. |
 | 601 | PAN-1655 | M | medium | ok |  |  | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
@@ -820,10 +817,6 @@ _Last sequenced: 2026-12-11T01:59:28Z · model: claude-opus-5-5 · open: 809_
 ### PAN-6385 (rank 1)
 
 New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.
-
-### PAN-6419 (rank 1)
-
-New in-pipeline substrate-improvement issue with no prior rank, so it is pinned at rank 1; it adds a scripts/contract-gates.json row so pan done refuses stale hook bundles before push, saving a CI round per affected PR.
 
 ### PAN-5566 (rank 7)
 
@@ -1137,6 +1130,10 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
 
+### PAN-5969 (rank 19)
+
+New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1144,10 +1141,10 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-11T01:59:28Z",
+  "generatedAt": "2026-12-11T02:29:34Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 809,
+  "openCount": 806,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -1159,19 +1156,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names.",
       "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6419",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "pan done lacks a hook-bundles contract gate, so stale sync-sources/hooks bundles reach PRs; 3 PRs went red on CI in one day.",
-      "rationale": "New in-pipeline substrate-improvement issue with no prior rank, so it is pinned at rank 1; it adds a scripts/contract-gates.json row so pan done refuses stale hook bundles before push, saving a CI round per affected PR.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -8980,32 +8964,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "interactive"
     },
     {
-      "issue": "PAN-6403",
-      "rank": 597,
-      "size": "L",
-      "importance": "medium",
-      "score": 36,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "npx @overdeck/okf <path> serves a read-only standalone wiki/OKF viewer; reuses WikiView (#6388) and src/lib/wiki (#6390).",
-      "rationale": "Rank unchanged: the body now names PAN-6388 as its only dependency (PAN-6390 has merged), so it still sits right after the wiki browse view.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6405",
-      "rank": 598,
-      "size": "S",
-      "importance": "low",
-      "score": 30,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Extract button in the wiki browse tab running /okf extract into a chosen conversation; PRD now settles the open questions.",
-      "rationale": "The new PRD answers the open design questions, so it is now ok; ranked just ahead of PAN-6404, which imports its postNewConversation helper.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-1657",
       "rank": 599,
       "size": "M",
@@ -9024,9 +8982,7 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "importance": "low",
       "score": 32,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6405"
-      ],
+      "dependsOn": [],
       "why": "Follow-up to #6387: Open in new window for Home, issue and agent tabs, desktop Browser tabs, and pane windows surviving restarts.",
       "rationale": "PAN-6388 is now closed, so only PAN-6405 still gates it; rank unchanged, still just after PAN-6405.",
       "gate": "auto",
@@ -12782,13 +12738,6 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.85
-    },
-    {
-      "from": "PAN-6405",
-      "to": "PAN-6404",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
     },
     {
       "from": "PAN-6423",
