@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-11T03:55:56Z · model: claude-opus-5-5 · open: 806_
+_Last sequenced: 2026-12-11T04:25:25Z · model: claude-opus-5-5 · open: 805_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -618,7 +618,6 @@ _Last sequenced: 2026-12-11T03:55:56Z · model: claude-opus-5-5 · open: 806_
 | 594 | PAN-1748 | M | medium | ok |  |  | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
 | 596 | PAN-1685 | XS | medium | ok |  |  | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
 | 599 | PAN-1657 | M | medium | ok |  |  | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
-| 599 | PAN-6404 | L | low | ok |  |  | Merged via PR #6422 at 2026-12-11T03:33Z and closed out; verifying on main. Nothing left to pick up. |
 | 600 | PAN-1656 | M | medium | ok |  |  | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
 | 600 | PAN-6420 | S | low | ok |  |  | Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message. |
 | 601 | PAN-1655 | M | medium | ok |  |  | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
@@ -1141,10 +1140,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-11T03:55:56Z",
+  "generatedAt": "2026-12-11T04:25:25Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 806,
+  "openCount": 805,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -8972,19 +8971,6 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
       "condition": "ok",
       "dependsOn": [],
       "why": "feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6404",
-      "rank": 599,
-      "size": "L",
-      "importance": "low",
-      "score": 32,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged via PR #6422 at 2026-12-11T03:33Z and closed out; verifying on main. Nothing left to pick up.",
-      "rationale": "PR #6422 merged and the issue was closed out after the manifest snapshot; rank kept, nothing to pick up.",
       "gate": "auto",
       "planning": "auto"
     },
