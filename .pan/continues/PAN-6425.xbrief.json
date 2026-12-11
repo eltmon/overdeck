@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6425",
   "created": "2026-12-11T13:49:41.750Z",
-  "updated": "2026-12-11T13:51:01.359Z",
+  "updated": "2026-12-11T13:51:26.294Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
     "wait-default.ac2": {
       "status": "completed",
       "doneAt": "2026-12-11T13:51:01.359Z"
+    },
+    "timeout-message": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6425",
+      "claimedAt": "2026-12-11T13:51:26.294Z"
     }
   }
 }
