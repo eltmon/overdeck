@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6404",
   "created": "2026-12-11T00:07:17.338Z",
-  "updated": "2026-12-11T00:52:43.614Z",
+  "updated": "2026-12-11T00:52:49.407Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -330,6 +330,11 @@
     "desktop-main-wiring.ac4": {
       "status": "completed",
       "doneAt": "2026-12-11T00:52:43.614Z"
+    },
+    "desktop-browser-poppable": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6404",
+      "claimedAt": "2026-12-11T00:52:49.406Z"
     }
   }
 }
