@@ -314,6 +314,47 @@ describe('PaneWindowDeckBody: the real Home (PAN-6404)', () => {
   })
 })
 
+describe('PaneWindowDeckBody: the real Home pipeline (PAN-6404)', () => {
+  beforeEach(() => {
+    mocks.realHome = true
+  })
+
+  it('clicking a pipeline row posts one select-feature and no open-path', async () => {
+    const { post } = mount(homePane(), (client) =>
+      client.setQueryData(['command-deck-projects'], [
+        {
+          key: DECK,
+          name: DECK,
+          path: '/home/someone/proj',
+          features: [
+            {
+              issueId: 'PAN-7',
+              title: 'Seeded feature',
+              projectName: DECK,
+              branch: 'feature/pan-7',
+              status: 'open',
+              stateLabel: 'In Progress',
+              agentStatus: null,
+              hasPlanning: false,
+              hasPrd: false,
+              hasState: false,
+              isShadow: false,
+              sessions: [],
+            },
+          ],
+        },
+      ]),
+    )
+    fireEvent.click(await screen.findByText('Seeded feature'))
+    const kinds = posted(post).map((m) => m.kind)
+    expect(kinds.filter((k) => k === 'select-feature')).toHaveLength(1)
+    expect(kinds).not.toContain('open-path')
+    expect(post).toHaveBeenCalledWith({ kind: 'select-feature', deckKey: DECK, paneId: 'p1', issueId: 'PAN-7' })
+    expect(location.pathname).toBe('/popout/pane')
+    expect(localStorage.getItem(`pan-panes:${DECK}`)).toBe(STORED)
+  })
+})
+
 describe('PaneWindowDeckBody: issue and pipeline agent tabs (PAN-6404)', () => {
   function issuePane(): WorkspacePane {
     return { paneId: 'p1', paneType: 'issue', label: 'PAN-1', createdAt: 1, issueId: 'PAN-1' } as WorkspacePane
