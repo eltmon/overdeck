@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6404",
   "created": "2026-12-11T00:07:17.338Z",
-  "updated": "2026-12-11T00:50:10.317Z",
+  "updated": "2026-12-11T00:51:02.032Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -296,9 +296,18 @@
       "doneAt": "2026-12-11T00:50:03.839Z"
     },
     "desktop-window-security": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6404",
-      "claimedAt": "2026-12-11T00:50:10.317Z"
+      "claimedAt": "2026-12-11T00:50:10.317Z",
+      "doneAt": "2026-12-11T00:51:02.031Z"
+    },
+    "desktop-window-security.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T00:51:02.031Z"
+    },
+    "desktop-window-security.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T00:51:02.031Z"
     }
   }
 }
