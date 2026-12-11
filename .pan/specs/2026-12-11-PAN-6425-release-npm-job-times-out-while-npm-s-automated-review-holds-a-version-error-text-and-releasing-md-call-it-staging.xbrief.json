@@ -1,0 +1,451 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-11T13:44:38Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6425: Release npm job times out while npm's automated review holds a version; error text and RELEASING.md call it staging",
+    "updated": "2026-12-11T13:48:43.535Z"
+  },
+  "plan": {
+    "id": "pan-6425",
+    "title": "Release npm job times out while npm's automated review holds a version; error text and RELEASING.md call it staging",
+    "status": "proposed",
+    "uid": "dcd5cc78-80c2-4818-bf6f-dbb6d42a15b1",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-11T13:44:38Z",
+    "updated": "2026-12-11T13:48:43.535Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6425",
+        "label": "PAN-6425",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "release",
+      "npm",
+      "ci",
+      "docs"
+    ],
+    "narratives": {
+      "Problem": "scripts/npm-publish-retry-safe.sh polls npm view for 40 x 30 s = 20 minutes after each publish, but npm's automated review ('Validating' on the package's Versions tab) held @overdeck/core and @overdeck/desktop for about 30 minutes in v0.95.0 and v0.96.0, so every release failed and needed a manual re-run. The timeout text, docs/RELEASING.md and the pan-release skill call the hold a staged version needing maintainer approval, although npm stage list shows nothing during review. The check also accepts npm view metadata alone, while the tarball URL can still 404 for minutes afterwards.",
+      "Proposal": "Implement .pan/drafts/PAN-6425.md: raise the default poll to 90 checks (45 minutes); read version and dist.tarball in one npm view --json call per check; succeed only when the version is listed and an HTTP HEAD of the tarball succeeds; skip the publish whenever npm already lists the version; print three exact timeout messages (never listed: automated review and the Versions tab first; E409: review or staging, Versions tab first; listed but tarball never downloads: tarball URL, no stage commands); update docs/RELEASING.md (wait, troubleshooting, Trusted Publisher bootstrap) and the pan-release skill.",
+      "NonGoals": "- Publishing the four packages in parallel or polling them together\n- Any edit to .github/workflows/release.yml (job timeout, comments, step layout)\n- Running npm stage subcommands from CI or detecting 'Validating' through an npm API\n- Re-publishing automatically after a timeout\n- A changelog.d entry\n- Changing --skip-unpublished (PAN-6403) behavior\n- Downloading a full tarball in the visibility check"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Default poll budget becomes 90 checks x 30 s = 45 minutes; env var names unchanged.",
+        "rationale": "The issue names 90 x 30 s as its example; it covers the observed ~30-minute review with margin, and 4 packages x 45 minutes fits GitHub's 360-minute default job limit (the npm job sets no timeout-minutes)."
+      },
+      {
+        "summary": "Reject automatic re-publish after a timeout.",
+        "rationale": "A second publish of a held version fails with E409; waiting longer reaches the same outcome with no new failure mode."
+      },
+      {
+        "summary": "Tarball check is an HTTP HEAD with curl --fail --max-time 30 against the dist.tarball URL from the same npm view --json call.",
+        "rationale": "One registry read per check keeps the test view counts stable; HEAD avoids downloading @overdeck/core (~286 MB unpacked); a planner probe confirmed HEAD answers 200 for a live tarball and 404 for a missing one."
+      },
+      {
+        "summary": "Print the package-page Versions tab URL in timeout messages, replacing PAN-5595's ban on https://www.npmjs.com/package/.",
+        "rationale": "That ban existed because Staged Packages lives in account settings; the Versions tab, where 'Validating' shows, is on the package page."
+      },
+      {
+        "summary": "The E409 message names both automated review and staging, Versions tab first.",
+        "rationale": "No evidence says what a second publish returns during review, and npm view showed a 0.0.0-stage placeholder, so E409 does not prove maintainer staging."
+      },
+      {
+        "summary": "No release.yml edit and no changelog.d entry.",
+        "rationale": "Defaults live in the script and the workflow comment stays accurate; workflow pushes need the workflow scope; the change affects only maintainers."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-11-PAN-6425-release-npm-job-times-out-while-npm-s-automated-review-holds-a-version-error-text-and-releasing-md-call-it-staging.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "wait-default",
+        "title": "Raise the npm visibility poll default to 90 checks",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-11T13:44:38Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "infra",
+          "issueLabel": "pan-6425",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/npm-publish-retry-safe.sh",
+            "tests/unit/scripts/npm-publish-retry-safe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash -n scripts/npm-publish-retry-safe.sh",
+            "npx vitest run tests/unit/scripts/npm-publish-retry-safe.test.ts"
+          ],
+          "expected_outputs": [
+            "bash -n exits 0",
+            "tests/unit/scripts/npm-publish-retry-safe.test.ts passes including 'defaults to 90 checks when NPM_VISIBILITY_POLL_ATTEMPTS is unset'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement WI-1 of .pan/drafts/PAN-6425.md. In scripts/npm-publish-retry-safe.sh change line 86 to attempts=\"${NPM_VISIBILITY_POLL_ATTEMPTS:-90}\" (interval default stays 30). Add the test 'defaults to 90 checks when NPM_VISIBILITY_POLL_ATTEMPTS is unset' with env { ...baseEnv(root), NPM_VISIBILITY_POLL_ATTEMPTS: '', FAKE_NPM_PUBLISH: 'ok' }, never visible, and { timeout: 60_000 }. Never set a non-zero poll interval in tests."
+        },
+        "items": [
+          {
+            "id": "wait-default.ac1",
+            "title": "Given NPM_VISIBILITY_POLL_ATTEMPTS empty, interval 0 and a version that never becomes visible, when the script runs, then it exits 3 and prints 'after 90 checks'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-default.ac2",
+            "title": "Given the same run, when calls.log is read, then exactly 1 + 90 lines start with 'view @overdeck/core@0.90.0'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timeout-message",
+        "title": "Reword the not-visible timeout messages to name automated review before staging",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-11T13:44:38Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6425",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/npm-publish-retry-safe.sh",
+            "tests/unit/scripts/npm-publish-retry-safe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash -n scripts/npm-publish-retry-safe.sh",
+            "npx vitest run tests/unit/scripts/npm-publish-retry-safe.test.ts"
+          ],
+          "expected_outputs": [
+            "bash -n exits 0",
+            "tests/unit/scripts/npm-publish-retry-safe.test.ts passes including 'fails with exit 3 and the hold steps after an E409 when the poll times out' and 'points at automated review first when a clean publish never becomes visible'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement WI-2 of .pan/drafts/PAN-6425.md. Replace print_timeout_message with print_hold_body plus print_timeout_message \"$staged\", printing the never-listed or E409 first line and the shared body exactly as in the PRD's 'Message text' section. Rewrite the script header comment (lines 2-8) per WI-2. Update the E409 timeout test (rename, new ::error:: assertion, replace the not.toContain('https://www.npmjs.com/package/') assertion with toContain('https://www.npmjs.com/package/@overdeck/core?activeTab=versions'), add '\"Validating\"' and the ordering assertion, keep all PAN-5595 stage assertions) and add the clean-publish timeout test."
+        },
+        "items": [
+          {
+            "id": "timeout-message.ac1",
+            "title": "Given FAKE_NPM_PUBLISH=ok and a version that never becomes visible, when the script runs, then it exits 3 and prints 'npm most likely still holds it in automated review, which ends on its own without a maintainer' and not 'npm refused a second publish'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeout-message.ac2",
+            "title": "Given FAKE_NPM_PUBLISH=staged and a version that never becomes visible, when the script runs, then it exits 3 and prints 'npm refused a second publish (E409 previously staged version)' and 'https://www.npmjs.com/package/@overdeck/core?activeTab=versions'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeout-message.ac3",
+            "title": "Given either timeout, when the output is read, then 'activeTab=versions' appears before 'npx --yes npm@11 stage list' and the output still contains 'npx --yes npm@11 stage approve <stage-id>', 'Staged Packages in your npmjs.com account settings', 'If stage list shows no staged 0.90.0' and 'Do not publish @overdeck/core@0.90.0 again'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tarball-check",
+        "title": "Require a downloadable tarball before the visibility poll succeeds",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-11T13:44:38Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6425",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/npm-publish-retry-safe.sh",
+            "tests/unit/scripts/npm-publish-retry-safe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash -n scripts/npm-publish-retry-safe.sh",
+            "npx vitest run tests/unit/scripts/npm-publish-retry-safe.test.ts tests/unit/scripts/release-workflow.test.ts"
+          ],
+          "expected_outputs": [
+            "bash -n exits 0",
+            "both test files pass, including 'waits for the tarball after npm view lists the version', 'skips the publish but still checks the tarball when npm already lists the version', 'fails with exit 3 and the tarball message when the tarball never downloads' and 'reads version and tarball in one npm view call'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-8",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement WI-3 of .pan/drafts/PAN-6425.md exactly: replace is_visible with check_registry (one 'npm view <name>@<version> version dist.tarball --json --prefer-online' call, node parse, empty output means not listed) and tarball_downloads (curl --fail --silent --show-error --head --location --max-time 30 --output /dev/null, failures count as not yet); make the pre-publish check skip the publish when listed and still enter the poll; make the poll exit 0 only when listed and the tarball HEAD succeeds; add print_tarball_timeout_message with the PRD's exact text, used when the version was listed at least once. In the test file, change the npm stub's version-view output to JSON with dist.tarball, add a curl stub on PATH (FAKE_TARBALL_OK_FROM, logs 'curl $*' to calls.log), and add the four named tests. Existing test assertions stay unchanged. The node parser reads j['dist.tarball'] ?? j.dist?.tarball. The E409 line 'is already staged on npm' stays unchanged."
+        },
+        "items": [
+          {
+            "id": "tarball-check.ac1",
+            "title": "Given a published version listed from the second view and a tarball HEAD that first succeeds on the third curl call, when the script runs, then it exits 0, prints 'is visible on npm and its tarball downloads', and calls.log has exactly 3 curl lines each containing '--head' and 'https://registry.npmjs.org/@overdeck/core/-/core-0.90.0.tgz'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tarball-check.ac2",
+            "title": "Given npm lists the version before the publish and the tarball HEAD first succeeds on the second call, when the script runs, then it prints 'already visible', makes no publish call, and exits 0 after exactly 2 curl calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tarball-check.ac3",
+            "title": "Given a listed version whose tarball HEAD never succeeds, when the poll ends, then the script exits 3 and prints '::error::@overdeck/core@0.90.0 is listed on npm, but its tarball did not download after 3 checks: https://registry.npmjs.org/@overdeck/core/-/core-0.90.0.tgz' and no 'stage approve'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tarball-check.ac4",
+            "title": "Given any run, when calls.log is read, then every line starting 'view @overdeck/core@0.90.0' contains 'version dist.tarball --json --prefer-online', and the PAN-5595 timeout test still records exactly 1 + 3 such view lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-releasing-hold",
+        "title": "Rewrite RELEASING.md's wait description and not-visible troubleshooting for automated review",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-11T13:44:38Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6425",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/RELEASING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'activeTab=versions' docs/RELEASING.md",
+            "grep -n '45 minutes (90 checks' docs/RELEASING.md",
+            "grep -n 'is listed on npm, but its tarball did not download' docs/RELEASING.md",
+            "! grep -q '20 minutes (40 checks' docs/RELEASING.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "each grep -n prints at least one line",
+            "the negated grep -q exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement WI-4 of .pan/drafts/PAN-6425.md in docs/RELEASING.md: rewrite the steady-state wait sentences (line 228), replace the '### The npm job failed: \"<pkg>@<version> is not visible on npm\"' section body (lines 301-322) with the automated-review-first recovery (keeping the existing npm stage code block and stage-id sentence), and add the new '### The npm job failed: \"<pkg>@<version> is listed on npm, but its tarball did not download\"' section right after it."
+        },
+        "items": [
+          {
+            "id": "docs-releasing-hold.ac1",
+            "title": "Given docs/RELEASING.md, when the 'How CI authenticates (steady state)' paragraph is read, then it says the script polls up to '45 minutes (90 checks, 30 s apart)' until npm lists the version and serves its tarball, and grep -q '20 minutes (40 checks' finds no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-releasing-hold.ac2",
+            "title": "Given the not-visible troubleshooting section, when it is read top to bottom, then the Versions tab URL 'https://www.npmjs.com/package/<pkg>?activeTab=versions' and the word 'Validating' appear before 'npx --yes npm@11 stage list', and the section still contains 'npx --yes npm@11 stage approve <stage-id>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-releasing-hold.ac3",
+            "title": "Given docs/RELEASING.md, grep -n 'is listed on npm, but its tarball did not download' returns a heading line whose section tells the maintainer to wait for 'curl --head --fail <tarball-url>' and re-run the failed job",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-bootstrap-publisher",
+        "title": "Document the Trusted Publisher form checkbox and the bootstrap wait in RELEASING.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-11T13:44:38Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6425",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/RELEASING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'Allow npm publish' docs/RELEASING.md",
+            "grep -n 'Pending validation' docs/RELEASING.md",
+            "grep -n '48 hours' docs/RELEASING.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "each grep prints at least one line inside '### One-time setup per new package (bootstrap)'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement WI-5 of .pan/drafts/PAN-6425.md: add the 'Allow npm publish' and 'Pending validation' / 48-hour bullets to bootstrap step 4 of docs/RELEASING.md, worded as observed on 2026-12-11, and add the wait-for-npm-view sentence to step 5 before 'CI sees the versions already on npm'."
+        },
+        "items": [
+          {
+            "id": "docs-bootstrap-publisher.ac1",
+            "title": "Given bootstrap step 4 in docs/RELEASING.md, when it is read, then it tells the maintainer to check 'Allow npm publish' because release.yml runs npm publish",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-bootstrap-publisher.ac2",
+            "title": "Given bootstrap step 4, when it is read, then it says a new Trusted Publisher shows 'Pending validation' and npm asks for one publish through it within 48 hours",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-bootstrap-publisher.ac3",
+            "title": "Given bootstrap step 5, when it is read, then it tells the maintainer to wait until 'npm view <pkg>@X.Y.Z version' prints X.Y.Z for every bootstrapped package before pushing the tag",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-skill",
+        "title": "Update the pan-release skill's npm failure recovery and wait time",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-11T13:44:38Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6425",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/pan-release/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'automated review' sync-sources/skills/pan-release/SKILL.md",
+            "grep -n '45 minutes' sync-sources/skills/pan-release/SKILL.md",
+            "! grep -q '20 minutes' sync-sources/skills/pan-release/SKILL.md"
+          ],
+          "expected_outputs": [
+            "the first two greps print at least one line",
+            "the negated grep -q exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement WI-6 of .pan/drafts/PAN-6425.md in sync-sources/skills/pan-release/SKILL.md: replace the step-5 'If the npm job instead failed' paragraph (lines 78-88) with the automated-review-first text, and change the Publishing bullet (lines 111-113) from 20 to 45 minutes with the tarball wording. Keep the 3-space indentation and ~80-column wrapping."
+        },
+        "items": [
+          {
+            "id": "docs-skill.ac1",
+            "title": "Given SKILL.md step 5, when it is read, then 'automated review' and 'Validating' appear before 'npx --yes npm@11 stage list <pkg>' and the paragraph tells the maintainer to re-run the failed npm job",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-skill.ac2",
+            "title": "Given SKILL.md, grep -q '20 minutes' finds no match (exit 1) and the Publishing bullet says the steps wait up to 45 minutes for npm to list the version and serve its tarball",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wait-default",
+        "to": "timeout-message",
+        "type": "blocks"
+      },
+      {
+        "from": "timeout-message",
+        "to": "tarball-check",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-releasing-hold",
+        "to": "docs-bootstrap-publisher",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
