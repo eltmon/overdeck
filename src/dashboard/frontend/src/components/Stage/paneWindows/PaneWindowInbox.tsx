@@ -11,8 +11,11 @@ import { useCommandDeckSelection } from '../../../lib/commandDeckSelection'
 import { ALL_PROJECTS_KEY } from '../../../lib/deckKeys'
 import { useDeckLayoutStore } from '../../../lib/deckLayoutStore'
 import { collectLeafIds, leafCount, replaceLeaf } from '../../../lib/paneLayout'
-import { usePanesStore, type PaneId } from '../../../lib/panesStore'
-import { useNeedsYouItems, type NeedsYouItem } from '../../../lib/selectors/needsYou'
+import { usePanesStore, type PaneId, type PaneSpec } from '../../../lib/panesStore'
+import { pendingInputItemKey, useNeedsYouItems, type NeedsYouItem } from '../../../lib/selectors/needsYou'
+import { openPendingInputSubject } from '../../../lib/navigateToDecision'
+import type { PendingInputSubject } from '../../../lib/store'
+import { usePendingInputSubjects } from '../../../lib/useDecisions'
 import { useDashboardStore } from '../../../lib/store'
 import { openConversationTab } from '../../CommandDeck/openConversationTab'
 import { useWorkDockStore } from '../../dock/workDockStore'
@@ -69,7 +72,33 @@ function placeInSplit(deckKey: string, focusedBefore: PaneId | null, paneId: Pan
 }
 
 /** Carries out a pane window's StageApi call (PAN-6404 D1). */
-function applyStageApiCall(deckKey: string, call: StageApiCall, handlers: DeckOpenHandlers | undefined): void {
+function applyStageApiCall(deckKey: string, senderPaneId: string, call: StageApiCall, handlers: DeckOpenHandlers | undefined): void {
+  // The dock follows the active tab: activate the sender so it shows the sender's files, not another tab's.
+  if (call.method === 'openDock') activateSender(deckKey, senderPaneId)
+  runStageApiCall(deckKey, call, handlers)
+  if (call.method === 'openPane' && call.spec.paneType === 'wiki') refreshWikiBundle(deckKey, call.spec)
+}
+
+/** Activate the pane-window tab's own tab in the deck (it shows the detached placeholder). */
+function activateSender(deckKey: string, paneId: string): void {
+  const store = loaded(deckKey)
+  if (!store.panesByWorkspace[deckKey]?.some((p) => p.paneId === paneId)) return
+  const before = store.activePaneByWorkspace[deckKey] ?? null
+  store.setActivePane(deckKey, paneId)
+  placeInSplit(deckKey, before, paneId)
+}
+
+/** addPane only focuses an existing wiki tab, so refresh its bundle flag as openWikiPane does. */
+function refreshWikiBundle(deckKey: string, spec: PaneSpec): void {
+  const store = usePanesStore.getState()
+  const existing = store.panesByWorkspace[deckKey]?.find(
+    (p) => p.paneType === 'wiki' && p.wikiRootId === spec.wikiRootId && p.wikiBasePath === spec.wikiBasePath,
+  )
+  const bundle = spec.wikiBundle === true
+  if (existing && existing.wikiBundle !== bundle) store.updatePane(deckKey, existing.paneId, { wikiBundle: bundle })
+}
+
+function runStageApiCall(deckKey: string, call: StageApiCall, handlers: DeckOpenHandlers | undefined): void {
   if (handlers) {
     const { api } = handlers
     switch (call.method) {
@@ -112,9 +141,11 @@ export interface PaneWindowInboxDeps {
   navigation: DeckNavigation | null
   invalidateConversations(): void
   needsYou(): readonly NeedsYouItem[]
+  /** Every pending-input subject, including ones this window dismissed from its Needs-you list. */
+  pendingSubjects(): readonly PendingInputSubject[]
 }
 
-const NO_DEPS: PaneWindowInboxDeps = { navigation: null, invalidateConversations: () => {}, needsYou: () => [] }
+const NO_DEPS: PaneWindowInboxDeps = { navigation: null, invalidateConversations: () => {}, needsYou: () => [], pendingSubjects: () => [] }
 
 /** A same-origin dashboard path a pane window may open: never protocol-relative, never a pane window's own route. */
 function isDashboardPath(path: string): boolean {
@@ -185,7 +216,7 @@ export function applyPaneWindowMessage(
       return
     }
     case 'stage-api':
-      applyStageApiCall(deckKey, message.call, handlers)
+      applyStageApiCall(deckKey, message.paneId, message.call, handlers)
       reveal()
       return
     // The dashboard-action kinds below navigate on their own or open a dialog the
@@ -228,7 +259,7 @@ export function applyPaneWindowMessage(
       raise()
       return
     case 'needs-you':
-      deps.needsYou().find((item) => item.key === message.key)?.open()
+      openNeedsYou(message.key, deps)
       raise()
       return
     case 'hello':
@@ -239,14 +270,31 @@ export function applyPaneWindowMessage(
 
 /** The latest needs-you list, read when a needs-you message arrives (assigned in an effect, not during render). */
 let latestNeedsYou: readonly NeedsYouItem[] = []
+let latestPendingSubjects: readonly PendingInputSubject[] = []
+
+/**
+ * Open the item the pane window showed. The dashboard's list hides a question this
+ * window dismissed, but the pane window still showed it: then reopen it from the live
+ * pending subjects, as openPendingInputSubject does. An unknown or answered key does nothing.
+ */
+function openNeedsYou(key: string, deps: PaneWindowInboxDeps): void {
+  const item = deps.needsYou().find((candidate) => candidate.key === key)
+  if (item) return item.open()
+  const subject = deps.pendingSubjects().find((candidate) => pendingInputItemKey(candidate) === key)
+  if (subject) openPendingInputSubject(subject)
+}
 
 export function PaneWindowInbox(): null {
   const navigation = useContext(DeckNavigationContext)
   const queryClient = useQueryClient()
   const needsYou = useNeedsYouItems()
+  const pendingSubjects = usePendingInputSubjects()
   useEffect(() => {
     latestNeedsYou = needsYou
   }, [needsYou])
+  useEffect(() => {
+    latestPendingSubjects = pendingSubjects
+  }, [pendingSubjects])
   useEffect(
     () =>
       getPaneWindowLink().subscribe((message) =>
@@ -254,6 +302,7 @@ export function PaneWindowInbox(): null {
           navigation,
           invalidateConversations: () => void queryClient.invalidateQueries({ queryKey: ['conversations'] }),
           needsYou: () => latestNeedsYou,
+          pendingSubjects: () => latestPendingSubjects,
         }),
       ),
     [navigation, queryClient],

@@ -6,6 +6,7 @@ import { useCommandDeckSelection } from '../../../../lib/commandDeckSelection'
 import { ALL_PROJECTS_KEY } from '../../../../lib/deckKeys'
 import { usePanesStore, type WorkspacePane } from '../../../../lib/panesStore'
 import type { NeedsYouItem } from '../../../../lib/selectors/needsYou'
+import type { PendingInputSubject } from '../../../../lib/store'
 import { useDashboardStore } from '../../../../lib/store'
 import type { Issue } from '../../../../types'
 import { useDeckLayoutStore } from '../../../../lib/deckLayoutStore'
@@ -28,6 +29,15 @@ import { createFakePaneWindowLink, type FakePaneWindowLink } from './fakeLink'
 
 // The mounted inbox reads needs-you items; the real hook starts a dozen dashboard queries.
 let mountedNeedsYou: NeedsYouItem[] = []
+const openPendingInputSubject = vi.hoisted(() => vi.fn())
+vi.mock('../../../../lib/navigateToDecision', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/navigateToDecision')>()),
+  openPendingInputSubject,
+}))
+vi.mock('../../../../lib/useDecisions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/useDecisions')>()),
+  usePendingInputSubjects: () => [],
+}))
 vi.mock('../../../../lib/selectors/needsYou', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/selectors/needsYou')>()),
   useNeedsYouItems: () => mountedNeedsYou,
@@ -276,11 +286,11 @@ describe('applyPaneWindowMessage stage-api (PAN-6404)', () => {
 describe('applyPaneWindowMessage dashboard actions (PAN-6404)', () => {
   const addr = { deckKey: 'proj', paneId: 'p9' } as const
 
-  function deps(items: readonly NeedsYouItem[] = []) {
+  function deps(items: readonly NeedsYouItem[] = [], subjects: readonly PendingInputSubject[] = []) {
     const openInDeck = vi.fn<DeckNavigation['openInDeck']>()
     const navigation: DeckNavigation = { openInDeck, selectProject: vi.fn() }
     const invalidateConversations = vi.fn()
-    const value: PaneWindowInboxDeps = { navigation, invalidateConversations, needsYou: () => items }
+    const value: PaneWindowInboxDeps = { navigation, invalidateConversations, needsYou: () => items, pendingSubjects: () => subjects }
     return { openInDeck, invalidateConversations, value }
   }
 
@@ -392,6 +402,15 @@ describe('applyPaneWindowMessage dashboard actions (PAN-6404)', () => {
     unmount()
   })
 
+  it('needs-you reopens a pending subject the dashboard list hides (dismissed here), and ignores an answered one', () => {
+    openPendingInputSubject.mockClear()
+    const subject = { agentId: 'conv-q', source: 'conversation', kinds: ['ask-user-question'] } as unknown as PendingInputSubject
+    applyPaneWindowMessage({ kind: 'needs-you', ...addr, key: 'conversation:conv-q' }, vi.fn(), deps([], [subject]).value)
+    expect(openPendingInputSubject).toHaveBeenCalledWith(subject)
+    applyPaneWindowMessage({ kind: 'needs-you', ...addr, key: 'conversation:gone' }, vi.fn(), deps([], [subject]).value)
+    expect(openPendingInputSubject).toHaveBeenCalledTimes(1)
+  })
+
   it('stage-api raises the dashboard and shows the deck; the dashboard actions only raise it', () => {
     seedLoadedDeck()
     const messages = [
@@ -426,5 +445,46 @@ describe('applyPaneWindowMessage dashboard actions (PAN-6404)', () => {
     expect(window.location.pathname).toBe('/agents')
     expect(calls).toEqual([])
     unmount()
+  })
+})
+
+describe('applyPaneWindowMessage stage-api scope (PAN-6404 review)', () => {
+  const addr = { kind: 'stage-api', deckKey: 'proj' } as const
+
+  it('openDock activates the sending tab first, so the dock shows its scope', () => {
+    seedLoadedDeck()
+    expect(usePanesStore.getState().activePaneByWorkspace.proj).toBe('p1')
+    applyPaneWindowMessage({ ...addr, paneId: 'h', call: { method: 'openDock', input: { tab: 'files' } } }, vi.fn())
+    expect(usePanesStore.getState().activePaneByWorkspace.proj).toBe('h')
+    expect(useWorkDockStore.getState().byDeck.proj).toMatchObject({ open: true, tab: 'files' })
+  })
+
+  it('openDock from a mounted deck also activates the sending tab before calling its api', () => {
+    seedLoadedDeck()
+    const h = handlers()
+    const unregister = registerDeckOpenHandlers('proj', h)
+    let activeAtCall: string | undefined
+    h.api.openDock.mockImplementation(() => {
+      activeAtCall = usePanesStore.getState().activePaneByWorkspace.proj ?? undefined
+    })
+    applyPaneWindowMessage({ ...addr, paneId: 'h', call: { method: 'openDock', input: { tab: 'changes' } } }, vi.fn())
+    expect(activeAtCall).toBe('h')
+    unregister()
+  })
+
+  it('openDock from a tab the deck does not hold changes nothing about the active tab', () => {
+    seedLoadedDeck()
+    applyPaneWindowMessage({ ...addr, paneId: 'nope', call: { method: 'openDock', input: { tab: 'files' } } }, vi.fn())
+    expect(usePanesStore.getState().activePaneByWorkspace.proj).toBe('p1')
+  })
+
+  it("openPane of an existing wiki tab refreshes its bundle flag, as openWikiPane does", () => {
+    const wiki = { paneId: 'w1', paneType: 'wiki', label: 'Knowledge', createdAt: 3, wikiRootId: 'project:proj', wikiBasePath: 'knowledge' }
+    usePanesStore.setState({ panesByWorkspace: { proj: [HOME, wiki] as WorkspacePane[] }, activePaneByWorkspace: { proj: 'h' } })
+    const spec = { paneType: 'wiki' as const, label: 'Knowledge', wikiRootId: 'project:proj', wikiBasePath: 'knowledge', wikiBundle: true }
+    applyPaneWindowMessage({ ...addr, paneId: 'p9', call: { method: 'openPane', spec } }, vi.fn())
+    const panes = deckPanes().filter((p) => p.paneType === 'wiki')
+    expect(panes).toHaveLength(1)
+    expect(panes[0]).toMatchObject({ paneId: 'w1', wikiBundle: true })
   })
 })
