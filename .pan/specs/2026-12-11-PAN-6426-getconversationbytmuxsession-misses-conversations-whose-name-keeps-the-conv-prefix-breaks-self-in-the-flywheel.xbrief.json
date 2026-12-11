@@ -4,17 +4,17 @@
     "created": "2026-12-11T13:44:21Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6426: getConversationByTmuxSession misses conversations whose name keeps the conv- prefix (breaks 'self' in the Flywheel)",
-    "updated": "2026-12-11T13:51:58.486Z"
+    "updated": "2026-12-11T13:52:40.214Z"
   },
   "plan": {
     "id": "pan-6426",
     "title": "getConversationByTmuxSession misses conversations whose name keeps the conv- prefix (breaks 'self' in the Flywheel)",
-    "status": "proposed",
+    "status": "running",
     "uid": "8d840aa3-c001-46cb-a546-4d6d0ae6bbca",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-11T13:44:21Z",
-    "updated": "2026-12-11T13:51:58.486Z",
+    "updated": "2026-12-11T13:52:40.214Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6426",
@@ -258,5 +258,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }

@@ -628,14 +628,24 @@ export function getConversationByClaudeSessionId(claudeSessionId: string): Legac
   return row ? rowToLegacyConversation(row) : null;
 }
 export { findConversationForCostSession } from './conversation-cost-session.js';
+/**
+ * The unarchived conversation on a session name (PAN-6426). Tries the input as
+ * a name (rows that keep the prefix, like `conv-flywheel`), then the stripped
+ * name (`conv-foo` → `foo`), then `tmux_session` on a miss. Name tiers come
+ * first so a post-/clear parent still beats its sibling; the sibling-first
+ * variant is getSupervisedConversationByTmuxSession (PAN-3962).
+ */
 export function getConversationByTmuxSession(tmuxSession: string): LegacyConversation | null {
   const name = tmuxSession.startsWith('conv-') ? tmuxSession.slice(5) : tmuxSession;
-  const row = overdeckDb()
-    .prepare(`${LEGACY_CONVERSATION_SELECT}
-      WHERE c.name = ? AND c.archived_at IS NULL
-      ORDER BY c.created_at DESC
-      LIMIT 1`)
-    .get(name) as LegacyConversationRow | undefined;
+  const db = overdeckDb();
+  const row = (db.prepare(`${LEGACY_CONVERSATION_SELECT}
+      WHERE c.name IN (?, ?) AND c.archived_at IS NULL
+      ORDER BY (c.name = ?) DESC
+      LIMIT 1`).get(tmuxSession, name, tmuxSession)
+    ?? db.prepare(`${LEGACY_CONVERSATION_SELECT}
+      WHERE c.tmux_session = ? AND c.archived_at IS NULL
+      ORDER BY c.created_at DESC, c.rowid DESC
+      LIMIT 1`).get(tmuxSession)) as LegacyConversationRow | undefined;
   return row ? rowToLegacyConversation(row) : null;
 }
 
