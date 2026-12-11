@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6425",
   "created": "2026-12-11T13:49:41.750Z",
-  "updated": "2026-12-11T13:49:41.750Z",
+  "updated": "2026-12-11T13:51:01.359Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,18 @@
   "sessionHistory": [],
   "items": {
     "wait-default": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6425",
-      "claimedAt": "2026-12-11T13:49:41.750Z"
+      "claimedAt": "2026-12-11T13:49:41.750Z",
+      "doneAt": "2026-12-11T13:51:01.359Z"
+    },
+    "wait-default.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:51:01.359Z"
+    },
+    "wait-default.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:51:01.359Z"
     }
   }
 }
