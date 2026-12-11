@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6404",
   "created": "2026-12-11T00:07:17.338Z",
-  "updated": "2026-12-11T01:01:50.921Z",
+  "updated": "2026-12-11T01:01:52.106Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -434,6 +434,11 @@
     "docs-desktop.ac2": {
       "status": "completed",
       "doneAt": "2026-12-11T01:01:50.921Z"
+    },
+    "docs-architecture": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6404",
+      "claimedAt": "2026-12-11T01:01:52.106Z"
     }
   }
 }
