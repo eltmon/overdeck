@@ -47,7 +47,8 @@ case "$1" in
     count=$((count + 1))
     echo "$count" > "$counter_file"
     threshold="\${FAKE_NPM_VISIBLE_FROM_VIEW:-0}"
-    if [ "$threshold" -gt 0 ] && [ "$count" -ge "$threshold" ]; then
+    until_count="\${FAKE_NPM_VISIBLE_UNTIL_VIEW:-0}"
+    if [ "$threshold" -gt 0 ] && [ "$count" -ge "$threshold" ] && { [ "$until_count" -le 0 ] || [ "$count" -le "$until_count" ]; }; then
       echo '{"version":"'"\${FAKE_NPM_VERSION}"'","dist.tarball":"https://registry.npmjs.org/@overdeck/core/-/core-'"\${FAKE_NPM_VERSION}"'.tgz"}'
     fi
     exit 0
@@ -425,6 +426,28 @@ describe('npm-publish-retry-safe.sh', () => {
     for (const call of viewCalls) {
       expect(call).toContain('version dist.tarball --json --prefer-online');
     }
+  });
+
+  it('keeps the tarball timeout message after a pre-publish listing that later flaps away', () => {
+    const root = makeRoot();
+    installStubNpm(root);
+    const dir = buildPkgDir(root);
+
+    const result = runScript(root, ['--tag', 'latest', dir], {
+      ...baseEnv(root),
+      FAKE_NPM_VISIBLE_FROM_VIEW: '1',
+      FAKE_NPM_VISIBLE_UNTIL_VIEW: '1',
+    });
+
+    expect(result.status).toBe(3);
+    expect(result.output).toContain('already visible');
+    expect(result.output).toContain(
+      '::error::@overdeck/core@0.90.0 is listed on npm, but its tarball did not download after 3 checks: https://registry.npmjs.org/@overdeck/core/-/core-0.90.0.tgz',
+    );
+    expect(result.output).not.toContain('automated review');
+    expect(result.output).not.toContain('"Validating"');
+    const calls = readCallsLog(root);
+    expect(calls.some((line) => line.startsWith('publish'))).toBe(false);
   });
 
   it('exits non-zero and does not skip when the tarball package.json is malformed', () => {

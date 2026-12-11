@@ -190,9 +190,13 @@ if [ "$listed" -eq 0 ]; then
   fi
 fi
 
-seen_listed=0
-last_tarball_url=""
+# Carry over the pre-publish check_registry result (PAN-6425 review): a version
+# already seen listed before the publish step must not be forgotten if a later
+# poll check transiently reports it as not listed.
+seen_listed="$listed"
+last_tarball_url="$tarball_url"
 for ((i = 1; i <= attempts; i++)); do
+  check_started="$(date +%s)"
   check_registry
   if [ "$listed" -eq 1 ]; then
     seen_listed=1
@@ -203,7 +207,15 @@ for ((i = 1; i <= attempts; i++)); do
     fi
   fi
   if [ "$i" -lt "$attempts" ]; then
-    sleep "$interval"
+    # Bound each iteration to about $interval seconds total (PAN-6425 review):
+    # without this, a tarball HEAD that takes close to --max-time 30 on every
+    # check plus a full sleep after it can nearly double the documented poll
+    # budget.
+    elapsed=$(( $(date +%s) - check_started ))
+    remaining=$(( interval - elapsed ))
+    if [ "$remaining" -gt 0 ]; then
+      sleep "$remaining"
+    fi
   fi
 done
 
