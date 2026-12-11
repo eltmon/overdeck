@@ -1,5 +1,7 @@
 /** The cross-window protocol of pane windows (PAN-6387). */
-import type { PaneSpec, WorkspacePane } from '../../../lib/panesStore'
+import type { PaneSpec, PaneType, WorkspacePane } from '../../../lib/panesStore'
+import type { Issue } from '../../../types'
+import type { OpenDockInput } from '../../dock/workDockStore'
 import type { OpenBesideInput } from '../StageDeckContext'
 
 export const PANE_WINDOW_CHANNEL = 'overdeck.pane-windows'
@@ -20,6 +22,15 @@ export function parsePaneWindowLock(name: string): { deckKey: string; paneId: st
 
 interface Addressed { deckKey: string; paneId: string }
 
+/** A StageApi call a pane window asks the dashboard window to carry out (PAN-6404). */
+export type StageApiCall =
+  | { method: 'openPane'; spec: PaneSpec }
+  | { method: 'openTypedPane'; paneType: PaneType; terminalId?: string | null }
+  | { method: 'openIssue'; issueId: string; label: string }
+  | { method: 'toggleTerminal' }
+  | { method: 'openTerminalDrawer' }
+  | { method: 'openDock'; input: OpenDockInput }
+
 export type PaneWindowMessage =
   // pane window → dashboard
   | ({ kind: 'hello' } & Addressed)
@@ -30,6 +41,13 @@ export type PaneWindowMessage =
   | { kind: 'open-beside'; deckKey: string; input: OpenBesideInput }
   | { kind: 'open-agent'; deckKey: string; conversationId: string; label: string }
   | { kind: 'open-editor'; deckKey: string; filePath: string; label: string; citeConversationName?: string | null }
+  | ({ kind: 'stage-api'; call: StageApiCall } & Addressed)
+  | ({ kind: 'created-conversation'; name: string; routeKey: string; label: string; viewMode?: 'conversation' | 'terminal' | 'findings' } & Addressed)
+  | ({ kind: 'select-feature'; issueId: string } & Addressed)
+  | ({ kind: 'open-path'; path: string } & Addressed)
+  | ({ kind: 'plan-dialog'; issue: Issue } & Addressed)
+  | ({ kind: 'xbrief'; issueId: string } & Addressed)
+  | ({ kind: 'needs-you'; key: string } & Addressed)
   // dashboard → pane window
   | ({ kind: 'dock' } & Addressed)
 
