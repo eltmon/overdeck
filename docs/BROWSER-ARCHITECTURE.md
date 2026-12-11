@@ -1599,6 +1599,16 @@ workers stay per engine.
 | Profiles, clear cookies, cookie import (P8, P9) | through the cookie mirror |
 | Spelling (P3 menu) | native tabs only |
 
+**Pane windows (PAN-6404).** In the desktop app a Browser tab opened in a pane window
+(`/popout/pane`, PAN-6387) is streamed: `isNativeBrowserHost()` (`lib/desktopBrowserBridge.ts`) is
+false on `/popout/pane`, so `BrowserPane` renders the stream view there, and the frames come from the
+guest that stays in the dashboard window. The page is not reloaded and keeps its state. The guest
+cannot move into the pane window without a reload, because a `<webview>` guest belongs to one
+window. When the tab is detached the dashboard window unmounts its `NativeBrowserSlot`, and
+`DesktopWebviewHost` parks the guest at the size the streamed viewer reported. Known limit: keep
+the dashboard window open; while it is minimized or hidden, Chromium can stop painting the guest,
+and the picture in the pane window can stop updating.
+
 ### Preview tunnel and forwards (remote mode)
 
 `/ws/browser-desktop-tunnel` takes plain sockets only, a person credential (`root-session`,
