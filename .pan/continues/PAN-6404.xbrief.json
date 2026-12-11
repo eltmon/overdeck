@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6404",
   "created": "2026-12-11T00:07:17.338Z",
-  "updated": "2026-12-11T01:47:04.729Z",
+  "updated": "2026-12-11T01:56:37.398Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -12,6 +12,16 @@
       "reason": "feedback",
       "note": "[2026-12-11T01:47Z] coderabbit → FINDINGS — seq 1",
       "timestamp": "2026-12-11T01:47:04.729Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-11T01:56Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-11T01:56:23.807Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-11T01:56Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-11T01:56:37.398Z"
     }
   ],
   "items": {
@@ -555,6 +565,20 @@
       "outcome": "findings",
       "timestamp": "2026-12-11T01:47:04Z",
       "markdownBody": "# CodeRabbit findings for PAN-6404 (PR #6422)\n\nCodeRabbit posted 8 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4881974999 · apps/desktop/src/child-windows.ts:21 [Minor]: Dirty code panes stay on the old origin after a port-changing restart.\n  https://github.com/eltmon/overdeck/pull/6422#discussion_r4881974999\n- Thread 4881975012 · src/dashboard/frontend/src/App/StandalonePaneRoute.tsx:131 [Minor]: Transfer view state to the adopted pane identity.\n  https://github.com/eltmon/overdeck/pull/6422#discussion_r4881975012\n- Thread 4881975016 · src/dashboard/frontend/src/components/Stage/paneWindows/openPaneWindow.ts:51 [Minor]: Remove the view-state stash when the popup is blocked.\n  https://github.com/eltmon/overdeck/pull/6422#discussion_r4881975016\n- Thread 4881975020 · src/dashboard/frontend/src/components/Stage/paneWindows/paneUrlSpec.ts:20 [Minor]: Derive permanence from the pane type.\n  https://github.com/eltmon/overdeck/pull/6422#discussion_r4881975020\n- Thread 4881975027 · src/dashboard/frontend/src/components/Stage/paneWindows/paneUrlSpec.ts:48 [Minor]: Validate each field against its declared type.\n  https://github.com/eltmon/overdeck/pull/6422#discussion_r4881975027\n- Thread 4881975034 · src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowDeckBody.tsx:109 [Minor]: Refresh bundle status when reopening a wiki remotely.\n  https://github.com/eltmon/overdeck/pull/6422#discussion_r4881975034\n- Thread 4881975040 · src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowInbox.tsx:188 [Minor]: Preserve the sender's workspace when opening the dock.\n  https://github.com/eltmon/overdeck/pull/6422#discussion_r4881975040\n- Thread 4881975052 · src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowInbox.tsx:231 [Minor]: Resolve pending subjects independently of the filtered display list.\n  https://github.com/eltmon/overdeck/pull/6422#discussion_r4881975052\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6422/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6404 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6422 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-11T01:56:23Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6404\n\nPull request: https://github.com/eltmon/overdeck/pull/6422 (head `cd773bb7`)\n\nSource: check_run:lint-group (effect)\n\n## Failing checks (1)\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/149676861743/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/48693989839/job/149676861743  \n```\n2026-12-11T01:56:19.2133161Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261207.648\nCommit: 28fb6ac5947595b6550f32bd231881ac121b6eb5\nBuild Date: 2026-12-07T12:11:09Z\nWorker ID: {4b3bf732-106e-45ff-95f8-c88c0f6a29cc}\nRegion: centralus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261207.23.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261207.23/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261207.23\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: lint\n##[group]Run echo \"lint-group: cancelled\"\n\u001b[36;1mecho \"lint-group: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nlint-group: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-11T01:56:37Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6404\n\nPull request: https://github.com/eltmon/overdeck/pull/6422 (head `cd773bb7`)\n\nSource: check_run:test-shard (1/4)\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: lint.\n\n## Failing checks (1)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/149676866491/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/48693989839/job/149676866491  \n```\n2026-12-11T01:56:20.5053953Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {d3d4ee36-bd0c-4374-a9e5-ca074f0efa0f}\nRegion: us-west-2\nCloud: AWS\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run echo \"test-shard:     cancelled\"\n\u001b[36;1mecho \"test-shard:     cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e:       cancelled\"\u001b[0m\n\u001b[36;1mecho \"mobile-android: cancelled\"\u001b[0m\n\u001b[36;1mecho \"integrations:   success\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"success\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-shard:     cancelled\ntest-e2e:       cancelled\nmobile-android: cancelled\nintegrations:   success\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
     }
   ]
 }
