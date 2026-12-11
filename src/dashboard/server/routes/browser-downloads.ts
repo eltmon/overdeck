@@ -18,7 +18,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstab
 import { cancelTabDownload, findTabDownload, type TabDownload } from '../../../lib/browser/tab-downloads.js';
 import { jsonResponse } from '../http-helpers.js';
 import { PanOpen } from '../services/open.js';
-import { downloadHeaders } from '../services/explorer/download-headers.js';
+import { downloadHeaders } from '../../../lib/http/download-headers.js';
 import { guardedBody } from './browser.js';
 import { rejectUnauthorizedDashboardRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';

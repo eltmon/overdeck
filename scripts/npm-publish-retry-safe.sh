@@ -7,16 +7,22 @@
 # failure, and then polls npm view until the version becomes visible or the
 # poll times out (exit 3, with maintainer approval instructions).
 #
+# --skip-unpublished (PAN-6403): for a package that may not exist on npm yet.
+# Trusted Publishing works only for a package that already exists, so while
+# npm view answers E404 for the package name the script prints a ::warning::
+# and exits 0 instead of publishing; any other npm view error fails the step.
+#
 # Usage:
-#   scripts/npm-publish-retry-safe.sh --tag <dist-tag> <package.tgz|package-dir>
+#   scripts/npm-publish-retry-safe.sh --tag <dist-tag> [--skip-unpublished] <package.tgz|package-dir>
 set -euo pipefail
 
 usage() {
-  echo "usage: scripts/npm-publish-retry-safe.sh --tag <dist-tag> <package.tgz|package-dir>" >&2
+  echo "usage: scripts/npm-publish-retry-safe.sh --tag <dist-tag> [--skip-unpublished] <package.tgz|package-dir>" >&2
 }
 
 tag=""
 pkg=""
+skip_unpublished=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -27,6 +33,10 @@ while [ $# -gt 0 ]; do
       fi
       tag="$2"
       shift 2
+      ;;
+    --skip-unpublished)
+      skip_unpublished=1
+      shift
       ;;
     -*)
       usage
@@ -102,6 +112,17 @@ After the approval, re-run this failed job. The script finds the version and ski
 Do not publish ${name}@${version} again: npm refuses a second publish of a staged version (E409).
 EOF
 }
+
+if [ "$skip_unpublished" -eq 1 ]; then
+  if ! exists_out=$(npm view "$name" name 2>&1); then
+    if printf '%s' "$exists_out" | grep -q 'E404'; then
+      echo "::warning::${name} is not on npm yet. Do the one-time bootstrap in docs/RELEASING.md, then publish ${version} by hand."
+      exit 0
+    fi
+    printf '%s\n' "$exists_out" >&2
+    exit 1
+  fi
+fi
 
 if is_visible; then
   echo "${name}@${version} is already visible on npm. Skipping the publish (retry-safe)."

@@ -2,7 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { useImageLightboxStore } from '../ImageLightbox'
-import { MarkdownDocImage, MarkdownDocSource, type DocAssetLocation } from '../MarkdownDocAssets'
+import type { DocHost } from '../docHost'
+import { MarkdownDocImage, MarkdownDocSource, docAssetUrl, type DocAssetLocation } from '../MarkdownDocAssets'
 
 const docLocation: DocAssetLocation = { rootId: 'project:overdeck', path: 'README.md' }
 
@@ -104,5 +105,32 @@ describe('MarkdownDocSource', () => {
     const source = document.querySelector('source')
     expect(source).not.toBeNull()
     expect(source).not.toHaveAttribute('srcset')
+  })
+})
+
+describe('docAssetUrl with a doc host (PAN-6403)', () => {
+  const host: DocHost = {
+    linkTarget: async () => 'file',
+    assetUrl: (_rootId, path) => `/api/asset?path=${encodeURIComponent(path)}`,
+    externalAssets: false,
+    resolvesFilePaths: false,
+  }
+
+  it("docAssetUrl uses the doc host's asset URL for a path inside the root", () => {
+    expect(docAssetUrl(docLocation, 'logo/x.svg', host)).toBe('/api/asset?path=logo%2Fx.svg')
+  })
+
+  it('docAssetUrl drops a remote URL when the host allows no external assets', () => {
+    expect(docAssetUrl(docLocation, 'https://example.com/x.png', host)).toBeUndefined()
+    expect(docAssetUrl(docLocation, 'https://example.com/x.png', { ...host, externalAssets: true })).toBe(
+      'https://example.com/x.png',
+    )
+  })
+
+  it('docAssetUrl keeps a remote URL with no doc host', () => {
+    expect(docAssetUrl(docLocation, 'https://example.com/x.png')).toBe('https://example.com/x.png')
+    expect(docAssetUrl(docLocation, 'logo/x.svg')).toBe(
+      '/api/explorer/download?root=project%3Aoverdeck&path=logo%2Fx.svg&inline=1',
+    )
   })
 })

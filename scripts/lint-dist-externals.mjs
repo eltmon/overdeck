@@ -52,10 +52,11 @@ if (!root) {
 const distDir = join(root, 'dist');
 const allowlistPath = join(root, 'scripts', 'dist-externals-allowlist.txt');
 
-// Vite's browser output. These chunks are resolved by the browser from the
-// bundle itself, never by Node from node_modules, so a bare specifier there is
-// not a runtime dependency of the package.
-const EXCLUDED_DIRS = [join('dist', 'dashboard', 'public')];
+// Vite's browser output: the dashboard and the standalone wiki viewer page
+// (PAN-6403). These chunks are resolved by the browser from the bundle itself,
+// never by Node from node_modules, so a bare specifier there is not a runtime
+// dependency of the package.
+const EXCLUDED_DIRS = [join('dist', 'dashboard', 'public'), join('dist', 'okf-viewer')];
 
 const BUILTINS = new Set(builtinModules);
 const ISSUE_REF_RE = /([A-Z]+-[0-9]+|#[0-9]+)/;

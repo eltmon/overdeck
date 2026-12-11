@@ -471,6 +471,7 @@ src/components/chat/__tests__/composerTriggers.test.ts
 src/components/chat/__tests__/conversationHistory.test.ts
 src/components/chat/__tests__/conversationMachineState.test.ts
 src/components/chat/__tests__/diffWindow.test.ts
+src/components/chat/__tests__/docHost.test.tsx
 src/components/chat/__tests__/heldKickoff.test.tsx
 src/components/chat/__tests__/queuedPromptSend.test.ts
 src/components/chat/__tests__/remarkConversationReferences.test.ts
@@ -807,6 +808,10 @@ src/components/wiki/__tests__/extractMessage.test.ts
 src/components/wiki/__tests__/openWikiPane.test.ts
 src/components/wiki/__tests__/wikiModel.test.ts
 src/components/wiki/__tests__/wikiSource.test.ts
+src/components/wiki/standalone/__tests__/StandaloneWikiApp.test.tsx
+src/components/wiki/standalone/__tests__/httpWikiSource.test.ts
+src/components/wiki/standalone/__tests__/viewerDocHost.test.ts
+src/components/wiki/standalone/__tests__/viewerLocation.test.ts
 src/components/workspace-rail-filter.test.tsx
 src/components/workspace/new/__tests__/smartField.test.ts
 src/components/workspace/new/__tests__/useWorkspaceCreateIntent.test.ts

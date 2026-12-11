@@ -20,6 +20,8 @@ import { spawn } from 'node:child_process';
 const tasks = [
   'build:dashboard:frontend',
   'build:dashboard:server:bundle',
+  // PAN-6403: the standalone wiki viewer page (dist/okf-viewer).
+  'build:okf-viewer',
 ];
 if (process.env.SKIP_DOCS_INDEX !== '1') {
   tasks.unshift('build:docs-index');
@@ -77,6 +79,9 @@ try {
   // `dist/` importing an undeclared `posthog-node` and crashed `npx
   // @overdeck/core` with ERR_MODULE_NOT_FOUND.
   await runTask('lint:dist-externals');
+  // PAN-6403: bundle @overdeck/okf, check that it has no undeclared imports and
+  // that its tarball is within budget, on every build and not first at release.
+  await runTask('build:okf-package');
 } catch (error) {
   stopChildren();
   console.error(error instanceof Error ? error.message : String(error));

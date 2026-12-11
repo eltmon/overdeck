@@ -1,0 +1,44 @@
+{
+  "name": "@overdeck/okf",
+  "version": "0.94.3",
+  "description": "Read an OKF bundle or a Markdown wiki in the browser: one command, local, read-only",
+  "type": "module",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eltmon/overdeck.git",
+    "directory": "packages/okf"
+  },
+  "bin": {
+    "overdeck-okf": "./bin/overdeck-okf.mjs"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "web-dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build:web": "vite build --config web/vite.config.ts",
+    "build:cli": "tsdown",
+    "build:publish": "node scripts/build-for-publish.mjs",
+    "prepublishOnly": "node scripts/build-for-publish.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p web/tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "@vitejs/plugin-react": "6.1.2",
+    "autoprefixer": "^10.6.1",
+    "oxc-transform-react": "0.152.0",
+    "tailwindcss": "^3.4.19",
+    "tsdown": "^0.21.10",
+    "typescript": "catalog:",
+    "vite": "^8.3.1"
+  }
+}

@@ -1,3 +1,5 @@
+import { dirname, join } from 'node:path';
+
 import { Command } from 'commander';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -51,6 +53,7 @@ import {
   knowledgeCommand,
   knowledgeOpenCommand,
 } from '../knowledge.js';
+import { panCliBundlePath } from '../../../lib/pan-cli-shim.js';
 
 describe('knowledgeCommand', () => {
   beforeEach(() => {
@@ -368,5 +371,88 @@ describe('knowledgeCommand', () => {
       'Run `/okf init` first',
     );
     expect(installerMocks.ensureOpenKnowledge).not.toHaveBeenCalled();
+  });
+  describe('--native (PAN-6403)', () => {
+    function nativeDeps(over: Record<string, unknown> = {}) {
+      const close = vi.fn(async () => {});
+      const startNative = vi.fn(async () => ({ url: 'http://127.0.0.1:4650', close }));
+      const ensure = vi.fn();
+      const start = vi.fn();
+      const openBrowser = vi.fn(async () => {});
+      const waitForExit = vi.fn(async () => {});
+      return { close, deps: { cwd: () => '/repo/overdeck', startNative, ensure, start, openBrowser, waitForExit, ...over } };
+    }
+
+    it('--native starts the viewer on the bundle with the core web folder and prints its address', async () => {
+      const { deps } = nativeDeps();
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+      await knowledgeOpenCommand({ native: true }, deps);
+
+      expect(deps.startNative).toHaveBeenCalledWith({
+        rootDir: '/repo/overdeck/knowledge',
+        webDir: join(dirname(panCliBundlePath()), '..', 'okf-viewer'),
+      });
+      expect(log).toHaveBeenCalledWith('Knowledge viewer: http://127.0.0.1:4650');
+      expect(log).toHaveBeenCalledWith('Press Ctrl-C to stop.');
+      expect(deps.ensure).not.toHaveBeenCalled();
+      expect(deps.start).not.toHaveBeenCalled();
+      expect(installerMocks.ensureOpenKnowledge).not.toHaveBeenCalled();
+      log.mockRestore();
+    });
+
+    it('--native opens the browser unless --no-browser', async () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const first = nativeDeps();
+      await knowledgeOpenCommand({ native: true }, first.deps);
+      expect(first.deps.openBrowser).toHaveBeenCalledWith('http://127.0.0.1:4650');
+
+      const second = nativeDeps();
+      await knowledgeOpenCommand({ native: true, browser: false }, second.deps);
+      expect(second.deps.openBrowser).not.toHaveBeenCalled();
+      log.mockRestore();
+    });
+
+    it('--native passes --port as a number and rejects an invalid one', async () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const { deps } = nativeDeps({ webDir: () => '/web' });
+      await knowledgeOpenCommand({ native: true, browser: false, port: '5123' }, deps);
+      expect(deps.startNative).toHaveBeenCalledWith({ rootDir: '/repo/overdeck/knowledge', webDir: '/web', port: 5123 });
+
+      const bad = nativeDeps();
+      await expect(knowledgeOpenCommand({ native: true, browser: false, port: 'abc' }, bad.deps)).rejects.toThrow(
+        'Invalid --port: abc',
+      );
+      await expect(knowledgeOpenCommand({ native: true, browser: false, port: '70000' }, bad.deps)).rejects.toThrow(
+        'Invalid --port: 70000',
+      );
+      await expect(knowledgeOpenCommand({ native: true, browser: false, port: '' }, bad.deps)).rejects.toThrow(
+        'Invalid --port: ',
+      );
+      await expect(knowledgeOpenCommand({ native: true, browser: false, port: '  ' }, bad.deps)).rejects.toThrow(
+        'Invalid --port:',
+      );
+      expect(bad.deps.startNative).not.toHaveBeenCalled();
+      log.mockRestore();
+    });
+
+    it('--native closes the viewer when the wait ends', async () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const { close, deps } = nativeDeps();
+      await knowledgeOpenCommand({ native: true, browser: false }, deps);
+      expect(deps.waitForExit).toHaveBeenCalledOnce();
+      expect(close).toHaveBeenCalledOnce();
+      log.mockRestore();
+    });
+
+    it('registers --native and --port on the open subcommand', () => {
+      const program = new Command();
+      program.name('pan');
+      const command = configureKnowledgeCommand(program);
+      const open = command.commands.find((sub) => sub.name() === 'open');
+      const help = open?.helpInformation() ?? '';
+      expect(help).toContain('--native');
+      expect(help).toContain('--port <port>');
+    });
   });
 });

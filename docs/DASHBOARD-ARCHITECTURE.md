@@ -4138,6 +4138,45 @@ with `openConversationBeside`. `useCreateConversation.create` uses the same
 helper and then opens the conversation; `planNewConversation` reports what
 `postNewConversation` would send.
 
+**Standalone wiki viewer (PAN-6403).** The same `WikiView` also runs with no
+dashboard. The server is one module, `src/lib/wiki/viewer/` (`target.ts`
+resolves the path argument, `paths.ts` contains paths, `search.ts` is a plain
+substring scan, `server.ts` is `startWikiViewer`), with two entry points:
+`pan knowledge open --native` calls it in-process, and the `@overdeck/okf`
+package (`packages/okf`) bundles it with tsdown into one `dist/cli.js` with
+`yaml` inlined and no dependencies. It imports `../scan.js`,
+`../okf-pointer.js` and `../types.js` directly, never the wiki barrel module,
+and `src/lib/http/download-headers.ts` for asset headers, the policy the
+explorer download route uses. Its routes, all `GET`/`HEAD`: `/api/info`
+(label and kind), `/api/index` (a fresh `scanWiki` each call), `/api/page`
+(text; 413 above 5 MB, 415 for a NUL byte), `/api/stat` (file, dir or missing),
+`/api/asset` (bytes with the passive download headers), `/api/search`, and the
+page's `index.html` for `/` and `/p/*`, then its static files. Three guards
+keep it local and read-only: it binds `127.0.0.1` only; it answers `403` to a
+`Host` that is not `127.0.0.1:<port>`, `localhost:<port>` or `[::1]:<port>`
+(DNS rebinding); and `resolveInsideWiki` refuses an absolute path, `..`, any
+segment starting with `.`, and a realpath (symlink) that leaves the root or
+enters a dot folder. The HTML carries a CSP (`default-src 'self' data: blob:`,
+no frames, no objects, no forms) whose purpose is network confinement: the
+page may reach only its own origin, which holds no session and offers only
+reads. On the frontend, the renderer's three explorer call sites go through a
+doc host seam, `components/chat/docHost.tsx`: a `DocHost` has `linkTarget`
+(what a root-relative path is), `assetUrl` (the URL for `<img>`/`<source>`),
+`externalAssets` (false drops `http(s)` images) and `resolvesFilePaths` (false
+renders absolute file paths as text). `useDocLinkTarget`, `docAssetUrl` and
+`useFilePathExists` consult it; with no provider they keep the explorer routes,
+so the dashboard is unchanged. `components/wiki/standalone/` holds the page:
+`httpWikiSource` and `viewerDocHost` (everything from `/api/*`, every page
+located at `viewer:wiki`), `viewerLocation` (the URL as an external store over
+`history.pushState`) and `StandaloneWikiApp`, which passes `WikiView` an
+`onOpenFile` that opens a non-page file from `/api/asset` in a new tab. That
+folder never imports `lib/wsTransport`, `explorer-rpc`, the Stage or the pane
+store, and its test fails if the transport is touched. Build path:
+`packages/okf/web` (a Vite app modelled on `apps/mobile`) → `dist/okf-viewer`
+on every `npm run build` (kept across the CLI's tsdown clean) →
+`packages/okf/web-dist` at publish, where `build-for-publish.mjs` also checks
+the tarball against its budget: 8 MB packed, 32 MB unpacked.
+
 Errors are `PanRpcError`s whose `code` is one of `EXPLORER_ERROR_CODES`:
 `ROOT_NOT_FOUND`, `PATH_OUTSIDE_ROOT`, `PATH_IN_GIT_DIR`, `NOT_FOUND`,
 `ALREADY_EXISTS`, `DISK_CONFLICT`, `EDIT_WORKSPACE_REQUIRED`, `FILE_TOO_LARGE`,
@@ -4510,7 +4549,7 @@ commands touches the primary checkout's working tree or index.
 
 **Downloads are never active content.** Repo files are served from the
 dashboard origin, so a file that ran script would run with the operator's
-session. `services/explorer/download-headers.ts` picks the content type by
+session. `src/lib/http/download-headers.ts` picks the content type by
 extension: HTML, XHTML and XML files go out as `text/plain; charset=utf-8`, and
 SVG goes out as `image/svg+xml` but always as an attachment. `inline=1` gives
 `Content-Disposition: inline` only for the passive allow-list (raster images,

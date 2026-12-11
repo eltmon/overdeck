@@ -135,6 +135,19 @@ describe('extractLinks', () => {
     expect(links[1].line).toBe(3);
   });
 
+  it('extractLinks keeps the image of an image link and skips nested brackets', () => {
+    const text = '[![Badge](badge.svg)](https://example.com) and [a [b] c](x.md)';
+    expect(extractLinks(text)).toEqual([{ href: 'badge.svg', line: 1 }]);
+  });
+
+  // PAN-6403: the old pattern took quadratic time on a line of `[` with no `]`
+  // (seconds at 50,000 brackets); the linear one finishes well inside the default
+  // test timeout, and the link on the next line is still found.
+  it('extractLinks scans a line of 200,000 unclosed brackets in linear time', () => {
+    const text = `${'['.repeat(200_000)}\n[End](end.md)`;
+    expect(extractLinks(text)).toEqual([{ href: 'end.md', line: 2 }]);
+  });
+
   it('extractLinks finds a link with a title', () => {
     const text = 'See [Intro](intro.md "The intro page") for more.';
     expect(extractLinks(text)).toEqual([{ href: 'intro.md', line: 1 }]);

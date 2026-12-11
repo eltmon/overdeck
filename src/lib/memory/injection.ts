@@ -22,6 +22,7 @@ import {
 } from './facts/store.js';
 import { readFactVectorsForFacts } from './facts/vectors.js';
 import { loadConfigSync } from '../config-yaml.js';
+import { readOkfBundlePointer } from '../wiki/okf-pointer.js';
 
 export const PROMPT_TIME_MEMORY_BUDGETS = {
   status: 2000,
@@ -653,17 +654,8 @@ export async function resolveKnowledgeBundleRoot(
     return resolvePath(projectPath, knowledgeRepo);
   }
 
-  try {
-    const pointer = parseYaml(await readFile(join(projectPath, '.okf.yml'), 'utf8'));
-    if (isRecord(pointer) && typeof pointer.bundle === 'string' && pointer.bundle.trim()) {
-      return resolvePath(projectPath, pointer.bundle);
-    }
-  } catch (error) {
-    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') return null;
-    throw error;
-  }
-
-  return null;
+  const bundle = await readOkfBundlePointer(join(projectPath, '.okf.yml'));
+  return bundle === null ? null : resolvePath(projectPath, bundle);
 }
 
 function resolvePath(base: string, value: string): string {

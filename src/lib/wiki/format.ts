@@ -156,7 +156,10 @@ function maskInlineCode(line: string): string {
   return result;
 }
 
-const INLINE_LINK_RE = /!?\[[^\]]*\]\(([^\s)]+)(?:\s+"[^"]*")?\)/g;
+// The link text excludes `[` as well as `]` (PAN-6403): with only `]` excluded,
+// a line of many `[` and no `]` made every start position scan to the end of the
+// line, quadratic time. Nested brackets never matched either way.
+const INLINE_LINK_RE = /!?\[[^\][]*\]\(([^\s)]+)(?:\s+"[^"]*")?\)/g;
 
 /**
  * Every inline Markdown link and image outside fenced code blocks, inline code spans,

@@ -1,5 +1,5 @@
 /**
- * Download header policy for `GET /api/explorer/download` (PAN-5188, PRD §6.2).
+ * Download header policy for files served to a browser: `GET /api/explorer/download` (PAN-5188, PRD §6.2) and the wiki viewer's `/api/asset` (PAN-6403).
  *
  * Repo files are served from the dashboard origin, so a file must never run as
  * active content with the operator's session. This module picks a passive
