@@ -1,12 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T00:47:38Z · model: claude-opus-5-5 · open: 806_
+_Last sequenced: 2026-12-12T00:56:39Z · model: claude-opus-5-5 · open: 807_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6385 | S | medium | ok |  |  | pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names. |
 | 1 | PAN-6434 | M | medium | ok |  |  | Antigravity harness gains a Google sign-in auth mode so agents bill to the Google AI plan quota, not the per-token API key. |
+| 1 | PAN-6435 | S | high | ok |  |  | Browser engine refuses cold launch while CPU PSI is above 50, so the pane cannot open; remove the CPU and memory launch gate. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -822,6 +823,10 @@ New in-pipeline issue with a live workspace and no prior rank, so it is pinned a
 
 New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a well-specified harness auth feature with verified agy behavior, a stated ToS boundary and one storage checkpoint with a fallback.
 
+### PAN-6435 (rank 1)
+
+New in-pipeline substrate-improvement issue with no prior rank, so it is pinned at rank 1; the body names the exact call sites, the removal steps and checkable acceptance criteria.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1130,10 +1135,6 @@ PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PA
 
 New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.
 
-### PAN-4544 (rank 19)
-
-Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1141,10 +1142,10 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T00:47:38Z",
+  "generatedAt": "2026-12-12T00:56:39Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 806,
+  "openCount": 807,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -1169,6 +1170,19 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "Antigravity harness gains a Google sign-in auth mode so agents bill to the Google AI plan quota, not the per-token API key.",
       "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a well-specified harness auth feature with verified agy behavior, a stated ToS boundary and one storage checkpoint with a fallback.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6435",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Browser engine refuses cold launch while CPU PSI is above 50, so the pane cannot open; remove the CPU and memory launch gate.",
+      "rationale": "New in-pipeline substrate-improvement issue with no prior rank, so it is pinned at rank 1; the body names the exact call sites, the removal steps and checkable acceptance criteria.",
       "gate": "auto",
       "planning": "auto"
     },
