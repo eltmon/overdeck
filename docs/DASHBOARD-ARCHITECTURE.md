@@ -514,7 +514,11 @@ door that does not exist; a real record read door would be a separate change.
   thread records bounded 250-event progress batches through the canonical write doors and
   acknowledges each batch before the worker continues its single-pass scan. This limits
   transfer memory without repeated parsing while preserving EventBus publication and
-  durable skip-cache updates.
+  durable skip-cache updates. Each file's state row stores `(mtime, size, verdict, inode,
+  byte_offset)` (PAN-6442). Claude, pi and ACP transcripts are read from `byte_offset`
+  when the same inode grew, and from byte 0 when the inode changed or the file shrank.
+  Codex, Prime Agent and oh-my-pi files are re-parsed in full when changed, because their
+  cost is computed from the whole file.
 - Cost polling, conversation-list ledger totals, and search counters use shared worker
   snapshots on the `poll` lane. Concurrent refreshes coalesce. Cost snapshots refresh
   after 15 seconds; search counters refresh after 60 seconds and read `lastIndexedAt`

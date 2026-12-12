@@ -1663,6 +1663,9 @@ so the issue no longer shows "Checks running" for a finished pipeline. A
 polyrepo issue takes the worst checks across its open member MRs and is
 mergeable only when every one is. Its `reviewState` stays the listing's,
 because GitLab keeps an approval across a push unless the project resets it.
+PAN-6442: the MR view, its approvals and the MR listings are read over GitLab
+REST v4 (`src/lib/overdeck/gitlab-http-client.ts`) with the glab login's token.
+The request sends `Authorization: Bearer` only over https to the host the token belongs to, and falls back to `glab` when there is no token or host, when the API is not https (a non-https `api_protocol`, a different `api_host`, a proxy or custom TLS settings), and on a 401, where `glab` refreshes the token.
 The Merge endpoint
 itself always asks the gate. Conditions 3 and
 4 still surface as the refusal when the button is clicked. The UAT train's
@@ -2589,7 +2592,10 @@ except `ship`, the shim also refuses `gh pr merge`, `gh release`,
 "Agent git and gh refusals" in WORKSPACES-AND-PROJECTS.md).
 `src/lib/github-quota/` owns it: `runGh` (metered `gh` exec),
 `withGitHubCaller` (the caller context), the App/PAT metering in
-`rest-meter.ts`, and the pause gate.
+`rest-meter.ts`, and the pause gate. PAN-6442: the `gh` reads in
+`pull-requests.ts`, `github-pr-lookup.ts` and the `pr-facts.ts` reviews read go
+through `runGh`, and `getPrFacts` shares one in-flight read per issue and caller tier.
+The merged-issue Docker reconcile reads PR facts as `close-out`, with at most 4 reads at a time.
 
 **Pause rules.** A rate-limit or secondary-limit refusal observed by any
 process writes `~/.overdeck/github-quota/pause.json` for that pool and bucket

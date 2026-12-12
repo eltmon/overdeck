@@ -175,7 +175,7 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   `sync-sources/hooks/record-cost-event.js` (byte-offset tail of the session's
   main transcript plus `<session>/subagents/**` via
   `costs/claude-subagent-tail.ts`, and `subagent-stop-hook` on SubagentStop), ohmypi via
-  `cloister/pi-cost-reconciler.ts` (gated on a running ohmypi agent), plus
+  `cloister/pi-cost-reconciler.ts` (scoped to the running agents of each source plus the agents that stopped since the previous tick; the first tick in a process sweeps everything), plus
   `POST /api/costs/reconcile` (`dashboard/server/routes/costs.ts`).
 
 ## Agent pipeline
