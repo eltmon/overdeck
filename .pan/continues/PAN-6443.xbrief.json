@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6443",
   "created": "2026-12-12T08:53:28.016Z",
-  "updated": "2026-12-12T09:01:46.447Z",
+  "updated": "2026-12-12T09:01:52.388Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "github-refusal-listener-leaf.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T09:01:46.447Z"
+    },
+    "detached-posthog-fetch": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6443",
+      "claimedAt": "2026-12-12T09:01:52.388Z"
     }
   }
 }
