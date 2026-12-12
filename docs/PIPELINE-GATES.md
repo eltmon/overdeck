@@ -524,9 +524,12 @@ decisive run as "keep looking," not "unknown":
   empty set (the branch runs no test checks).
 - **DoD row 6's later-green fallback**
   (`lifecycle/dod-later-green.ts`, `findLaterGreenDefaultBranchRun`) scans up
-  to 50 default-branch commits containing the merge, skipping a candidate
-  missing any required check (no CI run at all) for free, and spends its
-  5-candidate probe budget only on commits that actually carry a CI run.
+  to 50 default-branch commits containing the merge, skipping a candidate for
+  free that carries no CI run this run's `MainVerifyRule` can judge, and
+  spends its 5-candidate probe budget only on commits that actually carry
+  one. In named mode a candidate missing any required check is skipped; with
+  no list (all-checks mode) a candidate on which no check ran at all, or
+  which lacks any check that ran on the merge commit, is skipped.
 - **The Command Deck CI chip** reads `resolveCiHead`
   (`ci/project-ci-github.ts`): the `head_sha` of the newest `push` run of
   `.github/workflows/ci.yml` from the Actions workflow-runs endpoint, not the
