@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6185",
   "created": "2026-12-12T07:03:37.222Z",
-  "updated": "2026-12-12T07:23:20.684Z",
+  "updated": "2026-12-12T07:23:27.112Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -140,6 +140,11 @@
     "changes-warm-path-and-main-batch.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T07:23:20.684Z"
+    },
+    "turn-snapshot-list-memo": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6185",
+      "claimedAt": "2026-12-12T07:23:27.112Z"
     }
   }
 }
