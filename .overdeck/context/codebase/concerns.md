@@ -561,15 +561,21 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `appendCostEvent` (`costs/events.ts`) appends unconditionally, and
   `GET /api/costs/summary` sums `readEventsSince` lines without a request-id
   dedup, so a hook line for a request the backfill already archived is counted
-  twice. Only `CostArchiveLive` (the `CostWriter` door) dedups the archive, and
-  its seen set is loaded once per process. `cost_events` has a UNIQUE partial
+  twice. Only `CostArchiveLive` (the `CostWriter` door) dedups the archive,
+  through the on-disk archive key index `costs/archive-keys.db` (PAN-6437).
+  `cost_events` has a UNIQUE partial
   index on `request_id` (`drizzle/overdeck/0000_overdeck_init.sql`), so an
   indexed `SELECT 1 … WHERE request_id = ?` is the cross-process check.
 - **Never load `~/.overdeck/costs/events.jsonl` with `readFileSync`** — it
   passed 500 MB in December 2026 and V8 cannot build a string over
   536,870,888 characters. Read it with `scanJsonlLinesSync`
-  (`costs/jsonl-line-scan.ts`); the archive seen set comes from
-  `loadCostArchiveKeys` (`overdeck/cost-archive-keys.ts`). Month rotation was
+  (`costs/jsonl-line-scan.ts`). Archive dedup keys live in `costs/archive-keys.db`
+  (`createCostArchiveKeyIndex`, `overdeck/cost-archive-keys.ts`), derived only from
+  `events.jsonl` and never seeded from `cost_events`, so the archive stays a superset
+  of `cost_events`. Its watermark sits at the last newline-terminated line, and its
+  identity (path, inode, hash of the first 4 KiB) resets it when the archive is
+  deleted, truncated or replaced. No process holds every archive key in memory
+  (PAN-6437). Month rotation was
   considered and rejected in PAN-6090: dedup must span every month, and
   byte-offset readers would all change.
 - **`sessions.json` grows one line per tool call** — `heartbeat-hook` calls
