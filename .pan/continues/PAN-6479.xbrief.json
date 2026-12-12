@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6479",
+  "created": "2026-12-12T23:18:51.217Z",
+  "updated": "2026-12-12T23:18:51.217Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "codex-tail-activity-reader": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6479",
+      "claimedAt": "2026-12-12T23:18:51.217Z"
+    }
+  }
+}
