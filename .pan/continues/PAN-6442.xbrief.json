@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6442",
+  "created": "2026-12-12T16:03:41.096Z",
+  "updated": "2026-12-12T16:03:41.096Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "skip-cache-cursor-api": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:03:41.096Z"
+    }
+  }
+}
