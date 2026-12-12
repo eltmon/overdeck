@@ -339,10 +339,12 @@ export function ActivityPanel({ onClose, selectedProjectKey = null }: ActivityPa
   const detailedActivityRaw = useDashboardStore((s) => s.detailedActivity) as unknown as ActivityEntry[];
   const ttsActivityRaw = useDashboardStore((s) => s.ttsActivity) as unknown as TtsEntry[];
 
-  // REST fallback polling
+  // REST fallback polling. PAN-6446: each stream polls only while it is the
+  // active tab; the default Feed uses none of them.
   const { data: restActivities = [], isLoading: restLoading } = useQuery({
     queryKey: ['activity'],
     queryFn: fetchActivityREST,
+    enabled: activeStream === 'normal',
     refetchInterval: 30_000,
     staleTime: 5_000,
   });
@@ -350,6 +352,7 @@ export function ActivityPanel({ onClose, selectedProjectKey = null }: ActivityPa
   const { data: restDetailed = [], isLoading: detailedLoading } = useQuery({
     queryKey: ['activity-detailed'],
     queryFn: fetchDetailedActivityREST,
+    enabled: activeStream === 'detailed',
     refetchInterval: 15_000,
     staleTime: 5_000,
   });
@@ -357,6 +360,7 @@ export function ActivityPanel({ onClose, selectedProjectKey = null }: ActivityPa
   const { data: restTts = [], isLoading: ttsLoading } = useQuery({
     queryKey: ['activity-tts'],
     queryFn: fetchTtsActivityREST,
+    enabled: activeStream === 'tts',
     refetchInterval: 15_000,
     staleTime: 5_000,
   });
@@ -364,6 +368,7 @@ export function ActivityPanel({ onClose, selectedProjectKey = null }: ActivityPa
   const { data: gitActivities = [] } = useQuery({
     queryKey: ['git-activity'],
     queryFn: fetchGitActivity,
+    enabled: activeStream === 'normal',
     refetchInterval: 15_000,
     staleTime: 5_000,
   });
