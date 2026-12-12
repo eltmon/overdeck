@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6445",
   "created": "2026-12-12T15:01:33.707Z",
-  "updated": "2026-12-12T15:38:16.111Z",
+  "updated": "2026-12-12T15:38:16.937Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -248,6 +248,11 @@
     "patch-files-per-file-items.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T15:38:16.111Z"
+    },
+    "xterminal-status-and-autocopy-refs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:38:16.936Z"
     }
   }
 }
