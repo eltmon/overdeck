@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6449",
   "created": "2026-12-12T08:26:39.465Z",
-  "updated": "2026-12-12T09:21:10.356Z",
+  "updated": "2026-12-12T09:21:19.002Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "cli-up-ui.ac3": {
       "status": "completed",
       "doneAt": "2026-12-12T09:21:10.356Z"
+    },
+    "test-spawn-ui": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6449",
+      "claimedAt": "2026-12-12T09:21:19.002Z"
     }
   }
 }
