@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6177",
   "created": "2026-12-12T21:47:39.351Z",
-  "updated": "2026-12-12T21:56:53.680Z",
+  "updated": "2026-12-12T22:03:36.559Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -68,9 +68,26 @@
       "doneAt": "2026-12-12T21:56:14.889Z"
     },
     "host-phase-timeout": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6177",
-      "claimedAt": "2026-12-12T21:56:53.680Z"
+      "claimedAt": "2026-12-12T21:56:53.680Z",
+      "doneAt": "2026-12-12T22:03:36.558Z"
+    },
+    "host-phase-timeout.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:03:36.558Z"
+    },
+    "host-phase-timeout.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:03:36.558Z"
+    },
+    "host-phase-timeout.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:03:36.558Z"
+    },
+    "host-phase-timeout.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:03:36.558Z"
     }
   }
 }
