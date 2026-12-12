@@ -1,0 +1,1100 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T10:34:44Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6437: Embeddings DB stats/indexing performance and dashboard server RSS reduction (2.28 GB in 11 min)",
+    "updated": "2026-12-12T10:50:26.553Z"
+  },
+  "plan": {
+    "id": "pan-6437",
+    "title": "Embeddings DB stats/indexing performance and dashboard server RSS reduction (2.28 GB in 11 min)",
+    "status": "proposed",
+    "uid": "729748ac-e415-4a82-a2e6-9c06bc039908",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-12T10:34:44Z",
+    "updated": "2026-12-12T10:50:26.553Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6437",
+        "label": "PAN-6437",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6437/.pan/drafts/pan-6437.md",
+        "label": "PRD draft (.pan/drafts/pan-6437.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "performance",
+      "memory",
+      "sqlite",
+      "embeddings",
+      "conversation-search",
+      "dashboard-db-worker",
+      "cost-archive"
+    ],
+    "metadata": {
+      "sizeJustification": "24 files, within the 25-file limit; the subsystem count reaches 7 only because the lint counts each doc file (docs/DASHBOARD-ARCHITECTURE.md, changelog.d/pan-6437.md, .overdeck/context) and the regenerated hook bundle (sync-sources/hooks) as separate subsystems. Code changes span src/lib, src/dashboard and tests/unit, and the issue's acceptance bundles the three fixes in one issue.",
+      "canonicalFilename": "2026-12-12-PAN-6437-embeddings-db-stats-indexing-performance-and-dashboard-server-rss-reduction-2-28-gb-in-11-min.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "On the live host the dashboard reached 2.28 GB RSS in 11 minutes. getConversationSearchStats reopens the 6.4 GB embeddings.db and runs a 1.5 s COUNT(*) on every 60 s poll; each 64-chunk embed batch runs 385 autocommit transactions; the conversation-search watcher indexes on the dashboard main thread with its own embeddings.db/sqlite-vec handle; 7 DB worker isolates live forever; and CostArchiveLive holds all 2.26M archive keys from the 995 MB events.jsonl in an in-memory Set in every process (dashboard, DB worker, CLI, cost hook).",
+      "Proposal": "Schema v4 trigger-maintained chunks_meta counter read by getStats; applyConnectionPragmas (16,000 KiB cache, mmap 0) on embeddings.db; re-entrant runInTransaction so a batch commits once; the poll worker answers stats from its cached handle; the watcher discovers files on the main thread and posts one bounded job per file to a new serial conversation-index worker lane (no main-thread embeddings handle, serialized unlink prunes); idle DB worker lanes exit after 5 minutes via a shutdown message with a retired-worker guard; CostArchiveLive dedups through an on-disk archive-keys.db derived only from events.jsonl with a newline-bounded watermark. Docs, changelog and the cost hook bundle follow.",
+      "NonGoals": "- No V8 heap cap (resourceLimits) on DB workers and no change to spawnModuleWorker (PAN-5211).\n- No change to the dashboard main process heap policy.\n- No re-embedding of existing chunks; schema v4 upgrades in place.\n- routes/conversation-search-reindex.ts and the PAN-5850 upgrade file scan keep running on the main thread.\n- upgradeConversationSearchIndex stays on the long lane.\n- No cancellation protocol for a job a worker has already started; an aborted per-file job finishes its file.\n- No cost_events-based archive dedup, and no new table or migration in overdeck.db.\n- No in-memory LRU for archive keys.\n- No change to appendCostEvent or to cost summary double counting.\n- No removal of loadCostArchiveKeys.\n- No edit to changelog.mdx."
+    },
+    "autoDecisions": [
+      {
+        "summary": "embeddings.db page cache is 16,000 KiB (cache_size = -16000), not the issue text's -64000; mmap_size = 0; applied through applyConnectionPragmas.",
+        "rationale": "Up to five worker lanes can each hold an embeddings.db handle and this issue is an RSS reduction; 16,000 KiB matches PAN-6436's worker-lane convention and the PRD's decision. It is a tuning value, not a behavioral contradiction."
+      },
+      {
+        "summary": "Dropped the PRD draft's 512 MB maxOldGenerationSizeMb worker heap cap.",
+        "rationale": "docs/DASHBOARD-ARCHITECTURE.md (PAN-5211) explicitly rejects a heap cap for the main thread and each worker because parse bursts would crash; the issue acceptance does not require one, and a cap does not lower steady-state RSS. Idle reaping delivers the reclaim."
+      },
+      {
+        "summary": "Archive dedup uses a separate archive-keys.db derived only from events.jsonl, never cost_events, and no in-memory LRU.",
+        "rationale": "CostWriter.record appends to the archive first so DB-only rows can repair it, and rebuild recreates cost_events from the archive; trusting cost_events would let a key exist in neither. A separate file leaves overdeck.db migrations and OVERDECK_TABLE_COUNT untouched."
+      },
+      {
+        "summary": "Watcher jobs run on a new serial conversation-index lane, one job per file, instead of a whole-sweep job on the long lane.",
+        "rationale": "Workers run one job at a time and runDashboardDbJob's abort never reaches a running job; a sweep on long would block cost reconciliation and keep embedding after stop(). Per-file jobs make abort effective at file granularity; idle reaping makes the extra lane free when idle."
+      },
+      {
+        "summary": "The watcher's PAN-5812 main-thread shared handle is removed; its three tests are replaced by worker-dispatch tests.",
+        "rationale": "The worker's openCached now provides the single shared handle; keeping the main-thread path only for injected test handlers would be dead production code."
+      },
+      {
+        "summary": "One idle TTL (300,000 ms) for every lane.",
+        "rationale": "Simplest rule; the poll lane (60 s cadence) stays warm on its own and per-lane tuning has no measured need."
+      },
+      {
+        "summary": "Kept the cost-archive fix in this issue instead of splitting a sibling issue.",
+        "rationale": "The issue's acceptance explicitly includes it; its items are independent of the embeddings items and run in parallel."
+      }
+    ],
+    "items": [
+      {
+        "id": "emb-chunk-counter-v4",
+        "title": "Schema v4: trigger-maintained chunks_meta counter read by getStats()",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:34:44Z",
+        "metadata": {
+          "issueLabel": "pan-6437",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "stats-job-persistent-handle",
+            "emb-connection-pragmas"
+          ],
+          "files_scope": [
+            "src/lib/database/conversation-embeddings-db.ts",
+            "src/lib/database/__tests__/conversation-embeddings-db.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/database/__tests__/conversation-embeddings-db.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-embeddings-db.test.ts passes including the three new v4 counter tests",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/lib/database/conversation-embeddings-db.ts set SCHEMA_VERSION = 4 (line 188), add `if (version < 4) migrateToV4(db);` after the v3 call in migrateSchema (line 317), and add migrateToV4 exactly as in the PRD: under BEGIN IMMEDIATE, re-read user_version, create chunks_meta(id INTEGER PRIMARY KEY CHECK (id = 1), chunk_count INTEGER NOT NULL), backfill with INSERT OR REPLACE … (SELECT COUNT(*) FROM chunks), (re)create AFTER INSERT trigger chunks_meta_ai (+1) and AFTER DELETE trigger chunks_meta_ad (-1), set user_version = 4. The DDL lives ONLY in migrateToV4 (never in initSchema). getStats() (line 704) reads `SELECT chunk_count AS chunkCount FROM chunks_meta WHERE id = 1` instead of count(*) FROM chunks; keep the file_cursors aggregate. Add the three tests named in the PRD to conversation-embeddings-db.test.ts. No source-reading tests."
+        },
+        "items": [
+          {
+            "id": "emb-chunk-counter-v4.ac1",
+            "title": "Given a v3 embeddings.db with N chunks, when openEmbeddingsDb reopens it, then PRAGMA user_version returns 4 and getStats().chunkCount returns N",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "emb-chunk-counter-v4.ac2",
+            "title": "Given a v4 DB, when chunks are inserted, an existing (session_id, byte_offset) is re-upserted, deleteSession runs, and purgeChunksInLineRanges runs, then getStats().chunkCount equals SELECT COUNT(*) FROM chunks after every step",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "emb-chunk-counter-v4.ac3",
+            "title": "Given chunks_meta.chunk_count is set to 999 through a second raw connection, when getStats() is called, then chunkCount returns 999 (proving no table scan)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "emb-chunk-counter-v4.ac4",
+            "title": "Given a v4 DB whose chunks_meta.chunk_count was set to 999 by hand, when openEmbeddingsDb reopens it, then getStats().chunkCount still returns 999 (migration does not rerun)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "emb-connection-pragmas",
+        "title": "Apply bounded connection pragmas to embeddings.db via applyConnectionPragmas",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:34:44Z",
+        "metadata": {
+          "issueLabel": "pan-6437",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/database/conversation-embeddings-db.ts",
+            "src/lib/database/__tests__/conversation-embeddings-db.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/database/__tests__/conversation-embeddings-db.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-embeddings-db.test.ts passes including the pragma test"
+          ],
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In openEmbeddingsDb replace the three pragma lines (journal_mode = WAL, synchronous = NORMAL, foreign_keys = ON; lines 558-560) with `applyConnectionPragmas(db, { cacheSizeKiB: 16_000, mmapSizeBytes: 0, foreignKeys: true });` imported from ./driver.js, with a PAN-6437 comment. Add the test 'applies the bounded connection pragmas on open' that wraps the real applyConnectionPragmas in vi.fn via vi.mock('../driver.js') and asserts the call args, and asserts PRAGMA journal_mode reads wal from a fresh raw connection after close."
+        },
+        "items": [
+          {
+            "id": "emb-connection-pragmas.ac1",
+            "title": "Given a temp embeddings.db, when openEmbeddingsDb opens it, then applyConnectionPragmas is called once with { cacheSizeKiB: 16000, mmapSizeBytes: 0, foreignKeys: true }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "emb-connection-pragmas.ac2",
+            "title": "Given the handle is closed, when a fresh raw connection reads PRAGMA journal_mode, then it returns wal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "emb-connection-pragmas.ac3",
+            "title": "Given a DB created before this change, when openEmbeddingsDb reopens it with the new pragmas, then BM25 and vector searches return the same rows as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "emb-run-in-transaction",
+        "title": "Add re-entrant runInTransaction to EmbeddingsDbHandle and make deleteSession atomic",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:34:44Z",
+        "metadata": {
+          "issueLabel": "pan-6437",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/database/conversation-embeddings-db.ts",
+            "src/lib/database/__tests__/conversation-embeddings-db.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/database/__tests__/conversation-embeddings-db.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-embeddings-db.test.ts passes including the runInTransaction tests"
+          ],
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add `runInTransaction<T>(fn: () => T): T;` to the EmbeddingsDbHandle interface (after deleteCursor, line 175) and `runInTransaction: <T>(fn: () => T): T => fn(),` to the unavailable() stub (line 511). Implement it inside openEmbeddingsDb with a txDepth counter: depth > 0 runs fn() directly; otherwise BEGIN IMMEDIATE, run fn, COMMIT, ROLLBACK best-effort on throw and rethrow, reset depth in finally. Wrap deleteSession's four deletes (line 741) in runInTransaction. Never call conversation-embeddings-upgrade.ts batch functions (they open their own BEGIN IMMEDIATE) inside runInTransaction. Add the four PRD tests."
+        },
+        "items": [
+          {
+            "id": "emb-run-in-transaction.ac1",
+            "title": "Given runInTransaction inserts 3 chunks and returns, when the transaction ends, then all 3 chunks are visible and the return value is passed through",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "emb-run-in-transaction.ac2",
+            "title": "Given fn inserts 2 chunks then throws, when runInTransaction runs it, then it rethrows the error and the chunk count is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "emb-run-in-transaction.ac3",
+            "title": "Given an inner runInTransaction returns inside an outer one that then throws, when the outer call ends, then the inner writes are rolled back too",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "emb-run-in-transaction.ac4",
+            "title": "Given a session with chunks, vectors, bit and int8 rows, when deleteSession runs, then rows for that session are removed from all four tables",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "indexer-batch-transactions",
+        "title": "Commit each indexBatch and the full-reindex cursor reset in one transaction",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:34:44Z",
+        "metadata": {
+          "issueLabel": "pan-6437",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/conversation-search/indexer.ts",
+            "src/lib/conversation-search/__tests__/indexer.test.ts",
+            "src/dashboard/server/services/__tests__/conversation-search-watcher.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/conversation-search/__tests__/indexer.test.ts src/dashboard/server/services/__tests__/conversation-search-watcher.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "indexer.test.ts and conversation-search-watcher.test.ts pass"
+          ],
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In src/lib/conversation-search/indexer.ts wrap the body of indexBatch after the awaited provider.embed (the input.batch.forEach upserts plus the setCursor block, line 383) in input.db.runInTransaction(() => { … }) with no await inside; in fullReindexConversationSearch (line 148) replace the per-file setCursor loop with one throwIfAborted then db.runInTransaction(() => { for (const filePath of files) db.setCursor(filePath, 0); }). Add `runInTransaction: (fn) => fn()` to every fake EmbeddingsDbHandle that reaches the real indexer: fakeDb in indexer.test.ts and memoryDb() in conversation-search-watcher.test.ts (grep upsertEmbedding in test dirs for others). Add the three PRD tests."
+        },
+        "items": [
+          {
+            "id": "indexer-batch-transactions.ac1",
+            "title": "Given a transcript producing one 64-chunk batch, when indexConversationFile runs, then runInTransaction is called exactly once for the batch and zero upsertChunk/upsertEmbedding/setCursor calls happen outside it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "indexer-batch-transactions.ac2",
+            "title": "Given upsertEmbedding throws on the 3rd chunk of a batch against a real temp DB, when indexing runs, then the file cursor is unchanged and no chunk of that batch persists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "indexer-batch-transactions.ac3",
+            "title": "Given 5 discovered files, when fullReindexConversationSearch resets cursors, then it makes one runInTransaction call that sets all 5 cursors to 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stats-job-persistent-handle",
+        "title": "Answer getConversationSearchStats from the worker's cached embeddings handle",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:34:44Z",
+        "metadata": {
+          "issueLabel": "pan-6437",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/conversation-search/chunk-search-jobs.ts",
+            "src/lib/conversation-search/__tests__/chunk-search-jobs.test.ts",
+            "src/dashboard/server/services/dashboard-db-worker.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/conversation-search/__tests__/chunk-search-jobs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "chunk-search-jobs.test.ts passes including the stats job tests"
+          ],
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Add getConversationSearchStatsJob(input: ChunkSearchDbRef) to src/lib/conversation-search/chunk-search-jobs.ts using openCached (unavailable → { available: false, unavailableReason, chunkCount: 0, indexedFileCount: 0, lastIndexedAt: null }; else { available: true, unavailableReason: undefined, ...db.getStats() }), keeping the shape assignable to ReturnType<typeof getConversationSearchStats>. In dashboard-db-worker.ts lines 130-131 return getConversationSearchStatsJob(payload) and drop the unused getConversationSearchStats import (keep the export in conversations-search.ts; dashboard-poll-snapshots.ts uses its type). Update the chunk-search-jobs module header. Add the two PRD tests."
+        },
+        "items": [
+          {
+            "id": "stats-job-persistent-handle.ac1",
+            "title": "Given a temp embeddings.db, when getConversationSearchStatsJob is called three times with the same dbPath and model, then openEmbeddingsDb is called once and each call returns the current chunkCount",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stats-job-persistent-handle.ac2",
+            "title": "Given a dbPath that cannot open, when getConversationSearchStatsJob runs, then it returns available: false with the unavailable reason and zero counts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stats-job-persistent-handle.ac3",
+            "title": "Given the worker receives a getConversationSearchStats job, when it runs, then it returns getConversationSearchStatsJob's result instead of opening and closing the DB",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "index-jobs-and-sweep",
+        "title": "Extract runConversationSweep and add the worker index, prune and remove jobs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:34:44Z",
+        "metadata": {
+          "issueLabel": "pan-6437",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/conversation-search/indexer.ts",
+            "src/lib/conversation-search/__tests__/indexer.test.ts",
+            "src/lib/conversation-search/chunk-search-jobs.ts",
+            "src/lib/conversation-search/__tests__/chunk-search-jobs.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/conversation-search/__tests__/indexer.test.ts src/lib/conversation-search/__tests__/chunk-search-jobs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "indexer.test.ts and chunk-search-jobs.test.ts pass including the sweep and job tests",
+            "lint:changed reports no new circular import"
+          ],
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In indexer.ts export pruneStaleIndexedSessions and a new runConversationSweep({ files, signal, onProgress, runners: { prune, indexFile } }) that holds today's per-file loop (prune first; unavailable prune → disabled result; otherwise result.sessionsPruned = pruned before the loop; per-file progress then indexFile; a disabled file result returns disabled; accumulate counts and errors; final progress without currentFile); indexConversationSearch keeps its checks, discovery and openIndexerResources and calls runConversationSweep with local runners inside its try/finally. In chunk-search-jobs.ts add a config-keyed cached provider (cleared in closeChunkSearchHandles), indexConversationFileJob({ filePath, config, modifiedSince? }), pruneConversationSearchSessionsJob({ dbPath, model, files }) → ChunkSearchJobResult<number>, and removeConversationSearchFileJob({ filePath, config }) that runs deleteCursor + deleteSession in one runInTransaction — code as in the PRD. indexer.ts must not import chunk-search-jobs.ts (lint:circular). Add the PRD tests (mock ../embedding-provider.js to return fakeProvider())."
+        },
+        "items": [
+          {
+            "id": "index-jobs-and-sweep.ac1",
+            "title": "Given runners whose prune returns { unavailableReason }, when runConversationSweep runs, then it returns disabled: true with that reason and never calls indexFile; given prune returns { pruned: 2 }, then the result's sessionsPruned is 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "index-jobs-and-sweep.ac2",
+            "title": "Given 3 files and an indexFile that returns disabled for the 2nd, when runConversationSweep runs, then it emits progress for files 1 and 2 and returns disabled without indexing file 3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "index-jobs-and-sweep.ac3",
+            "title": "Given a temp DB and a fake provider, when indexConversationFileJob runs twice for two transcripts, then chunks are written for both and openEmbeddingsDb is called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "index-jobs-and-sweep.ac4",
+            "title": "Given an indexed transcript, when removeConversationSearchFileJob runs for its path, then its cursor and all its chunks are gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "index-jobs-and-sweep.ac5",
+            "title": "Given a cursor whose file no longer exists, when pruneConversationSearchSessionsJob runs with the live file list, then it returns available: true with value 1 and the session's chunks are deleted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversation-index-lane",
+        "title": "Route the index jobs to a new serial conversation-index worker lane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:34:44Z",
+        "metadata": {
+          "issueLabel": "pan-6437",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/dashboard-db-task.ts",
+            "src/dashboard/server/services/dashboard-db-worker.ts",
+            "tests/unit/dashboard/db-task-lanes.test.ts",
+            "tests/unit/dashboard/db-task-abort.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/db-task-lanes.test.ts tests/unit/dashboard/db-task-abort.test.ts tests/unit/dashboard/db-task-instrumentation.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "db-task-lanes, db-task-abort and db-task-instrumentation tests pass"
+          ],
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. dashboard-db-task.ts: add 'indexConversationFile' | 'pruneConversationSearchSessions' | 'removeConversationSearchFile' to DashboardDbOperation; add 'conversation-index' to WorkerLane, the workers record and SERIAL_LANES (line 158); route the three ops to 'conversation-index' in workerLane() before the COALESCED fallback; add executeInline cases dynamic-importing chunk-search-jobs.js; do not coalesce them; copy message.error.code onto the rebuilt error and add code?: string to WorkerResponse.error. dashboard-db-worker.ts: same three op names, runJob cases calling the *Job functions, and `code` in the error envelope (line 224). Add the lane-routing test to db-task-lanes.test.ts and the waiter-abort and ENOENT-code tests to db-task-abort.test.ts."
+        },
+        "items": [
+          {
+            "id": "conversation-index-lane.ac1",
+            "title": "Given each of indexConversationFile, pruneConversationSearchSessions and removeConversationSearchFile, when workerLane() is called, then it returns 'conversation-index'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-index-lane.ac2",
+            "title": "Given one conversation-index job in flight and a second waiting, when the waiter's signal aborts, then the waiter's promise rejects with the abort reason and the worker never receives it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-index-lane.ac3",
+            "title": "Given a worker answers a job with an error envelope carrying code 'ENOENT', when the main thread rejects the caller, then the rejected error has code === 'ENOENT'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "watcher-worker-dispatch",
+        "title": "Dispatch the conversation-search watcher's indexing to the conversation-index lane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:34:44Z",
+        "metadata": {
+          "issueLabel": "pan-6437",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/conversation-search-watcher.ts",
+            "src/dashboard/server/services/__tests__/conversation-search-watcher.test.ts",
+            "src/dashboard/server/services/__tests__/conversation-search-watcher-worker.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-search-watcher.test.ts src/dashboard/server/services/__tests__/conversation-search-watcher-worker.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-search-watcher.test.ts and conversation-search-watcher-worker.test.ts pass"
+          ],
+          "traces": [
+            "FR-6",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. In conversation-search-watcher.ts narrow IndexFileFn/RemoveFileFn (drop db/provider options), replace defaultRemoveFile and the in-process defaults with workerIndexFile, workerRemoveFile and workerIndexAll (main-thread discoverConversationJsonlFiles + runConversationSweep whose runners post pruneConversationSearchSessions and indexConversationFile jobs with the watcher's signal), exactly as in the PRD. Delete sharedResources(), the db/provider fields and their closing in stop(); remove unused imports. Serialize unlink prunes on a removeChain promise (at most one remove job in flight). Remove the describe('shared embeddings DB handle (PAN-5812)') block from conversation-search-watcher.test.ts and add conversation-search-watcher-worker.test.ts with the five PRD tests (mock ../dashboard-db-task.js runDashboardDbJob and conversations-search.js openEmbeddingsDb). After removing the PAN-5812 block, delete dbMocks, its vi.mock of conversations-search.js, its beforeEach reset and fakeDbHandle if no remaining test uses them."
+        },
+        "items": [
+          {
+            "id": "watcher-worker-dispatch.ac1",
+            "title": "Given a default watcher, when a .jsonl change event fires and the debounce elapses, then runDashboardDbJob is called with 'indexConversationFile', payload { filePath, config } and options carrying an AbortSignal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "watcher-worker-dispatch.ac2",
+            "title": "Given a temp root with 2 transcripts, when the default watcher starts, then it posts one pruneConversationSearchSessions job followed by one indexConversationFile job per file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "watcher-worker-dispatch.ac3",
+            "title": "Given a default watcher that starts, handles change and unlink events, and stops, when the run ends, then the mocked openEmbeddingsDb was called 0 times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "watcher-worker-dispatch.ac4",
+            "title": "Given 40 unlink events in a burst and a deferred remove job, when the watcher prunes them, then a second removeConversationSearchFile job is posted only after the first settles",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "watcher-worker-dispatch.ac5",
+            "title": "Given a watcher with injected indexAll/indexFile/removeFile, when change, unlink, restart and stop events occur, then debounce, coalescing, restart backoff and activity reporting behave as before and the injected functions receive { filePath, config } without db or provider",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "worker-shutdown-message",
+        "title": "Handle { control: 'shutdown' } in the DB worker by closing handles and exiting 0",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:34:44Z",
+        "metadata": {
+          "issueLabel": "pan-6437",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/dashboard-db-worker.ts",
+            "tests/unit/dashboard/db-worker-shutdown.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/db-worker-shutdown.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "db-worker-shutdown.test.ts passes"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. In dashboard-db-worker.ts's parentPort message handler (line 248) handle `{ control: 'shutdown' }` before ack/queue: when activeJobs === 0 and queue.length === 0, best-effort closeChunkSearchHandles() and closeOverdeckDatabase() (from ../../../lib/overdeck/infra.js), then process.exit(0); otherwise ignore.  Do not edit infra.ts here (cost-archive-live-wiring updates the closeOverdeckDatabase comment). Add tests/unit/dashboard/db-worker-shutdown.test.ts mocking node:worker_threads parentPort with an EventEmitter, the two close functions, and process.exit."
+        },
+        "items": [
+          {
+            "id": "worker-shutdown-message.ac1",
+            "title": "Given an idle worker, when it receives { control: 'shutdown' }, then it calls closeChunkSearchHandles and closeOverdeckDatabase and then process.exit(0)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-shutdown-message.ac2",
+            "title": "Given a worker running a job that has not settled, when it receives { control: 'shutdown' }, then process.exit is not called and the job still answers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-shutdown-message.ac3",
+            "title": "Given closeChunkSearchHandles throws, when an idle worker receives shutdown, then it still calls closeOverdeckDatabase and process.exit(0)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "worker-idle-reap",
+        "title": "Retire idle DB worker lanes after IDLE_WORKER_TTL_MS with a retired-worker guard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:34:44Z",
+        "metadata": {
+          "issueLabel": "pan-6437",
+          "inspectionDepth": "deep",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "docs-changelog"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/dashboard-db-task.ts",
+            "tests/unit/dashboard/db-task-idle-reap.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/db-task-idle-reap.test.ts tests/unit/dashboard/db-task-abort.test.ts tests/unit/dashboard/db-task-lanes.test.ts tests/unit/dashboard/db-task-instrumentation.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "db-task-idle-reap.test.ts passes",
+            "db-task-abort, db-task-lanes and db-task-instrumentation tests still pass"
+          ],
+          "traces": [
+            "FR-8",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. In dashboard-db-task.ts add export IDLE_WORKER_TTL_MS = 300_000, SHUTDOWN_GRACE_MS = 2_000, a per-lane outstanding count (reset when getWorker spawns; incremented on post; decremented on a final response from the current worker) and per-lane idle timers (unref'd). Guard the exit/error handlers and the message bookkeeping with `workers[lane] === worker` so a retired or replaced worker never fails, resolves or counts the current worker's jobs. scheduleIdleReap arms the timer only when outstanding is 0, there are no lane waiters and a worker exists; post() clears it. reapIdleWorker re-checks, retires the worker (workers[lane] = null; clear outstanding, laneInFlight and timer), posts { control: 'shutdown' } and terminates after SHUTDOWN_GRACE_MS unless it exits first. terminateWorkers/failPendingForLane clear timers. Add tests/unit/dashboard/db-task-idle-reap.test.ts with the five PRD tests using fake timers and the FakeWorker/mocked spawnModuleWorker pattern from db-task-abort.test.ts."
+        },
+        "items": [
+          {
+            "id": "worker-idle-reap.ac1",
+            "title": "Given a lane whose only job was answered, when IDLE_WORKER_TTL_MS elapses with fake timers, then the worker receives { control: 'shutdown' } and the next job on that lane spawns a new worker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-idle-reap.ac2",
+            "title": "Given a read-lane job that was aborted by its caller but not yet answered by the worker, when IDLE_WORKER_TTL_MS elapses, then no shutdown is posted until the worker answers and another TTL elapses",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-idle-reap.ac3",
+            "title": "Given a reap timer is armed, when a new job is posted to the lane before it fires, then no shutdown is posted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-idle-reap.ac4",
+            "title": "Given a retired worker that does not exit, when SHUTDOWN_GRACE_MS elapses, then worker.terminate() is called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-idle-reap.ac5",
+            "title": "Given a retired worker and a pending job on its replacement, when the retired worker emits exit with code 1 and an error, then the replacement's job stays pending and later resolves with the replacement's answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cost-archive-key-index",
+        "title": "Add an on-disk archive key index derived only from events.jsonl",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:34:44Z",
+        "metadata": {
+          "issueLabel": "pan-6437",
+          "inspectionDepth": "deep",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "cost-archive-live-wiring"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/cost-archive-keys.ts",
+            "src/lib/overdeck/__tests__/cost-archive-keys.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/cost-archive-keys.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cost-archive-keys.test.ts passes including the six key index tests"
+          ],
+          "traces": [
+            "FR-9"
+          ],
+          "acJustification": "Six ACs: each covers a distinct watermark state (fresh, append, unterminated tail, reset, own append, concurrent first build) that a single AC cannot."
+        },
+        "narrative": {
+          "Action": "PRD WI-11. In src/lib/overdeck/cost-archive-keys.ts keep archiveKey and loadCostArchiveKeys, and add CostArchiveKeyIndex, costArchiveKeyIndexPath(archivePath) = join(dirname(archivePath), 'archive-keys.db'), and createCostArchiveKeyIndex(indexPath): openDatabase + applyConnectionPragmas({ cacheSizeKiB: 2_000, mmapSizeBytes: 0, foreignKeys: false }); tables archive_keys(key TEXT PRIMARY KEY) WITHOUT ROWID and archive_watermark(id=1, path TEXT, ino TEXT (String(st.ino)), offset INTEGER). sync(): a missing archive always clears keys and watermark; with NO watermark, INSERT OR IGNORE the identity row {path, ino, offset 0} first, scan from 0 and delete nothing (another process may be mid-build); with a watermark, reset only on path change, inode change, or size < offset; scan from the watermark with scanJsonlLinesSync(includeTrailingLine: false), flushing keys in 2,000-key BEGIN IMMEDIATE batches of INSERT OR IGNORE, and store the watermark = result.byteOffset in the final transaction; then index any unterminated tail with a second scan (includeTrailingLine: true) without moving the watermark. has() is an indexed SELECT; recordAppended(archivePath, keys) inserts keys and INSERT OR IGNOREs the identity row {path, ino, offset 0} in one transaction, never changing an existing watermark (invariant: keys exist ⇒ a watermark exists). Never consult cost_events; never readFileSync the archive; no in-memory LRU. Add the six PRD tests. Add a seventh test: a sync with no watermark never deletes keys another instance already committed. Add an eighth test: deleting or replacing the archive after a first append clears the stale keys."
+        },
+        "items": [
+          {
+            "id": "cost-archive-key-index.ac1",
+            "title": "Given an archive with 3 keyed lines, when sync runs, then has() returns true for each of the 3 keys and false for an unseen key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-archive-key-index.ac2",
+            "title": "Given a synced index and an archive that another writer appended to, when sync runs again, then scanJsonlLinesSync is called with startOffset equal to the previous watermark and the new key is found; with no new bytes, no scan happens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-archive-key-index.ac3",
+            "title": "Given an archive whose last line is valid JSON without a trailing newline, when sync runs, then that line's key is reported seen and the stored watermark stops at the last newline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-archive-key-index.ac4",
+            "title": "Given a synced index, when the archive is deleted, truncated below the watermark, or replaced by a new inode, then the next sync clears the old keys and they no longer report seen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-archive-key-index.ac5",
+            "title": "Given sync, an external append of key A, and recordAppended([B]), when sync runs again, then both A and B report seen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-archive-key-index.ac6",
+            "title": "Given a first append created the archive and recorded key A, when the archive is deleted (or recreated as a new inode without A) and sync runs, then A no longer reports seen; and given instance A recorded request:x against an existing archive, when instance B syncs that archive, then both report request:x seen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cost-archive-live-wiring",
+        "title": "Switch CostArchiveLive dedup from the in-memory Set to the key index",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:34:44Z",
+        "metadata": {
+          "issueLabel": "pan-6437",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/overdeck/infra.ts",
+            "src/lib/overdeck/__tests__/cost-archive-live.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/cost-archive-live.test.ts src/lib/overdeck/__tests__/cost-archive-keys.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cost-archive-live.test.ts and cost-archive-keys.test.ts pass",
+            "lint:changed file-size guard passes for infra.ts"
+          ],
+          "traces": [
+            "FR-9",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. In src/lib/overdeck/infra.ts (CostArchiveLive, lines 913-950) replace seen/loadSeen with a lazily opened CostArchiveKeyIndex keyed by archive path (close and reopen when the path changes), call index.sync(path) at the start of appendMany, dedup with batchKeys.has(key) || index.has(key), and call index.recordAppended(path, keys) after appendFileSync succeeds — code as in the PRD. Drop the loadCostArchiveKeys import if unused. Errors from the index propagate (no silent append without dedup). infra.ts must stay at or under 1,000 lines. Keep every existing cost-archive-live.test.ts test unchanged (readFileSync of the log is mocked to throw); add the two PRD tests and rename the describe title from loadSeen to the key index. Also change the closeOverdeckDatabase doc comment (around line 667) from 'Test seam: no production caller' to say the DB worker idle shutdown calls it too (comment only, same line count). Add a third test: an event is archived again after events.jsonl is deleted between appends."
+        },
+        "items": [
+          {
+            "id": "cost-archive-live-wiring.ac1",
+            "title": "Given readFileSync of the cost log mocked to throw, when an existing archived event and an unterminated last-line event are re-appended, then events.jsonl stays byte-identical, and a new requestId appends exactly one line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-archive-live-wiring.ac2",
+            "title": "Given an event appended through one module instance, when a fresh module instance (vi.resetModules) appends the same requestId, then events.jsonl holds exactly one line for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-archive-live-wiring.ac3",
+            "title": "Given an event B appended by an outside appendFileSync after the layer's last append, when the layer appends B, then events.jsonl holds exactly one B line; and given events.jsonl is deleted after the layer appended A, when the layer appends A again, then the new log holds one A line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-archive-live-wiring.ac4",
+            "title": "Given CostArchiveLive after this change, when wc -l src/lib/overdeck/infra.ts runs, then it prints 1000 or fewer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the worker lane, idle reap, counter and key index; add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:34:44Z",
+        "metadata": {
+          "issueLabel": "pan-6437",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            ".overdeck/context/codebase/concerns.md",
+            "changelog.d/pan-6437.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"conversation-index\" docs/DASHBOARD-ARCHITECTURE.md",
+            "grep -n \"archive-keys.db\" .overdeck/context/codebase/concerns.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "each grep prints at least one line"
+          ],
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. docs/DASHBOARD-ARCHITECTURE.md 'DB job worker lanes' (line 411 on): eight lanes; describe the serial conversation-index lane and its three jobs, per-file sweep jobs and serialized unlink prunes; getConversationSearchStats on the poll lane uses the cached handle and the schema v4 chunks_meta counter; the idle reap rule (IDLE_WORKER_TTL_MS 300,000 ms, { control: 'shutdown' }, 2,000 ms terminate fallback, retired-worker events ignored); embeddings.db connection settings (applyConnectionPragmas, 16,000 KiB, mmap 0). Keep the PAN-5211 heap paragraph and add one sentence that idle reaping, not a heap cap, bounds idle worker memory. .overdeck/context/codebase/concerns.md lines ~560-575: replace the per-process seen-set statements with the archive-keys.db index (derived only from events.jsonl, watermark at the last newline, never seeded from cost_events); do not change the last-verified date. Create changelog.d/pan-6437.md with the PRD's #### Improved bullet."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when a reader opens the DB job worker lanes section, then it names the conversation-index serial lane, its three operations and IDLE_WORKER_TTL_MS with the 300,000 ms value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "Given .overdeck/context/codebase/concerns.md, when grepped for archive-keys.db, then it states the index is derived only from events.jsonl and no longer says the seen set is loaded once per process",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "Given changelog.d/pan-6437.md, when npm run lint:docs runs, then it exits 0 and the file has one #### Improved bullet linking https://github.com/eltmon/overdeck/issues/6437",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hook-bundle-refresh",
+        "title": "Rebuild and commit the cost hook bundle",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T10:34:44Z",
+        "metadata": {
+          "issueLabel": "pan-6437",
+          "inspectionDepth": "fast",
+          "readiness": "sequential",
+          "files_scope_confidence": "high",
+          "difficulty": "trivial",
+          "kind": "infra",
+          "requiresInspection": false,
+          "files_scope": [
+            "sync-sources/hooks/record-cost-event.js",
+            "sync-sources/hooks/record-cost-event.d.ts"
+          ],
+          "verify_commands": [
+            "node scripts/check-hook-bundles.mjs",
+            "npx vitest run tests/unit/hooks/record-cost-event-bundle.test.ts",
+            "grep -c archive_keys sync-sources/hooks/record-cost-event.js"
+          ],
+          "expected_outputs": [
+            "check-hook-bundles exits 0",
+            "record-cost-event-bundle.test.ts passes",
+            "grep prints a count of 1 or more"
+          ],
+          "traces": [
+            "FR-10"
+          ],
+          "acJustification": "Two observable checks fully cover a mechanical rebuild."
+        },
+        "narrative": {
+          "Action": "PRD WI-14. After cost-archive-key-index and cost-archive-live-wiring (the only items touching modules the record-cost-event bundle inlines) land, run `npm run build:scripts` and commit the changed files under sync-sources/hooks/ (record-cost-event.js, and record-cost-event.d.ts if it changed). Re-run after any pan sync-main."
+        },
+        "items": [
+          {
+            "id": "hook-bundle-refresh.ac1",
+            "title": "Given the committed bundle after npm run build:scripts, when node scripts/check-hook-bundles.mjs runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-bundle-refresh.ac2",
+            "title": "Given sync-sources/hooks/record-cost-event.js, when grepped for archive_keys, then it returns at least one match and the bundle imports no package",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "emb-chunk-counter-v4",
+        "to": "emb-connection-pragmas",
+        "type": "blocks"
+      },
+      {
+        "from": "emb-connection-pragmas",
+        "to": "emb-run-in-transaction",
+        "type": "blocks"
+      },
+      {
+        "from": "emb-run-in-transaction",
+        "to": "indexer-batch-transactions",
+        "type": "blocks"
+      },
+      {
+        "from": "indexer-batch-transactions",
+        "to": "index-jobs-and-sweep",
+        "type": "blocks"
+      },
+      {
+        "from": "stats-job-persistent-handle",
+        "to": "index-jobs-and-sweep",
+        "type": "blocks"
+      },
+      {
+        "from": "stats-job-persistent-handle",
+        "to": "conversation-index-lane",
+        "type": "blocks"
+      },
+      {
+        "from": "index-jobs-and-sweep",
+        "to": "conversation-index-lane",
+        "type": "blocks"
+      },
+      {
+        "from": "conversation-index-lane",
+        "to": "watcher-worker-dispatch",
+        "type": "blocks"
+      },
+      {
+        "from": "indexer-batch-transactions",
+        "to": "watcher-worker-dispatch",
+        "type": "blocks"
+      },
+      {
+        "from": "conversation-index-lane",
+        "to": "worker-shutdown-message",
+        "type": "blocks"
+      },
+      {
+        "from": "worker-shutdown-message",
+        "to": "worker-idle-reap",
+        "type": "blocks"
+      },
+      {
+        "from": "cost-archive-key-index",
+        "to": "cost-archive-live-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "cost-archive-live-wiring",
+        "to": "hook-bundle-refresh",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
