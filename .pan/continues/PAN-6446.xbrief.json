@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6446",
   "created": "2026-12-12T17:20:58.898Z",
-  "updated": "2026-12-12T18:43:53.592Z",
+  "updated": "2026-12-12T19:11:45.997Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T19:11Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-12T19:11:45.997Z"
+    }
+  ],
   "items": {
     "query-default-opt-in": {
       "status": "completed",
@@ -375,5 +381,14 @@
       "status": "completed",
       "doneAt": "2026-12-12T18:43:53.591Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-12T19:11:45Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6446 (PR #6474)\n\nCodeRabbit posted 6 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4900122376 · src/dashboard/frontend/src/components/CommandDeck/VirtualConversationRows.tsx:23 [Major]: Keep ancestor scroll reads and writes in the same coordinate system.\n  https://github.com/eltmon/overdeck/pull/6474#discussion_r4900122376\n- Thread 4900122380 · src/dashboard/frontend/src/hooks/__tests__/useCostStream.test.tsx:70 [Minor]: Do not accept a truncated rolling total.\n  https://github.com/eltmon/overdeck/pull/6474#discussion_r4900122380\n- Thread 4900122384 · src/dashboard/frontend/src/hooks/useCostStream.ts:43 [Minor]: Use record identity instead of timestamp and cost for deduplication.\n  https://github.com/eltmon/overdeck/pull/6474#discussion_r4900122384\n- Thread 4900122386 · src/dashboard/frontend/src/hooks/useCostStream.ts:68 [Minor]: Merge the complete batch before advancing the cursor.\n  https://github.com/eltmon/overdeck/pull/6474#discussion_r4900122386\n- Thread 4900122390 · src/dashboard/frontend/src/lib/queryClientOptions.ts:25 [Minor]: Keep automatic vault-sync status refreshed.\n  https://github.com/eltmon/overdeck/pull/6474#discussion_r4900122390\n- Thread 4900122395 · src/dashboard/frontend/src/lib/snapshotCache.ts:49 [Minor]: Handle truncated descriptions in the issue-sheet consumer.\n  https://github.com/eltmon/overdeck/pull/6474#discussion_r4900122395\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6474/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6446 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6474 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
 }
