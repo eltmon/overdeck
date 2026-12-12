@@ -5,6 +5,7 @@ import {
   emitActivityEntryDurable,
   emitActivityEntryOnce,
   emitActivityEntry,
+  emitActivityDetailed,
   emitActivityTts,
   emitDashboardLifecycle,
   setActivityEventStoreProvider,
@@ -256,5 +257,41 @@ describe('emitActivityEntryOnce (PAN-3092)', () => {
 
     expect(await emitActivityEntryOnce(warning)).toBe('unconfirmed');
     expect(stub.appendAsync).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('emitActivityDetailed (PAN-6439)', () => {
+  afterEach(() => {
+    setActivityEventStoreProvider(null);
+  });
+
+  const detailed = { source: 'cloister', level: 'info', message: 'Agent started: agent-pan-1', issueId: 'PAN-1', triggeringEvent: 'agent.started' } as const;
+
+  it('emits in memory one microtask later when the store can emitOnly', async () => {
+    const provider = { append: vi.fn(() => 1), appendAsync: vi.fn(async () => 1), emitOnly: vi.fn() };
+    setActivityEventStoreProvider(() => provider);
+
+    emitActivityDetailed(detailed);
+    expect(provider.emitOnly).not.toHaveBeenCalled();
+
+    await Promise.resolve();
+    expect(provider.emitOnly).toHaveBeenCalledTimes(1);
+    expect(provider.emitOnly.mock.calls[0]?.[0]).toMatchObject({
+      type: 'activity.detailed',
+      payload: { source: 'cloister', message: 'Agent started: agent-pan-1', issueId: 'PAN-1', triggeringEvent: 'agent.started' },
+    });
+    expect(provider.append).not.toHaveBeenCalled();
+    expect(provider.appendAsync).not.toHaveBeenCalled();
+  });
+
+  it('falls back to appendAsync when the store cannot emitOnly (deacon child)', async () => {
+    const provider = { append: vi.fn(() => 1), appendAsync: vi.fn(async () => 1) };
+    setActivityEventStoreProvider(() => provider);
+
+    emitActivityDetailed(detailed);
+    await Promise.resolve();
+
+    expect(provider.appendAsync).toHaveBeenCalledTimes(1);
+    expect(provider.append).not.toHaveBeenCalled();
   });
 });
