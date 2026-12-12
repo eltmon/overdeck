@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6177",
   "created": "2026-12-12T21:47:39.351Z",
-  "updated": "2026-12-12T22:03:36.559Z",
+  "updated": "2026-12-12T22:04:13.138Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "host-phase-timeout.ac4": {
       "status": "completed",
       "doneAt": "2026-12-12T22:03:36.558Z"
+    },
+    "agents-phase-timeout": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6177",
+      "claimedAt": "2026-12-12T22:04:13.138Z"
     }
   }
 }
