@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6449",
   "created": "2026-12-12T08:26:39.465Z",
-  "updated": "2026-12-12T09:32:58.150Z",
+  "updated": "2026-12-12T09:33:07.811Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -154,6 +154,11 @@
     "rebuild-down-profile.ac2": {
       "status": "completed",
       "doneAt": "2026-12-12T09:32:58.149Z"
+    },
+    "uat-stack-profile": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6449",
+      "claimedAt": "2026-12-12T09:33:07.811Z"
     }
   }
 }
