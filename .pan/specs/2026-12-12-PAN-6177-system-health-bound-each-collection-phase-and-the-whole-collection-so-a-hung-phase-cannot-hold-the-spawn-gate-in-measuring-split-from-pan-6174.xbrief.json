@@ -4,17 +4,17 @@
     "created": "2026-12-12T21:14:01Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6177: System health: bound each collection phase and the whole collection so a hung phase cannot hold the spawn gate in 'measuring' (split from PAN-6174)",
-    "updated": "2026-12-12T21:37:24.064Z"
+    "updated": "2026-12-12T21:41:40.913Z"
   },
   "plan": {
     "id": "pan-6177",
     "title": "System health: bound each collection phase and the whole collection so a hung phase cannot hold the spawn gate in 'measuring' (split from PAN-6174)",
-    "status": "proposed",
+    "status": "running",
     "uid": "1b960e19-1c2a-408f-96f0-0b68b45be49d",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-12T21:14:01Z",
-    "updated": "2026-12-12T21:37:24.064Z",
+    "updated": "2026-12-12T21:41:40.913Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6177",
@@ -1077,5 +1077,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
