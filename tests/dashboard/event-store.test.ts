@@ -317,6 +317,29 @@ describe('EventStore payload normalization (PAN-2225)', () => {
     expect('details' in received[0].payload).toBe(false)
     expect(received[0].payload).toEqual({ id: 'e3', message: 'in-memory only' })
   })
+
+  it('emitOnly normalizes without a JSON round trip (PAN-6439)', () => {
+    const quiet = createEventStore(makeDb(), { resolveWorkspaceId: () => undefined, resolveIssueTitle: () => undefined })
+    const received: any[] = []
+    quiet.subscribe((e) => received.push(e))
+    const stringify = vi.spyOn(JSON, 'stringify')
+    const parse = vi.spyOn(JSON, 'parse')
+    try {
+      quiet.emitOnly({
+        type: 'review.status_changed',
+        timestamp: ts(),
+        payload: { issueId: 'PAN-1', status: { issueId: 'PAN-1', note: undefined } },
+      } as any)
+      expect(stringify).not.toHaveBeenCalled()
+      expect(parse).not.toHaveBeenCalled()
+    } finally {
+      stringify.mockRestore()
+      parse.mockRestore()
+    }
+    expect(received).toHaveLength(1)
+    expect(received[0].payload).toEqual({ issueId: 'PAN-1', status: { issueId: 'PAN-1' } })
+    expect('note' in received[0].payload.status).toBe(false)
+  })
 })
 
 // ─── appendOnce (PAN-3092) ───────────────────────────────────────────────────
