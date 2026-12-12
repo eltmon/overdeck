@@ -31,6 +31,7 @@ import {
   readAntigravityAuthStatus,
   resetAgySignInCacheForTests,
   resolveAntigravityCredential,
+  withAgyCliLock,
   type AntigravityAuthDeps,
 } from '../../../src/lib/antigravity-auth.js';
 import type { AntigravityAuthSetting } from '../../../src/lib/config-yaml/schema.js';
@@ -326,7 +327,9 @@ describe('checkAgySignIn (PAN-6434 D6)', () => {
     });
     const first = checkAgySignIn({ binaryPath: AGY });
     const second = checkAgySignIn({ binaryPath: AGY });
-    finish?.(null, '', '');
+    // The locked call dispatches execFile on a later microtask (PAN-6468 D13); wait for it.
+    while (!finish) await Promise.resolve();
+    finish(null, '', '');
     await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
     expect(execFileMock).toHaveBeenCalledTimes(1);
   });
@@ -368,5 +371,65 @@ describe('checkAgySignIn (PAN-6434 D6)', () => {
 describe('antigravityGeminiDir (PAN-5587 D6)', () => {
   it('is <OVERDECK_HOME>/antigravity', () => {
     expect(antigravityGeminiDir('/x/.overdeck')).toBe('/x/.overdeck/antigravity');
+  });
+});
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (reason: unknown) => void } {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+describe('withAgyCliLock (PAN-6468 D13)', () => {
+  it('runs at most one body at a time, starting in call order', async () => {
+    const order: string[] = [];
+    let active = 0;
+    let maxActive = 0;
+    const gates = [deferred<void>(), deferred<void>(), deferred<void>()];
+
+    function body(label: string, index: number) {
+      return async () => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        order.push(`start-${label}`);
+        await gates[index]?.promise;
+        order.push(`end-${label}`);
+        active -= 1;
+      };
+    }
+
+    const run1 = withAgyCliLock(body('1', 0));
+    const run2 = withAgyCliLock(body('2', 1));
+    const run3 = withAgyCliLock(body('3', 2));
+
+    // All three bodies are pending behind their own deferred gate before any resolves.
+    for (const gate of gates) gate.resolve();
+    await Promise.all([run1, run2, run3]);
+
+    expect(order).toEqual(['start-1', 'end-1', 'start-2', 'end-2', 'start-3', 'end-3']);
+    expect(maxActive).toBe(1);
+  });
+
+  it('releases the lock on rejection, and the rejection reaches only the first caller', async () => {
+    const order: string[] = [];
+    const first = deferred<void>();
+
+    const run1 = withAgyCliLock(async () => {
+      order.push('start-1');
+      await first.promise;
+      throw new Error('boom');
+    });
+    const run2 = withAgyCliLock(async () => {
+      order.push('start-2');
+    });
+
+    first.resolve();
+    await expect(run1).rejects.toThrow('boom');
+    await expect(run2).resolves.toBeUndefined();
+    expect(order).toEqual(['start-1', 'start-2']);
   });
 });

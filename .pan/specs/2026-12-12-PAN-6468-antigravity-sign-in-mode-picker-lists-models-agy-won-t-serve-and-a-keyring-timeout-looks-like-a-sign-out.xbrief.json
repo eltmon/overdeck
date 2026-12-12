@@ -4,17 +4,17 @@
     "created": "2026-12-12T15:07:58.048Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6468: Antigravity sign-in mode: picker lists models agy won't serve, and a keyring timeout looks like a sign-out",
-    "updated": "2026-12-12T15:18:39.817Z"
+    "updated": "2026-12-12T21:00:44.645Z"
   },
   "plan": {
     "id": "pan-6468",
     "title": "Antigravity sign-in mode: picker lists models agy won't serve, and a keyring timeout looks like a sign-out",
-    "status": "proposed",
+    "status": "running",
     "uid": "486978c5-f8b3-42c9-986a-5dd4d076a57f",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-12T15:07:58.048Z",
-    "updated": "2026-12-12T15:18:39.817Z",
+    "updated": "2026-12-12T21:00:44.645Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6468",
@@ -1116,5 +1116,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }

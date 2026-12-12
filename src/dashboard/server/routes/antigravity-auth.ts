@@ -17,8 +17,6 @@
  * flag; no request text reaches it. Every route validates the origin. None is in
  * route-scopes.ts, so a remote credential needs `admin`.
  */
-import { execFile } from 'node:child_process';
-
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
 
@@ -27,6 +25,7 @@ import {
   checkAgySignIn,
   invalidateAgySignInCache,
   resolveAntigravityCredential,
+  runAgyCommand,
   type AntigravityAuthMethod,
 } from '../../../lib/antigravity-auth.js';
 import { isAntigravityAuthMode, saveAntigravityAuthSetting, type AntigravityAuthMode } from '../../../lib/antigravity-auth-setting.js';
@@ -67,12 +66,6 @@ export async function readAntigravityAuthStatusBody(): Promise<AntigravityAuthSt
     if (!(error instanceof AntigravityCredentialError)) throw error;
     return { installed: true, signedIn, setting, method: null, ready: false, error: error.message };
   }
-}
-
-function runAgyLogout(bin: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    execFile(bin, ['logout'], { timeout: AGY_LOGOUT_TIMEOUT_MS }, (error) => resolve(error === null));
-  });
 }
 
 const readJsonBody = Effect.gen(function* () {
@@ -118,7 +111,7 @@ const postSignOutRoute = HttpRouter.add(
     if (refused) return refused;
     const bin = yield* Effect.promise(() => resolveHarnessBinary('antigravity'));
     if (!bin) return jsonResponse({ error: NOT_INSTALLED }, { status: 409 });
-    const signedOut = yield* Effect.promise(() => runAgyLogout(bin));
+    const signedOut = yield* Effect.promise(() => runAgyCommand(bin, ['logout'], AGY_LOGOUT_TIMEOUT_MS).then((r) => r.code === 0));
     invalidateAgySignInCache();
     if (!signedOut) return jsonResponse({ error: 'agy logout failed' }, { status: 500 });
     return jsonResponse(yield* Effect.promise(() => readAntigravityAuthStatusBody()));

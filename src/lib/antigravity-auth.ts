@@ -108,11 +108,27 @@ export const AGY_SIGN_IN_TTL_MS = 60_000;
 const AGY_STATUS_TIMEOUT_MS = 10_000;
 const signInCache = new Map<string, { at: number; value: Promise<boolean> }>();
 
+let agyCliTail: Promise<unknown> = Promise.resolve();
+/** Runs fn after every earlier locked call settles: one agy CLI command at a time in this process (PAN-6468 D13). */
+export function withAgyCliLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = agyCliTail.then(fn, fn);
+  agyCliTail = run.catch(() => undefined);
+  return run;
+}
+
+/** `agy <args>` inside the lock; never throws. code 1 on spawn error or timeout. */
+export function runAgyCommand(binaryPath: string, args: readonly string[], timeoutMs: number): Promise<{ code: number; stdout: string }> {
+  return withAgyCliLock(() => new Promise((resolve) => {
+    execFile(binaryPath, [...args], { timeout: timeoutMs }, (error, stdout) => {
+      const code = error === null ? 0 : typeof (error as { code?: unknown }).code === 'number' ? (error as { code: number }).code : 1;
+      resolve({ code, stdout: String(stdout ?? '') });
+    });
+  }));
+}
+
 function runAgyLoginStatus(binaryPath: string): Promise<boolean> {
   // Exit code only: stdout names the account and is never parsed or stored (R1).
-  return new Promise((resolve) => {
-    execFile(binaryPath, ['login', '--status'], { timeout: AGY_STATUS_TIMEOUT_MS }, (error) => resolve(error === null));
-  });
+  return runAgyCommand(binaryPath, ['login', '--status'], AGY_STATUS_TIMEOUT_MS).then((result) => result.code === 0);
 }
 
 /**
