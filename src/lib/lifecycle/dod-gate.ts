@@ -717,7 +717,7 @@ export async function checkMainVerifyRow(
     ];
     const primary = parts.join('; ');
 
-    const later = await findLaterGreenDefaultBranchRun(ctx, mergeCommit, requiredChecks, {
+    const later = await findLaterGreenDefaultBranchRun(ctx, mergeCommit, { mode: 'named', required: requiredChecks }, {
       readCheckRuns: deps.readCheckRuns,
       readContainingDefaultBranchCommits:
         deps.readContainingDefaultBranchCommits ?? defaultMainVerifyRowDeps.readContainingDefaultBranchCommits!,
