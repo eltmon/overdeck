@@ -33,7 +33,6 @@ describe('checkAntigravity (PAN-5587)', () => {
       message: 'No API key or Agent Platform credentials',
       fix: ANTIGRAVITY_AUTH_REQUIRED,
     }]);
-    expect(results[0]?.fix).toContain('clause 6');
   });
 
   it('reports a config read failure as a warn row instead of throwing', async () => {

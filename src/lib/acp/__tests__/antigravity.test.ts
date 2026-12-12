@@ -132,7 +132,7 @@ describe('Antigravity ACP auth method (PAN-5587 D3)', () => {
 
   it('never selects an OAuth method even when asked', () => {
     expect(() => resolveAntigravityAuthMethodId(initializeWith(AGY_AUTH_METHODS), 'oauth-personal' as never))
-      .toThrow('clause 6');
+      .toThrow('Antigravity CLI does not offer oauth-personal auth.');
   });
 });
 
