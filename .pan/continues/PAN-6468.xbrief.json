@@ -1,0 +1,29 @@
+{
+  "version": "1",
+  "issueId": "PAN-6468",
+  "created": "2026-12-12T21:13:23.174Z",
+  "updated": "2026-12-12T21:13:23.174Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "agy-cli-lock": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:13:23.174Z"
+    },
+    "agy-cli-lock.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:13:23.174Z"
+    },
+    "agy-cli-lock.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:13:23.174Z"
+    },
+    "agy-cli-lock.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:13:23.174Z"
+    }
+  }
+}
