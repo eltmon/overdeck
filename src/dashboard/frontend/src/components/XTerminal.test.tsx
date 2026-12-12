@@ -403,6 +403,24 @@ describe('XTerminal', () => {
     expect(term.write.mock.calls.some(([data]) => typeof data === 'string' && data.includes('ping'))).toBe(false);
   });
 
+  it('decodes a UTF-8 character split across two binary frames (PAN-6445)', async () => {
+    render(<XTerminal sessionName="test-session" />);
+
+    await waitFor(() => {
+      expect(MockWebSocket.instances).toHaveLength(1);
+    });
+
+    const ws = MockWebSocket.instances[0];
+    const term = (Terminal as unknown as { instances: Array<{ write: ReturnType<typeof vi.fn> }> }).instances[0];
+
+    ws.onmessage?.({ data: new Uint8Array([0xf0, 0x9f]).buffer });
+    ws.onmessage?.({ data: new Uint8Array([0x9a, 0x80]).buffer });
+
+    const written = term.write.mock.calls.map(([data]) => (typeof data === 'string' ? data : '')).join('');
+    expect(written).toContain('\u{1F680}');
+    expect(written).not.toContain('\uFFFD');
+  });
+
   it('drops unknown control frames', async () => {
     render(<XTerminal sessionName="test-session" />);
 

@@ -600,6 +600,8 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
     // IMPORTANT: Use arraybuffer for synchronous binary processing
     // Default 'blob' requires async handling which can cause out-of-order writes
     ws.binaryType = 'arraybuffer';
+    // PAN-6445: one streaming decoder per socket keeps a UTF-8 character split across frames intact.
+    const decoder = new TextDecoder('utf-8');
     wsRef.current = ws;
 
     ws.onopen = () => {
@@ -667,7 +669,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
 
       // Normalize data to string
       if (event.data instanceof ArrayBuffer) {
-        dataStr = new TextDecoder().decode(new Uint8Array(event.data));
+        dataStr = decoder.decode(new Uint8Array(event.data), { stream: true });
       } else if (typeof event.data === 'string') {
         dataStr = event.data;
       }
