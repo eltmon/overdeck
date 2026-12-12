@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6177",
   "created": "2026-12-12T21:47:39.351Z",
-  "updated": "2026-12-12T22:39:23.218Z",
+  "updated": "2026-12-12T22:44:24.106Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -174,9 +174,22 @@
       "doneAt": "2026-12-12T22:39:11.937Z"
     },
     "gate-gap-overlay": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6177",
-      "claimedAt": "2026-12-12T22:39:23.218Z"
+      "claimedAt": "2026-12-12T22:39:23.218Z",
+      "doneAt": "2026-12-12T22:44:24.105Z"
+    },
+    "gate-gap-overlay.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:44:24.105Z"
+    },
+    "gate-gap-overlay.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:44:24.105Z"
+    },
+    "gate-gap-overlay.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:44:24.105Z"
     }
   }
 }
