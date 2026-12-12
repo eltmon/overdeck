@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6442",
   "created": "2026-12-12T16:03:41.096Z",
-  "updated": "2026-12-12T16:47:53.067Z",
+  "updated": "2026-12-12T16:47:58.025Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -268,6 +268,11 @@
     "gitlab-http-client.ac5": {
       "status": "completed",
       "doneAt": "2026-12-12T16:47:53.066Z"
+    },
+    "gitlab-mr-listing-direct": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6442",
+      "claimedAt": "2026-12-12T16:47:58.025Z"
     }
   }
 }
