@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-12T07:26:49Z · model: claude-opus-5-5 · open: 818_
+_Last sequenced: 2026-12-12T07:47:08Z · model: claude-opus-5-5 · open: 817_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6385 | S | medium | ok |  |  | pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names. |
-| 1 | PAN-6448 | M | critical | ok |  |  | A 17-file Vitest run is sized as the full suite (11.7 GB), can never be admitted, and holds the gate queue for 30 min. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
@@ -822,17 +821,13 @@ _Last sequenced: 2026-12-12T07:26:49Z · model: claude-opus-5-5 · open: 818_
 | 904 | PAN-5405 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
 | 905 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
-| 909 | PAN-6455 | S | low | ok |  | PAN-6448 | Already fixed in PAN-6448's PR #6454 (commit 51983735ab7); closes when #6454 merges. Do not pick up as separate work. |
+| 909 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
 
 ## Rationale detail
 
 ### PAN-6385 (rank 1)
 
 New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.
-
-### PAN-6448 (rank 1)
-
-New in-pipeline substrate-improvement issue with a live workspace and no prior rank, so it is pinned at rank 1; a head that can never be admitted stalls every typecheck, lint and Vitest gate behind it for 30 minutes, which slows every work agent, and the fix (size named-file runs as files, let smaller waiters pass) is concrete with checkable acceptance criteria.
 
 ### PAN-5566 (rank 7)
 
@@ -1146,6 +1141,10 @@ PAN-6240 (shared address PRD and wire contract) merged in #6263, so this slice i
 
 PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside PAN-6242; rank held at 18 behind the critical substrate bugs.
 
+### PAN-6244 (rank 18)
+
+PAN-6240 merged in #6263, removing one blocker; it still waits on in-pipeline PAN-6237 (tool titles and hints), so rank stays at 18.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1153,10 +1152,10 @@ PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside P
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-12T07:26:49Z",
+  "generatedAt": "2026-12-12T07:47:08Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 818,
+  "openCount": 817,
   "nodes": [
     {
       "issue": "PAN-6385",
@@ -1168,19 +1167,6 @@ PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside P
       "dependsOn": [],
       "why": "pan conversations move saves project_key but no header chip, breadcrumb or CLI line shows it; show also misparses dashed names.",
       "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; it is a contained dashboard and CLI display fix with clear reproduction steps and a suggested fix.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6448",
-      "rank": 1,
-      "size": "M",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "A 17-file Vitest run is sized as the full suite (11.7 GB), can never be admitted, and holds the gate queue for 30 min.",
-      "rationale": "New in-pipeline substrate-improvement issue with a live workspace and no prior rank, so it is pinned at rank 1; a head that can never be admitted stalls every typecheck, lint and Vitest gate behind it for 30 minutes, which slows every work agent, and the fix (size named-file runs as files, let smaller waiters pass) is concrete with checkable acceptance criteria.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11523,11 +11509,9 @@ PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside P
       "importance": "low",
       "score": 10,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6448"
-      ],
-      "why": "Already fixed in PAN-6448's PR #6454 (commit 51983735ab7); closes when #6454 merges. Do not pick up as separate work.",
-      "rationale": "Rank lowered from 14 to 909: a comment records that the fix shipped inside PAN-6448's in-review PR #6454 with a covering test, so a separate agent would duplicate finished work; the issue closes when #6454 merges.",
+      "dependsOn": [],
+      "why": "Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work.",
+      "rationale": "Kept at rank 909 and dependency on PAN-6448 cleared: PR #6454 merged to main (b382fbe8f1a) with the fix and a covering test, so this issue only needs closing.",
       "gate": "auto",
       "planning": "auto"
     }
@@ -12988,20 +12972,6 @@ PAN-6240 merged in #6263, so the gateway slice is unblocked and can run beside P
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-6448",
-      "to": "PAN-6455",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6449",
-      "to": "PAN-6448",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
     },
     {
       "from": "PAN-750",
