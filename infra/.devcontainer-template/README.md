@@ -42,13 +42,19 @@ When `pan workspace create PAN-XXX` is run:
 
 ## Services
 
-| Service | Description | URL |
-|---------|-------------|-----|
-| frontend | Vite dev server with HMR | `https://{{FEATURE_FOLDER}}.overdeck.localhost` |
-| server | Express API with tsx watch | `https://api-{{FEATURE_FOLDER}}.overdeck.localhost` |
-| dev | VS Code attach container | - |
-| init-perms | One-shot: chowns the `container-node-modules` volume as root; `network_mode: none` | - |
-| init | One-shot: `bun install` and server build; on `devnet` | - |
+Workspace creation starts only `dev`. The other services carry
+`profiles: [ui]` (PAN-6449) and start only when something asks for the
+workspace UI — the wake host, the Command Deck's start-app action,
+`pan workspace up <ISSUE> --ui`, a test-role agent spawn, or a batch UAT
+stack — via `docker compose -f <compose file> --profile ui up -d`.
+
+| Service | Description | URL | Profile |
+|---------|-------------|-----|---------|
+| frontend | Vite dev server with HMR | `https://{{FEATURE_FOLDER}}.overdeck.localhost` | `ui` |
+| server | Express API with tsx watch | `https://api-{{FEATURE_FOLDER}}.overdeck.localhost` | `ui` |
+| dev | VS Code attach container | - | - |
+| init-perms | One-shot: chowns the `container-node-modules` volume as root; `network_mode: none` | - | `ui` |
+| init | One-shot: `bun install` and server build; on `devnet` | - | `ui` |
 
 ### Networks
 

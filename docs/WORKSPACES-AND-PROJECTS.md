@@ -1027,6 +1027,68 @@ it (worktree, local branch and registry row):
 The edit-workspace routes refuse any other scratch workspace with
 `NOT_AN_EDIT_WORKSPACE`, so a `pan workspace new` scratch row is never touched.
 
+## Workspace UI containers start on demand (PAN-6449)
+
+Every feature workspace used to start a ~1.3 GB Vite frontend and a ~200 MB
+server at creation, whether or not anyone opened the workspace UI. With
+dozens of workspaces open at once that holds several GB nobody is using and
+can starve the quality-gate admission queue (`resources.quality_gate_slots`)
+of memory. Workspace creation now starts only the `dev` container; the
+others start on demand.
+
+**Which services, and why not `dev`.** `init-perms`, `init`, `frontend` and
+`server` carry `profiles: [ui]` in
+`infra/.devcontainer-template/docker-compose.devcontainer.yml.template`.
+`dev` is never profiled: a stack with zero running containers fails the
+spawn gate's health check, so something must always be up for a workspace
+to count as healthy.
+
+**Every starter goes through one door.** `ensureUiContainersRunning`
+(`src/lib/workspace/stack-restore.ts`) is the only code that ever runs
+`docker compose --profile ui up -d --build`
+(`startWorkspaceUiProfile`, `src/lib/workspace-manager/docker.ts`). It runs
+inside the per-workspace stack lock, starts an idle-stopped or manually
+stopped `frontend`/`server` by name first, and only creates the whole `ui`
+profile — which re-runs `init` — when a `ui` service has no container at
+all. Every caller below reaches it the same way:
+
+| Starter | Path |
+| --- | --- |
+| The wake host (a stopped frontend's URL opened in a browser) | `runWake` → `wakeWorkspaceStack({ ui: true })` |
+| The Command Deck's start-app action (`POST /api/workspaces/:issueId/wake`) | same wake coordinator, trigger `dashboard` |
+| `pan workspace up <ISSUE> --ui` | `workspaceUpCommand` → `wakeWorkspaceStack({ ui: true })` |
+| A test-role agent spawn (the agent runs browser UAT against the app) | `assertWorkspaceStackHealthyForSpawn` → `ensureUiContainersRunning` directly, never the full wake door, so a manually stopped unrelated container (for example MYN's `api`) is left alone |
+| A batch UAT stack (`src/lib/cloister/uat-stack.ts`) | every compose call (`up`, `down`, `ps`, `config --services`, `logs`) carries `--profile ui` |
+| `POST /api/workspaces/:issueId/stack/start` | `requestWorkspaceWake(issueId, 'dashboard', { fresh: true })` — never a bare `docker compose start`, which creates no container, nor an unconditional `up`, which would re-run `init` outside the stack lock |
+
+`pan workspace up <ISSUE>` without `--ui` is unchanged: it still starts an
+idle-stopped `frontend` or `server` because they already exist, through the
+same restore-then-wake path as any other exited wakeable container. Only
+`--ui` creates missing UI containers.
+
+**Every teardown and stop/restart includes the profile.** `stopWorkspaceDocker`,
+`pan workspace rebuild`'s pre-render teardown, every `-f`-scoped batch UAT
+compose call, and `POST /api/workspaces/:issueId/stack/stop|restart` all
+build their argv through `workspaceComposeArgs(..., { ui: true })`
+(`workspaceStackActionArgs` for the stack stop/restart route), so a started
+`frontend`/`server` comes down or restarts with the rest of the stack. The
+project-name-only fallback path (used when `.devcontainer/` is already gone)
+stays unprofiled: a `-p`-only `down` already removes a project's containers
+by label, profiled or not.
+
+**Rebuild never starts the ui profile.** `pan workspace rebuild`'s
+pre-render teardown tears the `ui` profile down along with `dev`, but the
+post-render `docker compose up -d --build` that brings the stack back stays
+unprofiled. The UI comes back only on demand — through the wake host,
+`pan workspace up --ui`, or a test spawn — never automatically from a
+rebuild.
+
+**Opting in.** A project adds `profiles: [ui]` to the services in its own
+compose template that it wants started on demand, the same way Overdeck's
+own template does. Never put a service the spawn gate's health check
+depends on (a container-gate service) behind the `ui` profile — see "why
+not `dev`" above.
+
 ## Idle workspace containers (PAN-5250)
 
 A workspace's Vite frontend holds about 1.3 GB whether or not anyone has the
@@ -1104,9 +1166,9 @@ starts the whole union. Which trigger restores which reason:
 | `turn` (an agent of the issue starts a turn, PAN-5623 restore poll) | only an open reclaim that includes `gate-starvation`; then the whole union |
 | `spawn` (any role except review) | any open reclaim |
 | `verification` (verification start, polyrepo post-rebase merge verification) | any open reclaim |
-| `operator` (`pan workspace up`) | any open reclaim, then every other exited wakeable container |
-| `browser` (a waking request on the app URL, PAN-5649) | any open reclaim, then every other exited wakeable container |
-| `dashboard` (the Command Deck `start app` action, PAN-5649) | any open reclaim, then every other exited wakeable container |
+| `operator` (`pan workspace up`) | any open reclaim, then every other exited wakeable container; `--ui` also creates missing ui-profile containers (PAN-6449) |
+| `browser` (a waking request on the app URL, PAN-5649) | any open reclaim, then every other exited wakeable container, then creates missing ui-profile containers (PAN-6449: the wake host always asks for the ui) |
+| `dashboard` (the Command Deck `start app` action, PAN-5649) | same as `browser`: always creates missing ui-profile containers too (PAN-6449) |
 
 The restore door starts a journaled container when its service is reclaimable
 (`api`, `fe`, `frontend`, `server`) or equals the service its reclaim entry
@@ -1122,7 +1184,12 @@ reaper. Pinning does not start a stopped stack.
 (`src/lib/workspace/stack-restore.ts`): the restore door, then every exited
 container of the compose project whose service is reclaimable, a default
 idle-stop service, or a configured one. One-shot services such as `init` are
-never started.
+never started this way. **`--ui`** (PAN-6449) additionally calls
+`ensureUiContainersRunning`: it starts an exited `frontend`/`server` the same
+way, and creates the whole `ui` profile (re-running `init`) only when a `ui`
+service has no container at all. Without `--ui`, an already-existing
+idle-stopped `frontend` or `server` still starts — only the create-if-missing
+step is gated on the flag.
 
 **Configuration.** Per project in `~/.overdeck/projects.yaml`:
 
@@ -1192,7 +1259,9 @@ sends it to the dashboard, which starts the stack and serves a wake page.
   cached for 60 s.
 - **Triggers.** The wake host uses trigger `browser`; the Command Deck uses
   `dashboard`. Both behave like `operator`: they restore any open reclaim, then
-  start every other exited wakeable container.
+  start every other exited wakeable container, then (PAN-6449) always create
+  any missing ui-profile container — unlike `pan workspace up`, which needs
+  `--ui` for that last step.
 - **The start-app action.** `POST /api/workspaces/:issueId/wake` runs the same
   coordinator (200 started, 404 no workspace, 409 no compose project, 500
   failed). It has no `route-scopes.ts` row, so it needs `admin`. The Command
